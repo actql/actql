@@ -38,6 +38,7 @@ import {exportPinnedEffectInput, preparePinnedEffectSourceHoldings,
   from './effect-input-export.mjs';
 import {verifyPinnedEffectPlan} from './effect-plan-verify.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {issuedEffectSetReceiptWires} from '../host-common/effect-receipt-custody.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {installedEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
@@ -926,7 +927,7 @@ test('Remote Host fixture selects the seeded replacement once and retains it thr
 
 async function remoteHost(t, authorization, {directory,
   effectInstallation, sourceProfilePath, sourceProfilePaths, resolveSourceSecret, beforeDispatch,
-  hostCapacityPolicy, httpObserver, singleRequestConnections = false} = {}) {
+  hostCapacityPolicy, httpObserver, observation, singleRequestConnections = false} = {}) {
   const root = directory ?? await mkdtemp(join(scratch, 'host-'));
   let dispatches = 0;
   const openHost = () => openInstalledRemoteHttpHost({
@@ -937,7 +938,7 @@ async function remoteHost(t, authorization, {directory,
       await beforeDispatch?.(ref);
     },
     authorization, effectInstallation, sourceProfilePath, sourceProfilePaths, resolveSourceSecret,
-    hostCapacityPolicy,
+    hostCapacityPolicy, observation,
   });
   let host = await openHost().catch(error => {
     const failure = error.primaryFailure ?? error.cause ?? error;
@@ -1125,6 +1126,7 @@ test('allow runs without a Checkpoint; deny and missing configuration start noth
 
 test('a claimed start with lost execution observation reconciles after restart',
   async t => {
+    const observation = createHostObservationConnection({deliver() {}});
     const childDirectory = process.env.ACTQL_TEST_CLAIMED_START_CRASH_DIRECTORY;
     const directory = childDirectory ?? await mkdtemp(join(scratch, 'unknown-run-'));
     if (childDirectory !== undefined) {
@@ -1137,7 +1139,7 @@ test('a claimed start with lost execution observation reconciles after restart',
             process.exit(77);
           }
         },
-      }), {directory});
+      }), {directory, observation});
       const client = await first.as('owner-token');
       const submissionRef = client.newSubmission({nonce: 'unknown-start'});
       writeFileSync(join(directory, 'original-submission.json'), JSON.stringify(submissionRef));
@@ -1175,7 +1177,7 @@ test('a claimed start with lost execution observation reconciles after restart',
       assert.equal(run.physical_start_claimed, true);
       assert.equal(Object.hasOwn(submitted, 'run_state_original'), false, 'the combined Journal has no confirmed close');
     } finally {db.close();}
-    const restarted = await remoteHost(t, protectedHost('allow'), {directory});
+    const restarted = await remoteHost(t, protectedHost('allow'), {directory, observation});
     const client = await restarted.as('owner-token');
     const original = await client.lookupSubmission(submissionRef);
     assert.equal(original.kind, 'ready');
@@ -1185,8 +1187,42 @@ test('a claimed start with lost execution observation reconciles after restart',
     assert.equal(unknown.status, 'needs_reconciliation');
     assert.deepEqual(unknown.next_action,
       {kind: 'reconcile_run', reason: 'execution_unknown'});
+    assert.equal(unknown.control.physical_stop, 'unknown');
+    const reconciled = await attached.reconcile();
+    assert.equal(reconciled.status, 'failed');
+    assert.equal(reconciled.result_available, false);
+    assert.deepEqual(reconciled.next_action, {kind: 'none'});
+    assert.deepEqual(reconciled.control, {revision: unknown.control.revision + 1,
+      cancellation_requested: false, physical_stop: 'confirmed'});
+    assert.deepEqual(await attached.reconcile(), reconciled);
     assert.equal(restarted.dispatches(), 0);
     await restarted.close();
+  });
+
+test('a signed observed Host can resume an authorized Debug Run',
+  async t => {
+    const account = JSON.parse(runAcceptanceConfiguration('allow'));
+    account.entries.unshift({entry_id: 'debug-control', outcome: 'allow',
+      principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
+      resource: {any_of: ['run']}, operation: {any_of: ['pause', 'resume']}, exclusions: []});
+    const observation = createHostObservationConnection({deliver() {}});
+    const host = await remoteHost(t, protectedHost('allow', {
+      accountConfiguration: canonicalJson(account),
+    }), {observation});
+    const client = await host.as('owner-token');
+    const run = await client.start(JSON.parse(document), {executionProfile: 'debug'});
+    const parked = await waitFor(async () => {
+      const view = await run.inspect();
+      return view.run_state.status === 'paused' ? view : undefined;
+    });
+    assert.equal(parked.run_state.stop_reason, 'entry');
+    const command = await run.prepareResume({operationId: 'resume-entry',
+      expectedRevision: parked.run_state.control_revision, until: 'terminal'});
+    const accepted = await run.resume(command);
+    assert.equal(accepted.state, 'found');
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
+    await client.close();
   });
 
 test('a late Host observation failure does not overwrite publication',

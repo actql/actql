@@ -2700,7 +2700,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     rejectCanonicalHostState(root);
     checkpointRoute = 'legacy';
   }
-  const canonicalAccount = (mode === 'local' || configuredAccount !== undefined) &&
+  // The existing Debug owner still handles entry, resume, and receipts for
+  // Accounts that can start Debug. Observation never selects that owner.
+  let requiresDebugOwner = false;
+  if (!mockSourceInstallation && configuredAccount !== undefined && checkpointRoute !== 'legacy') {
+    const runtime = await import(runtimeUrl.href);
+    const account = observeInstalledAccount(runtime, configuredAccount);
+    requiresDebugOwner = runtime.clientNodeAccountAllowsDebugEntry(account, principalId,
+      configuredAccount.siteKey ?? 'actql-remote-host', REALIZATION_KEY) === true;
+  }
+  const canonicalAccount = !requiresDebugOwner && (mode === 'local' || configuredAccount !== undefined) &&
     (authorization === undefined || configuredAccount !== undefined && checkpointRoute !== 'legacy');
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
     (retainedEffectRoot || originalSourcePreparation === undefined &&
@@ -5908,9 +5917,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       let failure: unknown;
       let action: 'none' | 'physical_stop' | 'recorded_effect';
       try {
-        action = local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+        const fund = bindNodeJournalReadFunding(workspace, request);
+        const selected = local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
           if (policy === undefined || !authorized()) throw clientOperationError('RunStateAccessDenied');
-          const fund = bindNodeJournalReadFunding(workspace, request);
           const {original} = readSaved(request.ref, rows, authorized, fund, policy);
           const result = moon.clientSelectNodeCombinedReconciliation(original, canonicalJson(observed),
             authorized, fund.construction);
@@ -5919,8 +5928,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (selected !== 'none' && selected !== 'physical_stop' && selected !== 'recorded_effect') {
             throw clientOperationError('RunStateObservationUnavailable');
           }
-          return selected;
+          return {action: selected, original};
         }));
+        action = selected.action;
+        if (action === 'physical_stop' && dispatch.operation(request.ref) === undefined) {
+          const originalPublication = publication.withStoredPublicationObservation(request.ref, authorized, fund,
+            () => true, local.publisher.authorityInScope);
+          if (originalPublication.stored.kind === 'not_found') {
+            const result = moon.clientReconcileNodeStoppedValues(local.journal.scopedFacts, selected.original,
+              Object.keys(observed.result_availability ?? {}), now(), fund.body, () => {
+                if (!authorized()) throw clientOperationError('RunStateAccessDenied');
+                local.publisher.authorityInScope();
+              }, (token: string, identity: string) =>
+                publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner, {token, identity}),
+              (retained: bigint, working: bigint) => retained <= working && fund.construction(working));
+            if (runtimeIsError(result)) throw runtimeField(result, 0);
+            checked(result);
+          }
+        }
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
       if (action === 'none') return observed;

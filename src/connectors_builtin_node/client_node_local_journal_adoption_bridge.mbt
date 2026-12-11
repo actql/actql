@@ -491,6 +491,22 @@ pub fn client_node_account_requires_original_preparation(
     return true
   }
   guard principal is Some(principal) else { return false }
+  client_node_account_allows_debug_entry(
+    account, principal, connection, resource,
+  )
+}
+
+///|
+/// Select the original Debug Host only for an immediate Pause grant and
+/// execution permission under this installed principal and connection.
+#export_name("clientNodeAccountAllowsDebugEntry")
+pub fn client_node_account_allows_debug_entry(
+  account : AuthorizationAccount,
+  principal : String,
+  connection : String,
+  resource : String,
+) -> Bool {
+  guard account.state is Admitted(configuration) else { return false }
   @authorization.evaluate_account(configuration, {
     principal,
     connection,
