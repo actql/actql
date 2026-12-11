@@ -467,6 +467,47 @@ test "private Effect Result recovery distinguishes preapproval death, pending pu
 extern "C" fn effect_recovery_sql_steps(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
 
 ///|
+#borrow(database)
+extern "C" fn drop_private_effect_result_recovery_index(
+  database : @sqlite.Database,
+) -> Bool = "actql_native_sqlite_test_drop_private_effect_result_recovery_index"
+
+///|
+test "an existing standalone Store recovers private Result owners after reopening" {
+  let label = "private-result-recovery-existing-store"
+  guard native_payload_fixture(label, 65536L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let request = native_payload_request(authority, label, 1024L)
+  let generation = @payload.publication_payload_material_identity(request)
+  store
+  .with_write(write => {
+    register_private_result_intent(
+      write,
+      request,
+      native_payload_cid(label + "-definition"),
+      (
+        native_payload_cid(label + "-uncommitted-run"),
+        native_payload_cid(label + "-checkpoint"),
+      ),
+    )
+  })
+  .unwrap()
+  assert_true(drop_private_effect_result_recovery_index(store.database))
+  private_result_test_crash(store)
+
+  let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+  assert_eq(reopened.recover().unwrap().reclaimed, 1)
+  assert_eq(
+    reopened.database.read(EFFECT_RESULT_OWNER_NAMESPACE, generation).unwrap().body,
+    b"retired",
+  )
+  assert_eq(reopened.recover().unwrap().reclaimed, 0)
+  assert_true(reopened.close().unwrap())
+}
+
+///|
 test "private Effect Result recovery visits live owners and reads their shared Run once" {
   for retired in [0, 100, 1000] {
     let label = "private-result-recovery-index-\{retired}"

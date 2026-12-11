@@ -915,9 +915,9 @@ static bool actql_initialize_schema(
     ") STRICT;"
     "CREATE TABLE IF NOT EXISTS actql_claims("
     ACTQL_CLAIMS_FIELDS
-    ") STRICT;";
+    ") STRICT;"
+    ACTQL_LOCAL_SQLITE_ENSURE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX ";";
   if (actql_exec(database, schema) != SQLITE_OK ||
-      (version == 0 && actql_exec(database, ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX) != SQLITE_OK) ||
       actql_exec(database, "PRAGMA user_version=3;COMMIT;") != SQLITE_OK) {
     ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_EXEC, database->library->exec)(database->database, "ROLLBACK", NULL, NULL, NULL);
     return false;
@@ -1606,6 +1606,13 @@ int32_t actql_native_sqlite_test_drop_capacity(
 ) {
   return database != NULL && database->opened &&
     actql_exec(database, "DROP TABLE actql_capacity") == SQLITE_OK;
+}
+
+int32_t actql_native_sqlite_test_drop_private_effect_result_recovery_index(
+  actql_native_sqlite_database *database
+) {
+  return database != NULL && database->opened &&
+    actql_exec(database, "DROP INDEX actql_private_effect_result_recovery") == SQLITE_OK;
 }
 
 // Whitebox-only type corruption preserves key, revision and byte extent.

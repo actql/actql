@@ -284,6 +284,8 @@ replacements.set('privateEffectResultRecovery.predicate', privateEffectResultPre
 replacements.set('privateEffectResultRecovery.cursor', privateEffectResultCursor);
 const privateEffectResultRecoveryIndex = {...privateEffectResultIndexOriginal,
   ddl: expandFormatReferences(privateEffectResultIndexOriginal.ddl)};
+const ensurePrivateEffectResultRecoveryIndex =
+  privateEffectResultRecoveryIndex.ddl.replace(/^CREATE INDEX /u, 'CREATE INDEX IF NOT EXISTS ');
 publicationEntries.push(publicationScopeIndex, privateEffectResultRecoveryIndex);
 const readPrivateEffectResultRecovery = 'SELECT record_key, revision, body, typeof(body) = \'blob\' ' +
   `FROM main.${privateEffectResultRecoveryIndex.table} INDEXED BY ${privateEffectResultRecoveryIndex.name} ` +
@@ -442,6 +444,7 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   quoted(explanationRetirement) + '],\n' +
   `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
   `  seed: ${quoted(seedCombined)},\n` +
+  `  readPrivateEffectResultRecovery: ${quoted(readPrivateEffectResultRecovery)},\n` +
   `  physicalObjectRecovery: ${JSON.stringify(physicalObjectRecovery)},\n` +
   `  readPendingContent: ${quoted(readPendingContent)},\n` +
   `  readPendingEffectHoldings: ${quoted(readPendingEffectHoldings)},\n` +
@@ -493,7 +496,7 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES\n};\n' +
   Object.entries(statements).map(([name, sql]) =>
     `#define ACTQL_LOCAL_SQLITE_${name.replace(/[A-Z]/gu, letter => '_' + letter).toUpperCase()} ${quoted(sql)}\n`).join('') +
-  `#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX ${quoted(privateEffectResultRecoveryIndex.ddl)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_ENSURE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX ${quoted(ensurePrivateEffectResultRecoveryIndex)}\n` +
   `#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_NAMESPACE ${quoted(privateEffectResultNamespace)}\n` +
   `#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY ${quoted(readPrivateEffectResultRecovery)}\n` +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID ${publicationId}\n` +
