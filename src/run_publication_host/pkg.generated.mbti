@@ -8287,6 +8287,7 @@ pub(all) enum ClientRunJournalAppendPlan {
 pub(all) enum ClientRunJournalConstruction {
   RunJournalParse(Int32)
   RunJournalCanonical(Int32, Int64, Int32, Int32)
+  RunJournalDefinition(Int32, Int32, Int32, Int32, Int32)
   RunJournalRetained(Int32, Int64, Int32, Int32)
 }
 
