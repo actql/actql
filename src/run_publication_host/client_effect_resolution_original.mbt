@@ -10,6 +10,7 @@ pub(all) struct ClientEffectResolutionReviewer {
 pub(all) enum ClientEffectResolutionOriginalIssue {
   InvalidOriginal
   ReviewerRefused
+  ReviewerActorMismatch
   Resolution(@checkpoint.ResolutionIssue)
   State(@checkpoint.RunStateWireIssue)
   Resume(@checkpoint.ResumeIssue)
@@ -194,7 +195,7 @@ pub fn[E] prepare_client_configured_effect_resolution(
   current : () -> Bool,
   limits : @checkpoint.WireLimits,
   fund_input : (Int32, Int32, Int32) -> Bool,
-  select_reviewer : (String, String) -> ClientEffectResolutionReviewer?,
+  select_reviewer : (String) -> ClientEffectResolutionReviewer?,
   read_original : (String) -> Result[ClientEffectCheckpointOriginal, E],
   refuse : (ClientEffectResolutionOriginalIssue) -> E,
 ) -> Result[ClientEffectResolutionProofChallenge, E] {
@@ -236,7 +237,7 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
   current : () -> Bool,
   limits : @checkpoint.WireLimits,
   fund_input : (Int32, Int32, Int32) -> Bool,
-  select_reviewer : (String, String) -> ClientEffectResolutionReviewer?,
+  select_reviewer : (String) -> ClientEffectResolutionReviewer?,
   read_original : (String) -> Result[ClientConfiguredResolutionOriginal, E],
   refuse : (ClientEffectResolutionOriginalIssue) -> E,
 ) -> Result[ClientEffectResolutionProofChallenge, E] {
@@ -270,7 +271,7 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
       ),
     )
   }
-  guard select_reviewer(signed.actor, signed.key_id) is Some(selected) else {
+  guard select_reviewer(signed.key_id) is Some(selected) else {
     return Err(refuse(ReviewerRefused))
   }
   read_original(checkpoint_id).bind(selected_original => {
@@ -329,9 +330,13 @@ fn prepare_waiting_effect_resolution_proof(
     can_authenticate &&
     valid_client_request_cid(selected.policy_cid) &&
     load_proof() is Ok(signed) &&
-    signed.actor == authority.reviewer_id &&
-    signed.key_id == authority.key_id &&
-    current() else {
+    signed.key_id == authority.key_id else {
+    return Err(ReviewerRefused)
+  }
+  if signed.actor != authority.reviewer_id {
+    return Err(ReviewerActorMismatch)
+  }
+  if !current() {
     return Err(ReviewerRefused)
   }
   let authentication : @checkpoint.HostAuthentication = {

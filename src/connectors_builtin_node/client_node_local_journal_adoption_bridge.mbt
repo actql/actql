@@ -441,12 +441,55 @@ pub fn client_require_node_published_result(
 }
 
 ///|
+/// Keep the existing preparation service until the combined Journal owns
+/// preparation holds. The normal installation still admits the Account.
+#export_name("clientNodeAccountMayDelegatePreparation")
+pub fn client_node_account_may_delegate_preparation(
+  account : AuthorizationAccount,
+  principal : String?,
+  connection : String,
+  resource : String,
+) -> Bool {
+  match account.state {
+    Admitted(configuration) =>
+      configuration.may_delegate_preparation(principal, connection, resource)
+    Missing => true
+  }
+}
+
+///|
 /// Delegate is a durable refusal at preparation, never permission to start.
 #export_name("clientProjectNodeLocalModelPreparation")
 pub fn client_project_node_local_model_preparation(
   selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
   current : AuthorizationAccount,
   named_realization : String,
+) -> Result[Bool, String] {
+  project_node_local_preparation(selected, current, named_realization, _ => {
+    Ok(false)
+  })
+}
+
+///|
+/// The signed Host retains the original preparation refusal for a denied
+/// submission so the same failure can be observed after the response.
+#export_name("clientProjectNodeLocalSignedPreparation")
+pub fn client_project_node_local_signed_preparation(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : AuthorizationAccount,
+  named_realization : String,
+) -> Result[Bool, String] {
+  project_node_local_preparation(selected, current, named_realization, reason => {
+    Err(@authorization.deny_reason_error_code(reason))
+  })
+}
+
+///|
+fn project_node_local_preparation(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : AuthorizationAccount,
+  named_realization : String,
+  denied : (@authorization.DenyReason) -> Result[Bool, String],
 ) -> Result[Bool, String] {
   guard current.state is @authorization.Admitted(account) else {
     return Ok(false)
@@ -456,7 +499,9 @@ pub fn client_project_node_local_model_preparation(
       selected, account, named_realization,
     ) {
     Some(@authorization.Allow(_)) => Ok(true)
-    Some(@authorization.Delegate(_)) => Err("ACTQL_E_DELEGATION_UNAVAILABLE")
-    _ => Ok(false)
+    Some(@authorization.Delegate(_)) =>
+      Err(@authorization.DELEGATION_UNAVAILABLE_CODE)
+    Some(@authorization.Deny(reason)) => denied(reason)
+    None => Ok(false)
   }
 }

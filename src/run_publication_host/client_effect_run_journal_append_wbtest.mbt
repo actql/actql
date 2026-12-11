@@ -992,7 +992,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         () => true,
         cp_limits,
         (_, _, _) => true,
-        (_, _) => Some(selected),
+        _ => Some(selected),
         id => {
           guard id == partial_review.checkpoint.checkpoint_id else {
             return Err(ClientEffectResolutionOriginalIssue::InvalidOriginal)

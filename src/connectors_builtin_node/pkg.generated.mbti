@@ -446,6 +446,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
+pub fn client_node_account_may_delegate_preparation(AuthorizationAccount, String?, String, String) -> Bool
+
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]
 
 pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKeyedRunJournalWrite, Bytes, Int64, Int64, Int64, Int64) -> NodeKeyedJournalUsage
@@ -6152,6 +6154,8 @@ pub fn client_project_node_local_model_preparation(@run_publication_host.ClientL
 
 pub fn client_project_node_local_settings(FixedArray[(String, Bytes, FixedArray[Double])], String, FixedArray[Double], (Bytes) -> String, ((String, String, Bytes) -> Bool)?) -> Result[@run_publication_host.ClientLocalJournalSettingsOriginal, @run_publication_host.ClientLocalOriginalCodecIssue]
 
+pub fn client_project_node_local_signed_preparation(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, AuthorizationAccount, String) -> Result[Bool, String]
+
 pub fn client_project_node_saved_run_attachment(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue]) -> Result[(@run_publication.PublicationContract, Double, Bool)?, @journal.HostError]
 
 pub fn client_project_profile_matches(@run_publication_host.ClientProjectProfileSelection, @run_publication_host.ClientProjectConfiguration?, String?) -> Bool
@@ -8640,7 +8644,7 @@ pub(all) enum ClientNodeEffectResolutionReply {
 
 pub(all) struct ClientNodeEffectResolutionServices {
   access : ClientNodeEffectJournalAccess
-  select_reviewer : (String, String) -> @run_publication_host.ClientEffectResolutionReviewer?
+  select_reviewer : (String) -> @run_publication_host.ClientEffectResolutionReviewer?
   verify : (String, String, String) -> Bool
   attest : (String) -> ClientNodeEffectHostAttestation
   clock : () -> String

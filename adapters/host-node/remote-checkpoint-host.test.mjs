@@ -12,7 +12,7 @@ import {assertPartialEffectSeedExit} from './fixtures/effect-crash-evidence.mjs'
 import {referenceEffectManagedFixture} from './fixtures/reference-effect-managed.fixture.mjs';
 import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.fixture.mjs';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
-import fsPromises, {chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from
+import fsPromises, {access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from
   'node:fs/promises';
 import {constants as fsConstants, writeFileSync} from 'node:fs';
 import {createServer} from 'node:https';
@@ -51,6 +51,7 @@ import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
   from '../../scripts/fixtures/two-source-public-query.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const scratch = join(repository, '_build', 'remote-checkpoint-host');
@@ -1115,6 +1116,13 @@ test('allow runs without a Checkpoint; deny and missing configuration start noth
       const submissionRef = denied.newSubmission({nonce: `${label}-a`});
       await assertPreparationRefused(denied, document, submissionRef, code, {}, lookupDenied);
       assert.equal(host.dispatches(), 0, label);
+      if (label === 'deny') {
+        const original = await denied.lookupSubmission(submissionRef);
+        assert.deepEqual(original.problem, {code, classification: 'operation_failed'});
+        const reviewer = await host.as('reviewer-token');
+        await assert.rejects(reviewer.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
+        await reviewer.close();
+      }
     }
   });
 
@@ -1155,11 +1163,20 @@ test('a claimed start with lost execution observation reconciles after restart',
     assertPartialEffectSeedExit(crashed, file);
     const ref = JSON.parse(await readFile(join(directory, 'reserved-run.json'), 'utf8'));
     const submissionRef = JSON.parse(await readFile(join(directory, 'original-submission.json'), 'utf8'));
-    const db = new DatabaseSync(join(directory, 'state/requests/client-requests.sqlite3'), {readOnly: true});
+    const hostRoot = join(directory, 'state');
+    await assert.rejects(access(join(hostRoot, 'requests', 'client-requests.sqlite3')), {code: 'ENOENT'});
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const db = new DatabaseSync(join(hostRoot, stateDirectory, journalDatabaseFile), {readOnly: true});
     try {
-      const rows = db.prepare('SELECT run_definition_cid, physical_start_reserved, physical_close_confirmed FROM client_requests').all();
-      assert.deepEqual(rows.map(row => ({...row})), [{run_definition_cid: ref.runDefinitionCid,
-        physical_start_reserved: 1, physical_close_confirmed: 0}]);
+      const originals = db.prepare("SELECT namespace, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace IN " +
+        "('client_runs', 'client_local_execution_owners', 'client_submitted_intents') ORDER BY namespace").all();
+      assert.deepEqual(originals.map(row => row.namespace), ['client_local_execution_owners', 'client_runs', 'client_submitted_intents']);
+      const [owner, run, submitted] = originals.map(row => JSON.parse(row.wire));
+      assert.equal(owner.run_definition_cid, ref.runDefinitionCid);
+      assert.equal(JSON.parse(run.run_definition).run_definition_cid, ref.runDefinitionCid);
+      assert.equal(run.dispatch_reserved, true);
+      assert.equal(run.physical_start_claimed, true);
+      assert.equal(Object.hasOwn(submitted, 'run_state_original'), false, 'the combined Journal has no confirmed close');
     } finally {db.close();}
     const restarted = await remoteHost(t, protectedHost('allow'), {directory});
     const client = await restarted.as('owner-token');
@@ -1236,6 +1253,57 @@ test('delegate immediate permit runs and immediate reject records nothing',
     assert.deepEqual((await (await host.as('reviewer-token'))
       .checkpoints()).items, []);
   });
+
+for (const liveFile of [false, true]) {
+  test(`signed HTTPS preserves preparation refusal for ${liveFile ? 'a live Account file' : 'inline Delegate'}`,
+    async t => {
+      let authorization = protectedHost('delegate');
+      let accountConfig;
+      if (liveFile) {
+        const directory = await mkdtemp(join(scratch, 'live-delegate-'));
+        t.after(() => rm(directory, {recursive: true, force: true}));
+        accountConfig = join(directory, 'account.json');
+        await writeFile(accountConfig, runAcceptanceConfiguration('allow'), {mode: 0o600});
+        authorization = protectedHost(undefined, {accountConfig});
+      }
+      const host = await remoteHost(t, authorization);
+      const client = await host.as('owner-token');
+      const submissionRef = client.newSubmission({nonce: 'signed-delegate'});
+      if (accountConfig !== undefined) {
+        await writeFile(accountConfig, runAcceptanceConfiguration('delegate'), {mode: 0o600});
+      }
+      await assert.rejects(client.startSource(document, {format: 'json', submissionRef}),
+        {code: 'SubmissionPreparationFailed'});
+      assert.equal(host.dispatches(), 0);
+      await client.close();
+    });
+}
+
+test('signed HTTPS refuses a root with both existing Journal layouts', async t => {
+  const legacy = await mkdtemp(join(scratch, 'mixed-legacy-'));
+  const combined = await mkdtemp(join(scratch, 'mixed-combined-'));
+  t.after(() => Promise.all([legacy, combined].map(root => rm(root, {recursive: true, force: true}))));
+  const legacyHost = await remoteHost(t, protectedHost('delegate'), {directory: legacy});
+  await legacyHost.close();
+  const combinedHost = await remoteHost(t, {accountConfiguration: runAcceptanceConfiguration('allow')},
+    {directory: combined});
+  await combinedHost.close();
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const legacyRoot = join(legacy, 'state');
+  const mixedState = join(legacyRoot, stateDirectory);
+  await mkdir(mixedState);
+  await copyFile(join(combined, 'state', stateDirectory, journalDatabaseFile), join(mixedState, journalDatabaseFile));
+  const originals = [join(mixedState, journalDatabaseFile),
+    join(legacyRoot, 'requests', 'client-requests.sqlite3'),
+    join(legacyRoot, 'checkpoints', 'journal', 'checkpoint-journal.sqlite3')];
+  const before = await Promise.all(originals.map(path => readFile(path)));
+  await assert.rejects(openInstalledRemoteHttpHost({
+    directory: legacyRoot, authorization: protectedHost('deny'),
+    authenticate: () => userInfo().username,
+    beforeDispatch: () => assert.fail('a mixed root must not dispatch'),
+  }), error => (error.primaryFailure ?? error.cause ?? error).code === 'UnknownHostRootFormat');
+  assert.deepEqual(await Promise.all(originals.map(path => readFile(path))), before);
+});
 
 test('a synthetic historical held request is reviewed, answered and resumed by the Host',
   async t => {

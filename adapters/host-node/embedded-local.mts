@@ -58,7 +58,7 @@ export {openClientRequestJournal as openOriginalHostRequestJournal,
   assertOriginalClientRequestJournalFacilityCurrent as assertOriginalHostRequestJournalFacilityCurrent};
 import {installNodeClientSubmission, issueNodeClientSubmissionEpoch, nodeSubmissionScopeCurrent} from './client-submission.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
-import {admitHostRootFormat} from './host-root-format.mjs';
+import {admitHostRootFormat, hasRetainedLegacyCheckpointJournal} from './host-root-format.mjs';
 export {admitHostRootFormat as admitOriginalHostRootFormat};
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
@@ -1021,7 +1021,7 @@ import {installNodeClientDispatchOwner, installNodeValuesClientDispatchOwner, in
   observeNodeRunCancellation, cancelNodeRunContinuation,
   observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
-import {hasCanonicalHostDatabase} from './canonical-host-root.mjs';
+import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
   './installed-host-cleanup.mjs';
@@ -2680,8 +2680,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     (llm !== undefined && project !== undefined &&
       installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined ? project : undefined);
   const retainedEffectRoot = selectedEffectPaths.length !== 0 && hasCanonicalHostDatabase(root);
-  const checkpointRoute = configuredAccount === undefined ? undefined :
-    selectInstalledCheckpointRoute(configuredAccount, checkpointModel, retainedEffectRoot);
+  let checkpointRoute = configuredAccount === undefined ? undefined :
+    await selectInstalledCheckpointRoute(configuredAccount, checkpointModel, {
+      retainedCombinedEffect: retainedEffectRoot,
+      async mayDelegatePreparation(wire) {
+        const runtime = await import(runtimeUrl.href);
+        return runtime.clientNodeAccountMayDelegatePreparation(runtime.executionAuthorizationAdmit(wire),
+          mode === 'local' ? principalId : undefined, configuredAccount.siteKey ?? 'actql-remote-host', REALIZATION_KEY);
+      },
+    });
+  // Stage 4b moves the pre-Run holds of an already installed legacy Host.
+  if (checkpointRoute === 'combined-signed' && await hasRetainedLegacyCheckpointJournal(root)) {
+    rejectCanonicalHostState(root);
+    checkpointRoute = 'legacy';
+  }
   const canonicalAccount = (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
     (authorization === undefined || configuredAccount !== undefined && checkpointRoute !== 'legacy');
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
@@ -5186,16 +5198,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
     });
     function submissionScope(request: HostConnectionInput) {
-      if (checkpointRoute !== 'combined-model') return currentSubmission(request) ? scope : undefined;
+      if (checkpointRoute !== 'combined-model' && checkpointRoute !== 'combined-signed') {
+        return currentSubmission(request) ? scope : undefined;
+      }
       if (!hostConnection(request)) return undefined;
       if (!('attemptRef' in requireSubmissionWork(request).request)) return scope;
-      const access = moon.clientProjectNodeLocalModelPreparation(
+      const projectPreparation = checkpointRoute === 'combined-model'
+        ? moon.clientProjectNodeLocalModelPreparation : moon.clientProjectNodeLocalSignedPreparation;
+      const access = projectPreparation(
         local.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY);
       if (runtimeIsError(access)) {
         const code = runtimeField(access, 0);
-        if (code === 'ACTQL_E_DELEGATION_UNAVAILABLE') {
+        if (typeof code === 'string') {
           return {...scope, preparationProblem: {code, classification: 'operation_failed'} as const};
         }
+        return undefined;
       }
       return runtimeField(access, 0) === true ? scope : undefined;
     }
