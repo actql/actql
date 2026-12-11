@@ -78,6 +78,7 @@
     "synchronous": 2
   },
   "stateOwnership": {
+    "platform": "native",
     "directory": "stateDirectory",
     "acquire": "flock-exclusive-nonblocking-before-either-sqlite-open",
     "release": "after-all-opened-sqlite-connections-close"

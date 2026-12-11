@@ -1,5 +1,6 @@
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import assert from 'node:assert/strict';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import {open as openFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -39,12 +40,12 @@ async function fixture({openStore = openLocalPublicationStore}: {openStore?: Ope
       journal = await owner.openRequestJournal(directory, options);
     },
     openStore() {
-      ownership = owner.publicationOwnership();
+      ownership ??= owner.publicationOwnership();
       return openStore(storeOptions(join(scratch.path, 'publication')),
         createPublicationContractControlFixture(), undefined, undefined, ownership);
     },
     get journal() { return journal!; },
-    get ownership() { return ownership!; },
+    get ownership() { return ownership ??= owner.publicationOwnership(); },
     closeJournal,
     async closeOwnership() {
       assert.equal((await owner.close()).pending, false, 'The original ownership remains pending');
@@ -85,8 +86,7 @@ test('ordinary Host adopts its exact pre-Journal owner and retains it through in
   const open = DatabaseSync.prototype.open, close = DatabaseSync.prototype.close;
   let database: DatabaseSync, allowed = false;
   DatabaseSync.prototype.open = function (this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {
-    assert.equal(typeof JSON.parse(readFileSync(join(scratch.path,
-      'publication/owner/owner.json'), 'utf8')).token, 'string');
+    assertStoreOwnerHeld(join(scratch.path, 'publication'));
     database = this;
     return Reflect.apply(open, this, args);
   };
@@ -96,26 +96,21 @@ test('ordinary Host adopts its exact pre-Journal owner and retains it through in
   };
   try { await host.open({}); }
   finally { DatabaseSync.prototype.open = open; DatabaseSync.prototype.close = close; }
-  const ownerPath = join(scratch.path, 'publication/owner/owner.json');
-  const original = JSON.parse(readFileSync(ownerPath, 'utf8'));
+  const ownerPath = join(scratch.path, 'publication');
+  const original = captureOriginalLocalExecutionOwner(host.ownership);
   let store: Store | undefined;
   try {
     store = await host.openStore();
-    const adoptedBytes = readFileSync(ownerPath);
-    const {leaseAnchor, ...adopted} = JSON.parse(adoptedBytes.toString('utf8'));
-    assert.deepEqual(adopted, original);
-    const receipt = captureOriginalLocalExecutionOwner(host.ownership);
-    assert.deepEqual(leaseAnchor, receipt?.anchor);
-    if (receipt !== undefined) assert.equal(receipt.token, original.token);
+    assert.strictEqual(captureOriginalLocalExecutionOwner(host.ownership), original);
     assert.throws(host.closeJournal, /OriginalWriterClosePending/u);
     await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-    assert.deepEqual(readFileSync(ownerPath), adoptedBytes);
+    assertStoreOwnerHeld(ownerPath);
     await assert.rejects(host.closeOwnership());
     allowed = true;
     await host.closeJournal();
     assert.equal(await store.close(), true);
     await host.closeOwnership();
-    assert.equal(existsSync(ownerPath), false);
+    assertStoreOwnerAvailable(ownerPath);
   } finally {
     allowed = true;
     await host.closeJournal();
@@ -150,7 +145,7 @@ test('Host close retries the original secondary ACK before returning the shared 
     assert.equal(observed.observationDatabaseClosed, false);
     assert.equal(secondary!.isOpen, true);
     await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-    assert.equal(existsSync(join(scratch.path, 'publication/owner/owner.json')), true);
+    assertStoreOwnerHeld(join(scratch.path, 'publication'));
     allowed = true;
     await host.closeJournal();
     assert.equal(secondary!.isOpen, false);
@@ -186,12 +181,12 @@ test('partial original Journal construction retains the same owner until constru
     assert.equal((failure!.cause as CleanupFailure).code, 'SqliteJournalInitializationCleanupPending');
     assert.equal(failure!.cleanupHandle.status().pending, true);
     await assert.rejects(host.closeOwnership());
-    assert.equal(existsSync(join(scratch.path, 'publication/owner/owner.json')), true);
+    assertStoreOwnerHeld(join(scratch.path, 'publication'));
     allowed = true;
     assert.equal((await failure!.cleanupHandle.retry()).pending, false);
     await host.closeOwnership();
     assert.equal(database!.isOpen, false);
-    assert.equal(existsSync(join(scratch.path, 'publication/owner/owner.json')), false);
+    assertStoreOwnerAvailable(join(scratch.path, 'publication'));
   } finally {
     allowed = true;
     await failure?.cleanupHandle?.retry();
@@ -234,13 +229,13 @@ test('actual Store-opening failure drains its already acquired Journal independe
     assert.equal(closes, 1, 'The same Journal must not wait behind the Store child it blocks');
     assert.equal(retained.cleanupHandle.status().pending, true);
     assert.equal(openingFailure!.cleanupHandle.status().pending, true);
-    assert.equal(existsSync(join(scratch.path, 'publication/owner/owner.json')), true);
+    assertStoreOwnerHeld(join(scratch.path, 'publication'));
     allowed = true;
     const drained = await retained.cleanupHandle.retry();
     assert.equal(drained.pending, false, `Still held: ${drained.owners.join(', ')}; ${drained.errors
       .map(issue => String((issue as {error?: unknown} | null)?.error ?? issue)).join('; ')}`);
     assert.equal(openingFailure!.cleanupHandle.status().pending, false);
-    assert.equal(existsSync(join(scratch.path, 'publication/owner/owner.json')), false);
+    assertStoreOwnerAvailable(join(scratch.path, 'publication'));
     assert.equal(openings, 1);
     assert.equal(closes, 2);
   } finally {

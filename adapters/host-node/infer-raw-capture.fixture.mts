@@ -35,7 +35,7 @@ export async function rawCaptureStoreFixture(t: Pick<TestContext, 'after'>, opti
     createPublicationContractControlFixture());
   t.after(async () => {
     // Keep the original Store and directory until the same close confirms
-    // release; removing owner.json first cannot authorize successful cleanup.
+    // release; releasing the Store lock first cannot authorize successful cleanup.
     assert.equal(await store.close(), true);
     await rm(directory, {recursive: true, force: true});
   });

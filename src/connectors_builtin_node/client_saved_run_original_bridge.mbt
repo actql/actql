@@ -111,6 +111,19 @@ pub fn client_node_saved_run_read_error(
 }
 
 ///|
+#export_name("clientNodeSavedRunStatusReadError")
+pub fn client_node_saved_run_status_read_error(
+  issue : ClientNodeSavedRunIssue,
+) -> @node_journal.HostError {
+  match issue {
+    SavedRunNotCurrent | SavedRunMissing =>
+      node_publication_coded_error("RunStateAccessDenied")
+    SavedRunCustodyLost | SavedRunPointReadFailed(_) =>
+      client_node_saved_run_read_error(issue)
+  }
+}
+
+///|
 extern "js" fn node_saved_run_host_error(
   issue : ClientNodeSavedRunIssue,
 ) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"

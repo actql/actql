@@ -504,13 +504,16 @@ try {
   // synthetic provider key or inflate the selected transport's acquisition count.
   delete process.env.OPENAI_API_KEY;
   process.env = originalEnv;
+  const lockRuntime = await import(new URL('../platform_node/sqlite_scope/sqlite_scope.js',
+    import.meta.resolve('@actql/local-node/runtime')).href);
+  const openStoreLock = () => lockRuntime.clientOpenNodeStoreOwnerLease(resolve('.state/publication'));
   if (approve && (leaseExpired || lostCut !== undefined)) {
     assert.equal(firstClose, 'ClientCleanupPending');
-    await access('.state/publication/owner/owner.json');
+    assert.throws(() => openStoreLock().close(), {code: 'PublicationStoreBusy'});
   } else {
     scopedStateFd0 = observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0;
     assert.equal(scopedStateFd0, true);
-    await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
+    assert.equal(openStoreLock().close(), true);
   }
   await assertNoLegacyModelDatabases();
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});

@@ -45,7 +45,7 @@ type Reserved = NodeValuesPendingStart & Readonly<{
 export type NodeValuesDispatchReservation = Pick<Reserved, 'ref' | 'dispatch'>;
 type PhysicalClaimRuntime = Readonly<{
   clientPrepareNodeValuesPhysicalClaim(pending: RuntimeObject, requested: object, dispatch: RuntimeObject,
-    reference: string, token: string, anchorIdentity: string, anchorDevice: string, anchorInode: string,
+    reference: string, token: string, anchorIdentity: string,
     publication: NodeValuesPublicationBinding, read: ReadBody, fundSubmission: FundDecode, fundDecode: FundDecode, fundEncode: FundEncode, current: () => boolean): unknown;
   clientVisitNodeValuesPhysicalClaimStorage(claim: RuntimeObject,
     ...callbacks: Parameters<VisitStorage>): boolean;
@@ -255,17 +255,16 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     const {requested, referenceWire, current, fundBody, fundSubmission, fundDecode, fundEncode} = input;
     if (current() !== true) throw denied();
     const owner = captureOriginalLocalExecutionOwner(publicationOwner);
-    if (owner === undefined) return Object.freeze({kind: 'not_entered'});
-    const {token, anchor} = owner;
+    const {token, identity} = owner;
     const assertSameOwner = () => {
       const active = captureOriginalLocalExecutionOwner(publicationOwner);
-      if (active?.token !== token || active.anchor !== anchor) throw denied();
+      if (active !== owner) throw denied();
     };
     const committed = store.writeStamped(rows => {
       const isCurrent = currentLoan(rows, current);
       if (!isCurrent()) throw denied();
       const claim = original(checked(runtime.clientPrepareNodeValuesPhysicalClaim(reservation.pending, requested,
-        reservation.dispatch, referenceWire, token, anchor.identity, anchor.device, anchor.inode,
+        reservation.dispatch, referenceWire, token, identity,
         input.selectPublicationBinding(reservation.definition),
         createRead(rows, fundBody), fundSubmission, fundDecode, fundEncode, isCurrent)));
       stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>

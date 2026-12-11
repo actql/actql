@@ -1,3 +1,4 @@
+import {assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
 import assert from 'node:assert/strict';
 import fs, {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
@@ -74,7 +75,7 @@ for (const readFailure of [undefined, Object.freeze(new Error('OriginalStoreCont
     assert.equal(failure!.cleanupHandle.status().pending, true);
     assert((original as FileHandle | undefined)!.fd >= 0);
     // Store ownership was not acquired; no artificial owner or reopen exists.
-    await assert.rejects(readFile(join(f.directory, 'owner', 'owner.json')), {code: 'ENOENT'});
+    assertStoreOwnerAvailable(f.directory);
     const installed = await retainInstalledHostInitializationFailure(failure!, {});
     assert.strictEqual(installed.primaryFailure, failure!.primaryFailure);
     assert.deepEqual(installed.cleanupHandle.status().owners, ['initialization']);

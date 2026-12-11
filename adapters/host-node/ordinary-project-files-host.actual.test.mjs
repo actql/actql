@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
 // Real source-checkout SDK/Host/Common/Store/SQLite and normal native module.
 // The explicit Account below is a test operator's admitted configuration, not
@@ -103,6 +104,6 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
   }
   if (primary !== undefined) throw primary;
   for (const name of ['first', 'second']) {
-    await assert.rejects(access(join(directory, name, 'publication/owner/owner.json')), {code: 'ENOENT'});
+    assertStoreOwnerAvailable(join(directory, name, 'publication'));
   }
 });

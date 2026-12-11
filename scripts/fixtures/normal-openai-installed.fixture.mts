@@ -21,6 +21,15 @@ import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens, readCombi
   omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent}
   from './model-resource-cut.fixture.mjs';
 
+async function assertPublicationOwnerAvailable() {
+  const root = resolve('.state/publication');
+  try { await access(root); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return; throw cause; }
+  const runtime = await import(new URL('../platform_node/sqlite_scope/sqlite_scope.js',
+    import.meta.resolve('@actql/local-node/runtime')).href);
+  assert.equal(runtime.clientOpenNodeStoreOwnerLease(root).close(), true);
+}
+
 type NodeEntry = typeof import('../../packages/node/index.mjs');
 type OpenOptions = NonNullable<Parameters<NodeEntry['open']>[0]>;
 type Registration = NonNullable<NonNullable<OpenOptions['installation']>['modelSdkRegistrations']>[number];
@@ -308,7 +317,7 @@ if (phase === 'registered-invalid') {
   const client = await open({stateDir: '.state'});
   await client.close();
   assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
-  await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
+  await assertPublicationOwnerAvailable();
   console.log(JSON.stringify({phase, startupRefused: true, registrations, calls: 0,
     defaultOpened: true, firstCloseReturned: true, aliveScopedFD0: true}));
   process.exit(0);
@@ -850,7 +859,7 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
       assert.equal(bindingProjections, 1);
       assert.equal(egressChecks, 0);
       assert.equal(usageAuthorizations, 0);
-      await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
+      await assertPublicationOwnerAvailable();
     }
     console.log(JSON.stringify({phase, rejected, credentialReads, tlsAttempts, peerConnections, calls,
       modelStarts, ...journal, aliveScopedFD0, usageCaptures,
@@ -937,7 +946,7 @@ try {
   }) as typeof tls.connect;
   if (retainedUnbound) {
     originalRef = JSON.parse(await readFile('run-0.json', 'utf8'));
-    await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
+    await assertPublicationOwnerAvailable();
     savedAdmissionBefore = readSelectedModelJournal(originalRef!, 'saved');
   }
   client = await open(openOptions);
@@ -1204,7 +1213,7 @@ if (externalDuplicate) {
   await assert.rejects(access('usage-original.json'), {code: 'ENOENT'});
 }
 assert.equal(close!.aliveAfterClose, true); assert.equal(close!.scopedStateFd0, true);
-await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
+await assertPublicationOwnerAvailable();
 if (assertLegacyModelOpens !== undefined) {
   assertLegacyModelOpens();
   await assertNoLegacyModelDatabases();

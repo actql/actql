@@ -367,8 +367,6 @@ pub fn client_prepare_node_values_physical_claim(
   reference_wire : String,
   token : String,
   anchor_identity : String,
-  anchor_device : String,
-  anchor_inode : String,
   publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
@@ -393,8 +391,6 @@ pub fn client_prepare_node_values_physical_claim(
   let owner : @publication_host.ClientLocalExecutionOwnerOriginal = {
     token,
     anchor_identity,
-    anchor_device,
-    anchor_inode,
   }
   prepare_node_values_start_step(
     pending,

@@ -204,7 +204,8 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
       assert.deepEqual(counts, {A: 1, B: 1});
       for (const label of ['A', 'B'] as const) {
         const files = await readdir(join(directory, `host-${label}`), {recursive: true});
-        assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')), [join('state', 'client.sqlite3')]);
+        assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')).sort(),
+          [join('publication', ['.actql-publication-owner', 'sqlite3'].join('.')), join('state', 'client.sqlite3')]);
       }
     }
     return {counts: {...counts}, rows: [{id: 1}, {id: 2}],

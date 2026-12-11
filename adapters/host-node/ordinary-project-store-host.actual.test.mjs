@@ -10,6 +10,7 @@ import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {inspect, promisify} from 'node:util';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 
 const execute = promisify(execFile);
@@ -160,6 +161,6 @@ for (const variant of [
       process.chdir(previous);
     }
     if (primary !== undefined) throw primary;
-    await assert.rejects(access(join(directory, 'host/publication/owner/owner.json')), {code: 'ENOENT'});
+    assertStoreOwnerAvailable(join(directory, 'host', 'publication'));
     scratch.passed();
   });

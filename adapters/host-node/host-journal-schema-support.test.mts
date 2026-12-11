@@ -63,7 +63,7 @@ test('selected own-DDL bytes cover the actual primary, Source and observation sc
   // Facts and Context tables also require the first Plan admission to carry
   // their optional originals. Debug entry, Sample metadata and payloads
   // require their respective selected park, start and adoption.
-  const selectedSql = support.sql.filter(sql => !sql.startsWith('CREATE TABLE client_local_execution_owners (') &&
+  const selectedSql = support.sql.filter(sql => !sql.startsWith('CREATE TABLE client_local_execution_lock_receipts (') &&
     !sql.startsWith('CREATE TABLE client_run_explanation_originals (') &&
     !sql.startsWith('CREATE TABLE client_run_explanation_context_originals (') &&
     !sql.startsWith('CREATE TABLE client_run_explanation_plan_originals (') &&

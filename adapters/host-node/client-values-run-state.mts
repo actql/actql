@@ -31,6 +31,7 @@ type SavedStatusSource = Readonly<{
 type StatusResult = Readonly<{wire: string}> | Readonly<{kind: 'refused' | 'cancelled' | 'state'; code: string; cause: unknown}>;
 type Runtime = Readonly<{
   clientRestoreJournalSavedRunState(saved: object): unknown;
+  clientNodeSavedRunStatusReadError(issue: unknown): unknown;
   clientNodeStatusRun(journal: ScopedFacts, source: SavedStatusSource,
     fund: Operation['commonStatus']['fund'], release: () => Promise<void>, readOnly: boolean): Promise<StatusResult>;
 }>;
@@ -58,7 +59,7 @@ export function bindNodeValuesRunState(moon: unknown,
   if (typeof runtime?.clientRestoreJournalSavedRunState !== 'function' || typeof runtime.clientNodeStatusRun !== 'function') {
     throw fail('RunStateObservationUnavailable');
   }
-  const readSaved = bindJournalSavedRunRead(moon);
+  const readSaved = bindJournalSavedRunRead(moon, runtime.clientNodeSavedRunStatusReadError);
   const originalJournal = journal.scopedFacts;
   const {policy} = journal.publisherInstallation(moon);
   function restoreUnpublished(saved: object): RetainedRunState | undefined {

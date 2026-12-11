@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
+import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
 
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
@@ -203,7 +204,7 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         if (typeof path !== 'string' || !path.isWellFormed() || !path ||
             Buffer.byteLength(path) > bounds.maxPathBytes) fail('InvalidLocalFilePath');
         const components = path.split('/');
-        if (components.some(name => !name || name === '.' || name === '..' || name.includes('\0')) ||
+        if (components.some(name => !name || name === '.' || name === '..' || name.includes('\0') || isNodeStoreOwnerArtifact(name)) ||
             components.length - 1 > bounds.maxDepth) fail('InvalidLocalFilePath');
         return components;
       }
@@ -242,6 +243,7 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
                 const name = decoder.decode(bytes), relative = prefix + name;
                 if (!name || name === '.' || name === '..' || /[\/\0]/u.test(name) ||
                     Buffer.byteLength(relative) > bounds.maxPathBytes) fail('InvalidLocalFilePath');
+                if (isNodeStoreOwnerArtifact(name)) continue;
                 const kind = call('fileRootEntryKind', directory.original, name);
                 if (kind === 'directory') await visit(directory.original, name, relative + '/', depth + 1);
                 else if (kind === 'file') {
