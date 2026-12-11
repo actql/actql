@@ -24,11 +24,12 @@ type RunReference = Readonly<{namespaceId: string; authorityScopeCid: string; ru
 type RequestSelection = Readonly<{authorityScopeCid: string; requestId: string}>;
 type SelectedRequestBinding = Readonly<{requestId: string; ref: RunReference}>;
 type SelectedRowDetail = Readonly<{
-  ref?: RunReference; rowOwner: string; selection: 'run-definition' | 'request'; rowKind: string;
+  ref?: RunReference; rowOwner?: 'request-journal'; selection: 'run-definition' | 'request'; rowKind: string;
   returnedRows: number; unrelatedRows?: number; coverage: string;
   requestSelection?: RequestSelection; selectedRowRef?: RunReference; runSelectionCid?: string;
 }>;
-type SelectedRows = Omit<SelectedRowDetail, 'ref' | 'selection' | 'returnedRows' | 'unrelatedRows'> & {
+type SelectedRows = Omit<SelectedRowDetail, 'ref' | 'rowOwner' | 'selection' | 'returnedRows' | 'unrelatedRows'> & {
+  rowOwner?: SelectedRowDetail['rowOwner'];
   ref?: RunReference; selection: SelectedRowDetail['selection'] | 'mixed-selected';
   returnedRows: number; unrelatedRows?: number; unavailable?: boolean;
 };
@@ -146,7 +147,9 @@ function accumulateSelectedRows(context: ObservationFrame | undefined, detail: S
   if (context === undefined || context.selectedRowsClosed || detail === null ||
       typeof detail !== 'object' || Array.isArray(detail)) return false;
   const {ref, rowOwner, selection, rowKind, returnedRows, unrelatedRows, coverage} = detail;
-  if (rowOwner !== 'request-journal' || !['run-definition', 'request'].includes(selection) ||
+  if ((rowOwner !== 'request-journal' && (rowOwner !== undefined || selection !== 'run-definition' ||
+        unrelatedRows !== undefined || detail.runSelectionCid !== undefined)) ||
+      !['run-definition', 'request'].includes(selection) ||
       rowKind !== 'run' || coverage !== 'selected-returned' ||
       !Number.isSafeInteger(returnedRows) || returnedRows < 0 ||
       unrelatedRows !== undefined && (!Number.isSafeInteger(unrelatedRows) ||
@@ -188,6 +191,7 @@ function accumulateSelectedRows(context: ObservationFrame | undefined, detail: S
       previous.ref.namespaceId !== ref.namespaceId || previous.ref.authorityScopeCid !== ref.authorityScopeCid ||
       previous.ref.runDefinitionCid !== ref.runDefinitionCid) previous.ref = undefined;
   if (previous.selection !== selection) previous.selection = 'mixed-selected';
+  if (previous.rowOwner !== rowOwner) previous.rowOwner = undefined;
   previous.returnedRows = returned; previous.unrelatedRows = unrelated;
   return true;
 }
@@ -642,7 +646,8 @@ export function installHostObservation(connection: ObservationConnection | undef
       // One bounded record for this existing ingress, not another durable
       // observation transaction for each native get. Unknown classification
       // and missing original correlation remain absent, not zero or a new Run.
-      const attributes = Object.freeze({'actql.rows.owner': rows.rowOwner,
+      const attributes = Object.freeze({
+        ...(rows.rowOwner === undefined ? {} : {'actql.rows.owner': rows.rowOwner}),
         'actql.rows.selection': rows.selection, 'actql.rows.kind': rows.rowKind,
         'actql.rows.returned': rows.returnedRows,
         ...(rows.unrelatedRows === undefined ? {} : {'actql.rows.unrelated': rows.unrelatedRows}),
@@ -813,6 +818,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     // copied state is not authorization or an observation-delivery ACK.
     applicationCallbackState: () => callbackState,
     canMeasureResources: () => !closed && config.allowed.has('compute') && config.measurements.has('resources'),
+    canMeasureRows: () => !closed && observeRows,
     captureManagedRun(ref: RunReference, readUsage?: ManagedUsageReader) {
       if (closed || !config.allowed.has('compute') || !config.measurements.has('resources')) return undefined;
       if (!cid(ref?.runDefinitionCid) || typeof readUsage !== 'function') {
@@ -840,8 +846,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     noteLoss: () => drop('budgetUnavailable'),
     diagnostic(name: string, detail?: ObservationFacts & Partial<SelectedRowDetail>) {
       if (name === 'selected_rows_observed') {
-        if (closed || config.eventLevel !== 'diagnostic' || !config.allowed.has('run') ||
-            !config.measurements.has('rows')) return;
+        if (closed || !observeRows) return;
         let captured = false;
         try {
           const context = contexts.getStore();

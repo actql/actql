@@ -1,9 +1,9 @@
-import test from 'node:test';
+import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer as httpsServer} from 'node:https';
 import {createServer as httpServer} from 'node:http';
-import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
@@ -18,6 +18,8 @@ import {openInstalledRemoteHttpHost} from '../local-node/http-host.mjs';
 import {connect as remoteConnect, getSubmissionCheckObservation, getSubmissionOutcome,
   getCheckInput, resolveCheckLocation} from '../sdk/index.mjs';
 import {localSqliteCombinedFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
+import {observeCombinedRunJournal, registerSqliteOpenRecorder} from
+  '../../adapters/host-node/fixtures/sqlite-open-record.fixture.mjs';
 import {records, attributes, field, assertNoMetricExemplars} from './test/otlp-fixture.mjs';
 
 import type {AddressInfo} from 'node:net';
@@ -34,6 +36,9 @@ type StructureReason = ReportedCheck['report']['reasons'][number] & Readonly<{
 type RejectedSubmission = Extract<NonNullable<ReturnType<typeof getSubmissionOutcome>>, {problem: unknown}>;
 type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
 type Code = Readonly<{code?: string; cause?: Readonly<{code?: string}>}>;
+
+const sqliteRecorder = registerSqliteOpenRecorder();
+after(() => sqliteRecorder.deregister());
 
 const sentinel = 'SECRET_SENTINEL';
 const parent = {traceId: '3'.repeat(32), spanId: '4'.repeat(16), traceFlags: 1};
@@ -65,13 +70,44 @@ function journalCount(path: string, sql: string) {
 
 for (const [transport, mode] of [['local', 'normal'], ['https', 'normal'],
   ['local', 'export-failure'], ['local', 'overflow'], ['local', 'disabled'],
-  ['https', 'unsampled-parent'], ['local', 'denied-run-read']]) {
+  ['https', 'unsampled-parent'], ['local', 'denied-run-read'],
+  ['https', 'export-failure'], ['https', 'denied-run-read'],
+  ['local', 'observation-commit-lost'], ['local', 'row-diagnostics']]) {
 test(`public ${transport} Host: ${mode} observations preserve execution`, async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-otel-public-'));
+  let diagnosticRunCid: string | undefined;
+  let observationCommitLosses = 0;
+  if (mode === 'observation-commit-lost') {
+    const writesObservation = new WeakSet<DatabaseSync>();
+    const prepare = DatabaseSync.prototype.prepare;
+    const exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+      const statement = Reflect.apply(prepare, this, [sql]);
+      if (/^INSERT INTO client_observation_runs\b/u.test(sql.trim())) {
+        const database = this, run = statement.run;
+        statement.run = function (...args: Parameters<typeof run>) {
+          const result = Reflect.apply(run, statement, args);
+          writesObservation.add(database);
+          return result;
+        } as typeof run;
+      }
+      return statement;
+    });
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      const result = Reflect.apply(exec, this, [sql]);
+      if (sql === 'COMMIT' && writesObservation.delete(this) && observationCommitLosses === 0) {
+        observationCommitLosses++;
+        throw new Error('ObservationCommitResponseLostForTest');
+      }
+      return result;
+    });
+  }
   const sink = await collect(t, mode === 'export-failure');
   const adapter = createNodeHostObservability(mode === 'disabled' ? {} : {endpoint: sink.endpoint,
     metrics: {endpoint: `${sink.endpoint}/v1/metrics`},
     logs: {endpoint: `${sink.endpoint}/v1/logs`},
+    ...(mode === 'row-diagnostics' ? {events: {level: 'diagnostic'},
+      measurements: {include: ['duration', 'resources', 'rows']}} : {}),
     ...(mode === 'overflow' ? {projectionLimits: {queueRecords: 1}} : {})});
   const keys = generateKeyPairSync('ed25519');
   const owner = userInfo().username;
@@ -88,8 +124,10 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: owner,
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}]},
   };
-  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  await mkdir(installation.directory);
   const combined = transport === 'local';
+  const observeJournal = combined ? observeCombinedRunJournal(installation.directory) : undefined;
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = combined ? join(installation.directory, stateDirectory, journalDatabaseFile)
     : join(installation.directory, 'requests/client-requests.sqlite3');
   const runRows = () => journalCount(journal, combined
@@ -152,6 +190,9 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.equal(runRows(), 0,
         'a rejected structured submission creates no Run');
     }
+    const other = mode === 'row-diagnostics' ? await client.startSource(program, {format: 'json',
+      submissionRef: client.newSubmission({nonce: 'other-observed-run'})}) : undefined;
+    if (other !== undefined) assert.equal((await other.wait()).status, 'succeeded');
     const run = await client.startSource(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'first-observed-run'})});
     if (mode === 'denied-run-read') {
@@ -161,7 +202,12 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.equal((await run.wait()).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(),
         [{id: 1, secret: sentinel}, {id: 2, secret: sentinel}]);
-      assert.equal(runRows(), 1);
+      assert.equal(runRows(), other === undefined ? 1 : 2);
+      if (other !== undefined) {
+        assert.notEqual(run.ref.runDefinitionCid, other.ref.runDefinitionCid);
+        diagnosticRunCid = run.ref.runDefinitionCid;
+        assert.equal((await run.status()).status, 'succeeded');
+      }
       if (mode === 'normal') {
         assert.equal((await run.status()).status, 'succeeded');
         const before = adapter.status().projection!.repeated;
@@ -174,8 +220,18 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     if (server) { await new Promise<Error | undefined>(resolve => server!.close(resolve)); server = undefined; }
     await host?.close(); host = undefined;
   });
+  if (observeJournal !== undefined) {
+    const databaseOpens = observeJournal();
+    t.diagnostic(`Run Journal SQLite opens: ${JSON.stringify(databaseOpens)}`);
+  }
   const logs = Buffer.concat(sink.packets.filter(packet => packet.path === '/v1/logs').map(packet => packet.body));
   for (const packet of sink.packets) assert.equal(packet.body.includes(Buffer.from(sentinel)), false);
+  if (mode === 'observation-commit-lost') {
+    assert.equal(observationCommitLosses, 1);
+    assert.ok(adapter.status().projection!.budgetUnavailable > 0);
+    t.diagnostic('observation COMMIT response lost once; public wait and Result still succeeded');
+    return;
+  }
   if (mode === 'denied-run-read') return;
   if (mode === 'disabled') {
     assert.equal(sink.packets.length, 0);
@@ -208,6 +264,22 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     .filter(values => values['actql.event'] === 'owner_observed');
   assert.ok(ownerRecords.some(values => values['actql.outcome'] === 'succeeded' &&
     /^sha256:[a-f0-9]{64}$/u.test(values['actql.run.definition_cid'] as string)));
+  if (mode === 'row-diagnostics') {
+    assert.ok(diagnosticRunCid);
+    const facts = logRecords.map(record => attributes(record, 6))
+      .filter(values => values['actql.run.definition_cid'] === diagnosticRunCid);
+    assert.ok(facts.some(values => values['actql.event'] === 'owner_observed' &&
+      values['actql.outcome'] === 'succeeded'));
+    assert.ok(facts.some(values => values['actql.event'] === 'resources_observed' &&
+      values['actql.resource.scope'] === 'managed-run-ledger'));
+    assert.ok(facts.some(values => values['actql.event'] === 'selected_rows_observed' &&
+      !Object.hasOwn(values, 'actql.rows.owner') &&
+      values['actql.rows.selection'] === 'run-definition' &&
+      values['actql.rows.kind'] === 'run' &&
+      values['actql.rows.returned'] === 1n &&
+      !Object.hasOwn(values, 'actql.rows.unrelated') &&
+      values['actql.rows.coverage'] === 'selected-returned'));
+  }
   assertNoMetricExemplars(sink.packets);
   assert.equal(logs.includes(Buffer.from('actql.check.verdict')), true);
   assert.equal(logs.includes(Buffer.from('invalid')), true);
