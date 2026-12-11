@@ -599,6 +599,9 @@ type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationCont
   NonNullable<Parameters<typeof prepareInstalledProjectLocalFiles>[0]> &
   Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & Readonly<{
     clientNodeInstalledHostProfile(remote: boolean, scopeRef: string, workspace: string, debugOperations: boolean): string;
+    clientNodeHostConnectionMatches(principal: string, mode: string, namespace: string, authorityScope: string,
+      actor: string, connectionMode: string, connectionOwner: string, hasReference: boolean,
+      requestedNamespace: string, requestedScope: string): boolean;
     clientProgramInstallMockProfile?(maxBytes: number, maxNodes: number, maxDepth: number,
       maxMembers: number, contractNodes: number, contractDepth: number, contractTextBytes: number,
       maxWork: number): unknown;
@@ -2408,13 +2411,14 @@ function bindNodeHostNegotiation(moon: BootstrapRuntime, scopeRef: string, mode:
   };
 }
 
-function bindInstalledHostConnection(mode: 'local' | 'remote', principalId: string,
+function bindInstalledHostConnection(moon: Pick<BootstrapRuntime, 'clientNodeHostConnectionMatches'>,
+    mode: 'local' | 'remote', principalId: string,
     scope: NonNullable<HostConnectionInput['ref']>, assertCurrent?: () => undefined) {
   return ({principalId: actual, connection, ref}: HostConnectionInput) => {
     assertCurrent?.();
-    return actual === principalId &&
-      (connection as WireConnection).mode === mode && (connection as WireConnection).owner === mode &&
-      (ref === undefined || ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid);
+    const {mode: connectionMode, owner} = connection as WireConnection;
+    return moon.clientNodeHostConnectionMatches(principalId, mode, scope.namespaceId, scope.authorityScopeCid,
+      actual, connectionMode, owner, ref !== undefined, ref?.namespaceId ?? '', ref?.authorityScopeCid ?? '');
   };
 }
 
@@ -4567,7 +4571,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       selectedJournalOwner.assertCurrent();
       return undefined;
     };
-    const hostConnection = bindInstalledHostConnection(mode, principal, scope, current);
+    const hostConnection = bindInstalledHostConnection(moon, mode, principal, scope, current);
     const checkpointActors = checkpointSigning === undefined ? undefined
       : checkpointRoles(principal, checkpointSigning.trusted, authorization?.reviewReaders);
     const checkpointConnection = bindInstalledCheckpointConnection(mode,
@@ -5844,17 +5848,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const cancellation = installNodeValuesCancellation(moon, local.journal);
     type CancellationRequest = HostRequest<'cancel' | 'lookup-cancellation'>;
-    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) =>
-      moon.clientNodeValuesCancellationAuthority(mode, checkpointRoute ?? '', mockSourceInstallation, configuredSourceOnly, () => {
+    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>) =>
+      moon.clientNodeValuesCancellationAuthority(() => {
         request.signal?.throwIfAborted();
         return hostConnection(request);
       }, () => {
         request.signal?.throwIfAborted();
         current();
-      }, () => {
-        const decision = moon.executionAuthorizationEvaluate(currentAccount(), local.principal, local.connection,
-          'run', observe ? 'read' : 'cancel');
-        return JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome === 'allow';
       });
     function checkpoints(request: HostRequest<'checkpoints'>): WireCheckpointPage {
       request.signal?.throwIfAborted();
@@ -6899,7 +6899,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       lookupSubmission: request => withSubmissionWork(request, submission.lookupSubmission),
       lookupRequest: request => withSubmissionWork(request, submission.lookupRequest),
       cancel: request => {
-        const authorized = cancellationCurrent(request, false);
+        const authorized = cancellationCurrent(request);
         if (!authorized()) return Object.freeze({kind: 'refused', attemptRef: request.attemptRef,
           guarantee: 'attempt_uncommitted_unconsumed', reason: 'authorization'});
         return withCancellation(request, authorized, ({target, fund, current}) => {
@@ -6916,7 +6916,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         });
       },
       cancelRequest: request => {
-        const authorized = cancellationCurrent(request, false);
+        const authorized = cancellationCurrent(request);
         if (!authorized()) throw clientOperationError('ClientRequestCancellationDenied');
         workspace.begin(request);
         let failure: unknown;
@@ -6930,7 +6930,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         } catch (cause) {failure = cause; throw cause;}
         finally {workspace.close(request, failure);}
       },
-      lookupCancellation: request => withCancellation(request, cancellationCurrent(request, true), ({target, fund, current}) =>
+      lookupCancellation: request => withCancellation(request, cancellationCurrent(request), ({target, fund, current}) =>
         cancellation.lookup(target, fund, current)),
       async attach(request) {
         request.signal?.throwIfAborted();
@@ -7145,7 +7145,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           control.runDefinitionRunId(retained.runDefinition);
       }});
     if (observation !== undefined) journal!.installObservationProjection(observation);
-    const hostConnection = bindInstalledHostConnection(mode, principalId, {namespaceId, authorityScopeCid});
+    const hostConnection = bindInstalledHostConnection(moon, mode, principalId, {namespaceId, authorityScopeCid});
     const authorizedScope = ({principalId: actual}: Pick<HostConnectionInput, 'principalId'>) =>
       actual === principalId ? {namespaceId, authorityScopeCid} : undefined;
     // One installed read policy supplies negotiation and the authorized

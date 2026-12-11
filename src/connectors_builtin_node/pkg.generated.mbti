@@ -470,6 +470,8 @@ pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, 
 
 pub fn client_node_effect_projection_is_terminal(String, () -> String) -> Bool
 
+pub fn client_node_host_connection_matches(String, String, String, String, String, String, String, Bool, String, String) -> Bool
+
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_inspect_run(String, String, () -> @js_async.Promise[NodeInspectValue], () -> Unit, () -> NodeInspectOriginal, () -> @js_async.Promise[NodeInspectValue]) -> @js_async.Promise[NodeInspectOutcome]
@@ -528,7 +530,7 @@ pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int6
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
-pub fn client_node_values_cancellation_authority(String, String, Bool, Bool, () -> Bool, () -> Unit, () -> Bool) -> () -> Bool
+pub fn client_node_values_cancellation_authority(() -> Bool, () -> Unit) -> () -> Bool
 
 pub fn client_node_values_prework_cleanup_ready(ClientNodeValuesPreworkStopFacts, Bool) -> Bool
 

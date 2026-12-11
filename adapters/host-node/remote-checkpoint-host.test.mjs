@@ -49,6 +49,7 @@ import {withFixtureConnector} from
 import {canonicalJson} from './local-account-config.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
+import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
   from '../../scripts/fixtures/two-source-public-query.mjs';
@@ -1028,6 +1029,63 @@ test('the installed Journal lists Checkpoints for registered reviewers without g
   await assert.rejects(host.as('stranger-token'), {code: 'ClientConnectionDenied'});
   assert.equal(host.dispatches(), 0);
   await client.close();
+});
+
+test('HTTPS owner cancellation and lookup bind the live connection and Scope independently of the Account', async t => {
+  const accountRoot = await mkdtemp(join(scratch, 'owner-cancel-account-'));
+  t.after(() => rm(accountRoot, {recursive: true, force: true}));
+  const accountConfig = join(accountRoot, 'account.json');
+  await writeFile(accountConfig, runAcceptanceConfiguration('allow'), {mode: 0o600});
+  const host = await remoteHost(t, protectedHost(undefined, {accountConfig}));
+  const token = 'owner-cancel-account-token';
+  tokens.set(token, owner);
+  try {
+    const client = await host.as(token);
+    try {
+      const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+      const requestId = submittedRequestId(run);
+      const state = await run.wait();
+      assert.equal(state.status, 'succeeded');
+      await writeFile(accountConfig, '{invalid JSON');
+      const cancelId = 'owner-cancel';
+      const expectedRevision = state.control.revision;
+      const receipt = await run.cancel({cancelId, expectedRevision});
+      assert.equal(receipt.kind, 'already_satisfied');
+      const {cancellation} = receipt;
+      assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
+      assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
+
+      const dispatches = host.dispatches();
+      let transactions = 0;
+      const exec = DatabaseSync.prototype.exec;
+      t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+        if (/^BEGIN(?:\s|$)/u.test(sql)) transactions++;
+        return exec.call(this, sql);
+      });
+      const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
+      async function refuse(credential, ref, code) {
+        const target = {connection, ref, cancelId, expectedRevision};
+        for (const [operation, body] of [
+          ['cancel', {...target, attemptRef: {operation: 'cancel', attemptId: 'owner-denied'}}],
+          ['lookup-cancellation', target],
+          ...(ref === run.ref ? [['cancel-request', {connection, requestId}]] : []),
+        ]) {
+          const response = await fetch(new URL('actql/client/0.1/' + operation, host.options(credential).endpoint), {
+            method: 'POST', headers: {authorization: 'Bearer ' + credential, 'content-type': 'application/json'},
+            body: JSON.stringify(body),
+          });
+          assert.equal(response.status, 403, operation);
+          assert.equal((await response.json()).code, code, operation);
+        }
+      }
+      await refuse('reviewer-token', run.ref, 'ClientConnectionDenied');
+      await refuse(token, {...run.ref, authorityScopeCid: 'sha256:' + 'f'.repeat(64)}, 'ClientConnectionDenied');
+      tokens.delete(token);
+      await refuse(token, run.ref, 'ClientAuthenticationDenied');
+      assert.equal(transactions, 0);
+      assert.equal(host.dispatches(), dispatches);
+    } finally {await client.close();}
+  } finally {tokens.delete(token);}
 });
 
 for (const route of ['legacy', 'combined']) {
