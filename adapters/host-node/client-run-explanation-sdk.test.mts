@@ -23,7 +23,7 @@ test('Execution.explain reads frozen original structural DATA without dispatch',
     authorizeConnection: () => true, negotiate: () => profile, maxRowBytes: 1024,
     attach: value => ({ref: value.ref, durability: 'volatile', revision: 0}),
     runExplanation(value, consume) {reads++; assert.deepEqual(value.ref, ref); return consume(structuredClone(runExplanation));},
-    submit() {starts++; throw Error('No execution');}});
+    submitIntent() {starts++; throw Error('No execution');}});
   const client = await connectInProcess({mode: 'local', owner: 'local'}, port);
   t.after(() => client.close());
   assert.equal(typeof client.explain, 'function', 'static Client API remains distinct');
@@ -121,7 +121,7 @@ test('Execution.explainContext reads one original projection and independently c
     runExplanation(input, consume) {
       operations.push('legacy'); return consume(structuredClone(runExplanation));
     },
-    submit() {assert.fail('read cannot submit');}});
+    submitIntent() {assert.fail('read cannot submit');}});
   const client = await connectInProcess({mode: 'local', owner: 'local'}, port);
   t.after(() => client.close());
   const run = await client.attach(ref);

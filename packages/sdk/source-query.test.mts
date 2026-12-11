@@ -12,7 +12,6 @@ import {connect, getSubmissionInput, getSubmissionOutcome, explainSubmission, Re
   ClientError, type Client, type StandardSchemaV1} from './index.mjs';
 import {type ClientHostOperation,
   type WireClientBodyByOperation} from '@actql/client-wire';
-import {performClientSubmit} from '../../adapters/host-node/client-submit.mjs';
 
 const cid = (x: string) => `sha256:${x.repeat(64)}`;
 const ref = {namespaceId: 'query-test', authorityScopeCid: cid('a'),
@@ -138,22 +137,6 @@ test('unsupported Debug negotiation sends nothing and retains the original pendi
     return true;
   });
   assert.equal(f.count('submit-intent'), 0); assert.equal(f.count('wait'), 0); assert.equal(f.count('read'), 0);
-});
-
-test('legacy submit refuses explicit Debug before preparation without changing omitted-profile dispatch', async () => {
-  let prepared = 0, submitted = 0;
-  const connection = {mode: 'remote' as const, owner: 'remote' as const, consentRefs: [], runners: []};
-  const original = {};
-  const options = {connection, requestId: 'legacy-profile',
-    prepare() {prepared++; return original;},
-    submit(value: unknown) {assert.equal(value, original); submitted++; return {ref, durability: 'durable' as const, revision: 1};}};
-  await assert.rejects(performClientSubmit({...options, executionProfile: 'debug'}),
-    {code: 'ClientProgramUnsupported'});
-  assert.equal(prepared, 0); assert.equal(submitted, 0);
-  const result = await performClientSubmit(options);
-  assert.ok('ref' in result);
-  assert.deepEqual(result.ref, ref);
-  assert.equal(prepared, 1); assert.equal(submitted, 1);
 });
 
 test('short queries eagerly submit once and share a native Promise Result', async t => {

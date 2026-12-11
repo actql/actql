@@ -1,7 +1,6 @@
 // Installed Local Client Host ingress. It shares public validation and Host
 // services with HTTP ingress while keeping control and Result rows in process.
 import {ClientError} from '../../packages/sdk/index.mjs';
-import {performClientSubmit} from './client-submit.mjs';
 import {projectClientCheckUnavailable} from './client-check.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
@@ -58,8 +57,6 @@ type ExplanationConsumer = (view: unknown) => unknown;
 type ReplyConsumer = (view: unknown, assertCurrent: () => void) => unknown;
 type HandlerPorts = Readonly<{
   negotiate: Handler<'connect'>;
-  prepareSubmit?: Handler<'submit'>;
-  submit?: Handler<'submit'>;
   submitIntent?: Handler<'submit-intent' | 'restart-intent'>;
   submitNamedIntent?: Handler<'submit-named-intent'>;
   lookupSubmission?: Handler<'lookup-submission'>;
@@ -226,6 +223,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
   async function performRequest(installation: HostInstallation, operation: ClientHostOperation,
       body: unknown, signal: AbortSignal | undefined, start?: StartInstalledOperation) {
     try {
+      if (operation === 'submit') fail('UnknownClientOperation');
       if (operation === 'lookup-submission') signal?.throwIfAborted();
       const needsInstallation = start !== undefined && operation !== 'connect';
       // Keep one owned wire snapshot across the optional installation wait.
@@ -233,7 +231,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
       const prepared = prepareClientHostRequest(operation,
         operation === 'read' ? {...(body as object), format: 'jsonl'} : body, needsInstallation);
       if (prepared === undefined) fail('InvalidClientRequest');
-      const tracksSource = ['plan', 'static-explanation', 'submit', 'submit-intent',
+      const tracksSource = ['plan', 'static-explanation', 'submit-intent',
         'submit-named-intent', 'restart-intent'].includes(operation);
       bindOperationRequest(installation, tracksSource, body, prepared.body);
       if (needsInstallation) {
@@ -256,7 +254,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
 
   async function performInstalledOperation(installation: HostInstallation, operation: ClientHostOperation,
       {body, connection}: PreparedBody, tracksSource: boolean, signal?: AbortSignal) {
-    const {negotiate, prepareSubmit, submit, submitIntent, submitNamedIntent, lookupSubmission,
+    const {negotiate, submitIntent, submitNamedIntent, lookupSubmission,
       attach, lookupRequest, stateService, runStateObservation, describeResult, deliverResult, observeRun, observeOwners,
       wait, deliveryAttempt, cancel, lookupCancellation, cancelRequest, reconcile, checkpoints, checkpointReview,
       resolve, discovery, check, plan, staticEffectExplanation, inspectRun, runPlan,
@@ -271,7 +269,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
         const original = bindOperationRequest(installation, tracksSource, admittedBody, Object.freeze({principalId, connection,
           ...Object.fromEntries(Object.entries(admittedBody).filter(([key]) =>
             key !== 'connection')),
-          ...(signal === undefined || ['submit', 'submit-intent', 'submit-named-intent', 'restart-intent', 'lookup-submission'].includes(operation)
+          ...(signal === undefined || ['submit-intent', 'submit-named-intent', 'restart-intent', 'lookup-submission'].includes(operation)
             ? {} : {signal}),
           ...(preparedProgram === undefined ? {} : {preparedProgram}),
         }));
@@ -284,13 +282,6 @@ export function createNodeInProcessClientHost(options: HostInstallation,
           fail('InvalidClientHostProfile');
         }
         return profile;
-      }
-      if (operation === 'submit') {
-        return await performClientSubmit({connection, requestId: admittedBody.requestId,
-          executionProfile: admittedBody.executionProfile,
-          prepare: prepareSubmit === undefined ? undefined :
-            () => invoke(prepareSubmit),
-          submit: prepared => invoke(submit, prepared)});
       }
       if (operation === 'submit-named-intent') {
         const answer = await invoke(submitNamedIntent);

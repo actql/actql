@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {parse} from 'acorn';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, connect} from '../../packages/sdk/index.mjs';
-import {connectInProcess} from '../../packages/sdk/host-port.mjs';
+import {canonicalJson, connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {createDiagnosticObserver, diagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
 import {resultDescriptionLimits} from '../../packages/client-wire/index.mjs';
@@ -20,6 +21,17 @@ import './http-required-preparation.test.mjs';
 const ref = {namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`};
+function submissionRequest(connection, text = 'SELECT 1 AS n') {
+  const intent = {kind: 'aql', input: {text, format: 'sql'}, parameters: null};
+  return {connection, ...intent,
+    submissionRef: {epoch: {version: 'actql-submission-epoch/0.1',
+      authorityScopeCid: ref.authorityScopeCid, epochNonce: 'd'.repeat(64),
+      notBefore: 0, expiresAt: 4102444800000, authenticator: 'e'.repeat(64)}, nonce: 'saved-id'},
+    attemptRef: {operation: 'submit', attemptId: 'saved-attempt'},
+    intentCid: 'sha256:' + createHash('sha256').update(canonicalJson({
+      version: 'actql-submitted-intent/0.1', intent}, {dataKeys: true})).digest('hex')};
+}
+
 const state = {version: 'actql-run-state/0.1', run_id: 'run-a',
   status: 'succeeded', revision:0, updated_at: '2026-09-24T00:00:00.000Z',
   next_action: {kind: 'refresh_availability', results: ['answer']},
@@ -291,23 +303,27 @@ test('Client Host rejects missing authentication before touching state', async t
   assert.equal(authorized, 0);
 });
 
-test('installed preparation cannot disappear before Run acceptance', async t => {
-  let admissions = 0;
-  const handler = await createFundedHttpHandler(t, {
+test('installed preparation cannot disappear before Run acceptance', async () => {
+  let preparations = 0, admissions = 0;
+  const handler = createClientHttpHandler({
     authenticate: () => 'principal-a', authorizeConnection: () => true,
-    prepareSubmit: () => undefined,
-    submit: () => { admissions++; return undefined; },
+    prepareRequest(operation) {
+      assert.equal(operation, 'submit-intent');
+      preparations++;
+      return undefined;
+    },
+    submitIntent() { admissions++; return undefined; },
   });
   await withServer(handler, async base => {
-    const response = await fetch(`${base}/actql/client/0.1/submit`, {
+    const connection = {mode: 'local', owner: 'local', runners: [], consentRefs: []};
+    const response = await fetch(`${base}/actql/client/0.1/submit-intent`, {
       method: 'POST', headers: {'content-type': 'application/json'},
-      body: JSON.stringify({connection: {mode: 'local', owner: 'local',
-        runners: [], consentRefs: []}, requestId: 'saved-id', kind: 'aql',
-      input: {text: '{}', format: 'json'}, parameters: null}),
+      body: JSON.stringify(submissionRequest(connection)),
     });
     assert.equal(response.status, 500);
     assert.deepEqual(await response.json(), {code: 'ClientHostFailure'});
   });
+  assert.equal(preparations, 1);
   assert.equal(admissions, 0);
 });
 
@@ -316,14 +332,13 @@ test('Run start denial and changed request intent keep distinct HTTP errors',
     let code = 'ClientRunStartDenied';
     const handler = await createFundedHttpHandler(t, {
       authenticate: () => 'principal-a', authorizeConnection: () => true,
-      submit: () => { throw Object.assign(new Error(code), {code}); },
+      submitIntent: () => { throw Object.assign(new Error(code), {code}); },
     });
     await withServer(handler, async base => {
-      const send = () => fetch(`${base}/actql/client/0.1/submit`, {
+      const connection = {mode: 'local', owner: 'local', runners: [], consentRefs: []};
+      const send = () => fetch(`${base}/actql/client/0.1/submit-intent`, {
         method: 'POST', headers: {'content-type': 'application/json'},
-        body: JSON.stringify({connection: {mode: 'local', owner: 'local',
-          runners: [], consentRefs: []}, requestId: 'saved-id', kind: 'aql',
-        input: {text: '{}', format: 'json'}, parameters: null}),
+        body: JSON.stringify(submissionRequest(connection)),
       });
       const denied = await send();
       assert.equal(denied.status, 403);
@@ -386,14 +401,12 @@ test('malformed wire is rejected before connection authorization', async t => {
     assert.equal((await send({connection: {mode: 'remote',
       owner: 'remote', runners: [], consentRefs: []},
     ref: {...ref, runDefinitionCid: 'opaque-handle'}})).status, 400);
-    const body = Buffer.from(JSON.stringify({connection: {
-      mode: 'remote', owner: 'remote', runners: [], consentRefs: [],
-    }, requestId: 'badé', kind: 'program',
-    input: {version: 'actql/0.1'}, parameters: null}), 'utf8');
+    const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
+    const body = Buffer.from(JSON.stringify(submissionRequest(connection, "SELECT 'é' AS n")), 'utf8');
     const accented = body.indexOf(Buffer.from('é'));
     assert.notEqual(accented, -1);
     body[accented + 1] = 0x28;
-    const invalidUtf8 = await fetch(`${base}/actql/client/0.1/submit`, {
+    const invalidUtf8 = await fetch(`${base}/actql/client/0.1/submit-intent`, {
       method: 'POST', headers: {'content-type': 'application/json'},
       body,
     });
@@ -479,10 +492,14 @@ test('Client Host rejects foreign admissions and invalid attempt evidence',
       runners: [], consentRefs: []};
     let admission = {ref, durability: 'volatile', revision: 1};
     let attempt = {kind: 'not_found'};
+    const {connection: _, ...intent} = submissionRequest(connection);
+    const {attemptRef, submissionRef, intentCid} = intent;
+    const issued = () => ({kind: 'recorded', attemptRef,
+      outcome: {kind: 'ready', submissionRef, intentCid, admission}});
     const handler = await createFundedHttpHandler(t, {
       authenticate: () => 'principal-a',
       authorizeConnection: () => true,
-      submit: () => admission,
+      submitIntent: issued,
       attach: () => admission,
       deliveryAttempt: () => attempt,
     });
@@ -492,12 +509,11 @@ test('Client Host rejects foreign admissions and invalid attempt evidence',
           method: 'POST', headers: {'content-type': 'application/json'},
           body: JSON.stringify({connection, ...fields}),
         });
-      const submit = () => send('submit', {requestId: 'saved-id',
-        kind: 'program', input: {version: 'actql/0.1'}, parameters: null});
-      assert.deepEqual(await (await submit()).json(), admission);
+      const submit = () => send('submit-intent', intent);
+      assert.deepEqual(await (await submit()).json(), issued());
       admission = {...admission, ref: {...ref,
         runDefinitionCid: `sha256:${'c'.repeat(64)}`}};
-      assert.deepEqual(await (await submit()).json(), admission);
+      assert.deepEqual(await (await submit()).json(), issued());
       const foreignAttach = await send('attach', {ref});
       assert.equal(foreignAttach.status, 500);
       assert.deepEqual(await foreignAttach.json(),

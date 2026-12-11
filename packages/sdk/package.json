@@ -15,8 +15,7 @@
       "types": "./host-port.d.mts", "default": "./host-port.mjs"
     },
     "./_internal/source-preparation": "./internal/private-source-preparation.mjs",
-    "./_internal/client-errors": "./internal/client-errors.mjs",
-    "./_internal/legacy-submit": {"types": "./internal/client-observation.generated.d.mts", "default": "./internal/client-observation.generated.mjs"}
+    "./_internal/client-errors": "./internal/client-errors.mjs"
   },
   "files": ["index.mjs", "internal/check-observation.d.mts", "internal/check-observation.mjs",
     "internal/checkpoint-answer-construction.generated.d.mts", "internal/checkpoint-answer-construction.generated.mjs",

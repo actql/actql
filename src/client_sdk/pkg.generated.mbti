@@ -7,8 +7,6 @@ import {
 }
 
 // Values
-pub fn check_legacy_submit_boundary(LegacySubmitBoundary) -> LegacySubmitIssue?
-
 pub fn make_wait_request(RunReference, @json.Json, @json.Json) -> Result[RunObservationRequest, WaitRequestIssue]
 
 // Errors
@@ -34,19 +32,6 @@ pub(all) enum ClientTransportIssue[Cause] {
   InterruptedOrUnconfirmed(Cause)
   TransportFailed(Cause)
 }
-
-pub(all) enum LegacySubmitBoundary {
-  BeforePreparation(String?)
-  BeforeAdmission(Bool, Bool)
-  AfterAdmission(Bool)
-}
-
-pub(all) enum LegacySubmitIssue {
-  UnavailableProfile
-  MissingPreparation
-  InvalidAdmission
-}
-pub fn LegacySubmitIssue::code(Self) -> String
 
 pub struct RunObservation {
   mut latest : @run_publication.RunStateOrder?

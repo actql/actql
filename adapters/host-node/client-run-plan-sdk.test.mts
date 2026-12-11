@@ -25,7 +25,7 @@ for (const mutation of ['none','foreignRun','mapCid','compiledCid','extra','wire
         if (mutation==='compiledCid') view.plan_view.compiled_plan_cid=cid('0');
         if (mutation==='extra') return {...view, preview:{}};
         return view;
-      },submit(){starts++;throw Error('unexpected execution');}});
+      },submitIntent(){starts++;throw Error('unexpected execution');}});
     const client=await connectInProcess({mode:'local',owner:'local'},port);
     t.after(()=> client.close());const run=await client.attach(ref);
     if (mutation==='none') {
