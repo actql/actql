@@ -19,7 +19,7 @@ test "stored capture reservation uses measured shape and retains the unknown fal
   assert_true(estimate.scalar_words < known.upper_bound.scalar_words)
 
   // The parser and complete canonical tree coexist during conversion. The
-  // reservation cannot drop either live forest when the keys are narrow.
+  // reservation must cover both live trees and the ancestor key maps.
   let parser = @source.json_shaped_construction_extent(
     bytes,
     measured.node_upper,
@@ -38,7 +38,22 @@ test "stored capture reservation uses measured shape and retains the unknown fal
     measured.arrays,
     measured.depth_upper,
     0,
+    largest_object_width=width,
   ).unwrap()
+  let unshaped = @json.source_conversion_construction_extent(
+    measured.node_upper,
+    measured.fields,
+    measured.objects,
+    measured.arrays,
+    measured.depth_upper,
+    0,
+  ).unwrap()
+  assert_true(
+    estimate.reference_slots <
+    parser.reference_slots +
+    unshaped.retained.reference_slots +
+    unshaped.scratch.reference_slots,
+  )
   assert_true(
     estimate.record_headers >=
     parser.record_headers +
