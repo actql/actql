@@ -7026,7 +7026,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             scope.namespaceId, scope.authorityScopeCid, after, pageSize)) as Readonly<{definitions: readonly string[]; next?: string}>;
           await Promise.all(page.definitions.map(runDefinitionCid => {
             const ref = {...scope, runDefinitionCid};
-            return retainModelResume(ref, () => open(ref).catch(cause => diagnostic('model_resume_failed', {ref, cause})));
+            return retainModelResume(ref, () => open(ref).catch(cause => {
+              const failure = cause as ContinuationFailure;
+              diagnostic('model_resume_failed', {ref, cause, code: failure?.code ?? failure?.message});
+            }));
           }));
           const next = runtimeUnboxedReferenceOption(page.next) as string | undefined;
           if (next === undefined) return;
