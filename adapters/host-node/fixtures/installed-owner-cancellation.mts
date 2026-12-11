@@ -54,7 +54,7 @@ const loader = registerHooks({resolve(specifier, context, next) {
   const selected = interpositions[specifier as keyof typeof interpositions];
   const target = new URL(specifier, installed).href;
   const binding = 'globalThis[Symbol.for("actql.test.installed-owner-cancellation")]';
-  const body = ['export * from ' + JSON.stringify(target) + ';',
+  const body = [`export * from ${JSON.stringify(target)};`,
     ...Object.keys(selected).map(name => `export const ${name} = ${binding}[${JSON.stringify(specifier)}].${name};`)].join('\n');
   return {url: 'data:text/javascript,' + encodeURIComponent(body), shortCircuit: true};
 }});
