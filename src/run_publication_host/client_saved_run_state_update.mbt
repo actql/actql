@@ -214,6 +214,7 @@ fn prepare_client_run_state_update_body(
       client_submission_reference_record_wire(record.reference),
       record.intent,
       run_admission=record.run_admission,
+      restart_cid=record.restart_cid,
       run_state_original=Some(state.wire()),
       run_state_observation=Some((next, Some(observation.key()))),
       before_construction=if row_construction_funded {

@@ -580,12 +580,31 @@ try {
   // The Coordinator queries until the execution settled and its output
   // subject is observed; an executor entry is recorded before execution.
   const settledQuery = async (dispatch: Dispatch, tag: string) => {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const answer = await within(gateway.query({dispatch}), `${tag} query`);
-      if (answer.state[0] === 3 && answer.subject !== undefined) return answer;
-      await new Promise(resolve => setTimeout(resolve, 100));
+    const started = performance.now();
+    let lastObservation: DispatchAnswer | undefined;
+    let polls = 0;
+    let waitingFor = 'query reply';
+    try {
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        polls += 1;
+        waitingFor = 'query reply';
+        lastObservation = await within(gateway.query({dispatch}), `${tag} query`);
+        if (lastObservation.state[0] === 3 && lastObservation.subject !== undefined) return lastObservation;
+        waitingFor = 'settled state and output subject';
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw new Error(`${tag} did not settle`);
+    } catch (error) {
+      console.error('ACTQL_NATIVE_RESIDENT_SETTLEMENT_FAILURE ' + JSON.stringify({
+        stage: tag, waitingFor, polls, elapsedMs: Math.round(performance.now() - started),
+        lastObservation: lastObservation === undefined ? null : {
+          state: lastObservation.state,
+          revision: String(lastObservation.revision),
+          outputSubjectObserved: lastObservation.subject !== undefined,
+        },
+      }));
+      throw error;
     }
-    throw new Error(`${tag} did not settle`);
   };
   // The Coordinator plans the output, has it delivered to its ingress over
   // the direct route, and releases the holder's retained output.
