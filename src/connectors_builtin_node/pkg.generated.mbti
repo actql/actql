@@ -9121,6 +9121,7 @@ pub(all) struct ClientNodeRestoredModelAttempt {
   attempt_wire : String
   authority_wire : String
   authority_cid : String
+  deferred : @model_execution.SavedModelResponseClaim?
 }
 
 pub(all) struct ClientNodeRestoredModelCall {

@@ -56,7 +56,11 @@ type SavedModelCall = Readonly<{
     bundle_cid: string;
   }>;
 }>;
-type RestoredModelAttempt = Readonly<{attempt_wire: string; authority_wire: string; authority_cid: string}>;
+type RestoredModelResponseAdmission = Readonly<{
+  checkpoint_cid: string; intent_id: string; claimant: string; generation: number; resolution_cid: string;
+}>;
+type RestoredModelAttempt = Readonly<{attempt_wire: string; authority_wire: string; authority_cid: string;
+  deferred?: RestoredModelResponseAdmission}>;
 export type RestoredModelCall = Readonly<{
   slot: number;
   attemptCid: string;
@@ -620,7 +624,8 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
           if (state === 'EnteredUnknown') {
             restoredUnknown.set(slot, attemptCid);
             const original = runtimeUnboxedReferenceOption(saved.original) as RestoredModelAttempt | undefined;
-            restored.push({slot, attemptCid, state, original});
+            restored.push({slot, attemptCid, state, original: original === undefined ? undefined : {...original,
+              deferred: runtimeUnboxedReferenceOption(original.deferred) as RestoredModelResponseAdmission | undefined}});
           } else {
             restored.push({slot, attemptCid, state, bundleCid: bundleCid!});
           }

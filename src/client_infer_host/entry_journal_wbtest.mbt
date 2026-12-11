@@ -164,6 +164,8 @@ test "pending Model Entry uses the exact started Run and observes only its own s
       is Ok(restored) &&
       @publication.run_evidence_value_identity(restored.attempt) == saved.key &&
       restored.identity_cid == cid &&
+      @model.read_saved_model_response_admission(restored, scope, 0, _ => true)
+      is Ok(@model.ImmediateResponseLookup) &&
       @model.read_saved_model_call_entry(scope, 1, request, saved, _ => true)
       is Err(@model.ForeignOriginal),
     )
@@ -183,6 +185,60 @@ test "pending Model Entry uses the exact started Run and observes only its own s
       )
       is Err(@model.ForeignOriginal),
     )
+    let identity_wire = @publication.run_evidence_value_json(expected_identity)
+    let quoted_identity = Json::string(identity_wire).stringify()
+    let wire_field = "\"entry_identity_wire\":" + quoted_identity + ","
+    let without_wire = saved_wire.replace(old=wire_field, new="")
+    checks.push(
+      without_wire != saved_wire &&
+      @model.read_saved_model_call_entry(
+        scope,
+        0,
+        request,
+        { ..saved, body: @utf8.encode(without_wire), },
+        _ => true,
+      )
+      is Err(@model.ForeignOriginal),
+    )
+    let mismatched_wire = @publication_host.client_seal_model_journal_entry_identity(
+      scope,
+      {
+        ordinal: 0,
+        attempt_index: 1L,
+        attempt_cid: saved.key,
+        dispatch_authority_cid: @publication.run_evidence_value_identity(
+          @publication.admit_run_evidence_value(
+            "model_dispatch_authority", authority, 16384, 1024, 20,
+          ).unwrap(),
+        ),
+        admitted_at: "2026-10-02T00:00:00.001Z",
+        model_grant_expires_at: until,
+        admission: @publication.Immediate(
+          Json::object({
+            "run_valid_until": Json::string(until),
+            "dispatch_valid_until": Json::string(until),
+            "parent_resume_fence": Json::null(),
+          }),
+        ),
+      },
+    ).unwrap()
+    let different = saved_wire.replace(
+      old=quoted_identity,
+      new=Json::string(@publication.run_evidence_value_json(mismatched_wire)).stringify(),
+    )
+    checks.push(
+      different != saved_wire &&
+      @model.read_saved_model_call_entry(
+        scope,
+        0,
+        request,
+        { ..saved, body: @utf8.encode(different), },
+        _ => true,
+      )
+      is Ok(restored) &&
+      @model.read_saved_model_response_admission(restored, scope, 0, _ => true)
+      is Err(@model.ForeignOriginal),
+    )
     checks.push(
       !@model.model_call_entry_journal_write_matches_saved(plan, prepared, {
         ..saved,
@@ -200,7 +256,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
   }).unwrap()
   assert_true(fixture_finish(active, initial_work=prefix_work) is Stopped(_))
   assert_eq(sends.val, 0)
-  assert_eq(checks.length(), 15)
+  assert_eq(checks.length(), 17)
   for check in checks {
     assert_true(check)
   }

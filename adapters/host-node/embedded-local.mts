@@ -7206,10 +7206,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             scope.namespaceId, scope.authorityScopeCid, after, pageSize)) as Readonly<{definitions: readonly string[]; next?: string}>;
           await Promise.all(page.definitions.map(runDefinitionCid => {
             const ref = {...scope, runDefinitionCid};
-            return retainModelResume(ref, () => open(ref)).catch(cause => {
+            const report = (cause: unknown) => {
               const failure = cause as ContinuationFailure;
               diagnostic('model_resume_failed', {ref, cause, code: failure?.code ?? failure?.message});
-            });
+            };
+            return retainModelResume(ref, () => open(ref).catch(cause => {
+              // A malformed Entry still rejects the public wait. Other
+              // recovery refusals leave the previously saved Run observable.
+              if ((cause as ContinuationFailure)?.code === 'ModelCallEntryJournalOriginalUnavailable') throw cause;
+              report(cause);
+            })).catch(report);
           }));
           const next = runtimeUnboxedReferenceOption(page.next) as string | undefined;
           if (next === undefined) return;

@@ -164,7 +164,7 @@ pub fn model_call_entry_acknowledgement_current(ModelCallEntryAcknowledgement, M
 
 pub fn model_call_entry_current(ModelCallEntry, ModelPreparedCallSet) -> Bool
 
-pub fn model_call_entry_journal_bound(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int64) -> Int32?
+pub fn model_call_entry_journal_bound(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int64) -> Int32?
 
 pub fn model_call_entry_journal_capacity_successor(ModelCallEntryJournalWrite, (Int64, Int64)?, (Int64, Int64, Int64), Int64, Int64, Int64, preceding_slot? : ((Int32) -> Result[Bool, ModelCallEntryJournalIssue])?) -> Result[ModelCallEntryJournalCapacity, ModelCallEntryJournalIssue]
 
@@ -463,6 +463,8 @@ pub fn read_portable_model_http_chat_file_route(Bytes, String, String, String, S
 pub fn read_portable_model_http_execution_wires(Bytes, @check_environment.Limits) -> (String, String, String, String, String)?
 
 pub fn read_saved_model_call_entry(@run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientJournalPhysicalRow, (Int64) -> Bool) -> Result[SavedModelCallEntry, ModelCallEntryJournalIssue]
+
+pub fn read_saved_model_response_admission(SavedModelCallEntry, @run_publication.BoundModelInvocationScope, Int32, (Int64) -> Bool) -> Result[SavedModelResponseAdmission, ModelCallEntryJournalIssue]
 
 pub fn read_verified_model_slot_replay(@run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, Array[ModelAttemptRecords], @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, Int32) -> Result[ModelSlotReplayRead, ModelExecutionIssue]
 
@@ -1187,6 +1189,7 @@ pub struct SavedModelCallEntry {
   attempt : @run_publication.RunEvidenceValue
   authority : @run_publication.RunEvidenceValue
   identity_cid : String
+  // private fields
 }
 
 pub struct SavedModelCallSettlement {
@@ -1194,6 +1197,20 @@ pub struct SavedModelCallSettlement {
   capture : @run_publication.RunEvidenceValue
   records : ModelAttemptRecords
   attachment : @run_publication.RunEvidenceValue?
+}
+
+pub(all) enum SavedModelResponseAdmission {
+  NoResponseLookup
+  ImmediateResponseLookup
+  DeferredResponseLookup(SavedModelResponseClaim)
+}
+
+pub(all) struct SavedModelResponseClaim {
+  checkpoint_cid : String
+  intent_id : String
+  claimant : String
+  generation : Double
+  resolution_cid : String
 }
 
 pub struct StructuredModelCapability {

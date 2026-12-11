@@ -70,7 +70,9 @@ const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 const [root, transport, scenarioName = 'unicode', observationMode = 'disabled', phase = 'complete'] = process.argv.slice(2);
 assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]);
 const scenario = scenarios[scenarioName];
-const approval = ['stop-second-waiting', 'approve-second', 'stop-first-delegated', 'resume-denied'].includes(phase);
+const deferredResponse = ['approve-second-stop-provider-saved', 'resume-deferred-provider-saved'].includes(phase);
+const approval = deferredResponse ||
+  ['stop-second-waiting', 'approve-second', 'stop-first-delegated', 'resume-denied'].includes(phase);
 let client, host, server, collector, telemetry, otlpRequests = 0;
 try {
   const base = JSON.parse(await readFile(runtime?.environment ?? new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
@@ -152,6 +154,7 @@ try {
         return JSON.parse(scope.policy.wire).unknown_provenance === true;
       }},
     authorization: {accountConfiguration,
+      ...(deferredResponse ? {leaseMs: 8000} : {}),
       ...(phase === 'resume-denied' ? {decide: view => {
         observed.push({name: 'current_infer_rejected', detail: view.subject});
         return {decision: 'reject', subject: view.subject, authority: 'fixture-reviewer'};
@@ -265,7 +268,7 @@ try {
               process.exit(77);
             }
             persistProviderResponse(response);
-            if (phase === 'stop-provider-saved' && !first) {
+            if (['stop-provider-saved', 'approve-second-stop-provider-saved'].includes(phase) && !first) {
               // This is the actual retained physical invocation, reached only
               // after the common owner committed send-start. The provider has
               // fsynced its reply; no ModelResponse has reached the Host yet.
@@ -291,7 +294,7 @@ try {
     client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'synthetic-evidence', durability: 'durable'});
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
   let run;
-  if (['resume', 'approve-second', 'resume-provider-saved', 'resume-unknown', 'resume-denied',
+  if (deferredResponse || ['resume', 'approve-second', 'resume-provider-saved', 'resume-unknown', 'resume-denied',
     'resume-cleanup-pending', 'resume-cleanup-retry', 'resume-corrupt',
     'resume-foreign-attempt', 'resume-foreign-call'].includes(phase)) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
@@ -299,7 +302,7 @@ try {
     assert.equal(found.kind, 'ready', inspect(found));
     run = await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8')));
-    if (phase === 'approve-second') {
+    if (phase === 'approve-second' || phase === 'approve-second-stop-provider-saved') {
       const saved = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
       const page = await client.checkpoints();
       const summary = page.items.find(item => item.checkpointCid === saved.summary.checkpointCid);
@@ -327,10 +330,19 @@ try {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal = await run.wait();
+  let terminal;
+  if (phase === 'resume-deferred-provider-saved') {
+    const deadline = Date.now() + 20000;
+    terminal = await run.status();
+    while (!['succeeded', 'failed', 'cancelled'].includes(terminal.status) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      terminal = await run.status();
+    }
+  } else terminal = await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
-  while (phase === 'approve-second' && ['resuming', 'running'].includes(terminal.status)) {
+  while (['approve-second', 'approve-second-stop-provider-saved'].includes(phase) &&
+      ['resuming', 'running'].includes(terminal.status)) {
     await new Promise(resolve => setTimeout(resolve, 20));
     terminal = await run.wait();
   }

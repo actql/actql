@@ -17,11 +17,12 @@ pub fn model_call_entry_journal_bound(
   call : @publication.RunEvidenceValue,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
+  entry_identity : @publication.RunEvidenceValue,
   maximum : Int64,
 ) -> Int32? {
   // Fixed syntax and the longest slot spelling. Every escaped UTF-16 unit
   // of a borrowed field occupies at most six bytes in the existing writer.
-  let fixed = "{\"attempt\":\"\",\"authority\":\"\",\"call\":\"\",\"entry_identity_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"slot\":2147483647,\"version\":\"actql-native-model-call-original/0.1\"}"
+  let fixed = "{\"attempt\":\"\",\"authority\":\"\",\"call\":\"\",\"entry_identity_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"entry_identity_wire\":\"\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"slot\":2147483647,\"version\":\"actql-native-model-call-original/0.1\"}"
     .length()
     .to_int64()
   let units = @publication.run_evidence_value_json(call).length().to_int64() +
@@ -29,7 +30,13 @@ pub fn model_call_entry_journal_bound(
     @publication.run_evidence_value_json(authority).length().to_int64() +
     @publication_host.client_request_scope_cid(request).length().to_int64() +
     @publication.publication_contract_identity(definition).length().to_int64()
-  guard @relation.checked_preparation_add_product(fixed, units, 6L)
+  guard @encode.quoted_string_construction_extent(
+      @publication.run_evidence_value_json(entry_identity),
+    )
+    is Some((identity_bytes, _)) &&
+    @relation.checked_preparation_add_product(
+      fixed + identity_bytes - 2L, units, 6L,
+    )
     is Some(bound) &&
     bound > 0L &&
     bound < 2147483519L &&
@@ -68,6 +75,11 @@ pub fn encode_model_call_entry_journal(
     @encode.string_value(
       writer,
       @publication.run_evidence_value_identity(entry_identity),
+    )
+    @encode.key(writer, "entry_identity_wire")
+    @encode.string_value(
+      writer,
+      @publication.run_evidence_value_json(entry_identity),
     )
     @encode.key(writer, "request_scope_cid")
     @encode.string_value(
@@ -356,18 +368,6 @@ pub fn prepare_model_call_entry_journal_write(
   if !absent(target) {
     return Ok(None)
   }
-  guard model_call_entry_journal_bound(
-      request,
-      definition,
-      call,
-      attempt,
-      authority,
-      MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
-    )
-    is Some(bound) &&
-    before_construction(bound + target.key.length()) else {
-    return Err(Limit)
-  }
   // The Entry has its own timestamp and Run deadline inside this Write.
   // Account and egress send authorization belong to the invocation's gate.
   guard @publication_host.observe_client_infer_dispatch_time(entry.admission)
@@ -405,6 +405,19 @@ pub fn prepare_model_call_entry_journal_write(
     })
     is Ok(entry_identity) else {
     return Err(ForeignOriginal)
+  }
+  guard model_call_entry_journal_bound(
+      request,
+      definition,
+      call,
+      attempt,
+      authority,
+      entry_identity,
+      MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
+    )
+    is Some(bound) &&
+    before_construction(bound + target.key.length()) else {
+    return Err(Limit)
   }
   project_model_call_entry_journal(
     entry,

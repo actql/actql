@@ -635,9 +635,14 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       for (const saved of restored ?? []) {
         if (saved.state !== 'EnteredUnknown' || saved.original === undefined) continue;
         const {attempt_wire: attemptWire, authority_wire: authorityWire, authority_cid: authorityCid} = saved.original;
+        const {deferred} = saved.original;
         const entry: Entry = {
-          ...select(inventory, scopeKeys), provenance: 'immediate', ordinal: saved.slot,
+          ...select(inventory, scopeKeys), ordinal: saved.slot,
           slotCid: inventory.slots[saved.slot].slotCid, attemptIndex: 1, attemptCid: saved.attemptCid, authorityCid,
+          ...(deferred === undefined ? {provenance: 'immediate'} : {
+            provenance: 'deferred', checkpointCid: deferred.checkpoint_cid, intentId: deferred.intent_id,
+            claimant: deferred.claimant, generation: deferred.generation, resolutionCid: deferred.resolution_cid,
+          }),
         };
         unreconciled.set(saved.slot, {entry, historical: {entry, attemptWire, authorityWire}});
       }

@@ -454,25 +454,24 @@ pub(all) struct ClientNodeRestoredModelAttempt {
   attempt_wire : String
   authority_wire : String
   authority_cid : String
+  deferred : @model.SavedModelResponseClaim?
 }
 
 ///|
-fn restorable_node_model_response(
+fn node_model_recovery_response(
   entry : @model.SavedModelCallEntry,
+  admission : @model.SavedModelResponseAdmission,
 ) -> ClientNodeRestoredModelAttempt? {
-  // An Account allow needs no saved reviewer/lease identity. Without the
-  // original approved fence an unknown delegated attempt stays unresolved.
-  guard @identity.object_field(
-      @publication.run_evidence_value_data(entry.authority),
-      "basis",
-    )
-    is Some(@identity.String("account_allow")) else {
-    return None
+  let deferred = match admission {
+    @model.NoResponseLookup => return None
+    @model.ImmediateResponseLookup => None
+    @model.DeferredResponseLookup(claim) => Some(claim)
   }
   Some({
     attempt_wire: @publication.run_evidence_value_json(entry.attempt),
     authority_wire: @publication.run_evidence_value_json(entry.authority),
     authority_cid: @publication.run_evidence_value_identity(entry.authority),
+    deferred,
   })
 }
 
@@ -512,7 +511,14 @@ pub fn client_restore_node_model_call(
             original: None,
           }),
         )
-      Some({ entry, settlement: None, .. }) =>
+      Some({ entry, settlement: None, .. }) => {
+        let unavailable = node_model_entry_unavailable()
+        guard @model.prepared_model_scope(prepared) is Some(scope) &&
+          @model.read_saved_model_response_admission(
+            entry, scope, slot, evidence.fund,
+          ) is Ok(admission) else {
+          return Err(unavailable)
+        }
         @model.restore_prepared_model_unknown(
           prepared,
           slot,
@@ -526,9 +532,10 @@ pub fn client_restore_node_model_call(
             state: "EnteredUnknown",
             bundle_cid: None,
             stopped: None,
-            original: restorable_node_model_response(entry),
+            original: node_model_recovery_response(entry, admission),
           })
         })
+      }
       Some({ entry, settlement: Some(settlement), .. }) => {
         let { outcome, capture, records, attachment, } = settlement.original
         let restored = @model.restore_prepared_model_call(
