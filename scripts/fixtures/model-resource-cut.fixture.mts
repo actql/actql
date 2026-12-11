@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {access} from 'node:fs/promises';
-import {createRequire, registerHooks, syncBuiltinESMExports} from 'node:module';
+import {syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-
-export * from 'node:sqlite';
-let observedDatabase = DatabaseSync;
-export {observedDatabase as DatabaseSync};
 
 export const modelJournalPath = '.state/state/client.sqlite3';
 const legacyDatabase = /(?:^|[/\\])(?:client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u;
+const legacyPaths = ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
+  'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3',
+  'checkpoints/private-store/delivery-attempts.sqlite3'];
 const parse = (body: unknown) => {
   assert(body instanceof Uint8Array);
   return JSON.parse(Buffer.from(body).toString('utf8'));
@@ -20,47 +20,50 @@ const digest = (bytes: unknown) => {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 };
 
-export async function assertNoLegacyModelDatabases() {
-  for (const path of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
-    'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3',
-    'checkpoints/private-store/delivery-attempts.sqlite3']) {
-    await assert.rejects(access('.state/' + path), {code: 'ENOENT'});
+export async function assertNoLegacyModelDatabases(root = '.state') {
+  for (const path of legacyPaths) {
+    await assert.rejects(access(join(root, path)), {code: 'ENOENT'});
   }
 }
 
 export function observeLegacyModelDatabaseOpens(expectedCombinedPath?: string) {
-  assert.equal(observedDatabase, DatabaseSync, 'one Model store observer per process');
-  const bindings = new Set<{DatabaseSync: typeof DatabaseSync}>([
-    createRequire(import.meta.url)('node:sqlite'), process.getBuiltinModule('node:sqlite')!,
-  ]);
-  const opened: string[] = [];
+  const sqlite = process.getBuiltinModule('node:sqlite') as {DatabaseSync: typeof DatabaseSync};
+  const Original = sqlite.DatabaseSync;
+  const opened = new Set<string>();
   const combined = new Set<string>();
-  observedDatabase = class TrackedModelDatabase extends DatabaseSync {
+  function record(path: string | null) {
+    if (path === null) return;
+    if (legacyDatabase.test(path)) opened.add(path);
+    if (/(?:^|[/\\])state[/\\]client\.sqlite3$/u.test(path)) combined.add(path);
+  }
+  sqlite.DatabaseSync = class TrackedModelDatabase extends Original {
     constructor(...args: ConstructorParameters<typeof DatabaseSync>) {
-      const path = args[0] instanceof URL ? fileURLToPath(args[0]) : String(args[0]);
-      if (legacyDatabase.test(path)) opened.push(path);
-      if (expectedCombinedPath !== undefined && path.endsWith('/state/client.sqlite3')) combined.add(path);
+      record(args[0] instanceof URL ? fileURLToPath(args[0]) : String(args[0]));
       super(...args);
     }
   };
-  const restore = [...bindings].map(binding => {
-    const saved = binding.DatabaseSync;
-    binding.DatabaseSync = observedDatabase;
-    return () => {binding.DatabaseSync = saved;};
-  });
   syncBuiltinESMExports();
-  const esm = registerHooks({resolve(specifier, context, next) {
-    if (specifier === 'node:sqlite' && context.parentURL !== import.meta.url && context.conditions.includes('import')) {
-      return {url: import.meta.url, shortCircuit: true};
-    }
-    return next(specifier, context);
-  }});
+  const {open, prepare} = Original.prototype;
+  if (expectedCombinedPath !== undefined) {
+    // The packaged Host checks that node:sqlite resolves to the original
+    // builtin. Observe actual connections without redirecting its imports.
+    Original.prototype.open = function() {
+      open.call(this);
+      record(this.location());
+    };
+    Original.prototype.prepare = function(sql) {
+      record(this.location());
+      return prepare.call(this, sql);
+    };
+  }
   return () => {
-    esm.deregister();
-    for (const restoreBinding of restore) restoreBinding();
+    if (expectedCombinedPath !== undefined) {
+      Original.prototype.open = open;
+      Original.prototype.prepare = prepare;
+    }
+    sqlite.DatabaseSync = Original;
     syncBuiltinESMExports();
-    observedDatabase = DatabaseSync;
-    assert.deepEqual(opened, []);
+    assert.deepEqual([...opened], []);
     if (expectedCombinedPath !== undefined) assert.deepEqual([...combined], [expectedCombinedPath]);
   };
 }

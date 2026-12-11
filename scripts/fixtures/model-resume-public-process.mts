@@ -18,7 +18,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
+import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
@@ -1014,7 +1014,10 @@ const execute = async () => { try {
     telemetryContext!.manager.disable();
   }
   sourceObservation?.restore();
-  assertJournalOpens?.();
+  if (assertJournalOpens !== undefined) {
+    assertJournalOpens();
+    await assertNoLegacyModelDatabases(path('host'));
+  }
 } };
 if (telemetryContext === undefined) await execute();
 else await telemetryContext.context.with(telemetryContext.parent, execute);
