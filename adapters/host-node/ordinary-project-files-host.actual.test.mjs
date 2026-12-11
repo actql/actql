@@ -2,10 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {access, mkdir, mkdtemp, readFile, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {localFilesLookupExecutionPolicy, localResourceLookupExecutionPolicy, selectInstalledLocalMaterializationEnvironment}
+  from './installed-host-policy.mjs';
+import {LOCAL_FILES_DEFAULT_LIMITS} from '../connectors/local/host/installed-project-files.mjs';
 import {assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
+import {configuration as configureModel, program as modelProgram} from '../../scripts/fixtures/installed-infer-fixture.mjs';
+import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
 
 // Real source-checkout SDK/Host/Common/Store/SQLite and normal native module.
 // The explicit Account below is a test operator's admitted configuration, not
@@ -19,15 +25,18 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 test('ordinary Project Local files use one actual managed Run and preserve independent Host close/reopen', async t => {
   const directory = await mkdtemp(join(root, '_build', 'ordinary-project-files-host-'));
   const data = join(directory, 'data'); await mkdir(join(data, 'nested'), {recursive: true});
+  const other = join(directory, 'other'); await mkdir(other);
   await writeFile(join(data, 'one.txt'), 'exact one\n');
   await writeFile(join(data, 'nested/two.txt'), 'exact two\n');
+  await writeFile(join(other, 'right.txt'), 'right\n');
   await writeFile(join(directory, 'actql.config.json'), JSON.stringify({version: 'actql-config/0.1',
     connectors: 'connectors.json'}));
   const connections = JSON.stringify({version: 'actql-connectors/0.1',
-    connections: {local: {connector: 'local', root: './data', tables: {}}}});
+    connections: {local: {connector: 'local', root: './data', tables: {}},
+      other: {connector: 'local', root: './other', tables: {}}}});
   await writeFile(join(directory, 'connectors.json'), connections);
   const input = await stat(join(data, 'one.txt'), {bigint: true});
-  const cwd = process.cwd(); let first, second, active, primary;
+  const cwd = process.cwd(); let first, second, withModel, active, primary, joinedRun;
   const options = name => ({mode: 'local', owner: 'local', installation: {
     directory: join(directory, name), authorization: {accountConfiguration}}});
   const step = async (name, operation) => {
@@ -46,6 +55,11 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     assert.equal(one.size_bytes, Number(input.size));
     assert.equal(typeof one.modified_time, 'string');
     assert.equal(one.modified_time, one.modified_at);
+    const joined = await step('join distinct managed project Sources', () => first.sql(
+      "SELECT a.path AS left_path, b.path AS right_path FROM LIST_FILES(local) AS a " +
+      "JOIN LIST_FILES(other) AS b ON a.media_type = b.media_type WHERE a.path = 'one.txt'"));
+    assert.deepEqual(await joined.all(), [{left_path: 'one.txt', right_path: 'right.txt'}]);
+    joinedRun = joined.ref.run;
     const full = await step('retain all nine listing fields in a Named Result', () =>
       first.sql('SELECT * FROM LIST_FILES(local)'));
     const fullRows = await step('read the full typed listing Result', () => full.all());
@@ -70,11 +84,33 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     await writeFile(join(directory, 'connectors.json'), connections + '\n');
     await step('changed original connection cannot reuse live Host', () =>
       assert.rejects(connectEmbeddedLocal(options('first')), /InstalledHostConfigurationMismatch/u));
-    second = await step('connect independent Host on the new declaration acquisition', () => connectEmbeddedLocal(options('second')));
+    second = await step('connect independent Host with the installed project Account', () => connectEmbeddedLocal({
+      mode: 'local', owner: 'local', installation: {directory: join(directory, 'second')},
+    }));
+    const modelOptions = options('with-model');
+    const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+    const hostLookupExecutionPolicy = localResourceLookupExecutionPolicy(runtime, runtime.clientLocalResourcePolicyOriginal(),
+      localFilesLookupExecutionPolicy([LOCAL_FILES_DEFAULT_LIMITS]));
+    const environmentSource = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
+    const environment = selectInstalledLocalMaterializationEnvironment(runtime, environmentSource.trimEnd(),
+      undefined, hostLookupExecutionPolicy);
+    const {installation: modelInstallation} = configureModel(JSON.parse(environment));
+    withModel = await step('open the same Project with an explicit Model installation', () =>
+      connectEmbeddedLocal({...modelOptions, installation: {
+        ...modelOptions.installation, hostLookupExecutionPolicy, modelInstallation}}));
+    assert.deepEqual((await step('read the Project Source with a Model installation', () =>
+      withModel.sql(listing).all())).map(row => row.path).sort(), ['nested/two.txt', 'one.txt']);
+    const modelCheck = await step('check the installed Model through the same Project', () =>
+      withModel.check(modelProgram, {kind: 'program', scope: 'bound_input'}));
+    assert.equal(modelCheck.outcome, 'completed');
+    assert.equal(modelCheck.report.verdict, 'verified', inspect(modelCheck.report, {depth: 5}));
     await step('close original Source Host', () => first.close()); first = undefined;
     assert.deepEqual((await step('other Host remains usable', () => second.sql(listing).all())).map(row => row.path).sort(),
       ['nested/two.txt', 'one.txt']);
     first = await step('reopen original Host with current connection bytes', () => connectEmbeddedLocal(options('first')));
+    const foreignScope = {...saved.run, authorityScopeCid: `sha256:${'0'.repeat(64)}`};
+    await step('refuse the saved Run with a different Scope', () =>
+      assert.rejects(first.attach(foreignScope), {code: 'ClientConnectionDenied'}));
     const restored = await step('attach the same saved listing Run after Host reopen', () => first.attach(saved.run));
     const restoredState = await restored.status();
     assert.equal(restoredState.status, 'succeeded');
@@ -95,7 +131,7 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     primary = cause; t.diagnostic(JSON.stringify({firstFailedStep: active, code: cause.code,
       message: cause.message, stack: cause.stack, cause: inspect(cause.cause, {depth: 6})}));
   } finally {
-    for (const client of [first, second]) try {await client?.close();}
+    for (const client of [first, second, withModel]) try {await client?.close();}
     catch (cause) {primary = primary === undefined ? cause : new AggregateError([primary, cause],
       'Original Local Source and Host cleanup failed');
       t.diagnostic(JSON.stringify({cleanup: cause.code, message: cause.message,
@@ -104,6 +140,30 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
   }
   if (primary !== undefined) throw primary;
   for (const name of ['first', 'second']) {
+    const state = join(directory, name);
+    const path = join(state, 'state', 'client.sqlite3');
+    await access(path);
+    const journal = new DatabaseSync(path, {readOnly: true});
+    try {
+      assert.ok(journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get());
+      const acquisitions = journal.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records " +
+        "WHERE namespace = 'client_source_acquisition_originals'").all();
+      assert.ok(acquisitions.length > 0);
+      if (name === 'first') {
+        const joined = acquisitions.find(({wire}) => JSON.parse(wire).run_definition_cid === joinedRun.runDefinitionCid);
+        assert.ok(joined);
+        const original = JSON.parse(joined.wire);
+        assert.equal(original.authority_scope_cid, joinedRun.authorityScopeCid);
+        assert.deepEqual(original.acquisitions.map(entry => entry.coordinates[2]), [0, 1]);
+        const bindings = original.acquisitions.map(entry => entry.installation_binding.binding_cid);
+        for (const binding of bindings) assert.match(binding, /^sha256:[0-9a-f]{64}$/u);
+        assert.equal(new Set(bindings).size, 2);
+        assert.equal(joined.wire.includes(directory), false);
+      }
+    } finally {
+      journal.close();
+    }
+    await assertNoLegacyModelDatabases(state);
     assertStoreOwnerAvailable(join(directory, name, 'publication'));
   }
 });
