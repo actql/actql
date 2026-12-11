@@ -177,8 +177,10 @@ const fail: (code: string) => never = code => {throw Object.assign(new Error(cod
 const mockRealization = 'installed-multi-acquired';
 const canonical = (value: unknown) => canonicalJson(value, {dataKeys: true});
 // An admitted raw document spends at least one node on each row.
-const mockSourceMaxNodes = 4096;
-const mockSourcePageBytes = 1_048_576;
+const mockSourcePageLimits = Object.freeze({maxNodes: 4096, maxDepth: 32});
+const mockSourceDocumentLimits = Object.freeze({
+  maxBytes: 1_048_576, ...mockSourcePageLimits, maxRows: mockSourcePageLimits.maxNodes,
+});
 const exactCid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
 
 // The exact request Site subject of this same fixed Mock installation, before
@@ -760,7 +762,8 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
         if (held === undefined || held.read.source !== index || held.read.observedBytes !== bytes ||
             held.read.document !== undefined || held.read.closed) fail('InstalledSourcePreparationMismatch');
         sameRun(held.run.prepared);
-        const document = checked(moon.clientProgramRelationAdmitDocument(bytes, 1048576, mockSourceMaxNodes, 32, mockSourceMaxNodes, 16777216));
+        const {maxBytes, maxNodes, maxDepth, maxRows} = mockSourceDocumentLimits;
+        const document = checked(moon.clientProgramRelationAdmitDocument(bytes, maxBytes, maxNodes, maxDepth, maxRows, 16777216));
         // Retain the SAME raw backing and every bounded projection under the
         // managed read before another projection/current check can refuse.
         held.read.document = document;
@@ -794,8 +797,8 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
           fields: {identity: binding.identity_field, name: binding.name_field, version: binding.version_field,
             mediaType: binding.media_type_field, contentUtf8: binding.content_utf8_field,
             ...(binding.path_field === undefined ? {} : {path: binding.path_field})},
-          limits: {maxBytes: 1048576, maxNodes: mockSourceMaxNodes, maxDepth: 32, maxRows: mockSourceMaxNodes,
-            maxWork: 16777216, maxPageBytes: mockSourcePageBytes, maxContentBytes: 1048576},
+          limits: {...mockSourceDocumentLimits, maxWork: 16777216,
+            maxPageBytes: mockSourceDocumentLimits.maxBytes, maxContentBytes: mockSourceDocumentLimits.maxBytes},
           assertCurrent: current, readOriginalBytes: readOriginal,
           projectOriginalDocument: (bytes, options) => projectOriginal(physical, bytes, options),
           issueResource(identity) {
@@ -807,7 +810,7 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
             const key = canonical(resource);
             if (!knownResources.has(key)) {
               const bytes = Buffer.byteLength(key) + Buffer.byteLength(identity);
-              if (bytes > mockSourcePageBytes - knownResourceBytes) fail('InstalledMockResourceInventoryLimit');
+              if (bytes > mockSourceDocumentLimits.maxBytes - knownResourceBytes) fail('InstalledMockResourceInventoryLimit');
               knownResources.set(key, {binding, identity});
               knownResourceBytes += bytes;
             }
@@ -842,10 +845,10 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
           resource, fields: [...fields], dataPath: bundle.dataPath}),
         readAsset, referenceIssuer,
         limits: {maxPages: 1, maxPageBytes: 1048576,
-          maxPageRows: mockSourceMaxNodes, maxCaptureRows: mockSourceMaxNodes},
+          maxPageRows: mockSourceDocumentLimits.maxRows, maxCaptureRows: mockSourceDocumentLimits.maxRows},
         // Match the existing RowRun page decoder's depth envelope. A wider
         // requested limit is rejected before even the original Mock read.
-        originalPageLimits: {maxNodes: mockSourceMaxNodes, maxDepth: 32},
+        originalPageLimits: mockSourcePageLimits,
         prepareSourceRead({checkedOwner, effectful, declaration: selected, occurrence, managedRun, originalRead}: ReadPreparation) {
           const run = sameRun(checkedOwner);
           if (run.closed || run.retiringMockSources) fail('InstalledMockSourceCleanupPending');
@@ -934,8 +937,7 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
           if (original.seedRows) {
             if (seedStoreFor === undefined) fail('InstalledMockSeedStoreUnavailable');
             const store = seedStoreFor(entry.connection, resource, moon.clientProgramMockSeedRevisionBytes());
-            const limits = {maxBytes: 1048576, maxNodes: mockSourceMaxNodes, maxDepth: 32, maxRows: mockSourceMaxNodes};
-            acquireInstalledMockSeed({runtime: moon, store, snapshot: bytes, limits}, page => {
+            acquireInstalledMockSeed({runtime: moon, store, snapshot: bytes, limits: mockSourceDocumentLimits}, page => {
               checked(moon.clientProgramRowSourceAcceptChargedProjectedPage(rowRun.run, charge, page));
             });
             current();

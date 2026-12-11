@@ -1,4 +1,4 @@
-import {originalSubmission, readySubmission, heldSubmission, submissionAttempt} from '../packages/sdk/submission-fixture.mjs';
+import {originalSubmission, readySubmission, heldSubmission, submissionAttempt, submissionEpoch} from '../packages/sdk/submission-fixture.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {clientWireCorpus, connection, profile, ref}
@@ -247,8 +247,11 @@ try {
     requests.length = 0;
     const selected = (entry.kind === 'connection'
       ? entry.value : entry.selected ?? connection) as WireConnection;
+    const command = commandArgs(entry);
+    const submits = command[0] === 'start' || command[0] === 'aql';
     reply = entry.kind === 'profile' ? entry.value
-      : {...profile, mode: selected?.mode, owner: selected?.owner};
+      : {...profile, mode: selected?.mode, owner: selected?.owner,
+        ...(submits ? {submissionEpoch} : {})};
     await writeFile(join(root, 'connection.json'), JSON.stringify(selected));
     await writeFile(join(root, 'ref.json'),
       JSON.stringify(entry.kind === 'run_ref' ? entry.value : ref));
@@ -259,7 +262,7 @@ try {
     }
     if (entry.operation === 'lookup-submission') await writeFile(join(root, 'submission.json'),
       JSON.stringify(originalSubmission(entry.requestId)));
-    const actual = await run(...commandArgs(entry));
+    const actual = await run(...command);
     const received = entry.kind === 'submission' ? {...entry,
       value: responseValue(entry, requests[1]?.body ?? {})} : entry;
     const outcomes = jsOutcomes(received, selected);
@@ -276,6 +279,10 @@ try {
     } else {
       assert.equal(actual.code === 0, entry.expected,
         `Native matches independent expected outcome: ${actual.stderr}`);
+      if (entry.kind === 'admission' && submits) {
+        assert.deepEqual(requests.map(request => request.url),
+          ['/actql/client/0.1/connect', '/actql/client/0.1/submit-intent']);
+      }
     }
     if (entry.kind === 'profile' && !entry.expected) {
       requests.length = 0;

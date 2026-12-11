@@ -172,21 +172,25 @@ function installedCheckpointServices(authorization: Authorization) {
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {configuredSourceOnly, retainedCombinedEffect, requiresOriginalPreparation}: Readonly<{
+    {configuredSourceOnly, retainedCombinedEffect, standardLocal, requiresOriginalPreparation}: Readonly<{
       configuredSourceOnly: boolean; retainedCombinedEffect: boolean;
+      standardLocal: boolean;
       requiresOriginalPreparation(wire: string): Promise<boolean>;
     }>) {
   const services = installedCheckpointServices(authorization);
   if (services === 'none') return 'combined';
   if (services === 'legacy') return 'legacy';
-  if (configuredSourceOnly && checkpointServiceFields.every(name =>
-    !(name in authorization) || combinedSourceCheckpointFields.includes(name))) return 'combined';
+  if (configuredSourceOnly) {
+    const usesExistingSourceRoute = !standardLocal && checkpointServiceFields.every(name =>
+      !(name in authorization) || combinedSourceCheckpointFields.includes(name));
+    return authorization.hostKey !== undefined || usesExistingSourceRoute ? 'combined' : 'legacy';
+  }
+  if (standardLocal) {
+    return model === undefined ? 'combined-signed' : 'combined-model';
+  }
   if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
   if (retainedCombinedEffect) return 'combined';
-  // The configured Source route keeps the original Checkpoint service for
-  // custom settings until stage 4b can restore its preparation owner.
-  if (configuredSourceOnly) return 'legacy';
   // Stage 4b moves pre-Run holds. A file-backed Account can change while open.
   const {accountConfig, accountConfiguration} = authorization;
   return accountConfig != null || typeof accountConfiguration !== 'string' ||
@@ -481,20 +485,110 @@ export async function openInstalledEffectCheckpointAuthorization({
   }
 }
 
+type EffectTargetAuthorizationOwner = Readonly<{
+  authorityScopeCid: string; ownerPrincipal: string;
+  accountConstruction?: GateOptions['accountConstruction'];
+  authorization: Pick<GateOptions, 'accountConfiguration' | 'context'>; currentGate: Gate;
+  decisionOptions: Pick<GateOptions, 'decisionBudget' | 'decisionTimeoutMs'>;
+  decide?: Authorization['decide']; answeringAuthorities?: Authorization['answeringAuthorities'];
+  authorities: EffectAuthorities; binding: EffectCheckpointBinding; journalPort: EffectAuthorizationJournal;
+  checkpointTtlMs: number; maxReviewBytes: number; now(): number;
+  runValidUntil?: string;
+  hold(runId: string, definition: string, review: string, continuation: string): PromiseLike<readonly string[]>;
+}>;
+
+// Both installed callers use the same Acquisition decision and the same
+// retained Review. The journal owner supplies the evidence and atomic Write.
+export async function openEffectTargetAuthorization({
+  authorityScopeCid, ownerPrincipal, accountConstruction, authorization, currentGate,
+  decisionOptions, decide, answeringAuthorities, authorities, binding, journalPort,
+  checkpointTtlMs, maxReviewBytes, now, runValidUntil, hold,
+}: EffectTargetAuthorizationOwner, {
+  runId, runDefinitionCid, unitId, inventoryCid, target, declaredResults, continuation, beforeDefer,
+}: Omit<TargetAuthorization, 'journalPort' | 'effectTargetAuthority'>) {
+  if (!IDENTIFIER.test(runId ?? '') ||
+      !IDENTIFIER.test(unitId ?? '') || typeof runDefinitionCid !== 'string' ||
+      typeof inventoryCid !== 'string' || typeof continuation !== 'function' ||
+      typeof beforeDefer !== 'function' || !Array.isArray(declaredResults) ||
+      !Number.isSafeInteger(target?.index) || target.index < 0 ||
+      target.index >= 1000 || target.readTuple?.operation !== 'read' ||
+      !Array.isArray(target.physicalBindings) || target.physicalBindings.length === 0) {
+    fail('InvalidEffectTargetContinuation');
+  }
+  target = JSON.parse(canonicalValueJson(target, {dataKeys: true}));
+  const scope = effectTargetReadScope({runDefinitionCid, unitId,
+    authorityScopeCid, principalId: ownerPrincipal, inventoryCid, target});
+  // Bind the exact provider data retained and shown for this approval.
+  const scopeCid = `sha256:${hex(canonicalValueJson(scope, {dataKeys: true}))}`;
+  const read = await createLocalAuthorizationGate({accountConstruction,
+    accountConfiguration: authorization.accountConfiguration,
+    context: authorization.context, ...decisionOptions, decide,
+    answeringAuthorities: answeringAuthorities ?? authorities.map(item => item.reviewerId),
+    deferral: {journal: journalPort as JournalPort & Deferral['journal'], authorities, binding,
+      async describe(view) {
+        if (view.boundary !== 'acquisition' || view.subject.subject_cid !== scopeCid) {
+          fail('InvalidEffectTargetCheckpointBoundary');
+        }
+        await beforeDefer();
+        const wire = await continuation();
+        if (typeof wire !== 'string') fail('InvalidEffectTargetContinuation');
+        const reviewWire = canonicalValueJson({scope,
+          configuration_cid: currentGate.configurationCid,
+          context_cid: currentGate.contextCid}, {dataKeys: true});
+        if (Buffer.byteLength(reviewWire) > maxReviewBytes) fail('CheckpointReviewTooLarge');
+        const refs = await hold(runId, runDefinitionCid, reviewWire, wire);
+        const created = now();
+        const expires = runValidUntil === undefined ? created + checkpointTtlMs
+          : Math.min(created + checkpointTtlMs, Date.parse(runValidUntil) - 1);
+        if (!Number.isFinite(expires) || expires <= created) fail('RequestedEffectStopLifetimeUnavailable');
+        const checkpoint = await loadCheckpointRuntime();
+        return {priorStatus: 'running', declaredResults: [...declaredResults], body: {
+          checkpoint_id: checkpoint.effectTargetReadCheckpointId(runId, target.index),
+          run_id: runId, run_definition_cid: runDefinitionCid,
+          continuation_state_cid: refs[1],
+          subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
+            continuation: 'resume_unit'},
+          kind: 'read_access',
+          required_artifact: {artifact_type: 'read_scope', artifact_cid: scopeCid},
+          review_projection_cid: refs[0],
+          human_summary: `Read Effect target ${target.readTuple.resource} for Run ${runId}`,
+          created_at: new Date(created).toISOString(),
+          expires_at: new Date(expires).toISOString(),
+        }};
+      },
+    }});
+  if (read.configurationCid !== currentGate.configurationCid ||
+      read.contextCid !== currentGate.contextCid) {
+    read.close();
+    fail('EffectTargetCheckpointConfigurationChanged');
+  }
+  return Object.freeze({scopeCid, configurationCid: read.configurationCid,
+    contextCid: read.contextCid,
+    assertCurrent: () => read.assertConfigurationCurrent(),
+    authorize: (options?: Parameters<Gate['authorize']>[2]) => read.authorize('acquisition', target.readTuple,
+      {...options, subjectCid: scopeCid}),
+    resume: (options?: Parameters<Gate['resume']>[2]) => read.resume('acquisition', target.readTuple,
+      {...options, subjectCid: scopeCid}),
+    current: (options?: Parameters<Gate['authorize']>[2]) => currentGate.authorize('acquisition', target.readTuple,
+      {...options, subjectCid: scopeCid}),
+    close: () => read.close(),
+    cleanup: () => read.cleanup(),
+    cleanupPending: () => read.cleanupPending(),
+  });
+}
+
 // Account admission and signed Checkpoint continuation are distinct Host
 // capabilities. An omitted signer configuration does not make an admitted
 // Account invalid; any explicitly selected Checkpoint option still takes the
 // existing complete validation/installation path below.
 export async function installHostRunAcceptance(options: Installation) {
-  const {authorization, ownerPrincipal, authorityScopeCid, namespaceId,
+  const {authorization = {}, ownerPrincipal, authorityScopeCid, namespaceId,
     siteKey, realizationKey} = options;
-  if (authorization === undefined) return Object.freeze({}) as Readonly<{
-    checkpoints?: undefined; runAcceptance?: undefined;
-  }>;
   if (authorization === null || typeof authorization !== 'object' ||
       Array.isArray(authorization) ||
       installedCheckpointServices(authorization) !== 'none') {
-    const checkpoints = await installRemoteCheckpoints(options);
+    const checkpoints = await installRemoteCheckpoints({...options, authorization});
+    if (checkpoints === undefined) fail('InvalidRemoteHostAuthorization');
     return Object.freeze({checkpoints, runAcceptance: checkpoints});
   }
   // Diagnostics are shared with ordinary Host dispatch. A valid observer is
@@ -727,6 +821,8 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       configurationCid: Gate['configurationCid'];
       assertCurrent(): unknown;
       authorizeLocalSigning(resource: string, subjectCid: string, signal?: AbortSignal): Promise<() => void>;
+      openTargetRead(input: TargetAuthorization, journalPort: EffectAuthorizationJournal,
+        hold: EffectTargetAuthorizationOwner['hold'], runValidUntil: string): ReturnType<typeof openEffectTargetAuthorization>;
       selectReviewer(keyId: string): Readonly<{
         registration: Readonly<{key_id: string; reviewer_id: string}>; policy_cid: string;
       }> | undefined;
@@ -746,11 +842,26 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
     authority = await observeCheckpointBindings({...options, sourceInventory: undefined,
       accountConfig, accountConfiguration, accountConstruction,
       decisionOptions: {decisionBudget, decisionTimeoutMs}, installedSources, installedEffectTargets});
-    const {gate, binding} = authority;
+    const {gate, binding, effectTargetGate, target} = authority;
     const policy_cid = gate.configurationCid ?? contentCid({configuration: 'missing'});
     return await use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent, attest,
       authorizeLocalSigning: (resource, subjectCid, signal) =>
         authorizeLocalCheckpointSigning(gate, options.siteKey, resource, subjectCid, signal),
+      openTargetRead(input, journalPort, hold, runValidUntil) {
+        const selected = options.effectTargets === undefined
+          ? input.effectTargetAuthority === undefined && target !== undefined && effectTargetGate !== undefined
+            ? {configuration: target, gate: effectTargetGate} : undefined
+          : installedEffectTargets.find(item => item.authority === input.effectTargetAuthority);
+        if (selected?.gate === undefined) fail('InvalidEffectTargetContinuation');
+        const {decide, answeringAuthorities} = options.authorization;
+        const {checkpointTtlMs, maxReviewBytes} = installedCheckpointLimits(options.authorization);
+        const authorities = [...trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
+        return openEffectTargetAuthorization({authorityScopeCid: options.authorityScopeCid,
+          ownerPrincipal: options.ownerPrincipal, accountConstruction,
+          authorization: selected.configuration, currentGate: selected.gate, decisionOptions: {decisionBudget, decisionTimeoutMs},
+          decide, answeringAuthorities, authorities, binding, journalPort,
+          checkpointTtlMs, maxReviewBytes, now: Date.now, runValidUntil, hold}, input);
+      },
       selectReviewer(keyId) {
         const reviewer = trusted.get(keyId);
         if (reviewer?.principalId !== principal) return undefined;
@@ -1411,74 +1522,18 @@ export async function installRemoteCheckpoints({root, namespaceId,
         ? effectTargetAuthority === undefined && effectTargetGate !== undefined
           ? {configuration: effectTarget!, gate: effectTargetGate} : undefined
         : effectTargetAuthorities.get(effectTargetAuthority!);
-      if (installed === undefined || !IDENTIFIER.test(runId ?? '') ||
-          !IDENTIFIER.test(unitId ?? '') || typeof runDefinitionCid !== 'string' ||
-          typeof inventoryCid !== 'string' || typeof continuation !== 'function' ||
-          typeof beforeDefer !== 'function' || !Array.isArray(declaredResults) ||
-          !Number.isSafeInteger(target?.index) || target.index < 0 ||
-          target.index >= 1000 || target.readTuple?.operation !== 'read' ||
-          !Array.isArray(target.physicalBindings) || target.physicalBindings.length === 0) {
-        fail('InvalidEffectTargetContinuation');
-      }
-      target = JSON.parse(canonicalValueJson(target, {dataKeys: true}));
-      const scope = effectTargetReadScope({runDefinitionCid, unitId,
-        authorityScopeCid, principalId: ownerPrincipal, inventoryCid, target});
-      // Bind the exact provider data retained and shown for this approval.
-      const scopeCid = `sha256:${hex(canonicalValueJson(scope, {dataKeys: true}))}`;
-      const read = await createLocalAuthorizationGate({accountConstruction,
-        accountConfiguration: installed.configuration.accountConfiguration,
-        context: installed.configuration.context, ...decisionOptions, decide,
-        answeringAuthorities: answeringAuthorities ?? authorities.map(item => item.reviewerId),
-        deferral: {journal: journalPort as JournalPort & Deferral['journal'], authorities, binding,
-          async describe(view) {
-            if (view.boundary !== 'acquisition' || view.subject.subject_cid !== scopeCid) {
-              fail('InvalidEffectTargetCheckpointBoundary');
-            }
-            await beforeDefer();
-            const wire = await continuation();
-            if (typeof wire !== 'string') fail('InvalidEffectTargetContinuation');
-            const reviewWire = canonicalValueJson({scope,
-              configuration_cid: installed.gate!.configurationCid,
-              context_cid: installed.gate!.contextCid}, {dataKeys: true});
-            if (Buffer.byteLength(reviewWire) > maxReviewBytes) fail('CheckpointReviewTooLarge');
-            const refs = await evidence!.hold(`effect-${runId}`, runDefinitionCid, [
-              {name: 'review_projection', wire: reviewWire},
-              {name: 'continuation_record', wire},
-            ]);
-            const created = now();
-            return {priorStatus: 'running', declaredResults: [...declaredResults], body: {
-              checkpoint_id: `${runId}-target-${target.index}`,
-              run_id: runId, run_definition_cid: runDefinitionCid,
-              continuation_state_cid: refs[1],
-              subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
-                continuation: 'resume_unit'},
-              kind: 'read_access',
-              required_artifact: {artifact_type: 'read_scope', artifact_cid: scopeCid},
-              review_projection_cid: refs[0],
-              human_summary: `Read Effect target ${target.readTuple.resource} for Run ${runId}`,
-              created_at: new Date(created).toISOString(),
-              expires_at: new Date(created + checkpointTtlMs).toISOString(),
-            }};
-          },
-        }});
-      if (read.configurationCid !== installed.gate!.configurationCid ||
-          read.contextCid !== installed.gate!.contextCid) {
-        read.close();
-        fail('EffectTargetCheckpointConfigurationChanged');
-      }
-      return Object.freeze({scopeCid, configurationCid: read.configurationCid,
-        contextCid: read.contextCid,
-        assertCurrent: () => read.assertConfigurationCurrent(),
-        authorize: (options?: Parameters<Gate['authorize']>[2]) => read.authorize('acquisition', target.readTuple,
-          {...options, subjectCid: scopeCid}),
-        resume: (options?: Parameters<Gate['resume']>[2]) => read.resume('acquisition', target.readTuple,
-          {...options, subjectCid: scopeCid}),
-        current: (options?: Parameters<Gate['authorize']>[2]) => installed.gate!.authorize('acquisition', target.readTuple,
-          {...options, subjectCid: scopeCid}),
-        close: () => read.close(),
-        cleanup: () => read.cleanup(),
-        cleanupPending: () => read.cleanupPending(),
-      });
+      if (installed === undefined) fail('InvalidEffectTargetContinuation');
+      return openEffectTargetAuthorization({authorityScopeCid, ownerPrincipal, accountConstruction,
+        authorization: installed.configuration, currentGate: installed.gate!, decisionOptions, decide,
+        answeringAuthorities, authorities, binding, journalPort,
+        checkpointTtlMs, maxReviewBytes, now,
+        async hold(runId, definition, review, continuation) {
+          return evidence!.hold(`effect-${runId}`, definition, [
+            {name: 'review_projection', wire: review},
+            {name: 'continuation_record', wire: continuation},
+          ]);
+        },
+      }, {runId, runDefinitionCid, unitId, inventoryCid, target, declaredResults, continuation, beforeDefer});
     },
     async effectTargetContinuation(view: CheckpointView) {
       if (view?.kind !== 'read_access' || view.prepareAttemptId !== null) {

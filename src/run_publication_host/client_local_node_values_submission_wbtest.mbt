@@ -19,7 +19,7 @@ fn verify_node_values_submission_completion(
     ),
   )
   let points : Array[(String, String, Int64)] = []
-  fn read_with_mode(data, requested_namespace, read_issue, lookup_only) {
+  fn read_with_mode(data, requested_namespace, read_issue, lookup_only, fund) {
     points.clear()
     let authority = current_authority.val
     let clock = select_client_node_submission_epoch_clock(
@@ -41,7 +41,7 @@ fn verify_node_values_submission_completion(
           inventory_read(data, table, key)
         }
       },
-      _ => Ok(()),
+      _ => if fund { Ok(()) } else { Err(CustodyLost) },
       _ => Ok(()),
       "custody",
       lookup_only~,
@@ -49,7 +49,7 @@ fn verify_node_values_submission_completion(
     )
   }
   fn read_original(data, requested_namespace, read_issue) {
-    read_with_mode(data, requested_namespace, read_issue, false)
+    read_with_mode(data, requested_namespace, read_issue, false, true)
   }
   let only_preparing = read_original([rows[3]], namespace_id, false)
     .unwrap()
@@ -206,9 +206,23 @@ fn verify_node_values_submission_completion(
   }
   let absent_run = [advanced[3], advanced[2]]
   assert_true(read_original(absent_run, namespace_id, false) is Err("custody"))
-  assert_true(read_with_mode(absent_run, namespace_id, false, true) is Ok(None))
   assert_true(
-    read_with_mode(absent_run, namespace_id, true, true) is Err("physical"),
+    read_with_mode(absent_run, namespace_id, false, true, true) is Ok(None),
+  )
+  assert_true(
+    read_with_mode(absent_run, namespace_id, true, true, true)
+    is Err("physical"),
+  )
+  let malformed = advanced.copy()
+  malformed[3] = (table, { ..advanced[3].1, body: b"{}", })
+  assert_true(read_original(malformed, namespace_id, false) is Err("custody"))
+  assert_true(
+    read_with_mode(malformed, namespace_id, false, true, true) is Ok(None),
+  )
+  assert_eq(points.map(point => point.0), ["client_submitted_intents"])
+  assert_true(
+    read_with_mode(malformed, namespace_id, false, true, false)
+    is Err("custody"),
   )
   let original_row = advanced[1].1
   let (record, policy, observation) = decode_client_run_journal_row_with_observation_originals(
@@ -231,7 +245,8 @@ fn verify_node_values_submission_completion(
   let foreign_run = advanced.copy()
   foreign_run[1] = (advanced[1].0, { ..original_row, body: foreign_body, })
   assert_true(
-    read_with_mode(foreign_run, namespace_id, false, true) is Err("custody"),
+    read_with_mode(foreign_run, namespace_id, false, true, true)
+    is Err("custody"),
   )
   let stored = read_original(advanced, namespace_id, false).unwrap().unwrap()
   let confirmed = confirm_client_local_node_values_ready_write(ready, stored).unwrap()

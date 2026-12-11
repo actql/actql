@@ -156,6 +156,34 @@ test('current denial and another tuple cannot use a retained target approval', a
   assert.equal(f.entered(), 0); restored.close();
 });
 
+test('an archived Target approval cannot authorize an expired or different read scope', async () => {
+  const f = fixture();
+  const first = await effectTargetReadContinuation(f.options);
+  await first.prepare();
+  first.close();
+  f.approve(0);
+  const {view, continuation} = f.records[0];
+  const original = {view: {checkpoint_cid: view.checkpointCid, scope_cid: view.requiredArtifact.cid,
+    unit_id: view.subject.unit_id, approved: true}, continuation};
+  const current = () => f.approvals.get(original.view.checkpoint_cid) === true;
+  const selected = records => effectTargetReadContinuation({...f.options,
+    firstTargetAuthorization: f.options.checkpoints.effectTargetAuthorization,
+    retainedApprovals: {records(runId, indices) {
+      assert.equal(runId, 'run');
+      assert.deepEqual(indices, [0, 1]);
+      return records;
+    }, current},
+  });
+  await assert.rejects(selected([{...original, view: {...original.view,
+    scope_cid: cid('e')}}]), {code: 'EffectTargetBindingChanged'});
+  await assert.rejects(selected([{...original, continuation: {...original.continuation,
+    run_definition_cid: cid('e')}}]), {code: 'EffectTargetBindingChanged'});
+  f.approvals.set(original.view.checkpoint_cid, false);
+  await assert.rejects(selected([original]), {code: 'ApprovalExpired'});
+  assert.deepEqual(f.events.filter(([event]) => event === 'authorize'), [['authorize', 'Account']]);
+  assert.equal(f.entered(), 0);
+});
+
 test('target inventory is immutable, bounded, and does not coalesce distinct bindings', () => {
   const original = inventory();
   const bound = effectTargetReadInventory(original);

@@ -228,13 +228,13 @@ async function localClient(t, configuration, installed = {}) {
     installed.hostCapacityPolicy, installed.hostLookupExecutionPolicy);
   const sourceInstallation = await installedConfigurations(root, configuration, hostEnvironmentWire);
   const observation = observeCheckOnly(t, root);
-  const connectInstalled = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
-    installation: {directory: join(root, 'state'), ...sourceInstallation, ...installed}});
+  const connectInstalled = overrides => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: join(root, 'state'), ...sourceInstallation, ...installed, ...overrides}});
   client = await connectInstalled();
   return {check: client.check, start: client.start, startSource: client.startSource,
-    root, async reopen() {
+    root, async reopen(overrides) {
       await client.close();
-      client = await connectInstalled();
+      client = await connectInstalled(overrides);
       return client;
     },
     newSubmission: client.newSubmission, lookupSubmission: client.lookupSubmission,
@@ -278,12 +278,13 @@ async function httpClient(t, configuration, mutateCheckReply, installed = {}) {
   const connectRemote = () => connect({mode: 'remote', endpoint, token: 'owner-token'});
   const client = await connectRemote();
   // The raw public route, for status and body shape.
-  const post = body => fetch(new URL('actql/client/0.1/check', endpoint), {
-    method: 'POST', headers: {authorization: 'Bearer owner-token',
+  const postOperation = (operation, body, token = 'owner-token') => fetch(new URL(`actql/client/0.1/${operation}`, endpoint), {
+    method: 'POST', headers: {authorization: `Bearer ${token}`,
       'content-type': 'application/json'},
     body: JSON.stringify({connection: {mode: 'remote', owner: 'remote',
       runners: [], consentRefs: []}, ...body})});
-  return Object.freeze({check: client.check, post, start: client.start, startSource: client.startSource,
+  return Object.freeze({check: client.check, post: body => postOperation('check', body), postOperation,
+    start: client.start, startSource: client.startSource,
     root, async reopen() {
       await host.close();
       host = await openHost();
@@ -318,6 +319,21 @@ async function submissionObservationClient(t, entrance, configuration) {
       principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
       resource: {any_of: ['run']}, operation: {any_of: ['read']}, exclusions: []}],
   })}});
+}
+
+// These submissions need an epoch, but the Host must still deny a separate
+// Run read and let the installed Source decide its own read authorization.
+const submissionFixtureAccount = canonicalJson({
+  version: 'actql-execution-account-config/0.1', account_id: 'client-check-submission',
+  entries: [{entry_id: 'submit-run', outcome: 'allow',
+    principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
+    resource: {any_of: ['run']}, operation: {any_of: ['write']}, exclusions: []}],
+});
+
+function submissionFixtureClient(t, entrance, configuration, installed = {}) {
+  if (entrance === 'local') return localClient(t, configuration, installed);
+  return httpClient(t, configuration, undefined, {...installed,
+    authorization: {accountConfiguration: submissionFixtureAccount}});
 }
 
 const entrances = Object.freeze({local: localClient, http: httpClient});
@@ -431,6 +447,113 @@ for (const entrance of Object.keys(entrances)) {
     });
   }
 }
+
+test('Local reopens a retained Source Run without an installed Source or a new admission', async t => {
+  const assertJournal = observeConfiguredSourceJournal(t);
+  const accountRoot = await mkdtemp(join(scratch, 'source-account-'));
+  t.after(() => rm(accountRoot, {recursive: true, force: true}));
+  const accountConfig = join(accountRoot, 'account.json');
+  await writeFile(accountConfig, configuredSourceAccount);
+  const original = await localClient(t, {...configurations.allowed, seedAuthoringRows: true},
+    {authorization: {accountConfig}});
+  original.permitExplicitExecution();
+  const sql = 'SELECT id FROM records ORDER BY id';
+  const submissionRef = original.newSubmission();
+  const unused = original.newSubmission();
+  const run = await original.startSource(sql, {format: 'sql', submissionRef});
+  assert.equal((await run.wait()).status, 'succeeded');
+  const lookup = await original.lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'ready');
+  const client = await original.reopen({sourceProfilePath: undefined});
+  const before = original.executionCounts();
+
+  assert.deepEqual(await client.lookupSubmission(submissionRef), lookup);
+  const replay = await client.startSource(sql, {format: 'sql', submissionRef});
+  assert.deepEqual(replay.ref, run.ref);
+  assert.equal(sdk.getSubmissionAttempt(replay).kind, 'already_satisfied');
+  const attached = await client.attach(run.ref);
+  assert.equal((await attached.status()).status, 'succeeded');
+  assert.deepEqual(await attached.result('main').all(), [{id: 1}, {id: 2}]);
+  assert.deepEqual(original.executionCounts(), before);
+
+  const deniedSubmit = error => {
+    assert.equal(error.code, 'SubmissionUnknown');
+    assert.equal(error.cause?.code, 'ClientConnectionDenied');
+    assert.equal(sdk.getSubmissionAttempt(error), undefined);
+    return true;
+  };
+  assert.equal((await client.lookupSubmission(unused)).kind, 'unresolvable');
+  await assert.rejects(client.startSource(sql, {format: 'sql', submissionRef: unused}), deniedSubmit);
+  await assert.rejects(client.startSource('SELECT id FROM records', {format: 'sql', submissionRef}),
+    {code: 'SubmissionConflict'});
+  for (const originalRef of [submissionRef, unused]) {
+    const unauthenticated = {...originalRef, epoch: {...originalRef.epoch, authenticator: '0'.repeat(64)}};
+    await assert.rejects(client.lookupSubmission(unauthenticated), {code: 'ClientConnectionDenied'});
+    await assert.rejects(client.startSource(sql, {format: 'sql', submissionRef: unauthenticated}), deniedSubmit);
+  }
+  const newRef = client.newSubmission();
+  assert.notEqual(newRef.epoch.authorityScopeCid, submissionRef.epoch.authorityScopeCid);
+  assert.deepEqual(original.executionCounts(), before);
+
+  const absentRun = {...run.ref, runDefinitionCid: 'sha256:' + '0'.repeat(64)};
+  const foreign = await localClient(t, [], {authorization: {accountConfig}});
+  const foreignClient = await foreign.reopen();
+  const foreignBefore = foreign.executionCounts();
+  for (const ref of [submissionRef, unused]) {
+    await assert.rejects(foreignClient.lookupSubmission(ref), {code: 'ClientConnectionDenied'});
+    await assert.rejects(foreignClient.startSource(sql, {format: 'sql', submissionRef: ref}), deniedSubmit);
+  }
+  for (const ref of [run.ref, absentRun]) {
+    await assert.rejects(foreignClient.attach(ref), {code: 'ClientConnectionDenied'});
+  }
+  assert.deepEqual(foreign.executionCounts(), foreignBefore);
+
+  const revoked = JSON.parse(configuredSourceAccount);
+  revoked.entries[0].resource = {any_of: ['result/main', 'source-free-values']};
+  await writeFile(accountConfig, canonicalJson(revoked));
+  for (const ref of [submissionRef, unused]) {
+    await assert.rejects(client.lookupSubmission(ref), {code: 'ClientConnectionDenied'});
+    await assert.rejects(client.startSource(sql, {format: 'sql', submissionRef: ref}), deniedSubmit);
+  }
+  for (const ref of [run.ref, absentRun]) {
+    await assert.rejects(client.attach(ref), {code: 'ClientConnectionDenied'});
+  }
+  assert.deepEqual(original.executionCounts(), before);
+
+  await writeFile(accountConfig, configuredSourceAccount);
+  await assert.rejects(client.startSource(sql, {format: 'sql', submissionRef: newRef}), error => {
+    assert.deepEqual(sdk.getSubmissionOutcome(error)?.problem,
+      {code: 'ClientProgramRejected', classification: 'operation_failed'});
+    return true;
+  });
+  const after = original.executionCounts();
+  for (const count of ['runs', 'dispatchReservations', 'physicalReservations', 'sourceOpens']) {
+    assert.equal(after[count], before[count]);
+  }
+  assertJournal(join(original.root, 'state'));
+});
+
+test('HTTPS gives a different principal the same denial for retained and absent Source references', async t => {
+  const reader = await configuredSourceClient(t, 'http', {...configurations.allowed, seedAuthoringRows: true}, {
+    authenticate: header => header === 'Bearer owner-token' ? owner :
+      header === 'Bearer other-token' ? 'another-principal' : undefined,
+  });
+  const submissionRef = reader.newSubmission();
+  const unused = reader.newSubmission();
+  const run = await reader.startSource('SELECT id FROM records', {format: 'sql', submissionRef});
+  assert.equal((await run.wait()).status, 'succeeded');
+  const before = reader.executionCounts();
+  const refuse = async (operation, body) => {
+    const reply = await reader.postOperation(operation, body, 'other-token');
+    assert.equal(reply.status, 403);
+    assert.deepEqual(await reply.json(), {code: 'ClientConnectionDenied'});
+  };
+  await refuse('lookup-submission', {submissionRef});
+  await refuse('lookup-submission', {submissionRef: unused});
+  await refuse('attach', {ref: run.ref});
+  await refuse('attach', {ref: {...run.ref, runDefinitionCid: 'sha256:' + '0'.repeat(64)}});
+  assert.deepEqual(reader.executionCounts(), before);
+});
 
 function observeConfiguredJoinProviders(t, root) {
   const provider = observeTwoSourceProvider(duckdb, {left: join(root, 'source-0/records.duckdb'),
@@ -642,7 +765,8 @@ for (const [entrance, open] of Object.entries(entrances)) {
 
   test(`${entrance}: original submission explanations hide private resolution and preserve independent input violations`, async t => {
     const clients = await Promise.all([
-      open(t, configurations.absent), open(t, configurations.denied),
+      submissionFixtureClient(t, entrance, configurations.absent),
+      submissionFixtureClient(t, entrance, configurations.denied),
     ]);
     for (const parameters of [null, {minimum: 'twenty'}]) {
       const expected = parameters === null
@@ -1472,7 +1596,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
     const parameters = {minimum: 'e\u0301\r\n日本語'};
     const projections = [];
     for (const configuration of [configurations.allowed, configurations.absent, configurations.denied]) {
-      const client = await open(t, configuration);
+      const client = await submissionFixtureClient(t, entrance, configuration);
       let error;
       try {await client.startSource(query, {format: 'sql', parameterDeclarations: declarations,
         parameters});}
@@ -1545,7 +1669,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
     for (const [missing, wrong] of [['a', 'b'], ['b', 'a']]) {
       const projections = [];
       for (const configuration of [configurations.allowed, configurations.absent, configurations.denied]) {
-        const client = await open(t, configuration);
+        const client = await submissionFixtureClient(t, entrance, configuration);
         let error;
         try {await client.startSource(text, {format: 'sql', parameterDeclarations: declared,
           parameters: {[wrong]: 'private-mixed-value'}});}
@@ -1917,7 +2041,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
     const text = unsupportedSourceQuery;
     const problems = [];
     for (const configuration of [configurations.absent, configurations.denied]) {
-      const client = await open(t, configuration);
+      const client = await submissionFixtureClient(t, entrance, configuration);
       const checked = await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'});
       assert.equal(checked.report.verdict, 'undetermined');
       assert.deepEqual(checked.report.coverage, {limits: [],
@@ -6290,9 +6414,7 @@ for (const entrance of ['local', 'http']) {
     effectInstallation: {environmentWire: canonicalText(effectEnvironment),
       execute() {effectCalls++; throw new Error('UnexpectedDiagnosticEffectExecution');},
       resume() {resumes++; throw new Error('UnexpectedDiagnosticEffectResume');}}};
-    const client = entrance === 'local'
-      ? await localClient(t, configurations.denied, installed)
-      : await httpClient(t, configurations.denied, undefined, installed);
+    const client = await submissionFixtureClient(t, entrance, configurations.denied, installed);
     const program = {version: 'actql/0.1', id: 'installed-rejection',
       params: {n: {type: 'number'}},
       stages: [{id: 'main', inputs: {rows: {connector: 'crm/main', resource: 'r', view: 'v'}},
@@ -6655,7 +6777,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
   });
 
   test(`${entrance}: a delegated Source without a later authorization owner refuses before Run admission`, async t => {
-    const client = await open(t, configurations.undecidable);
+    const client = await submissionFixtureClient(t, entrance, configurations.undecidable);
     const text = 'SELECT id FROM records';
     const checked = await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'});
     assert.equal(checked.outcome, 'completed');
@@ -6697,7 +6819,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
     };
     const protectedOutcomes = new Map();
     for (const visibility of ['allowed', 'denied', 'absent', 'undecidable']) {
-      const client = await open(t, configurations[visibility]);
+      const client = await submissionFixtureClient(t, entrance, configurations[visibility]);
       for (const text of texts) {
         const label = `${visibility}: ${text}`;
         const checked = await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'});

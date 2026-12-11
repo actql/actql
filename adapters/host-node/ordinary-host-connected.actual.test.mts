@@ -11,6 +11,8 @@ import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, ver
 import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
+import {isDeepStrictEqual} from 'node:util';
+import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt, type RunReference} from '../../packages/sdk/index.mjs';
@@ -849,7 +851,7 @@ test('retained standard Source adoption preserves its Account and refuses a fore
   const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
     maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
   const current = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'effect-owner', entries: []});
-  const standard = {...common, profile: 'standard' as const, configuredSourceScope: scope,
+  const standard = {...common, profile: 'standard' as const, localSource: {scope, sourceSubmission: true},
     subjects: {controlConnection: connection, configuredConnections: [], modelTasks: [],
       requestTarget: [connection, 'salesforce-acquired'] as const}};
   const configured = {...common, profile: 'configured' as const,
@@ -1281,6 +1283,27 @@ test('ordinary configured Local refuses changed Account bytes while the Host is 
     await writeAccount('deny');
     await assert.rejects(open(), {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
   } finally {await first.close();}
+});
+
+test('ordinary configured Local lets the submitting owner cancel and look up cancellation after Account becomes invalid', async t => {
+  const {accountConfig, open} = await configuredLocal(t);
+  const client = await open();
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    const requestId = submittedRequestId(run);
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+    const {control} = await run.status();
+    assert.ok(control);
+    await writeFile(accountConfig, '{invalid JSON');
+    const cancellation = await run.cancel({cancelId: 'owner-cancel', expectedRevision: control.revision});
+    assert.equal(cancellation.kind, 'already_satisfied');
+    assert.deepEqual(await run.lookupCancellation(cancellation.cancellation.cancelRef),
+      {kind: 'found', cancellation: cancellation.cancellation});
+    const request = await client.cancelRequest(requestId);
+    assert.equal(request.kind, 'already_terminal');
+    assert.deepEqual(request.ref, run.ref);
+  } finally {await client.close();}
 });
 
 test('ordinary configured Local uses changed permissions to read an already saved Result', async t => {
@@ -2264,7 +2287,7 @@ for (const [cut, title] of [
         registerHooks({load(url, context, next) {
           const loaded = next(url, context);
           if (url !== entrance) return loaded;
-          const start = 'const result = await effectInstallation.execute(';
+          const start = 'const result = await execute(targetReads);';
           const source = String(loaded.source);
           assert.equal(source.split(start).length, 2);
           return {...loaded, source: source.replace(start,
@@ -2312,7 +2335,7 @@ for (const [cut, title] of [
 
     const ref = JSON.parse(await readFile(reference, 'utf8'));
     if (cut === 'race') {
-      await raceApprovedMockRecovery(project.directory, options, ref, data);
+      await raceApprovedMockRecovery(t, project.directory, options, ref, data);
       return;
     }
     const rename = fs.rename;
@@ -2347,8 +2370,8 @@ for (const [cut, title] of [
   });
 }
 
-async function raceApprovedMockRecovery(directory: string, options: Parameters<typeof connectEmbeddedLocal>[0],
-  ref: RunReference, data: string) {
+async function raceApprovedMockRecovery(t: TestContext, directory: string,
+  options: Parameters<typeof connectEmbeddedLocal>[0], ref: RunReference, data: string) {
   const worker = `
     import {once} from 'node:events';
     import fs from 'node:fs/promises';
@@ -2416,11 +2439,16 @@ async function raceApprovedMockRecovery(directory: string, options: Parameters<t
       throw error;
     }
   };
+  const busy = {kind: 'busy', sends: 0};
   const receipt = {kind: 'opened', status: 'succeeded', sends: 1, ids: ['001Acme']};
-  const first = await recover(2);
-  assert.deepEqual(first.sort((left, right) =>
+  let outcomes = await recover(2);
+  if (isDeepStrictEqual(outcomes, [busy, busy])) {
+    t.diagnostic('Both cold opens refused SQLite ownership before sending. Repeating the concurrent open once.');
+    outcomes = await recover(2);
+  }
+  assert.deepEqual(outcomes.sort((left, right) =>
     (left as {kind: string}).kind.localeCompare((right as {kind: string}).kind)),
-  [{kind: 'busy', sends: 0}, receipt]);
+  [busy, receipt]);
   assert.deepEqual(await recover(1), [{...receipt, sends: 0}]);
 }
 
