@@ -570,9 +570,11 @@ fn Store::recover_result_staging_row(
             )
           )
         }
-        if self.verify_recovered_payload_digest_in_scope(info, current)
-          is Err(issue) {
-          return Err(issue)
+        match self.verify_recovered_payload_digest_in_scope(info, current) {
+          // The matched public row owns this file and its final reservation.
+          // Its reader reports corruption independently of receipt retirement.
+          Ok(_) | Err(DigestMismatch) => ()
+          Err(issue) => return Err(issue)
         }
       }
     }

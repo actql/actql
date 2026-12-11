@@ -1130,6 +1130,7 @@ fn native_commit_fixture(
   store : Store,
   store_authority_cid : String,
   token : String,
+  staged~ : Bool = false,
 ) -> NativePublicationCommitFixture {
   let program_cid = native_payload_cid(token + "-program")
   let template = native_commit_evidence(
@@ -1352,40 +1353,6 @@ fn native_commit_fixture(
     32,
   ).unwrap()
   let codec_cid = native_payload_cid(token + "-codec")
-  let payload_request = @payload.prepare_publication_payload_request(
-    store_authority_cid,
-    native_payload_cid(token + "-payload-attempt"),
-    native_payload_cid(token + "-material"),
-    @publication.publication_contract_identity(definition),
-    logical_cid,
-    schema_cid,
-    @publication.publication_contract_identity(ordering),
-    codec_cid,
-    64L,
-    1L,
-  ).unwrap()
-  let writer = store.begin_payload(payload_request).unwrap()
-  writer.append(@utf8.encode(row_wire)).unwrap()
-  let payload = writer.seal().unwrap()
-  let binding = @publication.issue_durable_result_binding(
-    run_definition,
-    definition,
-    invocation,
-    artifact,
-    ordering,
-    retention,
-    codec_cid,
-    ["value"],
-    schema_wire,
-    payload.material_generation_cid,
-    store_authority_cid,
-    1,
-    payload.generation.size,
-    payload.physical_digest[7:].to_owned(),
-    65536,
-    4096,
-    32,
-  ).unwrap()
   let request = @publication.issue_publication_request(
     run_definition,
     [definition],
@@ -1405,6 +1372,71 @@ fn native_commit_fixture(
     native_payload_cid(token + "-fence"),
     None,
     "2026-09-20T00:00:01.000Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let bytes = @utf8.encode(row_wire)
+  let payload_request = @payload.prepare_publication_payload_request(
+    store_authority_cid,
+    if staged {
+      @publication.publication_contract_identity(attempt)
+    } else {
+      native_payload_cid(token + "-payload-attempt")
+    },
+    native_payload_cid(token + "-material"),
+    @publication.publication_contract_identity(definition),
+    logical_cid,
+    schema_cid,
+    @publication.publication_contract_identity(ordering),
+    codec_cid,
+    if staged {
+      bytes.length().to_int64()
+    } else {
+      64L
+    },
+    1L,
+  ).unwrap()
+  let payload = if staged {
+    let index_key = @publication.publication_index_scope_storage_key(
+      "namespace_id",
+      authority_scope_cid,
+      @publication.publication_contract_identity(run_definition),
+      65536,
+      4096,
+      32,
+    ).unwrap()
+    let writer = store
+      .begin_result_staging(
+        run_definition,
+        attempt,
+        @payload.publication_payload_material_identity(payload_request),
+        index_key,
+        64L,
+      )
+      .unwrap()
+    writer.append(bytes).unwrap()
+    writer.seal(payload_request, "sha256:" + @sha.hex(bytes), 64, 8).unwrap()
+  } else {
+    let writer = store.begin_payload(payload_request).unwrap()
+    writer.append(bytes).unwrap()
+    writer.seal().unwrap()
+  }
+  let binding = @publication.issue_durable_result_binding(
+    run_definition,
+    definition,
+    invocation,
+    artifact,
+    ordering,
+    retention,
+    codec_cid,
+    ["value"],
+    schema_wire,
+    payload.material_generation_cid,
+    store_authority_cid,
+    1,
+    payload.generation.size,
+    payload.physical_digest[7:].to_owned(),
     65536,
     4096,
     32,
@@ -1762,17 +1794,10 @@ test "native publication wire uses its original bound on the shared SQLite loan"
 }
 
 ///|
-test "native combined publication reads the common head at its exact SQLite row" {
-  guard native_payload_fixture("combined-head", 512L)
-    is Some((store, authority, library, root)) else {
-    return
-  }
-  let fixture = native_commit_fixture(store, authority, "combined-head")
-  let limits : @publication.CommittedPublicationLimits = {
-    wire_bytes: 65536,
-    nodes: 4096,
-    depth: 32,
-  }
+fn native_completed_publication_fixture(
+  fixture : NativePublicationCommitFixture,
+  limits : @publication.CommittedPublicationLimits,
+) -> @publication.PublicationCommitPreparation {
   let preparation = @publication.start_effect_free_publication_commit_check(
     fixture.run_definition,
     fixture.invocation,
@@ -1796,6 +1821,22 @@ test "native combined publication reads the common head at its exact SQLite row"
   while !preparation.advance(32).unwrap().0 {
     ()
   }
+  preparation
+}
+
+///|
+test "native combined publication reads the common head at its exact SQLite row" {
+  guard native_payload_fixture("combined-head", 512L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let fixture = native_commit_fixture(store, authority, "combined-head")
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 32,
+  }
+  let preparation = native_completed_publication_fixture(fixture, limits)
   let view = preparation.finish_view().unwrap()
   let rows = preparation
     .prepare_store_commit_rows(
@@ -3651,6 +3692,8 @@ fn native_result_staging_test_store(
   @filesystem.Root,
   String,
   NativePublicationCommitFixture,
+  @sqlite.Library,
+  String,
 ) raise {
   let (fixture_store, authority, library, root) = native_payload_fixture(
     label, capacity,
@@ -3678,14 +3721,204 @@ fn native_result_staging_test_store(
       (database, state, { device: original.device, inode: original.inode, }),
     ),
   ).unwrap()
-  (store, database, state, authority, fixture)
+  (store, database, state, authority, fixture, library, root)
+}
+
+///|
+#borrow(path)
+extern "C" fn open_published_test_payload(path : Bytes, flags : Int32) -> Int32 = "open"
+
+///|
+#borrow(data)
+extern "C" fn overwrite_published_test_payload(
+  fd : Int32,
+  data : Bytes,
+  size : Int64,
+  offset : Int64,
+) -> Int64 = "pwrite"
+
+///|
+extern "C" fn close_published_test_payload(fd : Int32) -> Int32 = "close"
+
+///|
+test "corrupt committed staged Result retires its receipt and leaves unrelated recovery live" {
+  let label = "corrupt-committed-stage"
+  let capacity = 4096L
+  let (store, database, state, authority, other, library, root) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let fixture = native_commit_fixture(
+    store,
+    authority,
+    label + "-published",
+    staged=true,
+  )
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 32,
+  }
+  let preparation = native_completed_publication_fixture(fixture, limits)
+  let view = preparation.finish_view().unwrap()
+  let plan = preparation
+    .prepare_store_commit_rows(view, [fixture.schema_wire], 65536, 4096, 32)
+    .unwrap()
+    .prepare_committed_publication(
+      @publication.project_publication_request_context(fixture.request).unwrap(),
+      native_payload_cid(label + "-context"),
+      limits,
+    )
+    .unwrap()
+  let (index_key, index_body) = plan.head_row()
+  let identity = @publication.publication_contract_identity
+  database.begin_journal_write().unwrap()
+  store
+  .with_write(write => {
+    store
+    .apply_committed_publication_rows(write, plan)
+    .bind(_ => {
+      store.confirm_result_staging_for_publication(
+        write,
+        fixture.bindings,
+        identity(fixture.run_definition),
+        identity(fixture.attempt),
+        index_key,
+        identity(fixture.index),
+      )
+    })
+  })
+  .unwrap()
+  database.commit_journal_write().unwrap()
+  preparation.release_view(view).unwrap()
+
+  let generation = fixture.material_generation_cid
+  let receipt = database.read(RESULT_STAGING_NAMESPACE, generation).unwrap()
+  assert_eq(receipt.revision, 1L)
+  let stage_key = "stage-" + generation[7:].to_owned()
+  let final_capacity = database
+    .read_capacity("publication_payload", generation)
+    .unwrap()
+  let info = store.inspect_payload(generation).unwrap()
+  let output_root = store.root.private_ownership().unwrap()
+  let other_generation = native_payload_cid(label + "-interrupted")
+  let interrupted = store
+    .begin_result_staging(
+      other.run_definition,
+      other.attempt,
+      other_generation,
+      @sha.hex(@utf8.encode(label + "-other-index")),
+      capacity,
+    )
+    .unwrap()
+  interrupted.append(b"partial").unwrap()
+  let interrupted_directory = interrupted.record.directory()
+  let interrupted_key = interrupted.record.reservation()
+  assert_eq(
+    database.read(RESULT_STAGING_NAMESPACE, other_generation).unwrap().revision,
+    0L,
+  )
+  assert_eq(
+    database.read_capacity("publication_payload", interrupted_key).unwrap().reserved_bytes,
+    7L,
+  )
+  // Stop after the publication COMMIT without acknowledging it to the Store.
+  private_result_test_crash(store)
+
+  let path = @utf8.encode(root + "/results/" + info.object_name + "\u{0000}")
+  let fd = open_published_test_payload(path, 1)
+  assert_true(fd >= 0)
+  assert_eq(overwrite_published_test_payload(fd, b"8", 1L, 10L), 1L)
+  assert_eq(close_published_test_payload(fd), 0)
+
+  let name = @run_host.client_local_journal_database_filename()
+  let journal = state.inspect_generation(name).unwrap().unwrap()
+  let database = library
+    .open_existing_database(root + "/state/" + name, 65536L)
+    .unwrap()
+  let reopen = () => {
+    open_store_owned_with_custody(
+      library,
+      root + "/results",
+      authority,
+      capacity,
+      8L,
+      65536L,
+      true,
+      root_ownership=Some(output_root),
+      combined_journal=Some(
+        (database, state, { device: journal.device, inode: journal.inode, }),
+      ),
+    ).unwrap()
+  }
+  assert_true(reopen().close().unwrap())
+
+  for
+    (owner, reserved) in [
+      (generation, stage_key),
+      (other_generation, interrupted_key),
+    ] {
+    assert_true(
+      database.read(RESULT_STAGING_NAMESPACE, owner) is Err(@sqlite.NotFound),
+    )
+    assert_true(
+      database.read_capacity("publication_payload", reserved)
+      is Err(@sqlite.NotFound),
+    )
+  }
+  let retained_capacity = database
+    .read_capacity("publication_payload", generation)
+    .unwrap()
+  assert_eq(
+    (retained_capacity.reserved_bytes, retained_capacity.reserved_objects),
+    (final_capacity.reserved_bytes, final_capacity.reserved_objects),
+  )
+  let public_namespace = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let public_row = database.scan_after(public_namespace, "").unwrap()
+  assert_eq(
+    (public_row.key, public_row.revision, public_row.body),
+    (index_key, 0L, index_body),
+  )
+  assert_true(
+    database.scan_after(public_namespace, index_key) is Err(@sqlite.NotFound),
+  )
+
+  let reopened = reopen()
+  assert_true(
+    reopened.root.inspect_directory(interrupted_directory).unwrap() is None,
+  )
+  let after = reopened.root
+    .inspect_generation(info.object_name)
+    .unwrap()
+    .unwrap()
+  assert_eq(
+    (after.device, after.inode, after.size),
+    (info.generation.device, info.generation.inode, info.generation.size),
+  )
+  let reader = reopened.open_payload_reader(generation).unwrap()
+  assert_eq(reader.next(64).unwrap().bytes, b"[{\"value\":8}]")
+  assert_true(reader.finish() is Err(DigestMismatch))
+  reader.close().unwrap()
+  let later = native_commit_fixture(
+    reopened,
+    authority,
+    label + "-later-run",
+    staged=true,
+  )
+  let later_info = reopened
+    .inspect_payload(later.material_generation_cid)
+    .unwrap()
+  assert_eq(later_info.row_count, 1L)
+  reopened.reclaim_payload(later.material_generation_cid).unwrap()
+  assert_true(reopened.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
 }
 
 ///|
 test "independent staged Result writers share capacity and isolate a refused append" {
   let label = "overlapping-staged-results"
   let capacity = 4096L
-  let (store, database, state, authority, fixture) = native_result_staging_test_store(
+  let (store, database, state, authority, fixture, _, _) = native_result_staging_test_store(
     label, capacity,
   )
   let other = native_commit_fixture(store, authority, label + "-other-run")
@@ -3757,7 +3990,7 @@ test "independent staged Result writers share capacity and isolate a refused app
 test "sealed Result verification stops at a later cancellation window and releases its staging owner" {
   let label = "wide-staged-verification"
   let capacity = 262144L
-  let (store, database, state, authority, fixture) = native_result_staging_test_store(
+  let (store, database, state, authority, fixture, _, _) = native_result_staging_test_store(
     label, capacity,
   )
   let row = "{\"value\":\"" + "q".repeat(280) + "\"}"
