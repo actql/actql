@@ -5578,21 +5578,23 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                       authority.binding.environmentBindingCid !== binding.environmentBindingCid) {
                     throw clientOperationError('EffectTargetCheckpointConfigurationChanged');
                   }
+                  const updateTargetSelections = updateTargetOriginals?.selectionsOf(prepared);
                   const targetCurrent = () => {
                     signal?.throwIfAborted();
                     assertCurrent();
-                    if (updateTargetOriginals?.selectionsOf(prepared) !== undefined) selectedInstalledEffect(facts);
+                    if (updateTargetSelections !== undefined) selectedInstalledEffect({...facts, updateTargetSelections});
                     return undefined;
                   };
                   targetCurrent();
-                  const {validUntil} = control.runDefinitionLifetime(definition, ref.runDefinitionCid);
+                  const {validUntil} = control.runDefinitionLifetime(facts.runDefinition, ref.runDefinitionCid);
                   const targetReads = await effectTargetReadContinuation({
-                    runId: control.runDefinitionRunId(definition),
+                    runId: control.runDefinitionRunId(facts.runDefinition),
                     runDefinitionCid: ref.runDefinitionCid,
                     unitId: moon.clientProgramEffectCompilationUnitId(compilation),
                     declaredResults: moon.clientProgramEffectCompilationResultNames(compilation),
                     submission: originalSubmission, principalId: local.principal, signal,
-                    inventory: selectedTarget.targetReadInventory!({...facts, moon}),
+                    inventory: selectedTarget.targetReadInventory!({...facts, ref, moon, updateTargetSelections,
+                      ...(updateTargetSelections === undefined ? {} : {assertUpdateSelectionCurrent: targetCurrent})}),
                     effectTargetAuthority: installedEffect?.effects === undefined ? undefined : selectedTarget.targetReadAuthorization,
                     assertCurrent: targetCurrent, assertOriginalCurrent: targetCurrent,
                     firstTargetAuthorization(input) {
