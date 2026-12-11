@@ -22,9 +22,15 @@ const authorization = {accountConfiguration: JSON.stringify({
   entries: [{entry_id: 'allow', outcome: 'allow', principal: {all: true},
     connection: {all: true}, resource: {all: true}, operation: {any_of: ['read', 'write']}, exclusions: []}],
 })};
+const execFileAsync = promisify(execFile);
 
-async function installed(t: TestContext, mode: 'local' | 'remote', beforeDispatch?: (ref: RunReference) => unknown) {
-  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'combined-public-control-', label: t.name});
+function controlScratch(t: TestContext) {
+  return createOwnedScratch({parent: tmpdir(), prefix: 'combined-public-control-', label: t.name});
+}
+
+async function installed(t: TestContext, mode: 'local' | 'remote', beforeDispatch?: (ref: RunReference) => unknown,
+  scratch?: Awaited<ReturnType<typeof controlScratch>>) {
+  scratch ??= await controlScratch(t);
   const directory = join(scratch.path, 'host');
   if (mode === 'local') {
     const client = await connectEmbeddedLocal({mode, owner: mode, installation: {directory}});
@@ -126,6 +132,52 @@ for (const mode of ['local', 'remote'] as const) {
   });
 }
 
+test('HTTPS combined wait observes the original source-free Run after a cold Host restart', async t => {
+  const scratch = await controlScratch(t);
+  const {caPath} = await fixtureCertificates(scratch.path);
+  const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '--eval', `
+    import assert from 'node:assert/strict';
+    import {readFile} from 'node:fs/promises';
+    import {createServer} from 'node:https';
+    import {userInfo} from 'node:os';
+    import {join} from 'node:path';
+    import {connect} from ${JSON.stringify(new URL('../../packages/sdk/index.mjs', import.meta.url).href)};
+    import {openInstalledRemoteHttpHost} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+    const [root, authorization, program] = process.argv.slice(1);
+    const host = await openInstalledRemoteHttpHost({directory: join(root, 'host'),
+      authorization: JSON.parse(authorization),
+      authenticate: header => header === 'Bearer combined-control' ? userInfo().username : undefined});
+    const server = createServer({key: await readFile(join(root, 'resource.key')),
+      cert: await readFile(join(root, 'resource.crt'))}, host.handler);
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const client = await connect({mode: 'remote', token: 'combined-control',
+        endpoint: 'https://127.0.0.1:' + server.address().port + '/'});
+      try {
+        const run = await client.start(JSON.parse(program));
+        assert.equal((await run.wait({signal: AbortSignal.timeout(10_000)})).status, 'succeeded');
+        console.log(JSON.stringify(run.ref));
+      } finally {await client.close();}
+    } finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await host.close();
+    }
+  `, scratch.path, JSON.stringify(authorization), JSON.stringify(program)], {
+    env: {...process.env, NODE_EXTRA_CA_CERTS: caPath}, timeout: 30_000,
+  });
+
+  const original: RunReference = JSON.parse(stdout.trim());
+  const fixture = await installed(t, 'remote', undefined, scratch);
+  await requireCombined(fixture.directory);
+  const run = await fixture.client.attach(original);
+  assert.deepEqual(run.ref, original);
+  const state = await stoppedRun(run);
+  await assert.rejects(run.wait({since: state.revision, signal: AbortSignal.timeout(250)}), {code: 'WaitTimeout'});
+  assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
+  fixture.passed();
+});
+
 test('HTTPS combined status refuses an unregistered Run with the public access code', async t => {
   const fixture = await installed(t, 'remote');
   const run = await fixture.client.start(program);
@@ -220,7 +272,7 @@ test('combined wait polls a new process revision while holding only the original
     await Promise.race([equal, waiting.then(outcome => {
       assert.fail(`wait returned before the external revision changed: ${JSON.stringify(outcome)}`);
     })]);
-    await promisify(execFile)(process.execPath, ['-e',
+    await execFileAsync(process.execPath, ['-e',
       'const fs = require("node:fs"); fs.writeFileSync(process.argv[1] + ".next", process.argv[2]); fs.renameSync(process.argv[1] + ".next", process.argv[1]);',
       path, JSON.stringify(makeState(8))]);
     assert.deepEqual(await waiting, {state: makeState(8)});
