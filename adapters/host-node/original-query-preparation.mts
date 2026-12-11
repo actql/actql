@@ -6,10 +6,10 @@ type Acquire = (owner: unknown, stage: number, input: number) => unknown;
 type AcquireAtQueryTime = (owner: unknown, stage: number, input: number,
   original: unknown, request: unknown) => unknown;
 type Require = (owner: unknown, stage: number, input: number, installedContracts: InstalledContracts,
-  values: string, fragment: string | undefined, ordered: string | undefined) => unknown;
+  values: string, fragment: string | undefined, ordered: string | undefined, duckdbSourceRef?: string) => unknown;
 type RequireAtQueryTime = (owner: unknown, stage: number, input: number,
   original: unknown, request: unknown, installedContracts: InstalledContracts,
-  values: string, fragment: string | undefined, ordered: string | undefined) => unknown;
+  values: string, fragment: string | undefined, ordered: string | undefined, duckdbSourceRef?: string) => unknown;
 type QueryPreparationRuntime = Readonly<{
   clientProgramEffectPrepareQueryAcquisitionAtQueryTime?: AcquireAtQueryTime;
   clientProgramPrepareQueryAcquisitionAtQueryTime?: AcquireAtQueryTime;
@@ -23,19 +23,21 @@ type QueryPreparationRuntime = Readonly<{
 type QueryPreparationOptions = Readonly<{
   moon: QueryPreparationRuntime; preparedProgram?: unknown; preparedEffect?: unknown;
   stage: number; input: number; registry: InstalledContracts; values: string; fragment?: string; ordered?: string;
-  queryTimePreparation?: unknown; requestIdentity?: unknown;
+  queryTimePreparation?: unknown; requestIdentity?: unknown; duckdbSourceRef?: string;
 }>;
 
 // Select existing Common preparation ports, never evaluate or rewrite an
 // authored expression in JavaScript. Common owns nominal request/Run checks.
 export function prepareOriginalSourceQuery({moon, preparedProgram, preparedEffect,
   stage, input, registry, values, fragment, ordered,
-  queryTimePreparation, requestIdentity}: QueryPreparationOptions) {
+  queryTimePreparation, requestIdentity, duckdbSourceRef}: QueryPreparationOptions) {
   const effectful = preparedEffect !== undefined;
   if ((preparedProgram === undefined) === (preparedEffect === undefined)) {
     throw new TypeError('InvalidOriginalQueryOwner');
   }
   const owner = preparedEffect ?? preparedProgram;
+  const contractArgs = [registry, values, fragment, ordered] as const;
+  const duckdb = duckdbSourceRef === undefined ? [] as const : [duckdbSourceRef] as const;
   let acquisition, requirement;
   if (queryTimePreparation !== undefined) {
     const acquire = effectful ? moon.clientProgramEffectPrepareQueryAcquisitionAtQueryTime
@@ -48,16 +50,16 @@ export function prepareOriginalSourceQuery({moon, preparedProgram, preparedEffec
       [owner, stage, input, queryTimePreparation, requestIdentity]));
     requirement = checked(Reflect.apply(require, moon,
       [owner, stage, input, queryTimePreparation, requestIdentity,
-        registry, values, fragment, ordered]));
+        ...contractArgs, ...duckdb]));
   } else {
     acquisition = checked(effectful
       ? moon.clientProgramEffectPrepareQueryAcquisition!(owner, stage, input)
       : moon.clientProgramPrepareQueryAcquisition!(owner, stage, input));
     requirement = checked(effectful
       ? moon.clientProgramEffectPrepareLocalQueryRequirement!(owner,
-        stage, input, registry, values, fragment, ordered)
+        stage, input, ...contractArgs, ...duckdb)
       : moon.clientProgramPrepareLocalQueryRequirement!(owner,
-        stage, input, registry, values, fragment, ordered));
+        stage, input, ...contractArgs, ...duckdb));
   }
   return Object.freeze({acquisition, requirement});
 }

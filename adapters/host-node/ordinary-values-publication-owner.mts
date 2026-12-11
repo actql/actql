@@ -1,4 +1,5 @@
 import {join} from 'node:path';
+import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {checkNodePublicationCapacity} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
@@ -11,12 +12,23 @@ import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/lo
 import {bindNodeValuesPayloadStorage} from './client-values-payload-storage.mjs';
 import type {openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
-import type {NodeModelEvidenceLoan, NodeRemainingPublicationCapacity} from './model-entry-journal.mjs';
+import type {NodeModelEvidenceLoan, NodeModelResourceCutEvidenceLoan, NodeRemainingPublicationCapacity}
+  from './model-entry-journal.mjs';
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
 type ContentRuntime = Readonly<{
   clientNodeModelEvidenceWireLimit(maximum: number): number;
+  clientBindNodeModelEvidenceFiles(journal: ScopedFacts, root: string,
+    capacity: ReturnType<NodeRemainingPublicationCapacity>): unknown;
+  clientBindNodeOriginalModelStateFiles(journal: ScopedFacts, checkpoints: string,
+    maxWireBytes: bigint, maxEntries: bigint): unknown;
+  clientBorrowNodeOriginalModelRetirementFiles(journal: ScopedFacts, checkpoints: string,
+    fund: (bytes: bigint) => boolean, current: () => undefined, existing: object | undefined,
+    retain: (files: object) => void): unknown;
+  clientCheckNodeOriginalModelRetirementFiles(files: object): unknown;
+  clientRetireNodeOriginalModelStatePage(files: object, saved: object, observedAt: string,
+    after: string | undefined, fund: (bytes: bigint) => boolean, current: () => undefined): unknown;
   clientRecoverNodeGeneratedContent(journal: ScopedFacts, root: string): unknown;
   clientBindNodeGeneratedContentStore(journal: ScopedFacts, root: string, authority: string,
     remainingCapacity: NodeRemainingPublicationCapacity, maxReservations: bigint, current: () => undefined): object;
@@ -46,9 +58,8 @@ export async function openOrdinaryValuesPublisher(
     const results = join(state.root, localSqlitePublicationFormat.storeLocation.resultsDirectory);
     const runtime = moon as ContentRuntime;
     physical = original;
-    await prepared.ownership!.qualifyExecutionOwner();
+    prepared.ownership!.assertCurrent();
     current();
-    if (prepared.ownership!.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
     if (state.kind === 'retained') checked(runtime.clientRecoverNodeGeneratedContent(journal, results));
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
@@ -119,23 +130,64 @@ export async function openOrdinaryValuesPublisher(
     };
     const generatedContentStorage = runtime.clientBindNodeGeneratedContentStore(journal, results, authorityCid,
       remainingCapacity, capacity.maxReservations, assertOwnerCurrent);
+    const files = checked(runtime.clientBindNodeModelEvidenceFiles(journal, results,
+      {bytes: capacity.maxBytes, objects: capacity.maxObjects})) as object;
+    const evidenceOriginal = {files, max_record_bytes: Math.min(0x7fff_ffff, configuration.maxObjectBytes),
+      remaining_capacity: remainingCapacity};
+    const selectCheckpointEvidenceKey = () => state.prepareContentEvidenceKey(moon, authorityCid, 'retained');
     function evidenceLoan(select: () => Uint8Array | Promise<Uint8Array>): NodeModelEvidenceLoan {
       return async use => {
         assertOwnerCurrent();
         const key = await select();
         try {
           assertOwnerCurrent();
-          return use({key, max_record_bytes: Math.min(0x7fff_ffff, configuration.maxObjectBytes),
-            remaining_capacity: remainingCapacity});
+          return use({...evidenceOriginal, key});
         } finally {
           key.fill(0);
         }
       };
     }
-    const withCheckpointEvidenceKey = evidenceLoan(() => state.prepareContentEvidenceKey(moon, authorityCid, 'retained'));
+    const withCheckpointEvidenceKey = evidenceLoan(selectCheckpointEvidenceKey);
+    let originalStateFiles: object | undefined;
+    let retirementFiles: object | undefined;
+    function bindModelResourceCutEvidenceKey(modelKey: Uint8Array | undefined): NodeModelResourceCutEvidenceLoan {
+      return async (bounds, current, use) => {
+        assertOwnerCurrent();
+        current();
+        const inputKey = await selectCheckpointEvidenceKey();
+        let settlementKey: Uint8Array | undefined;
+        try {
+          assertOwnerCurrent();
+          current();
+          if (retirementFiles !== undefined) checked(runtime.clientCheckNodeOriginalModelRetirementFiles(retirementFiles));
+          settlementKey = modelKey === undefined ? undefined : Uint8Array.from(modelKey);
+          originalStateFiles ??= checked(runtime.clientBindNodeOriginalModelStateFiles(journal,
+            join(state.root, 'checkpoints'), BigInt(bounds.maxWireBytes), BigInt(bounds.maxDirectoryEntries))) as object;
+          return use({...evidenceOriginal, key: inputKey},
+            {...evidenceOriginal, key: settlementKey ?? inputKey}, originalStateFiles);
+        } finally {
+          settlementKey?.fill(0);
+          inputKey.fill(0);
+        }
+      };
+    }
     prepared.phase = 'adopted';
     prepared.recoveryReady = true;
     return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage, withCheckpointEvidenceKey,
+      bindModelResourceCutEvidenceKey,
+      prepareOriginalModelRetirement(fund: (bytes: bigint) => boolean) {
+        return checked(runtime.clientBorrowNodeOriginalModelRetirementFiles(journal,
+          join(state.root, 'checkpoints'), fund, assertOwnerCurrent, originalStateFiles ?? retirementFiles,
+          files => {retirementFiles = files;})) as object;
+      },
+      retireOriginalModelStatePage(saved: object, observedAt: string, after: string | undefined,
+        fund: (bytes: bigint) => boolean) {
+        assertOwnerCurrent();
+        const files = originalStateFiles ?? retirementFiles;
+        if (files === undefined) return fail('ModelEvidenceFileUnavailable');
+        return runtimeUnboxedReferenceOption(checked(runtime.clientRetireNodeOriginalModelStatePage(
+          files, saved, observedAt, after, fund, assertOwnerCurrent))) as string | undefined;
+      },
       bindModelEvidenceKey(key: Uint8Array | undefined) {
         return key === undefined ? withCheckpointEvidenceKey : evidenceLoan(() => Uint8Array.from(key));
       },

@@ -89,6 +89,8 @@ pub fn client_prepare_node_values_first_write(
   infer_materials : @publication_host.ClientLocalNodeInferFirstWriteMaterials?,
   captured_task_materials : @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials?,
   explanation_facts : String?,
+  source_originals : @publication_host.ClientSourceAcquisitionOriginals?,
+  legacy_source_inventory : String?,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
   @publication_host.ClientRunJournalAppendIssue[Int32],
@@ -144,6 +146,8 @@ pub fn client_prepare_node_values_first_write(
     infer_materials~,
     captured_task_materials~,
     explanation_facts~,
+    source_originals~,
+    legacy_source_inventory~,
   )
   if !current() {
     return Err(@publication_host.Observation(1))
@@ -405,6 +409,15 @@ fn client_fund_node_submitted_journal_decode(
   let funded = match value {
     @publication_host.SubmittedJournalParse(bytes) =>
       fund("parse", bytes, 0.0, 0.0, 0, 0)
+    @publication_host.SubmittedJournalIntent(bytes, intent_bytes, nodes, depth) =>
+      client_fund_node_journal_decode(
+        "intent",
+        bytes,
+        intent_bytes.to_int64(),
+        nodes,
+        depth,
+        fund,
+      )
     @publication_host.SubmittedJournalCanonical(bytes, retained, nodes, depth) =>
       client_fund_node_journal_decode(
         "canonical", bytes, retained, nodes, depth, fund,

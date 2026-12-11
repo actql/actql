@@ -2,6 +2,7 @@
 // only leases its in-process connection and retains its physical close retry.
 import {connectInProcess} from '../../packages/sdk/index.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {dispatchCauseCodes, dispatchPendingCleanupCodes} from './client-dispatch-diagnostic.mjs';
 import {ledgerLimitsFields, ledgerUsageFields} from '../host-common/ledger-contract.generated.mjs';
 import {captureSourcePreparation, sourcePreparationPort} from
   '../../packages/sdk/internal/private-source-preparation.mjs';
@@ -29,7 +30,8 @@ type ShutdownHost = {
   runAcceptance?: CheckpointOwner; checkpoints?: CheckpointOwner;
   dispatchOwner?: {drain: ShutdownInput['drain']}; retireTerminalEffects?: ShutdownInput['retire'];
   sourceProfile?: CloseOwner; installedEffect?: CloseOwner;
-  closePublicationOwnership?: ShutdownInput['publicationOwnership']; diagnostic?: CloseOwner;
+  closePublicationOwnership?: ShutdownInput['publicationOwnership'];
+  diagnostic?: CloseOwner | (CloseOwner & ((name: string, detail: unknown) => void));
   observation?: CloseOwner; ownerViews?: CloseOwner;
 } & (Readonly<{journal: CloseOwner; closeRequestJournal?: ShutdownInput['journal']}> |
   Readonly<{journal?: CloseOwner; closeRequestJournal: ShutdownInput['journal']}>) &
@@ -448,6 +450,15 @@ export function createEmbeddedHostRegistry(sameInstallation: (original: unknown,
           }
           finished = true;
         } catch (cause) {
+          // The SDK's close error preserves retry custody but hides this cause.
+          try {
+            if (typeof host.diagnostic === 'function') {
+              host.diagnostic('local_close_pending', {
+                pending: opened.shutdown!.status().pending, causeCodes: dispatchCauseCodes(cause),
+                cleanupCodes: dispatchPendingCleanupCodes(cause),
+              });
+            }
+          } catch { /* An observer must not replace the original close failure. */ }
           // Retry through this lease, so final release also retires exactly
           // this registry generation. Never reopen adapters to clean them up.
           const error = Object.assign(new Error((cause as ObservedFailure | null | undefined)?.code ?? 'InstalledHostCleanupPending',

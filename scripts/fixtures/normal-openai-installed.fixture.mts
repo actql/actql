@@ -16,8 +16,19 @@ import {DatabaseSync} from 'node:sqlite';
 import tls, {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {observeOwnScopedStateFds} from './conformance.mjs';
-import {closedModelRawEvidence, modelPlanFixtureDigest, normalProviderDiagnostics, observeEnteredCancellation, omitFixtureModelPlanBinding,
-  verifyFixtureModelPlanBindingStillAbsent} from './normal-provider-diagnostics.fixture.mjs';
+import {closedModelRawEvidence, normalProviderDiagnostics, observeEnteredCancellation} from './normal-provider-diagnostics.fixture.mjs';
+import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens, readCombinedModelJournal, readCombinedModelRefusal, readConfirmedModelResourceCut,
+  omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent}
+  from './model-resource-cut.fixture.mjs';
+
+async function assertPublicationOwnerAvailable() {
+  const root = resolve('.state/publication');
+  try { await access(root); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return; throw cause; }
+  const runtime = await import(new URL('../platform_node/sqlite_scope/sqlite_scope.js',
+    import.meta.resolve('@actql/local-node/runtime')).href);
+  assert.equal(runtime.clientOpenNodeStoreOwnerLease(root).close(), true);
+}
 
 type NodeEntry = typeof import('../../packages/node/index.mjs');
 type OpenOptions = NonNullable<Parameters<NodeEntry['open']>[0]>;
@@ -166,6 +177,7 @@ const selection = fresh ? {
 assert([undefined, 'anthropic', 'google', 'mixed', 'mistral', 'responses', 'external'].includes(selection.provider));
 const mixed = selection.provider === 'mixed';
 const capabilities = selection.capabilities === true;
+const assertLegacyModelOpens = directHttp || capabilities ? observeLegacyModelDatabaseOpens() : undefined;
 if (changedRoute || retainedUnbound) assert(capabilities);
 const external = selection.provider === 'external';
 const externalDuplicate = selection.externalDuplicate === true;
@@ -305,7 +317,7 @@ if (phase === 'registered-invalid') {
   const client = await open({stateDir: '.state'});
   await client.close();
   assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
-  await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
+  await assertPublicationOwnerAvailable();
   console.log(JSON.stringify({phase, startupRefused: true, registrations, calls: 0,
     defaultOpened: true, firstCloseReturned: true, aliveScopedFD0: true}));
   process.exit(0);
@@ -408,9 +420,11 @@ async function awaitPeer(pending: Promise<unknown>, issue: string) {
     })]);
   } finally {clearTimeout(deadline);}
 }
+let resourceCutBeforeSend: ReturnType<typeof readConfirmedModelResourceCut> | undefined;
 const schemas: unknown[] = [], dispatchedProviders = new Set(), connectedHosts = new Set();
 const server = createServer({cert: certificate, key: await readFile('provider.key')}, async (request, response) => {
   calls++;
+  if (directHttp) resourceCutBeforeSend = readConfirmedModelResourceCut();
   assert.equal(missingKey, false, 'Missing project credential must never use the fixture transport');
   diagnostic.request(request);
   assert.equal(fresh, true, 'A Saved read must never contact the provider');
@@ -845,7 +859,7 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
       assert.equal(bindingProjections, 1);
       assert.equal(egressChecks, 0);
       assert.equal(usageAuthorizations, 0);
-      await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
+      await assertPublicationOwnerAvailable();
     }
     console.log(JSON.stringify({phase, rejected, credentialReads, tlsAttempts, peerConnections, calls,
       modelStarts, ...journal, aliveScopedFD0, usageCaptures,
@@ -859,166 +873,27 @@ const originalEnv = process.env;
 let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservation, externalTerminal;
 let cancellation, unknownControl;
 let deniedRef, capabilityIssue, changedIssue, changedReason, historicalSavedAfterChange;
-function readDirectModelJournal(ref: RunRef, expectedState: string) {
-  const requests = new DatabaseSync('.state/requests/client-requests.sqlite3', {readOnly: true});
-  let journal;
-  try {
-    const row = requests.prepare(
-      `SELECT run_definition_wire FROM client_requests
-        WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`
-    ).get(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
-    assert(row, 'Missing the selected original Run');
-    const definition = JSON.parse(row.run_definition_wire as string);
-    assert.equal(definition.run_definition_cid, ref.runDefinitionCid);
-    journal = new DatabaseSync(checkpointPath, {readOnly: true});
-    const scopes = journal.prepare(
-      `SELECT scope_cid, slot_count, inventory_json FROM resume_model_scopes WHERE run_id = ? LIMIT 2`
-    ).all(definition.run_id);
-    assert.equal(scopes.length, 1);
-    const [scope] = scopes;
-    assert.equal(scope.slot_count, 1);
-    const inventory = JSON.parse(scope.inventory_json as string);
-    assert.deepEqual([inventory.runId, inventory.runDefinitionCid, inventory.scopeCid],
-      [definition.run_id, ref.runDefinitionCid, scope.scope_cid]);
-    const slots = journal.prepare(
-      `SELECT ordinal, slot_cid, state, attempt_index FROM resume_model_slots WHERE scope_cid = ? LIMIT 2`
-    ).all(scope.scope_cid);
-    const attempts = journal.prepare(
-      `SELECT ordinal, attempt_index, attempt_cid, entry_json, state, settlement_json
-        FROM resume_model_attempts WHERE scope_cid = ? LIMIT 2`
-    ).all(scope.scope_cid);
-    assert.deepEqual([slots.length, attempts.length], [1, 1]);
-    const [slot] = slots;
-    const [attempt] = attempts;
-    assert.deepEqual([slot.ordinal, slot.attempt_index, slot.state, attempt.ordinal, attempt.attempt_index, attempt.state],
-      [0, 1, expectedState, 0, 1, expectedState]);
-    const entry = JSON.parse(attempt.entry_json as string);
-    assert.deepEqual([entry.runId, entry.runDefinitionCid, entry.scopeCid, entry.slotCid, entry.attemptCid,
-      entry.ordinal, entry.attemptIndex, entry.providerBindingCid],
-    [definition.run_id, ref.runDefinitionCid, scope.scope_cid, slot.slot_cid, attempt.attempt_cid,
-      0, 1, inventory.providerBindingCid]);
-    if (expectedState === 'EnteredUnknown') assert.equal(attempt.settlement_json, '');
-    else {
-      const saved = JSON.parse(attempt.settlement_json as string);
-      assert.equal(saved.state, expectedState);
-      assert.equal(saved.entry.attemptCid, attempt.attempt_cid);
-    }
-    return {runId: definition.run_id, scopeCid: scope.scope_cid, slotCid: slot.slot_cid,
-      attemptCid: attempt.attempt_cid, state: attempt.state};
-  } finally {
-    try {journal?.close();} finally {requests.close();}
-  }
-}
 let missingBinding, savedAdmissionBefore, savedEgressChecks;
-function readSelectedModelJournal(ref: RunRef, expected: string, unboundMember?: string) {
-  const refused = expected === 'refused';
-  const requests = new DatabaseSync('.state/requests/client-requests.sqlite3', {readOnly: true});
-  try {
-    const row = requests.prepare(
-      `SELECT run_definition_wire, run_admission_evidence_json,
-              dispatch_reserved, pre_dispatch_failure_confirmed, physical_start_reserved
-         FROM client_requests WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`
-    ).get(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
-    assert(row, 'The same original Run must own the selected Model outcome');
-    assert.equal(row.dispatch_reserved, 1);
-    assert.equal(row.pre_dispatch_failure_confirmed, refused ? 1 : 0);
-    assert.equal(row.physical_start_reserved, refused ? 0 : 1);
-    const definition = JSON.parse(row.run_definition_wire as string);
-    const {modelPlanBindings} = JSON.parse(row.run_admission_evidence_json as string);
-    assert.equal(definition.run_definition_cid, ref.runDefinitionCid);
-    let member;
-    if (unboundMember === undefined) {
-      assert.equal(modelPlanBindings.runDefinitionCid, ref.runDefinitionCid);
-      assert.match(modelPlanBindings.compiledPlanCid, /^sha256:[0-9a-f]{64}$/u);
-      assert.equal(modelPlanBindings.compiledPlanCid, definition.compiled_plan_cid);
-      assert.equal(modelPlanBindings.bindings.length, 1);
-      [member] = modelPlanBindings.bindings;
-    } else {
-      assert.equal(modelPlanBindings, undefined);
-      assert.equal(expected, 'saved');
-      member = unboundMember;
+function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'refused' | 'unknown' | 'failed') {
+  if (expected === 'unknown' || expected === 'failed') {
+    const {journal: {scopeCid, slotCid, attemptCid, state}, providerBindingCid, settledAt, settlementEvidence, stoppedEvidence}
+      = readCombinedModelJournal(ref, expected === 'unknown' ? 'EnteredUnknown' : 'SavedFailure', expected === 'unknown');
+    for (const cid of [scopeCid, slotCid, attemptCid, providerBindingCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
+    const identity = {scopeCid, slotCid, attemptCid, providerBindingCid, state};
+    if (expected === 'unknown') return {...identity, settled: false, evidence: stoppedEvidence};
+    assert(settlementEvidence);
+    assert.deepEqual(Object.keys(settlementEvidence).sort(), ['model_attempt_accounting', 'model_attempt_outcome',
+      'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_slot_capture']);
+    for (const {cid, holdingCid} of Object.values(settlementEvidence)) {
+      assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
+      assert.match(holdingCid, /^sha256:[0-9a-f]{64}$/u);
     }
-    assert.deepEqual([member.task, member.stage, member.step], [0, 0, 2]);
-    assert.match(member.taskCid, /^sha256:[0-9a-f]{64}$/u);
-    assert.match(member.providerBindingCid, /^sha256:[0-9a-f]{64}$/u);
-    const checkpoints = new DatabaseSync(checkpointPath, {readOnly: true});
-    try {
-      const scopes = checkpoints.prepare(
-        `SELECT scope_cid, inventory_json FROM resume_model_scopes WHERE run_id = ?`
-      ).all(definition.run_id);
-      if (refused) {
-        assert.equal(scopes.length, 0, 'Refusal must precede Model preflight, Scope and Entry');
-        return {preDispatchRefusal: true, scopes: 0};
-      }
-      assert.equal(scopes.length, 1);
-      const [scope] = scopes;
-      const inventory = JSON.parse(scope.inventory_json as string);
-      assert.equal(inventory.runId, definition.run_id);
-      assert.equal(inventory.runDefinitionCid, ref.runDefinitionCid);
-      assert.equal(inventory.taskIndex, member.task);
-      assert.equal(inventory.providerBindingCid, member.providerBindingCid);
-      const attempts = checkpoints.prepare(
-        `SELECT ordinal, attempt_index, attempt_cid, state, entry_json, settlement_json, settled_at
-           FROM resume_model_attempts WHERE scope_cid = ? ORDER BY ordinal`
-      ).all(scope.scope_cid);
-      assert.equal(attempts.length, 1);
-      const [attempt] = attempts;
-      if (expected === 'saved') {
-        assert.equal(attempt.state, 'SavedSuccess');
-        const saved = {providerBindingCid: member.providerBindingCid, savedAttempts: 1};
-        if (unboundMember === undefined) return saved;
-        const entry = JSON.parse(attempt.entry_json as string);
-        const settlement = JSON.parse(attempt.settlement_json as string);
-        assert.equal(entry.attemptCid, attempt.attempt_cid);
-        assert.equal(entry.runDefinitionCid, ref.runDefinitionCid);
-        assert.equal(entry.providerBindingCid, member.providerBindingCid);
-        assert.equal(entry.scopeCid, scope.scope_cid);
-        for (const field of ['runId', 'runDefinitionCid', 'providerBindingCid', 'scopeCid', 'slotCid',
-          'attemptCid', 'attemptIndex', 'authorityCid', 'inputArtifactCid']) {
-          assert.equal(settlement.entry[field], entry[field]);
-        }
-        assert(Number.isFinite(Date.parse(attempt.settled_at as string)));
-        assert.match(settlement.evidence.model_attempt_accounting.cid, /^sha256:[0-9a-f]{64}$/u);
-        return {...saved, attemptCid: entry.attemptCid, entrySha256: modelPlanFixtureDigest(attempt.entry_json as string),
-          settlementSha256: modelPlanFixtureDigest(attempt.settlement_json as string)};
-      }
-      const unknownAttempt = expected === 'unknown';
-      assert(unknownAttempt || expected === 'failed');
-      const state = unknownAttempt ? 'EnteredUnknown' : 'SavedFailure';
-      assert.deepEqual([attempt.ordinal, attempt.attempt_index, attempt.state], [0, 1, state]);
-      const slot = checkpoints.prepare(
-        'SELECT slot_cid, state, attempt_index FROM resume_model_slots WHERE scope_cid = ? AND ordinal = ?'
-      ).get(scope.scope_cid, attempt.ordinal);
-      const entry = JSON.parse(attempt.entry_json as string);
-      assert.equal(entry.runDefinitionCid, ref.runDefinitionCid);
-      assert.equal(entry.runId, definition.run_id);
-      assert.equal(entry.providerBindingCid, member.providerBindingCid);
-      assert.equal(entry.attemptCid, attempt.attempt_cid);
-      assert.deepEqual([entry.slotCid, slot!.state, slot!.attempt_index], [slot!.slot_cid, state, 1]);
-      for (const cid of [scope.scope_cid, entry.slotCid, entry.attemptCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
-      assert.equal(entry.scopeCid, scope.scope_cid);
-      const identity = {scopeCid: entry.scopeCid, slotCid: entry.slotCid, attemptCid: entry.attemptCid,
-        providerBindingCid: entry.providerBindingCid, state: attempt.state};
-      if (unknownAttempt) {
-        assert.deepEqual([attempt.settlement_json, attempt.settled_at], ['', '']);
-        return {...identity, settled: false};
-      }
-      assert(Number.isFinite(Date.parse(attempt.settled_at as string)));
-      const settlement = JSON.parse(attempt.settlement_json as string);
-      assert.equal(settlement.entry.attemptCid, entry.attemptCid);
-      assert.equal(settlement.entry.runDefinitionCid, ref.runDefinitionCid);
-      assert.equal(settlement.entry.scopeCid, entry.scopeCid);
-      assert.equal(settlement.entry.slotCid, entry.slotCid);
-      const evidence = settlement.evidence as Record<string,{cid: string;holdingCid: string}>;
-      assert.deepEqual(Object.keys(evidence).sort(), ['model_attempt_accounting', 'model_attempt_outcome',
-        'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_slot_capture']);
-      for (const {cid, holdingCid} of Object.values(evidence)) {
-        assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
-        assert.match(holdingCid, /^sha256:[0-9a-f]{64}$/u);
-      }
-      return {...identity, settled: true, settledAt: attempt.settled_at, evidence};
-    } finally {checkpoints.close();}
-  } finally {requests.close();}
+    return {...identity, settled: true, settledAt, evidence: settlementEvidence};
+  }
+  if (expected === 'refused') return readCombinedModelRefusal(ref);
+  const {providerBindingCid, journal: {attemptCid}, entrySha256, settlementSha256}
+    = readCombinedModelJournal(ref, 'SavedSuccess');
+  return {providerBindingCid, savedAttempts: 1, attemptCid, entrySha256, settlementSha256};
 }
 let deniedModel = false, capabilityCredentialReads = 0, deniedCredentialReads = 0;
 let externalResultIssue;
@@ -1071,11 +946,11 @@ try {
   }) as typeof tls.connect;
   if (retainedUnbound) {
     originalRef = JSON.parse(await readFile('run-0.json', 'utf8'));
-    await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
-    missingBinding = omitFixtureModelPlanBinding(originalRef!);
-    savedAdmissionBefore = readSelectedModelJournal(originalRef!, 'saved', missingBinding.member);
+    await assertPublicationOwnerAvailable();
+    savedAdmissionBefore = readSelectedModelJournal(originalRef!, 'saved');
   }
   client = await open(openOptions);
+  if (retainedUnbound) missingBinding = omitFixtureCombinedModelInput(originalRef!);
   if (fresh && !missingKey) {
     for (const original of routes) process.env[original.credentialReference] = credentialValue(original);
   }
@@ -1338,22 +1213,24 @@ if (externalDuplicate) {
   await assert.rejects(access('usage-original.json'), {code: 'ENOENT'});
 }
 assert.equal(close!.aliveAfterClose, true); assert.equal(close!.scopedStateFd0, true);
-await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
-if (directHttp) {
-  // The installed SDK-free provider still needs the original durable resource cut.
-  await assert.rejects(access('.state/state/client.sqlite3'), {code: 'ENOENT'});
+await assertPublicationOwnerAvailable();
+if (assertLegacyModelOpens !== undefined) {
+  assertLegacyModelOpens();
+  await assertNoLegacyModelDatabases();
 }
-const directJournal = directHttp ? readDirectModelJournal(originalRef!, directUnknown ? 'EnteredUnknown' : 'SavedSuccess')
+const combined = directHttp ? readCombinedModelJournal(originalRef!, directUnknown ? 'EnteredUnknown' : 'SavedSuccess')
   : undefined;
+const directJournal = combined?.journal;
 let directRaw, directRawAbsent;
 if (directJournal !== undefined) {
+  if (fresh) assert.deepEqual([resourceCutBeforeSend?.runId, resourceCutBeforeSend?.scopeCid],
+    [directJournal.runId, directJournal.scopeCid]);
+  else assert.equal(resourceCutBeforeSend, undefined);
   const root = realpathSync('.state');
-  const storeAuthorityCid = 'sha256:' + createHash('sha256').update(JSON.stringify({
-    version: 'actql-local-store-owner/0.1', root, principalId: userInfo().username,
-  })).digest('hex');
   directRaw = await closedModelRawEvidence({
     publication: resolve(root, 'publication'), keyPath: resolve(root, 'checkpoints/private-evidence.key'),
-    storeAuthorityCid, definitionCid: originalRef!.runDefinitionCid, ...directJournal, expectMissing: directResponseLoss,
+    storeAuthorityCid: combined!.storeAuthorityCid, definitionCid: originalRef!.runDefinitionCid,
+    ...directJournal, expectMissing: directResponseLoss,
   } as unknown as RawEvidenceInput);
   if (directResponseLoss) {
     assert.equal(directRaw, undefined);
@@ -1371,11 +1248,11 @@ if (directJournal !== undefined) {
   }
 }
 if (directJournal !== undefined) assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
-const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef!, 'saved', missingBinding?.member),
+const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef!, 'saved'),
   ...(deniedRef === undefined ? {} : {refused: readSelectedModelJournal(deniedRef, 'refused')})} : undefined;
 if (retainedUnbound) {
   assert.deepEqual(capabilityJournal!.supported, savedAdmissionBefore);
-  verifyFixtureModelPlanBindingStillAbsent(originalRef!, missingBinding!.evidence);
+  verifyFixtureCombinedModelInputStillAbsent(originalRef!, missingBinding!);
 }
 const unknownJournal = interruption === undefined ? undefined : readSelectedModelJournal(originalRef!, 'unknown');
 if (interruption !== undefined) {
@@ -1396,7 +1273,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
     ...(deniedRef === undefined ? {} : {deniedRunDefinitionCid: deniedRef.runDefinitionCid,
       deniedModelStarts: work.forOriginal(deniedRef).modelCallStarts}),
     ...(changedIssue === undefined ? {} : {changedIssue, changedReason, historicalSavedAfterChange})} : {}),
-  ...(retainedUnbound ? {missingBindingEvidence: missingBinding!.evidence, savedEgressChecks} : {}),
+  ...(retainedUnbound ? {missingBindingEvidence: missingBinding!, savedEgressChecks} : {}),
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),
     dispatchedProviders: [...dispatchedProviders].sort()} : {}),
   ...(trackOriginal ? {originalModelStarts: work.forOriginal(originalRef!).modelCallStarts,

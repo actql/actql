@@ -410,6 +410,7 @@ fn original_mock_fixture(
     "fixture-principal",
     now.val,
     model_scope=Some(bound),
+    observe_clock=() => now.val,
     observe_current=() => Ok((current.val, now.val)),
   ).unwrap()
   assert_eq(calls.val, 0)

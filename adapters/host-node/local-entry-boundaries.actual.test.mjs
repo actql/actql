@@ -6,6 +6,9 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createHostObservationConnection } from '../host-common/observation.mjs';
+import { openNodeStoreOwnerLease } from '../host-common/sqlite-transaction.mjs';
+import { assertStoreOwnerAvailable, assertStoreOwnerHeld, observeStoreOwnerAcquisitions }
+  from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import { localSqliteCombinedFormat } from '../store-local/local-sqlite-format.generated.mjs';
 import { scaffoldProject } from '../../packages/native-cli/lib/project-scaffold.mjs';
 import { createOwnedScratch } from '../../scripts/owned-scratch.mjs';
@@ -134,7 +137,6 @@ for (const profile of [undefined, 'mock']) {
     const directory = await scratch('deferred Local Publication Store');
     const state = join(await realpath(directory.path), 'host');
     const publication = join(state, 'publication');
-    const owner = join(publication, 'owner', 'owner.json');
     const isMock = profile === 'mock';
     const contract = isMock ? join(state, 'mock-account', 'adopted.json') : join(publication, 'store.json');
     const stores = observeStores(t, state);
@@ -149,7 +151,7 @@ for (const profile of [undefined, 'mock']) {
       await assert.rejects(first.attach(null), { code: 'InvalidRunReference' });
       await assert.rejects(first.attach(foreignRun), { code: 'ClientConnectionDenied' });
       await first.close();
-      await assert.rejects(stat(owner), { code: 'ENOENT' });
+      assertStoreOwnerAvailable(publication);
       await assert.rejects(stat(contract), { code: 'ENOENT' });
       assert.deepEqual(stores.map(db => db.isOpen), [false, false]);
 
@@ -166,10 +168,11 @@ for (const profile of [undefined, 'mock']) {
       const active = stores.filter(db => db.isOpen);
       await first.close();
       assert(active.every(db => db.isOpen));
+      assertStoreOwnerHeld(publication);
       assert.deepEqual(await b.result('answer').all(), expectedRows);
       await second.close();
       assert(active.every(db => !db.isOpen));
-      await assert.rejects(stat(owner), { code: 'ENOENT' });
+      assert.equal(openNodeStoreOwnerLease(publication).close(), true);
     } finally {
       try { await first?.close(); } finally {
         try { await second?.close(); } finally { process.chdir(cwd); }
@@ -183,10 +186,10 @@ test('Local startup failure holds the same physical Store until its close is con
   const directory = await scratch('original Publication Store cleanup');
   const state = join(await realpath(directory.path), 'host');
   const publication = join(state, 'publication');
-  const owner = join(publication, 'owner', 'owner.json');
   const receipt = join(state, 'mock-account', 'adopted.json');
   const originalClose = DatabaseSync.prototype.close;
   const opened = observeStores(t, state);
+  const acquired = observeStoreOwnerAcquisitions(t.mock);
   let canClose = false, client;
   t.mock.method(DatabaseSync.prototype, 'close', function () {
     // A physical close call can return without confirmation. Keep the
@@ -205,19 +208,35 @@ test('Local startup failure holds the same physical Store until its close is con
     await assert.rejects(start(client), { code: 'SubmissionUnknown' });
     assert.equal(opened.length, 1);
     assert.equal(opened[0].isOpen, true);
-    const ownership = await readFile(owner, 'utf8');
+    assert.equal(acquired.length, 1);
+    const originalOwner = acquired[0];
+    assert.equal(originalOwner.isOpen, true);
+    assertStoreOwnerHeld(publication);
     await unlink(receipt);
     await assert.rejects(start(client), { code: 'SubmissionUnknown' });
     await assert.rejects(client.close(), { code: 'ClientCleanupPending' });
     assert.equal(opened.length, 1);
     assert.equal(opened[0].isOpen, true);
-    assert.equal(await readFile(owner, 'utf8'), ownership);
+    assert.equal(acquired.length, 1);
+    assert.strictEqual(acquired[0], originalOwner);
+    assert.equal(originalOwner.isOpen, true);
+    assertStoreOwnerHeld(publication);
 
     canClose = true;
     await client.close();
     assert.equal(opened.length, 1);
     assert.equal(opened[0].isOpen, false);
-    await assert.rejects(stat(owner), { code: 'ENOENT' });
+    assert.equal(acquired.length, 1);
+    assert.strictEqual(acquired[0], originalOwner);
+    assert.equal(originalOwner.isOpen, false);
+    const successor = openNodeStoreOwnerLease(publication);
+    try {
+      assert.equal(acquired.length, 2);
+      assert.notStrictEqual(acquired[1], originalOwner);
+      assert.equal(acquired[1].isOpen, true);
+    } finally {
+      assert.equal(successor.close(), true);
+    }
   } finally {
     canClose = true;
     try { await client?.close(); } finally { process.chdir(cwd); }

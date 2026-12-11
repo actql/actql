@@ -219,7 +219,10 @@ pub fn[E] prepare_installed_node_effect_first_write(
     return Err(@publication_host.InvalidOriginal)
   }
   let record = @publication_host.client_saved_submission_record(snapshot)
-  let (profile, adoption, read_selection) = installed_policy.saved_policy()
+  let (installed_profile, adoption, read_selection) = installed_policy.saved_policy()
+  guard installed_profile.for_effect() is Ok(profile) else {
+    return Err(@publication_host.InvalidOriginal)
+  }
   guard @publication_host.client_submission_epoch_token_authority_scope_cid(
       @publication_host.client_submission_reference_record_epoch(
         record.reference,
@@ -245,6 +248,9 @@ pub fn[E] prepare_installed_node_effect_first_write(
     is Ok(retention) else {
     return Err(@publication_host.InvalidOriginal)
   }
+  let (_, data_policy, _) = @publication_host.client_local_node_values_installed_read_originals(
+    installed_policy,
+  )
   @publication_host.prepare_client_effect_run_journal_append(
     snapshot,
     intent,
@@ -276,6 +282,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
     custody_lost,
     indexed_store=true,
     publication_store=Some(publication_store),
+    source_free_policy=Some(data_policy),
   ).bind(candidate => {
     @publication_host.prepare_client_local_node_effect_first_write(
       observed, candidate, installed_policy, request_observed_at, read, encode, custody_lost,

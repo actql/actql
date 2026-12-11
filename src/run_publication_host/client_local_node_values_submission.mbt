@@ -6,6 +6,7 @@ struct ClientLocalNodeValuesSubmission {
   locator : ClientJournalPhysicalRow?
   authority : ClientJournalPhysicalRow
   clock : ClientNodeSubmissionEpochClock
+  restart : ClientSubmittedJournalRestart?
 }
 
 ///|
@@ -15,6 +16,7 @@ struct ClientLocalNodeValuesReadyWrite {
   ready : ClientJournalPhysicalMutation
   next_authority : Bytes?
   lookup_deadline : ClientJournalPhysicalMutation?
+  retained_lookup_deadline : ClientJournalPhysicalRow?
 }
 
 ///|
@@ -43,6 +45,7 @@ pub fn[E] read_client_local_node_values_submission(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
+  lookup_only~ : Bool = false,
   retained~ : (
     ClientLocalNodeValuesInstalledPolicy,
     (Int32, Int32, Int32) -> Result[Unit, E],
@@ -74,18 +77,40 @@ pub fn[E] read_client_local_node_values_submission(
     client_submission_reference_record_wire(reference) else {
     return Err(custody_lost)
   }
+  let restart = match record.restart_cid {
+    None => None
+    Some(_) => {
+      let binding = match
+        read(
+          CLIENT_SUBMISSION_RESTART_NAMESPACE,
+          target.key,
+          CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match verify_client_submitted_journal_restart(record, binding) {
+        Ok(value) => value
+        Err(_) => return Err(custody_lost)
+      }
+    }
+  }
   let empty : ClientSavedSubmissionSnapshot = {
     record,
     submission,
     run: None,
     inspection: None,
+    physical_start_unclaimed: false,
     state_original: None,
     task_materials: None,
+    physically_unstarted: false,
   }
   if record.preparation_problem is Some(_) {
     return confirm_client_saved_initial_problem_attempt(
       empty, namespace_id, read, custody_lost,
-    ).map(_ => Some({ snapshot: empty, locator: None, authority, clock, }))
+    ).map(_ => {
+      Some({ snapshot: empty, locator: None, authority, clock, restart, })
+    })
   }
   let scope_cid = client_submission_epoch_token_authority_scope_cid(epoch)
   guard @request_scope.prepare_logical_request_scope(scope_cid, target.key, 256)
@@ -96,7 +121,14 @@ pub fn[E] read_client_local_node_values_submission(
   let run = match
     read("client_runs", run_key, CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()) {
     Ok(None) if record.run_admission is None =>
-      return Ok(Some({ snapshot: empty, locator: None, authority, clock, }))
+      return Ok(
+        Some({ snapshot: empty, locator: None, authority, clock, restart, }),
+      )
+    // A public history lookup is passive when the exact accepted Run row
+    // disappeared. Submit and mutation paths must still refuse the lost original.
+    Ok(None) if lookup_only &&
+      record.run_admission is Some((scope, _, _)) &&
+      client_request_scope_cid(scope) == run_key => return Ok(None)
     Ok(Some(row)) if row.key == run_key => row
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
@@ -114,6 +146,7 @@ pub fn[E] read_client_local_node_values_submission(
       locator: Some(locator),
       authority,
       clock,
+      restart,
     })
   })
 }
@@ -257,6 +290,10 @@ pub fn prepare_client_local_node_values_ready_write(
     ClientJournalEncodingIssue,
   ],
   request_observed_at~ : String? = None,
+  read_deadline~ : ((String, String, Int64) -> Result[
+    ClientJournalPhysicalRow?,
+    Unit,
+  ])? = None,
 ) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue] {
   let current = observed.snapshot
   let record = current.record
@@ -303,15 +340,41 @@ pub fn prepare_client_local_node_values_ready_write(
       admission,
       expected_preparing.revision,
       InitializeSavedObservation,
+      restart_cid=record.restart_cid,
       before_construction=Some(before_construction),
     ) {
     Ok(row) if row.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES => row
     Ok(_) => return Err(Encoding(CapacityExceeded))
     Err(issue) => return Err(Encoding(issue))
   }
-  let lookup_deadline = match request_observed_at {
-    None => None
-    Some(observed_at) =>
+  // Source Runs bind the lookup deadline at the first Write, before acquisition.
+  let retained_lookup_deadline = if read_deadline is Some(read) &&
+    client_request_input_cid(inspection.request) !=
+    source_free_caller_input_intent_cid() {
+    let key = client_request_scope_cid(inspection.request)
+    match
+      read(
+        CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+        key,
+        CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES.to_int64(),
+      ) {
+      Ok(None) => None
+      Ok(Some(row)) if row.key == key &&
+        row.revision == 0L &&
+        row.body.length() == CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES &&
+        client_request_lookup_deadline_expiry(
+          record.reference,
+          definition_cid,
+          row,
+        )
+        is Some(_) => Some(row)
+      _ => return Err(ChangedOriginal)
+    }
+  } else {
+    None
+  }
+  let lookup_deadline = match (retained_lookup_deadline, request_observed_at) {
+    (None, Some(observed_at)) =>
       match
         prepare_client_request_lookup_deadline(
           record.reference,
@@ -323,6 +386,7 @@ pub fn prepare_client_local_node_values_ready_write(
         Ok(value) => Some(value)
         Err(issue) => return Err(Encoding(issue))
       }
+    _ => None
   }
   let successor = {
     ..current,
@@ -340,6 +404,7 @@ pub fn prepare_client_local_node_values_ready_write(
       ready,
       next_authority,
       lookup_deadline,
+      retained_lookup_deadline,
     }),
   )
 }
@@ -353,7 +418,7 @@ pub fn client_local_node_values_ready_write_guards(
   let (target, _) = client_local_node_values_preparing_point(
     current.record.reference,
   )
-  [
+  let guards : Array[ClientJournalPhysicalExactRow] = [
     { namespace_name: authority.namespace_name, row: value.original.authority, },
     { namespace_name: target.namespace_name, row: current.submission, },
     { namespace_name: "client_runs", row: current.run.unwrap(), },
@@ -362,6 +427,13 @@ pub fn client_local_node_values_ready_write_guards(
       row: value.original.locator.unwrap(),
     },
   ]
+  if value.retained_lookup_deadline is Some(row) {
+    guards.push({
+      namespace_name: CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+      row,
+    })
+  }
+  guards
 }
 
 ///|
@@ -446,8 +518,9 @@ pub fn[E] prepare_client_local_node_effect_first_write(
     definition: candidate.definition,
     publication,
     account: installed_policy.account,
-    run: candidate.run,
+    run: { key: candidate.run.key, revision: 0L, body: candidate.run.body, },
     locator,
+    source_original: None,
     submission: {
       key: candidate.ready.target.key,
       revision: candidate.ready.successor_revision(),
@@ -541,16 +614,21 @@ pub fn confirm_client_local_node_values_ready_write(
       value.next_authority,
       observed.authority,
     ) {
-    if value.lookup_deadline is Some(expected) {
+    let deadline = match value.lookup_deadline {
+      Some(expected) =>
+        Some({ key: expected.target.key, revision: 0L, body: expected.body, })
+      None => value.retained_lookup_deadline
+    }
+    if deadline is Some(expected) {
       guard read_deadline is Some(read) &&
         read(
-          expected.target.namespace_name,
-          expected.target.key,
+          CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+          expected.key,
           expected.body.length().to_int64(),
         )
         is Some(row) &&
-        row.key == expected.target.key &&
-        row.revision == 0L &&
+        row.key == expected.key &&
+        row.revision == expected.revision &&
         row.body == expected.body else {
         return None
       }
@@ -558,5 +636,29 @@ pub fn confirm_client_local_node_values_ready_write(
     Some(actual)
   } else {
     None
+  }
+}
+
+///|
+pub fn client_local_node_values_submission_restart(
+  value : ClientLocalNodeValuesSubmission,
+) -> (String, String)? {
+  value.restart.map(restart => (restart.previous.wire, restart.acknowledgement))
+}
+
+///|
+pub fn client_local_node_values_submission_restart_matches(
+  value : ClientLocalNodeValuesSubmission,
+  expected : ClientSubmittedJournalRestart?,
+) -> Bool {
+  match (value.restart, expected) {
+    (None, None) => true
+    (Some(retained), Some(expected)) =>
+      retained.previous.wire == expected.previous.wire &&
+      retained.fresh.wire == expected.fresh.wire &&
+      retained.actor == expected.actor &&
+      retained.intent_cid == expected.intent_cid &&
+      retained.acknowledgement == expected.acknowledgement
+    _ => false
   }
 }

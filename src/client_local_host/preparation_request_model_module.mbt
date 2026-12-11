@@ -994,6 +994,7 @@ pub fn[I] prepare_request_model_capture_module(
                 contracts.original.values_body,
                 contracts.original.fragment_body,
                 contracts.original.ordered_body,
+                duckdb_source_ref=native_source_ref,
               )
             None =>
               prepare_local_query_requirement(
@@ -1004,6 +1005,7 @@ pub fn[I] prepare_request_model_capture_module(
                 contracts.original.values_body,
                 contracts.original.fragment_body,
                 contracts.original.ordered_body,
+                duckdb_source_ref=native_source_ref,
               )
           }) {
           Err(issue) => return Err(ModelQuery(issue))

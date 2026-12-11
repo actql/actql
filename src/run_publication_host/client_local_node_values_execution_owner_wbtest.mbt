@@ -8,8 +8,6 @@ fn verify_node_values_execution_owner(
   let owner : ClientLocalExecutionOwnerOriginal = {
     token: "00000000-0000-0000-0000-000000000001",
     anchor_identity: "00000000-0000-0000-0000-000000000002",
-    anchor_device: "12345678901234567890123456789012",
-    anchor_inode: "18446744073709551615",
   }
   assert_true(
     prepare_client_local_node_values_execution_owner_receipt(dispatch, owner)
@@ -61,13 +59,33 @@ fn verify_node_values_execution_owner(
   assert_true(
     prepare_client_local_node_values_execution_owner_receipt(claim, {
       ..owner,
-      anchor_device: owner.anchor_device + "1",
+      anchor_identity: "not-a-lock-uuid",
     })
+    is Err(InvalidOriginal),
+  )
+  let old_flock_wire = client_local_original_record_body([
+    ("anchor_device", "1"),
+    ("anchor_identity", owner.anchor_identity),
+    ("anchor_inode", "2"),
+    ("authority_scope_cid", client_request_authority_scope_cid(request)),
+    ("namespace_id", @publication.run_definition_namespace(definition).unwrap()),
+    (
+      "run_definition_cid",
+      @publication.publication_contract_identity(definition),
+    ),
+    ("run_key", key.key),
+    ("token", owner.token),
+    ("version", "actql-local-execution-owner-receipt/0.1"),
+  ]).unwrap()
+  assert_true(
+    admit_client_local_node_values_execution_owner_receipt(
+      request,
+      definition,
+      { ..row, body: old_flock_wire, },
+    )
     is Err(InvalidOriginal),
   )
   let original = client_local_node_values_execution_owner_original(reopened)
   assert_eq(original.token, owner.token)
   assert_eq(original.anchor_identity, owner.anchor_identity)
-  assert_eq(original.anchor_device, owner.anchor_device)
-  assert_eq(original.anchor_inode, owner.anchor_inode)
 }

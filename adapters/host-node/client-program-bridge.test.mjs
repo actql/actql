@@ -332,7 +332,8 @@ test('checked acquired source and downstream task emit their input ports',
         registry, JSON.stringify(aoa.execution_contracts['REL.values']),
         JSON.stringify(aoa.execution_contracts[
           'ACTQL.expression_fragment/0.1']),
-        JSON.stringify(aoa.execution_contracts['REL.derive.ordered'])));
+        JSON.stringify(aoa.execution_contracts['REL.derive.ordered']),
+        sourceSelector.source_ref));
     assert.match(moon.clientProgramQueryRequirementCid(requirement),
       /^sha256:[0-9a-f]{64}$/u);
     assert.equal(moon.clientProgramQueryRequirementSourceRef(requirement),

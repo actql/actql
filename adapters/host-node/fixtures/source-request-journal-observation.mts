@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {realpathSync} from 'node:fs';
-import {join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import type {TestContext} from 'node:test';
 import {localSqliteCombinedFormat} from '../../store-local/local-sqlite-format.generated.mjs';
 
-export function observeSourceRequestJournal(t: TestContext, fixtureRoot: string) {
-  const root = join(realpathSync(fixtureRoot), 'state');
+export function observeSourceRequestJournal(t: Pick<TestContext, 'mock'>, installationDirectory: string) {
+  const root = join(realpathSync(dirname(installationDirectory)), basename(installationDirectory));
   const {stateDirectory: combinedDirectory, journalDatabaseFile} =
     localSqliteCombinedFormat.storeLocation;
   const combined = join(root, combinedDirectory, journalDatabaseFile);
@@ -19,7 +19,7 @@ export function observeSourceRequestJournal(t: TestContext, fixtureRoot: string)
     if (path === combined || path === separate) opens.add(path);
     return statement;
   });
-  return () => {
+  const readSnapshot = <T,>(readFacts: (prepare: DatabaseSync['prepare'], combinedJournal: boolean) => T): T => {
     const journals = [combined, separate].filter(path => opens.has(path));
     assert.equal(journals.length, 1,
       `Expected one Source request journal opened by the Host at ${root}, found ${journals.join(', ') || 'none'}`);
@@ -29,21 +29,40 @@ export function observeSourceRequestJournal(t: TestContext, fixtureRoot: string)
       // Read one snapshot, and bypass the Host observer for audit statements.
       journal.exec('BEGIN');
       const read = prepare.bind(journal);
-      return path === combined ? combinedCounts(read) : separateCounts(read);
+      const combinedJournal = path === combined;
+      if (combinedJournal) {
+        const applicationId = read('PRAGMA application_id').get()?.application_id;
+        assert.equal(applicationId, localSqliteCombinedFormat.applicationId);
+      }
+      return readFacts(read, combinedJournal);
     } finally {
       journal.close();
     }
   };
+  return {
+    counts: () => readSnapshot((prepare, combinedJournal) =>
+      combinedJournal ? combinedCounts(prepare) : separateCounts(prepare)),
+    keyedAdmissions: () => readSnapshot((prepare, combinedJournal) => {
+      // The installed keyed Source route writes its raw inventory at admission.
+      // Require that original even when a future Host selects another journal.
+      assert.equal(combinedJournal, false, 'Combined Journal keyed Source inventory reader is unavailable');
+      return prepare(`SELECT run_definition_cid, authority_scope_cid, run_admission_evidence_json
+        FROM client_requests`).all().map(row => ({
+        runDefinitionCid: row.run_definition_cid,
+        authorityScopeCid: row.authority_scope_cid,
+        admissionEvidence: row.run_admission_evidence_json,
+      }));
+    }),
+  };
 }
 
 function combinedCounts(prepare: DatabaseSync['prepare']) {
-  const applicationId = prepare('PRAGMA application_id').get()?.application_id;
-  assert.equal(applicationId, localSqliteCombinedFormat.applicationId);
   const runs = prepare(`SELECT COUNT(*) AS runs,
     COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.dispatch_reserved')), 0) AS dispatchReservations,
     COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.physical_start_claimed')), 0) AS physicalReservations
     FROM actql_records WHERE namespace = 'client_runs'`).get();
-  return {...runs, submissions: prepare(`SELECT COUNT(*) AS count FROM actql_records
+  return {runs: Number(runs!.runs), dispatchReservations: Number(runs!.dispatchReservations),
+    physicalReservations: Number(runs!.physicalReservations), submissions: prepare(`SELECT COUNT(*) AS count FROM actql_records
     WHERE namespace = 'client_submitted_intents'`).get()!.count,
     issuedSubmissions: Number(prepare(`SELECT CAST(body AS TEXT) AS issued FROM actql_records
       WHERE namespace = 'client_submitted_intent_custody' AND record_key = 'issued'`).get()!.issued)};
@@ -54,6 +73,7 @@ function separateCounts(prepare: DatabaseSync['prepare']) {
     COALESCE(SUM(dispatch_reserved), 0) AS dispatchReservations,
     COALESCE(SUM(physical_start_reserved), 0) AS physicalReservations
     FROM client_requests`).get();
-  return {...runs, submissions: prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get()!.count,
+  return {runs: Number(runs!.runs), dispatchReservations: Number(runs!.dispatchReservations),
+    physicalReservations: Number(runs!.physicalReservations), submissions: prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get()!.count,
     issuedSubmissions: prepare('SELECT issued_count FROM client_submitted_intent_custody').get()!.issued_count};
 }

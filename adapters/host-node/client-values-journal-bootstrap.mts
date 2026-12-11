@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {lstatSync} from 'node:fs';
 import {join} from 'node:path';
 import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
-import {journalNonnegativeI64, prepareNodeJournalFactStore, stageSdkDeliveryStoragePlan, type NodeJournalFactStore}
+import {encodeJournalWord64, journalNonnegativeI64, prepareNodeJournalFactStore, stageSdkDeliveryStoragePlan, type NodeJournalFactStore}
   from '../host-common/runtime-result-delivery-control.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat, localSqliteObservationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {LocalSqliteInstallationRow, LocalSqliteStoreProfile} from '../store-local/local-sqlite-format-inspection.mjs';
@@ -46,6 +46,7 @@ export type NodeValuesJournal = Readonly<{
     ReturnType<typeof bindCombinedMockSeedStore>;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
+  observeSubmissionEpoch(): bigint;
   close(): undefined;
   databaseClosed(): boolean;
   observePhysical(): LocalSqliteFileIdentity;
@@ -83,6 +84,8 @@ type Runtime = Readonly<{
   clientVisitNodeLocalJournalFirstWrite(first: Extract<JournalAdoption, {kind: 'fresh'}>['first'],
     authenticationKey: Uint8Array,
     write: Parameters<VisitStorage>[1]): boolean;
+  clientCheckNodeModelResourceCutsBeforeCommit(rows: ReadRows, maxRecords: number): undefined;
+  clientCheckNodeSubmittedRestartCensus(rows: ReadRows, maxRecords: number, low: number, high: number): boolean;
 }>;
 
 // The existing owner selects one admitted fresh file or the retained file
@@ -209,7 +212,20 @@ export function openNodeValuesJournal(original: OriginalState,
                 currentEntries.every((name, index) => name === entries[index]);
             },
           }});
+    const {clientCheckNodeModelResourceCutsBeforeCommit} = moon as Runtime;
+    if (store.bindModelResourceCutCheck === undefined ||
+        typeof clientCheckNodeModelResourceCutsBeforeCommit !== 'function') {
+      fail('ClientNodeModelResourceCutCheckUnavailable');
+    }
+    store.bindModelResourceCutCheck(rows => clientCheckNodeModelResourceCutsBeforeCommit(rows, maxRecords));
     const facts = bindFacts(store);
+    const {clientCheckNodeSubmittedRestartCensus} = moon as Runtime;
+    store.read(rows => {
+      if (clientCheckNodeSubmittedRestartCensus(rows, maxRecords, ...encodeJournalWord64(BigInt(maxDatabaseBytes), 'i64')) !== true) {
+        fail('ClientSubmittedIntentCustodyLost');
+      }
+      return undefined;
+    });
     // Each synchronous loan uses the operation's already admitted grant.
     const scopedFacts: ScopedFacts = Object.freeze({
       read: (body, commitLost) => store.withTransactionCurrent(() => facts.read(body, commitLost)),
@@ -267,6 +283,7 @@ export function openNodeValuesJournal(original: OriginalState,
         return publisher;
       },
       submissionLimits: Object.freeze({maxRecords, maxRetainedIntentBytes: BigInt(maxDatabaseBytes)}),
+      observeSubmissionEpoch: epochIssuer.observeClock,
       withPublisherInstallation<Data extends SynchronousRuntimeData>(
         runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
       ): Data {

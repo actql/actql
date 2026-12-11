@@ -106,6 +106,16 @@ pub fn ClientModelResumeLease::permits_entry(
   scope_cid : String,
   at_ms : Int64,
 ) -> Bool {
+  self.checked_entry_claim(run, scope_cid, at_ms) is Some(_)
+}
+
+///|
+fn ClientModelResumeLease::checked_entry_claim(
+  self : Self,
+  run : ClientRunJournalEncoding,
+  scope_cid : String,
+  at_ms : Int64,
+) -> (ClientCheckpointJournalRecord, @checkpoint.ResumedApproval)? {
   guard !run.cancellation_requested() &&
     run.checkpoint is Some(wire) &&
     decode_client_checkpoint_journal_row_and_approval(
@@ -113,10 +123,100 @@ pub fn ClientModelResumeLease::permits_entry(
       run.definition,
       client_checkpoint_journal_limits(),
     )
-    is Ok((checkpoint, Some(approval))) else {
-    return false
+    is Ok((checkpoint, Some(approval))) &&
+    self.matches_current_claim(checkpoint, approval, scope_cid, at_ms) else {
+    return None
   }
-  self.matches_current_claim(checkpoint, approval, scope_cid, at_ms)
+  Some((checkpoint, approval))
+}
+
+///|
+/// Project the public data preimage while the original Entry Write still
+/// holds the checked claim. Only the sealed CID is kept in the Entry.
+pub fn ClientModelResumeLease::entry_identity_admission(
+  self : Self,
+  run : ClientRunJournalEncoding,
+  scope_cid : String,
+  at_ms : Int64,
+) -> (String, String, @publication.ModelJournalEntryAdmissionIdentity)? {
+  guard self.checked_entry_claim(run, scope_cid, at_ms)
+    is Some((checkpoint, approval)) &&
+    checkpoint.artifact.checkpoint.kind is @checkpoint.ModelInvocation &&
+    checkpoint.artifact.checkpoint.required_artifact_cid == scope_cid &&
+    approval.resolution_cid == self.resolution_cid &&
+    checkpoint.effect_authorization is Some(authorization) &&
+    checkpoint.resume_intent is Some(intent) &&
+    approval.expires_at is Some(approval_expires_at) &&
+    @values.epoch_milliseconds_timestamp(at_ms) is Some(admitted_at) &&
+    @values.epoch_milliseconds_timestamp(self.grant_expires_ms)
+    is Some(grant_expires_at) else {
+    return None
+  }
+  Some(
+    (
+      admitted_at,
+      grant_expires_at,
+      @publication.Deferred(
+        Json::object({
+          "checkpoint_cid": Json::string(self.checkpoint_cid),
+          "intent_id": Json::string(self.intent_id),
+          "claimant": Json::string(intent.claimant),
+          "generation": Json::number(intent.generation.to_double()),
+          "resolution_cid": Json::string(self.resolution_cid),
+          "verified_resolution_cid": Json::string(
+            approval.verified_resolution_cid,
+          ),
+          "lease_expires_ms": Json::number(intent.lease_expires_ms.to_double()),
+          "prepare_attempt_id": Json::null(),
+          "kind": Json::string("model_invocation"),
+          "required_artifact_cid": Json::string(scope_cid),
+          "decision_subject_cid": Json::string(
+            authorization.decision_subject_cid,
+          ),
+          "requested_claims": Json::array(
+            authorization.requested_claims.map(claim => {
+              Json::string(@checkpoint.checkpoint_requirement_token(claim))
+            }),
+          ),
+          "configuration_cid": authorization.configuration_cid
+          .map(Json::string)
+          .unwrap_or(Json::null()),
+          "observed_claims": Json::array(approval.claims.map(Json::string)),
+          "authority": Json::string(approval.reviewer_id),
+          "approval_expires_at": Json::string(approval_expires_at),
+        }),
+      ),
+    ),
+  )
+}
+
+///|
+/// Reuse the original Model journal proof bounds for the public Entry CID.
+pub fn client_seal_model_journal_entry_identity(
+  scope : @publication.BoundModelInvocationScope,
+  facts : @publication.ModelJournalEntryIdentityFacts,
+) -> Result[@publication.RunEvidenceValue, @publication.RunEvidenceValueIssue] {
+  let bounds = @checkpoint.installed_checkpoint_wire_limits()
+  @publication.seal_model_journal_entry_identity(
+    scope,
+    facts,
+    bounds.max_wire_bytes,
+    bounds.max_nodes,
+    bounds.max_depth,
+  )
+}
+
+///|
+pub fn client_seal_model_journal_settlement_identity(
+  facts : @publication.ModelJournalSettlementIdentityFacts,
+) -> Result[@publication.RunEvidenceValue, @publication.RunEvidenceValueIssue] {
+  let bounds = @checkpoint.installed_checkpoint_wire_limits()
+  @publication.seal_model_journal_settlement_identity(
+    facts,
+    bounds.max_wire_bytes,
+    bounds.max_nodes,
+    bounds.max_depth,
+  )
 }
 
 ///|
@@ -503,6 +603,7 @@ pub(all) enum ClientModelResumeClaim {
   ModelClaimCompleted
   ModelClaimInvalidated
   ModelClaimProviderInvalidated
+  ModelClaimProviderUnavailable
   ModelClaimNeedsObservation
 }
 
@@ -562,11 +663,10 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     )
   }
   let scope = @checkpoint.model_invocation_grant_scope(grant)
-  let provider_changed = client_model_provider_replay(
-      client_model_provider_selection(scope),
-      providers,
-    )
-    is ProviderChanged
+  let provider = client_model_provider_replay(
+    client_model_provider_selection(scope),
+    providers,
+  )
   let action = @checkpoint.decide_resume_claim(
     intent,
     claimant,
@@ -576,8 +676,9 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     current,
   )
   let action = match action {
-    Ok(@checkpoint.ClaimIntent(generation, _)) if provider_changed && !cancelled =>
-      Ok(@checkpoint.ClaimInvalidated(generation))
+    Ok(@checkpoint.ClaimIntent(generation, _)) if !(provider
+      is ProviderUnchanged) &&
+      !cancelled => Ok(@checkpoint.ClaimInvalidated(generation))
     _ => action
   }
   match action {
@@ -648,10 +749,10 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
         })
       })
       .map(write => {
-        claim: if provider_changed {
-          ModelClaimProviderInvalidated
-        } else {
-          ModelClaimInvalidated
+        claim: match provider {
+          ProviderChanged => ModelClaimProviderInvalidated
+          ProviderUnavailable => ModelClaimProviderUnavailable
+          ProviderUnchanged => ModelClaimInvalidated
         },
         write: Some(write),
       })

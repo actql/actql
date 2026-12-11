@@ -1,3 +1,4 @@
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
 // Fresh actual Store directory FDs and keys. No existing Run, namespace,
 // credential, provider or historical custody is opened by these controls.
 import assert from 'node:assert/strict';
@@ -20,10 +21,10 @@ type OpeningFailure = Error & {
   cleanupHandle: {status(): {pending: boolean}; retry(): Promise<{pending: boolean}>};
 };
 
-async function fixture(t: TestContext, phase: 'format-root' | 'owner' | 'owned-root',
+async function fixture(t: TestContext,
   mode: 'false' | 'reject', syncFailure: boolean | {value: unknown} = false) {
   const isolated = await fs.mkdtemp(join(scratch.path, 'case-'));
-  const directory = join(isolated, 'store'), ownerDirectory = join(directory, 'owner');
+  const directory = join(isolated, 'store');
   const key = Buffer.alloc(32, 7);
   const configuration = {directory, privateEvidenceKey: key,
     storeAuthorityCid: `sha256:${'a'.repeat(64)}`, capacityBytes: 65536,
@@ -34,7 +35,6 @@ async function fixture(t: TestContext, phase: 'format-root' | 'owner' | 'owned-r
   const open = fs.open, from = Buffer.from;
   let original: FileHandle | undefined, originalClose: FileHandle['close'] | undefined;
   let store: Store | undefined, failure: OpeningFailure | undefined, ownedKey: Buffer | undefined;
-  let ownerBytes: {path: string; bytes: Buffer} | undefined;
   let allow = false, syncs = 0, closes = 0, selectedOpens = 0;
   Buffer.from = function(...args: unknown[]) {
     const bytes: Buffer<ArrayBuffer> = Reflect.apply(from, Buffer, args);
@@ -43,19 +43,10 @@ async function fixture(t: TestContext, phase: 'format-root' | 'owner' | 'owned-r
   };
   fs.open = async (...args) => {
     const handle = await open(...args);
-    const acquisition = new Error().stack?.includes('acquireStoreOwnership');
-    const staged = typeof args[0] === 'string' && args[0].startsWith(directory + '/.owner-opening-') && !args[0].slice((directory + '/.owner-opening-').length).includes('/');
-    const selected = phase === 'owner' ? (args[0] === ownerDirectory || staged) && acquisition
-      : args[0] === directory && (phase === 'owned-root' ? acquisition : !acquisition);
-    if (!selected) return handle;
+    if (args[0] !== directory) return handle;
     selectedOpens++;
     if (original !== undefined) return handle;
     original = handle;
-    if (phase !== 'format-root') {
-      assert(typeof args[0] === 'string');
-      const path = join(phase === 'owner' ? args[0] : ownerDirectory, 'owner.json');
-      ownerBytes = {path, bytes: await fs.readFile(path)};
-    }
     const sync = handle.sync.bind(handle);
     const close = handle.close.bind(handle);
     originalClose = close;
@@ -82,18 +73,6 @@ async function fixture(t: TestContext, phase: 'format-root' | 'owner' | 'owned-r
     if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
     if (originalClose !== undefined) await originalClose();
     if (store !== undefined && !store.status().closed) await store.close();
-    // A pre-fix rejected opener exports neither its owner nor its FD. Drain
-    // only this fresh diagnostic's FD above, then remove its observed original
-    // record under the test-owned scratch, never an old/foreign owner.
-    if (store === undefined && ownerBytes !== undefined) {
-      const {path, bytes} = ownerBytes;
-      try {
-        const current = await fs.readFile(path);
-        assert.deepEqual(current, bytes);
-        assert.equal(JSON.parse(current.toString('utf8')).pid, process.pid);
-        await fs.unlink(path); await fs.rmdir(phase === 'owner' ? path.slice(0, -'/owner.json'.length) : ownerDirectory);
-      } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-    }
     ownedKey?.fill(0);
   });
   return {configuration, control, closeFailure, syncError, restore,
@@ -104,13 +83,13 @@ async function fixture(t: TestContext, phase: 'format-root' | 'owner' | 'owned-r
     },
     original: () => { assert(original); return original; }, key: () => ownedKey,
     counts: () => ({syncs, closes, selectedOpens}), allow: () => { allow = true; },
-    ownerPath: join(ownerDirectory, 'owner.json')};
+    directory};
 }
 
 for (const mode of ['false', 'reject'] as const) {
   for (const value of [null, undefined]) {
     test(`thrown ${value} sync plus ${mode} close cannot mask original FD custody`, async t => {
-      const f = await fixture(t, 'owner', mode, {value});
+      const f = await fixture(t, mode, {value});
       let failure: OpeningFailure | undefined;
       await assert.rejects(f.open(), error => {
         const pending = error as OpeningFailure;
@@ -145,7 +124,7 @@ for (const kind of ['readonly-pending', 'inherited-handle', 'inherited-pending-s
       'cleanupPending', {get() { return false; }, set() {}});
     const primary = new OriginalError('OriginalOpeningSync');
     if (kind === 'readonly-pending') Object.defineProperty(primary, 'cleanupPending', {value: false});
-    const f = await fixture(t, 'owner', 'reject', {value: primary});
+    const f = await fixture(t, 'reject', {value: primary});
     let failure: OpeningFailure | undefined;
     await assert.rejects(f.open(), error => {
       const pending = error as OpeningFailure;
@@ -170,9 +149,8 @@ for (const kind of ['readonly-pending', 'inherited-handle', 'inherited-pending-s
 }
 
 for (const mode of ['false', 'reject'] as const) {
-  for (const phase of ['format-root', 'owner', 'owned-root'] as const) {
-    test(`${phase} ${mode} close exports its same FD and initialization custody`, async t => {
-      const f = await fixture(t, phase, mode);
+    test(`Store contract root ${mode} close exports its same FD and initialization custody`, async t => {
+      const f = await fixture(t, mode);
       let failure: OpeningFailure | undefined;
       await assert.rejects(f.open(), error => {
         const pending = error as OpeningFailure;
@@ -192,16 +170,15 @@ for (const mode of ['false', 'reject'] as const) {
         : (error as NodeJS.ErrnoException).code === 'PublicationDirectorySyncCleanupPending');
       assert.equal(failure.cleanupHandle.status().pending, true);
       assert.deepEqual(f.counts(), {...before, closes: before.closes + 1});
-      if (phase !== 'format-root') {
-        await assert.rejects(openLocalPublicationStore(f.configuration, f.control),
-          {code: 'PublicationStoreBusy'});
-      }
+      assertStoreOwnerHeld(f.directory);
+      await assert.rejects(openLocalPublicationStore(f.configuration, f.control),
+        {code: 'PublicationStoreBusy'});
       f.allow();
       assert.equal((await failure.cleanupHandle.retry()).pending, false);
       await assert.rejects(f.original().stat(), {code: 'EBADF'});
       assert.equal(f.counts().syncs, 1, 'cleanup must never repeat the failed initialization sync');
       assert.deepEqual(f.key(), Buffer.alloc(32), 'key retirement follows original cleanup');
-      await assert.rejects(fs.readFile(f.ownerPath), {code: 'ENOENT'});
+      assertStoreOwnerAvailable(f.directory);
       const settled = f.counts();
       await failure.cleanupHandle.retry();
       assert.deepEqual(f.counts(), settled);
@@ -209,10 +186,9 @@ for (const mode of ['false', 'reject'] as const) {
       const healthy = await openLocalPublicationStore(f.configuration, f.control);
       await healthy.close();
     });
-  }
 
-  test(`failed owner sync plus ${mode} close retains the original primary and FD`, async t => {
-    const f = await fixture(t, 'owner', mode, true);
+  test(`failed Store contract root sync plus ${mode} close retains the original primary and FD`, async t => {
+    const f = await fixture(t, mode, true);
     let failure: OpeningFailure | undefined;
     await assert.rejects(f.open(), error => {
       const pending = error as OpeningFailure;

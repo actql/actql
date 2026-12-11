@@ -495,6 +495,15 @@ pub fn[E] inspect_client_submitted_journal_inventory(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let retired = match read(CLIENT_SUBMISSION_RETIREMENT_NAMESPACE, "retired") {
+    Ok(row) =>
+      match client_submitted_journal_counter(row, "retired", count) {
+        Ok(value) => value
+        Err(_) => return Err(custody_lost)
+      }
+    Err(issue) => return Err(issue)
+  }
+  let count = count - retired
   let mut cursor = ""
   let mut observed = 0
   let mut retained_bytes = 0L
@@ -515,6 +524,14 @@ pub fn[E] inspect_client_submitted_journal_inventory(
     if client_submission_reference_record_request_id(record.reference) !=
       row.key {
       return Err(custody_lost)
+    }
+    if record.restart_cid is Some(_) {
+      match read(CLIENT_SUBMISSION_RESTART_NAMESPACE, row.key) {
+        Ok(binding) if verify_client_submitted_journal_restart(record, binding)
+          is Ok(Some(_)) => ()
+        Err(issue) => return Err(issue)
+        _ => return Err(custody_lost)
+      }
     }
     retained_bytes = match
       journal_retained_intent_bytes_add(

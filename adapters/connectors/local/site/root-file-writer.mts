@@ -2,6 +2,7 @@
 // retains the original Effect claim, Content read/availability and resource
 // child; this module creates none of those capabilities or a success receipt.
 import {isAbsolute} from 'node:path';
+import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
 
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
@@ -39,14 +40,14 @@ export function prepareLocalFileWrite({native, rootPath, path, temporaryName,
   maxBytes, overwrite = false, assertCurrent, signal, writeQuantumBytes = 65536, observeWriteBytes}: WriterInput) {
   if (!text(rootPath,4096) || !isAbsolute(rootPath) || !text(path,4096) || isAbsolute(path) ||
       !text(temporaryName,1024) || temporaryName.includes('/') ||
-      ['.','..'].includes(temporaryName) || typeof overwrite !== 'boolean' ||
+      ['.','..'].includes(temporaryName) || isNodeStoreOwnerArtifact(temporaryName) || typeof overwrite !== 'boolean' ||
       !Number.isSafeInteger(maxBytes) || maxBytes < 0 || maxBytes > 2147483647 ||
       typeof assertCurrent !== 'function' || !Number.isSafeInteger(writeQuantumBytes) ||
       writeQuantumBytes < 1 || writeQuantumBytes > 65536 ||
       observeWriteBytes !== undefined && typeof observeWriteBytes !== 'function') fail('InvalidLocalFileWrite');
   const components = path.split('/');
   if (components.length > localFileWriteMaxComponents || components.some(name =>
-    !text(name,1024) || name === '.' || name === '..') ||
+    !text(name,1024) || name === '.' || name === '..' || isNodeStoreOwnerArtifact(name)) ||
     components.at(-1) === temporaryName) fail('InvalidLocalFileWrite');
   const methods = Object.freeze(Object.fromEntries(operations.map(name => {
     const original = Object.getOwnPropertyDescriptor(native ?? {},name)?.value;

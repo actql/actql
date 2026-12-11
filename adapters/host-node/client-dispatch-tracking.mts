@@ -1,7 +1,7 @@
 import {runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 import {CapturedRunPublicationError} from './entry.mjs';
 import {CompletedRunPublicationError} from '../host-common/completed-run-publication.mjs';
-import {dispatchFailureSnapshot, dispatchFailureCodeSite} from './client-dispatch-diagnostic.mjs';
+import {dispatchCauseCodes, dispatchFailureSnapshot, dispatchFailureCodeSite} from './client-dispatch-diagnostic.mjs';
 
 type DispatchRef = Readonly<{runDefinitionCid: string}>;
 type Outcome = 'failed' | 'cancelled' | null;
@@ -17,6 +17,7 @@ type TrackedEntry<Ref extends DispatchRef> = {
   settled: boolean;
   abort: AbortController;
   observeStopped?: (outcome: Outcome) => unknown;
+  retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   physicalStarted?: boolean;
   physicalWorkMayHaveStarted?: boolean;
@@ -52,6 +53,8 @@ type TrackingOptions = Readonly<{
   run(scope: DispatchRun): unknown;
   observeStopped(outcome: Outcome): unknown;
   barrierFailureOutcome?: Outcome;
+  returnsAfterConfirmedStop?(cause: unknown): boolean;
+  retryStopAfterCancellation?(): boolean;
 }>;
 type DispatchTracking<Ref extends DispatchRef> = Readonly<{
   entries: Map<string, TrackedEntry<Ref>>;
@@ -83,7 +86,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
   // that can retain resources. Its common Run observer records the stop
   // independently from waiting, failed, unknown or published outcome.
   const track = (ref: Ref, {run, observeStopped,
-    barrierFailureOutcome = null}: TrackingOptions) => {
+    barrierFailureOutcome = null, returnsAfterConfirmedStop, retryStopAfterCancellation}: TrackingOptions) => {
     if (typeof ref?.runDefinitionCid !== 'string' ||
         typeof run !== 'function' || typeof observeStopped !== 'function') {
       throw new TypeError('InvalidClientOwnedDispatch');
@@ -91,18 +94,20 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
     const existing = current(ref);
     if (existing !== undefined) return existing.promise;
     const entry: TrackedEntry<Ref> = {ref: Object.freeze({...ref}), settled: false,
-      abort: new AbortController(), observeStopped,
+      abort: new AbortController(), observeStopped, retryStopAfterCancellation,
       // The original Run-start claim does not prove that this continuation
       // began physical work. The installed Site marks that boundary itself.
       physicalStarted: false, physicalWorkMayHaveStarted: false,
       stopObserved: false, stopObservationPending: false,
       cleanupOwner: undefined, cleanupHandle: undefined,
       unresolvedCleanup: false, runInvoked: false};
+    let failureStage = 'dispatch_barrier';
     entries.set(keyOf(ref), entry);
     entry.promise = Promise.resolve().then(async () => {
       if (beforeDispatch !== undefined) await beforeDispatch(ref);
       entry.abort.signal.throwIfAborted();
       entry.runInvoked = true;
+      failureStage = 'dispatch_execution';
       return run(Object.freeze({
       signal: entry.abort.signal,
       acquireSource({preparedProgram, preparedSource, sourceAccess}: SourceInput) {
@@ -146,6 +151,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
           (result as {status?: string} | null | undefined)?.status === 'failed_effect_set') {
         entry.terminalOutcome = 'failed';
       }
+      failureStage = 'dispatch_settlement';
       await settleCleanup(entry);
       return result;
     }).catch(async (cause: FailureData | null | undefined) => {
@@ -162,6 +168,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
         const leafIssue = runtimeOptionalField(nestedIssue, 0);
         const leafTag = runtimeTag(leafIssue);
         diagnostic('dispatch_failed', {ref: entry.ref,
+          failureStage, causeCodes: dispatchCauseCodes(cause),
           code: cause?.code ?? 'ClientDispatchFailed',
           primaryCode: primaryFailure?.code,
           primaryDiagnostic: dispatchFailureSnapshot(primaryFailure)?.primaryDiagnostic ??
@@ -191,6 +198,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
       }
       try { await settleCleanup(entry); }
       catch (failure) { entry.cleanupFailure = failure; }
+      if (entry.stopObserved && returnsAfterConfirmedStop?.(cause) === true) return undefined;
       throw cause;
     }).finally(() => {
       entry.settled = true;

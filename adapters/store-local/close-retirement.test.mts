@@ -1,8 +1,11 @@
 // Actual same Store/ownership/key lifetime; no new normal-profile coefficients.
 import assert from 'node:assert/strict';
-import {chmod, lstat, mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
+import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
@@ -25,66 +28,55 @@ async function fixture(t: TestContext) {
   let store;
   try { store = await openLocalPublicationStore(configuration, control); }
   finally { Buffer.from = from; }
-  const owner = join(directory, 'owner'), record = join(owner, 'owner.json');
-  const original = await readFile(record);
   t.after(async () => {
-    await chmod(owner, 0o700).catch(() => {});
-    if (!store.status().closed) {
-      await writeFile(record, original).catch(() => {});
-      await store.close();
-    }
+    if (!store.status().closed) await store.close();
     await rm(directory, {recursive: true, force: true});
   });
-  return {store, key, ownedKey, directory, owner, record, original, configuration, control};
+  return {store, key, ownedKey, directory, configuration, control};
 }
 
-test('actual Store failed close retains original ownership and key for single-flight retry', async t => {
-  const f = await fixture(t);
-  await chmod(f.owner, 0o500);
-  const first = f.store.close();
-  assert.strictEqual(f.store.close(), first);
-  await assert.rejects(first, {code: 'EACCES'});
-  assert.equal(f.store.status().closed, false);
-  assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
-  assert.deepEqual(await readFile(f.record), f.original);
-  await assert.rejects(openLocalPublicationStore(f.configuration, f.control), {code: 'PublicationStoreBusy'});
-  // Failed cleanup admits no new read/write, even though closed is not true.
-  await assert.rejects(f.store.observeOriginalModelStorageBinding(), {code: 'PublicationStoreClosed'});
-  await chmod(f.owner, 0o700);
-  const retry = f.store.close();
-  assert.strictEqual(f.store.close(), retry);
-  assert.equal(await retry, true);
-  assert.equal(f.store.status().closed, true);
-  assert.deepEqual(f.ownedKey, Buffer.alloc(32));
-  assert.deepEqual(f.key, Buffer.alloc(32, 7));
-  await assert.rejects(readFile(f.record), {code: 'ENOENT'});
-  assert.equal(await f.store.close(), true);
-  const next = await openLocalPublicationStore(f.configuration, f.control);
-  await next.close();
-});
-
-test('actual Store absent or foreign ownership cannot authorize key retirement', async t => {
-  const f = await fixture(t);
-  const original = await lstat(f.record, {bigint: true});
-  const parked = join(f.directory, 'original-owner-fixture.json');
-  await rename(f.record, parked);
-  try {
-    await assert.rejects(f.store.close(), {code: 'ENOENT'});
-    assert.equal(f.store.status().closed, false);
-    assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
-    const foreign = {...JSON.parse(f.original.toString('utf8')), token: 'foreign'};
-    await writeFile(f.record, JSON.stringify(foreign), {flag: 'wx'});
-    await assert.rejects(f.store.close(), {code: 'PublicationStoreOwnershipLost'});
-    assert.deepEqual(JSON.parse(await readFile(f.record, 'utf8')), foreign);
-    assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
-  } finally {
-    await rm(f.record, {force: true});
-    await rename(parked, f.record);
-  }
-  // A copy of the owner bytes cannot restore the original inode.
-  const restored = await lstat(f.record, {bigint: true});
-  assert.equal(restored.dev, original.dev);
-  assert.equal(restored.ino, original.ino);
-  assert.equal(await f.store.close(), true);
-  assert.deepEqual(f.ownedKey, Buffer.alloc(32));
-});
+for (const mode of ['throw', 'no-ack'] as const) {
+  test(`actual Store lock close ${mode} retains original ownership and key for single-flight retry`, async t => {
+    const f = await fixture(t);
+    const close = DatabaseSync.prototype.close;
+    let allowed = false, original: DatabaseSync | undefined;
+    t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
+      if (isNodeStoreOwnerArtifact(basename(this.location() ?? ''))) {
+        if (original === undefined) original = this;
+        if (this === original && !allowed) {
+          if (mode === 'no-ack') return false;
+          throw new Error('OriginalLockClosePending');
+        }
+      }
+      return Reflect.apply(close, this, []);
+    });
+    try {
+      const first = f.store.close();
+      assert.strictEqual(f.store.close(), first);
+      await assert.rejects(first, {code: 'PublicationStoreLeaseCleanupPending'});
+      assert(original);
+      assert.equal(f.store.status().closed, false);
+      assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
+      assertStoreOwnerHeld(f.directory);
+      // A different SQLite connection can close successfully without
+      // acknowledging the original Store connection or retiring its key.
+      const foreign = new DatabaseSync(':memory:');
+      foreign.close();
+      assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
+      await assert.rejects(openLocalPublicationStore(f.configuration, f.control), {code: 'PublicationStoreBusy'});
+      await assert.rejects(f.store.observeOriginalModelStorageBinding(), {code: 'PublicationStoreClosed'});
+    } finally {
+      allowed = true;
+    }
+    const retry = f.store.close();
+    assert.strictEqual(f.store.close(), retry);
+    assert.equal(await retry, true);
+    assert.equal(f.store.status().closed, true);
+    assert.deepEqual(f.ownedKey, Buffer.alloc(32));
+    assert.deepEqual(f.key, Buffer.alloc(32, 7));
+    assertStoreOwnerAvailable(f.directory);
+    assert.equal(await f.store.close(), true);
+    const next = await openLocalPublicationStore(f.configuration, f.control);
+    await next.close();
+  });
+}

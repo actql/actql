@@ -20,18 +20,6 @@ type BootstrapFailure = {
 const originalByteLength = OriginalBuffer.byteLength;
 const originalApply = Reflect.apply;
 
-export async function processIsAlive(pid: unknown) {
-  if (!Number.isSafeInteger(pid) || (pid as number) < 1) return false;
-  try {
-    process.kill(pid as number, 0);
-    return true;
-  } catch (error) {
-    if ((error as {code?: unknown} | null | undefined)?.code === 'ESRCH') return false;
-    if ((error as {code?: unknown} | null | undefined)?.code === 'EPERM') return true;
-    throw error;
-  }
-}
-
 // One physical opening's acquisition controls, not a capacity Owner/grant.
 // Names and metadata are conservatively kept in this opening's raw footprint
 // until it completes: no earlier Buffer/String/Promise retirement is assumed.

@@ -7,6 +7,8 @@ pub struct ClientSubmittedJournalAppend {
   issued_revision : Int64
   issued_body : Bytes
   usage : (Int64, Bytes)?
+  restart : ClientJournalPhysicalMutation?
+  restart_custody : ClientJournalPhysicalMutation?
 }
 
 ///|
@@ -131,6 +133,8 @@ pub fn[E] prepare_client_submitted_journal_append(
     ClientJournalEncodingIssue,
   ])? = None,
   max_retained_intent_bytes~ : Int64 = 67108864L,
+  retired~ : ClientJournalPhysicalRow? = None,
+  check_restart_usage~ : Bool = false,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
   ClientSubmittedJournalAppendIssue[E],
@@ -151,6 +155,8 @@ pub fn[E] prepare_client_submitted_journal_append(
     usage~,
     before_construction~,
     max_retained_intent_bytes~,
+    retired~,
+    check_restart_usage~,
   )
 }
 
@@ -187,6 +193,10 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   max_retained_intent_bytes~ : Int64 = 67108864L,
   missing_observation~ : E? = None,
   fresh_store_usage~ : Bool = false,
+  retired~ : ClientJournalPhysicalRow? = None,
+  check_restart_usage~ : Bool = false,
+  restart~ : ClientSubmittedJournalRestart? = None,
+  retired_intent_bytes~ : Int64? = None,
   preparation_problem~ : (String, String)? = None,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
@@ -199,6 +209,34 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
   }
+  let binding = match restart {
+    None => None
+    Some(value) => {
+      if value.fresh.wire != reference.wire ||
+        value.intent_cid != client_submitted_intent_cid(intent) {
+        return Err(Observation(custody_lost))
+      }
+      if before_construction is Some(reserve) {
+        let text_units = value.previous.wire.length().to_int64() +
+          value.fresh.wire.length().to_int64() +
+          value.actor.length().to_int64() +
+          value.intent_cid.length().to_int64() +
+          value.acknowledgement.length().to_int64()
+        let bound = Int64::min(
+          CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+          80L + text_units * 6L,
+        )
+        if reserve(bound.to_int(), 16, 2) is Err(issue) {
+          return Err(Encoding(issue))
+        }
+      }
+      match client_submitted_journal_restart_body(value) {
+        Ok(body) => Some(body)
+        Err(issue) => return Err(Encoding(issue))
+      }
+    }
+  }
+  let restart_cid = binding.map(client_submitted_journal_restart_cid)
   match
     read_client_saved_submission_with_task_original(
       reference,
@@ -209,7 +247,8 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
       before_construction=before_decode_construction,
     ) {
     Ok(Some(snapshot)) => {
-      if client_submitted_intent_cid(snapshot.record.intent) !=
+      if snapshot.record.restart_cid != restart_cid ||
+        client_submitted_intent_cid(snapshot.record.intent) !=
         client_submitted_intent_cid(intent) ||
         (
           missing_observation is Some(_) &&
@@ -226,13 +265,19 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   if missing_observation is Some(issue) {
     return Err(Observation(issue))
   }
+  let retired_count = match
+    client_submitted_journal_counter(retired, "retired", issuance.0) {
+    Ok(count) => count
+    Err(_) => return Err(Observation(custody_lost))
+  }
+  let live = issuance.0 - retired_count
   let observed_usage = match usage {
     None if fresh_store_usage => return Err(Observation(custody_lost))
     None => None
     Some(observe) =>
       match observe() {
-        // Fresh stores seed both counters at generation zero and advance them
-        // together. Native's explicit migration can have a different origin.
+        // Fresh stores advance both physical revisions on every accounting
+        // mutation. Native's explicit migration can have a different origin.
         Ok(Some(row)) if !fresh_store_usage || row.revision == issuance.1 =>
           Some(row)
         Ok(_) => return Err(Observation(custody_lost))
@@ -241,12 +286,11 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   }
   let (count, retained_bytes, revision, usage_revision) = match observed_usage {
     Some(row) => {
-      let bytes = match
-        client_submitted_journal_usage(row, issuance.0, max_records) {
+      let bytes = match client_submitted_journal_usage(row, live, max_records) {
         Ok(value) => value
         Err(_) => return Err(Observation(custody_lost))
       }
-      (issuance.0, bytes, issuance.1, Some(row.revision))
+      (live, bytes, issuance.1, Some(row.revision))
     }
     // Existing unindexed callers retain their explicit inventory algorithm.
     // They do not acquire indexed completeness from an absent usage original.
@@ -264,18 +308,71 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   if validity != @request_scope.Admissible {
     return Err(EpochRejected(validity))
   }
+  let reclaimed = retired_intent_bytes.unwrap_or(0L)
+  guard reclaimed >= 0L &&
+    reclaimed <= retained_bytes &&
+    (retired_intent_bytes is None || (binding is Some(_) && count > 0)) else {
+    return Err(Observation(custody_lost))
+  }
+  let retained_bytes = retained_bytes - reclaimed
+  let count = count - (if retired_intent_bytes is Some(_) { 1 } else { 0 })
+  let restart_usage = if check_restart_usage || binding is Some(_) {
+    match read(CLIENT_SUBMISSION_RESTART_NAMESPACE, "issued") {
+      Ok(value) => value
+      Err(issue) => return Err(Observation(issue))
+    }
+  } else {
+    None
+  }
+  guard client_submitted_journal_restart_usage(
+      restart_usage,
+      issuance.0,
+      max_records,
+    )
+    is Ok((link_count, link_bytes)) else {
+    return Err(Observation(custody_lost))
+  }
+  let binding_bytes = binding
+    .map(body => body.length().to_int64())
+    .unwrap_or(0L)
   let bytes = intent.wire_bytes.to_int64()
-  if max_retained_intent_bytes < 0L ||
-    count == max_records ||
-    retained_bytes > max_retained_intent_bytes ||
-    bytes > max_retained_intent_bytes - retained_bytes {
+  if max_retained_intent_bytes < 0L || link_bytes > max_retained_intent_bytes {
     return Err(CapacityExceeded)
+  }
+  let available = max_retained_intent_bytes - link_bytes
+  if issuance.0 == max_records ||
+    count == max_records ||
+    retained_bytes > available ||
+    binding_bytes > available - retained_bytes ||
+    bytes > available - retained_bytes - binding_bytes {
+    return Err(CapacityExceeded)
+  }
+  let restart_custody = if binding is Some(_) {
+    guard client_submitted_journal_usage_body(
+        link_count + 1,
+        link_bytes + binding_bytes,
+        max_records,
+      )
+      is Ok(body) else {
+      return Err(Observation(custody_lost))
+    }
+    Some({
+      target: {
+        namespace_name: CLIENT_SUBMISSION_RESTART_NAMESPACE,
+        key: "issued",
+      },
+      expected_revision: restart_usage.map(row => row.revision),
+      body,
+    })
+  } else {
+    None
   }
   let body = match
     client_submitted_intent_journal_row_body(
       client_submission_reference_record_wire(reference),
       intent,
       preparation_problem~,
+      restart_cid~,
       before_construction~,
     ) {
     Ok(value) => value
@@ -286,7 +383,16 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
       key: client_submission_reference_record_request_id(reference),
       body,
       issued_revision: revision,
-      issued_body: @utf8.encode((count + 1).to_string()),
+      issued_body: @utf8.encode((issuance.0 + 1).to_string()),
+      restart_custody,
+      restart: binding.map(body => {
+        target: {
+          namespace_name: CLIENT_SUBMISSION_RESTART_NAMESPACE,
+          key: reference.request_id,
+        },
+        expected_revision: None,
+        body,
+      }),
       usage: usage_revision.map(original => {
         (
           original,

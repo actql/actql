@@ -13,6 +13,7 @@ import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -434,6 +435,43 @@ test('public Client reads a published Salesforce source to a Named Result',
     ]);
     assert.equal(paths.includes('/services/data/v62.0/sobjects/'), false);
   });
+
+test('public HTTPS first Salesforce Source submission retains its original in the combined Journal', async t => {
+  const setup = await installation(t);
+  await setup.publish();
+  const {client, close} = await setup.open();
+  assert.equal(setup.queries().length, 0);
+
+  const execution = await client.startSource(program, {format: 'json',
+    submissionRef: client.newSubmission({nonce: 'first-combined-salesforce-source'})});
+  assert.equal((await execution.wait()).status, 'succeeded');
+  assert.deepEqual((await execution.result('records').all()).map(row => [row.External_Key__c, row.Name]).sort(),
+    [['key-1', 'record-1'], ['key-3', 'record-3']]);
+  assert.equal(setup.queries().length, 1);
+  await close();
+
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const store = new DatabaseSync(join(setup.root, 'state', stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const originals = store.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ?')
+      .all('client_source_acquisition_originals');
+    assert.equal(originals.length, 1);
+    const [record] = originals;
+    assert.equal(record.revision, 0);
+    assert.ok(String(record.record_key).endsWith(`:${execution.ref.runDefinitionCid}`));
+    const wire = Buffer.from(record.body as Uint8Array).toString('utf8');
+    const original = JSON.parse(wire);
+    assert.equal(original.run_definition_cid, execution.ref.runDefinitionCid);
+    assert.equal(original.authority_scope_cid, execution.ref.authorityScopeCid);
+    assert.equal(original.acquisitions.length, 1);
+    const [acquisition] = original.acquisitions;
+    assert.equal(acquisition.installation_binding.connector_registration, 'salesforce');
+    assert.match(acquisition.installation_binding.binding_cid, /^sha256:[0-9a-f]{64}$/u);
+    assert.match(acquisition.read_tuple_cid, /^sha256:[0-9a-f]{64}$/u);
+    assert.match(acquisition.physical_binding_cid, /^sha256:[0-9a-f]{64}$/u);
+    assert.ok(!wire.includes(setup.connection) && !wire.includes(setup.siteDocument.instanceOrigin));
+  } finally {store.close();}
+});
 
 test('non-first Salesforce source view retains two public consumer Results',
   async t => {

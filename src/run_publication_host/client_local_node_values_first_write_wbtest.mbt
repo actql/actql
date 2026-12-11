@@ -140,7 +140,10 @@ fn verify_node_values_first_write(
   assert_true(
     select(anchor, None, true, binding, {
       ..first,
-      result_policy: Some(foreign_policy),
+      compiled: {
+        ..first.compiled,
+        source_free_result_policy: Some(foreign_policy),
+      },
     })
     is Err(InvalidOriginal),
   )
@@ -228,7 +231,7 @@ fn verify_node_values_first_write(
   original_rows[4] = (public_locator.0, { ..public_locator.1, revision: 1L, })
   assert_true(confirm(original_rows) is Err("foreign"))
   original_rows[4] = public_locator
-  verify_local_saved_run_original(first, installed, original_rows)
+  verify_local_saved_run_original(first, installed, binding, original_rows)
   verify_node_values_submission_completion(first, installed, original_rows)
   verify_node_values_pending_start(first, installed, selected, original_rows)
   let other_reference = prepare_client_submission_reference_record(

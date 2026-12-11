@@ -10,6 +10,17 @@ test "original storage binding independent exact preimage" {
     "sha256:78c803436a1ff3cb68ebd954f539a2353049544615e942931d7aa0ab6839e2a3",
   )
   let wire = run_evidence_value_json(value)
+  let authority = "sha256:" + "1".repeat(64)
+  let generation = "sha256:" + "2".repeat(64)
+  let contract = model_original_storage_contract_wire(authority).unwrap()
+  let observed = seal_model_original_storage_binding(
+    authority, contract, generation,
+  ).unwrap()
+  assert_eq(run_evidence_value_json(observed), wire)
+  assert_true(
+    seal_model_original_storage_binding(authority, contract + " ", generation)
+    is Err(RunEvidenceInvalidWire),
+  )
   assert_eq(
     run_evidence_value_json(
       admit_run_evidence_value(
@@ -55,4 +66,18 @@ test "original storage binding independent exact preimage" {
     seal_run_evidence_value("model_original_storage_binding", body, 32, 32, 2)
     is Err(_),
   )
+}
+
+///|
+test "original Model state retains the continuation holding CID" {
+  let cid = "sha256:e6c6b87dc82a5b9e10b90e5546e57cf6d805875584df7cd796f8a61608350967"
+  assert_eq(
+    original_model_state_holding_cid("state-run", cid),
+    Some(
+      "sha256:bbe9dd62f5878ccc7abdbdd0cba1d1d4f466efb3f09762ca5e3d0671a7305ef7",
+    ),
+  )
+  for foreign in ["", "../foreign", "a".repeat(123)] {
+    assert_true(original_model_state_holding_cid(foreign, cid) is None)
+  }
 }

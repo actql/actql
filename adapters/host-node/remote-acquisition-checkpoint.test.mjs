@@ -13,7 +13,8 @@ import {Readable} from 'node:stream';
 import {EventEmitter} from 'node:events';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {realpathSync} from 'node:fs';
+import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -116,12 +117,16 @@ const tokens = new Map([['owner-token', owner],
   ['reader-token', 'reader-principal']]);
 
 const historicalQueryWriters = new WeakMap();
-const historicalQueryRoots = new WeakMap();
+const historicalQueries = new WeakMap();
 
 async function acquiringHost(t, {readOutcome = 'delegate',
   runOutcome = 'allow', extra = {}, directory, profile} = {}) {
   const root = directory ?? await mkdtemp(join(scratch, 'host-'));
   const source = profile ?? await installedSource(root, readOutcome);
+  // The fixture seeds historical originals. Observe the reopened Host's
+  // actual access to those journals before reading any of their facts.
+  const state = join(realpathSync(root), 'state');
+  let readCheckpoints, readRequests;
   const steps = [], resumeFailures = [];
   const authorization = {
       accountConfiguration: hostAccountConfiguration(runOutcome),
@@ -142,12 +147,18 @@ async function acquiringHost(t, {readOutcome = 'delegate',
         await extra.faultInjection?.(name, detail);
       },
     };
-  const openHost = () => openInstalledRemoteHttpHost({
-    directory: join(root, 'state'),
-    authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')),
-    sourceProfilePath: source.path, authorization,
-    hostCapacityPolicy: fixtureHostCapacityPolicy,
-  });
+  const openHost = () => {
+    readCheckpoints = observeHostSqlite(t, path =>
+      path === join(state, 'checkpoints', 'journal', 'checkpoint-journal.sqlite3'));
+    readRequests = observeHostSqlite(t, path =>
+      path === join(state, 'requests', 'client-requests.sqlite3'));
+    return openInstalledRemoteHttpHost({
+      directory: join(root, 'state'),
+      authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')),
+      sourceProfilePath: source.path, authorization,
+      hostCapacityPolicy: fixtureHostCapacityPolicy,
+    });
+  };
   let host = await openHost();
   const closeOriginalHost = () => host.close().catch(error => {
     t.diagnostic(JSON.stringify({phase: 'close_host', code: error.code,
@@ -158,12 +169,12 @@ async function acquiringHost(t, {readOutcome = 'delegate',
         frames: failure.stack?.split('\n').slice(1, 4)}))}));
     throw error;
   });
-  const seedHistorical = async (requestId, {runHeld} = {}) => {
+  const seedHistorical = async (requestId, {runHeld, requirementMaxRows} = {}) => {
     await closeOriginalHost();
     const original = await writeSyntheticHistoricalHeldQuery({directory: join(root, 'state'), document: program,
       requestId, authorization, sourceProfile: JSON.parse(await readFile(source.path, 'utf8')),
       runtimeRootUrl: new URL('../../', import.meta.url), runHeld,
-      hostCapacityPolicy: fixtureHostCapacityPolicy});
+      hostCapacityPolicy: fixtureHostCapacityPolicy, requirementMaxRows});
     await writeFile(join(root, 'synthetic-original.json'), JSON.stringify(original), {flag: 'wx', mode: 0o600});
     host = await openHost();
   };
@@ -187,12 +198,12 @@ async function acquiringHost(t, {readOutcome = 'delegate',
     const client = await connect({mode: 'remote', endpoint, token, durability: 'durable'});
     if (token === 'owner-token') {
       historicalQueryWriters.set(client, seedHistorical);
-      historicalQueryRoots.set(client, root);
+      historicalQueries.set(client, {root, readRequests: read => readRequests(read)});
     }
     return client;
   };
   return {root, steps, resumeFailures, close, source, as, handler: (request, response) => host.handler(request, response),
-    diagnose: () => journalState(root, steps),
+    diagnose: () => journalState(readCheckpoints, steps),
     count: name => steps.filter(item => item === name).length};
 }
 
@@ -210,11 +221,9 @@ async function waitFor(check, describe) {
 }
 
 // The Checkpoint journal and Host progress of one Host directory.
-function journalState(root, steps) {
-  const database = new DatabaseSync(join(root, 'state', 'checkpoints',
-    'journal', 'checkpoint-journal.sqlite3'), {readOnly: true});
-  try {
-    const rows = sql => database.prepare(sql).all().map(row => ({...row}));
+function journalState(readCheckpoints, steps) {
+  return readCheckpoints(prepare => {
+    const rows = sql => prepare(sql).all().map(row => ({...row}));
     return {
       now: Date.now(),
       preparations: rows(`SELECT prepare_attempt_id, status, end_reason,
@@ -226,7 +235,7 @@ function journalState(root, steps) {
         FROM resume_intents`),
       steps: steps.slice(-30),
     };
-  } finally { database.close(); }
+  });
 }
 // Synthetic historical-format originals are seeded while every Host owner
 // is closed, then admitted by a newly opened ordinary public Host. This does
@@ -256,13 +265,12 @@ async function assertResults(client, requestId, describe) {
       ? current : undefined;
   }, describe);
   assert.equal(state.status, 'succeeded');
-  const root = historicalQueryRoots.get(client);
+  const {root, readRequests} = historicalQueries.get(client);
   const original = JSON.parse(await readFile(join(root, 'synthetic-original.json'), 'utf8'));
   assert.equal(original.requestId, requestId);
   assert.equal(found.ref.authorityScopeCid, original.authorityScopeCid);
-  const journal = new DatabaseSync(join(root, 'state/requests/client-requests.sqlite3'), {readOnly: true});
-  try {
-    const rows = journal.prepare(`SELECT caller_request_id, logical_request_scope_cid,
+  readRequests(prepare => {
+    const rows = prepare(`SELECT caller_request_id, logical_request_scope_cid,
       intent_fingerprint_cid, program_definition_cid, parameter_values_cid,
       caller_input_intent_cid, run_definition_cid, physical_start_reserved FROM client_requests`).all();
     assert.deepEqual(rows.map(row => ({...row})), [{caller_request_id: requestId,
@@ -272,8 +280,8 @@ async function assertResults(client, requestId, describe) {
       parameter_values_cid: original.parameterValuesCid,
       caller_input_intent_cid: original.callerInputIntentCid,
       run_definition_cid: found.ref.runDefinitionCid, physical_start_reserved: 1}]);
-    assert.equal(journal.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n, 0);
-  } finally {journal.close();}
+    assert.equal(prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n, 0);
+  });
   assert.deepEqual((await execution.result('b').all()).map(row => row.id)
     .sort(), [2, 3, 3]);
   assert.deepEqual((await execution.result('c').all()).map(row => row.id)
@@ -353,6 +361,12 @@ test('A3: a held read is reviewed, answered and resumed to its Results',
     const {items: [summary]} = await reviewer.checkpoints();
     assert.equal(summary.kind, 'read_access');
     assert.equal(summary.requiredArtifact.type, 'read_scope');
+    const {checkpoints, preparations} = host.diagnose();
+    const durable = checkpoints.filter(row => row.checkpoint_id === summary.checkpointId);
+    assert.equal(durable.length, 1);
+    assert.equal(durable[0].closure, 'open');
+    assert.equal(durable[0].closed_at, '');
+    assert.ok(preparations.some(row => row.prepare_attempt_id === durable[0].prepare_attempt_id));
     const review = JSON.parse(new TextDecoder().decode(
       (await reader.reviewCheckpoint(summary)).bytes));
     assert.deepEqual(review.displayed_scope.read_tuple,
@@ -385,6 +399,33 @@ test('A3: a held read survives a Host restart and resumes by itself',
     t.after(() => rm(directory, {recursive: true, force: true}));
     await assertResults(await second.as('owner-token'), 'restart-a');
     assert.equal(second.count('acquisition_started'), 1);
+  });
+
+test('A3: a Read approved for the former 100-row requirement stays held after restart',
+  async t => {
+    const directory = await mkdtemp(join(scratch, 'old-query-scope-'));
+    const first = await acquiringHost(t, {directory,
+      extra: {resumeAfterAnswer: false}});
+    const owner = await first.as('owner-token');
+    const reviewer = await first.as('reviewer-token');
+    await held(owner, 'former-scope', {requirementMaxRows: 100});
+    const {items: [summary]} = await reviewer.checkpoints();
+    await reviewer.resolveCheckpoints([{checkpoint: summary, decision: 'approved'}], {signer});
+    assert.equal(first.count('acquisition_started'), 0);
+    await first.close();
+
+    const restarted = await acquiringHost(t, {directory, profile: first.source});
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const client = await restarted.as('owner-token');
+    const observed = await waitFor(async () => {
+      const lookup = await client.lookupRequest('former-scope');
+      return lookup.state === 'ended' || lookup.kind === 'found' ? lookup : undefined;
+    }, restarted.diagnose);
+    assert.equal(observed.kind, 'held');
+    assert.equal(observed.state, 'ended');
+    assert.equal(Object.hasOwn(observed, 'ref'), false);
+    assert.equal(restarted.count('acquisition_started'), 0);
+    assert.equal(restarted.count('acquisition_completed'), 0);
   });
 
 test('A5: an expired read approval or a changed source account acquires nothing',
@@ -734,12 +775,13 @@ test('A3: an approved read binds the exact physical name, not its NFC form',
 // decides and holds the read, which then resumes to the Results.
 test('A3: a read decided past its resume lease is held by the next claim',
   async t => {
+    const leaseMs = 5_000;
     let slowReads = 1;
     const host = await acquiringHost(t, {runOutcome: 'delegate', extra: {
-      leaseMs: 1000,
+      leaseMs,
       decide: async view => {
         if (view.boundary === 'acquisition' && slowReads-- > 0) {
-          await new Promise(resolve => setTimeout(resolve, 2500));
+          await new Promise(resolve => setTimeout(resolve, leaseMs + 1_500));
         }
         return {decision: 'defer', subject: view.subject,
           authority: 'host-policy'};

@@ -378,6 +378,45 @@ pub fn evaluate_account(
 }
 
 ///|
+/// Whether a preparation write can reach Delegate for the installed target.
+/// A remote Host can authenticate more than one principal.
+pub fn AdmittedAccountConfiguration::may_delegate_preparation(
+  self : AdmittedAccountConfiguration,
+  principal : String?,
+  connection : String,
+  resource : String,
+) -> Bool {
+  let preparation : Region = {
+    dims: [
+      match principal {
+        Some(value) => Finite([value])
+        None => Cofinite([])
+      },
+      Finite([connection]),
+      Finite([resource]),
+      Finite(["write"]),
+    ],
+  }
+  let budget = Ref(MAX_OVERLAP_WORK)
+  for entry in self.entries {
+    guard entry.outcome is Delegate else { continue }
+    let work = entry.scope.work(preparation)
+    if work > budget.val.to_int64() {
+      return true
+    }
+    budget.val -= work.to_int()
+    guard entry.scope.intersect(preparation) is Some(region) else { continue }
+    let reachable = uncovered_region(region, entry.exclusions, 0, budget) catch {
+      OverlapBudgetExhausted => return true
+    }
+    if reachable is Some(_) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// The account configuration available to a Host at a boundary. A missing
 /// configuration is never treated as allow-all or as first use.
 pub(all) enum AccountConfigurationState {

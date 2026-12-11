@@ -1239,7 +1239,7 @@ type PhysicalStartControl = RequestIdentityRead & Partial<SourceRunOriginal['req
 type PhysicalStartPublication = DefinitionControl & Partial<SourceRunOriginal['publicationControl']> & Readonly<{
   checkClientCompiledLocalExecutionOwner?(compiled: unknown, definition: RunDefinition): SynchronousRuntimeData;
 }>;
-type LocalExecutionReceipt = Readonly<{token: string; anchor: Readonly<{identity: string; device: string; inode: string}>}>;
+type LocalExecutionReceipt = Readonly<{token: string; identity: string}>;
 type RunStartStatements = Readonly<{
   select: Pick<JournalStatement, 'get'>; selectRef: Pick<JournalStatement, 'get'>;
   reserve: Pick<JournalStatement, 'run'>; reservePhysicalStart: Pick<JournalStatement, 'run'>;
@@ -1249,7 +1249,7 @@ type RunStartOwners = Readonly<{
   ensureOpen: () => void; transact: ReturnType<typeof createJournalAttempts>['transact'];
   getDeliveredJournal: () => object; sourceOperations?: SourceOperationStorage;
   ownedOriginal?: object;
-  captureOriginalLocalExecutionOwner: (original: object) => LocalExecutionReceipt | undefined;
+  captureOriginalLocalExecutionOwner: (original: object) => LocalExecutionReceipt;
   validLocalExecutionOwnerReceipt: typeof validLocalExecutionOwnerReceipt;
   interactive: InteractivePhysicalStart;
 }>;
@@ -1459,14 +1459,9 @@ export function createJournalRunStart({select, selectRef, reserve, reservePhysic
           publicationControl.checkClientCompiledRunDefinition!(localOwnerCompiled, definition);
           publicationControl.checkClientCompiledLocalExecutionOwner!(localOwnerCompiled, definition);
           const receipt = captureOriginalLocalExecutionOwner(ownedOriginal!);
-          // Unsupported native ownership proof preserves ordinary execution;
-          // its absent receipt cannot later be promoted into a stop witness.
-          if (receipt !== undefined) {
-            if (!validLocalExecutionOwnerReceipt(receipt)) fail('ForeignClientLocalExecutionOwner');
-            localExecutionOwnerInsert!.run(ref.namespaceId, ref.authorityScopeCid,
-              ref.runDefinitionCid, receipt.token, receipt.anchor.identity,
-              receipt.anchor.device, receipt.anchor.inode);
-          }
+          if (!validLocalExecutionOwnerReceipt(receipt)) fail('ForeignClientLocalExecutionOwner');
+          localExecutionOwnerInsert!.run(ref.namespaceId, ref.authorityScopeCid,
+            ref.runDefinitionCid, receipt.token, receipt.identity);
         }
         if (reservePhysicalStart.run(ref.namespaceId,
           ref.authorityScopeCid, ref.runDefinitionCid).changes !== 1) {
@@ -1656,17 +1651,16 @@ export function createJournalRunObservations(database: Pick<JournalSqlConnection
           row!.observed_terminal_outcome !== null) return false;
       const stored = localExecutionOwnerLookup.get(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
       if (stored === undefined) return false;
-      const receipt = {token: stored.owner_token, anchor: {identity: stored.anchor_identity,
-        device: stored.anchor_device, inode: stored.anchor_inode}};
+      const receipt = {token: stored.owner_token, identity: stored.anchor_identity};
       if (!validLocalExecutionOwnerReceipt(receipt)) return false;
       const stopped = originalLocalExecutionOwnerStopped(ownedOriginal!, receipt as LocalExecutionReceipt);
-      // The native owner observation must not make a stale frame current.
+      // The SQLite owner observation must not make a stale frame current.
       if (!sameRunStateRow(selectRef.get(ref.namespaceId, ref.authorityScopeCid,
         ref.runDefinitionCid), original.row)) fail('ClientRunStopObservationChanged');
       return stopped === true;
     },
     // Only original execution custody may report a completed physical close.
-    // A successor needs the retained native lease, publication and cleanup
+    // A successor needs the retained SQLite lease, publication and cleanup
     // observations; an empty worker map never establishes any of them.
     markPhysicalClose(ref: WireRunRef, terminalOutcome: string | null = null, originalFrame?: object) {
       ensureOpen();

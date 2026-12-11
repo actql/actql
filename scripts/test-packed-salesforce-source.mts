@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {appendFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -277,9 +277,22 @@ import {publishSource} from '@actql/local-node';
 const published = await publishSource();
 console.log(published.declared.catalog_cid);
 `);
+  const sourceProgram = JSON.stringify({version: 'actql/0.1', id: 'packed-read',
+    stages: [
+      {id: 'acquire',
+        inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}},
+        steps: [{filter: "Name <> 'record-2'", as: 'filtered'},
+          {select: ['Id', 'Name', 'External_Key__c'], as: 'captured'}],
+        results: {r: {from: 'captured',
+          fields: ['Id', 'Name', 'External_Key__c']}}},
+      {id: 'compute', inputs: {x: {result: {stage: 'acquire', result: 'r'}}},
+        steps: [{select: ['External_Key__c', 'Name'], as: 'out'}],
+        results: {r: {from: 'out', fields: ['External_Key__c', 'Name']}}}],
+    results: {records: {from: {stage: 'compute', result: 'r'}}}});
+  await writeFile(join(root, 'source-program.json'), sourceProgram);
   await writeFile(join(root, 'read.mjs'), `
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {connect} from '@actql/local-node';
 const client = await connect({mode: 'local', owner: 'local',
   durability: 'durable',
@@ -297,23 +310,15 @@ try {
     [{name: 'Test_Record__c', outcome: 'described'},
       {name: 'Other_Record__c', outcome: 'described'}]);
   process.stdout.write('discovered\\n');
-  const program = JSON.stringify({version: 'actql/0.1', id: 'packed-read',
-    stages: [
-      {id: 'acquire',
-        inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}},
-        steps: [{filter: "Name <> 'record-2'", as: 'filtered'},
-          {select: ['Id', 'Name', 'External_Key__c'], as: 'captured'}],
-        results: {r: {from: 'captured',
-          fields: ['Id', 'Name', 'External_Key__c']}}},
-      {id: 'compute', inputs: {x: {result: {stage: 'acquire', result: 'r'}}},
-        steps: [{select: ['External_Key__c', 'Name'], as: 'out'}],
-        results: {r: {from: 'out', fields: ['External_Key__c', 'Name']}}}],
-    results: {records: {from: {stage: 'compute', result: 'r'}}}});
+  const program = readFileSync('source-program.json', 'utf8');
   const execution = await client.startSource(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined
       ? 'packed-read-1' : 'packed-coinstalled-read'})});
   assert.equal((await execution.wait()).status, 'succeeded');
   const rows = await execution.result('records').all();
+  if (process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined) {
+    writeFileSync('original-source-run.json', JSON.stringify(execution.ref), {flag: 'wx', mode: 0o600});
+  }
   process.stdout.write(JSON.stringify(rows.map(row =>
     [row.External_Key__c, row.Name]).sort()) + '\\n');
 } finally { await client.close(); }
@@ -454,6 +459,61 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     '/services/data/v62.0/sobjects/Test_Record__c/describe',
     '/services/data/v62.0/sobjects/Other_Record__c/describe']);
   console.log('packed Local Host Salesforce Effect publication passed');
+
+  await writeFile(join(root, 'read-original-source.mjs'), `
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {connect} from '@actql/local-node';
+const ref = JSON.parse(readFileSync('original-source-run.json', 'utf8'));
+const authorization = JSON.parse(readFileSync('authorization.json', 'utf8'));
+const omitted = process.argv[2];
+if (omitted) {
+  const account = JSON.parse(authorization.accountConfiguration);
+  const read = account.entries.find(entry => entry.entry_id === 'host-read');
+  assert.ok(read.resource.any_of.includes(omitted));
+  read.resource.any_of = read.resource.any_of.filter(resource => resource !== omitted);
+  authorization.accountConfiguration = JSON.stringify(account);
+}
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+  ...(process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined ? {} : {installation: {
+    directory: process.env.ACTQL_LOCAL_STATE_DIR,
+    sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
+    effectProfilePath: process.env.ACTQL_LOCAL_EFFECT_PROFILE,
+    authorization,
+  }}),
+});
+try {
+  if (omitted === 'run') {
+    await assert.rejects(client.attach(ref), {code: 'ClientConnectionDenied', status: 403});
+    console.log('attach denied by current Account');
+  } else {
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref, 'retained Source ref includes the original scope');
+    assert.equal((await execution.status()).status, 'succeeded');
+    if (omitted === 'result/records') {
+      await assert.rejects(execution.result('records').all(), {code: 'ResultAccessDenied'});
+      console.log('Result denied by current Account');
+    } else {
+      const rows = await execution.result('records').all();
+      assert.deepEqual(rows.map(row => [row.External_Key__c, row.Name]).sort(),
+        [['key-1', 'record-1'], ['key-3', 'record-3']]);
+      console.log('original Source Result read');
+    }
+  }
+} finally { await client.close(); }
+`);
+  for (const [environment, args, expected] of [
+    [childEnvironment, [], 'original Source Result read'],
+    [effectEnvironment, [], 'original Source Result read'],
+    [effectEnvironment, ['run'], 'attach denied by current Account'],
+    [effectEnvironment, ['result/records'], 'Result denied by current Account'],
+  ] as const) {
+    const beforeOriginalRead = server.seen.length;
+    assert.equal((await runChild('read-original-source.mjs', environment, args)).trim(), expected);
+    assert.equal(server.seen.length, beforeOriginalRead,
+      'retained Source reads and authorization refusals make no provider request');
+    console.log('packed Salesforce Source after Effect publication: ' + expected);
+  }
 
   const coinstalledRead = (await runChild('read.mjs', effectEnvironment))
     .trim().split('\n');
@@ -1320,6 +1380,49 @@ try {
   assert.equal((await runChild('effect-run.mjs', effectEnvironment,
     ['submit'])).trim(), 'held');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
+  const effectDirectory = effectEnvironment.ACTQL_LOCAL_STATE_DIR;
+  assert.ok(effectDirectory);
+  const sourceCustody = new DatabaseSync(join(effectDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const members = sourceCustody.prepare(
+      "SELECT record_key, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'effect_source_custody' AND instr(record_key, '/') = 0",
+    ).all().map(row => {
+      assert.equal(typeof row.wire, 'string');
+      assert.doesNotMatch(row.wire as string, /record-[13]|key-[13]/u);
+      const body = JSON.parse(row.wire as string);
+      assert.equal(row.record_key, body.holding_cid);
+      return body;
+    });
+    assert.equal(members.length, 2);
+    assert.notEqual(members[0].holding_cid, members[1].holding_cid);
+    assert.equal(members[0].source_artifact, members[1].source_artifact);
+    assert.equal(members[0].run_definition, members[1].run_definition);
+    assert.equal(members[0].payload_request, members[1].payload_request);
+    const material = JSON.parse(members[0].payload_request).material_generation_cid;
+    assert.match(material, /^sha256:[0-9a-f]{64}$/u);
+    const alias = members.find(member => member.holding_cid !== material);
+    assert.ok(alias && members.some(member => member.holding_cid === material));
+    const marker = sourceCustody.prepare(
+      "SELECT CAST(body AS TEXT) AS material FROM actql_records WHERE namespace = 'effect_source_custody' AND record_key = ?",
+    ).get(material + '/shared');
+    assert.equal(marker?.material, material);
+    for (const namespace of ['publication_payload', 'publication_payload_allocation']) {
+      const records = sourceCustody.prepare(
+        'SELECT record_key FROM actql_records WHERE namespace = ? AND record_key IN (?, ?)',
+      ).all(namespace, material, alias.holding_cid);
+      assert.deepEqual(records.map(row => row.record_key), [material]);
+    }
+    const reservations = sourceCustody.prepare(
+      "SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key IN (?, ?)",
+    ).all(material, alias.holding_cid);
+    assert.equal(reservations.length, 1);
+    assert.equal(reservations[0].reservation_key, material);
+    assert.equal(Number(reservations[0].reserved_bytes), Number(members[0].physical_bytes));
+    assert.equal(Number(reservations[0].reserved_objects), 1);
+    const payload = await readFile(join(effectDirectory, 'results', 'payload-' + material.slice(7)));
+    assert.equal(payload.byteLength, Number(members[0].physical_bytes));
+    assert.equal('sha256:' + createHash('sha256').update(payload).digest('hex'), members[0].physical_digest);
+  } finally {sourceCustody.close();}
   assert.equal((await runChild('effect-run.mjs', effectEnvironment,
     ['answer'])).trim(), 'approved');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
@@ -1791,6 +1894,9 @@ try {
         ...refusal, providerRequests: 0, journalBefore, journalAfter}));
       assert.equal((await runChild('effect-run.mjs', unsupportedEnvironment,
         ['admission-original'])).trim(), 'accepted');
+      await assert.rejects(access(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
+        'state/client.sqlite3')), {code: 'ENOENT'},
+      'a configured Source with custom signed Checkpoint settings keeps its original Journal');
       const readCustody = () => {
         const database = new DatabaseSync(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
           'requests/client-requests.sqlite3'), {readOnly: true});
@@ -2102,6 +2208,22 @@ try {
     console.log('packed composed Host + execution process termination at durable capture and approval passed');
   }
   console.log('packed public Client Read→Compute→Effect passed');
+  if (!admissionOnly && compositionCases.includes('source')) {
+    for (const name of ['packed-source-authorization.mjs', 'packed-query-journal.mjs']) {
+      await copyFile(join(repository, 'scripts', 'fixtures', name), join(root, name));
+    }
+    for (const transport of ['local', 'https']) {
+      const before = server.seen.length;
+      const evidence = JSON.parse((await runChild('packed-source-authorization.mjs',
+        {...childEnvironment, NODE_EXTRA_CA_CERTS: join(root, 'org.crt')}, [transport])).trim());
+      assert.deepEqual(server.seen.slice(before).map(item => item.path), [
+        '/services/data/v62.0/sobjects/Test_Record__c/describe',
+        '/services/data/v62.0/sobjects/Test_Record__c/describe',
+        '/services/data/v62.0/query'], 'only an allowed submission reads Salesforce');
+      console.log('packed configured Source retains submission and cancellation behavior ' +
+        JSON.stringify({transport, providerRequests: 3, ...evidence}));
+    }
+  }
   if (normalRelease !== undefined) {
     await normalRelease.verifyUnchanged();
     auditPackedPackages(root, normalRelease.manifest.cohort.packages);

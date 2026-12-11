@@ -174,6 +174,18 @@ fn prepare_installed_effect_source_inputs(
       continue
     }
     whole_sources.push(None)
+    let duckdb_source_ref = match input {
+      InstalledEffectDuckDBSource(source_ref, _, _, _, _, _) => {
+        guard route is @sourceviews.QueryRoute(query) &&
+          @planning.query_acquisition_source_evidence_facts(query)
+          is Some(facts) &&
+          facts.source_ref == source_ref else {
+          return Err(ForeignOriginal)
+        }
+        Some(source_ref)
+      }
+      InstalledEffectRowSource(_, _, _) => None
+    }
     let requirement = match
       prepare_local_query_requirement_owned(
         Effect(prepared),
@@ -183,6 +195,7 @@ fn prepare_installed_effect_source_inputs(
         values,
         fragment,
         ordered,
+        duckdb_source_ref~,
         query_time=invocation,
       ) {
       Ok(value) => value

@@ -9,6 +9,7 @@ priv struct LocalProjectConfiguration {
   mock_declarations : LocalProjectMockDeclarations?
   state_directory : String
   profile : String?
+  named_profile : Bool
 }
 
 ///|
@@ -53,6 +54,16 @@ fn local_project_absolute_path(
 }
 
 ///|
+fn local_project_profile_override(
+  matches : @argparse.Matches,
+) -> String? raise ClientStop {
+  match optional(matches, "profile") {
+    Some(_) as explicit => explicit
+    None => @env.get_env_var("ACTQL_PROFILE")
+  }
+}
+
+///|
 fn local_project_select_loaded(
   matches : @argparse.Matches,
   directory : String,
@@ -62,6 +73,10 @@ fn local_project_select_loaded(
       stop("InvalidProjectConfiguration")
     },
   )
+  let named_profile = metadata.has_named_profiles()
+  let (metadata, profile) = metadata
+    .resolve_named_profile(local_project_profile_override(matches), 65536)
+    .unwrap_or_else(() => stop("InvalidProjectProfile"))
   let state_directory = match optional(matches, "state-dir") {
     Some(explicit) => {
       // Preserve the existing flag's explicit absolute installation contract.
@@ -78,10 +93,8 @@ fn local_project_select_loaded(
     portable_model: None,
     mock_declarations: None,
     state_directory,
-    profile: match optional(matches, "profile") {
-      Some(value) => Some(value)
-      None => metadata.selected_profile()
-    },
+    profile,
+    named_profile,
   }
 }
 
@@ -236,7 +249,7 @@ fn local_project_read_from(
         match local_project_parent_directory(directory) {
           Some(parent) => directory = parent
           None => {
-            if optional(matches, "profile") is Some(_) {
+            if local_project_profile_override(matches) is Some(_) {
               stop("ProjectConfigurationRequired")
             }
             return Ok(None)
@@ -416,6 +429,14 @@ fn local_project_read_execution_bindings(
   selected : LocalProjectConfiguration?,
   operation : String,
 ) -> Result[LocalProjectConfiguration?, @files.NativeBoundedTextFailure] raise ClientStop {
+  // A registered name does not install a Native Host. Until named live
+  // installations acquire their own originals, they may not borrow the
+  // default Store (including during status, result and adoption).
+  if selected is Some(project) &&
+    project.named_profile &&
+    project.profile != Some("mock") {
+    stop("LocalProjectBindingsUnavailable")
+  }
   let saved_decision_metadata_only = operation == "approve" ||
     operation == "reject"
   guard selected is Some(project) &&
@@ -601,6 +622,64 @@ fn LocalProjectConfiguration::selects_operator_file_effect(
 }
 
 ///|
+fn local_project_report_profile(fields : Map[String, Json]) -> Unit {
+  if command_diagnostic_json.val {
+    return
+  }
+  let bytes = @utf8.encode("ACTQL_PROFILE " + Json::object(fields).stringify())
+  report_failure_ffi(bytes, bytes.length())
+}
+
+///|
+fn local_project_report_selection(project : LocalProjectConfiguration) -> Unit {
+  if project.profile is Some(name) {
+    local_project_report_profile({
+      "profile": Json::string(name),
+      "mode": Json::string(if name == "mock" { "MOCK" } else { "LOCAL" }),
+    })
+  }
+}
+
+///|
+fn local_project_report_connection(
+  profile : String?,
+  mode : String,
+  connection : String,
+  connector~ : String? = None,
+) -> Unit {
+  let fields = {
+    "profile": profile.map(Json::string).unwrap_or(Json::null()),
+    "mode": Json::string(mode),
+    "connection": Json::string(connection),
+  }
+  if connector is Some(name) {
+    fields["connector"] = Json::string(name)
+  }
+  local_project_report_profile(fields)
+}
+
+///|
+fn local_project_report_connections(
+  project : LocalProjectConfiguration,
+) -> Unit {
+  guard project.profile is Some(name) &&
+    project.mock_declarations is Some(original) else {
+    return
+  }
+  let connections = original._retained_connections
+  for index in 0..<connections.count() {
+    if connections.at(index) is Some((connection, connector, _)) {
+      local_project_report_connection(
+        Some(name),
+        "MOCK",
+        connection,
+        connector=Some(connector),
+      )
+    }
+  }
+}
+
+///|
 async fn execute_native_project_selection(
   matches : @argparse.Matches,
 ) -> Result[String, @files.NativeBoundedTextFailure] raise ClientStop {
@@ -614,6 +693,9 @@ async fn execute_native_project_selection(
   let (operation, _) = matches.subcommand.unwrap_or_else(() => {
     stop("LocalOperationUnavailable")
   })
+  if selected is Some(project) && local_project_execution_operation(operation) {
+    local_project_report_selection(project)
+  }
   let selected = match
     local_project_read_execution_bindings(selected, operation) {
     Ok(value) => value
@@ -641,6 +723,9 @@ async fn execute_native_project_selection(
     original.retire()
   })
   local_project_apply_selection(matches, selected)
+  if selected is Some(project) && local_project_execution_operation(operation) {
+    local_project_report_connections(project)
+  }
   Ok(execute(matches))
 }
 

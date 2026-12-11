@@ -37,7 +37,7 @@ import {selectInstalledHostEnvironment, selectInstalledLocalMaterializationEnvir
 import {composeInstalledCheckEnvironment} from '../adapters/host-node/installed-check-environment.mjs';
 import {contentCid} from '../adapters/host-node/local-account-config.mjs';
 import {clientCheckSourceEnvironment} from '../adapters/host-node/fixtures/client-check-source-environment.mjs';
-import {inferPreparationFailureData, inferDispatchFailureData, inferTerminalFailureData,
+import {inferPreparationFailureData, inferDispatchFailureData, inferTerminalFailureData, packedLocalApprovalFailureData,
   createInferFailureObserver, withEffectFixturePreparationDiagnostic, waitForPackedCompositionCheckpoint}
   from './fixtures/packed-infer-preparation-diagnostic.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
@@ -338,6 +338,27 @@ test('packed INFER dispatch evidence preserves an existing original component is
     {task: -1}, {unit: 2147483648}, {step: undefined}]) {
     assert.equal(inferDispatchFailureData({primaryDiagnostic: {...primary, ...change}}), undefined);
   }
+});
+
+test('packed INFER Local approval retains only bounded dispatch and close evidence', () => {
+  let reads = 0;
+  const secret = {ref: 'private-ref', message: 'secret', cleanupHandle: {}};
+  const causeCodes = ['ClientDispatchCleanupPending', 'EIO'];
+  assert.deepEqual(packedLocalApprovalFailureData('dispatch_failed', {...secret, causeCodes,
+    failureStage: 'dispatch_settlement', leafIssueTag: 9}), {
+    event: 'dispatch_failed', stage: 'dispatch_settlement', causeCodes, leafIssueTag: 9,
+  });
+  assert.deepEqual(packedLocalApprovalFailureData('local_close_pending', {...secret, causeCodes,
+    pending: ['drain', 'checkpoint'], cleanupCodes: ['cleanup:EIO']}), {
+    event: 'local_close_pending', pending: ['drain', 'checkpoint'], causeCodes, cleanupCodes: ['cleanup:EIO'],
+  });
+  assert.equal(packedLocalApprovalFailureData('local_close_pending',
+    {...secret, causeCodes, pending: ['private_path']}), undefined);
+  const opaque: unknown[] = [];
+  Object.defineProperty(opaque, 0, {get() {reads++; throw new Error('private');}});
+  assert.equal(packedLocalApprovalFailureData('local_close_pending',
+    {pending: [], causeCodes: opaque}), undefined);
+  assert.equal(reads, 0);
 });
 
 test('packed INFER terminal failure context excludes Run references rows and opaque values', () => {
@@ -734,8 +755,8 @@ test('packed Source approval preserves the credential Site account identity', ()
       principal: {all: true}, connection: {any_of: ['unused-model']},
       resource: {any_of: ['unused-task']}, operation: {any_of: ['infer']}, exclusions: []}],
   });
-  const setup = script.slice(script.indexOf('const authorization = JSON.parse(readFileSync'),
-    script.indexOf('const pendingScratch ='));
+  const end = script.indexOf('const pendingScratch =');
+  const setup = script.slice(script.lastIndexOf('const authorization = JSON.parse(readFileSync', end), end);
   const actual = JSON.parse(runInNewContext(setup + '\nJSON.stringify(authorization)', {
     readFileSync: () => JSON.stringify({accountConfiguration}),
     sourceReadApproval: true, modelApproval: false,

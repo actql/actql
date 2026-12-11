@@ -54,6 +54,47 @@ pub fn read_model_original_resource_document(
 }
 
 ///|
+pub struct ModelOriginalResourceDocumentIdentity {
+  document_cid : String
+  resource_state_cid : String
+}
+
+///|
+/// Bind the document and its embedded Resource state to the canonical cut
+/// emitted by the Journal.
+pub fn model_original_resource_document_identity_for_cut(
+  document : ModelOriginalResourceDocument,
+  expected_cut_wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> ModelOriginalResourceDocumentIdentity? {
+  guard @json.object_field(document.value, "cut")
+    is Some(@json.Object(_) as cut) &&
+    contract_string_from_value(document.value, "resource_state_cid")
+    is Some(resource_state_cid) else {
+    return None
+  }
+  try {
+    guard @json.stringify_value(cut, max_wire_bytes, max_nodes, max_depth) ==
+      expected_cut_wire else {
+      return None
+    }
+    Some({
+      document_cid: @json.cid_value(
+        document.value,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+      ),
+      resource_state_cid,
+    })
+  } catch {
+    _ => None
+  }
+}
+
+///|
 // Borrowed data fields for the existing checked original Owner's typed guard.
 // Even all twelve matching strings would not establish physical Store custody
 // or a stable current cut. No Ledger/token/permission getter exists here.

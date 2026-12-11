@@ -25,7 +25,13 @@ fn read_node_saved_status_original(
     @publication_host.ClientJournalOriginalDataStamp,
   ],
 ) -> @publication_host.ClientSavedStatusOriginal {
-  let snapshot = services.read(rows, stamp, @node_journal.same_stamp)
+  let acknowledged = match purpose {
+    ReadStatusSuccessor(_, acknowledged) => acknowledged
+    ReadStatusOriginal | ReadStatusUpdate => None
+  }
+  let snapshot = services.read(
+    rows, stamp, @node_journal.same_stamp, acknowledged,
+  )
   let stopped = match purpose {
     ReadStatusUpdate =>
       services
@@ -108,6 +114,22 @@ pub fn client_restore_journal_saved_run_state(
 }
 
 ///|
+pub(all) struct ClientNodeUnpublishedStopFacts {
+  failure_observed : Bool
+  unresolved_model_calls : Bool
+  prework_cancellation : Bool
+}
+
+///|
+priv struct ClientNodeUnpublishedRunOriginal {
+  run_id : String
+  cancelled : Bool
+  dispatch_reserved : Bool
+  physical_start_claimed : Bool
+  effect_owner_required : Bool
+}
+
+///|
 /// The original Publisher confirmed absence in this observation. The Run's
 /// cancellation head and the actual execution owner determine unpublished
 /// outcomes through the existing portable state issuer.
@@ -117,36 +139,106 @@ pub fn client_observe_node_unpublished_run_state(
   at : String,
   live : Bool,
   claim : ClientNodeValuesPhysicalClaim?,
-  failed : Bool,
+  stop : ClientNodeUnpublishedStopFacts?,
   failure_message : String?,
+  running : @publication_host.ClientLocalNodeValuesFirstWrite?,
 ) -> Result[String, Int32] {
   let (_, record) = saved.run()
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
     return Err(2)
   }
-  let settled = claim is Some(_)
-  let cancelled = record.cancellation_requested()
-  let outcome = if settled && cancelled {
-    Some(@publication.RunOutcomeStatus::Cancelled)
-  } else if settled && failed {
-    Some(@publication.RunOutcomeStatus::Failed)
-  } else {
-    None
+  issue_node_unpublished_run_state(
+    {
+      run_id,
+      cancelled: record.cancellation_requested(),
+      dispatch_reserved: record.dispatch_reserved,
+      physical_start_claimed: record.physical_start_claimed,
+      effect_owner_required: saved.support()
+      is Some(@publication_host.SavedEffectOwnerRequired),
+    },
+    at,
+    live,
+    claim.map(value => () => value.step.captured_result_names(record.definition)),
+    stop,
+    failure_message,
+    running.map(value => () => value.declared_result_names(record.definition)),
+  )
+}
+
+///|
+fn issue_node_unpublished_run_state(
+  original : ClientNodeUnpublishedRunOriginal,
+  at : String,
+  live : Bool,
+  claim_results : (() -> Array[String])?,
+  stop : ClientNodeUnpublishedStopFacts?,
+  failure_message : String?,
+  running_results : (() -> Array[String])?,
+) -> Result[String, Int32] {
+  guard (claim_results is Some(_)) == (stop is Some(_)) else { return Err(2) }
+  let {
+    run_id,
+    cancelled,
+    dispatch_reserved,
+    physical_start_claimed,
+    effect_owner_required,
+  } = original
+  if stop is Some(facts) &&
+    facts.prework_cancellation &&
+    (
+      !cancelled ||
+      !physical_start_claimed ||
+      facts.failure_observed ||
+      facts.unresolved_model_calls
+    ) {
+    return Err(2)
+  }
+  let unresolved = stop
+    .map(facts => facts.unresolved_model_calls)
+    .unwrap_or(false)
+  // Stopping the local worker cannot resolve an entered Model response.
+  let outcome = match stop {
+    Some(_) if unresolved => None
+    Some(_) if cancelled => Some(@publication.RunOutcomeStatus::Cancelled)
+    Some(facts) if facts.failure_observed =>
+      Some(@publication.RunOutcomeStatus::Failed)
+    _ => None
+  }
+  let results = match (claim_results, running_results) {
+    (Some(value), _) => value()
+    (None, Some(value)) if live => value()
+    _ => []
+  }
+  let cancelled_before_start = cancelled && !physical_start_claimed
+  let execution_unknown = physical_start_claimed &&
+    (unresolved || (!live && outcome is None))
+  if effect_owner_required {
+    return @publication.issue_pre_checkpoint_unpublished_run_state_wire(
+      run_id,
+      at,
+      results,
+      dispatch_reserved,
+      false,
+      65536,
+      8192,
+      64,
+      cancelled_before_start~,
+      observed_terminal_outcome=outcome,
+      execution_unknown~,
+    ).map_err(_ => 2)
   }
   @publication.issue_effect_free_unpublished_run_state_wire(
     run_id,
     at,
-    claim
-    .map(value => value.step.captured_result_names(record.definition))
-    .unwrap_or([]),
-    record.dispatch_reserved,
+    results,
+    dispatch_reserved,
     false,
     65536,
     8192,
     64,
-    cancelled_before_start=cancelled && !record.physical_start_claimed,
+    cancelled_before_start~,
     observed_terminal_outcome=outcome,
-    execution_unknown=record.physical_start_claimed && !live && outcome is None,
+    execution_unknown~,
     failure_message~,
   ).map_err(_ => 2)
 }

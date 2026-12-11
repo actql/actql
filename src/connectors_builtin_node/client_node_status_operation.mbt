@@ -19,7 +19,8 @@ extern "js" fn NodeStatusServices::read(
     @publication_host.ClientJournalOriginalDataStamp,
     @publication_host.ClientJournalOriginalDataStamp,
   ) -> Bool,
-) -> @publication_host.ClientSavedSubmissionSnapshot = "(services, rows, stamp, same) => services.read(rows, stamp, same)"
+  acknowledged : @publication_host.ClientJournalOriginalDataStamp?,
+) -> @publication_host.ClientSavedSubmissionSnapshot = "(services, rows, stamp, same, acknowledged) => services.read(rows, stamp, same, acknowledged)"
 
 ///|
 extern "js" fn NodeStatusServices::authorize(
@@ -94,6 +95,7 @@ pub fn client_node_status_run(
   fund : (Int64, Int64) -> Bool,
   release : () -> @js_async.Promise[Unit],
   read_only : Bool,
+  confirm_unclaimed_start : Bool,
 ) -> @js_async.Promise[NodeStatusOutcome] {
   @js_async.Promise::from_async(() => {
     let observation_issue = cause => services.issue(cause)
@@ -158,6 +160,8 @@ pub fn client_node_status_run(
       @node_journal.same_stamp,
       read_only~,
       project_control=true,
+      confirm_unclaimed_start~,
+      observe_current_time=true,
     )
     finish_node_status(result)
   })

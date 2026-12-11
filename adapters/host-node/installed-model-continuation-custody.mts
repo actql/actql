@@ -400,11 +400,12 @@ export function createInstalledModelContinuationCustody<Installation extends Che
       return token;
     } catch (error) { release(token); throw error; }
   }
-  function projectObservation<Observed extends CallObservation>(entry: Entry, result: Observed): Observed {
+function projectObservation<Observed extends CallObservation | Readonly<{state: 'StoppedWriteRefused'}>>(
+    entry: Entry, result: Observed): Observed {
     diagnostic('model_call_observed', {ref: {namespaceId, authorityScopeCid,
       runDefinitionCid: entry.runDefinitionCid}, task: entry.taskIndex,
       attempt: entry.attemptIndex, attemptCid: entry.attemptCid, slot: entry.ordinal,
-      outcome: {SavedSuccess: 'succeeded', SavedFailure: 'failed',
+      outcome: {SavedSuccess: 'succeeded', SavedFailure: 'failed', StoppedWriteRefused: 'unknown',
         EnteredUnknown: 'unknown', Unsent: 'pending'}[result.state]});
     return result;
   }

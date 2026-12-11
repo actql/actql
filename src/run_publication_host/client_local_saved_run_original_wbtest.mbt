@@ -2,6 +2,7 @@
 fn verify_local_saved_run_original(
   first : ClientLocalNodeValuesAdmission,
   installed : ClientLocalNodeValuesInstalledPolicy,
+  publication : ClientLocalNodeValuesPublicationBinding,
   first_rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
   let (preparing, reference, request, definition, intent, source) = client_local_node_values_admission_originals(
@@ -85,7 +86,70 @@ fn verify_local_saved_run_original(
     { ..preparing, revision: preparing.revision + 1L, body: ready, },
   )
   let observed = observe(settled).unwrap()
+  let restored_rows = settled.copy()
+  let acquisition = client_source_acquisition_original_point(
+    request, definition,
+  )
+  let source_rows : Ref[ClientJournalPhysicalRow?] = Ref(None)
+  fn read_restored(table, key, limit) {
+    if table == acquisition.namespace_name && key == acquisition.key {
+      guard limit == CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES.to_int64() else {
+        return Err("wrong acquisition limit")
+      }
+      Ok(source_rows.val)
+    } else {
+      inventory_read(restored_rows, table, key)
+    }
+  }
+  fn restore(saved) {
+    restore_client_local_node_values_start(
+      saved,
+      first.compiled,
+      definition,
+      request,
+      publication,
+      installed,
+      None,
+      Some(saved.policy.retention),
+      read_restored,
+      (_, _, _) => Ok(()),
+      "foreign",
+    )
+  }
+  let fresh = restore(observed).unwrap()
+  source_rows.val = Some(
+    inventory_row(acquisition.key, b"unexpected acquisition"),
+  )
+  assert_true(restore(observed) is Err(Observation("foreign")))
+  source_rows.val = None
+  fn reserve(pending) {
+    prepare_client_local_node_values_start_step(
+      pending,
+      request,
+      true,
+      publication,
+      read_restored,
+      _ => Ok(()),
+      _ => Ok(()),
+      (_, _, _) => Ok(()),
+      "foreign",
+    ).unwrap()
+  }
+  let reservation = reserve(fresh)
+  assert_false(reservation.retained_reservation())
+  let (_, before, body) = client_local_node_values_start_step_rows(reservation)
+  let reserved_row = { ..before, revision: before.revision + 1L, body, }
+  restored_rows[1] = ("client_runs", reserved_row)
+  let cold = restore(observe(restored_rows).unwrap()).unwrap()
+  let same_reservation = reserve(cold)
+  assert_true(same_reservation.retained_reservation())
+  let (_, unchanged_row, unchanged_body) = client_local_node_values_start_step_rows(
+    same_reservation,
+  )
+  assert_eq(unchanged_row.revision, reserved_row.revision)
+  assert_eq(unchanged_body, reserved_row.body)
   assert_true(observed.support() is None)
+  assert_true(observed.model_original_retirement_preimage() is None)
   assert_true(task_funding.is_empty())
   assert_eq(points, [
     ("client_run_reference_index", 4096L),
@@ -136,6 +200,65 @@ fn verify_local_saved_run_original(
     "client_submitted_intents",
     { ..settled[3].1, body: state_row, },
   )
+  let terminal = observe(state_rows).unwrap()
+  let retiring = terminal.model_original_retirement_preimage().unwrap()
+  assert_eq(retiring.run.key, held_row.key)
+  assert_eq(retiring.run.body, held_row.body)
+  assert_eq(retiring.run.revision, 9L)
+  assert_eq(retiring.submission.body, state_row)
+  assert_eq(
+    client_local_run_policy_original_body(retiring.policy),
+    client_local_run_policy_original_body(policy),
+  )
+  assert_false(retiring.deletion_due("2026-10-13T23:59:59.999Z"))
+  assert_true(retiring.deletion_due("2026-10-14T00:00:00.000Z"))
+  assert_true(retiring.deletion_due("2026-10-14T00:00:00.001Z"))
+  assert_false(retiring.deletion_due("2026-99-01T00:00:00.000Z"))
+
+  // Exercise the retirement decision with a zero payload interval. The
+  // installed profile still issues its existing finite defaults.
+  let start = policy.issued_at
+  let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
+  let zero_policy_wire = product_wire(
+    product_object([
+      ("version", Json::string("actql-result-retention-policy/0.1")),
+      ("retention_contract_cid", Json::string(profile.retention_contract_cid)),
+      ("effective_data_policy_cid", Json::string(profile.result_policy_cid)),
+      ("available_until", Json::string(start)),
+      ("delete_by", Json::string(start)),
+      ("extension_ceiling_at", Json::string(start)),
+      (
+        "metadata_retention_policy_cid",
+        Json::string(profile.metadata_retention_policy_cid),
+      ),
+      ("metadata_delete_by", Json::string("2026-10-19T00:00:00.000Z")),
+      ("clock_contract_cid", Json::string(profile.clock_contract_cid)),
+    ]),
+  ).unwrap()
+  let zero_policy = @publication.seal_publication_contract(
+    "result_retention_policy", zero_policy_wire, 8192, 512, 8,
+  ).unwrap()
+  let zero_retirement = {
+    ..retiring,
+    policy: { ..policy, retention: zero_policy, },
+  }
+  assert_false(zero_retirement.deletion_due("2026-10-11T23:59:59.999Z"))
+  assert_true(zero_retirement.deletion_due(start))
+  for
+    outcome in [
+      (@publication.WaitingCheckpoint, None),
+      (@publication.NeedsReconciliation, None),
+      (@publication.Failed, Some(@checkpoint.ResumePending)),
+      (@publication.Failed, Some(@checkpoint.ResumeClaimed)),
+    ] {
+    let unresolved = { ..terminal, checkpoint_outcome: Some(outcome), }
+    assert_true(unresolved.model_original_retirement_preimage() is None)
+  }
+  let closed = {
+    ..terminal,
+    checkpoint_outcome: Some((Failed, Some(@checkpoint.ResumeCompleted))),
+  }
+  assert_true(closed.model_original_retirement_preimage() is Some(_))
   let state : Result[
     ClientSavedRunState?,
     ClientSavedRunStateRestoreIssue[Unit],
@@ -177,6 +300,7 @@ fn verify_local_saved_run_original(
   )
   let model = observe(state_rows).unwrap()
   assert_true(model.support() is Some(SavedModelOwnerRequired))
+  assert_true(model.model_original_retirement_preimage() is None)
   let deferred : Result[
     ClientSavedRunState?,
     ClientSavedRunStateRestoreIssue[Unit],
@@ -519,7 +643,8 @@ fn verify_local_saved_run_original(
       inventory_row(cancellation_key, @utf8.encode(@sha.hex(cancellation))),
     ),
   )
-  assert_true(observe(settled) is Ok(_))
+  let (unclaimed, _, _) = observe(settled).unwrap().originals()
+  assert_true(unclaimed.physical_start_unclaimed)
   assert_eq(points, [
     ("client_run_reference_index", 4096L),
     ("client_submitted_intents", 262144L),
@@ -527,6 +652,22 @@ fn verify_local_saved_run_original(
     ("client_cancellations", 262144L),
     ("client_cancel_originals", 64L),
   ])
+  let claimed = client_run_journal_row_body(
+    {
+      ..record,
+      dispatch_reserved: true,
+      physical_start_claimed: true,
+      cancellation_head: Some({
+        record_key: cancellation_key,
+        observed_revision: 1L,
+      }),
+    },
+    local_run_policy_originals=policy,
+    run_observation_originals=wire,
+  ).unwrap()
+  settled[1] = (run.0, { ..run.1, revision: 1L, body: claimed, })
+  let (claimed, _, _) = observe(settled).unwrap().originals()
+  assert_false(claimed.physical_start_unclaimed)
 }
 
 ///|
@@ -572,6 +713,7 @@ fn verify_funded_saved_policy_evidence(
       let extent = match stage {
         RunJournalParse(bytes)
         | RunJournalCanonical(bytes, _, _, _)
+        | RunJournalDefinition(bytes, _, _, _, _)
         | RunJournalRetained(bytes, _, _, _) => bytes
       }
       quotes.push(extent)

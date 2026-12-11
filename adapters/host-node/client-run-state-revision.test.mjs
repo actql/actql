@@ -449,14 +449,38 @@ test('configured Local wait checks the request and authority before reading the 
     unexpected, unexpected, unexpected), failure('InvalidWaitRevision'));
   assert.deepEqual(await moon.clientNodeWaitRun(request, async () => false, unexpected, unexpected),
     failure('RunStateAccessDenied'));
-  assert.deepEqual(await moon.clientNodeWaitRun({...request, since: 7}, async () => true,
-    () => undefined, async () => state), failure('RunStateObservationUnavailable'));
   assert.deepEqual(await moon.clientNodeWaitRun({...request, since: 8}, async () => true,
     () => undefined, async () => state), failure('InvalidWaitRevision'));
   const returned = await moon.clientNodeWaitRun({...request, until: 'terminal'}, async () => true, () => undefined, async () => state);
   assert('state' in returned);
   assert.strictEqual(returned.state, state);
 });
+
+for (const [reason, code] of [['TimeoutError', 'WaitTimeout'], ['AbortError', 'WaitAborted']]) {
+  test(`configured Local wait reobserves the same revision before ${code}`, {timeout: 5000}, async t => {
+    const controller = new AbortController();
+    const guard = setTimeout(() => controller.abort(new DOMException('Test deadline', 'TimeoutError')), 2000);
+    t.after(() => clearTimeout(guard));
+    const delays = [];
+    const timer = globalThis.setTimeout;
+    t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) => {
+      delays.push(delay);
+      return timer(callback, delay, ...args);
+    });
+
+    let reads = 0;
+    const result = await moon.clientNodeWaitRun({until: null, since: savedWaitState.revision, signal: controller.signal},
+      async () => true, () => undefined, async () => {
+        reads++;
+        if (reads === 2) controller.abort(new DOMException('Stop waiting', reason));
+        return savedWaitState;
+      });
+    assert('failure' in result);
+    assert.equal(result.failure.code, code);
+    assert.equal(reads, 2);
+    assert.deepEqual(delays, [100]);
+  });
+}
 
 test('configured Local wait can stop during publication without consuming work or observing status', async () => {
   const entered = Promise.withResolvers();

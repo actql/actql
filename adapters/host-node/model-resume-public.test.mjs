@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync, execFileSync} from 'node:child_process';
 import {createDecipheriv, createHash} from 'node:crypto';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -13,7 +13,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {scopedModelHolding} from '../../scripts/fixtures/model-custody-fixture.mjs';
+import {readCombinedModelEvidenceFile, scopedModelHolding} from '../../scripts/fixtures/model-custody-fixture.mjs';
 const packedInputs = process.env.ACTQL_MODEL_ACCEPTANCE_INPUTS;
 const acceptance = packedInputs === undefined ? {
   runtime: {
@@ -64,7 +64,7 @@ async function fixture(t, options = {}) {
         'ACTQL_LOCAL_EFFECT_PROFILE']) delete env[name];
       const result = spawnSync(process.execPath, [processFixture], {
         input: JSON.stringify({...options, runtime: acceptance.runtime, root, phase, ...changes}),
-        encoding: 'utf8', timeout: 45_000, maxBuffer: 4 * 1024 * 1024,
+        encoding: 'utf8', timeout: phase === 'evidence-capacity' ? 180_000 : 45_000, maxBuffer: 4 * 1024 * 1024,
         env,
       });
       const reportPath = join(root, `${phase}-result.json`);
@@ -155,13 +155,14 @@ function openCombinedModelEvidence(body, key, role, cid) {
   return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
 }
 
-function combinedModelSettlementEvidence(database, key, settled, role) {
+function combinedModelSettlementEvidence(root, database, key, settled, role) {
   const location = JSON.parse(Buffer.from(settled)).evidence.find(item => item.role === role);
   assert.ok(location);
   const stored = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
     .get(location.holding_cid);
   assert.ok(stored);
-  const clear = openCombinedModelEvidence(stored.body, key, role, location.cid);
+  const clear = openCombinedModelEvidence(
+    readCombinedModelEvidenceFile(root, location.holding_cid, stored.body), key, role, location.cid);
   try {
     const {self_cid, ...capture} = JSON.parse(clear);
     assert.equal(self_cid, location.cid);
@@ -177,7 +178,7 @@ function combinedModelEvidence(f, ordinal, role) {
     const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
       AND json_extract(CAST(body AS TEXT), '$.slot') = ?`).get(ordinal);
     assert.ok(row, 'the saved call has a settlement');
-    return combinedModelSettlementEvidence(database, key, row.body, role);
+    return combinedModelSettlementEvidence(join(f.root, 'host'), database, key, row.body, role);
   } finally {key.fill(0); database.close();}
 }
 
@@ -202,7 +203,7 @@ function combinedModelCalls(f, count) {
         slots[ordinal] = 'EnteredUnknown';
         continue;
       }
-      const capture = combinedModelSettlementEvidence(database, evidenceKey, settled, 'model_slot_capture');
+      const capture = combinedModelSettlementEvidence(join(f.root, 'host'), database, evidenceKey, settled, 'model_slot_capture');
       slots[ordinal] = capture.outcome === 'ok' ? 'SavedSuccess' : 'SavedFailure';
     }
     return slots;
@@ -281,7 +282,10 @@ test('public Model: combined direct Allow publishes from saved responses after r
   const saved = f.phase('immediate-crash-saved', {}, 77);
   assert.equal(saved.boundary, 'infer_model_settlement_committed');
   assertSends(f, ['alpha']);
+  const pendingEvidence = join(f.root, 'host/results/.model-evidence/pending');
+  assert.equal(readdirSync(pendingEvidence).length, 7);
   const resumed = f.phase('resume');
+  assert.deepEqual(readdirSync(pendingEvidence), []);
   assert.deepEqual(resumed.ref, saved.ref);
   assert.equal(resumed.status, 'succeeded');
   assert.deepEqual(resumed.rows, expectedRows(3));
@@ -1040,6 +1044,34 @@ test('public Model: a durable terminal contract violation fails the Run without 
 
 
 for (const transport of ['local', 'https']) {
+  test(`public Model ${transport}: a stopped scope prevents any send when a two-scope Run restarts`, async t => {
+    const f = await fixture(t, {transport, immediate: true, combined: true, composed: true,
+      count: 2, usageOverflowInput: 'second-alpha'});
+    const stopped = f.phase('immediate-crash-saved', {}, 77);
+    assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+    const sent = f.lines('provider-calls.jsonl').map(call => call.text);
+    assert.ok(sent.includes('alpha'), 'the other scope sent a successful call');
+    assert.equal(sent.at(-1), 'second-alpha');
+    assert.ok(!sent.includes('second-bravo'), 'one slot in the stopped scope remains unsent');
+    const db = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const index = db.prepare(`SELECT record_key, revision, length(body) AS bytes FROM actql_records
+        WHERE namespace = 'client_model_call_scopes'`).all();
+      assert.deepEqual(index.map(row => ({...row})), [
+        {record_key: stopped.ref.runDefinitionCid, revision: 1, bytes: 284},
+      ]);
+      const settlement = db.prepare(`SELECT 1 AS present FROM actql_records
+        WHERE namespace = 'client_model_call_settlements' AND record_key = ?`).get(stopped.detail.attemptCid);
+      assert.equal(settlement?.present, 1, 'the overrun settlement survived the crash');
+    } finally { db.close(); }
+    let recovered;
+    try { recovered = f.phase('resume'); }
+    finally { assertSends(f, sent); }
+    assertSameRun(stopped, recovered);
+    assert.equal(recovered.status, 'failed', JSON.stringify(recovered));
+    assert.equal(recovered.rows, undefined);
+  });
+
   test(`public Model ${transport}: combined direct usage overrun fails once and remains failed after restart`, async t => {
     const options = {transport, immediate: true, combined: true, count: 3, usageOverflow: true};
     const f = await fixture(t, options);
@@ -1073,6 +1105,70 @@ for (const transport of ['local', 'https']) {
     assertSends(interrupted, ['alpha']);
   });
 }
+
+test('public Model local: cancellation finishes a Run when its stopped Model recovery cannot commit', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, usageOverflow: true, permitCancellation: true});
+  const stopped = f.phase('immediate-crash-saved', {}, 77);
+  assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+  assertSends(f, ['alpha']);
+  let cancelled;
+  try { cancelled = f.phase('cancel-recovery-commit-refused'); }
+  finally { assertSends(f, ['alpha']); }
+  assertSameRun(stopped, cancelled);
+  const order = f.lines('recovery-order.jsonl').map(entry => entry.event);
+  assert.equal(order[0], 'recovery_commit_refused');
+  assert.ok(order.includes('cancellation_returned'));
+  assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
+  assert.equal(cancelled.control.physical_stop, 'confirmed');
+});
+
+test('public Model local: a refused stopped settlement fails the same Run without a resend', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, count: 3, usageOverflow: true});
+  const failed = f.phase('refuse-stopped-settlement');
+  assert.equal(failed.status, 'failed');
+  assert.ok(f.lines('recovery-order.jsonl').some(({event}) => event === 'stopped_settlement_write_refused'));
+  const journal = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+  try {
+    const count = namespace => journal.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?')
+      .get(namespace).n;
+    assert.equal(count('client_model_call_originals'), 1);
+    assert.equal(count('client_model_call_settlements'), 0);
+  } finally { journal.close(); }
+  assertSends(f, ['alpha']);
+  const recovered = f.phase('resume');
+  assertSameRun(failed, recovered);
+  assert.equal(recovered.status, 'failed');
+  assertSends(f, ['alpha']);
+});
+
+test('public Model local: a lost reply confirms the exact saved failure after recovery', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, usageOverflow: true, permitCancellation: true});
+  const stopped = f.phase('immediate-crash-saved', {}, 77);
+  const recovered = f.phase('cancel-recovery-commit-refused', {recoveryCommitMode: 'lost-after'});
+  assertSameRun(stopped, recovered);
+  assert.equal(recovered.status, 'failed');
+  assert.equal(recovered.control.cancellation_requested, false);
+  assert.equal(f.lines('recovery-order.jsonl')[0].event, 'recovery_commit_reply_lost');
+  assertSends(f, ['alpha']);
+});
+
+test('public Model local: an unreadable stop recovery keeps cancellation fenced', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, usageOverflow: true, permitCancellation: true});
+  const stopped = f.phase('immediate-crash-saved', {}, 77);
+  const recovered = f.phase('cancel-recovery-commit-refused', {recoveryCommitMode: 'unreadable'}, 1);
+  assert.deepEqual(recovered.ref, stopped.ref);
+  assert.equal(recovered.cancellationRefused, true);
+  assert.equal(recovered.statusRefused, true);
+  assert.ok(f.lines('recovery-order.jsonl').some(({event}) => event === 'recovery_read_refused'));
+  const journal = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+  try {
+    const state = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    assert.equal(JSON.parse(Buffer.from(state.body).toString('utf8')).cancellation_head, null);
+    assert.equal(journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'").get(),
+      undefined);
+  } finally { journal.close(); }
+  assertSends(f, ['alpha']);
+});
 
 test('public Model: immediate running cancellation waits for stop and retains the saved response across restart', async t => {
   const f = await fixture(t, {immediate: true, count: 3});
@@ -1191,4 +1287,38 @@ test('public Model: exactly one expired Model cancellation takeover can record r
   assertSameRun(waiting, f.phase('resume'));
   assert.deepEqual(combinedWaitingClosure(f, waiting.ref), written);
   assertSends(f, ['alpha', 'bravo']);
+});
+
+
+test('Configured INFER retains more Model evidence objects than the Journal reservation limit', async t => {
+  const count = 16;
+  const batches = 36;
+  const f = await fixture(t, {immediate: true, combined: true, count, batches,
+    inputTexts: Array.from({length: count}, (_, index) => `input-${String(index).padStart(4, '0')}`)});
+  const report = f.phase('evidence-capacity');
+  assert.equal(report.calls, count * batches);
+  assert.equal(report.batches, batches);
+  const root = join(f.root, 'host');
+  const store = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const {reserved_bytes, reserved_objects} = store.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
+      WHERE namespace = 'model_evidence_custody' AND reservation_key = 'store'`).get();
+    assert.equal(reserved_objects, batches * (count * 7 + 3));
+    assert.ok(reserved_objects > 4096);
+    const records = store.prepare(`SELECT count(*) AS count, min(length(body)) AS minimum, max(length(body)) AS maximum
+      FROM actql_records WHERE namespace = 'model_evidence_custody'`).get();
+    assert.deepEqual({...records}, {count: reserved_objects, minimum: 68, maximum: 68});
+    const usage = store.prepare(`SELECT reservations, reserved_bytes, reserved_objects
+      FROM actql_capacity_usage WHERE namespace = 'model_evidence_custody'`).get();
+    assert.deepEqual({...usage}, {reservations: 1, reserved_bytes, reserved_objects});
+    const previous = store.prepare("SELECT count(*) AS count FROM actql_capacity WHERE reservation_key LIKE 'model-evidence:%'").get();
+    assert.equal(previous.count, 0);
+    const files = join(root, 'results', '.model-evidence');
+    assert.equal(readdirSync(files, {withFileTypes: true}).filter(item => item.isFile()).length, reserved_objects);
+    assert.deepEqual(readdirSync(join(files, 'pending')), []);
+  } finally {store.close();}
+  for (const legacy of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
+    'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3']) {
+    assert.equal(existsSync(join(root, legacy)), false, legacy);
+  }
 });

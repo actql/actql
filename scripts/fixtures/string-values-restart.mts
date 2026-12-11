@@ -9,13 +9,10 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
-import {connect} from '@actql/node';
+import {observePackedQueryJournal} from './packed-query-journal.mjs';
 import type {Client, HostCapacityPolicy, NodeConnectionOptions, RunReference} from '@actql/node';
 import type {HostInstallation} from '@actql/local-node';
 import type {AddressInfo} from 'node:net';
-import {openInstalledRemoteHttpHost} from
-  '@actql/local-node/http-host';
 
 import {transportWorker} from './packed-query-transport-owner.mjs';
 
@@ -48,12 +45,13 @@ const mode = process.env.ACTQL_TEST_QUERY_TRANSPORT;
 assert.ok(mode === undefined || ['local', 'remote'].includes(mode));
 const worker = mode === undefined ? undefined : transportWorker();
 worker?.check();
-function accepted(directory: string) {
-  const db = new DatabaseSync(resolve(directory, 'requests/client-requests.sqlite3'),
-    {readOnly: true});
-  try { return db.prepare('SELECT COUNT(*) AS count FROM client_requests').get()!.count; }
-  finally { db.close(); }
-}
+const journal = observePackedQueryJournal();
+const accepted = (directory: string) => journal.counts(directory, true).runs;
+
+async function verifyRetainedResults() {
+const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([
+  import('@actql/node'), import('@actql/local-node/http-host'),
+]);
 const cohortOnly = process.env.ACTQL_TEST_RETAINED_COHORT_ONLY === '1';
 if (!cohortOnly) {
 const retained = JSON.parse(await readFile('retained-string-results.json', 'utf8')) as StringRecord;
@@ -61,9 +59,9 @@ const {hostCapacityPolicy} = retained;
 assert.ok(hostCapacityPolicy !== null && typeof hostCapacityPolicy === 'object');
 const sourceProfilePath = (mode: Transport) => resolve(retained.sourceProfilePaths?.[mode] ?? 'source-profile.json');
 async function readRetained(mode: Transport, options: NodeConnectionOptions, directory: string) {
-  const before = accepted(directory);
   const client = await connect(options);
   try {
+    const before = accepted(directory);
     const item = retained[mode];
     const execution = await client.attach(item.ref);
     assert.equal((await execution.status()).status, 'succeeded');
@@ -110,9 +108,9 @@ const canonicalRow = (value: unknown): string | undefined => Array.isArray(value
       JSON.stringify(key) + ':' + canonicalRow((value as Record<string, unknown>)[key])).join(',') + '}'
     : JSON.stringify(value);
 async function readRetainedCohort(cohort: RetainedCohort, options: NodeConnectionOptions) {
-  const before = accepted(cohort.directory);
   const client = await connect(options);
   try {
+    const before = accepted(cohort.directory);
     assert.ok(cohort.samples.length >= 1 && cohort.samples.length <= 2);
     if (cohort.expectedSampleNames !== undefined) {
       assert.deepEqual(cohort.samples.map(sample => sample.source.name), cohort.expectedSampleNames,
@@ -188,3 +186,7 @@ if (mode !== undefined) await writeFile(`transport-restart.${mode}.json`,
   JSON.stringify({mode, stringComplete: !cohortOnly, completedRoots,
     physicalDispatches: physicalDispatches.length}) + '\n', {flag: 'wx'});
 console.log('Retained cohort boundary Results preserve attach/replay ownership after fresh Host processes');
+}
+
+try { await verifyRetainedResults(); }
+finally { journal.restore(); }
