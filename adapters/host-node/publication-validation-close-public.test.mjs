@@ -10,15 +10,15 @@ import ts from 'typescript';
 import {verifyLocalSourceRuntime, assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const hookKey=Symbol.for('actql.test.validation-close');
-// Keep the scheduling barrier on the typed Core handle. The production
-// advance still receives its own quantum and executes before the barrier.
+// Keep the barrier on the typed Core handle. The held advance uses a smaller
+// test budget so the real validation is still in progress at the barrier.
 function instrumentValidation(source) {
  const script=ts.createSourceFile('runtime-publication-validation-control.mjs',source,ts.ScriptTarget.Latest,true);
  const points=new Map([
   ['clientProgramAdvanceValidation',{method:'afterAdvance',wait:'await '}],
   ['clientProgramCancelValidation',{method:'afterCancel',wait:''}],
  ]);
- const insertions=[];
+ const edits=[];
  function visit(node) {
   if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)) {
    const name=node.expression.name.text;
@@ -29,16 +29,27 @@ function instrumentValidation(source) {
     assert(ts.isIdentifier(handle),`typed validation handle for ${name}`);
     let statement=node.parent;
     while(!ts.isStatement(statement))statement=statement.parent;
-    insertions.push([statement.end,`
-if (requireCurrent !== undefined) ${point.wait}globalThis[Symbol.for('actql.test.validation-close')].${point.method}(${handle.text});`]);
+    const args=[handle.text];
+    if(point.method==='afterAdvance') {
+     assert(ts.isVariableStatement(statement),'typed validation advance progress statement');
+     const [progress]=statement.declarationList.declarations;
+     assert(progress&&ts.isIdentifier(progress.name),'typed validation advance progress binding');
+     args.push(progress.name.text);
+     const quantum=node.arguments[1];
+     assert(ts.isIdentifier(quantum),'typed validation quantum binding');
+     edits.push([quantum.getStart(script),quantum.end,
+      `(requireCurrent === undefined ? ${quantum.text} : globalThis[Symbol.for('actql.test.validation-close')].advanceQuantum(${quantum.text}))`]);
+    }
+    edits.push([statement.end,statement.end,`
+if (requireCurrent !== undefined) ${point.wait}globalThis[Symbol.for('actql.test.validation-close')].${point.method}(${args.join(', ')});`]);
    }
   }
   ts.forEachChild(node,visit);
  }
  visit(script);
  assert.deepEqual([...points.keys()],[],'typed validation advance and cancellation');
- for(const [offset,text] of insertions.sort(([left],[right])=>right-left)) {
-  source=source.slice(0,offset)+text+source.slice(offset);
+ for(const [start,end,text] of edits.sort(([left],[right])=>right-left)) {
+  source=source.slice(0,start)+text+source.slice(end);
  }
  return source;
 }
@@ -57,17 +68,19 @@ before(async()=>{
  ({open}=await import('../../packages/node/index.mjs'));
 });
 
-// Instrumented actual public publication: only a nonrejecting scheduling barrier
-// after the original checker advances. Store currentness, verdicts, reservations
-// and cancellation are unchanged. The reopened full checker has a separate test.
+// Instrumented public publication pauses the actual validator after a
+// nonfinal step. Its currentness checks, reservations and verdict stay live.
 test('ordinary Local close waits for Store-held retained validator cancellation', {timeout:60000}, async()=>{
  const stateDir=await mkdtemp(join(tmpdir(),'actql-validation-close-'));
- let db=await open({stateDir}),success=false,release,reached,selected,armed=true;
+ let db=await open({stateDir}),success=false,release,reached,selected,selectedProgress,bindingQuantum,armed=true;
  const held=new Promise(resolve=>{release=resolve;});
  const barrier=new Promise(resolve=>{reached=resolve;});
  const events=[];
  globalThis[hookKey]={
-  async afterAdvance(validation){if(armed){armed=false;selected=validation;events.push('held');reached();await held;}},
+  advanceQuantum(quantum){if(!armed)return quantum;bindingQuantum=quantum;return 1;},
+  async afterAdvance(validation,progress){
+   if(armed){armed=false;selected=validation;selectedProgress=progress;events.push('held');reached();await held;}
+  },
   afterCancel(validation){if(validation===selected)events.push('cancelled');},
  };
  try{
@@ -77,6 +90,9 @@ test('ordinary Local close waits for Store-held retained validator cancellation'
   const run=await db.start(program),ref=run.ref;
   const waiting=run.wait({signal:AbortSignal.timeout(30000)}).then(value=>({value}),error=>({error}));
   await Promise.race([barrier,new Promise((_,reject)=>{const signal=AbortSignal.timeout(30000);signal.addEventListener('abort',()=>reject(new Error('Store-held retained validation barrier not reached')),{once:true});})]);
+  console.log(JSON.stringify({validationBeforeClose:{bindingQuantum,budget:1,complete:selectedProgress[0],work:selectedProgress[1]}}));
+  assert.equal(selectedProgress[0],false,'close must interrupt a nonfinal validation advance');
+  assert.ok(selectedProgress[1]>0,'the original checker must have consumed work before close');
   let closed=false;
   const closing=db.close().then(()=>{closed=true;events.push('closed');return {};},error=>({error}));
   await Promise.resolve();await Promise.resolve();assert.equal(closed,false);
