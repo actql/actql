@@ -8548,6 +8548,8 @@ pub(all) struct ClientNodeEffectCheckpointCapture {
   body : Bytes
   originals : FixedArray[@run_publication_host.ClientJournalPhysicalExactRow]
   claims : FixedArray[@run_publication_host.ClientEffectDispatchClaim]
+  source_shares : FixedArray[ClientNodeEffectSourceShare]
+  source_record_bytes : Int32
 }
 
 pub(all) struct ClientNodeEffectCheckpointScope {
@@ -8714,6 +8716,11 @@ pub(all) struct ClientNodeEffectSigningOriginal {
 pub(all) struct ClientNodeEffectSigningRecords {
   read : () -> String?
   replace : (String?, String) -> String
+}
+
+pub(all) struct ClientNodeEffectSourceShare {
+  original : @run_publication.CapturedEffectSourceArtifact
+  member_source : @run_publication.CapturedEffectSourceArtifact
 }
 
 type ClientNodeGeneratedContentHolding

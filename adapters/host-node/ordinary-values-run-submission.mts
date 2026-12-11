@@ -61,7 +61,7 @@ type EffectCheckpointReceipt = Readonly<{checkpointCid: string; checkpointId: st
   runId: string; runState: WireRunState; runStateWire: string}>;
 type EffectCheckpointCapture = Readonly<{body: Uint8Array; claims: readonly EffectDispatchClaim[]; originals: readonly Readonly<{
   namespace_name: string; row: Readonly<{key: string; revision: bigint; body: Uint8Array}>;
-}>[]}>;
+}>[]; source_shares: readonly Readonly<{original: object; member_source: object}>[]; source_record_bytes: number}>;
 type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string, review: unknown,
   capture: EffectCheckpointCapture) => Promise<EffectCheckpointReceipt>;
 type PhysicalEffect = Parameters<NodeValuesPhysicalContinuation<unknown>>;

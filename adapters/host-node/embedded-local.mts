@@ -5338,8 +5338,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             let captured: Capture | undefined;
             let waitingCapture: WaitingCapture | undefined;
             let waiting: Awaited<ReturnType<typeof persistCheckpoint>> | undefined;
-            const sourcePayloads = new Map<object, CapturePayload>();
+            const sourcePayloads = new Map<object, Readonly<{payload: CapturePayload; source: object}>>();
             const originals: WaitingCapture['originals'][number][] = [];
+            const sourceShares: WaitingCapture['source_shares'][number][] = [];
             const holdPayload = (payload: Pick<CapturePayload, 'row' | 'prepared'> &
                 Readonly<{point: Readonly<{namespace: string; key: string}>}>) => {
               const {point, row} = payload;
@@ -5386,7 +5387,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     !original.fundBody(encodeJournalWord64(BigInt(bytes), 'i64'))) {
                   throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
                 }
-                waitingCapture = {body: Buffer.from(wire, 'utf8'), originals, claims};
+                waitingCapture = {body: Buffer.from(wire, 'utf8'), originals, claims,
+                  source_shares: sourceShares, source_record_bytes: localContractLimits.maxWireBytes};
               },
               async retainEffectDependency({artifact, inputs, localResult, loan, maxBytes}) {
                 if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
@@ -5396,19 +5398,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               },
               async retainEffectSource({source, artifact, inputs, memberIndex, loan, maxBytes, shareFromHoldingCid}) {
                 if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
-                const prior = sourcePayloads.get(loan);
+                const raw = control.withNodeEffectSourcePayloadOriginals(source, artifact,
+                  original => original as object & Readonly<{then?: never}>);
                 if (shareFromHoldingCid !== undefined) {
-                  if (prior?.material !== shareFromHoldingCid) {
+                  const prior = sourcePayloads.get(loan);
+                  if (prior?.payload.material !== shareFromHoldingCid) {
                     throw clientOperationError('HostEffectResultPublicationUnavailable');
                   }
-                  prior.physical.assertCurrent();
+                  prior.payload.physical.assertCurrent();
+                  sourceShares.push({original: prior.source, member_source: raw});
                   return;
                 }
                 const sealed = await captured.source({source, artifact, inputs, memberIndex,
                   stream: loan.stream, receipt: loan.receipt, limits: loan.limits,
                   maxBytes, maxRecordBytes: localContractLimits.maxWireBytes,
                   bindStorage, signal});
-                sourcePayloads.set(loan, sealed);
+                sourcePayloads.set(loan, {payload: sealed, source: raw});
                 holdPayload(sealed);
               },
               retainEffectResults(results, rawPlan) {

@@ -660,6 +660,8 @@ pub fn effect_source_artifact_holding_cid(PublicationContract, String, String, S
 
 pub fn effect_source_artifact_preview_binding(PublicationContract, String, String, String) -> Result[(String, String), EffectSourceArtifactIssue]
 
+pub fn effect_source_custody_share_index_key(String) -> String
+
 pub fn effect_table_input_artifact_preview_binding(PublicationContract, String, String, String) -> Result[(String, String), EffectSourceArtifactIssue]
 
 pub fn effectful_final_run_evidence_failed_state(EffectfulFinalRunEvidence, String, Int32, Int32, Int32) -> Result[String, RunStateIssue]

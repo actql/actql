@@ -1378,6 +1378,49 @@ try {
   assert.equal((await runChild('effect-run.mjs', effectEnvironment,
     ['submit'])).trim(), 'held');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
+  const effectDirectory = effectEnvironment.ACTQL_LOCAL_STATE_DIR;
+  assert.ok(effectDirectory);
+  const sourceCustody = new DatabaseSync(join(effectDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const members = sourceCustody.prepare(
+      "SELECT record_key, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'effect_source_custody' AND instr(record_key, '/') = 0",
+    ).all().map(row => {
+      assert.equal(typeof row.wire, 'string');
+      assert.doesNotMatch(row.wire as string, /record-[13]|key-[13]/u);
+      const body = JSON.parse(row.wire as string);
+      assert.equal(row.record_key, body.holding_cid);
+      return body;
+    });
+    assert.equal(members.length, 2);
+    assert.notEqual(members[0].holding_cid, members[1].holding_cid);
+    assert.equal(members[0].source_artifact, members[1].source_artifact);
+    assert.equal(members[0].run_definition, members[1].run_definition);
+    assert.equal(members[0].payload_request, members[1].payload_request);
+    const material = JSON.parse(members[0].payload_request).material_generation_cid;
+    assert.match(material, /^sha256:[0-9a-f]{64}$/u);
+    const alias = members.find(member => member.holding_cid !== material);
+    assert.ok(alias && members.some(member => member.holding_cid === material));
+    const marker = sourceCustody.prepare(
+      "SELECT CAST(body AS TEXT) AS material FROM actql_records WHERE namespace = 'effect_source_custody' AND record_key = ?",
+    ).get(material + '/shared');
+    assert.equal(marker?.material, material);
+    for (const namespace of ['publication_payload', 'publication_payload_allocation']) {
+      const records = sourceCustody.prepare(
+        'SELECT record_key FROM actql_records WHERE namespace = ? AND record_key IN (?, ?)',
+      ).all(namespace, material, alias.holding_cid);
+      assert.deepEqual(records.map(row => row.record_key), [material]);
+    }
+    const reservations = sourceCustody.prepare(
+      "SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key IN (?, ?)",
+    ).all(material, alias.holding_cid);
+    assert.equal(reservations.length, 1);
+    assert.equal(reservations[0].reservation_key, material);
+    assert.equal(Number(reservations[0].reserved_bytes), Number(members[0].physical_bytes));
+    assert.equal(Number(reservations[0].reserved_objects), 1);
+    const payload = await readFile(join(effectDirectory, 'results', 'payload-' + material.slice(7)));
+    assert.equal(payload.byteLength, Number(members[0].physical_bytes));
+    assert.equal('sha256:' + createHash('sha256').update(payload).digest('hex'), members[0].physical_digest);
+  } finally {sourceCustody.close();}
   assert.equal((await runChild('effect-run.mjs', effectEnvironment,
     ['answer'])).trim(), 'approved');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
