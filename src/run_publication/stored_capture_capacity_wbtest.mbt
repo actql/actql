@@ -9,6 +9,10 @@ test "stored capture reservation uses measured shape and retains the unknown fal
   assert_eq(measured.fields, 2054)
   let known = stored_capture_capacity(measured, width, bytes).unwrap()
   let unknown = stored_capture_capacity(measured, None, bytes).unwrap()
+  // One field per object cannot cover the fields observed in this same wire.
+  let understated = stored_capture_capacity(measured, Some(1), bytes).unwrap()
+  assert_true(understated.estimate is None)
+  assert_eq(understated.for_reservation(), unknown.for_reservation())
   assert_true(unknown.estimate is None)
   assert_eq(
     known.upper_bound.reference_slots,
