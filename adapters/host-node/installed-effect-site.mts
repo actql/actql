@@ -580,7 +580,9 @@ export async function runRecoveredJournalEffect<Value>({
   facts: Facts;
   prepare(ports: Readonly<{retainRecoveryOwner(owner: Physical): void;
     retainConstructionOwner(owner: Construction): void;
-    retainAuthorization(owner: Cleanup): void}>): Awaitable<JournalRecoveredStage>;
+    retainAuthorization(owner: Cleanup): void}>): Awaitable<Readonly<{
+      stage: JournalRecoveredStage; targetReads?: TargetReads;
+    }>>;
   authorize(stage: JournalRecoveredStage): Awaitable<Authorization['gate'] & Cleanup>;
   complete(stage: JournalRecoveredStage, progress: Awaited<ReturnType<typeof applyRecoveredEffectSet>>): Awaitable<Value>;
   interrupted(stage: JournalRecoveredStage, cause: unknown): Awaitable<Value | undefined>;
@@ -591,13 +593,13 @@ export async function runRecoveredJournalEffect<Value>({
   const custody = cleanupCustody(undefined);
   retainExecution(custody);
   custody.requireRelease(release);
-  const stage = await prepare({
+  const {stage, targetReads} = await prepare({
     retainRecoveryOwner: custody.attachPhysical,
     retainConstructionOwner: custody.retainConstruction,
     retainAuthorization: custody.retainAuthorization,
   });
   custody.attach(stage);
-  checkContinuation(facts, stage);
+  checkContinuation({...facts, targetReads}, stage);
   const gate = await authorize(stage);
   custody.retainAuthorization(gate);
   beginPhysicalWork();

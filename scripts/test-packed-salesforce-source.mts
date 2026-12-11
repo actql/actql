@@ -66,8 +66,11 @@ const admissionHttpsOnly = process.argv.includes('--admission-https-only');
 const admissionOnly = admissionHttpsOnly || process.argv.includes('--admission-only');
 const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
-const targetReadCombined = process.argv.includes('--target-read-combined');
-const targetReadOnly = targetReadCombined || process.argv.includes('--target-read-approval');
+const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
+const targetReadLegacyOnly = process.argv.includes('--target-read-approval');
+const targetReadOnly = targetReadCombinedOnly || targetReadLegacyOnly;
+const targetReadModes = targetReadCombinedOnly ? ['combined']
+  : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
 const targetReadApprovalEnabled = !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
@@ -1486,14 +1489,17 @@ try {
 
   // Independent Values→Effect target-read acceptance. Reuse this installation
   // and its packed public driver, but every phase owns a fresh Host process.
-  if (targetReadApprovalEnabled) for (const transport of ['local', 'https']) {
+  const targetReadCases = targetReadModes.flatMap(mode =>
+    ['local', 'https'].map(transport => ({mode, transport})));
+  if (targetReadApprovalEnabled) for (const {mode, transport} of targetReadCases) {
+    const targetReadCombined = mode === 'combined';
     childBoundary = {source: 'target-read', protocol: transport};
     server.target.name = 'prior-name';
     const environment: ProfileEnvironment = {...effectEnvironment, PACKED_RCE_TRANSPORT: transport,
       PACKED_TARGET_READ_APPROVAL: '1', PACKED_TARGET_READ_COMBINED: targetReadCombined ? '1' : '0',
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_EFFECT_PROFILE: join(root, 'target-read-effect.json'),
-      ACTQL_LOCAL_STATE_DIR: join(root, 'target-read-' + transport)};
+      ACTQL_LOCAL_STATE_DIR: join(root, 'target-read-' + mode + '-' + transport)};
     delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
     if (targetReadCombined) {
       const seed = {...environment};
