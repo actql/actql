@@ -4626,6 +4626,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
     const effectRetirementRuntime = moon as typeof moon & {
       clientReadNodeEffectSourceRetirementPage(journal: typeof canonicalJournal.scopedFacts, after: string): unknown;
+      clientRunNodeEffectSourceRetirementPage(holdings: readonly string[],
+        retire: (holding: string) => void, report: (cause: unknown) => void): void;
       clientRetireNodeEffectSourceHolding(journal: typeof canonicalJournal.scopedFacts, holding: string,
         scope: object, access: object, originals: object, files: object, fileRoot: unknown): unknown;
     };
@@ -6615,6 +6617,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       local.publisher.authorityInScope();
       return undefined;
     };
+    function reportEffectRetirementFailure(cause: unknown) {
+      try {diagnostic('effect_capture_retirement_failed', {cause});}
+      catch { /* Diagnostic delivery cannot prevent reclamation or closing the Store. */ }
+    }
     async function retireEffectSourcePage(after: string, drainedOwner?: EffectRetirementOwner,
         initialPage?: EffectRetirementPage) {
       effectRetirementCurrent();
@@ -6623,7 +6629,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
       try {
         await withCheckpointEvidenceKey(evidence => reader.withReclamation((files, fileRoot) => {
-          for (const holding of holdings) {
+          effectRetirementRuntime.clientRunNodeEffectSourceRetirementPage(holdings, (holding: string) => {
             withModelRetirementWork('', work => {
               const funding = bindNodeJournalReadFunding(workspace, work);
               const access = {current: () => {effectRetirementCurrent(); return true;},
@@ -6658,7 +6664,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   }, access, originals, files, fileRoot));
               });
             });
-          }
+          }, reportEffectRetirementFailure);
         }));
       } finally {
         if (!await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
@@ -6697,7 +6703,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (after === undefined || modelRecoveryStopped) return;
       effectRetirementTimer = setTimeout(() => {
         effectRetirementFlight = retireEffectSourcePage(after).then(continueEffectRetirement)
-          .catch(cause => diagnostic('effect_capture_retirement_failed', {cause}))
+          .catch(reportEffectRetirementFailure)
           .finally(() => {effectRetirementFlight = undefined;});
       }, 1);
       effectRetirementTimer.unref();
@@ -7059,8 +7065,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
         await effectRetirementFlight;
-        const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
-        await retireEffectSourcePage('', {token: owner.token, anchor_identity: owner.identity});
+        try {
+          const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
+          let after: string | undefined = '';
+          while (after !== undefined) {
+            after = await retireEffectSourcePage(after, {token: owner.token, anchor_identity: owner.identity});
+          }
+        } catch (cause) {reportEffectRetirementFailure(cause);}
         modelRuntimeClosing = true;
         if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
       },
@@ -7068,7 +7079,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closePublicationStore: local.publisher.view.close,
     };
     try {continueEffectRetirement(await retireEffectSourcePage('', undefined, coldEffectPage));}
-    catch (cause) {diagnostic('effect_capture_retirement_failed', {cause});}
+    catch (cause) {reportEffectRetirementFailure(cause);}
     recoverApprovedContinuations(true);
     recoverDirectModels();
     modelRetirementAt = performance.now();

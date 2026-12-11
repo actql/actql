@@ -12,8 +12,9 @@ extern "js" fn open_original_model_state_test_database(
   #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
   #|  const db = new DatabaseSync(process.getBuiltinModule('node:path').join(root, 'client.sqlite3'));
   #|  db.exec(`CREATE TABLE actql_records (namespace TEXT, record_key TEXT, revision INTEGER, body BLOB, PRIMARY KEY (namespace, record_key)) STRICT;
-  #|    CREATE TABLE actql_capacity (namespace TEXT PRIMARY KEY, reservation_key TEXT, bytes INTEGER, objects INTEGER) STRICT;
-  #|    CREATE TABLE usage (namespace TEXT PRIMARY KEY, bytes INTEGER, objects INTEGER, reservations INTEGER) STRICT;
+  #|    CREATE TABLE actql_capacity (namespace TEXT, reservation_key TEXT, bytes INTEGER, objects INTEGER, PRIMARY KEY(namespace, reservation_key)) STRICT;
+  #|    CREATE TABLE usage (namespace TEXT PRIMARY KEY, bytes INTEGER, objects INTEGER, reservations INTEGER CHECK (reservations > 0)) STRICT;
+  #|    CREATE INDEX actql_captured_content_pending ON actql_records(record_key) WHERE namespace = 'captured_content' AND revision = 0;
   #|    CREATE TABLE totals (reservations INTEGER) STRICT;
   #|    INSERT INTO totals VALUES (0);`);
   #|  db.prepare("INSERT INTO actql_records VALUES ('client_runs', ?, 0, ?)").run(run, body);
@@ -166,6 +167,7 @@ extern "js" fn bind_original_model_state_test_journal(
   #|  const assertCurrent = () => { if (!db.isTransaction) throw new Error('outside Write/Read'); };
   #|  const exact = result => { if (result.changes !== 1) throw new Error('foreign capacity'); };
   #|  const rows = {
+  #|    insert: ({namespace, key}, body) => exact(insert.run(namespace, key, body)),
   #|    matchExact: checks => checks.every(({key, revision, body}) => point.get(key.namespace, key.key, revision, body) !== undefined),
   #|    recordLoan: () => points.bind(assertCurrent),
   #|    recordWriteLoan: () => points.bindWrite(assertCurrent, insert, replace, insert, remove),

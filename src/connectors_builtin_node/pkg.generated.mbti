@@ -6342,6 +6342,8 @@ pub fn client_run_cancellation_confirmed(Bool, Bool, Bool, Bool, Bool, Bool, Boo
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
+pub fn client_run_node_effect_source_retirement_page(FixedArray[String], (String) -> Unit, (@journal.HostError) -> Unit) -> Unit
+
 pub fn client_run_physical_start_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
 pub fn client_run_physical_start_with_cancellation_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool, Bool) -> Int32

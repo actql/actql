@@ -64,6 +64,22 @@ pub fn client_read_node_effect_source_retirement_page(
 }
 
 ///|
+/// An unavailable holding remains scheduled for recovery. It cannot prevent
+/// the other holdings in this page from being checked under their own scope.
+#export_name("clientRunNodeEffectSourceRetirementPage")
+pub fn client_run_node_effect_source_retirement_page(
+  holdings : FixedArray[String],
+  retire : (String) -> Unit,
+  report : (@node_journal.HostError) -> Unit,
+) -> Unit {
+  for holding in holdings {
+    if @node_journal.attempt(() => retire(holding)) is Err(cause) {
+      report(cause)
+    }
+  }
+}
+
+///|
 priv struct NodeEffectSourceRetirementRun {
   original : @publication_host.ClientLocalSavedRunOriginal
   status : @publication_host.ClientEffectInputRetirementState

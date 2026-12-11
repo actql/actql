@@ -1,10 +1,11 @@
 // Fresh ordinary controls on one original captured Run. The existing default
 // remains public cancellation; no internal Host, resubmit, signer or retry.
 import assert from 'node:assert/strict';
-import {readFile, writeFile, stat} from 'node:fs/promises';
-import {resolve} from 'node:path';
+import {readFile, writeFile, stat, unlink} from 'node:fs/promises';
+import {join, resolve} from 'node:path';
 import {connect, type Client, type RunReference} from '@actql/node';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
+import {assertEffectInputRetired, observeEffectInput} from './observe-effect-input-retirement.mjs';
 
 type FileSnapshot = {bytes: string; file: {dev: string; ino: string; size: string; mtimeNs: string}};
 type CheckpointSummary = Parameters<Client['reviewCheckpoint']>[0];
@@ -14,7 +15,9 @@ type ErrorCode = {code?: string};
 type AuthorizationFailure = ErrorCode & {authorization?: {action?: string; tuple?: {operation?: string}}};
 type Outcome = {mode: string; pid: number; originalRun: boolean; targetUnchanged: boolean;
   accountWire?: string; currentChanged?: boolean; cancellationKind?: string; runStatus?: string;
-  refusal?: unknown; terminalCode?: string; staleApprovalRefused?: boolean};
+  refusal?: unknown; terminalCode?: string; staleApprovalRefused?: boolean;
+  effectInputRetirement?: {bytes: number; objects: number; firstClose: boolean};
+  effectInputReopened?: {close: string; open: string}};
 // Resolve the copied module in the installed child, with its authored interface.
 const {workflowWorkObservation} = await import(new URL('./work-observation.fixture.mjs', import.meta.url).href) as
   typeof import('../../adapters/host-node/fixtures/work-observation.fixture.mjs');
@@ -40,6 +43,8 @@ const actual: Outcome = {mode, pid: process.pid, originalRun: false, targetUncha
 let client: Client | undefined, failed = false, primary: ErrorCode | undefined, closeFailed = false,
   closeFailure: ErrorCode | undefined, closeReturned = false;
 let diagnosticFailed = false, diagnosticFailure: ErrorCode | undefined;
+let effectBeforeClose: ReturnType<typeof observeEffectInput> | undefined;
+let retirementObstruction: string | undefined;
 try {
   assert.deepEqual(await targetState(), original.before);
   let expectedTarget = original.before;
@@ -81,6 +86,10 @@ try {
     const terminal = await execution.wait();
     assert.equal(terminal.run_id, original.runId); assert.equal(terminal.status, 'cancelled');
     assert.equal(terminal.control!.physical_stop, 'confirmed'); assert.equal(terminal.result_available, false);
+    effectBeforeClose = observeEffectInput('.actql');
+    const obstruction = join('.actql', 'results', effectBeforeClose.allocation, 'test-owned-obstruction');
+    await writeFile(obstruction, '', {flag: 'wx', mode: 0o600});
+    retirementObstruction = obstruction;
     Object.assign(actual, {runStatus: terminal.status, physicalStop: terminal.control!.physical_stop,
       resultAvailable: terminal.result_available});
   } else {
@@ -110,6 +119,7 @@ try {
       const terminal = await execution.wait();
       Object.assign(actual, {runStatus: terminal.status, terminalCode: terminal.terminal_error?.code});
       assert.equal(terminal.run_id, original.runId); assert.equal(terminal.status, 'failed');
+      effectBeforeClose = observeEffectInput('.actql');
       // The actual failed preflight's typed cause is observed separately.
       // A generic failed Run or opaque MoonBitHostFailure cannot supply it.
     }
@@ -127,8 +137,40 @@ if (client !== undefined) {
   catch (error) {closeFailed = true; closeFailure = error as ErrorCode;}
 }
 let descriptorsAfter;
-try {descriptorsAfter = await observeRecordApprovalDescriptors(roots);}
+try {
+  if (effectBeforeClose !== undefined && closeReturned) {
+    const after = observeEffectInput('.actql', effectBeforeClose.material);
+    if (retirementObstruction === undefined) {
+      assertEffectInputRetired(effectBeforeClose, after);
+      actual.effectInputRetirement = {bytes: 742, objects: 1, firstClose: true};
+      await save('.effect-input-retirement.json', {before: effectBeforeClose, after});
+    } else {
+      await stat(retirementObstruction);
+      await unlink(retirementObstruction);
+      retirementObstruction = undefined;
+      assert.deepEqual(after, {...effectBeforeClose, state: 'reclaiming',
+        payloadRevision: effectBeforeClose.payloadRevision + 1});
+      const reopened = await connect({mode: 'local', installation: {directory: '.actql'}, profile: 'mock'});
+      try {
+        const afterReopen = observeEffectInput('.actql', effectBeforeClose.material);
+        assertEffectInputRetired(effectBeforeClose, afterReopen);
+        const retained = await (await reopened.attach(original.ref)).status();
+        assert.equal(retained.run_id, original.runId);
+        assert.equal(retained.status, 'cancelled');
+        actual.effectInputReopened = {close: after.state, open: afterReopen.state};
+        await save('.effect-input-retirement.json', {before: effectBeforeClose, after, afterReopen});
+      } finally {await reopened.close();}
+    }
+  }
+  descriptorsAfter = await observeRecordApprovalDescriptors(roots);
+}
 catch (error) {diagnosticFailed = true; diagnosticFailure ??= error as ErrorCode;}
+finally {
+  if (retirementObstruction !== undefined) {
+    try {await unlink(retirementObstruction);}
+    catch (error) {diagnosticFailed = true; diagnosticFailure ??= error as ErrorCode;}
+  }
+}
 const fdClosed = descriptorsAfter?.openPaths.length === 0;
 const work = workObservation.forOriginal(original.ref);
 let workFailed = false;

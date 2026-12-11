@@ -241,7 +241,12 @@ pub fn[E] inspect_client_local_saved_run_reference(
   let effect_retirement_checkpoint = checkpoint.bind(value => {
     if value.artifact.checkpoint.kind
       is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
-      value.state.status is (@publication.Failed | @publication.Cancelled) {
+      value.artifact.checkpoint.prepare_attempt_id() is None &&
+      value.state.status is (@publication.Failed | @publication.Cancelled) &&
+      value.unknown_effects.is_empty() &&
+      !value.settlement_only &&
+      value.resume_intent.map(intent => intent.state)
+      is (None | Some(@checkpoint.ResumeCompleted)) {
       Some(value.artifact)
     } else {
       None
