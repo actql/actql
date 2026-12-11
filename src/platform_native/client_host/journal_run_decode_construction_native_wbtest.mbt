@@ -17,7 +17,7 @@ test "Run decode quotes outer rows separately from bounded cold identities" {
   // The cold identity refusal profile cannot shrink with outer measured nodes.
   assert_eq(canonical, canonical_other_shape)
   let submitted = journal_submitted_decode_working(
-    @host.SubmittedJournalParse(1900000),
+    @host.SubmittedJournalIntent(1900000, 1900000, 65536, 64),
   ).unwrap()
   // No full65536-node Submitted intent parser is charged against the large row.
   assert_true(large.1 < submitted.1)

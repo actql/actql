@@ -23,6 +23,7 @@ pub fn prepare_client_run_state_storage_update(
     ClientSavedRunStateUpdateIssue,
   ])? = None,
   project_control~ : Bool = false,
+  observe_current_time~ : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue] {
   match current_client_run_state_storage_original(before, current) {
     Err(issue) => return Err(issue)
@@ -69,6 +70,7 @@ pub fn prepare_client_run_state_storage_update(
     manifest,
     state_wire,
     row_construction_funded=true,
+    observe_current_time~,
     control~,
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })

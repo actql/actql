@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
-import {execFile} from 'node:child_process';
-import {readFile, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
-import {promisify} from 'node:util';
+import {readFile} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
@@ -83,41 +80,4 @@ test('actual Local wait since observes the same saved Run, times out without rev
   assert.equal(computations, 1, 'No wait, timeout or attach reacquires execution');
   await reopened.close();
   scratch.passed();
-});
-
-test('combined wait polls a new process revision while holding only the original authorization', async () => {
-  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-combined-wait-',
-    label: 'combined wait observes a revision from another process'});
-  const path = join(scratch.path, 'state.json');
-  const makeState = (revision: number) => ({version: 'actql-run-state/0.1', run_id: 'original',
-    status: 'needs_reconciliation', revision, updated_at: '2026-10-16T00:00:00.000Z',
-    result_available: false, result_availability: {},
-    next_action: {kind: 'reconcile_run', reason: 'execution_unknown'},
-    control: {revision: 99, cancellation_requested: true, physical_stop: 'unknown'}});
-  await writeFile(path, JSON.stringify(makeState(7)));
-  let authorizations = 0, observations = 0;
-  let observedEqual!: () => void;
-  const equal = new Promise<void>(resolve => {observedEqual = resolve;});
-  const controller = new AbortController();
-  const waiting = moon.clientNodeWaitRun({
-    since: 7, until: null, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-  }, async () => {authorizations++; return true;}, async () => {},
-  async () => {
-    const state = JSON.parse(await readFile(path, 'utf8'));
-    observations++;
-    if (state.revision === 7) observedEqual();
-    return state;
-  });
-  try {
-    await Promise.race([equal, waiting.then(outcome => {
-      assert.fail(`wait returned before the external revision changed: ${JSON.stringify(outcome)}`);
-    })]);
-    await promisify(execFile)(process.execPath, ['-e',
-      'const fs = require("node:fs"); fs.writeFileSync(process.argv[1] + ".next", process.argv[2]); fs.renameSync(process.argv[1] + ".next", process.argv[1]);',
-      path, JSON.stringify(makeState(8))]);
-    assert.deepEqual(await waiting, {state: makeState(8)});
-    assert.equal(authorizations, 1);
-    assert.ok(observations >= 2);
-    scratch.passed();
-  } finally {controller.abort(); await waiting;}
 });

@@ -73,6 +73,7 @@ fn prepare_client_run_state_update_body(
   state_wire : String,
   original_read~ : (ClientJournalOriginalDataStamp, Int64)? = None,
   row_construction_funded~ : Bool = false,
+  observe_current_time~ : Bool = false,
   control~ : @publication.RunControlFacts? = None,
 ) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue] {
   let original_read = match original_read {
@@ -162,6 +163,14 @@ fn prepare_client_run_state_update_body(
   // Reobserving the same fact retains its exact durable original. Clock-only
   // changes do not create another metadata write or observation revision.
   if next == revision && prior is Some(state) {
+    let response_wire = if observe_current_time {
+      match observation.wire(next) {
+        Ok(value) => value
+        Err(issue) => return Err(Observation(issue))
+      }
+    } else {
+      state.state_wire()
+    }
     return Ok({
       request,
       definition_cid,
@@ -170,7 +179,7 @@ fn prepare_client_run_state_update_body(
       prior_body: snapshot.submission.body,
       revision: snapshot.submission.revision,
       body: snapshot.submission.body,
-      state_wire: state.state_wire(),
+      state_wire: response_wire,
       original_read,
     })
   }

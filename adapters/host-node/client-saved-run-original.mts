@@ -67,12 +67,13 @@ function journalRuntime(moon: unknown) {
   return runtime;
 }
 
-export function bindJournalSavedRunRead(moon: unknown) {
+export function bindJournalSavedRunRead(moon: unknown, failure?: Runtime['clientNodeSavedRunReadError']) {
   const runtime = journalRuntime(moon);
+  const explainFailure = failure ?? runtime.clientNodeSavedRunReadError;
   return (ref: Reference, rows: ReadRows, current: () => boolean, fund: Funding,
     installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection) => {
     const read = readOriginal(runtime, ref, rows, current, fund, installedPolicy, evidence);
-    if (runtimeIsError(read)) throw runtime.clientNodeSavedRunReadError(runtimeField(read, 0));
+    if (runtimeIsError(read)) throw explainFailure(runtimeField(read, 0));
     const answer = checked(read);
     const original = runtimeField(answer, 0) as object;
     return Object.freeze({original, snapshot: runtimeField(answer, 1) as object,
