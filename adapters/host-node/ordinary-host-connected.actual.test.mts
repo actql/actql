@@ -2264,7 +2264,7 @@ for (const [cut, title] of [
         registerHooks({load(url, context, next) {
           const loaded = next(url, context);
           if (url !== entrance) return loaded;
-          const start = 'const result = await effectInstallation.execute(';
+          const start = 'const result = await execute(targetReads);';
           const source = String(loaded.source);
           assert.equal(source.split(start).length, 2);
           return {...loaded, source: source.replace(start,

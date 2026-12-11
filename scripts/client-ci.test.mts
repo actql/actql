@@ -759,7 +759,7 @@ test('packed Source approval preserves the credential Site account identity', ()
   const setup = script.slice(script.lastIndexOf('const authorization = JSON.parse(readFileSync', end), end);
   const actual = JSON.parse(runInNewContext(setup + '\nJSON.stringify(authorization)', {
     readFileSync: () => JSON.stringify({accountConfiguration}),
-    sourceReadApproval: true, modelApproval: false,
+    sourceReadApproval: true, modelApproval: false, targetReadCombined: false,
     process: {env: {}, argv: ['node', 'packed-fixture']},
   }));
   assert.equal(actual.accountConfiguration, accountConfiguration,
