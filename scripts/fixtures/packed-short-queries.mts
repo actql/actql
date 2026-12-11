@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
-import {setImmediate} from 'node:timers/promises';
+import {setImmediate, setTimeout as delay} from 'node:timers/promises';
 import {connect, open} from '@actql/node';
 import type {AddressInfo} from 'node:net';
 import {getSubmissionInput, getSubmissionOutcome} from '@actql/sdk';
@@ -274,7 +274,13 @@ try {
   }
 } finally {
   if (remote !== undefined) await closeFixtureClient(remote); server.closeAllConnections();
-  await new Promise<Error | undefined>(resolve => server.close(resolve)); await host.close();
+  await new Promise<Error | undefined>(resolve => server.close(resolve));
+  const closeDeadline = new AbortController();
+  try {
+    await Promise.race([host.close(), delay(5000, undefined, {signal: closeDeadline.signal}).then(() => {
+      assert.fail('HTTPS Host did not finish closing after the cancelled reads');
+    })]);
+  } finally {closeDeadline.abort();}
 }
 
 const heldAuthorization = authorization('delegate');

@@ -87,9 +87,13 @@ async function firstEntry(root: string, openDirectory: OpenDirectory, directoryI
   }
 }
 
+async function observeRootEntry(path: string) {
+  try { return await lstat(path); }
+  catch (cause) { if ((cause as Failure)?.code === 'ENOENT') return undefined; throw cause; }
+}
+
 async function entryExists(root: string, name: string) {
-  try { await lstat(join(root, name)); return true; }
-  catch (cause) { if ((cause as Failure)?.code === 'ENOENT') return false; throw cause; }
+  return await observeRootEntry(join(root, name)) !== undefined;
 }
 
 async function containsHostRootEntry(root: string, names: readonly string[]) {
@@ -136,6 +140,22 @@ async function admitMarker(root: string): Promise<HostMarker> {
       value.version !== 'actql-local-host-root/0.1' || value.isolation !== 'execution-namespace' ||
       !validAccountAdoption(value.account_bootstrap)) throw formatError('UnsupportedHostRootFormat', root);
   return value as HostMarker;
+}
+
+export async function hasRetainedLegacyCheckpointJournal(root: string): Promise<boolean> {
+  if (!(await observeRootEntry(root))?.isDirectory() || !await entryExists(root, markerName)) return false;
+  const requests = join(root, 'requests');
+  const checkpoints = join(root, 'checkpoints');
+  const journal = join(checkpoints, 'journal');
+  if (!(await observeRootEntry(requests))?.isDirectory() || !(await observeRootEntry(checkpoints))?.isDirectory() ||
+      !(await observeRootEntry(journal))?.isDirectory() ||
+      !(await observeRootEntry(join(requests, 'journal-format.json')))?.isFile() ||
+      !(await observeRootEntry(join(requests, 'client-requests.sqlite3')))?.isFile() ||
+      !(await observeRootEntry(join(journal, 'checkpoint-journal.sqlite3')))?.isFile()) return false;
+  // Route only. Actual admission still checks the original journals under
+  // the existing Store owner before it opens either database.
+  await admitMarker(root);
+  return true;
 }
 
 // A durable selection record in the existing Host format, not an Account

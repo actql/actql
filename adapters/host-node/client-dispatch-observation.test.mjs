@@ -267,6 +267,14 @@ test('dispatch code-site diagnostic rejects proxy and Error-prototype DATA befor
   assert.equal(stackReads, 0);
 });
 
+test('dispatch cause codes classify native errors and treat an imitation as unknown', async () => {
+  const fake = Object.assign(Object.create(TypeError.prototype), {
+    code: 'ERR_SQLITE_ERROR', cause: new RangeError('nested imitation data'),
+  });
+  const detail = await observeActualDispatchFailure(new TypeError('native error', {cause: fake}));
+  assert.deepEqual(detail.causeCodes, ['TypeError', 'UnknownCause']);
+});
+
 const commonRuntimePath=process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME ??
   fileURLToPath(new URL(
     '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
@@ -756,6 +764,30 @@ test('required preparation borrow keeps exact originals and returns a foreign ho
       assert.equal(returns, 1); assert.equal(entry.preparationHostBorrow, undefined);
     }
   }
+});
+
+test('Source stop refuses a replaced dispatch without using the prework stop observer', async () => {
+  const ref = {runDefinitionCid: 'source-stop-original'};
+  const keyOf = value => value.runDefinitionCid;
+  let sourceStops = 0, preworkStops = 0;
+  const entry = {ref, stopObservationPending: true,
+    async observeSettledExecution() { assert.fail('No execution receipt was issued'); },
+    async observeSourceStop(current) {
+      assert.equal(current(), true);
+      sourceStops++;
+    },
+    async observeStoppedBeforeWork() { preworkStops++; }};
+  const entries = new Map([[keyOf(ref), {...entry}]]);
+  const {settleCleanup} = createClientDispatchCleanup({entries, keyOf});
+  await assert.rejects(settleCleanup(entry), {message: 'ClientRunStopCleanupOriginalUnavailable'});
+  assert.equal(entry.stopObservationPending, true);
+  assert.equal(sourceStops, 0);
+  assert.equal(preworkStops, 0);
+  entries.set(keyOf(ref), entry);
+  await settleCleanup(entry);
+  assert.equal(entry.stopObserved, true);
+  assert.equal(sourceStops, 1);
+  assert.equal(preworkStops, 0);
 });
 
 test('dispatch final usage observes the same ledger only after original preparation retirement', () => {

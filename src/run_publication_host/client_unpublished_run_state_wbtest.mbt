@@ -409,3 +409,102 @@ test "dependent Unknown requires the exact selected Entry proof" {
     restore_client_run_state_original(definition, partial) is Err(CustodyLost),
   )
 }
+
+///|
+fn verify_unpublished_preclaim_stop(
+  cancellation_requested : Bool,
+  claim_exists : Bool,
+  expected : String,
+) -> Unit raise {
+  let (definition, _) = client_saved_manifest_fixture()
+  let retained = decode_client_submitted_journal_row(
+    @utf8.encode(saved_submission_ready),
+  ).unwrap()
+  let (request, _, revision) = retained.run_admission.unwrap()
+  let body = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(retained.reference),
+    retained.intent,
+    run_admission=Some(
+      (
+        request,
+        @publication.publication_contract_identity(definition),
+        revision,
+      ),
+    ),
+    run_state_observation=Some((0L, None)),
+  ).unwrap()
+  let saved = client_unpublished_snapshot(body, 6L)
+  let cancellation_head = if cancellation_requested {
+    Some({ record_key: "a".repeat(64), observed_revision: 1L, })
+  } else {
+    None
+  }
+  let saved = {
+    ..saved,
+    run: Some({ ..saved.run.unwrap(), revision: 1L, }),
+    physical_start_unclaimed: !claim_exists,
+    inspection: Some({ ..saved.inspection.unwrap(), cancellation_head, }),
+  }
+  let observed = @publication.issue_effect_free_unpublished_run_state_wire(
+    @publication.run_definition_run_id(definition).unwrap(),
+    "2026-10-21T00:00:01.000Z",
+    ["answer"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    cancelled_before_start=cancellation_requested && !claim_exists,
+    execution_unknown=claim_exists,
+  ).unwrap()
+  let prepared = prepare_client_run_state_storage_update(
+    saved,
+    saved,
+    definition,
+    None,
+    observed,
+    (_, _) => true,
+    project_control=true,
+    confirm_unclaimed_start=true,
+  )
+  let storage = match prepared {
+    Ok(Some(value)) => value
+    Ok(None) => fail("The saved Run remained current")
+    Err(issue) => fail(@debug.to_string(issue))
+  }
+  let wire = client_saved_run_state_update_candidate_wire(storage.update)
+  assert_true(wire.contains("\"physical_stop\":\"" + expected + "\""))
+  if cancellation_requested && !claim_exists {
+    let ordinary = prepare_client_run_state_storage_update(
+        saved,
+        saved,
+        definition,
+        None,
+        observed,
+        (_, _) => true,
+        project_control=true,
+      )
+      .unwrap()
+      .unwrap()
+    assert_true(
+      client_saved_run_state_update_candidate_wire(ordinary.update).contains(
+        "\"physical_stop\":\"unknown\"",
+      ),
+    )
+  }
+}
+
+///|
+test "signed unpublished state confirms accepted cancellation before a physical claim" {
+  verify_unpublished_preclaim_stop(true, false, "confirmed")
+}
+
+///|
+test "signed unpublished state requires an accepted cancellation before confirming stop" {
+  verify_unpublished_preclaim_stop(false, false, "unknown")
+}
+
+///|
+test "signed unpublished state requires the original execution after a physical claim" {
+  verify_unpublished_preclaim_stop(true, true, "unknown")
+}
