@@ -1108,6 +1108,51 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     )
   }
   assert_eq(reserved, 0)
+  let settlement : ClientEffectClosedOriginal = {
+    ..active,
+    checkpoint: { ..active.checkpoint, settlement_only: true, },
+  }
+  let changed_binding = {
+    ..stop_binding,
+    authorization_context_cid: "sha256:" + "f".repeat(64),
+  }
+  assert_true(
+    settlement.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      current,
+      1999L,
+      (_, _, _) => Ok(()),
+      revoked_binding=Some(stop_binding),
+    )
+    is Ok((EffectNoLongerResuming, None)),
+  )
+  let uncertain : ClientEffectClosedOriginal = {
+    ..settlement,
+    checkpoint: { ..settlement.checkpoint, unknown_effects: ["append"], },
+  }
+  assert_true(
+    uncertain.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      current,
+      1999L,
+      (_, _, _) => Ok(()),
+      revoked_binding=Some(changed_binding),
+    )
+    is Ok((EffectAlreadyEntered, None)),
+  )
+  assert_true(
+    settlement.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      previous,
+      1999L,
+      (_, _, _) => Ok(()),
+      revoked_binding=Some(changed_binding),
+    )
+    is Err(ResumeFenceStale),
+  )
   let proof = first_effect_fixture_rejection_proof(
     partial_review, definition_cid, "reviewer", at, cp_limits,
   )

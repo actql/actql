@@ -840,6 +840,11 @@ export function createInstalledEffectSite({environmentWire,
           if (admission.kind === 'finished' && admission.result.status === 'waiting') {
             return Object.freeze({status: 'waiting_checkpoint', checkpoint: admission.result.checkpoint});
           }
+          // The combined sender requires a saved Checkpoint. An immediate
+          // permit here has not entered a dispatch or called the provider.
+          if (admission.kind === 'dispatch') {
+            return Object.freeze({status: 'failed_without_effect_dispatch'});
+          }
           fail('ClientNodeValuesEffectSettlementUnavailable');
         }
         const options = completionOptions(stage, gate, signal, undefined,

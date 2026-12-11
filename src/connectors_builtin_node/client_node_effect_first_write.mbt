@@ -1945,6 +1945,25 @@ pub fn client_refuse_unsent_node_effect_resume(
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> Result[String?, ClientNodeEffectResolutionIssue] {
+  refuse_node_unsent_effect_resume(
+    journal,
+    input,
+    definition_cid,
+    access,
+    clock,
+    None,
+  )
+}
+
+///|
+fn refuse_node_unsent_effect_resume(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  definition_cid : String,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+  revoked_binding : @checkpoint.ResumeBinding?,
+) -> Result[String?, ClientNodeEffectResolutionIssue] {
   let { scope, checkpoint_id, checkpoint_cid, .. } = input
   let mut proposal = None
   let outcome = journal.commit_run_write(
@@ -1966,6 +1985,7 @@ pub fn client_refuse_unsent_node_effect_resume(
               input.claim,
               clock(),
               (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+              revoked_binding~,
             )
             .map_err(issue => Resolution(issue))
           @publication_host.PendingEffect(original) if original.checkpoint.artifact.checkpoint_cid ==
@@ -2489,7 +2509,7 @@ pub fn client_open_node_effect_resume(
   storage : ClientNodeModelEvidenceStorage,
   clock : () -> Int64,
 ) -> Result[ClientNodeEffectOpenedResume?, ClientNodeEffectResolutionIssue] {
-  let { scope, checkpoint_id, checkpoint_cid, .. } = target
+  let { scope, checkpoint_id, checkpoint_cid, run_definition_cid, } = target
   @node_journal.attempt(() => {
     client_claim_node_effect_resume(
       journal,
@@ -2519,9 +2539,28 @@ pub fn client_open_node_effect_resume(
           claim: offer.claim,
           resume_binding,
         }
-        client_admit_node_effect_resume(
-          journal, input, access, fund_submission, storage, clock,
-        ).map(material => Some({ input, material, }))
+        match
+          client_admit_node_effect_resume(
+            journal, input, access, fund_submission, storage, clock,
+          ) {
+          Ok(material) => Ok(Some({ input, material, }))
+          Err(ResumeAdmission(@publication_host.ResumeSettlementOnly)) =>
+            refuse_node_unsent_effect_resume(
+              journal,
+              input,
+              run_definition_cid,
+              access,
+              clock,
+              Some(resume_binding),
+            ).bind(status => {
+              if status is Some(_) {
+                Ok(None)
+              } else {
+                Err(ResumeAdmission(@publication_host.ResumeSettlementOnly))
+              }
+            })
+          Err(issue) => Err(issue)
+        }
       }
     }
   })

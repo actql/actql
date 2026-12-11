@@ -180,6 +180,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  revoked_binding~ : @checkpoint.ResumeBinding? = None,
 ) -> Result[
   (ClientEffectUnsentRefusal, ClientJournalPhysicalWritePlan?),
   ClientEffectResolutionOriginalIssue,
@@ -194,8 +195,13 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
   guard self.current is Some((row, (run, policy, observation))) &&
     checkpoint.state.status == @publication.Resuming &&
     checkpoint.resume_intent is Some(intent) &&
-    !run.cancellation_requested() &&
-    !checkpoint.settlement_only else {
+    !run.cancellation_requested() else {
+    return Ok((EffectNoLongerResuming, None))
+  }
+  // Only a changed binding may close a settlement-only claim here. The
+  // same fence and the untouched ledger below still have to prove no send.
+  if checkpoint.settlement_only &&
+    (revoked_binding is None || revoked_binding == Some(checkpoint.binding)) {
     return Ok((EffectNoLongerResuming, None))
   }
   guard checkpoint.resume_intent_id == Some(intent_id) &&
@@ -229,6 +235,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
       updated_at: at,
       state,
       resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+      settlement_only: false,
     }
     encode_effect_checkpoint_on_run(
       run,
