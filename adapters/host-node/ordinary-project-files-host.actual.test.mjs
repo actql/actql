@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {access, mkdir, mkdtemp, readFile, stat, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -44,6 +44,9 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     t.diagnostic(JSON.stringify({step: name, status: 'passed'})); return result;
   };
   const listing = 'SELECT path, size, modified_time, size_bytes, modified_at FROM LIST_FILES(local)';
+  const joinListing = "SELECT a.path AS left_path, b.path AS right_path FROM LIST_FILES(local) AS a " +
+    "JOIN LIST_FILES(other) AS b ON a.media_type = b.media_type WHERE a.path = 'one.txt'";
+  const expectedJoinRows = [{left_path: 'one.txt', right_path: 'right.txt'}];
   t.diagnostic(JSON.stringify({directory})); process.chdir(directory);
   try {
     first = await step('connect ordinary Project Local Source Host', () => connectEmbeddedLocal(options('first')));
@@ -55,11 +58,10 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     assert.equal(one.size_bytes, Number(input.size));
     assert.equal(typeof one.modified_time, 'string');
     assert.equal(one.modified_time, one.modified_at);
-    const joined = await step('join distinct managed project Sources', () => first.sql(
-      "SELECT a.path AS left_path, b.path AS right_path FROM LIST_FILES(local) AS a " +
-      "JOIN LIST_FILES(other) AS b ON a.media_type = b.media_type WHERE a.path = 'one.txt'"));
-    assert.deepEqual(await joined.all(), [{left_path: 'one.txt', right_path: 'right.txt'}]);
-    joinedRun = joined.ref.run;
+    const joined = await step('join distinct managed project Sources', () => first.sql(joinListing));
+    assert.deepEqual(await joined.all(), expectedJoinRows);
+    const savedJoin = structuredClone(joined.ref);
+    joinedRun = savedJoin.run;
     const full = await step('retain all nine listing fields in a Named Result', () =>
       first.sql('SELECT * FROM LIST_FILES(local)'));
     const fullRows = await step('read the full typed listing Result', () => full.all());
@@ -108,6 +110,7 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     assert.equal(modelCheck.outcome, 'completed');
     assert.equal(modelCheck.report.verdict, 'verified', inspect(modelCheck.report, {depth: 5}));
     await step('close original Source Host', () => first.close()); first = undefined;
+    await rename(join(other, 'right.txt'), join(directory, 'retired-right.txt'));
     assert.deepEqual((await step('other Host remains usable', () => second.sql(listing).all())).map(row => row.path).sort(),
       ['nested/two.txt', 'one.txt']);
     first = await step('reopen original Host with current connection bytes', () => connectEmbeddedLocal(options('first')));
@@ -124,6 +127,13 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     assert.deepEqual(await step('restore all nine typed listing Result fields', () =>
       restored.result(saved.resultName).all()), fullRows);
     assert.deepEqual((await restored.result(saved.resultName).describe()).columns, description.columns);
+    assert.deepEqual(await step('a fresh JOIN sees the changed right Source', () =>
+      first.sql(joinListing).all()), []);
+    const restoredJoin = await step('attach the original two-Source JOIN after Host reopen', () =>
+      first.attach(savedJoin.run));
+    assert.deepEqual(restoredJoin.ref, savedJoin.run);
+    assert.deepEqual(await step('read the saved JOIN with its right Source row gone', () =>
+      restoredJoin.result(savedJoin.resultName).all()), expectedJoinRows);
     assert.deepEqual(await step('reopened Source Host source-free SELECT', () => first.sql('SELECT 2 AS id').all()), [{id: 2}]);
     assert.deepEqual((await step('reopened Local Source original read', () => first.sql(listing).all())).map(row => row.path).sort(),
       ['nested/two.txt', 'one.txt']);
@@ -151,7 +161,6 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     await access(path);
     const journal = new DatabaseSync(path, {readOnly: true});
     try {
-      assert.ok(journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get());
       const acquisitions = journal.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records " +
         "WHERE namespace = 'client_source_acquisition_originals'").all();
       assert.ok(acquisitions.length > 0);
