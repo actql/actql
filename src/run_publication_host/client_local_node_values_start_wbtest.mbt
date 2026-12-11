@@ -167,7 +167,7 @@ fn verify_node_values_pending_start(
   // Switch the exact already accepted Preparing to its canonical Ready
   // while preserving the same Run and exact locator.
   let preparing = original.preparing
-  fn ready(admitted_revision, observation) {
+  fn ready(admitted_revision, observation, state) {
     client_submitted_intent_journal_row_body(
       client_submission_reference_record_wire(reference),
       original.intent,
@@ -179,6 +179,7 @@ fn verify_node_values_pending_start(
         ),
       ),
       run_state_observation=observation,
+      run_state_original=state,
     ).unwrap()
   }
   rows[3] = (
@@ -186,7 +187,7 @@ fn verify_node_values_pending_start(
     {
       ..preparing,
       revision: preparing.revision + 1L,
-      body: ready(2L, Some((0L, None))),
+      body: ready(2L, Some((0L, None)), None),
     },
   )
   assert_true(
@@ -194,7 +195,11 @@ fn verify_node_values_pending_start(
   )
   rows[3] = (
     "client_submitted_intents",
-    { ..preparing, revision: preparing.revision + 1L, body: ready(0L, None), },
+    {
+      ..preparing,
+      revision: preparing.revision + 1L,
+      body: ready(0L, None, None),
+    },
   )
   assert_true(
     select(pending, true, Some(dispatch)) is Err(Observation("foreign")),
@@ -202,8 +207,58 @@ fn verify_node_values_pending_start(
   let confirmed_ready = {
     ..preparing,
     revision: preparing.revision + 1L,
-    body: ready(0L, Some((0L, None))),
+    body: ready(0L, Some((0L, None)), None),
   }
+  let run_id = @publication.run_definition_run_id(definition).unwrap()
+  let running_wire = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-12-11T00:00:00.000Z",
+    [],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let observed = @publication.prepare_run_state_observation(
+    running_wire, run_id, 1L, 65536, 8192, 64,
+  ).unwrap()
+  let state = prepare_client_unpublished_run_state_original(
+      definition,
+      observed.wire(1L).unwrap(),
+    )
+    .unwrap()
+    .wire()
+  let observed_ready = {
+    ..confirmed_ready,
+    revision: confirmed_ready.revision + 1L,
+    body: ready(0L, Some((1L, Some(observed.key()))), Some(state)),
+  }
+  rows[3] = ("client_submitted_intents", observed_ready)
+  let observed_claim = select(pending, true, Some(dispatch)).unwrap()
+  let (observed_guards, _, _) = client_local_node_values_start_step_rows(
+    observed_claim,
+  )
+  assert_eq(observed_guards[0].row.key, observed_ready.key)
+  assert_eq(observed_guards[0].row.revision, observed_ready.revision)
+  assert_eq(observed_guards[0].row.body, observed_ready.body)
+  rows[3] = (
+    "client_submitted_intents",
+    { ..observed_ready, revision: observed_ready.revision + 1L, },
+  )
+  assert_true(
+    select(pending, true, Some(dispatch)) is Err(Observation("foreign")),
+  )
+  rows[3] = (
+    "client_submitted_intents",
+    {
+      ..observed_ready,
+      body: ready(0L, Some((1L, Some("foreign"))), Some(state)),
+    },
+  )
+  assert_true(
+    select(pending, true, Some(dispatch)) is Err(Observation("foreign")),
+  )
   rows[3] = ("client_submitted_intents", confirmed_ready)
   verify_request_cancellation_run_transfer(original, installed, rows)
   let claim = select(pending, true, Some(dispatch)).unwrap()

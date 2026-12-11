@@ -234,14 +234,17 @@ fn[E] read_node_values_start_submission(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
+  allow_observation_progress~ : Bool = false,
 ) -> Result[ClientJournalPhysicalRow, E] {
   let (target, bound) = client_local_node_values_preparing_point(
     original.reference,
   )
-  // Only Preparing can change here. Once the real Ready was selected, later
-  // phases must check that same exact row, even if its generation is reused.
   let preparing = original.preparing_revision == Some(prior.revision)
-  let limit = if preparing { bound } else { prior.body.length().to_int64() }
+  let limit = if preparing || allow_observation_progress {
+    bound
+  } else {
+    prior.body.length().to_int64()
+  }
   let actual = match read(target.namespace_name, target.key, limit) {
     Ok(Some(row)) if row.key == target.key &&
       row.body.length().to_int64() <= limit => row
@@ -251,14 +254,14 @@ fn[E] read_node_values_start_submission(
   if actual.revision == prior.revision && actual.body == prior.body {
     return Ok(actual)
   }
-  if !preparing ||
-    prior.revision == 9223372036854775807L ||
-    actual.revision != prior.revision + 1L {
+  guard actual.revision > prior.revision &&
+    (preparing || allow_observation_progress) else {
     return Err(custody_lost)
   }
-  // Outer Ready can commit after submit returns admission while this original
-  // dispatch awaits authorization or its physical owner. Bind only the
-  // canonical initial Ready for the same intent, acceptance and live Run.
+  let progress = actual.revision - prior.revision
+  // The current canonical Ready must name the same admitted Submission,
+  // definition and Run. A status read can advance its separate observation
+  // counter while dispatch waits. The Write still guards the actual row.
   guard decode_client_submitted_journal_row(
       actual.body,
       before_construction=Some(fund_submission),
@@ -268,8 +271,6 @@ fn[E] read_node_values_start_submission(
     client_submission_reference_record_wire(original.reference) &&
     client_submitted_intent_wire(record.intent) ==
     client_submitted_intent_wire(original.intent) &&
-    record.run_state_original is None &&
-    record.run_state_observation == Some((0L, None)) &&
     record.preparation_problem is None &&
     record.run_admission is Some(admission) &&
     validate_client_submitted_retained_run(
@@ -280,6 +281,47 @@ fn[E] read_node_values_start_submission(
       run_revision,
     )
     is Ok(_) else {
+    return Err(custody_lost)
+  }
+  let (_, _, admitted_revision) = admission
+  if preparing &&
+    progress == 1L &&
+    record.run_state_original is None &&
+    record.run_state_observation == Some((0L, None)) {
+    return Ok(actual)
+  }
+  guard allow_observation_progress &&
+    record.run_state_observation is Some((observed, Some(_))) else {
+    return Err(custody_lost)
+  }
+  let (previous, ready_advance) = if preparing {
+    guard admitted_revision == original.run.revision else {
+      return Err(custody_lost)
+    }
+    (0L, 1L)
+  } else {
+    guard decode_client_submitted_journal_row(
+        prior.body,
+        before_construction=Some(fund_submission),
+      )
+      is Ok(previous) &&
+      previous.run_admission is Some((_, _, prior_admitted_revision)) &&
+      admitted_revision == prior_admitted_revision &&
+      previous.run_state_observation is Some((at, _)) else {
+      return Err(custody_lost)
+    }
+    (at, 0L)
+  }
+  guard observed > previous &&
+    observed - previous == progress - ready_advance &&
+    inspect_client_saved_submission_state_original(
+      record,
+      Some(original.definition),
+      custody_lost,
+    )
+    is Ok(Some(observation)) &&
+    observation.resolve() is Ok(state) &&
+    state.status is (@publication.Preparing | @publication.Running) else {
     return Err(custody_lost)
   }
   Ok(actual)
@@ -297,6 +339,7 @@ fn[E] read_node_values_start_original(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
+  allow_observation_progress~ : Bool = false,
 ) -> Result[(ClientJournalPhysicalRow, ClientJournalPhysicalRow), E] {
   if first.source_original is Some(original) {
     match
@@ -313,7 +356,13 @@ fn[E] read_node_values_start_original(
     }
   }
   read_node_values_start_submission(
-    first, submission, revision, read, fund_submission, custody_lost,
+    first,
+    submission,
+    revision,
+    read,
+    fund_submission,
+    custody_lost,
+    allow_observation_progress~,
   ).bind(submission => {
     confirm_node_values_exact_row(
       read,
@@ -397,7 +446,14 @@ pub fn[E] prepare_client_local_node_values_start_step(
   }
   let (submission, before) = match
     read_node_values_start_original(
-      pending, submission, revision, expected, read, fund_submission, custody_lost,
+      pending,
+      submission,
+      revision,
+      expected,
+      read,
+      fund_submission,
+      custody_lost,
+      allow_observation_progress=dispatch is Some(_),
     ) {
     Ok(rows) => rows
     Err(issue) => return Err(Observation(issue))
