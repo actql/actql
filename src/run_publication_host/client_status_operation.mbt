@@ -27,6 +27,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
   same_mark : (Mark, Mark) -> Bool,
   read_only~ : Bool = false,
   project_control~ : Bool = false,
+  observe_current_time~ : Bool = false,
   retain_unpublished~ : Bool = false,
 ) -> Result[String, ClientStatusIssue[Cause]] noraise {
   @async.handle_cancellation(() => {
@@ -55,7 +56,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
       @async.handle_cancellation(() => {
         complete_saved_status(
           journal, observer, before, observed, fund, read_only, project_control,
-          retain_unpublished, same_mark,
+          observe_current_time, retain_unpublished, same_mark,
         )
       }).unwrap_or(Err(StatusCancelled))
     }
@@ -79,6 +80,7 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   fund : (Int64, Int64) -> Bool,
   read_only : Bool,
   project_control : Bool,
+  observe_current_time : Bool,
   retain_unpublished : Bool,
   same_mark : (Mark, Mark) -> Bool,
 ) -> Result[String, ClientStatusIssue[Cause]] {
@@ -119,6 +121,7 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
       fund,
       settle=current.stopped.map(proof => _ => proof),
       project_control~,
+      observe_current_time~,
     ) {
     Err(issue) => return Err(StatusStateFailure(issue))
     Ok(None) => return Err(StatusObservationChanged)

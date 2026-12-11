@@ -2226,7 +2226,7 @@ pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanatio
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
-pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]] noraise
+pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, read_only? : Bool, project_control? : Bool, observe_current_time? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]] noraise
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
@@ -3428,7 +3428,7 @@ pub fn prepare_client_run_state_original(@run_publication.PublicationContract, @
 
 pub fn prepare_client_run_state_storage_stop(ClientSavedSubmissionSnapshot, ClientLocalNodeValuesSettledOwner, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue]
 
-pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool, settle? : ((ClientSavedSubmissionSnapshot) -> Result[ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue])?, project_control? : Bool) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue]
+pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool, settle? : ((ClientSavedSubmissionSnapshot) -> Result[ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue])?, project_control? : Bool, observe_current_time? : Bool) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue]
 
 pub fn prepare_client_save_cancellation_observation(ClientRunCancellationFacts, @run_publication.PublicationContract, String, Array[String]) -> Result[String?, @run_publication.RunStateIssue]
 
@@ -9481,9 +9481,10 @@ pub(all) enum ClientWaitIssue[Cause] {
 
 pub(all) struct ClientWaitPorts[State, Cause] {
   interrupted : () -> ClientWaitIssue[Cause]?
-  authorize : async () -> Result[Bool, Cause]
+  authorize : async () -> Result[Bool, ClientWaitIssue[Cause]]
   await_publication : async () -> Result[Unit, ClientWaitIssue[Cause]]
-  observe_status : async () -> Result[State, Cause]
+  await_change : async () -> Result[Unit, ClientWaitIssue[Cause]]
+  observe_status : async () -> Result[State, ClientWaitIssue[Cause]]
   state_wire : (State) -> Result[String, Cause]
 }
 

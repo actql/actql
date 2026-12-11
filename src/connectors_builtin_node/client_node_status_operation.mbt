@@ -158,6 +158,7 @@ pub fn client_node_status_run(
       @node_journal.same_stamp,
       read_only~,
       project_control=true,
+      observe_current_time=true,
     )
     finish_node_status(result)
   })
