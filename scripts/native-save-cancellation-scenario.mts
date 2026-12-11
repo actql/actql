@@ -568,6 +568,11 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
         owner.child.signalCode === null && Date.now() < deadline) await pause(2);
     assert(owner.stderrText().includes(marker), owner.stderrText());
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 1);
+    const submitted = db.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_submitted_intents'");
+    const pending = submitted.all();
+    assert.equal(pending.length, 1);
+    const terminal = JSON.parse(Buffer.from(asBody(pending[0]!.body)).toString());
+    assert.equal(JSON.parse(JSON.parse(terminal.run_state_original).state).status, 'succeeded');
     const indexes = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
     assert.equal(indexes.length, 1);
     await writeFile(join(project, 'committed-submission.json'), asBody(indexes[0]!.body));
@@ -577,9 +582,12 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
     assert.equal(stopped.stdout, '', 'the publishing command died before acknowledgement');
     const found = json(await run(['--mode', 'local', 'lookup-submission',
       '--submission-ref-file', 'committed-submission.json'], project)) as Lookup;
-    const result = await run(['result', found.requestId, '--result', names[0]!, '--format', 'jsonl'], project);
+    assert.deepEqual(submitted.all(), pending, 'reopening and locating the Run must not confirm its terminal again');
+    const resultArgs = ['result', found.requestId, '--result', names[0]!, '--format', 'jsonl'];
+    const result = await run(resultArgs, project);
     assert.equal(result.signal, null, result.stderr);
     assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(await run(resultArgs, project), result);
     const lines = result.stdout.trimEnd().split('\n');
     assert.equal(lines.length, rows);
     for (const [index, line] of lines.entries()) {
