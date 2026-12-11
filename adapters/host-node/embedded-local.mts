@@ -2686,9 +2686,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let checkpointRoute = configuredAccount === undefined ? undefined :
     await selectInstalledCheckpointRoute(configuredAccount, checkpointModel, {
       retainedCombinedEffect: retainedEffectRoot,
-      async mayDelegatePreparation(wire) {
+      async requiresOriginalPreparation(wire) {
         const runtime = await import(runtimeUrl.href);
-        return runtime.clientNodeAccountMayDelegatePreparation(runtime.executionAuthorizationAdmit(wire),
+        return runtime.clientNodeAccountRequiresOriginalPreparation(runtime.executionAuthorizationAdmit(wire),
           mode === 'local' ? principalId : undefined, configuredAccount.siteKey ?? 'actql-remote-host', REALIZATION_KEY);
       },
     });

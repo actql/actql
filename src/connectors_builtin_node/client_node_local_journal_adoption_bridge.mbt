@@ -441,20 +441,35 @@ pub fn client_require_node_published_result(
 }
 
 ///|
-/// Keep the existing preparation service until the combined Journal owns
-/// preparation holds. The normal installation still admits the Account.
-#export_name("clientNodeAccountMayDelegatePreparation")
-pub fn client_node_account_may_delegate_preparation(
+/// Keep pre-Run holds and installed Local Debug on their original service
+/// until the combined Journal owns them. The actual operation still admits
+/// the Account and checks Current at each original boundary.
+#export_name("clientNodeAccountRequiresOriginalPreparation")
+pub fn client_node_account_requires_original_preparation(
   account : AuthorizationAccount,
   principal : String?,
   connection : String,
   resource : String,
 ) -> Bool {
-  match account.state {
-    Admitted(configuration) =>
-      configuration.may_delegate_preparation(principal, connection, resource)
-    Missing => true
+  guard account.state is Admitted(configuration) else { return true }
+  if configuration.may_delegate_preparation(principal, connection, resource) {
+    return true
   }
+  guard principal is Some(principal) else { return false }
+  @authorization.evaluate_account(configuration, {
+    principal,
+    connection,
+    resource: "run",
+    operation: "pause",
+  })
+  is Allow(_) &&
+  @authorization.evaluate_account(configuration, {
+    principal,
+    connection,
+    resource,
+    operation: "write",
+  })
+  is Allow(_)
 }
 
 ///|

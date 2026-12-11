@@ -171,8 +171,8 @@ function installedCheckpointServices(authorization: Authorization) {
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {retainedCombinedEffect, mayDelegatePreparation}: Readonly<{
-      retainedCombinedEffect: boolean; mayDelegatePreparation(wire: string): Promise<boolean>;
+    {retainedCombinedEffect, requiresOriginalPreparation}: Readonly<{
+      retainedCombinedEffect: boolean; requiresOriginalPreparation(wire: string): Promise<boolean>;
     }>) {
   const services = installedCheckpointServices(authorization);
   if (services === 'none') return 'combined';
@@ -183,7 +183,7 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   // Stage 4b moves pre-Run holds. A file-backed Account can change while open.
   const {accountConfig, accountConfiguration} = authorization;
   return accountConfig != null || typeof accountConfiguration !== 'string' ||
-    await mayDelegatePreparation(accountConfiguration) ? 'legacy' : 'combined-signed';
+    await requiresOriginalPreparation(accountConfiguration) ? 'legacy' : 'combined-signed';
 }
 
 export function installedCheckpointLimits({checkpointTtlMs = 24 * 60 * 60 * 1000,
