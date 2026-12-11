@@ -152,8 +152,9 @@ test('pending Effect recovery indexes only unretired holdings and rejects a miss
   assert.deepEqual(store.snapshot(), original);
 });
 
-test('private Effect Result recovery seeks the partial index for unretired owners', t => {
-  const {database} = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+test('private Effect Result recovery seeks the partial index and rejects a catalog without it', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  const {database} = store;
   const namespace = 'effect_result_payload_owner';
   const run = 'sha256:' + '1'.repeat(64);
   const owner = Buffer.from(JSON.stringify(['actql-native-effect-result-payload-owner/0.1', run, run, run, run]));
@@ -170,6 +171,11 @@ test('private Effect Result recovery seeks the partial index for unretired owner
     .all(namespace, '').map(row => row.detail).join('\n');
   assert.match(plan, /\bSEARCH\b.*\bUSING INDEX actql_private_effect_result_recovery \(record_key>\?\)/u);
   assert.doesNotMatch(plan, /TEMP B-TREE/u);
+  store.inspectCombined();
+  database.exec('DROP INDEX actql_private_effect_result_recovery');
+  const original = store.snapshot();
+  assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(store.snapshot(), original);
 });
 
 test('inspect a retained WAL with no changes to original DB, WAL or SHM', t => {

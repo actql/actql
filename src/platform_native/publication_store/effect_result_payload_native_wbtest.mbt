@@ -516,23 +516,20 @@ async test "opening an index-free version 3 standalone Store enables private Res
   assert_eq(created.exit_code, 0)
   let request = native_payload_request(authority, label, 1024L)
   let generation = @payload.publication_payload_material_identity(request)
-  let existing = open_store_owned_with_custody(
-    library, root, authority, 65536L, 8L, 65536L, true,
+  // The existing-only SQLite opener supplies a Database for point access.
+  // The normal publication Store opener owns admission and recovery.
+  let existing = library.open_existing_database(path, 65536L).unwrap()
+  let write = existing.enter_store_operation(None).unwrap()
+  register_private_result_intent(
+    write,
+    request,
+    native_payload_cid(label + "-definition"),
+    (
+      native_payload_cid(label + "-uncommitted-run"),
+      native_payload_cid(label + "-checkpoint"),
+    ),
   ).unwrap()
-  existing
-  .with_write(write => {
-    register_private_result_intent(
-      write,
-      request,
-      native_payload_cid(label + "-definition"),
-      (
-        native_payload_cid(label + "-uncommitted-run"),
-        native_payload_cid(label + "-checkpoint"),
-      ),
-    )
-  })
-  .unwrap()
-  private_result_test_crash(existing)
+  existing.close_checked().unwrap()
   assert_private_result_index_fixture(path, "0")
 
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
