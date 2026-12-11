@@ -6926,7 +6926,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
       runExplanation: valuesExplanation(false),
       runExplanationContext: valuesExplanation(true),
-      runPlan: request => withRunMetadata(request, owner => installClientRunPlan({readRunPlan: moon.clientNodeReadRunPlan, control,
+      runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
           const evidence = owner.read('plan');
           return {runDefinition: control.admit('run_definition', evidence.definitionWire, request),
@@ -10179,7 +10179,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         ...(ownerViews?.sources(owned,value as Parameters<NonNullable<typeof ownerViews>['sources']>[1]) ?? [])];
     },
   });
-  const runPlan = installClientRunPlan({readRunPlan: moon.clientNodeReadRunPlan, authorize: authorizeObservation, control,
+  const runPlan = installClientRunPlan({authorize: authorizeObservation, control,
     lookupOriginal: ref => journal!.lookupRunPlanOriginal(ref, moon, control)});
   // Only the admitted installed Request owner and its actual compiled read
   // ports enable this operation. It never borrows Result permission or a

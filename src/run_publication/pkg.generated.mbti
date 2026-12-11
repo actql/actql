@@ -1640,6 +1640,8 @@ pub fn valid_contract_cid(String) -> Bool
 
 pub fn valid_digest(String) -> Bool
 
+pub fn valid_interactive_run_control_data(String, @canonical_json.CanonicalValue, Int32, Int32, Int32) -> Bool
+
 pub fn validate_captured_effect_dependency_bodies(Array[CapturedEffectDependencyBody], Array[CapturedEffectDependencyBody], Int32, CapturedEffectDependencyLimits) -> Result[Unit, CapturedEffectDependencyIssue]
 
 pub fn validate_delivery_payload_binding(PublicationContract, PublicationContract, PublicationContract, PublicationContract, DeliveryPayloadFacts, Int32, Int32, Int32) -> Result[Unit, DeliveryIssuanceIssue]

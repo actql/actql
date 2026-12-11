@@ -1,13 +1,13 @@
 // Read the original compiler evidence of an admitted Run. Authorization is
 // current; the stored map never creates an inspection or control permission.
-import {resumeControlOperationRef, validClientBody, snapshotClientRequest, validWireRunPlanViewShape, validWireRunSampleShape,
+import {resumeControlOperationRef, validClientBody, snapshotClientRequest, validWireRunSampleShape,
   withinResultDescriptionLimits} from
   '../../packages/client-wire/index.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import type {WireClientBodyByOperation, WireRunRef} from '../../packages/client-wire/index.js';
-import type {SavedRunPlanOriginal} from '../host-common/runtime-run-plan-control.mjs';
+import type {ReadRunPlan, RunPlanJournalOriginal, SavedRunPlanOriginal} from '../host-common/runtime-run-plan-control.mjs';
 import type {WireControlOperationLookup, WireControlOperationRef, WireLogicalMap, WirePlanView,
-  WireRunSample, WireSampleCapture, WireSampleSelector, WireSampleSource, WireRunPlanView} from
+  WireRunSample, WireSampleCapture, WireSampleSelector, WireSampleSource} from
   '../../packages/client-wire/interactive-control.generated.js';
 
 type PlanRequest = WireClientBodyByOperation['run-plan'] & Readonly<{
@@ -15,28 +15,15 @@ type PlanRequest = WireClientBodyByOperation['run-plan'] & Readonly<{
   signal?: AbortSignal;
 }>;
 type PlanOriginal = Readonly<{compiledPlanWire: string; planViewWire: string}>;
-type PlanOwner<Definition> = Readonly<{
-  runDefinition: Definition;
-  programDefinitionCid: string;
-  runAdmissionEvidence?: Readonly<{logicalPlanOriginal?: PlanOriginal}>;
-}>;
-export type NodeRunPlan = <Definition>(ref: WireRunRef, maxWireBytes: number,
-  authorize: () => boolean | PromiseLike<boolean>, live: () => undefined, lookup: () => PlanOwner<Definition> | undefined,
-  read: (original: PlanOwner<Definition>, saved: PlanOriginal) => string, valid: (view: unknown) => view is WireRunPlanView) =>
-  Promise<{view: WireRunPlanView} | {failure: unknown}>;
 type PlanInstallation<Definition> = Readonly<{
-  readRunPlan: NodeRunPlan;
   authorize(request: PlanRequest): boolean | PromiseLike<boolean>;
-  lookupOriginal(ref: WireRunRef): PlanOwner<Definition> | undefined;
-  control: Readonly<{
-    readStoredRunPlanOriginal(original: PlanOriginal, definition: Definition,
-      programDefinitionCid: string, limits: PlanRequest): string;
-  }>;
+  lookupOriginal(ref: WireRunRef): RunPlanJournalOriginal<Definition> | undefined;
+  control: Readonly<{readRunPlan: ReadRunPlan}>;
 }>;
 
 const failure = (code: string) => Object.assign(new Error(code), {code});
-export function installClientRunPlan<Definition>({readRunPlan, authorize, lookupOriginal, control}: PlanInstallation<Definition>) {
-  if (![readRunPlan, authorize, lookupOriginal, control?.readStoredRunPlanOriginal].every(method => typeof method === 'function')) {
+export function installClientRunPlan<Definition>({authorize, lookupOriginal, control}: PlanInstallation<Definition>) {
+  if (![authorize, lookupOriginal, control?.readRunPlan].every(method => typeof method === 'function')) {
     throw new TypeError('InvalidClientRunPlanInstallation');
   }
   return async (request: PlanRequest) => {
@@ -47,14 +34,10 @@ export function installClientRunPlan<Definition>({readRunPlan, authorize, lookup
     if (!validClientBody('run-plan', {connection, ref, maxWireBytes, maxNodes, maxDepth})) {
       throw new TypeError('InvalidRunPlanRequest');
     }
-    const outcome = await readRunPlan(ref, maxWireBytes, () => authorize(selected), () => {
+    return control.readRunPlan(ref, selected, () => authorize(selected), () => {
       signal?.throwIfAborted();
       return undefined;
-    }, () => lookupOriginal(ref), (original, saved) => control.readStoredRunPlanOriginal(
-        saved, original.runDefinition, original.programDefinitionCid, selected),
-      validWireRunPlanViewShape);
-    if ('failure' in outcome) throw outcome.failure;
-    return outcome.view;
+    }, () => lookupOriginal(ref));
   };
 }
 

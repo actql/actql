@@ -4,15 +4,7 @@ type NodeRunPlanOriginal
 
 ///|
 #external
-type NodeRunPlanEvidence
-
-///|
-#external
-type NodeRunPlanRef
-
-///|
-#external
-type NodeRunPlanView
+type NodeRunPlanWires
 
 ///|
 #external
@@ -31,39 +23,50 @@ extern "js" fn await_run_plan_authority(
   #|}
 
 ///|
-extern "js" fn run_plan_original(
-  lookup : () -> NodeRunPlanOriginal,
-  present : (NodeRunPlanOriginal) -> NodeRunPlanOriginal?,
-  absent : () -> NodeRunPlanOriginal?,
-) -> NodeRunPlanOriginal? = "(lookup, present, absent) => { const value = lookup(); return value === undefined ? absent() : present(value); }"
-
-///|
-extern "js" fn run_plan_evidence(
-  original : NodeRunPlanOriginal,
-  present : (NodeRunPlanEvidence, String, String) -> @publication_host.ClientSavedRunPlan[
-    NodeRunPlanEvidence,
-  ]?,
-  absent : () -> @publication_host.ClientSavedRunPlan[NodeRunPlanEvidence]?,
-) -> @publication_host.ClientSavedRunPlan[NodeRunPlanEvidence]? =
-  #|(original, present, absent) => {
-  #|  const saved = original.runAdmissionEvidence?.logicalPlanOriginal;
-  #|  return saved === undefined ? absent() : present(saved, saved.compiledPlanWire, saved.planViewWire);
+extern "js" fn node_run_plan_wires(
+  data : NodeRunPlanWires,
+  transfer : (Int32, String?, String?) -> @publication_host.ClientStoredRunPlanWires,
+  text : (String) -> String?,
+  absent : () -> String?,
+) -> @publication_host.ClientStoredRunPlanWires =
+  #|(data, transfer, text, absent) => {
+  #|  const keys = data && typeof data === 'object' && !Array.isArray(data) ? Object.keys(data) : [];
+  #|  const field = (key) => keys.includes(key) && typeof data[key] === 'string' ? text(data[key]) : absent();
+  #|  return transfer(keys.length, field('compiledPlanWire'), field('planViewWire'));
   #|}
 
 ///|
-extern "js" fn run_plan_view(
-  version : String,
-  reference : NodeRunPlanRef,
-  wire : String,
-) -> NodeRunPlanView = "(version, ref, wire) => ({version, run_ref: {...ref}, plan_view: JSON.parse(wire)})"
+fn bind_node_run_plan_wires(
+  data : NodeRunPlanWires,
+) -> @publication_host.ClientStoredRunPlanWires {
+  node_run_plan_wires(
+    data,
+    (fields, compiled, view) => { fields, compiled, view, },
+    wire => Some(wire),
+    () => None,
+  )
+}
 
 ///|
-extern "js" fn serialize_run_plan_view(view : NodeRunPlanView) -> String = "(view) => JSON.stringify(view)"
+extern "js" fn node_run_plan_lookup(
+  lookup : () -> NodeRunPlanOriginal,
+  transfer : (
+    @publication.PublicationContract,
+    String,
+    @publication_host.ClientStoredRunPlanWires?,
+  ) -> @publication_host.ClientSavedRunPlan?,
+  plan : (NodeRunPlanWires) -> @publication_host.ClientStoredRunPlanWires?,
+  absent_plan : () -> @publication_host.ClientStoredRunPlanWires?,
+  absent : () -> @publication_host.ClientSavedRunPlan?,
+) -> @publication_host.ClientSavedRunPlan? =
+  #|(lookup, transfer, plan, absentPlan, absent) => {
+  #|  const row = lookup();
+  #|  return row === undefined ? absent() :
+  #|    transfer(row[0], row[1], row[2] === undefined ? absentPlan() : plan(row[2]));
+  #|}
 
 ///|
-extern "js" fn node_run_plan_success(
-  view : NodeRunPlanView,
-) -> NodeRunPlanOutcome = "(view) => ({view})"
+extern "js" fn node_run_plan_success(wire : String) -> NodeRunPlanOutcome = "(wire) => ({wire})"
 
 ///|
 extern "js" fn node_run_plan_failure(
@@ -74,21 +77,62 @@ extern "js" fn node_run_plan_failure(
 extern "js" fn node_run_plan_error(code : String) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
 
 ///|
+extern "js" fn node_run_plan_type_error(
+  message : String,
+) -> @node_journal.HostError = "(message) => new TypeError(message)"
+
+///|
+fn node_stored_plan_error(
+  issue : @publication_host.ClientStoredRunPlanIssue,
+) -> @node_journal.HostError {
+  match issue {
+    InvalidOriginal =>
+      node_run_plan_type_error("Invalid Client original plan evidence")
+    ForeignPlan =>
+      node_run_plan_type_error("Foreign Client original plan evidence")
+    InvalidCompiledPlan | InvalidLogicalMap =>
+      node_run_plan_error("MoonBitHostFailure")
+    ForeignLogicalMap => node_run_plan_error("RunHostOriginalMapRejected")
+  }
+}
+
+///|
+#export_name("clientNodeReadStoredRunPlan")
+pub fn client_node_read_stored_run_plan(
+  original : NodeRunPlanWires,
+  definition : @publication.PublicationContract,
+  program_cid : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> NodeRunPlanOutcome {
+  match
+    @publication_host.client_read_stored_run_plan_wire(
+      bind_node_run_plan_wires(original),
+      definition,
+      program_cid,
+      (max_bytes, max_nodes, max_depth),
+    ) {
+    Ok(wire) => node_run_plan_success(wire)
+    Err(issue) => node_run_plan_failure(node_stored_plan_error(issue))
+  }
+}
+
+///|
 #export_name("clientNodeReadRunPlan")
 pub fn client_node_read_run_plan(
-  reference : NodeRunPlanRef,
-  max_wire_bytes : Int32,
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   authorize : () -> @js_async.Promise[Bool],
   live : () -> Unit,
   lookup : () -> NodeRunPlanOriginal,
-  read : (NodeRunPlanOriginal, NodeRunPlanEvidence) -> String,
-  valid : (NodeRunPlanView) -> Bool,
 ) -> @js_async.Promise[NodeRunPlanOutcome] {
   @js_async.Promise::from_async(() => {
     let ports : @publication_host.ClientRunPlanReadPorts[
-      NodeRunPlanOriginal,
-      NodeRunPlanEvidence,
-      NodeRunPlanView,
       @node_journal.HostError,
     ] = {
       authorize: () => {
@@ -99,35 +143,29 @@ pub fn client_node_read_run_plan(
         )
       },
       require_live: () => @node_journal.attempt(live),
-      lookup: () => {
+      read_journal: () => {
         @node_journal.attempt(() => {
-          run_plan_original(lookup, value => Some(value), () => None)
-        })
-      },
-      evidence: original => {
-        @node_journal.attempt(() => {
-          run_plan_evidence(
-            original,
-            (original, compiled_plan_wire, plan_view_wire) => {
-              Some({ original, compiled_plan_wire, plan_view_wire, })
+          node_run_plan_lookup(
+            lookup,
+            (definition, program_cid, plan) => {
+              Some({ definition, program_cid, plan, })
             },
+            data => Some(bind_node_run_plan_wires(data)),
+            () => None,
             () => None,
           )
         })
       },
-      read: (original, saved) => {
-        @node_journal.attempt(() => read(original, saved))
-      },
-      project: (version, wire) => {
-        @node_journal.attempt(() => run_plan_view(version, reference, wire))
-      },
-      valid: view => @node_journal.attempt(() => valid(view)),
-      serialize: view => {
-        @node_journal.attempt(() => serialize_run_plan_view(view))
-      },
     }
-    match @publication_host.client_read_saved_run_plan(max_wire_bytes, ports) {
-      Ok(view) => node_run_plan_success(view)
+    match
+      @publication_host.client_read_saved_run_plan(
+        namespace_id,
+        authority_scope_cid,
+        run_definition_cid,
+        (max_bytes, max_nodes, max_depth),
+        ports,
+      ) {
+      Ok(wire) => node_run_plan_success(wire)
       Err(RunObservationAccessDenied) =>
         node_run_plan_failure(node_run_plan_error("RunObservationAccessDenied"))
       Err(ClientOperationUnavailable) =>
@@ -136,6 +174,8 @@ pub fn client_node_read_run_plan(
         node_run_plan_failure(
           node_run_plan_error("InvalidClientHostRunPlanView"),
         )
+      Err(StoredPlan(issue)) =>
+        node_run_plan_failure(node_stored_plan_error(issue))
       Err(RunPlanHostFailure(cause)) => node_run_plan_failure(cause)
     }
   })
