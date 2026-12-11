@@ -219,6 +219,7 @@ for (const entry of sourcePaths) {
 }
 if (external !== undefined) {
   for (const entry of inputs.dataInputs!) external.outputPath(relative(external.host.root, join(destination, entry.destination)));
+  external.outputPath(relative(external.host.root, join(destination, '_build/native')));
 }
 if (stat('adapters') !== undefined) walk(join(destination, 'adapters'));
 const outputs = new Map<string, Buffer>();
@@ -234,8 +235,8 @@ for (const {path, source} of sourcePaths) {
 const dataInputs = external === undefined
   ? inputs.dataFiles.map(path => ({source: join(root, path), destination: path})) : inputs.dataInputs!;
 for (const entry of dataInputs) outputs.set(entry.destination, readFileSync(entry.source));
-const nativeOutputs = external !== undefined ? new Map<string, Buffer>()
-  : nativeInputs === undefined ? buildNodeDirectoryNative({root, destination, check})
+const nativeOutputs = nativeInputs === undefined
+  ? buildNodeDirectoryNative({root: inputs.coreRoot ?? root, destination, check})
   : assembleNodeDirectoryNative({root, destination, check, selection: nativeInputs,
     expectedSha256: nativeInputsSha256});
 if (outputs.has(initialControlPackageOriginal)) {
