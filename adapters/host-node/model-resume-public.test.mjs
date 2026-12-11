@@ -905,10 +905,11 @@ for (const corruption of ['additional capacity row', 'missing Entry', 'settlemen
   });
 }
 
-test('public Model local: ordinary Local refuses cancellation without run/cancel', async t => {
+test('public Model local: ordinary Local lets the owner cancel without run/cancel', async t => {
   const f = await fixture(t, {immediate: true});
-  const report = f.phase('ordinary-cancel-denied');
-  assert.equal(report.refused, 'refused');
+  const report = f.phase('ordinary-owner-cancel');
+  assert.equal(report.status, 'succeeded');
+  assert.equal(report.cancellation, 'already_terminal');
   assertSends(f, ['alpha']);
 });
 

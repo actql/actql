@@ -424,7 +424,7 @@ const authorization = {...checkpointAuthorization, accountConfiguration};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
 const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
-  authorization: phase === 'ordinary-cancel-denied' ? {accountConfiguration}
+  authorization: phase === 'ordinary-owner-cancel' ? {accountConfiguration}
     : options.combined ? {accountConfiguration, observe: authorization.observe}
     : changePreparationAuthority ? {...checkpointAuthorization, accountConfig} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
@@ -631,14 +631,22 @@ const execute = async () => { try {
     output({problem: receipt.problem.code});
     return;
   }
-  if (phase === 'ordinary-cancel-denied') {
+  if (phase === 'ordinary-owner-cancel') {
     run = await client!.start(program);
-    const state = await run.wait({signal: AbortSignal.timeout(15000)});
+    // Publication may be visible before the physical stop increments control.
+    const state = await until(async () => {
+      const observed = await run!.status();
+      return observed.control?.physical_stop === 'confirmed' ? observed : undefined;
+    });
     assert.equal(state.status, 'succeeded');
-    const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision: state.control!.revision});
-    assert.equal(result.kind, 'refused');
-    if (result.kind === 'refused') assert.equal(result.reason, 'authorization');
-    output({status: state.status, refused: result.kind});
+    const expectedRevision = state.control!.revision;
+    const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision});
+    assert.equal(result.kind, 'already_satisfied');
+    assert.equal(result.cancellation.kind, 'already_terminal');
+    assert.equal(result.cancellation.revision, expectedRevision);
+    assert.deepEqual(await run.lookupCancellation(result.cancellation.cancelRef),
+      {kind: 'found', cancellation: result.cancellation});
+    output({status: state.status, cancellation: result.cancellation.kind});
     return;
   }
   try {

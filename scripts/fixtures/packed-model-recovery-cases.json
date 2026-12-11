@@ -57,7 +57,7 @@
   "public Model local: immediate Allow finishes once across process restart",
   "public Model local: immediate Allow records a sent unknown before provider invocation",
   "public Model local: lost fence acknowledgement retains original pending cancellation across restart",
-  "public Model local: ordinary Local refuses cancellation without run/cancel",
+  "public Model local: ordinary Local lets the owner cancel without run/cancel",
   "public Model local: original cancellation survives after final COMMIT reply loss",
   "public Model local: original cancellation survives before final COMMIT reply loss",
   "public Model local: refuses an admitted submission after Allow changes to Delegate",
