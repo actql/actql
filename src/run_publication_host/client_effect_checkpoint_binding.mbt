@@ -68,6 +68,25 @@ fn validate_client_effect_review_checkpoint_subject(
     @checkpoint.EffectScopeApproved,
   ],
 ) -> Result[Unit, ClientEffectCheckpointBindingIssue] {
+  match
+    validate_client_effect_checkpoint_subject(allowed, definition, artifact) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if artifact.checkpoint.phase != @checkpoint.Commit ||
+    artifact.checkpoint.kind != @checkpoint.EffectSet ||
+    artifact.checkpoint.requirements != requirements {
+    return Err(UnsupportedReview)
+  }
+  validate_client_effect_checkpoint_lifetime(allowed, definition, artifact)
+}
+
+///|
+fn validate_client_effect_checkpoint_subject(
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  artifact : @checkpoint.SealedCheckpoint,
+) -> Result[Unit, ClientEffectCheckpointBindingIssue] {
   let run_id = match @publication.run_definition_run_id(definition) {
     Ok(value) => value
     Err(_) => return Err(ForeignSubject)
@@ -80,11 +99,15 @@ fn validate_client_effect_review_checkpoint_subject(
   if artifact.checkpoint.subject != expected {
     return Err(ForeignSubject)
   }
-  if artifact.checkpoint.phase != @checkpoint.Commit ||
-    artifact.checkpoint.kind != @checkpoint.EffectSet ||
-    artifact.checkpoint.requirements != requirements {
-    return Err(UnsupportedReview)
-  }
+  Ok(())
+}
+
+///|
+fn validate_client_effect_checkpoint_lifetime(
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  artifact : @checkpoint.SealedCheckpoint,
+) -> Result[Unit, ClientEffectCheckpointBindingIssue] {
   // Inspection remains possible after expiry. These checks prohibit extending
   // the ORIGINAL evidence window; a current start/approval check is separate.
   guard @publication.run_definition_lifetime(definition) is Some((_, until)) else {

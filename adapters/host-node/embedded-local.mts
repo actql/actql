@@ -13,7 +13,8 @@ import {openHostInitializationPreparation, closeHostInitializationPreparation}
 import {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
 import {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs';
 import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
-import {runtimeField, runtimeIsError, runtimeIsOk, runtimeIsOkRequired, runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsBoxedSome, runtimeIsError, runtimeIsOk, runtimeIsOkRequired,
+  runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 // Private selected-namespace DATA reader. Exporting this pure operation does
 // not expose the startup issuer or authenticate a caller-created packet.
 export {snapshotInitialControlHostInput} from './initial-control-host-input.mjs';
@@ -599,6 +600,9 @@ type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationCont
   NonNullable<Parameters<typeof prepareInstalledProjectLocalFiles>[0]> &
   Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & Readonly<{
     clientNodeInstalledHostProfile(remote: boolean, scopeRef: string, workspace: string, debugOperations: boolean): string;
+    clientNodeHostConnectionMatches(principal: string, mode: string, namespace: string, authorityScope: string,
+      actor: string, connectionMode: string, connectionOwner: string, hasReference: boolean,
+      requestedNamespace: string, requestedScope: string): boolean;
     clientProgramInstallMockProfile?(maxBytes: number, maxNodes: number, maxDepth: number,
       maxMembers: number, contractNodes: number, contractDepth: number, contractTextBytes: number,
       maxWork: number): unknown;
@@ -2409,13 +2413,14 @@ function bindNodeHostNegotiation(moon: BootstrapRuntime, scopeRef: string, mode:
   };
 }
 
-function bindInstalledHostConnection(mode: 'local' | 'remote', principalId: string,
+function bindInstalledHostConnection(moon: Pick<BootstrapRuntime, 'clientNodeHostConnectionMatches'>,
+    mode: 'local' | 'remote', principalId: string,
     scope: NonNullable<HostConnectionInput['ref']>, assertCurrent?: () => undefined) {
   return ({principalId: actual, connection, ref}: HostConnectionInput) => {
     assertCurrent?.();
-    return actual === principalId &&
-      (connection as WireConnection).mode === mode && (connection as WireConnection).owner === mode &&
-      (ref === undefined || ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid);
+    const {mode: connectionMode, owner} = connection as WireConnection;
+    return moon.clientNodeHostConnectionMatches(principalId, mode, scope.namespaceId, scope.authorityScopeCid,
+      actual, connectionMode, owner, ref !== undefined, ref?.namespaceId ?? '', ref?.authorityScopeCid ?? '');
   };
 }
 
@@ -2679,6 +2684,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     projectProfile?.originalsForRuntime(projectRuntime).selected === 'mock';
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
+  const standardLocal = mode === 'local' && configuredAccount === undefined &&
+    (authorization === undefined || authorization !== null && typeof authorization === 'object' && !Array.isArray(authorization));
+  const checkpointAuthorization = configuredAccount ?? (standardLocal ? authorization : undefined);
+  const missingRemoteSubmissionAccount = mode === 'remote' && configuredAccount === undefined
+    ? authorization === undefined ? 'authorization_omitted' : 'account_missing'
+    : undefined;
+  const reportSubmissionEpochAvailability = (report: DiagnosticDelivery) => {
+    if (missingRemoteSubmissionAccount !== undefined) {
+      if (authorization?.observe === undefined) {
+        process.emitWarning(missingRemoteSubmissionAccount, 'SubmissionEpochUnavailable');
+      } else {
+        report('submission_epoch_unavailable', {reason: missingRemoteSubmissionAccount});
+      }
+    }
+  };
+  const authorizesSubmissionOperation = (operation: string) =>
+    missingRemoteSubmissionAccount === undefined ||
+    operation !== 'submit-intent' && operation !== 'submit-named-intent' && operation !== 'restart-intent';
   const modelSdkInstallation = llm === undefined ? undefined : preparation.modelSdkInstallation();
   const checkpointModel = modelInstallation ?? modelSdkInstallation?.verifiedSdkInstallations ??
     (llm !== undefined && project !== undefined &&
@@ -2686,22 +2709,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const configuredSourceOnly = selectedSourcePaths.length > 0 && selectedEffectPaths.length === 0 &&
     originalSourcePreparation === undefined && effectInstallation === undefined && llm === undefined;
   const retainedEffectRoot = selectedEffectPaths.length !== 0 && hasCanonicalHostDatabase(root);
-  let checkpointRoute = configuredAccount === undefined ? undefined :
-    await selectInstalledCheckpointRoute(configuredAccount, checkpointModel, {
-      configuredSourceOnly, retainedCombinedEffect: retainedEffectRoot,
+  let checkpointRoute = checkpointAuthorization == null ? undefined :
+    await selectInstalledCheckpointRoute(checkpointAuthorization, checkpointModel, {
+      configuredSourceOnly, retainedCombinedEffect: retainedEffectRoot, standardLocal,
       async requiresOriginalPreparation(wire) {
         const runtime = await import(runtimeUrl.href);
         return runtime.clientNodeAccountRequiresOriginalPreparation(runtime.executionAuthorizationAdmit(wire),
-          mode === 'local' ? principalId : undefined, configuredAccount.siteKey ?? 'actql-remote-host', REALIZATION_KEY);
+          mode === 'local' ? principalId : undefined, checkpointAuthorization.siteKey ?? 'actql-remote-host', REALIZATION_KEY);
       },
     });
   // Stage 4b moves the pre-Run holds of an already installed legacy Host.
-  if (checkpointRoute === 'combined-signed' && await hasRetainedLegacyCheckpointJournal(root)) {
+  if (!standardLocal && checkpointRoute === 'combined-signed' && await hasRetainedLegacyCheckpointJournal(root)) {
     rejectCanonicalHostState(root);
     checkpointRoute = 'legacy';
   }
-  const canonicalAccount = (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
-    (authorization === undefined || configuredAccount !== undefined && checkpointRoute !== 'legacy');
+  const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
+    (mode === 'local' || observationConnection === undefined)) && checkpointRoute !== 'legacy';
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
     (retainedEffectRoot || originalSourcePreparation === undefined &&
       (selectedSourcePaths.length === 0 || configuredSourceOnly) &&
@@ -2820,8 +2843,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       projectSources?: ReturnType<typeof readInstalledProjectSourcePreparation>['sources']) {
     const options = {directory: join(root, 'publication'), ...hostResultStorePolicy};
     const account = mockAccount?.authorization ?? configuredAccount;
+    const configuredScope = configuredHostScope();
     const source = {moon, principal: principalId, observedAt: now(),
-      ...(mode === 'local' && configuredSourceOnly ? {configuredSourceScope: configuredHostScope()} : {}),
+      localSource: {scope: configuredScope, sourceSubmission: configuredSourceOnly},
       ...(mockSourceInstallation ? {} : {rootRoster: {kind: 'configured' as const,
         files: [...selectedSourcePaths, ...selectedEffectPaths,
           ...(typeof account?.accountConfig === 'string' ? [account.accountConfig] : [])],
@@ -2834,9 +2858,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         preparation.openCanonicalValuesInstallation(options, {...source, profile: 'standard', subjects},
           epoch, accountConstruction))
       : preparation.openCanonicalValuesInstallation(options, {...source, profile: 'configured',
-        httpsScope: mode === 'remote' ? configuredHostScope() : undefined,
+        httpsScope: mode === 'remote' ? configuredScope : undefined,
         ...(mode === 'local' && retainedEffectRoot && selectedSourcePaths.length !== 0
-          ? {retainedSourceAdoption: {authorityScopeCid: configuredHostScope()}} : {}),
+          ? {retainedSourceAdoption: {authorityScopeCid: configuredScope}} : {}),
         currentAuthorization: {...account, siteKey: account.siteKey ?? 'actql-remote-host'}}, epoch, accountConstruction);
   }
   async function releaseLocalSigningRecovery(recovered: RecoveredEffect | undefined) {
@@ -3759,7 +3783,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   async function prepareInstalledAcquisition(input: Pick<DispatchInstallation, 'registry' | 'values' | 'fragment' | 'ordered'> &
       Readonly<{preparedProgram: unknown; requestIdentity: unknown; occurrence: AcquisitionOccurrence;
-      sourceAccess?: SourceAccess; preparedSource?: Parameters<AcquireSource>[3]; requireImmediateReadAuthorization: boolean}>,
+      sourceAccess?: SourceAccess; preparedSource?: Parameters<AcquireSource>[3]; requireImmediateReadAuthorization: boolean;
+      requireSourceReadBeforeAdmission?: boolean}>,
       diagnostic: ReturnType<typeof createDiagnosticObserver>) {
     const {preparedProgram, requestIdentity, occurrence} = input;
     const selected = checked(moon.clientProgramSelectInstalledSourceInput(
@@ -4560,11 +4585,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   if (useCanonicalResult) {
     const checkpointSigning = authorization != null &&
-        (authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
+        (checkpointRoute === 'combined-signed' || checkpointRoute === 'combined-model' ||
+          authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
           retainedEffectRoot && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
       } : undefined;
-    const checkpointLimits = checkpointSigning === undefined ? undefined : installedCheckpointLimits(authorization!);
+    const signedSource = configuredSourceOnly && checkpointSigning !== undefined;
+    let delivery: DiagnosticDelivery;
+    let checkpointLimits: ReturnType<typeof installedCheckpointLimits> | undefined;
+    try {
+      delivery = createDiagnosticObserver(authorization?.observe);
+      checkpointLimits = checkpointSigning === undefined ? undefined : installedCheckpointLimits(authorization!);
+    } catch (cause) {
+      throw await retainInstalledHostInitializationFailure(cause, {sourceProfile, installedEffect});
+    }
     const installation = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     const {principal, journal: canonicalJournal} = installation;
     authorityScopeCid = installation.authorityScopeCid;
@@ -4575,13 +4609,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       selectedJournalOwner.assertCurrent();
       return undefined;
     };
-    const hostConnection = bindInstalledHostConnection(mode, principal, scope, current);
+    const hostConnection = bindInstalledHostConnection(moon, mode, principal, scope, current);
+    const scopeRuntime = moon as typeof moon & {
+      clientSelectNodeValuesReferencedScope(policy: object, requested: string): 'current' | 'retained_source' | 'foreign';
+    };
+    const referencedScope = (requested: string) =>
+      scopeRuntime.clientSelectNodeValuesReferencedScope(installation.policy.original, requested);
+    const readScope = ({principalId, connection, ref}: HostConnectionInput) => {
+      if (!hostConnection({principalId, connection})) return undefined;
+      if (ref === undefined) return scope;
+      return ref.namespaceId === namespaceId && referencedScope(ref.authorityScopeCid) !== 'foreign' ? ref : undefined;
+    };
+    const readConnection = (request: HostConnectionInput) => readScope(request) !== undefined;
     const checkpointActors = checkpointSigning === undefined ? undefined
       : checkpointRoles(principal, checkpointSigning.trusted, authorization?.reviewReaders);
     const checkpointConnection = bindInstalledCheckpointConnection(mode,
       actor => checkpointActors?.canList(actor) ?? actor === principal);
     const checkpointInstallation = (config: NonNullable<typeof authorization>) => ({
-      ...scope, ...checkpointSourceOptions(), authorization: config, ownerPrincipal: principal,
+      ...scope, ...checkpointSourceOptions(), authorization: standardLocal ? {...config, ...localAuthorization} : config,
+      ownerPrincipal: principal,
       siteKey: config.siteKey ?? 'actql-remote-host',
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY, environmentCid: evidenceCid,
     });
@@ -4603,32 +4649,47 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const requestPreparation = preparation.requestPreparation();
     const sequenceContracts = preparation.readSequenceContracts();
     const observation = installHostObservation(observationConnection, {journal: canonicalJournal,
-      runId: ref => ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid
+      runId: ref => ref.namespaceId === scope.namespaceId && referencedScope(ref.authorityScopeCid) !== 'foreign'
         ? canonicalJournal.observationStorage().runId?.(ref) : undefined});
     const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
-      principalId: principal, ...scope, observation});
+      principalId: principal, ...scope, observation,
+      matchesReadScope: requested => referencedScope(requested) !== 'foreign'});
     const authorizeReadConnection = createLocalReadConnectionAuthorization({
-      profile: mode === 'remote' || checkpointRoute === 'combined-signed' ? 'protected-values' : 'values', hostConnection,
+      profile: mode === 'remote' || checkpointRoute === 'combined-signed' || signedSource ? 'protected-values' : 'values',
+      hostConnection,
       authorizeLocalRun: readAuthorization.run, ...scope});
-    const delivery = createDiagnosticObserver(authorization?.observe);
     diagnostic = Object.assign((event: unknown, detail: unknown) => {
       observation?.diagnostic(event as Parameters<NonNullable<typeof observation>['diagnostic']>[0],
         detail as Parameters<NonNullable<typeof observation>['diagnostic']>[1]);
       delivery(event, detail);
     }, {close: delivery.close, status: delivery.status});
+    reportSubmissionEpochAvailability(diagnostic);
     const withOperation = observation === undefined ? undefined :
       (operation: Parameters<BootstrapPort['perform']>[0], run: () => Promise<unknown>) =>
         observation.run(operation, undefined, run);
     const connectionPorts = {
       workspaceForPrincipal: () => workspaceId,
       async authorizeConnection(request: Parameters<InProcessInstall['authorizeConnection']>[0]) {
+        if (!authorizesSubmissionOperation(request.operation)) return false;
         if (request.operation === 'checkpoints' || request.operation === 'checkpoint-review' || request.operation === 'resolve') {
           return checkpointConnection(request);
+        }
+        const {ref} = request;
+        if (ref !== undefined && referencedScope(ref.authorityScopeCid) === 'retained_source') {
+          switch (request.operation) {
+            case 'attach': case 'status': case 'wait': case 'inspect-run': case 'owner-observations':
+            case 'run-plan': case 'run-explanation': case 'run-explanation-context':
+              return readConnection(request) && await readAuthorization.run({
+                principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
+            case 'read': case 'result-describe': case 'delivery-attempt':
+              return readConnection(request);
+            default: return false;
+          }
         }
         return await authorizeReadConnection(request) || request.operation === 'connect' && checkpointConnection(request);
       },
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
-        request => request.principalId === principal
+        request => missingRemoteSubmissionAccount === undefined && request.principalId === principal
           ? issueNodeClientSubmissionEpoch({journal: canonicalJournal, moon, authorizedScope}, request)
           : Promise.resolve(undefined)),
     };
@@ -4864,7 +4925,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       inferPlanFor: prepared => inferSelections.get(prepared as object)?.graph,
       resultPolicyOriginalFor: effectResultPolicy,
     });
-    type LiveEffectMaterials = Readonly<{cid: string; materials: unknown}>;
+    type LiveEffectMaterials = Readonly<{cid: string; materials: object;
+      publicationCapacity: ReturnType<typeof prepareOrdinaryEffect>['publicationCapacity']}>;
     const liveEffectMaterials = new WeakMap<object, LiveEffectMaterials>();
     type ModelResumePreparation = Readonly<{
       definition: object; request: object;
@@ -4903,6 +4965,36 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       request: unknown; definition: unknown; intent: RetainEffectInputArgs[1];
       materials: Readonly<{materials_cid: string; materials_wire: string; submission_reference: string}>;
     }>;
+    function selectCombinedEffectTarget(facts: Pick<TargetReadFacts, 'prepared' | 'compilation'>) {
+      const updateTargetSelections = updateTargetOriginals?.selectionsOf(facts.prepared);
+      const selected = selectedInstalledEffect({...facts, updateTargetSelections});
+      return {selected, updateTargetSelections};
+    }
+    function combinedEffectTargetReads(target: ReturnType<typeof selectCombinedEffectTarget>,
+        facts: Pick<TargetReadFacts, 'prepared' | 'compilation' | 'runDefinition'>,
+        ref: WireRunRef, submission: unknown, signal: AbortSignal | undefined, assertCurrent: () => undefined,
+        firstTargetAuthorization: NonNullable<TargetReadOptions['firstTargetAuthorization']>, allowDefer: boolean,
+        retainedApprovals?: TargetReadOptions['retainedApprovals']) {
+      const {selected, updateTargetSelections} = target;
+      if (selected?.targetReadInventory === undefined) return undefined;
+      const targetCurrent = () => {
+        signal?.throwIfAborted();
+        assertCurrent();
+        if (updateTargetSelections !== undefined) selectedInstalledEffect({...facts, updateTargetSelections});
+        return undefined;
+      };
+      targetCurrent();
+      return effectTargetReadContinuation({
+        runId: control.runDefinitionRunId(facts.runDefinition), runDefinitionCid: ref.runDefinitionCid,
+        unitId: moon.clientProgramEffectCompilationUnitId(facts.compilation),
+        declaredResults: moon.clientProgramEffectCompilationResultNames(facts.compilation),
+        submission, principalId: local.principal, signal,
+        inventory: selected.targetReadInventory({...facts, ref, moon, updateTargetSelections,
+          ...(updateTargetSelections === undefined ? {} : {assertUpdateSelectionCurrent: targetCurrent})}),
+        effectTargetAuthority: installedEffect?.effects === undefined ? undefined : selected.targetReadAuthorization,
+        assertCurrent: targetCurrent, assertOriginalCurrent: targetCurrent, firstTargetAuthorization, allowDefer, retainedApprovals,
+      });
+    }
     async function restoreApprovedEffect(original: EffectResumeOriginal, assertCurrent: () => undefined,
         signal: AbortSignal | undefined) {
       const identity = original.request;
@@ -4920,7 +5012,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             moon.strategyPublicationContractJson(definition) !== runDefinition.wire) {
           throw clientOperationError('ForeignInstalledEffectManagedRun');
         }
+        const {queryTime, queryTimePreparation} = effectCompiler!.restoreQueryTime(effectCompiler!.queryTimeRequired(live.prepared),
+          live.prepared, allowed, definition, identity);
         return {managed: live, identity: live.request, runDefinition, originalSubmittedIntent: submitted,
+          resultPolicyOriginal: effectResultPolicy(live.prepared), queryTime, queryTimePreparation,
+          publicationCapacity: originalMaterials.publicationCapacity,
           materials: originalMaterials.materials, prepared: live.prepared, compilation, allowed, definition};
       }
       if (effectCompiler === undefined) throw clientOperationError('ClientProgramUnsupported');
@@ -4934,10 +5030,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const modelCompiled = inferSelections.has(prepared) ? control.adoptCheckedClientEffectInferRun(
             allowed, runDefinition, resultPolicyOriginal, localContractLimits) : undefined;
           assertCurrent();
-          prepareManagedEffectDefinition(Object.freeze({prepared, identity, compilation, allowed, definition, runDefinition,
+          const {publicationCapacity} = prepareManagedEffectDefinition(Object.freeze({prepared, identity, compilation, allowed, definition, runDefinition,
             resultPolicyOriginal, modelCompiled, queryTime, queryTimePreparation}));
           return {managed: preparation.effectManagedPlanRun(moon, prepared, identity as object),
-            identity, runDefinition, originalSubmittedIntent: submitted, ...restored};
+            identity, runDefinition, originalSubmittedIntent: submitted, ...restored,
+            queryTime, queryTimePreparation, resultPolicyOriginal, publicationCapacity};
         });
     }
     function prepareOrdinaryEffect(submission: NodeValuesSubmissionOriginal['request'],
@@ -4970,8 +5067,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const {publicationCapacity} = prepareManagedEffectDefinition(facts);
       if (publicationCapacity === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
       const managed = preparation.effectManagedPlanRun(moon, prepared, identity);
-      const runtime = moon as typeof moon & {clientNodeEffectLiveMaterials(issued: unknown): LiveEffectMaterials};
-      liveEffectMaterials.set(prepared, runtime.clientNodeEffectLiveMaterials(materials));
+      const runtime = moon as typeof moon & {clientNodeEffectLiveMaterials(issued: unknown): Pick<LiveEffectMaterials, 'cid' | 'materials'>};
+      liveEffectMaterials.set(prepared, {...runtime.clientNodeEffectLiveMaterials(materials), publicationCapacity});
       const {fund} = requireSubmissionWork(submission);
       return Object.freeze({requested: identity as object, definition, facts, managed, publicationCapacity, modelCompiled,
         firstWrite: {
@@ -5037,6 +5134,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               occurrence: position === undefined ? directSourceOccurrence(prepared, index)
                 : {stage: position[0], input: position[1], task: position[2]},
               ...sequences, requireImmediateReadAuthorization: true,
+              requireSourceReadBeforeAdmission: signedSource,
             }, diagnostic);
           };
           return prepareConfiguredSourceInputs(acquisitionCount, prepareSource,
@@ -5270,6 +5368,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const {check: combinedCheck, checkSource: combinedCheckSource} = checkForConnection(hostConnection, localAuthorization, observation);
     const runResumeFlights = new Map<string, Promise<void>>();
     const submission = installNodeClientSubmission({moon, authorizedScope: submissionScope,
+      async authorizeReferencedScope(request) {
+        const authorityScopeCid = request.submissionRef.epoch.authorityScopeCid;
+        switch (referencedScope(authorityScopeCid)) {
+          case 'current': return undefined;
+          case 'foreign': return mode === 'local' ? null : undefined;
+          case 'retained_source': break;
+        }
+        const ref = Object.freeze({namespaceId, authorityScopeCid});
+        return readConnection({...request, ref}) && await readAuthorization.run({
+          principalId: request.principalId, indexKey: ref, purpose: 'inspect'}) === true ? ref : null;
+      },
       authorizeRetainedRun: input => {
         const facts = Object.freeze({principalId: input.principalId, indexKey: input.ref});
         return readAuthorization.run(facts, facts);
@@ -5361,23 +5470,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (config == null || checkpointSigning === undefined || checkpointLimits === undefined) {
           throw clientOperationError('InstalledEffectAuthorizationRequired');
         }
-        const {binding, configurationCid} = await withCombinedCheckpointDecision(checkpointInstallation(config),
-          checkpointSigning, local.principal, ({binding, configurationCid}) => ({binding, configurationCid}));
-        const authorities = [...checkpointSigning.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
+        const binding = await withCombinedCheckpointDecision(checkpointInstallation(config),
+          checkpointSigning, local.principal, authority => authority.binding);
         const offered = prepareOrdinaryEffect(request, original, binding.authorizationContextCid);
-        const {facts, managed, publicationCapacity} = offered;
-        const {prepared, compilation, allowed, definition, identity, queryTimePreparation, queryTime} = facts;
-        const owner = checked(moon.clientProgramBindCompiledEffectRun(prepared, allowed, definition));
-        const selection = inferSelections.get(prepared);
-        const acquisitions = moon.clientProgramEffectAcquisitionCount(prepared);
-        const acquiredComputation = selection !== undefined || acquisitions !== 0 ||
-          moon.clientProgramEffectSerializationOccurrences(prepared).length !== 0;
-        const resultDataPolicy = selection !== undefined && acquisitions === 0
-          ? control.admitSourceFreeResultPolicy(facts.resultPolicyOriginal!, localContractLimits)
-          : undefined;
-        const publicationAdmission = {moon, control, prepared, compilation,
-          allowed, definition, ...scope, storeAuthorityCid: authorityCid(), now, resultDataPolicy,
-          acceptedPolicyCid: local.policy.dataPolicyCid, queryTimePreparation, queryTime, identity};
         const requestIdentity = {principalId: request.principalId, connection: request.connection};
         const {requestId, kind, input, parameters} = request;
         const originalSubmission = JSON.parse(canonicalValueJson({requestId, ...requestIdentity, kind, input, parameters,
@@ -5387,190 +5482,265 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           local.publisher.authorityInScope();
           return undefined;
         };
-        const runStore = local.publisher.view as unknown as EffectComputationInput['store'] &
-          Parameters<InstalledEffectSite['execute']>[0]['store'];
         return submit.effect(request, original, () => ({...offered,
           observePublication: ref => publication.withStoredPublicationObservation(ref, original.current,
             requireSubmissionWork(request).fund, () => true, local.publisher.authorityInScope).stored.kind === 'found',
           observeBeforeStart: () => undefined,
-          async run({ref, signal, claim, persistCheckpoint, retainExecution, beginPhysicalWork, observePreEffectFailure, selectModelJournal}) {
-            type Capture = ReturnType<typeof publication.captureEffectResult>;
-            type CapturePayload = Awaited<ReturnType<Capture['source']>>;
-            type WaitingCapture = NonNullable<Parameters<typeof persistCheckpoint>[3]>;
-            let captured: Capture | undefined;
-            let waitingCapture: WaitingCapture | undefined;
-            let waiting: Awaited<ReturnType<typeof persistCheckpoint>> | undefined;
-            const sourcePayloads = new Map<object, Readonly<{payload: CapturePayload; source: object}>>();
-            const originals: WaitingCapture['originals'][number][] = [];
-            const sourceShares: WaitingCapture['source_shares'][number][] = [];
-            const holdPayload = (payload: Pick<CapturePayload, 'row' | 'prepared'> &
-                Readonly<{point: Readonly<{namespace: string; key: string}>}>) => {
-              const {point, row} = payload;
-              originals.push({namespace_name: point.namespace, row: {key: point.key, ...row}});
-              return payload.prepared;
-            };
-            const bindStorage = local.publisher.bindPayloadStorage(moon, assertCurrent,
-              bytes => original.fundBody(encodeJournalWord64(bytes, 'i64')));
-            const result = await effectInstallation!.execute({...facts, ref, signal, moon, control, store: runStore,
-              beginPhysicalWork, observePreEffectFailure, retainExecution, managedEffect: managed,
-              originalSubmittedIntent: {intent: original.intent, referenceWire: original.referenceWire, assertCurrent},
-              assertContinuationCurrent: assertCurrent,
-              observeRun: () => observeRun(Object.freeze({...requestIdentity, ref})),
-              effectAuthorization(input) {
-                let held: Readonly<{review: unknown; continuation: string}> | undefined;
-                return openInstalledEffectCheckpointAuthorization({
-                  account: {...localAuthorization, principal: local.principal,
-                    answeringAuthorities: config.answeringAuthorities ?? authorities.map(authority => authority.reviewerId)},
-                  configurationCid, authorityScopeCid: scope.authorityScopeCid, contractControl: control,
-                  binding, authorities, effectClaims: config.effectRequiredClaims ?? [],
-                  checkpointTtlMs: checkpointLimits.checkpointTtlMs,
-                  maxReviewBytes: checkpointLimits.maxReviewBytes,
-                  now: Date.now,
-                  async holdEffectEvidence(_attemptId, runDefinitionCid, review, continuation) {
-                    if (runDefinitionCid !== ref.runDefinitionCid) throw clientOperationError('EffectContinuationRunMismatch');
-                    held = {review, continuation};
-                    return bytesCid(continuation);
-                  },
-                  journalPort: {submitResolution: resolveCheckpoints, async persistCheckpoint(request) {
-                    if (held === undefined || waitingCapture === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
-                    const {review, continuation} = held;
-                    held = undefined;
-                    waiting = await persistCheckpoint(request, continuation, review, waitingCapture);
-                    return waiting;
-                  }},
-                }, input as CheckpointEffectAuthorization) as ReturnType<EffectAuthorization>;
-              },
-              recordReconciliation() {
-                throw clientOperationError('ClientNodeValuesEffectSettlementUnavailable');
-              },
-              retainEffectCapture(wire, claims) {
-                const bytes = Buffer.byteLength(wire, 'utf8');
-                if (bytes > local.publisher.view.privateEvidenceWireLimit() ||
-                    !original.fundBody(encodeJournalWord64(BigInt(bytes), 'i64'))) {
-                  throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
-                }
-                waitingCapture = {body: Buffer.from(wire, 'utf8'), originals, claims,
-                  source_shares: sourceShares, source_record_bytes: localContractLimits.maxWireBytes};
-              },
-              async retainEffectDependency({artifact, inputs, localResult, loan, maxBytes}) {
-                if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
-                const sealed = await captured.dependency({artifact, inputs, localResult,
-                  stream: loan.stream, receipt: loan.receipt, limits: loan.limits, maxBytes, bindStorage, signal});
-                return holdPayload(sealed);
-              },
-              async retainEffectSource({source, artifact, inputs, memberIndex, loan, maxBytes, shareFromHoldingCid}) {
-                if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
-                const raw = control.withNodeEffectSourcePayloadOriginals(source, artifact,
-                  original => original as object & Readonly<{then?: never}>);
-                if (shareFromHoldingCid !== undefined) {
-                  const prior = sourcePayloads.get(loan);
-                  if (prior?.payload.material !== shareFromHoldingCid) {
-                    throw clientOperationError('HostEffectResultPublicationUnavailable');
-                  }
-                  prior.payload.physical.assertCurrent();
-                  sourceShares.push({original: prior.source, member_source: raw});
-                  return;
-                }
-                const sealed = await captured.source({source, artifact, inputs, memberIndex,
-                  stream: loan.stream, receipt: loan.receipt, limits: loan.limits,
-                  maxBytes, maxRecordBytes: localContractLimits.maxWireBytes,
-                  bindStorage, signal});
-                sourcePayloads.set(loan, {payload: sealed, source: raw});
-                holdPayload(sealed);
-              },
-              retainEffectResults(results, rawPlan) {
-                const plan = rawPlan as Parameters<Capture['resultAt']>[0] & Readonly<{
-                  request: Parameters<typeof control.issuePublicationRequest>[2];
-                  attempt: Parameters<typeof control.issuePublicationAttempt>[2];
-                }>;
-                const {execution} = results;
-                const occurrences = execution.publicationInventory.occurrences;
-                const definitions = occurrences.map(occurrence => occurrence.definitionContract);
-                const request = control.issuePublicationRequest(plan.runDefinition, definitions,
-                  plan.request, plan.contractLimits);
-                const attempt = control.issuePublicationAttempt(request, plan.runDefinition, plan.attempt, plan.contractLimits);
-                const capture = publication.captureEffectResult({claim, control, request, attempt,
-                  principal: local.principal, connection: local.connection,
-                  current: original.current,
-                  authorize: facts => facts.stage === 'request' && facts.namespaceId === scope.namespaceId &&
-                    facts.authorityScopeCid === scope.authorityScopeCid});
-                captured = capture;
-                return storeCompletedRunResultSet(results, async (index, _, signal, resource) => {
-                  const {retained, orderedRows, publication} = await capture.resultAt(plan, index, {
-                    execution: execution as unknown as Parameters<Capture['resultAt']>[2]['execution'],
-                    resultSource: host => ({host}), bindStorage, signal, resource,
-                  });
-                  const {name, task, definitionContract} = occurrences[index];
-                  return Object.freeze({occurrence: {name, task, definition: definitionContract},
-                    publication, orderedRows, schema: {semanticCid: orderedRows.resultSchemaCid},
-                    physical: {cid: retained.physical.digest, bytes: Number(retained.physical.size)},
-                    physicalPrepared: holdPayload(retained), prepared: retained.prepared});
-                });
-              },
-              async openComputation({retainComputationOwner}) {
-                if (!acquiredComputation) {
-                  const setup = openSourceFreeEffectComputation({moon, facts: {prepared, identity, owner}, managedRun: managed.value});
-                  if (setup === undefined) throw clientOperationError('InstalledEffectProgramUnsupported');
-                  const plan = sourceFreeEffectPublicationPlanOriginal({...publicationAdmission,
-                    managedRun: managed.value, sourcePlan: managed.operationPlan, sourceHost: setup});
-                  return {execution: await runCapturedEffectComputation(setup, {}, signal), checkedHost: setup, publicationPlan: plan};
-                }
-                const acquired = acquiredEffectPublicationAdmission(publicationAdmission) as EffectComputationInput['acquired'];
-                await prepareMockModelInputs(managed.modelSelection as EmbeddedInferSelection | undefined);
-                assertCurrent();
-                const sourceSelectionPlan = checked(moon.clientProgramInstalledEffectManagedOperationPlan(
-                  managed.value, prepared, identity));
-                const keyedRawStore = privateEvidenceKey === undefined ? undefined : publicationEvidence;
-                const sourceContent = await keyedRawStore?.capturedContent();
-                return openAcquiredEffectComputation({moon, owner, acquired, managedRun: managed.value,
-                  sourceProfile: sourceProfile as EffectComputationInput['sourceProfile'], sourceSelectionPlan,
-                  ...sequences, sourceAccess: sourceProfile?.sourceAccess,
-                  sourceKeyedPreparation: managed.keyedPreparation as EffectComputationInput['sourceKeyedPreparation'],
-                  runRef: ref, signal, now, principalId: local.principal, retainComputationOwner,
-                  requestJournal: keyedJournal,
-                  keyedRawStore,
-                  store: sourceContent === undefined ? runStore : {...runStore, ...sourceContent},
-                  contentRun: installedContent() as EffectComputationInput['contentRun'],
-                  faultInjection: authorization?.faultInjection,
-                  modelController, selectModelJournal, infer: selection as EffectComputationInput['infer'],
-                  inferEvidence: evidenceConfiguration,
-                  modelClaim: undefined, parentResume: undefined, modelJournalPort: undefined,
-                  submission: originalSubmission, originalContent: managed.contentOriginal as EffectComputationInput['originalContent'],
-                  originalModelComponent: managed.modelComponent,
-                  originalModelComponents: managed.modelMembers?.map(member => member.modelComponent!),
-                  originalModelSelection: managed.modelSelection as EffectComputationInput['originalModelSelection'],
-                  ...(managed.model === undefined ? {} : {
-                    originalModelPlan: {compiled: managed.model.compiled,
-                      runDefinition: managed.modelRunDefinition as NonNullable<EffectComputationInput['originalModelPlan']>['runDefinition']},
-                    originalPreparation: installedEffectModelPreparation(managed, () => publicationCapacity,
-                      () => preparation.effectManagedPlanRun(moon, prepared, identity),
-                      () => preparation.assertRetainedEffectManagedPlanRun(managed, prepared, identity)) as
-                        ReturnType<typeof installedEffectModelPreparation> & NonNullable<EffectComputationInput['originalPreparation']>,
-                  }),
-                  withComputePauseHandler: (configurations, pause, beforePrepare) => ({...configurations,
-                    local: withLocalExecutionPauseHandler(configurations.local as object | undefined, pause, beforePrepare)}),
-                  observe: (event: string, detail: Readonly<Record<string, unknown>>) => diagnostic(event, {...detail, ref}),
-                });
-              },
-            });
-            if (result?.status === 'waiting_checkpoint') {
-              if (waiting !== undefined) return {...result, checkpoint: waiting};
-              if ('checkpoint' in result) return {...result, checkpoint: result.checkpoint as Readonly<{checkpointCid: string}>};
-            }
-            if (result?.status === 'failed_without_effect_dispatch') return result;
-            return undefined;
-          },
+          run: flight => withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning,
+            local.principal, authority => {
+              if (authority.binding.authorizationContextCid !== binding.authorizationContextCid ||
+                  authority.binding.environmentBindingCid !== binding.environmentBindingCid) {
+                throw clientOperationError('EffectTargetCheckpointConfigurationChanged');
+              }
+              const runtime = moon as typeof moon & {clientNodeEffectCaptureOriginal(claim: object): unknown};
+              const captureOriginal = runtimeUnboxedReferenceOption(runtime.clientNodeEffectCaptureOriginal(flight.claim)) as object;
+              return executeCombinedEffect({...offered, original, originalSubmission, captureOriginal, authority,
+                config, connection: request.connection, assertCurrent, flight});
+            }),
         }));
       },
       values: {journal: local.journal, operation(request, selected) {
         const {fund, retainedRead} = requireSubmissionWork(request);
         return {namespaceId: selected.namespaceId, authorityScopeCid: selected.authorityScopeCid,
           ...local.journal.submissionLimits, observedAt: local.journal.observeSubmissionEpoch(),
-          current: () => nodeSubmissionScopeCurrent(selected, submissionScope(request)),
+          current: selected.retainedReference ? () => readConnection({...request, ref: selected}) :
+            () => nodeSubmissionScopeCurrent(selected, submissionScope(request)),
           fundBody: words => fund.body(journalNonnegativeI64(words)), fundSubmission: fund.submission, fundRun: fund.run,
           fundEncode: fund.nested, retainedRead};
       }},
     });
+    type EffectRunFlight = Parameters<ReturnType<Parameters<typeof submit.effect>[2]>['run']>[0];
+    type EffectRunFacts = Pick<ReturnType<typeof prepareOrdinaryEffect>['facts'],
+      'prepared' | 'compilation' | 'allowed' | 'definition' | 'identity' | 'runDefinition' |
+      'queryTimePreparation' | 'queryTime' | 'resultPolicyOriginal'>;
+    async function executeCombinedEffect({facts, managed, publicationCapacity, original, originalSubmission,
+        captureOriginal, authority, config, connection, retainedApprovals, assertCurrent, flight}: Readonly<{
+      facts: EffectRunFacts; managed: ReturnType<typeof prepareOrdinaryEffect>['managed'];
+      publicationCapacity: ReturnType<typeof prepareOrdinaryEffect>['publicationCapacity'];
+      original: Pick<NodeValuesSubmissionOriginal, 'intent' | 'referenceWire' | 'current' | 'fundBody'>;
+      originalSubmission: EffectComputationInput['submission']; captureOriginal: object;
+      authority: Parameters<Parameters<typeof withCombinedCheckpointDecision>[3]>[0];
+      config: NonNullable<typeof authorization>; connection: WireConnection;
+      retainedApprovals?: TargetReadOptions['retainedApprovals']; assertCurrent(): undefined;
+      flight: Omit<EffectRunFlight, 'claim'>;
+    }>) {
+      const {ref, signal, persistCheckpoint, persistTargetCheckpoint, retainExecution, beginPhysicalWork,
+        observePreEffectFailure, selectModelJournal} = flight;
+      const {binding, configurationCid} = authority;
+      const authorities = [...checkpointSigning!.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
+      const requestIdentity = {principalId: local.principal, connection};
+      const {prepared, compilation, allowed, definition, identity, queryTimePreparation, queryTime} = facts;
+      const owner = checked(moon.clientProgramBindCompiledEffectRun(prepared, allowed, definition));
+      const selection = inferSelections.get(prepared);
+      const acquisitions = moon.clientProgramEffectAcquisitionCount(prepared);
+      const acquiredComputation = selection !== undefined || acquisitions !== 0 ||
+        moon.clientProgramEffectSerializationOccurrences(prepared).length !== 0;
+      const resultDataPolicy = selection !== undefined && acquisitions === 0
+        ? control.admitSourceFreeResultPolicy(facts.resultPolicyOriginal!, localContractLimits)
+        : undefined;
+      const publicationAdmission = {moon, control, prepared, compilation,
+        allowed, definition, ...scope, storeAuthorityCid: authorityCid(), now, resultDataPolicy,
+        acceptedPolicyCid: local.policy.dataPolicyCid, queryTimePreparation, queryTime, identity};
+      const runStore = local.publisher.view as unknown as EffectComputationInput['store'] &
+        Parameters<InstalledEffectSite['execute']>[0]['store'];
+      type Capture = ReturnType<typeof publication.captureEffectResult>;
+      type CapturePayload = Awaited<ReturnType<Capture['source']>>;
+      type WaitingCapture = NonNullable<Parameters<typeof persistCheckpoint>[3]>;
+      let captured: Capture | undefined;
+      let waitingCapture: WaitingCapture | undefined;
+      let waiting: Awaited<ReturnType<typeof persistCheckpoint>> | undefined;
+      const sourcePayloads = new Map<object, Readonly<{payload: CapturePayload; source: object}>>();
+      const originals: WaitingCapture['originals'][number][] = [];
+      const sourceShares: WaitingCapture['source_shares'][number][] = [];
+      const holdPayload = (payload: Pick<CapturePayload, 'row' | 'prepared'> &
+          Readonly<{point: Readonly<{namespace: string; key: string}>}>) => {
+        const {point, row} = payload;
+        originals.push({namespace_name: point.namespace, row: {key: point.key, ...row}});
+        return payload.prepared;
+      };
+      const bindStorage = local.publisher.bindPayloadStorage(moon, () => {
+        if (!original.current()) throw clientOperationError('ClientNodeValuesSubmissionOriginalUnavailable');
+        local.publisher.authorityInScope();
+        return undefined;
+      },
+        bytes => original.fundBody(encodeJournalWord64(bytes, 'i64')));
+      const execute = (targetReads?: Awaited<ReturnType<typeof effectTargetReadContinuation>>) =>
+        effectInstallation!.execute({...facts, ref, signal, moon, control, store: runStore, targetReads,
+        beginPhysicalWork, observePreEffectFailure, retainExecution, managedEffect: managed,
+        originalSubmittedIntent: {intent: original.intent, referenceWire: original.referenceWire, assertCurrent},
+        assertContinuationCurrent: assertCurrent,
+        observeRun: () => observeRun(Object.freeze({...requestIdentity, ref})),
+        effectAuthorization(input) {
+          let held: Readonly<{review: unknown; continuation: string}> | undefined;
+          return openInstalledEffectCheckpointAuthorization({
+            account: {...localAuthorization, principal: local.principal,
+              answeringAuthorities: config.answeringAuthorities ?? authorities.map(authority => authority.reviewerId)},
+            configurationCid, authorityScopeCid: scope.authorityScopeCid, contractControl: control,
+            binding, authorities, effectClaims: config.effectRequiredClaims ?? [],
+            checkpointTtlMs: checkpointLimits!.checkpointTtlMs,
+            maxReviewBytes: checkpointLimits!.maxReviewBytes,
+            now: Date.now,
+            async holdEffectEvidence(_attemptId, runDefinitionCid, review, continuation) {
+              if (runDefinitionCid !== ref.runDefinitionCid) throw clientOperationError('EffectContinuationRunMismatch');
+              held = {review, continuation};
+              return bytesCid(continuation);
+            },
+            journalPort: {submitResolution: resolveCheckpoints, async persistCheckpoint(request) {
+              if (held === undefined || waitingCapture === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
+              const {review, continuation} = held;
+              held = undefined;
+              waiting = await persistCheckpoint(request, continuation, review, waitingCapture);
+              return waiting;
+            }},
+          }, input as CheckpointEffectAuthorization) as ReturnType<EffectAuthorization>;
+        },
+        recordReconciliation() {
+          throw clientOperationError('ClientNodeValuesEffectSettlementUnavailable');
+        },
+        retainEffectCapture(wire, claims) {
+          const bytes = Buffer.byteLength(wire, 'utf8');
+          if (bytes > local.publisher.view.privateEvidenceWireLimit() ||
+              !original.fundBody(encodeJournalWord64(BigInt(bytes), 'i64'))) {
+            throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
+          }
+          waitingCapture = {body: Buffer.from(wire, 'utf8'), originals, claims,
+            source_shares: sourceShares, source_record_bytes: localContractLimits.maxWireBytes};
+        },
+        async retainEffectDependency({artifact, inputs, localResult, loan, maxBytes}) {
+          if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
+          assertCurrent();
+          const sealed = await captured.dependency({artifact, inputs, localResult,
+            stream: loan.stream, receipt: loan.receipt, limits: loan.limits, maxBytes, bindStorage, signal});
+          assertCurrent();
+          return holdPayload(sealed);
+        },
+        async retainEffectSource({source, artifact, inputs, memberIndex, loan, maxBytes, shareFromHoldingCid}) {
+          if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
+          assertCurrent();
+          const raw = control.withNodeEffectSourcePayloadOriginals(source, artifact,
+            original => original as object & Readonly<{then?: never}>);
+          if (shareFromHoldingCid !== undefined) {
+            const prior = sourcePayloads.get(loan);
+            if (prior?.payload.material !== shareFromHoldingCid) {
+              throw clientOperationError('HostEffectResultPublicationUnavailable');
+            }
+            prior.payload.physical.assertCurrent();
+            sourceShares.push({original: prior.source, member_source: raw});
+            return;
+          }
+          const sealed = await captured.source({source, artifact, inputs, memberIndex,
+            stream: loan.stream, receipt: loan.receipt, limits: loan.limits,
+            maxBytes, maxRecordBytes: localContractLimits.maxWireBytes,
+            bindStorage, signal});
+          assertCurrent();
+          sourcePayloads.set(loan, {payload: sealed, source: raw});
+          holdPayload(sealed);
+        },
+        retainEffectResults(results, rawPlan) {
+          const plan = rawPlan as Parameters<Capture['resultAt']>[0] & Readonly<{
+            request: Parameters<typeof control.issuePublicationRequest>[2];
+            attempt: Parameters<typeof control.issuePublicationAttempt>[2];
+          }>;
+          const {execution} = results;
+          const occurrences = execution.publicationInventory.occurrences;
+          const definitions = occurrences.map(occurrence => occurrence.definitionContract);
+          const request = control.issuePublicationRequest(plan.runDefinition, definitions,
+            plan.request, plan.contractLimits);
+          const attempt = control.issuePublicationAttempt(request, plan.runDefinition, plan.attempt, plan.contractLimits);
+          const capture = publication.captureEffectResult({captureOriginal, control, request, attempt,
+            principal: local.principal, connection: local.connection,
+            current: original.current,
+            authorize: facts => facts.stage === 'request' && facts.namespaceId === scope.namespaceId &&
+              facts.authorityScopeCid === scope.authorityScopeCid});
+          captured = capture;
+          return storeCompletedRunResultSet(results, async (index, _, signal, resource) => {
+            assertCurrent();
+            const {retained, orderedRows, publication} = await capture.resultAt(plan, index, {
+              execution: execution as unknown as Parameters<Capture['resultAt']>[2]['execution'],
+              resultSource: host => ({host}), bindStorage, signal, resource,
+            });
+            assertCurrent();
+            const {name, task, definitionContract} = occurrences[index];
+            return Object.freeze({occurrence: {name, task, definition: definitionContract},
+              publication, orderedRows, schema: {semanticCid: orderedRows.resultSchemaCid},
+              physical: {cid: retained.physical.digest, bytes: Number(retained.physical.size)},
+              physicalPrepared: holdPayload(retained), prepared: retained.prepared});
+          });
+        },
+        async openComputation({retainComputationOwner}) {
+          if (!acquiredComputation) {
+            const setup = openSourceFreeEffectComputation({moon, facts: {prepared, identity, owner}, managedRun: managed.value});
+            if (setup === undefined) throw clientOperationError('InstalledEffectProgramUnsupported');
+            const plan = sourceFreeEffectPublicationPlanOriginal({...publicationAdmission,
+              managedRun: managed.value, sourcePlan: managed.operationPlan, sourceHost: setup});
+            return {execution: await runCapturedEffectComputation(setup, {}, signal), checkedHost: setup, publicationPlan: plan};
+          }
+          const acquired = acquiredEffectPublicationAdmission(publicationAdmission) as EffectComputationInput['acquired'];
+          await prepareMockModelInputs(managed.modelSelection as EmbeddedInferSelection | undefined);
+          assertCurrent();
+          const sourceSelectionPlan = checked(moon.clientProgramInstalledEffectManagedOperationPlan(
+            managed.value, prepared, identity));
+          const keyedRawStore = privateEvidenceKey === undefined ? undefined : publicationEvidence;
+          const sourceContent = await keyedRawStore?.capturedContent();
+          return openAcquiredEffectComputation({moon, owner, acquired, managedRun: managed.value,
+            sourceProfile: sourceProfile as EffectComputationInput['sourceProfile'], sourceSelectionPlan,
+            ...sequences, sourceAccess: sourceProfile?.sourceAccess,
+            sourceKeyedPreparation: managed.keyedPreparation as EffectComputationInput['sourceKeyedPreparation'],
+            runRef: ref, signal, now, principalId: local.principal, retainComputationOwner,
+            requestJournal: keyedJournal,
+            keyedRawStore,
+            store: sourceContent === undefined ? runStore : {...runStore, ...sourceContent},
+            contentRun: installedContent() as EffectComputationInput['contentRun'],
+            faultInjection: authorization?.faultInjection,
+            modelController, selectModelJournal, infer: selection as EffectComputationInput['infer'],
+            inferEvidence: evidenceConfiguration,
+            modelClaim: undefined, parentResume: undefined, modelJournalPort: undefined,
+            submission: originalSubmission, originalContent: managed.contentOriginal as EffectComputationInput['originalContent'],
+            originalModelComponent: managed.modelComponent,
+            originalModelComponents: managed.modelMembers?.map(member => member.modelComponent!),
+            originalModelSelection: managed.modelSelection as EffectComputationInput['originalModelSelection'],
+            ...(managed.model === undefined ? {} : {
+              originalModelPlan: {compiled: managed.model.compiled,
+                runDefinition: managed.modelRunDefinition as NonNullable<EffectComputationInput['originalModelPlan']>['runDefinition']},
+              originalPreparation: installedEffectModelPreparation(managed, () => publicationCapacity,
+                () => preparation.effectManagedPlanRun(moon, prepared, identity),
+                () => preparation.assertRetainedEffectManagedPlanRun(managed, prepared, identity)) as
+                  ReturnType<typeof installedEffectModelPreparation> & NonNullable<EffectComputationInput['originalPreparation']>,
+            }),
+            withComputePauseHandler: (configurations, pause, beforePrepare) => ({...configurations,
+              local: withLocalExecutionPauseHandler(configurations.local as object | undefined, pause, beforePrepare)}),
+            observe: (event: string, detail: Readonly<Record<string, unknown>>) => diagnostic(event, {...detail, ref}),
+          });
+        },
+      });
+      const target = selectCombinedEffectTarget(facts);
+      const {validUntil} = control.runDefinitionLifetime(facts.runDefinition, ref.runDefinitionCid);
+      const targetReads = await combinedEffectTargetReads(target, facts, ref, originalSubmission, signal, assertCurrent,
+        input => {
+          let held: Readonly<{review: string; continuation: string}> | undefined;
+          return authority.openTargetRead(input, {
+            submitResolution: resolveCheckpoints,
+            async persistCheckpoint(gate) {
+              if (held === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
+              const {review, continuation} = held;
+              held = undefined;
+              waiting = await persistTargetCheckpoint(gate, continuation, review);
+              return waiting;
+            },
+          }, async (_id, runDefinitionCid, review, continuation) => {
+            if (runDefinitionCid !== ref.runDefinitionCid) throw clientOperationError('EffectContinuationRunMismatch');
+            held = {review, continuation};
+            return [bytesCid(review), bytesCid(continuation)];
+          }, validUntil);
+        }, true, retainedApprovals);
+      const result = await execute(targetReads);
+      if (result?.status === 'waiting_checkpoint') {
+        if (waiting !== undefined) return {...result, checkpoint: waiting};
+        if ('checkpoint' in result) return {...result, checkpoint: result.checkpoint as Readonly<{checkpointCid: string}>};
+      }
+      if (result?.status === 'failed_without_effect_dispatch') return result;
+      return undefined;
+    }
     async function observeSelectedRun(ref: WireRunRef,
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
@@ -5580,7 +5750,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       let settling = false;
       const checkCurrent = () => {
         if (!settling) request.signal?.throwIfAborted();
-        return hostConnection({...request, ref}) && (recordDispatchStop || readAuthorization.runCurrent(facts, facts) === true);
+        const connected = (settled === undefined ? readConnection : hostConnection)({...request, ref});
+        return connected && (recordDispatchStop || readAuthorization.runCurrent(facts, facts) === true);
       };
       let admitted = false;
       // Status refreshes the live grant at its async and
@@ -5766,7 +5937,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             bindNodeJournalReadFunding(workspace, request), policy, evidence, context);
           return original === undefined ? undefined : {original, evidence};
         }));
-      return installClientRunExplanation({context, readWorkspace: workspace, authorize: hostConnection,
+      return installClientRunExplanation({context, readWorkspace: workspace, authorize: readConnection,
         authorizeEgress: (_request, operation) => readAuthorization.run(operation, operation),
         authorizeCurrent: (_request, operation) => readAuthorization.runCurrent(operation, operation),
         probeOriginal(ref, request) {
@@ -5830,13 +6001,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       });
       function authorizedCurrent() {
         signal?.throwIfAborted();
-        return hostConnection(request) && readAuthorization.runCurrent(facts, facts) === true;
+        return readConnection(request) && readAuthorization.runCurrent(facts, facts) === true;
       }
       function current() {
         return authorizedCurrent() && (original === undefined || local.journal.facts.read(rows =>
           moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)));
       }
-      const authorize = async () => hostConnection(request) && await readAuthorization.run(facts, facts) === true && current();
+      const authorize = async () => readConnection(request) && await readAuthorization.run(facts, facts) === true && current();
       const effectSources = (maxWireBytes: number): ReturnType<typeof savedEffectObservations> => {
         if (installedEffect === undefined) return [];
         try {
@@ -5869,17 +6040,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const cancellation = installNodeValuesCancellation(moon, local.journal);
     type CancellationRequest = HostRequest<'cancel' | 'lookup-cancellation'>;
-    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) =>
-      moon.clientNodeValuesCancellationAuthority(mode, checkpointRoute ?? '', mockSourceInstallation, configuredSourceOnly, () => {
+    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>) =>
+      moon.clientNodeValuesCancellationAuthority(() => {
         request.signal?.throwIfAborted();
         return hostConnection(request);
       }, () => {
         request.signal?.throwIfAborted();
         current();
-      }, () => {
-        const decision = moon.executionAuthorizationEvaluate(currentAccount(), local.principal, local.connection,
-          'run', observe ? 'read' : 'cancel');
-        return JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome === 'allow';
       });
     function checkpoints(request: HostRequest<'checkpoints'>): WireCheckpointPage {
       request.signal?.throwIfAborted();
@@ -5938,7 +6105,61 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
-    type EffectResumeTarget = Readonly<{run_definition_cid: string}>;
+    type EffectResumeTarget = Readonly<{run_definition_cid: string; checkpoint_id: string; checkpoint_cid: string;
+      scope: Readonly<{namespace_id: string; authority_scope_cid: string; store_binding: string}>}>;
+    type TargetResumeAccess = Readonly<{current(): boolean;
+      fund_body: ReturnType<typeof bindNodeJournalReadFunding>['body'];
+      fund_run: ReturnType<typeof bindNodeJournalReadFunding>['run'];
+      fund_nested: ReturnType<typeof bindNodeJournalReadFunding>['nested'];
+      fund_construction: ReturnType<typeof bindNodeJournalReadFunding>['construction']}>;
+    type TargetResumeBinding = Readonly<{authorization_context_cid: string; environment_binding_cid: string}>;
+    type OpenedTarget = Readonly<{original: EffectResumeOriginal; continuation: string}>;
+    type TargetApproval = Readonly<{view: Readonly<{
+      checkpoint_cid: string; scope_cid: string; unit_id: string; approved: boolean}>;
+      continuation: string}>;
+    const targetResumeRuntime = moon as typeof moon & Readonly<{
+      clientReadNodeTargetApproval(journal: typeof local.journal.scopedFacts, scope: EffectResumeTarget['scope'],
+        runId: string, runDefinitionCid: string, index: number,
+        binding: TargetResumeBinding, at: string, access: TargetResumeAccess, evidence: object): unknown;
+      clientNodeTargetApprovalCurrent(journal: typeof local.journal.scopedFacts, retained: TargetApproval,
+        at: string, current: TargetResumeAccess['current']): unknown;
+      clientOpenNodeTargetReadResume(journal: typeof local.journal.scopedFacts, target: EffectResumeTarget,
+        claimant: string, leaseMs: bigint, binding: TargetResumeBinding, access: TargetResumeAccess,
+        submission: ReturnType<typeof bindNodeJournalReadFunding>['submission'], evidence: object, clock: () => bigint): unknown;
+      clientNodeTargetReadResumeCurrent(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
+        access: TargetResumeAccess, clock: () => bigint): unknown;
+      clientBindNodeTargetEffectCapture(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
+        restored: object, selected: ReturnType<typeof submit.selectPublicationBinding>, installed: object,
+        access: TargetResumeAccess, clock: () => bigint): unknown;
+      clientNodeTargetResumeSubmission(opened: OpenedTarget): unknown;
+      clientNodeCapturedTargetSubmission(opened: OpenedEffect, observed: string | undefined): unknown;
+    }>;
+    function retainedTargetApprovals(target: EffectResumeTarget, binding: TargetResumeBinding,
+        access: TargetResumeAccess): NonNullable<TargetReadOptions['retainedApprovals']> {
+      const journal = local.journal.scopedFacts;
+      const retained = new Map<string, TargetApproval>();
+      return {
+        records: (runId, indices) => withCheckpointEvidenceKey(evidence => {
+          const records = [];
+          for (const index of indices) {
+            const approval = runtimeUnboxedReferenceOption(checked(targetResumeRuntime.clientReadNodeTargetApproval(
+              journal, target.scope, runId, target.run_definition_cid, index,
+              binding, now(), access, {...evidence, fund: access.fund_construction}))) as TargetApproval | undefined;
+            if (approval === undefined) continue;
+            retained.set(approval.view.checkpoint_cid, approval);
+            records.push({view: approval.view, continuation: JSON.parse(approval.continuation)});
+          }
+          return records;
+        }),
+        current(checkpointCid) {
+          const approval = retained.get(checkpointCid);
+          if (approval === undefined) throw clientOperationError('EffectTargetBindingChanged');
+          const issue = targetResumeRuntime.clientNodeTargetApprovalCurrent(journal, approval, now(), access.current);
+          if (runtimeIsBoxedSome(issue)) throw runtimeField(issue, 0);
+          return true;
+        },
+      };
+    }
     type OpenedEffect = Readonly<{
       input: Readonly<{scope: object; checkpoint_id: string; checkpoint_cid: string}>;
       material: Readonly<{original: EffectResumeOriginal}>;
@@ -5957,6 +6178,73 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const pendingModelResumes = new Map<string, Promise<void>>();
     const effectClaimant = randomUUID();
     type ResumePhysical = Parameters<Parameters<typeof dispatch.track>[1]['run']>[0];
+    async function resumeApprovedTargetRead(target: EffectResumeTarget, ref: WireRunRef, connection: WireConnection,
+        physical: ResumePhysical) {
+      if (authorization == null || checkpointSigning === undefined || checkpointLimits === undefined) return;
+      const config = authorization, limits = checkpointLimits, {signal} = physical;
+      const work: HostRequest<'wait'> = {ref, signal, connection, principalId: local.principal, until: null, since: null};
+      workspace.begin(work);
+      let failure: unknown, retained = false, released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        workspace.close(work, failure);
+      };
+      try {
+        const {body, run, nested, submission, construction} = bindNodeJournalReadFunding(workspace, work);
+        const clock = () => BigInt(Date.now());
+        const journal = local.journal.scopedFacts;
+        return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning, local.principal, async authority => {
+          const current = () => {
+            signal.throwIfAborted();
+            assertProjectRuntime();
+            selectedJournalOwner.assertCurrent();
+            local.publisher.authorityInScope();
+            authority.assertCurrent();
+            return moon.clientAuthorizeNodeLocalSubmission(local.policy.original, currentAccount(),
+              sourceProfile?.realizationKey ?? REALIZATION_KEY) === true;
+          };
+          const access = {current, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction};
+          const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
+            environment_binding_cid: authority.binding.environmentBindingCid};
+          const opened = await withCheckpointEvidenceKey(evidence => runtimeUnboxedReferenceOption(checked(
+            targetResumeRuntime.clientOpenNodeTargetReadResume(journal, target, effectClaimant,
+              BigInt(limits.leaseMs), binding, access, submission, {...evidence, fund: construction}, clock))) as OpenedTarget | undefined);
+          if (opened === undefined) return;
+          const assertCurrent = () => {
+            const issue = targetResumeRuntime.clientNodeTargetReadResumeCurrent(journal, opened, access, clock);
+            if (runtimeIsBoxedSome(issue)) throw runtimeField(issue, 0);
+            return undefined;
+          };
+          const restored = await restoreApprovedEffect(opened.original, assertCurrent, signal);
+          const {definition, managed, publicationCapacity, materials} = restored;
+          if (publicationCapacity === undefined || typeof materials !== 'object' || materials === null) {
+            throw clientOperationError('HostEffectResultPublicationUnavailable');
+          }
+          const captureOriginal = checked(targetResumeRuntime.clientBindNodeTargetEffectCapture(journal, opened,
+            materials, submit.selectPublicationBinding(definition as object), local.policy.original, access, clock)) as object;
+          const {intent, referenceWire} = restored.originalSubmittedIntent;
+          const funding = {current, fundBody: (words: Parameters<NodeValuesSubmissionOriginal['fundBody']>[0]) =>
+            body(journalNonnegativeI64(words)), fundRun: run, fundEncode: nested};
+          const originalSubmission = JSON.parse(checked(targetResumeRuntime.clientNodeTargetResumeSubmission(opened)) as string);
+          const waiting = submit.bindTargetResumeCheckpoint(funding, {opened, capture: captureOriginal}, construction, clock);
+          return executeCombinedEffect({facts: restored as EffectRunFacts, managed, publicationCapacity,
+            original: {...funding, intent: intent as NodeValuesSubmissionOriginal['intent'], referenceWire},
+            originalSubmission, captureOriginal, authority, config, connection,
+            retainedApprovals: retainedTargetApprovals(target, binding, access), assertCurrent,
+            flight: {...physical, ref, persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget,
+              retainExecution(owner) {
+                physical.retainExecution({...owner, async cleanup() {
+                  const result = await owner.cleanup();
+                  if (owner.cleanupPending() === false) release();
+                  return result;
+                }});
+                retained = true;
+              }}});
+        });
+      } catch (cause) {failure = cause; throw cause;}
+      finally {if (!retained) release();}
+    }
     async function resumeApprovedEffect(target: EffectResumeTarget, ref: WireRunRef, connection: WireConnection, physical: ResumePhysical) {
       const config = authorization!;
       if (checkpointLimits === undefined) throw clientOperationError('InstalledEffectAuthorizationRequired');
@@ -6018,7 +6306,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const {admitted, sources, connectorRecovery} = retained;
           type PublicationInputs = Readonly<{request: Parameters<typeof control.issuePublicationRequest>[2];
             attempt: Parameters<typeof control.issuePublicationAttempt>[2]}>;
-          const continuation = JSON.parse(saved.continuation) as NonNullable<ResumeEffectSite['continuation']> &
+          const continuation = JSON.parse(saved.continuation) as SavedEffectContinuation &
             Readonly<{provider: PublicationInputs}>;
           const selected = {...restored, ref, moon, control, signal, continuation,
             store: local.publisher.view, managedEffect: restored.managed, principalId: local.principal,
@@ -6064,6 +6352,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             retainExecution(owner) {physical.retainExecution(owner); owned = true;},
             beginPhysicalWork: physical.beginPhysicalWork,
             async prepare(ports) {
+              const capturedSubmission = runtimeUnboxedReferenceOption(checked(
+                targetResumeRuntime.clientNodeCapturedTargetSubmission(opened, undefined))) as string | undefined;
+              let targetReads: Awaited<ReturnType<typeof combinedEffectTargetReads>>;
+              if (capturedSubmission !== undefined) {
+                const {validUntil} = control.runDefinitionLifetime(restored.runDefinition, ref.runDefinitionCid);
+                targetReads = await combinedEffectTargetReads(selectCombinedEffectTarget(restored), restored, ref, JSON.parse(capturedSubmission), signal,
+                  assertResumeCurrent, input => authority.openTargetRead(input,
+                    {submitResolution: resolveCheckpoints, persistCheckpoint: noSecondCheckpoint},
+                    noSecondCheckpoint, validUntil), false,
+                  retainedTargetApprovals(target, binding, {...access, fund_construction: construction}));
+                if (targetReads !== undefined) ports.retainAuthorization(targetReads);
+                checked(targetResumeRuntime.clientNodeCapturedTargetSubmission(opened,
+                  canonicalValueJson(targetReads?.captureBinding() ?? null, {dataKeys: true})));
+                await targetReads!.prepare();
+              }
               openReader = () => {
                 const reader = local.publisher.preparePayloadReader(assertResumeCurrent);
                 ports.retainAuthorization({close: reader.close, cleanupPending: () => reader.status().pending});
@@ -6086,12 +6389,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 });
               const provider = recoveredInstalledEffect(selection as unknown as Parameters<typeof recoveredInstalledEffect>[0]);
               const stage = await (provider as Pick<EffectRoute, 'prepareRecovered'>)
-                .prepareRecovered({...selection, ...ports, journalRecovery} as unknown as Parameters<EffectRoute['prepareRecovered']>[0]);
-              return {...stage, apply: {...stage.apply,
+                .prepareRecovered({...selection, ...ports, journalRecovery, targetReads} as unknown as Parameters<EffectRoute['prepareRecovered']>[0]);
+              return {targetReads, stage: {...stage, apply: {...stage.apply,
                 authorization: {scopes: stage.scopes, gate: stage.apply.authorization?.gate!,
-                  resume: {claim: {action: 'claimed', claim, checkpointCid: view.checkpointCid}}}}};
+                  resume: {claim: {action: 'claimed', claim, checkpointCid: view.checkpointCid}}}}}};
             },
-            authorize: async stage => {
+            authorize: async (stage, targetReads) => {
               const gate = await openInstalledEffectCheckpointAuthorization({
                 account: {...localAuthorization, principal: local.principal}, configurationCid: authority.configurationCid,
                 authorityScopeCid: scope.authorityScopeCid, contractControl: control, binding: authority.binding,
@@ -6111,6 +6414,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 unitId: moon.clientProgramEffectCompilationUnitId(restored.compilation),
                 declaredResults: moon.clientProgramEffectCompilationResultNames(restored.compilation),
                 reviewWire: saved.checkpoint_wire, continuationWire: saved.continuation, beforeDefer: noSecondCheckpoint,
+                targetReads,
                 requestedStop: stage.requestedStop, assertRequestedStopCurrent: stage.assertRequestedStopCurrent,
               });
               // Recovered apply authorizes acquisition here and uses resume
@@ -6386,10 +6690,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const retire = () => {pendingModelResumes.delete(ref.runDefinitionCid);};
       void pending.then(retire, retire);
     }
-    function launchApprovedEffect(target: EffectResumeTarget, connection: WireConnection) {
+    function launchApprovedEffect(target: EffectResumeTarget, connection: WireConnection,
+        resume: typeof resumeApprovedEffect | typeof resumeApprovedTargetRead = resumeApprovedEffect) {
       const ref = Object.freeze({...scope, runDefinitionCid: target.run_definition_cid});
       const begin = () => dispatch.track(ref, {
-        run: physical => resumeApprovedEffect(target, ref, connection, physical),
+        run: physical => resume(target, ref, connection, physical),
         observeStopped: () => observeRun({ref, principalId: local.principal, connection}),
       });
       const previous = dispatch.operation(ref);
@@ -6806,7 +7111,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       do {
         const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
         workspace.begin(work);
-        let page: Readonly<{next: string; effects: readonly EffectResumeTarget[];
+        let page: Readonly<{next: string; effects: readonly EffectResumeTarget[]; targets: readonly EffectResumeTarget[];
           models: readonly Candidate[]; waiting_models: readonly Candidate[]}>;
         try {
           const {body, run, nested, construction} = bindNodeJournalReadFunding(workspace, work);
@@ -6825,6 +7130,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }
         } finally {workspace.close(work, undefined);}
         if (recoverEffects) for (const target of page.effects) launchApprovedEffect(target, connection);
+        if (recoverEffects) for (const target of page.targets) launchApprovedEffect(target, connection, resumeApprovedTargetRead);
         // The answer setting only controls launch by the request that resolves the Checkpoint.
         for (const {target, ready_at_ms} of page.models) {
           const leaseEnd = Number(ready_at_ms);
@@ -6866,7 +7172,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint,
               resume: typeof binding, item: WireResolveItem, physical: typeof services, evidence: Storage | undefined):
               Readonly<{wire: string; committed_run_definition_cid?: string;
-                resume_target?: EffectResumeTarget; model_resume_target?: ModelResumeTarget}>;
+                resume_target?: EffectResumeTarget; model_resume_target?: ModelResumeTarget; target_resume_target?: EffectResumeTarget}>;
           }>;
           const resolve = (storage?: Storage) => ({results: request.items.map(item => {
             const answered = runtime.clientResolveNodeCheckpoint(local.journal.scopedFacts, scope.namespaceId,
@@ -6878,6 +7184,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }
             if (checkpointLimits.resumeAfterAnswer) {
               if (answered.resume_target !== undefined) launchApprovedEffect(answered.resume_target, request.connection);
+              if (answered.target_resume_target !== undefined) launchApprovedEffect(answered.target_resume_target, request.connection, resumeApprovedTargetRead);
               if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
             }
             return JSON.parse(answered.wire) as WireResolveResult;
@@ -6998,7 +7305,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       lookupSubmission: request => withSubmissionWork(request, submission.lookupSubmission),
       lookupRequest: request => withSubmissionWork(request, submission.lookupRequest),
       cancel: request => {
-        const authorized = cancellationCurrent(request, false);
+        const authorized = cancellationCurrent(request);
         if (!authorized()) return Object.freeze({kind: 'refused', attemptRef: request.attemptRef,
           guarantee: 'attempt_uncommitted_unconsumed', reason: 'authorization'});
         return withCancellation(request, authorized, ({target, fund, current}) => {
@@ -7015,7 +7322,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         });
       },
       cancelRequest: request => {
-        const authorized = cancellationCurrent(request, false);
+        const authorized = cancellationCurrent(request);
         if (!authorized()) throw clientOperationError('ClientRequestCancellationDenied');
         workspace.begin(request);
         let failure: unknown;
@@ -7029,7 +7336,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         } catch (cause) {failure = cause; throw cause;}
         finally {workspace.close(request, failure);}
       },
-      lookupCancellation: request => withCancellation(request, cancellationCurrent(request, true), ({target, fund, current}) =>
+      lookupCancellation: request => withCancellation(request, cancellationCurrent(request), ({target, fund, current}) =>
         cancellation.lookup(target, fund, current)),
       async attach(request) {
         request.signal?.throwIfAborted();
@@ -7043,10 +7350,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         try {
           const attach = installNodeValuesRunAttach<WireConnection>({
             moon, journal: local.journal, fund: bindNodeJournalReadFunding(workspace, request),
-            authorizedScope,
+            authorizedScope: readScope,
             current(input) {
               request.signal?.throwIfAborted();
-              return hostConnection(input) && readAuthorization.runCurrent(operation, originalOperation) === true;
+              return readConnection(input) && readAuthorization.runCurrent(operation, originalOperation) === true;
             },
             authorizeRun: () => readAuthorization.run(operation, originalOperation),
           });
@@ -7078,7 +7385,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       async wait(request) {
         const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
         const outcome = await moon.clientNodeWaitRun(request, async () =>
-          hostConnection(request) && await readAuthorization.run(facts, facts) === true,
+          readConnection(request) && await readAuthorization.run(facts, facts) === true,
         async () => {
           // A configured Source wait also observes the provider's physical stop.
           await (pendingModelResumes.get(request.ref.runDefinitionCid) ??
@@ -7263,7 +7570,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           control.runDefinitionRunId(retained.runDefinition);
       }});
     if (observation !== undefined) journal!.installObservationProjection(observation);
-    const hostConnection = bindInstalledHostConnection(mode, principalId, {namespaceId, authorityScopeCid});
+    const hostConnection = bindInstalledHostConnection(moon, mode, principalId, {namespaceId, authorityScopeCid});
     const authorizedScope = ({principalId: actual}: Pick<HostConnectionInput, 'principalId'>) =>
       actual === principalId ? {namespaceId, authorityScopeCid} : undefined;
     // One installed read policy supplies negotiation and the authorized
@@ -7271,9 +7578,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const {resultReadLimits, limits: resultDeliveryLimits, frameLimits} = resultReadSettings();
     const negotiate = bindNodeHostNegotiation(moon, authorityScopeCid, mode,
       typeof moon.clientSubmittedIntentRequestsDebug === 'function', resultReadLimits,
-      request => hostConnection(request) ? issueNodeClientSubmissionEpoch({
+      request => missingRemoteSubmissionAccount === undefined && hostConnection(request) ? issueNodeClientSubmissionEpoch({
         journal: journal!, moon, authorizedScope: actor => hostConnection(actor) ? authorizedScope(actor) : undefined,
       }, request) : Promise.resolve(undefined));
+    reportSubmissionEpochAvailability(diagnostic);
     const initializePublicationServices = async (): Promise<ActivatedEmbeddedHost> => {
     try {
     if (preparation !== undefined) {
@@ -7418,7 +7726,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         observation, inferEvidence: evidenceConfiguration,
         getCheckpoints: () => checkpoints});
     }
-    ({checkpoints, runAcceptance} = await installHostRunAcceptance({root, namespaceId,
+    const hostAcceptance = await installHostRunAcceptance({root, namespaceId,
       authorityScopeCid, ownerPrincipal: principalId,
       siteKey: authorization?.siteKey ?? 'actql-remote-host',
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY,
@@ -7437,7 +7745,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       modelResumeVerifier: modelController?.verifier,
       ...checkpointSourceOptions(),
       authorization: authorization == null ? authorization :
-        {...authorization, observe: diagnostic}}));
+        {...authorization, observe: diagnostic}});
+    ({checkpoints, runAcceptance} = hostAcceptance);
   const projectRunObservation = (ref: WireRunRef, state: Readonly<{status: string; cleanupPending?: boolean}>,
       retained: NonNullable<JournalObservationFrame>) => {
     if (observation !== undefined) observeInstalledRunFact(moon, observation, ref,
@@ -8752,10 +9061,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           revision: existing.revision};
       }
     }
-    if (runAcceptance !== undefined &&
-        (checkpoints?.heldOrigin(requestId) ||
-         journal!.lookup({namespaceId, authorityScopeCid, requestId}, moon) ===
-           undefined)) {
+    if (checkpoints?.heldOrigin(requestId) ||
+        journal!.lookup({namespaceId, authorityScopeCid, requestId}, moon) === undefined) {
       const requestedFacts = {
         logicalRequestScopeCid: moon.clientRequestScopeCid(requested),
         intentFingerprintCid: moon.clientRequestIntentCid(requested),
@@ -8765,7 +9072,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         parameters, resultNames,
         ...capturedUpdateOriginal(submission),
         ...(submission.submission === undefined ? {} : {submission: submission.submission})};
-      const decided = await runAcceptance.acceptRun({requested: requestedFacts,
+      const decided = await hostAcceptance.runAcceptance.acceptRun({requested: requestedFacts,
         captured: captured as Parameters<NonNullable<RunAcceptance['runAcceptance']>['acceptRun']>[0]['captured']});
       if (decided.kind !== 'dispatch') {
         const existing = journal!.lookupDefinition({namespaceId,
@@ -8948,16 +9255,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           revision: existing.revision};
       }
     }
-    if (runAcceptance !== undefined &&
-        (checkpoints?.heldOrigin(requestId) ||
-         journal!.lookup({namespaceId, authorityScopeCid, requestId}, moon) ===
-           undefined)) {
+    if (checkpoints?.heldOrigin(requestId) ||
+        journal!.lookup({namespaceId, authorityScopeCid, requestId}, moon) === undefined) {
       const requestedFacts = {
         logicalRequestScopeCid: moon.clientRequestScopeCid(requested),
         intentFingerprintCid: moon.clientRequestIntentCid(requested),
       };
       const captured = captureSubmission(submission, resultNames, preparedSource, preparedSources, keyedSource);
-      let decided = await runAcceptance.acceptRun({requested: requestedFacts,
+      let decided = await hostAcceptance.runAcceptance.acceptRun({requested: requestedFacts,
         captured});
       // Run acceptance allowed or permitted: a Program that reads the
       // installed source has its read decided before any Run exists.
@@ -10515,13 +10820,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       readWorkspace,
     }),
   });
+  const authorizeRetainedConnection = createLocalReadConnectionAuthorization({profile: 'retained', checkpointOperation,
+    checkpointConnection, hostConnection, authorizeLocalRun, namespaceId, authorityScopeCid});
   const hostOperations = {
     observe: observed,
     // A service Workspace is an installed network target label. It does not
     // replace the Local namespace, root-derived authority scope or policy.
     workspaceForPrincipal: () => workspaceId,
-    authorizeConnection: createLocalReadConnectionAuthorization({profile: 'retained', checkpointOperation, checkpointConnection,
-      hostConnection, authorizeLocalRun, namespaceId, authorityScopeCid}),
+    authorizeConnection: (request: Parameters<typeof authorizeRetainedConnection>[0]) =>
+      authorizesSubmissionOperation(request.operation) && authorizeRetainedConnection(request),
     // Inspect and Explanation check the Account on their own selected reads,
     // before even the scalar Journal probe. Other read entry rules stay intact.
     negotiate, prepareSubmit, check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation,
@@ -10741,8 +11048,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
 // handles at most `sweepPage` items and continues until none remain.
 // `observe(step, detail)` is bounded best-effort diagnostics and cannot stop
 // execution. `faultInjection(step, detail)` is an explicit awaited test hook;
-// `beforeDispatch` remains a required execution barrier. Without a
-// configuration the Missing account denies every request; nothing allows it.
+// `beforeDispatch` remains a required execution barrier. A Host without an
+// Account publishes no submission epoch. Static operations and registered
+// Checkpoint readers keep their existing entry authorization.
 export function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions) {
   return openPreparedInstalledHost(options, 'remote');
 }

@@ -16,6 +16,7 @@ import {connect, getSubmissionInput, getSubmissionOutcome} from '../../packages/
 import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 
 // Publish Model declarations under the SAME explicit operator policy as the
 // Host. The ordinary Local default now selects its own nominal row ceiling;
@@ -134,8 +135,15 @@ function assertPreparationRefusal(error, kind, code) {
   return true;
 }
 
+const inferFixtureAccount = canonicalJson({
+  version: 'actql-execution-account-config/0.1', account_id: 'installed-infer-fixture',
+  entries: [{entry_id: 'submit-run', outcome: 'allow',
+    principal: {any_of: [userInfo().username]}, connection: {any_of: ['actql-remote-host']},
+    resource: {any_of: ['run']}, operation: {any_of: ['write']}, exclusions: []}],
+});
+
 async function installedHost(t, options = {}) {
-  const {initializeRoot, ...hostOptions} = options;
+  const {initializeRoot, authorization, ...hostOptions} = options;
   if (hostOptions.modelInstallation !== undefined) retainModelFixtureOriginals(hostOptions.modelInstallation);
   const root = await mkdtemp(join(tmpdir(), 'actql-installed-infer-'));
   const priorCertificates = getCACertificates('default');
@@ -167,7 +175,8 @@ async function installedHost(t, options = {}) {
     host = await openInstalledRemoteHttpHost({directory: join(root, 'state'),
       authenticate: () => userInfo().username,
       hostCapacityPolicy: fixtureHostCapacityPolicy,
-      beforeDispatch: () => { physicalStarts++; }, ...hostOptions});
+      beforeDispatch: () => { physicalStarts++; }, ...hostOptions,
+      authorization: {accountConfiguration: inferFixtureAccount, ...authorization}});
   } catch (cause) {
     t.diagnostic(inspect(cause, {depth: 4}));
     throw cause;
@@ -188,7 +197,13 @@ async function installedHost(t, options = {}) {
 
 test('ordinary public INFER refuses a missing installed ModelTask before Run admission',
   async t => {
-    const {client, root, physicalStarts} = await installedHost(t);
+    const environmentWire = (await readFile(new URL(
+      '../../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd();
+    let journal;
+    const {client, physicalStarts} = await installedHost(t, {
+      modelInstallation: {environmentWire}, authorization: diagnosticAuthorization(),
+      initializeRoot(directory) { journal = observeSourceRequestJournal(t, directory); },
+    });
     const submissionRef = client.newSubmission({nonce: 'infer-missing'});
     await assert.rejects(client.start(oneRowInfer(), {submissionRef}), error => {
       t.diagnostic(`Public preparation refusal: ${error.code}`);
@@ -202,12 +217,7 @@ test('ordinary public INFER refuses a missing installed ModelTask before Run adm
       return true;
     });
     assert.equal(physicalStarts(), 0);
-    const journal = new DatabaseSync(join(root, 'state', 'requests',
-      'client-requests.sqlite3'), {readOnly: true});
-    try {
-      assert.equal(journal.prepare('SELECT COUNT(*) AS count FROM client_requests')
-        .get().count, 0);
-    } finally { journal.close(); }
+    assert.equal(journal.counts().runs, 0);
   });
 
 test('installed ModelTask reaches normal public preparation but cannot bypass missing dispatch admission',

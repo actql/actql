@@ -100,6 +100,7 @@ fn check_requested_effect_stop_projection(
   let actual_preview = @strategy.captured_effect_preview_owner(preview)
   let materials : @publication_host.ClientEffectRunMaterials = {
     normalization: None,
+    original_materials_cid: None,
     prepared,
     compilation: allowed.compilation,
     allowed,

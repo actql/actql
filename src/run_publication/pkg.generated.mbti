@@ -392,7 +392,7 @@ pub fn check_run_publication_program_binding(RunPublicationAdmission, Publicatio
 
 pub fn check_saved_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
 
-pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> RunEvidenceValue, Int32, Int32, Int32) -> Result[Bool, RunEvidenceValueIssue]
+pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> @canonical_json.CanonicalValue?, Int32, Int32, Int32) -> Result[Bool, SavedRunPlanMapIssue]
 
 pub fn check_saved_source_free_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String) -> Result[Unit, RunEvidenceValueIssue]
 
@@ -1657,6 +1657,8 @@ pub fn trusted_clock_not_before(String?, String) -> Bool
 pub fn valid_contract_cid(String) -> Bool
 
 pub fn valid_digest(String) -> Bool
+
+pub fn valid_interactive_run_control_data(String, @canonical_json.CanonicalValue, Int32, Int32, Int32) -> Bool
 
 pub fn validate_captured_effect_dependency_bodies(Array[CapturedEffectDependencyBody], Array[CapturedEffectDependencyBody], Int32, CapturedEffectDependencyLimits) -> Result[Unit, CapturedEffectDependencyIssue]
 
@@ -3469,6 +3471,7 @@ pub(all) enum ResultOrderingEvidenceIssue {
 }
 
 type RetainedEffectfulComputation
+pub fn RetainedEffectfulComputation::matches_source_holdings(Self, FixedArray[CapturedEffectSourceArtifact]) -> Bool
 pub fn RetainedEffectfulComputation::with_result_payloads(Self, Array[CapturedResultSnapshot]) -> Result[Self, RunEvidenceChainIssue]
 
 pub(all) struct RunControlFacts {
@@ -3705,6 +3708,11 @@ pub(all) enum RunWaitIssue {
 pub(all) enum RunWaitUntil {
   Stable
   Final
+}
+
+pub(all) enum SavedRunPlanMapIssue {
+  InvalidSavedLogicalMap
+  ForeignSavedLogicalMap
 }
 
 #derive(Eq, @debug.Debug)
