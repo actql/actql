@@ -29,6 +29,24 @@ pub(all) enum ClientLocalSavedRunSupport {
 }
 
 ///|
+fn eligible_effect_retirement_checkpoint(
+  value : ClientCheckpointJournalRecord,
+) -> @checkpoint.SealedCheckpoint? {
+  if value.artifact.checkpoint.kind
+    is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
+    value.artifact.checkpoint.prepare_attempt_id() is None &&
+    value.state.status is (@publication.Failed | @publication.Cancelled) &&
+    value.unknown_effects.is_empty() &&
+    !value.settlement_only &&
+    value.resume_intent.map(intent => intent.state)
+    is (None | Some(@checkpoint.ResumeCompleted)) {
+    Some(value.artifact)
+  } else {
+    None
+  }
+}
+
+///|
 /// Qualify the already selected Run for the finite installed read policy. The
 /// selector supplies the original snapshot only after its scope, canonical
 /// Reference, Submission and any funded task materials match this Run.
@@ -238,20 +256,9 @@ pub fn[E] inspect_client_local_saved_run_reference(
       _ => None
     }
   })
-  let effect_retirement_checkpoint = checkpoint.bind(value => {
-    if value.artifact.checkpoint.kind
-      is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
-      value.artifact.checkpoint.prepare_attempt_id() is None &&
-      value.state.status is (@publication.Failed | @publication.Cancelled) &&
-      value.unknown_effects.is_empty() &&
-      !value.settlement_only &&
-      value.resume_intent.map(intent => intent.state)
-      is (None | Some(@checkpoint.ResumeCompleted)) {
-      Some(value.artifact)
-    } else {
-      None
-    }
-  })
+  let effect_retirement_checkpoint = checkpoint.bind(
+    eligible_effect_retirement_checkpoint,
+  )
   let inspection = client_saved_source_free_run_inspection(original)
   let complete = (snapshot : ClientSavedSubmissionSnapshot) => {
     if fund_captured_task is Some(fund) {

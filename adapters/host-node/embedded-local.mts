@@ -6699,7 +6699,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let modelRecoveryStopped = false;
     let effectRetirementTimer: ReturnType<typeof setTimeout> | undefined;
     let effectRetirementFlight: Promise<void> | undefined;
+    let effectRetirementAfter: string | undefined;
     function continueEffectRetirement(after: string | undefined) {
+      effectRetirementAfter = after;
       if (after === undefined || modelRecoveryStopped) return;
       effectRetirementTimer = setTimeout(() => {
         effectRetirementFlight = retireEffectSourcePage(after).then(continueEffectRetirement)
@@ -7067,10 +7069,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         await effectRetirementFlight;
         try {
           const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
-          let after: string | undefined = '';
-          while (after !== undefined) {
-            after = await retireEffectSourcePage(after, {token: owner.token, anchor_identity: owner.identity});
-          }
+          const drainedOwner = {token: owner.token, anchor_identity: owner.identity};
+          // Retry the first page after draining local Runs, then spend one
+          // more page at the live sweep's cursor (or at the next fresh page).
+          const next = await retireEffectSourcePage('', drainedOwner);
+          const after = effectRetirementAfter ?? next;
+          if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
         } catch (cause) {reportEffectRetirementFailure(cause);}
         modelRuntimeClosing = true;
         if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');

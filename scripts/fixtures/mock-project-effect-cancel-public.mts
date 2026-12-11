@@ -152,7 +152,7 @@ try {
         payloadRevision: effectBeforeClose.payloadRevision + 1});
       const script = fileURLToPath(new URL('./combined-effect-input-retirement-public.mjs', import.meta.url));
       const scanAndDrain = JSON.parse(execFileSync(process.execPath, [
-        script, process.cwd(), dirname(resolve(handoffPath)), effectBeforeClose.material, 'scan-and-drain',
+        script, process.cwd(), dirname(resolve(handoffPath)), effectBeforeClose.material,
       ], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}));
       retirementObstruction = undefined;
       const reopened = await connect({mode: 'local', installation: {directory: '.actql'}, profile: 'mock'});

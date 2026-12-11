@@ -19,7 +19,8 @@ pub fn client_read_node_effect_source_retirement_page(
   after : String,
 ) -> Result[ClientNodeEffectSourceRetirementPage, @node_journal.HostError] {
   let unavailable = node_publication_coded_error("EffectCaptureCleanupPending")
-  guard after == "" || @publication.valid_contract_cid(after) else {
+  // The cursor can advance past an invalid key. It cannot select a holding.
+  guard after == "" || @utf8.encode(after).length() == 71 else {
     return Err(unavailable)
   }
   journal
@@ -27,9 +28,6 @@ pub fn client_read_node_effect_source_retirement_page(
     let holdings = rows
       .record_reader()
       .pending_effect_holding_keys(after, NODE_EFFECT_CUSTODY_PAGE_SIZE)
-    guard holdings.all(@publication.valid_contract_cid) else {
-      return Err(unavailable)
-    }
     let next = if holdings.length() == NODE_EFFECT_CUSTODY_PAGE_SIZE {
       Some(holdings[NODE_EFFECT_CUSTODY_PAGE_SIZE - 1])
     } else {
@@ -50,6 +48,10 @@ pub fn client_run_node_effect_source_retirement_page(
   report : (@node_journal.HostError) -> Unit,
 ) -> Unit {
   for holding in holdings {
+    if !@publication.valid_contract_cid(holding) {
+      report(node_publication_coded_error("EffectCaptureCleanupPending"))
+      continue
+    }
     if @node_journal.attempt(() => retire(holding)) is Err(cause) {
       report(cause)
     }
@@ -139,6 +141,17 @@ fn read_node_effect_source_retirement_run(
     live(definition_cid) {
     return Ok(None)
   }
+  guard @publication.publication_index_scope_storage_key(
+      namespace_id, authority_scope_cid, definition_cid, 262144, 65536, 64,
+    )
+    is Ok(publication_key) else {
+    return Err(pending)
+  }
+  // Presence is sufficient to retain the input. The write below still
+  // confirms absence under the same authority before changing custody.
+  if !effect_source_publication_absent(loan, publication_key) {
+    return Ok(None)
+  }
   let selection = @publication_host.new_client_journal_point_selection()
   let read = client_bind_node_publication_read(
     loan,
@@ -180,20 +193,8 @@ fn read_node_effect_source_retirement_run(
   }
   let (_, run) = saved.run()
   guard @publication.publication_contract_json(run.definition) ==
-    custody.run_wire &&
-    @publication.publication_index_scope_storage_key(
-      namespace_id, authority_scope_cid, definition_cid, 262144, 65536, 64,
-    )
-    is Ok(publication_key) else {
+    custody.run_wire else {
     return Err(pending)
-  }
-  if !loan.matches(
-      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
-      publication_key,
-      None,
-    ) ||
-    !loan.matches("metadata_deletion_fences", publication_key, None) {
-    return Ok(None)
   }
   let (owner_point, extent) = @publication_host.client_local_node_values_execution_owner_point(
     run.request,
@@ -224,6 +225,15 @@ fn read_node_effect_source_retirement_run(
       owner,
     }),
   )
+}
+
+///|
+fn effect_source_publication_absent(
+  loan : @node_sqlite.SqliteRecordLoan,
+  key : String,
+) -> Bool {
+  loan.matches(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, key, None) &&
+  loan.matches("metadata_deletion_fences", key, None)
 }
 
 ///|
@@ -854,12 +864,7 @@ pub fn client_retire_node_effect_source_holding(
         )
       ) &&
       client_node_journal_points_match(loan, run.selection) &&
-      loan.matches(
-        @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
-        run.publication_key,
-        None,
-      ) &&
-      loan.matches("metadata_deletion_fences", run.publication_key, None) &&
+      effect_source_publication_absent(loan, run.publication_key) &&
       !(originals.live)(run.definition_cid) &&
       originals.execution_stopped(run.owner)
     }

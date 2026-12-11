@@ -93,6 +93,193 @@ test "Effect custody discovery excludes shared markers and keeps the last holdin
 }
 
 ///|
+test "Effect retirement reports a corrupt final key and continues with the next page" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let database = open_original_model_state_test_database(
+    root, "fixture", b"Run",
+  )
+  defer close_original_model_state_test_database(database)
+  let journal = original_model_state_test_journal(
+    database,
+    bind_original_model_state_test_points(database),
+    "",
+  )
+  for digit in "0123456789abcde" {
+    add_original_model_state_test_row(
+      database,
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      "sha256:" + "0".repeat(63) + digit.to_string(),
+      b"holding",
+    )
+  }
+  let corrupt = "sha256:az" + "a".repeat(62)
+  let tail = "sha256:" + "b".repeat(64)
+  for key in [corrupt, tail] {
+    add_original_model_state_test_row(
+      database,
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      key,
+      b"holding",
+    )
+  }
+  let first = client_read_node_effect_source_retirement_page(journal, "").unwrap()
+  assert_eq(first.next, Some(corrupt))
+  let mut attempts = 0
+  let mut problems = 0
+  client_run_node_effect_source_retirement_page(
+    first.holdings,
+    _ => attempts += 1,
+    _ => problems += 1,
+  )
+  assert_eq(attempts, 15)
+  assert_eq(problems, 1)
+  let second = client_read_node_effect_source_retirement_page(journal, corrupt).unwrap()
+  assert_eq(second.holdings, [tail])
+  assert_eq(second.next, None)
+}
+
+///|
+extern "js" fn unused_retirement_test_policy() -> @publication_host.ClientLocalNodeValuesInstalledPolicy = "() => Object.freeze({})"
+
+///|
+test "the Effect holding entry skips published and fenced originals before loading Run or shared evidence" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let database = open_original_model_state_test_database(
+    root, "fixture", b"Run",
+  )
+  defer close_original_model_state_test_database(database)
+  let journal = original_model_state_test_journal(
+    database,
+    bind_original_model_state_test_points(database),
+    "",
+  )
+  let (_, _, _, definition, _) = source_free_effect_originals_fixture()
+  let saved = seed_effect_source_reclamation(database)
+  let request = @payload.publication_payload_record_request(saved.record)
+  let authority = @payload.publication_payload_request_store_authority(request)
+  let scope_cid = "sha256:" + "a".repeat(64)
+  let max_record_bytes = 65536
+  let custody = Json::object({
+    "cleanup_complete": Json::boolean(false),
+    "holding_cid": Json::string(saved.custody.key),
+    "payload_request": Json::string(
+      @payload.publication_payload_request_json(request).unwrap(),
+    ),
+    "physical_bytes": Json::string("742"),
+    "physical_digest": Json::string("sha256:" + "e".repeat(64)),
+    "run_definition": Json::string(
+      @publication.publication_contract_json(definition),
+    ),
+    "source_artifact": Json::string(""),
+    "store_authority_cid": Json::string(authority),
+    "version": Json::string("actql-native-effect-source-custody/0.1"),
+  })
+  let wire = @identity.stringify_value(
+    @identity.from_json(custody, 128, 4, max_record_bytes),
+    max_record_bytes,
+    128,
+    4,
+  )
+  set_pending_effect_retirement_test_custody(
+    database,
+    saved.custody.key,
+    @utf8.encode(wire),
+  )
+  let publication = @publication.publication_index_scope_storage_key(
+    "source-free-policy-scope",
+    scope_cid,
+    @publication.publication_contract_identity(definition),
+    262144,
+    65536,
+    64,
+  ).unwrap()
+  let capacity : ClientNodePublicationCapacity = { bytes: 4096L, objects: 2L, }
+  let files = client_bind_node_model_evidence_files(journal, root, capacity).unwrap()
+  let scope : ClientNodeEffectSourceRetirementScope = {
+    namespace_id: "source-free-policy-scope",
+    authority_scope_cid: scope_cid,
+    store_authority_cid: authority,
+    installed: unused_retirement_test_policy(),
+    max_record_bytes,
+  }
+  let access : ClientNodeEffectJournalAccess = {
+    current: () => true,
+    fund_body: _ => true,
+    fund_construction: None,
+    fund_run: (_, _, _, _, _, _) => {
+      abort("Published input attempted to restore a Run")
+    },
+    fund_nested: (_, _, _) => {
+      abort("Published input attempted to read nested Run material")
+    },
+  }
+  let originals : ClientNodeEffectSourceRetirementOriginals = {
+    features: [],
+    fund_submission: (_, _, _, _, _, _) => {
+      abort("Published input attempted to restore a Submission")
+    },
+    with_captured_sources: (_, _, _) => {
+      abort("Published input attempted to restore shared evidence")
+    },
+    storage: {
+      key: b"",
+      files,
+      max_record_bytes,
+      remaining_capacity: () => capacity,
+      fund: _ => abort("Published input attempted to open encrypted evidence"),
+    },
+    live: _ => false,
+    stopped: _ => {
+      abort("Published input attempted to inspect the execution owner")
+    },
+    drained_owner: None,
+  }
+  for
+    namespace_name in [
+      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+      "metadata_deletion_fences",
+    ] {
+    add_original_model_state_test_row(
+      database, namespace_name, publication, b"physical retained marker",
+    )
+    assert_true(
+      client_retire_node_effect_source_holding(
+        journal,
+        saved.custody.key,
+        scope,
+        access,
+        originals,
+        effect_retirement_test_files(false),
+        effect_retirement_test_root(root),
+      )
+      is Ok(_),
+    )
+    clear_effect_retirement_test_marker(database, namespace_name, publication)
+    assert_eq(original_model_state_test_footprint(database)[1:].to_owned(), [
+      1, 1, 742,
+    ])
+  }
+}
+
+///|
+extern "js" fn set_pending_effect_retirement_test_custody(
+  database : OriginalModelStateTestDatabase,
+  key : String,
+  body : Bytes,
+) -> Unit =
+  #|(db, key, body) => db.prepare("UPDATE actql_records SET body=? WHERE namespace='effect_source_custody' AND record_key=?").run(body, key)
+
+///|
+extern "js" fn clear_effect_retirement_test_marker(
+  database : OriginalModelStateTestDatabase,
+  namespace_name : String,
+  key : String,
+) -> Unit =
+  #|(db, namespace, key) => db.prepare('DELETE FROM actql_records WHERE namespace=? AND record_key=?').run(namespace, key)
+
+///|
 extern "js" fn seed_effect_source_retirement_capacity(
   database : OriginalModelStateTestDatabase,
   material : String,
