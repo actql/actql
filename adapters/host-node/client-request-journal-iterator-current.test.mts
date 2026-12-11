@@ -18,8 +18,9 @@ const setup = `
   import {DatabaseSync,StatementSync} from 'node:sqlite';
   import {types} from 'node:util';import {compileFunction} from 'node:vm';
   import journalFacilityFields from ${JSON.stringify(new URL('./host-journal-facility-fields.cjs', import.meta.url).href)};
-  import {assertOriginalClientRequestJournalFacilityCurrent as current}
-    from ${JSON.stringify(new URL('./client-request-journal.mjs', import.meta.url).href)};
+  import {originalClientRequestJournalFacility}
+    from ${JSON.stringify(new URL('./client-request-journal-facility.mjs', import.meta.url).href)};
+  const {assertOriginalClientRequestJournalFacilityCurrent: current} = originalClientRequestJournalFacility;
   const descriptor=Object.getOwnPropertyDescriptor,freeze=Object.freeze;
   const field=(value,name)=>{const p=value===undefined?undefined:descriptor(value,name);
     if(p===undefined||!Object.hasOwn(p,'value'))throw Object.assign(new Error('Unavailable'),
