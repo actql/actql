@@ -303,7 +303,11 @@ test('owned native format refusal retains the captured close and Store exclusion
     import {join} from 'node:path';
     import {DatabaseSync} from 'node:sqlite';
     const {prepareOrdinaryHostJournal}=await import(${JSON.stringify(new URL('./ordinary-host-journal.mjs', import.meta.url).href)});
+    const {mock}=await import('node:test');
+    const {assertStoreOwnerHeld,observeStoreOwnerAcquisitions}=await import(${JSON.stringify(new URL('../store-local/fixtures/publication-owner-lock.fixture.mjs', import.meta.url).href)});
+    const {openNodeStoreOwnerLease}=await import(${JSON.stringify(new URL('../host-common/sqlite-transaction.mjs', import.meta.url).href)});
     const root=fs.mkdtempSync(join(tmpdir(),'actql-owned-journal-fault-'));
+    const publication=join(root,'publication');
     const originals=()=>({host:{},installation:{root},generation:{},supplier(){},moduleLifetime:import.meta});
     const first=prepareOrdinaryHostJournal(originals());
     await first.admitRootFormat(root);
@@ -314,29 +318,42 @@ test('owned native format refusal retains the captured close and Store exclusion
     // original singleton refusal must retain that reader until real close.
     db.exec('DELETE FROM client_submission_custody');db.close();
     const nativeClose=DatabaseSync.prototype.close,nativeOpen=DatabaseSync.prototype.open;
-    let allow=false,closes=0,replacements=0,opens=0;
+    let journal,allow=false,closes=0,replacements=0,opens=0;
     const failure=new Error('OriginalNativeClosePending');
-    DatabaseSync.prototype.close=function(){closes++;if(!allow)throw failure;return Reflect.apply(nativeClose,this,[]);};
-    DatabaseSync.prototype.open=function(){opens++;const result=Reflect.apply(nativeOpen,this,[]);this.close=()=>{replacements++;};return result;};
+    const acquired=observeStoreOwnerAcquisitions(mock);
+    DatabaseSync.prototype.close=function(){
+      if(this===journal){closes++;if(!allow)throw failure;}
+      return Reflect.apply(nativeClose,this,[]);
+    };
+    DatabaseSync.prototype.open=function(){
+      const result=Reflect.apply(nativeOpen,this,[]);
+      opens++;journal=this;this.close=()=>{replacements++;};return result;
+    };
     const current=prepareOrdinaryHostJournal(originals());
     await current.admitRootFormat(root);
     await assert.rejects(current.openRequestJournal(join(root,'requests'),{}));
     assert.equal(closes,1);assert.equal(opens,1);
-    const owner=join(root,'publication','owner','owner.json');
-    const token=fs.readFileSync(owner,'utf8');
+    assert.equal(acquired.length,1);
+    const owner=acquired[0];
+    assert.equal(owner.isOpen,true);
+    assertStoreOwnerHeld(publication);
     assert.equal((await current.close()).pending,true);
-    assert.equal(fs.readFileSync(owner,'utf8'),token);
+    assert.equal(owner.isOpen,true);
+    assertStoreOwnerHeld(publication);
     // The first owner observation captures the opening failure's cleanup
     // handle. The next retry operates on that same captured native child.
     assert.equal(closes,1);
     assert.equal((await current.close()).pending,true);
-    assert.equal(fs.readFileSync(owner,'utf8'),token);
+    assert.equal(owner.isOpen,true);
+    assertStoreOwnerHeld(publication);
+    assert.equal(acquired.length,1);
     assert.equal(closes,2);assert.equal(opens,1);assert.equal(replacements,0);
     allow=true;
     assert.equal((await current.close()).pending,false);
     assert.equal(closes,3);assert.equal(opens,1);assert.equal(replacements,0);
-    assert.equal(fs.existsSync(owner),false);
-    DatabaseSync.prototype.close=nativeClose;DatabaseSync.prototype.open=nativeOpen;
+    assert.equal(owner.isOpen,false);
+    assert.equal(openNodeStoreOwnerLease(publication).close(),true);
+    DatabaseSync.prototype.close=nativeClose;DatabaseSync.prototype.open=nativeOpen;mock.restoreAll();
   `;
   execFileSync(process.execPath, ['--input-type=module', '-e', script],
     {encoding: 'utf8', maxBuffer: 1024 * 1024});

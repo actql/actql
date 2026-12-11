@@ -250,8 +250,7 @@ function loadDirectoryNative(packageRoot: unknown, expected: unknown, limits: un
     const native = own(entry.module, 'exports') as object;
     const captured: Record<string, unknown> = {};
     const required = ordinary
-      ? ['openFileRoot', 'fileRootCurrent', 'fileRootClose', 'openStoreOwnerLease',
-        'storeOwnerLeaseReceipt', 'publishStoreOwnerDirectory', 'openFileDirectory', 'replaceStoreOwnerMetadata']
+      ? ['openFileRoot', 'fileRootCurrent', 'fileRootClose', 'openFileDirectory']
       : ['open', 'next', 'current', 'close'];
     for (const name of required) {
       const operation = own(native, name);
@@ -259,15 +258,13 @@ function loadDirectoryNative(packageRoot: unknown, expected: unknown, limits: un
       captured[name] = operation;
     }
     if (!ordinary) {
-      // Older journal images can inspect directories without the Store lease.
-      for (const name of ['openFileRoot', 'fileRootCurrent', 'fileRootClose',
-        'openStoreOwnerLease', 'storeOwnerLeaseReceipt']) {
+      for (const name of ['openFileRoot', 'fileRootCurrent', 'fileRootClose']) {
         const operation = descriptor(native, name)?.value;
         if (typeof operation === 'function') captured[name] = operation;
       }
     }
-    // Ordinary Local Files borrows the entire verified addon, including the
-    // Store lease operations. Preserve that exact export table for its lifetime.
+    // Ordinary Local Files borrows the entire verified addon. Preserve
+    // that exact export table for its lifetime.
     if (ordinary) freeze(native);
     fence();
     entry.view = freeze({operations: native, assertCurrent() {

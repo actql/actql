@@ -8,6 +8,10 @@ pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Boo
 
 pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransaction
 
+pub fn client_is_node_store_owner_artifact(String) -> Bool
+
+pub fn client_open_node_store_owner_lease(String) -> NodeStoreOwnerLease
+
 // Errors
 
 // Types and methods
@@ -22,6 +26,9 @@ pub(all) enum NodeSqliteWriteOutcome {
   ScopeWriteRefused(SqliteError)
   ScopeCommitUnknown(SqliteError)
 }
+
+#external
+pub type NodeStoreOwnerLease
 
 #external
 pub type SqliteDatabase

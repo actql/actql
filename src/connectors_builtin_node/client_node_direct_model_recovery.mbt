@@ -236,7 +236,7 @@ pub fn client_commit_recovered_node_direct_model_failure(
   at : String,
   fund_body : (Int64) -> Bool,
   assert_current : () -> Unit,
-  prior_stopped : (String, String, String, String) -> Bool,
+  prior_stopped : (String, String) -> Bool,
   fund_state : (Int64, Int64) -> Bool,
 ) -> Result[Bool, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
@@ -307,14 +307,7 @@ pub fn client_commit_recovered_node_direct_model_failure(
         @publication_host.prepare_client_recovered_direct_model_stop(
           saved,
           owner,
-          prior => {
-            prior_stopped(
-              prior.token,
-              prior.anchor_identity,
-              prior.anchor_device,
-              prior.anchor_inode,
-            )
-          },
+          prior => prior_stopped(prior.token, prior.anchor_identity),
           at,
           @publication_host.client_compiled_run_result_names(recovery.compiled),
           fund_state,

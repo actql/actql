@@ -6261,7 +6261,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           recovery: NodeModelJournalOriginal,
           scopes: readonly RecoveredScope[], at: string,
           fundBody: (bytes: bigint) => boolean, assertCurrent: () => void,
-          priorStopped: (token: string, identity: string, device: string, inode: string) => boolean,
+          priorStopped: (token: string, identity: string) => boolean,
           fundState: (retained: bigint, working: bigint) => boolean): unknown;
         clientSelectNodeDirectModelPublication(saved: object, policy: object, compiled: object, binding: object,
           fund: (bytes: number, nodes: number, depth: number) => boolean): unknown;
@@ -6440,9 +6440,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const committed = checked(runtime.clientCommitRecoveredNodeDirectModelFailure(local.journal.scopedFacts,
                   saved, stopped, originalForStop, scopes, now(), originalFund.body, () => {
                     if (!stopCurrent()) throw clientOperationError('ClientConnectionDenied');
-                  }, (token: string, identity: string, device: string, inode: string) =>
+                  }, (token: string, identity: string) =>
                     publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
-                      {token, anchor: {identity, device, inode}}),
+                      {token, identity}),
                   (retained: bigint, working: bigint) =>
                     retained <= working && originalFund.construction(working)));
                 stoppedWriteAbsent = committed === false;

@@ -1,3 +1,4 @@
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -412,13 +413,12 @@ test('selected Journal adapter and actual Store retain the same ownership throug
   await view.openRequestJournal(f.directory, {});
   f.root.owner.originalHostPublicationOwnership = () => assert.fail('Captured original must be used');
   const directory = join(f.scratch.path, 'publication');
-  const owner = readFileSync(join(directory, 'owner', 'owner.json'));
   const store = await adoptJournalStore(f, view);
-  assert.deepEqual(readFileSync(join(directory, 'owner', 'owner.json')), owner);
+  assertStoreOwnerHeld(directory);
   assert.throws(() => view.publicationOwnership(), {code: 'HostJournalPreparationUnavailable'});
   assert.equal((await view.close()).pending, true);
   await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-  assert.deepEqual(readFileSync(join(directory, 'owner', 'owner.json')), owner);
+  assertStoreOwnerHeld(directory);
   permitted = true;
   assert.equal((await view.close()).pending, true);
   assert.equal(await store.close(), true);
@@ -446,8 +446,7 @@ test('selected Journal ownership refuses changed currentness before Store work a
   await assert.rejects(adoptJournalStore(f, view), error => error === cause);
   assert.throws(() => readFileSync(join(f.scratch.path, 'publication', 'store.json')),
     {code: 'ENOENT'});
-  assert.equal(typeof JSON.parse(readFileSync(join(f.scratch.path,
-    'publication', 'owner', 'owner.json'), 'utf8')).token, 'string');
+  assertStoreOwnerHeld(join(f.scratch.path, 'publication'));
   assert.equal((await view.close()).pending, false);
   f.scratch.passed();
 });
@@ -455,8 +454,7 @@ test('selected Journal ownership refuses changed currentness before Store work a
 test('Root preparation creates no owner; awaited ownership precedes the same native Journal', async () => {
   let opened = 0;
   const f = await fixture({open(path, options) {
-    assert.equal(typeof JSON.parse(readFileSync(join(f.scratch.path,
-      'publication', 'owner', 'owner.json'), 'utf8')).token, 'string');
+    assertStoreOwnerHeld(join(f.scratch.path, 'publication'));
     opened++;
     return openClientRequestJournal(path, options);
   }});
@@ -465,8 +463,7 @@ test('Root preparation creates no owner; awaited ownership precedes the same nat
   await f.root.open(original, f.originals, f.directory, {});
   assert.equal(opened, 1);
   assert.equal((await f.root.close(original, f.originals)).pending, false);
-  assert.throws(() => readFileSync(join(f.scratch.path, 'publication', 'owner', 'owner.json')),
-    {code: 'ENOENT'});
+  assertStoreOwnerAvailable(join(f.scratch.path, 'publication'));
   f.scratch.passed();
 });
 
@@ -487,8 +484,7 @@ test('Root retains awaited ownership before post-acquisition current refusal and
   assert.equal(opens, 0);
   assert.equal(failure!.cleanupHandle.status().ownershipPending, true);
   assert.equal((await failure!.cleanupHandle.retry()).pending, false);
-  assert.throws(() => readFileSync(join(f.scratch.path, 'publication', 'owner', 'owner.json')),
-    {code: 'ENOENT'});
+  assertStoreOwnerAvailable(join(f.scratch.path, 'publication'));
   f.scratch.passed();
 });
 
@@ -532,14 +528,13 @@ test('Root and adopted Store keep the same exclusion until both original physica
   await f.root.open(original, f.originals, f.directory, {});
   const directory = join(f.scratch.path, 'publication');
   const store = await openFixtureStore(f, f.root.ownership(original, f.originals));
-  const owner = readFileSync(join(directory, 'owner', 'owner.json'));
   assert.equal((await f.root.close(original, f.originals)).pending, true);
   await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-  assert.deepEqual(readFileSync(join(directory, 'owner', 'owner.json')), owner);
+  assertStoreOwnerHeld(directory);
   permitted = true;
   // Journal ACK cannot stand in for the adopted Store's payload/release ACK.
   assert.equal((await f.root.close(original, f.originals)).pending, true);
-  assert.deepEqual(readFileSync(join(directory, 'owner', 'owner.json')), owner);
+  assertStoreOwnerHeld(directory);
   assert.equal(await store.close(), true);
   assert.equal((await f.root.close(original, f.originals)).pending, false);
   f.scratch.passed();

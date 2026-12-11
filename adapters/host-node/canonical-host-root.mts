@@ -1,5 +1,6 @@
 import {lstatSync, opendirSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
+import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
 import {assertUnusedDeliveryAttemptIndex} from '../store-local/delivery-attempt-schema.mjs';
 import {captureOriginalLocalExecutionOwner}
   from '../store-local/prepared-publication-store-ownership.mjs';
@@ -22,12 +23,13 @@ export function noAccountOriginal(): never {
   throw Object.assign(new Error('LocalAccountJournalOriginalUnavailable'), {code: 'LocalAccountJournalOriginalUnavailable'});
 }
 
-function requireEntries(path: string, required: readonly Entry[], optional: readonly Entry[] = []) {
+function requireEntries(path: string, required: readonly Entry[], optional: readonly Entry[] = [], publication = false) {
   const remaining = new Map(required);
   const allowed = new Map([...optional, ...required]);
   const directory = opendirSync(path, {bufferSize: 1});
   try {
     for (let entry = directory.readSync(); entry !== null; entry = directory.readSync()) {
+      if (publication && entry.isFile() && isNodeStoreOwnerArtifact(entry.name)) continue;
       const kind = allowed.get(entry.name);
       if (kind === undefined || !(kind === 'directory' ? entry.isDirectory() : entry.isFile())) {
         noAccountOriginal();
@@ -38,7 +40,6 @@ function requireEntries(path: string, required: readonly Entry[], optional: read
   } finally {directory.closeSync();}
 }
 
-const publicationOwner: readonly Entry[] = [['owner', 'directory'], ['owner-lease', 'file']];
 const publishedHost: readonly Entry[] = [['host-format.json', 'file'], ['checkpoints', 'directory']];
 const publishedAccountIntent: Entry = ['account-initialization.json', 'file'];
 
@@ -62,7 +63,7 @@ export async function admitFreshCanonicalHostRoot(root: string, stateDirectory: 
   const publication = join(root, 'publication');
   const assertExclusiveSource = () => {
     current();
-    if (captureOriginalLocalExecutionOwner(ownership) === undefined) noAccountOriginal();
+    captureOriginalLocalExecutionOwner(ownership);
   };
   assertExclusiveSource();
   const required: Entry[] = [['publication', 'directory']];
@@ -85,7 +86,7 @@ export async function admitFreshCanonicalHostRoot(root: string, stateDirectory: 
   requireEntries(root, published ? [...required, ...publishedHost] : required,
     published ? [...optional, publishedAccountIntent] : optional);
   if (!published) {
-    requireEntries(publication, publicationOwner);
+    requireEntries(publication, [], [], true);
     return false;
   }
 
@@ -96,9 +97,9 @@ export async function admitFreshCanonicalHostRoot(root: string, stateDirectory: 
   requireEntries(join(root, 'checkpoints'), [
     [PRIVATE_EVIDENCE_BINDING_FILE, 'file'], [PRIVATE_EVIDENCE_KEY_FILE, 'file'],
   ]);
-  requireEntries(publication, [...publicationOwner, ['store.json', 'file'],
+  requireEntries(publication, [['store.json', 'file'],
     ['delivery-attempts.sqlite3', 'file'], ['delivery-attempts-index.json', 'file'],
-    ...publicationStoreWorkDirectories.map((name): Entry => [name, 'directory'])]);
+    ...publicationStoreWorkDirectories.map((name): Entry => [name, 'directory'])], [], true);
   for (const name of publicationStoreWorkDirectories) requireEntries(join(publication, name), []);
 
   const contract = await readBounded(join(publication, 'store.json'), 4096, undefined, undefined, true);

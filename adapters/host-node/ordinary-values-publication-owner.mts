@@ -58,9 +58,8 @@ export async function openOrdinaryValuesPublisher(
     const results = join(state.root, localSqlitePublicationFormat.storeLocation.resultsDirectory);
     const runtime = moon as ContentRuntime;
     physical = original;
-    await prepared.ownership!.qualifyExecutionOwner();
+    prepared.ownership!.assertCurrent();
     current();
-    if (prepared.ownership!.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
     if (state.kind === 'retained') checked(runtime.clientRecoverNodeGeneratedContent(journal, results));
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
