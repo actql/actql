@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {access, mkdtemp} from 'node:fs/promises';
+import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as common from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {openAIChatStaticOriginals} from '../../packages/provider-ai-sdk/_internal/openai-chat.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
 // Real ordinary source-checkout Host/Common/SQLite/Store and loaded SDK module
 // originals. Registration below is an explicit no-I/O provider: these cases
@@ -49,7 +50,7 @@ test('ordinary real Host binds SDK originals without preload and closes reopens 
   }
   if (primary !== undefined) throw primary;
   for (const name of ['first', 'second']) {
-    await assert.rejects(access(join(directory, name, 'publication/owner/owner.json')), {code: 'ENOENT'});
+    assertStoreOwnerAvailable(join(directory, name, 'publication'));
   }
 });
 
@@ -72,7 +73,7 @@ test('ordinary real Host preserves a partial Provider registration failure and c
   try {
     await assert.rejects(connectEmbeddedLocal(options), cause => cause === original);
     assert.equal(registrations, 1);
-    await assert.rejects(access(join(directory, 'host/publication/owner/owner.json')), {code: 'ENOENT'});
+    assertStoreOwnerAvailable(join(directory, 'host', 'publication'));
     fail = false;
     client = await connectEmbeddedLocal(options);
     assert.equal(registrations, 2);
@@ -85,5 +86,5 @@ test('ordinary real Host preserves a partial Provider registration failure and c
     process.chdir(cwd);
   }
   if (primary !== undefined) throw primary;
-  await assert.rejects(access(join(directory, 'host/publication/owner/owner.json')), {code: 'ENOENT'});
+  assertStoreOwnerAvailable(join(directory, 'host', 'publication'));
 });

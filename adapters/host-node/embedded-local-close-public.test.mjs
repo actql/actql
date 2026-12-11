@@ -5,6 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir, userInfo} from 'node:os';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {openNodeStoreOwnerLease} from '../host-common/sqlite-transaction.mjs';
+import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
+  from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 
 test('embedded final close releases the physical owner and reopens the same saved Run', async t => {
@@ -33,6 +36,8 @@ test('embedded final close releases the physical owner and reopens the same save
   }};
   const options = {mode: 'local', owner: 'local', durability: 'durable', installation};
   const text = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
+  const acquired = observeStoreOwnerAcquisitions(t.mock);
+  const publication = join(scratch.path, 'publication');
   const a = await connectEmbeddedLocal(options), b = await connectEmbeddedLocal(options);
   await assert.rejects(connectEmbeddedLocal({...options,
     installation: {...installation, retainedRelationOutput: true}}),
@@ -50,27 +55,36 @@ test('embedded final close releases the physical owner and reopens the same save
     })]);
   } finally {clearTimeout(computationDeadline);}
   assert.equal(computations, 1);
-  const ownerPath = join(scratch.path, 'publication/owner/owner.json');
-  const firstOwner = await readFile(ownerPath, 'utf8');
+  assert.equal(acquired.length, 1);
+  const firstOwner = acquired[0];
+  assert.equal(firstOwner.isOpen, true);
+  assertStoreOwnerHeld(publication);
   const reader = run.result('answer').rows(), iterator = reader[Symbol.asyncIterator]();
   assert.deepEqual((await iterator.next()).value, {id: 1});
   await a.close();
-  assert.equal(await readFile(ownerPath, 'utf8'), firstOwner);
+  assert.equal(firstOwner.isOpen, true);
+  assertStoreOwnerHeld(publication);
+  assert.equal(acquired.length, 1);
   assert.deepEqual(await iterator.next(), {done: true, value: undefined});
   const attached = await b.attach(run.ref);
   assert.deepEqual(await attached.result('answer').all(), [{id: 1}, {id: 2}]);
   assert.equal((await attached.status()).status, 'succeeded');
   await b.close();
-  await assert.rejects(readFile(ownerPath), {code: 'ENOENT'});
+  assert.equal(firstOwner.isOpen, false);
   c = await connectEmbeddedLocal(options);
-  assert.notEqual(await readFile(ownerPath, 'utf8'), firstOwner);
+  assert.equal(acquired.length, 2);
+  const nextOwner = acquired[1];
+  assert.notStrictEqual(nextOwner, firstOwner);
+  assert.equal(nextOwner.isOpen, true);
+  assertStoreOwnerHeld(publication);
   assert.deepEqual((await c.lookupSubmission(submissionRef)).admission.ref, run.ref);
   const repeated = await c.startSource(text, {format: 'json', submissionRef});
   assert.deepEqual(repeated.ref, run.ref);
   assert.deepEqual(await repeated.result('answer').all(), [{id: 1}, {id: 2}]);
   await c.close();
   assert.equal(computations, 1);
-  await assert.rejects(readFile(ownerPath), {code: 'ENOENT'});
+  assert.equal(nextOwner.isOpen, false);
+  assert.equal(openNodeStoreOwnerLease(publication).close(), true);
   const changed = await connectEmbeddedLocal({...options,
     installation: {...installation, retainedRelationOutput: true}});
   await changed.close();

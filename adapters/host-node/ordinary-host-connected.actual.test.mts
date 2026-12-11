@@ -1829,8 +1829,8 @@ for (const configured of [false, true]) test(
       assert.deepEqual(await second.result('answer').all(), [{id: 19}]);
     } finally {database.close();}
     await client.close();
-    assert.deepEqual((await readdir(state, {recursive: true})).filter(name => name.endsWith('.sqlite3')),
-      [join('state', 'client.sqlite3')]);
+    assert.deepEqual((await readdir(state, {recursive: true})).filter(name => name.endsWith('.sqlite3')).sort(),
+      [join('publication', ['.actql-publication-owner', 'sqlite3'].join('.')), join('state', 'client.sqlite3')]);
     const firstRecords = records.filter(record => record.attributes['actql.run.definition_cid'] === first.ref.runDefinitionCid);
     const events = firstRecords.map(record => record.event);
     for (const event of ['definition_admitted', 'task_started', 'task_completed', 'owner_observed', 'resources_observed']) {
