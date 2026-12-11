@@ -86,5 +86,7 @@
   "public Model: exactly one expired Model cancellation takeover can record reconciliation",
   "public Model: immediate Allow partial crash uses the same journal and never repeats its saved send",
   "public Model: immediate Allow still runs two distinct scopes in the combined Host",
-  "public Model: immediate running cancellation waits for stop and retains the saved response across restart"
+  "public Model: immediate running cancellation waits for stop and retains the saved response across restart",
+  "public Source and Model local: independent approval retains one Run across restart",
+  "public Source and Model https: independent approval retains one Run across restart"
 ]

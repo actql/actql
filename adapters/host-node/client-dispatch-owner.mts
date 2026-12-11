@@ -26,6 +26,7 @@ import {prepareInstalledLogicalObservation} from './logical-task-observation.mjs
 import {bindClientSourceOperation} from './client-source-operation.mjs';
 import {ledgerUsageDiagnostic} from '../host-common/runtime-core.mjs';
 import {isModelCredentialRefusal} from './infer-operation.mjs';
+import type {SourceCaptureStore} from './acquired-effect-continuation.mjs';
 import {closeDebugControl, closeSampleAdoption, createClientDispatchCleanup,
   releaseDispatchPreparationHost, retainDispatchPreparationHost, returnSampleProfileObservation}
   from './client-dispatch-cleanup.mjs';
@@ -220,6 +221,7 @@ type PrepareLedger = (facts: Readonly<{preparedProgram: unknown; plan: Plan; sou
   capacity?: Capacity & Keyed['capacity']; capturedContent?: boolean}>) => unknown;
 type InferDispatch = Omit<PhysicalDispatch, 'store'> & Readonly<{preparationHolder?: unknown;
   acquiredInfer?: unknown; acquiredContent?: unknown; originalPreparation?: unknown;
+  sourceCaptures?: SourceCaptureStore;
   selectModelJournal?: SelectNodeModelJournal;
   completeModelPublication?: Held['completeModelPublication'];
   submission: Readonly<Record<string, unknown>>}>;
@@ -1522,6 +1524,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         }
       }
       let physicalStarted;
+      let sourceCaptures: SourceCaptureStore | undefined;
       let taskControl: Parameters<Published>[10];
       {
         const originalHeld = held;
@@ -1672,6 +1675,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           const physical = valuesDispatch.claim();
           physicalStarted = physical.kind === 'entered';
           if (physical.kind === 'entered') {
+            sourceCaptures = physical.sourceCaptures;
             const valuesStop = entry.valuesStop!;
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
@@ -1996,7 +2000,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
       }
       if (inferring) {
         const completeModelPublication = held!.completeModelPublication;
-        const invoke: InferDispatch = {preparedProgram, plan: held!.plan!, completeModelPublication,
+        const invoke: InferDispatch = {preparedProgram, plan: held!.plan!, completeModelPublication, sourceCaptures,
           preparationHolder: entry.preparationHostBorrow,
           ...(held!.selectModelJournal === undefined ? {} : {selectModelJournal: held!.selectModelJournal}),
           acquiredInfer, acquiredContent,

@@ -157,6 +157,7 @@ type Options = Pick<ContinuationOpen, 'selectModelJournal'> & Readonly<{
   beginPhysicalWork(): void; submission?: unknown; existingModel?: RecordOriginal; modelClaim?: ContinuationOpen['claim'];
   assertCurrent?(): void; modelController?: ModelController; inferEvidence?: Projection['configuration'];
   checkpoints?: SourceOptions['checkpoints'];
+  sourceCaptures?: SourceOptions['sourceCaptures'];
   prepareAcquisition?(prepared: unknown): Awaitable<Source['preparedSource']>;
   prepareRetainedCaptureAcquisition?: PrepareRetainedCapture;
   sourceAccessFor?(prepared: Source['preparedSource']): SourceAccess;
@@ -175,7 +176,8 @@ type Options = Pick<ContinuationOpen, 'selectModelJournal'> & Readonly<{
 export async function runInstalledComposedInfers({moon, control, preparedProgram, plan, selected,
   store, principalId, signal, retainExecution, acquiredInfer, replay, beginPhysicalWork,
   submission, existingModel, modelClaim, selectModelJournal, assertCurrent = () => {},
-  modelController, inferEvidence, checkpoints, prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid,
+  modelController, inferEvidence, checkpoints, sourceCaptures = checkpoints,
+  prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid,
   storeAuthorityCid, now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
   originalPreparation, managedPublication, acceptedRetention, restoredRetention, completeModelPublication}: Options) {
   if (modelController === undefined) {
@@ -414,7 +416,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         coordinates.some(value => !Array.isArray(value) || value.length !== 3 ||
           value.some(part => !Number.isSafeInteger(part) || part < 0)) ||
         new Set(coordinates.map(value => value[2])).size !== restoredSourceCount ||
-        historical === undefined || checkpoints === undefined ||
+        historical === undefined || sourceCaptures === undefined ||
         typeof prepareRetainedCaptureAcquisition !== 'function' || typeof originalPreparation!.prepareSource !== 'function' ||
         typeof sourceAccessFor !== 'function' || typeof sourceAdapterFor !== 'function' ||
         typeof originalPreparation!.sourceLedger !== 'function') {
@@ -428,7 +430,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         throw new Error('ModelSourceClosureMismatch');
       }
     }
-    sourceContinuation = acquiredEffectContinuation({checkpoints, moon,
+    sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
       acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
       submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
       currentRun: () => {try {assertCurrent(); return !signal.aborted;} catch {return false;}},
@@ -467,11 +469,11 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     }
     input = multiple ? {sources, ledger, sourceEvidence: sources.map(source => source.sourceEvidence),
       ...sourceContinuation!.times()} : {...sources[0], ledger, ...sourceContinuation!.times()};
-  } else if (multiple && checkpoints !== undefined) {
+  } else if (multiple && sourceCaptures !== undefined) {
     // Retain both original approved request/response prefixes. A last ticket,
     // matching array or a single Source's closure cannot stand in for them.
     if (historical !== undefined) throw new Error('ModelMultiSourceClosureCustodyUnavailable');
-    sourceContinuation = acquiredEffectContinuation({checkpoints, moon,
+    sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
       acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
       submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
       currentRun: () => {try {assertCurrent(); return !signal.aborted;} catch {return false;}}});
@@ -483,11 +485,12 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
       await sourceContinuation!.captured(originals[index], source.captured, source.sourceEvidenceWire,
         input!.captureStartedAt!, input!.captureCompletedAt!);
     }
-  } else if (!sourceFree && checkpoints !== undefined && prepareAcquisition !== undefined) {
+  } else if (!sourceFree && sourceCaptures !== undefined &&
+      (input?.preparedSource !== undefined || prepareAcquisition !== undefined)) {
     const coordinates = originalPreparation?.sourceCoordinates?.[0];
     const occurrence = coordinates === undefined ? {stage: 0, input: 0, task: 0}
       : Object.freeze({stage: coordinates[0], input: coordinates[1], task: coordinates[2]});
-    const preparedSource = input?.preparedSource ?? await prepareAcquisition(preparedProgram);
+    const preparedSource = input?.preparedSource ?? await prepareAcquisition!(preparedProgram);
     assertCurrent();
     const saved = historical?.token!.snapshot.sourceContinuation;
     if (historical !== undefined && saved === undefined) throw new Error('ModelSourceClosureCustodyUnavailable');
@@ -496,7 +499,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         throw new Error('ModelSourceClosureMismatch');
       }
     }
-    sourceContinuation = acquiredEffectContinuation({checkpoints, moon,
+    sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
       acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
       submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
       currentRun: () => {try {assertCurrent(); return !signal.aborted;} catch {return false;}},

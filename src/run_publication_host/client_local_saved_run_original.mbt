@@ -15,6 +15,7 @@ struct ClientLocalSavedRunOriginal {
   cancellable_checkpoint : ClientCheckpointJournalRecord?
   effect_retirement_checkpoint : @checkpoint.SealedCheckpoint?
   published_effect_preview : String?
+  published_captured_model : Bool
   owner_required : ClientLocalSavedRunSupport?
 }
 
@@ -191,6 +192,13 @@ pub fn[E] inspect_client_local_saved_run_reference(
     value.state.status == @publication.Succeeded &&
     value.resume_intent.map(intent => intent.state) ==
     Some(@checkpoint.ResumeCompleted)
+  let published_captured_model = published_model &&
+    client_request_input_cid(run.request) !=
+    source_free_caller_input_intent_cid()
+  if published_captured_model &&
+    !captured_task_input_matches_submission(run.request, intent) {
+    return Err(custody_lost)
+  }
   // The Model or Effect terminal record and publication share one Write.
   // The saved reader opens and verifies the selected publication as usual.
   let owner_required : ClientLocalSavedRunSupport? = if published_effect_preview
@@ -318,6 +326,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
           cancellable_checkpoint,
           effect_retirement_checkpoint,
           published_effect_preview,
+          published_captured_model,
           owner_required,
         })
       Ok(false) => Err(custody_lost)

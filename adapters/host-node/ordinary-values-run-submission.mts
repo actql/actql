@@ -2,7 +2,8 @@ import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding, re
   from './client-values-first-write.mjs';
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim, nodeValuesPendingStart}
   from './client-values-dispatch-reservation.mjs';
-import type {NodeValuesDispatchReservation, NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
+import type {BindNodeSourceCaptures, NodeValuesDispatchReservation, NodeValuesPhysicalContinuation,
+  NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, sourceFreeValuesPolicyOriginal, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJournalOriginal,
@@ -138,6 +139,8 @@ type Installation = Readonly<{
     ReturnType<Parameters<typeof bindNodeModelCapturedInput>[7]>;
   bindModelJournal?(prepared: NodeValuesSourceSubmissionOriginal, original: NodeModelJournalOriginal,
     input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
+  bindSourceCaptures?(prepared: NodeValuesSourceSubmissionOriginal, original: NodeModelJournalOriginal, ref: Reference,
+    ...claim: Parameters<BindNodeSourceCaptures>): ReturnType<BindNodeSourceCaptures>;
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite | undefined,
     funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>, retainedPublication?: object): Readonly<{
       complete: NonNullable<Parameters<Start>[3]['completePublication']>;
@@ -259,14 +262,20 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     }
     if (retained === undefined) original.observeAdmission?.(ref, prepared.request.requestId);
     const publication = original.completePublication?.(submission, accepted, {current, fundBody}, restored?.acceptedPublication);
-    const selectModelJournal = modelJournal === undefined || accepted === undefined ? undefined :
-      selectModelJournalFor(prepared, nodeModelJournalOriginal(moon, accepted), ref);
+    const modelOriginal = modelJournal === undefined || accepted === undefined ? undefined :
+      nodeModelJournalOriginal(moon, accepted);
+    const selectModelJournal = modelOriginal === undefined ? undefined :
+      selectModelJournalFor(prepared, modelOriginal, ref);
+    const bindCaptureStore = original.bindSourceCaptures;
+    const bindSourceCaptures: BindNodeSourceCaptures | undefined = modelOriginal === undefined ||
+      admission.sourceOriginals === undefined || bindCaptureStore === undefined ? undefined :
+      (committed, assertSameOwner) => bindCaptureStore(prepared, modelOriginal, ref, committed, assertSameOwner);
     const dispatchOriginal = restored !== undefined ? {committed: nodeValuesPendingStart(restored.pending)} :
       accepted === undefined ? undefined : {accepted};
     if (dispatchOriginal === undefined) throw unavailable();
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
       ...dispatchOriginal, plan, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
-      fundDecode: fundRun, fundEncode,
+      fundDecode: fundRun, fundEncode, bindSourceCaptures,
       authorizeRunStart: selected => authorizeStart(submission, selected),
       ...(publication === undefined ? {} : {observePublication: publication.observe}),
       allowPreworkCancellation: original.allowPreworkCancellation,

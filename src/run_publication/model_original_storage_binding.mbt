@@ -65,9 +65,24 @@ pub fn original_model_state_holding_cid(
   run_id : String,
   semantic_cid : String,
 ) -> String? {
-  // The existing continuation ID includes the six-byte "model-" prefix.
+  continuation_run_holding_cid(run_id, semantic_cid, "model-", "original_model_state")
+}
+
+///|
+/// A Source capture uses its original holding name under the Effect Run.
+pub fn source_capture_holding_cid(run_id : String, semantic_cid : String) -> String? {
+  continuation_run_holding_cid(run_id, semantic_cid, "effect-", "source_capture")
+}
+
+///|
+fn continuation_run_holding_cid(
+  run_id : String,
+  semantic_cid : String,
+  attempt_prefix : String,
+  role : String,
+) -> String? {
   guard run_id.length() > 0 &&
-    run_id.length() <= 122 &&
+    run_id.length() <= 128 - attempt_prefix.length() &&
     run_id
     .iter()
     .all(ch => {
@@ -82,9 +97,12 @@ pub fn original_model_state_holding_cid(
     valid_contract_cid(semantic_cid) else {
     return None
   }
-  let wire = "{\"version\":\"actql-local-continuation-holding/0.1\",\"prepare_attempt_id\":\"model-" +
+  let wire = "{\"version\":\"actql-local-continuation-holding/0.1\",\"prepare_attempt_id\":\"" +
+    attempt_prefix +
     run_id +
-    "\",\"name\":\"original_model_state\",\"semantic_cid\":\"" +
+    "\",\"name\":\"" +
+    role +
+    "\",\"semantic_cid\":\"" +
     semantic_cid +
     "\"}"
   @sha.text_hex(wire).to_option().map(digest => "sha256:" + digest)

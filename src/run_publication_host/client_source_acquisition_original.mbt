@@ -238,6 +238,35 @@ fn[E] read_client_saved_source_acquisition_original(
 }
 
 ///|
+/// Confirm the exact admitted Source inventory against the selected Run's
+/// immutable row. The same Read supplies that Run and this inventory.
+fn[E] confirm_client_saved_source_acquisition_original(
+  saved : ClientLocalSavedRunOriginal,
+  source : ClientSourceAcquisitionOriginals,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_construction : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+  custody_lost : E,
+) -> Result[ClientJournalPhysicalExactRow, ClientLocalNodeValuesStartIssue[E]] {
+  let (_, run) = saved.run()
+  let original = match
+    read_client_saved_source_acquisition_original(saved, read, custody_lost) {
+    Ok(value) => value
+    Err(issue) => return Err(Observation(issue))
+  }
+  match
+    encode_client_source_acquisition_originals(
+      run.request, run.definition, source, before_construction,
+    ) {
+    Ok(body) if body == original.row.body => Ok(original)
+    Ok(_) => Err(ChangedOriginal)
+    Err(issue) => Err(Encoding(issue))
+  }
+}
+
+///|
 /// Observation uses the same authenticated Run and immutable Source row.
 /// Neither the Source's preparation nor its private binding is exposed.
 pub fn[E] inspect_client_saved_source_physical_start(

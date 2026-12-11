@@ -24,6 +24,7 @@ const acceptance = packedInputs === undefined ? {
     providerFixture: new URL('../../scripts/fixtures/model-provider-binding-fixture.mjs', import.meta.url).href,
     environment: fileURLToPath(new URL('../../spec/local-check-environment.json', import.meta.url)),
     sourceObserver: new URL('../../scripts/fixtures/two-source-public-query.mjs', import.meta.url).href,
+    journalObserver: new URL('../../scripts/fixtures/packed-query-journal.mjs', import.meta.url).href,
     sourceEnvironment: fileURLToPath(new URL('./fixtures/query-amount-environment.json', import.meta.url)),
     duckdbPackage: new URL('../connectors/duckdb/node/package.json', import.meta.url).href,
   },
@@ -961,8 +962,72 @@ test('public Model: immediate Allow partial crash uses the same journal and neve
   assertSends(f, ['alpha', 'bravo', 'charlie']);
 });
 
+function sourceCaptureReservation(root, runId) {
+  const database = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const row = database.prepare(`SELECT length(CAST(record_key AS BLOB)) AS keyBytes,
+      length(body) AS valueBytes, hex(substr(body, 9, 1)) AS state
+      FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`)
+      .get(runId);
+    return row === undefined ? undefined : {...row};
+  } finally { database.close(); }
+}
+
+for (const transport of ['local', 'https']) {
+  test(`public Source and Model ${transport}: independent approval retains one Run across restart`, async t => {
+    const f = await fixture(t, {transport, acquired: true, observeSourceModelBoundary: true});
+    const combined = {combined: 1, legacy: []};
+    const once = {runs: 1, dispatchReservations: 1, physicalReservations: 1};
+    const waiting = f.phase('wait', {sourceCaptureCommitLoss: transport === 'local'});
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    assert.equal(waiting.summary.kind, 'model_invocation');
+    assert.equal(waiting.source.sourceReadSessions, 1);
+    assertSends(f, []);
+    assert.deepEqual(waiting.databases, combined);
+    assert.deepEqual(waiting.journal, once);
+    if (transport === 'local') assert.deepEqual(f.read('source-capture-commit-reply-lost.json'),
+      {runId: waiting.runId, revision: 1});
+    assert.deepEqual(sourceCaptureReservation(f.root, waiting.runId), {keyBytes: 36, valueBytes: 41, state: '01'});
+    if (transport === 'local') {
+      const legacy = f.phase('legacy-source-read', {legacyFence: true}, 1, 'UnknownHostRootFormat');
+      assert.equal(legacy.sourceCaptureFilesOpened, 0);
+      assert.deepEqual(legacy.databases, {combined: 0, legacy: []});
+    }
+    const approved = f.phase('approve', {changeSource: true});
+    assertSameRun(waiting, approved);
+    assert.equal(approved.status, 'succeeded');
+    assert.deepEqual(approved.rows, expectedRows(1, true));
+    assert.equal(approved.source.sourceReadSessions, 0);
+    assertSends(f, ['alpha']);
+    assert.deepEqual(approved.databases, combined);
+    assert.deepEqual(approved.journal, once);
+    const cold = f.phase('resume');
+    assertSameRun(waiting, cold);
+    assert.equal(cold.status, 'succeeded');
+    assert.deepEqual(cold.rows, expectedRows(1, true));
+    assert.equal(cold.source.sourceReadSessions, 0);
+    assertSends(f, ['alpha']);
+    assert.deepEqual(cold.databases, combined);
+    assert.deepEqual(cold.journal, once);
+    assert.equal(sourceCaptureReservation(f.root, waiting.runId), undefined);
+
+    const denied = await fixture(t, {transport, acquired: true, sourceDeny: true, observeSourceModelBoundary: true});
+    const refusal = denied.phase('wait', {}, 1, 'SubmissionPreparationFailed');
+    assert.equal(refusal.error.problem, 'ACTQL_E_ACCOUNT_DENIED');
+    assert.equal(refusal.source.sourceReadSessions, 0);
+    assert.equal(refusal.source.sourceReads, 0);
+    assertSends(denied, []);
+    assert.deepEqual(refusal.journal, {runs: 0, dispatchReservations: 0, physicalReservations: 0});
+    assert.deepEqual(refusal.databases, combined);
+    t.diagnostic(JSON.stringify({transport, sourceAcquisitions: [1, 0, 0],
+      modelSends: [waiting.calls, approved.calls, cold.calls], retainedRuns: cold.journal.runs,
+      refused: refusal.error.problem, databases: [waiting.databases, approved.databases, cold.databases, refusal.databases]}));
+  });
+}
+
 test('public acquired Model: historical Source approval and frozen input remain separate from Model approval', async t => {
-  const f = await fixture(t, {acquired: true, sourceDelegate: true, historicalSource: true, transport: 'https'});
+  const f = await fixture(t, {acquired: true, sourceDelegate: true, historicalSource: true,
+    legacyFence: true, transport: 'https'});
   const source = f.phase('wait-source');
   const {syntheticHeldSnapshot} = await import('../../scripts/fixtures/synthetic-historical-held-values.mjs');
   const original = f.read('historical-source.json');

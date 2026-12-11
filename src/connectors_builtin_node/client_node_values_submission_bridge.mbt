@@ -200,6 +200,63 @@ pub fn client_read_node_values_submission(
 }
 
 ///|
+#export_name("clientReadNodeRetainedSubmissionReplay")
+pub fn client_read_node_retained_submission_replay(
+  namespace_id : String,
+  authority_scope_cid : String,
+  reference_wire : String,
+  now_low : Double,
+  now_high : Double,
+  with_authority : ClientNodeValuesSubmissionAuthority[
+    @publication_host.ClientLocalNodeValuesSubmission?,
+  ],
+  read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  current : () -> Bool,
+  retained : ClientNodeValuesRetainedRead,
+) -> Result[(String, String, (String, String)?)?, String] {
+  match
+    client_read_node_values_submission(
+      namespace_id, authority_scope_cid, reference_wire, now_low, now_high,
+      with_authority, read, fund_submission, fund_run, current, retained,
+    ) {
+    Ok(Some(original)) =>
+      match
+        @publication_host.client_local_node_values_replay_admission(
+          original, namespace_id, authority_scope_cid,
+        ) {
+        Ok(Some((intent_cid, wire))) =>
+          Ok(Some((intent_cid, wire,
+            @publication_host.client_local_node_values_submission_restart(original))))
+        Ok(None) | Err(_) => Ok(None)
+      }
+    Ok(None) | Err("ClientSubmittedIntentCustodyLost") => Ok(None)
+    Err("ClientSubmissionEpochUnverifiable")
+    | Err("ClientSubmissionEpochScopeMismatch")
+    | Err("ClientSubmissionEpochUnauthorized") => Err("ClientConnectionDenied")
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// A retained reference cannot create a new attempt. When its admission is
+/// present, the existing wire correlation determines replay or conflict.
+#export_name("clientNodeRetainedSubmissionAttemptAction")
+pub fn client_node_retained_submission_attempt_action(
+  observed : Bool,
+  matches : () -> Bool,
+) -> String {
+  if !observed {
+    "denied"
+  } else if matches() {
+    "already_satisfied"
+  } else {
+    "conflict"
+  }
+}
+
+///|
 pub type ClientNodeValuesLookup = (
   @publication_host.ClientLocalNodeValuesSubmission?,
   ClientNodeValuesLookupFloor?,
@@ -234,7 +291,7 @@ pub fn client_preflight_node_values_submission(
   retained : ClientNodeValuesRetainedRead,
   restart_input : (String, String, String)?,
 ) -> Result[ClientNodeValuesSubmitPreflight, String] {
-  guard retained.policy.referenced_scope(authority_scope_cid) == "current" else {
+  guard retained.policy.referenced_scope(authority_scope_cid) is @publication_host.CurrentScope else {
     return Err("ClientSubmissionEpochScopeMismatch")
   }
   with_node_values_submission_original(

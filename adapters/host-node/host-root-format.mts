@@ -6,6 +6,7 @@ import {readBoundedConfigurationText, withOriginalFile} from './source-profile-j
 import {assertHostJournalDirectoryInspector, inspectHostJournalDirectoryFirstEntry}
   from './host-journal-directory.mjs';
 import {assertOriginalPreparedLocalPublicationStoreOwnership} from '../store-local/prepared-publication-store-ownership.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
 type AccountAdoption = Readonly<{
   record_id: string;
@@ -213,15 +214,16 @@ export async function admitHostRootFormat(root: string,
   if (directoryInspection !== undefined) assertHostJournalDirectoryInspector(directoryInspection, 1);
   let entry = await firstEntry(root, openDirectory, directoryInspection);
   // The closed format already gives the only names relevant to this choice.
-  // A valid marker keeps priority even with unrelated or legacy entries; a
-  // legacy name keeps priority over other unknown contents. No full listing
-  // or new cardinality/language restriction is required to preserve that law.
+  // A valid marker keeps priority. Without a marker, a combined Journal
+  // identifies a foreign root even when it contains Checkpoint evidence files.
   if (entry !== undefined && await entryExists(root, markerName)) {
     await admitMarker(root);
     return 'current';
   }
   if (entry !== undefined && entry !== null) {
-    const legacy = await containsHostRootEntry(root, legacyEntries);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const legacy = await containsHostRootEntry(root, legacyEntries) &&
+      !await entryExists(root, join(stateDirectory, journalDatabaseFile));
     throw formatError(legacy ? 'LegacyHostRootFormat' : 'UnknownHostRootFormat', root);
   }
 

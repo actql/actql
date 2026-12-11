@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import {chmod, mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import {chmod, mkdtemp, readFile, readdir, rename, rm, symlink, unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import {promisify} from 'node:util';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {ensureAuthorizationRuntime, ensureCheckpointRuntime} from './authorization-fixture.mjs';
-import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence, openSourceCaptureFiles} from './local-continuation-evidence.mjs';
 import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 
 import {openSqliteCheckpointJournal} from
@@ -31,6 +34,122 @@ function classifier(t, state, observed = []) {
 const moon = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);
+
+test('the combined Source capture file port uses the original retention and holding records', async t => {
+  const state = await mkdtemp(join(tmpdir(), 'actql-source-capture-files-'));
+  t.after(() => rm(state, {recursive: true, force: true}));
+  const control = runtimeCore(moon).publicationControl;
+  const files = openSourceCaptureFiles(state, control);
+  const runId = 'd504cd47-c25c-40a4-9c1a-c51dfdad4808';
+  const request = `sha256:${'1'.repeat(64)}`;
+  const keyId = `sha256:${'2'.repeat(64)}`;
+  const semanticCid = `sha256:${'3'.repeat(64)}`;
+  const holdingCid = `sha256:${'4'.repeat(64)}`;
+  const objectCid = `sha256:${'5'.repeat(64)}`;
+  const body = Buffer.from('fixture ciphertext');
+  const retained = {holding_cid: holdingCid, semantic_cid: semanticCid,
+    object_cid: objectCid, bytes: body.length};
+  const current = () => {};
+  const initial = await files.read(runId, keyId, request, current);
+  assert.deepEqual(initial, {ledger: undefined, retained: []});
+  await files.publish(runId, keyId, request, initial.ledger, retained, body, current);
+  const reopened = openSourceCaptureFiles(state, control);
+  const selected = await reopened.read(runId, keyId, request, current);
+  assert.deepEqual(selected, {ledger: {version: 'actql-local-continuation-retention/0.1',
+    prepare_attempt_id: `effect-${runId}`, request_cid: request, key_id: keyId,
+    holdings: [{name: 'source_capture', holding_cid: holdingCid, semantic_cid: semanticCid,
+      key_id: keyId, state: 'held'}]}, retained: [retained]});
+  assert.deepEqual(await readFile(join(reopened.privateStore, 'objects', objectCid.slice(7))), body);
+  assert.deepEqual((await readdir(reopened.privateStore)).sort(), ['objects', 'physical-holdings', 'staging']);
+  assert.deepEqual(await readdir(join(reopened.privateStore, 'staging')), []);
+  await assert.rejects(reopened.read(runId, `sha256:${'6'.repeat(64)}`, request, current),
+    {code: 'SourceCaptureCustodyUnavailable'});
+  const holdingDir = join(reopened.privateStore, 'physical-holdings');
+  const misplaced = join(state, 'holding-directory');
+  await rename(holdingDir, misplaced);
+  await symlink(misplaced, holdingDir);
+  await assert.rejects(reopened.read(runId, keyId, request, current),
+    {code: 'SourceCaptureCustodyUnavailable'});
+  await unlink(holdingDir);
+  await rename(misplaced, holdingDir);
+  const recordPath = join(holdingDir, `${holdingCid.slice(7)}.json`);
+  await rename(recordPath, misplaced);
+  await assert.rejects(reopened.read(runId, keyId, request, current),
+    {code: 'SourceCaptureCustodyUnavailable'});
+  await rename(misplaced, recordPath);
+  const retirement = await reopened.readRetirement(runId, keyId, request, current);
+  assert.deepEqual(retirement.held, [retained]);
+  const checked = [];
+  const verify = async (entry, recorded) => { assert.deepEqual(entry, retained); checked.push(recorded); };
+  const logical = [{source_holding_cid: holdingCid, source_semantic_cid: semanticCid}];
+  assert.deepEqual(await reopened.retire(retirement.ledger, verify, current), logical);
+  assert.deepEqual(await readdir(holdingDir), []);
+  assert.deepEqual(await readdir(join(reopened.privateStore, 'objects')), []);
+  const afterRestart = openSourceCaptureFiles(state, control);
+  const interrupted = await afterRestart.readRetirement(runId, keyId, request, current);
+  assert.deepEqual(interrupted.logical, logical);
+  assert.deepEqual(interrupted.held, []);
+  assert.deepEqual(await afterRestart.retire(interrupted.ledger, verify, current), logical);
+  assert.deepEqual(checked, [true, true]);
+  await afterRestart.finishRetirement(interrupted.ledger, current);
+  assert.deepEqual(await readdir(join(reopened.privateStore, 'physical-holding-deletions')), []);
+  assert.equal(await afterRestart.readRetirement(runId, keyId, request, current), undefined);
+});
+
+test('interrupted Source capture retires only its recorded object at both file sync boundaries', async t => {
+  const control = runtimeCore(moon).publicationControl;
+  const runChild = promisify(execFile);
+  const child = `
+    import {existsSync} from 'node:fs';
+    const {modules, state, run, keyId, holding, stopPath} = JSON.parse(process.argv[1]);
+    const {openSourceCaptureFiles} = await import(modules.files);
+    const {runtimeCore} = await import(modules.runtime);
+    const moon = await import(modules.moon);
+    const files = openSourceCaptureFiles(state, runtimeCore(moon).publicationControl);
+    await files.publish(run.runId, keyId, run.request, undefined, holding, Buffer.from('new'), () => {
+      if (existsSync(stopPath)) process.kill(process.pid, 'SIGKILL');
+    });
+  `;
+  const modules = {files: new URL('./local-continuation-evidence.mjs', import.meta.url).href,
+    runtime: new URL('../host-common/runtime-core.mjs', import.meta.url).href,
+    moon: new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href};
+  for (const boundary of ['holding', 'ciphertext']) {
+    const state = await mkdtemp(join(tmpdir(), 'actql-source-capture-interrupted-'));
+    t.after(() => rm(state, {recursive: true, force: true}));
+    const files = openSourceCaptureFiles(state, control);
+    const original = {runId: '7a4cfdde-5e80-40f9-9838-d58251998fe2', request: `sha256:${'1'.repeat(64)}`};
+    const sibling = {runId: 'b42600c9-7060-4826-80bd-05d43f00f090', request: `sha256:${'2'.repeat(64)}`};
+    const keyId = `sha256:${'3'.repeat(64)}`;
+    const holding = {holding_cid: `sha256:${'4'.repeat(64)}`, semantic_cid: `sha256:${'5'.repeat(64)}`,
+      object_cid: `sha256:${'6'.repeat(64)}`, bytes: 3};
+    const other = {holding_cid: `sha256:${'7'.repeat(64)}`, semantic_cid: `sha256:${'8'.repeat(64)}`,
+      object_cid: `sha256:${'9'.repeat(64)}`, bytes: 3};
+    const object = capture => join(files.privateStore, 'objects', capture.object_cid.slice(7));
+    const holder = capture => join(files.privateStore, 'physical-holdings', `${capture.holding_cid.slice(7)}.json`);
+    const current = () => {};
+    await files.publish(sibling.runId, keyId, sibling.request, undefined, other, Buffer.from('old'), current);
+    await assert.rejects(runChild(process.execPath, ['--input-type=module', '--eval', child,
+      JSON.stringify({modules, state, run: original, keyId, holding,
+        stopPath: boundary === 'holding' ? holder(holding) : object(holding)})]), {signal: 'SIGKILL'});
+    assert.equal(existsSync(holder(holding)), true);
+    assert.equal(existsSync(object(holding)), boundary === 'ciphertext');
+    const recovered = openSourceCaptureFiles(state, control);
+    const selection = await recovered.readRetirement(original.runId, keyId, original.request, current);
+    assert.deepEqual(selection.held, [holding]);
+    const inspections = [];
+    const removed = await recovered.retire(selection.ledger, async (candidate, recorded) => {
+      assert.deepEqual(candidate, holding);
+      assert.equal(recorded, true);
+      inspections.push(candidate.object_cid);
+    }, current);
+    assert.deepEqual(removed, selection.logical);
+    assert.deepEqual(inspections, [holding.object_cid]);
+    assert.equal(existsSync(holder(holding)), false);
+    assert.equal(existsSync(object(holding)), false);
+    assert.equal(existsSync(holder(other)), true);
+    assert.deepEqual(await readFile(object(other)), Buffer.from('old'));
+  }
+});
 
 test('a retained Source capture survives restart with exact bytes and terminal custody',
   async t => {

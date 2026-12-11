@@ -5,6 +5,8 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {SourceCaptureStore} from './acquired-effect-continuation.mjs';
+import type {openSourceCaptureFiles, SourceCaptureFileHolding} from './local-continuation-evidence.mjs';
 import {createInferEntryPersistenceGate, type ModelCallReceipt} from './infer-entry-persistence.mjs';
 import type {ModelCallJournal, SelectNodeModelJournal} from './installed-model-continuation.mjs';
 
@@ -153,10 +155,128 @@ function bindWrite<Value>(value: object) {
   return {save: () => receive<Value>(save()), observeCommitted: () => receive<boolean>(recover())};
 }
 
-function modelRunOriginal(run: Run): OriginalRun {
+function modelRunOriginal(run: Omit<Run, 'fundEntry'>): OriginalRun {
   return {compiled: run.compiled, request: run.request, definition: run.definition,
     current: run.current, fund_body: run.fundBody, fund_run: run.fundRun,
     max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
+}
+
+type SourceCaptureRuntime = Readonly<{
+  clientNodeSourceCaptureRunIdentity(run: OriginalRun): unknown;
+  clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: OriginalRun, claim: object,
+    retained: readonly SourceCaptureFileHolding[], directory: string, key: Uint8Array, wire: string): unknown;
+  clientNodeSourceCaptureCiphertext(prepared: object): unknown;
+  clientConfirmNodeSourceCapture(prepared: object, retained: readonly SourceCaptureFileHolding[], directory: string): unknown;
+  clientReadNodeSourceCaptureReferences(journal: Journal['scopedFacts'], run: OriginalRun,
+    runId: string, definitionCid: string, retained: readonly SourceCaptureFileHolding[], directory: string,
+    key: Uint8Array): unknown;
+  clientReadNodeSourceCapture(journal: Journal['scopedFacts'], run: OriginalRun, runId: string,
+    definitionCid: string, retained: readonly SourceCaptureFileHolding[], directory: string,
+    captureCid: string, maxBytes: number, key: Uint8Array): unknown;
+}>;
+
+type SourceCaptureFiles = ReturnType<typeof openSourceCaptureFiles>;
+type SourceCaptureRetirement = NonNullable<Awaited<ReturnType<SourceCaptureFiles['readRetirement']>>>;
+type SourceCaptureRetirementRuntime = Readonly<{
+  clientNodeSourceCaptureRetirementIdentity(saved: object): unknown;
+  clientBeginNodeSourceCaptureRetirement(journal: Journal['scopedFacts'], saved: object,
+    logical: SourceCaptureRetirement['logical'], held: SourceCaptureRetirement['held'],
+    fund: Run['fundBody'], current: () => boolean): unknown;
+  clientCheckNodeSourceCaptureRetirementObject(selected: object, holding: SourceCaptureFileHolding,
+    directory: string, key: Uint8Array, deletionRecorded: boolean, fund: Run['fundBody']): unknown;
+  clientFinishNodeSourceCaptureRetirement(selected: object, removed: SourceCaptureRetirement['logical']): unknown;
+}>;
+
+function sourceCaptureUnavailable() {
+  return Object.assign(new Error('SourceCaptureCustodyUnavailable'), {code: 'SourceCaptureCustodyUnavailable'});
+}
+
+export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
+  run: Omit<Run, 'fundEntry'>, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
+  assertOwnerCurrent: () => void, physicalClaim?: object): Omit<SourceCaptureStore, 'retireComputationSources'> {
+  const runtime = moon as SourceCaptureRuntime;
+  const original = modelRunOriginal({...run, current() {assertOwnerCurrent(); return run.current();}});
+  const identity = receive<object>(runtime.clientNodeSourceCaptureRunIdentity(original));
+  const originalId = runtimeField(identity, 0);
+  const originalCid = runtimeField(identity, 1);
+  function current() {
+    if (!original.current()) throw sourceCaptureUnavailable();
+  }
+  async function read(runId: string, definitionCid: string) {
+    current();
+    if (runId !== originalId || definitionCid !== originalCid) throw sourceCaptureUnavailable();
+    const keyId = await withKey(({key}) => files.keyId(key));
+    const retained = await files.read(runId, keyId, definitionCid, current);
+    return {...retained, keyId};
+  }
+
+  return Object.freeze({
+    async retainComputationSource(runId, definitionCid, wire) {
+      if (physicalClaim === undefined) throw sourceCaptureUnavailable();
+      const {keyId, ledger, retained} = await read(runId, definitionCid);
+      const selectedCapture = await withKey(({key}) => {
+        current();
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        return receive<object>(runtime.clientPrepareNodeSourceCapture(scopedFacts, original, physicalClaim,
+          retained, files.privateStore, key, wire));
+      });
+      const prepared = runtimeUnboxedReferenceOption(runtimeField(selectedCapture, 0)) as object | undefined;
+      if (prepared === undefined) return runtimeField(selectedCapture, 1) as string;
+      const cipher = receive<object>(runtime.clientNodeSourceCaptureCiphertext(prepared));
+      const selected = runtimeField(cipher, 0) as SourceCaptureFileHolding;
+      await files.publish(runId, keyId, definitionCid, ledger, selected, runtimeField(cipher, 1) as Uint8Array, current);
+      const synced = await files.read(runId, keyId, definitionCid, current);
+      return receive<string>(runtime.clientConfirmNodeSourceCapture(prepared, synced.retained, files.privateStore));
+    },
+    async computationSourceReferences({runId, runDefinitionCid}) {
+      const {keyId, retained} = await read(runId, runDefinitionCid);
+      return withKey(({key}) => {
+        current();
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        return receive<readonly string[]>(runtime.clientReadNodeSourceCaptureReferences(scopedFacts, original,
+          runId, runDefinitionCid, retained, files.privateStore, key));
+      });
+    },
+    async readComputationSource({runId, runDefinitionCid}, captureCid, maxBytes) {
+      const {keyId, retained} = await read(runId, runDefinitionCid);
+      return withKey(({key}) => {
+        current();
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        return Buffer.from(receive<Uint8Array>(runtime.clientReadNodeSourceCapture(scopedFacts, original,
+          runId, runDefinitionCid, retained, files.privateStore, captureCid, maxBytes, key)));
+      });
+    },
+  });
+}
+
+export async function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
+  saved: object, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
+  fund: Run['fundBody'], current: () => boolean) {
+  const runtime = moon as SourceCaptureRetirementRuntime;
+  function requireCurrent() {
+    if (!current()) throw sourceCaptureUnavailable();
+  }
+  requireCurrent();
+  const identity = runtimeUnboxedReferenceOption(receive(runtime.clientNodeSourceCaptureRetirementIdentity(saved)));
+  if (identity === undefined) return;
+  const runId = runtimeField(identity, 0) as string, definitionCid = runtimeField(identity, 1) as string;
+  const keyId = await withKey(({key}) => files.keyId(key));
+  const original = await files.readRetirement(runId, keyId, definitionCid, requireCurrent);
+  const selected = runtimeUnboxedReferenceOption(receive(runtime.clientBeginNodeSourceCaptureRetirement(scopedFacts, saved,
+    original?.logical ?? [], original?.held ?? [], fund, current))) as object | undefined;
+  if (original === undefined) return;
+  if (selected !== undefined) {
+    const removed = await files.retire(original.ledger, async (entry, recorded) => {
+      await withKey(({key}) => {
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        receive(runtime.clientCheckNodeSourceCaptureRetirementObject(selected, entry, files.privateStore, key, recorded, fund));
+      });
+    }, requireCurrent);
+    receive(runtime.clientFinishNodeSourceCaptureRetirement(selected, removed));
+  } else if (original.held.length !== 0) {
+    throw sourceCaptureUnavailable();
+  }
+  await files.finishRetirement(original.ledger, requireCurrent);
 }
 
 function modelInputOriginal(run: CapturedInputRun): CapturedInputOriginal {

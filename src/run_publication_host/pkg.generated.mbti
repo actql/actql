@@ -82,6 +82,12 @@ pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cance
 
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
 
+pub const CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES : Int32 = 41
+
+pub const CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES : Int32 = 36
+
+pub const CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE : String = "client_source_capture_reservations"
+
 pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?
 
 pub fn admit_client_check_environment_from_wire(@check_environment.WireEnvironment, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile? : @numeric_reduction.Profile?, graph? : Bool) -> @program_check.CheckEnvironment?
@@ -1529,6 +1535,8 @@ pub fn client_local_node_values_ready_write_guards(ClientLocalNodeValuesReadyWri
 pub fn client_local_node_values_ready_write_matches_reference(ClientLocalNodeValuesReadyWrite, ClientSubmissionReferenceRecord) -> Bool
 
 pub fn client_local_node_values_ready_write_successor(ClientLocalNodeValuesReadyWrite) -> ClientSavedSubmissionSnapshot
+
+pub fn client_local_node_values_replay_admission(ClientLocalNodeValuesSubmission, String, String) -> Result[(String, String)?, ClientSavedSubmissionViewIssue]
 
 pub fn client_local_node_values_retention_parameters(ClientLocalNodeValuesInstalledPolicy, String) -> (String, String, String, String, String, String, String, String)?
 
@@ -6807,7 +6815,7 @@ pub fn ClientLocalNodeValuesFirstWrite::publication_original(Self) -> ClientLoca
 type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(Self, String) -> Bool
-pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(Self, String) -> String
+pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(Self, String) -> ClientNodeReferenceScope
 pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(Self) -> Self
 pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(Self) -> (ClientLocalRunPolicyProfile, String, String)
 pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issue(Self) -> ClientSavedResultReadIssue[Cause]
@@ -6852,6 +6860,7 @@ pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(Self, Cl
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_target_waiting(Self, @checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointAuthorization, @checkpoint_runtime.ResumeBinding, String, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientJournalPhysicalWritePlan, ClientCheckpointJournalRecord), ClientEffectWaitingStepIssue]
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, effect_authorization? : ClientEffectCheckpointAuthorization?, claims? : FixedArray[ClientEffectDispatchClaim], before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 pub fn ClientLocalNodeValuesStartStep::retained_reservation(Self) -> Bool
+pub fn ClientLocalNodeValuesStartStep::source_capture_original(Self, ClientRequestIdentity, @run_publication.PublicationContract) -> ClientJournalPhysicalExactRow?
 
 type ClientLocalNodeValuesSubmission
 
@@ -7462,6 +7471,28 @@ pub(all) enum ClientNodeModelStateIssue {
 }
 
 type ClientNodeModelStateWriter
+
+pub(all) enum ClientNodeReferenceReadAction {
+  CheckInstalledRead
+  CheckRetainedRunRead
+  CheckRetainedResultConnection
+  DenyRetainedRead
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientNodeReferenceScope {
+  CurrentScope
+  RetainedSourceScope
+  ForeignScope
+}
+pub fn ClientNodeReferenceScope::read_action(Self, String) -> ClientNodeReferenceReadAction
+pub fn ClientNodeReferenceScope::submission_action(Self, Bool) -> ClientNodeReferenceSubmissionAction
+
+pub(all) enum ClientNodeReferenceSubmissionAction {
+  CheckCurrentSubmission
+  CheckRetainedSubmission
+  DenyReferencedSubmission
+}
 
 type ClientNodeSubmissionEpochClock
 

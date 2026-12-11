@@ -23,6 +23,9 @@ import {mkdir, open as openFile, readFile, readdir, rename, lstat, link, unlink}
   'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
+import {createPhysicalHoldingRecordReader} from '../store-local/physical-holding-record-reader.mjs';
+import {createPhysicalHoldingRecordWriter} from '../store-local/physical-holding-record-writer.mjs';
+import {syncDirectoryPath} from '../store-local/publication-store-io.mjs';
 import {publicationStoreContract} from '../store-local/publication-store-format.mjs';
 import {openLocalPublicationStore, readBoundedLocalMetadata,
   assertOriginalPreparedLocalPublicationStoreOwnership,
@@ -36,6 +39,7 @@ import {listContinuationLedgerNamesBounded} from './bounded-continuation-directo
 import type {BinaryLike} from 'node:crypto';
 import type {BigIntStats} from 'node:fs';
 import type {MetadataOriginal} from '../store-local/publication-store-io.mjs';
+import type {ActivePhysicalRecordWriter} from '../store-local/physical-holding-record-writer.mjs';
 
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
 type StoreBindingEvidence = ReturnType<Store['originalModelStorageBindingEvidence']>;
@@ -70,12 +74,19 @@ const NAMES = Object.freeze(['captured_input', 'invocation_request',
   'prepared_invocation', 'review_projection', 'continuation_record',
   'source_capture', 'original_model_state'] as const);
 const ATTEMPT = /^[A-Za-z0-9._:-]{1,128}$/u;
+const CONTINUATION_STORE_CAPACITY = Object.freeze({capacityBytes: 1024 * 1024 * 1024,
+  maxObjectBytes: 4 * 1024 * 1024, maxObjects: 100_000});
 
 const fail: (code: string, cause?: unknown, message?: string) => never = (code, cause, message = code) => {
   throw Object.assign(new Error(message, {cause}), {code});
 };
 const cidOf = (bytes: BinaryLike) =>
   `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+
+export type SourceCaptureFileHolding = Readonly<{
+  holding_cid: string; semantic_cid: string; object_cid: string; bytes: number;
+}>;
+type SourceCaptureLogicalHolding = Readonly<{source_holding_cid: string; source_semantic_cid: string}>;
 
 async function durableWrite(path: string, bytes: Uint8Array, mode = 0o600) {
   await mkdir(dirname(path), {recursive: true, mode: 0o700});
@@ -402,6 +413,191 @@ const holdingCidOf = (prepareAttemptId: string, name: string, semanticCid: strin
 // a plaintext of `maxBytes` can occupy in the private Store.
 const envelopeBound = (maxBytes: number) => Math.ceil(maxBytes / 3) * 4 + 256;
 
+// The combined Journal owns admission and capacity. These are the existing
+// continuation names and the same physical writer, without a Store DB loan.
+export function openSourceCaptureFiles(stateDirectory: string,
+  control: NonNullable<Parameters<typeof readContinuationLedgerBounded>[4]>) {
+  const privateStore = join(stateDirectory, 'private-store');
+  const attempts = join(stateDirectory, 'attempts');
+  const objects = join(privateStore, 'objects');
+  const holdings = join(privateStore, 'physical-holdings');
+  const deletions = join(privateStore, 'physical-holding-deletions');
+  const staging = join(privateStore, 'staging');
+  const writers = new Set<ActivePhysicalRecordWriter>();
+  const readPhysical = createPhysicalHoldingRecordReader(CONTINUATION_STORE_CAPACITY, [NAMESPACE]);
+  const writePhysical = createPhysicalHoldingRecordWriter(staging, syncDirectoryPath, writers);
+  const cidHex = (cid: string) => {
+    if (!/^sha256:[0-9a-f]{64}$/u.test(cid)) fail('SourceCaptureCustodyUnavailable');
+    return cid.slice(7);
+  };
+  const holdingPath = (cid: string) => join(holdings, `${cidHex(cid)}.json`);
+  const deletionPath = (cid: string) => join(deletions, `${cidHex(cid)}.json`);
+  const attempt = (runId: string) => {
+    if (!ATTEMPT.test(runId)) fail('SourceCaptureCustodyUnavailable');
+    const id = `effect-${runId}`;
+    return {id, path: join(attempts, `${id}.json`)};
+  };
+  // Each closed Source holding has a fixed role and three fixed-length CIDs.
+  // This bounds the existing file shape at the existing object count.
+  const limits = {maxWireBytes: 512 + 384 * CONTINUATION_STORE_CAPACITY.maxObjects,
+    maxLedgerEntries: CONTINUATION_STORE_CAPACITY.maxObjects};
+
+  async function readLedger(runId: string, keyId: string, definitionCid: string, current: Current) {
+    const {id, path} = attempt(runId);
+    current();
+    if (!(await lstat(stateDirectory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+    let ledger: Ledger;
+    try {
+      if (!(await lstat(attempts)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+      current();
+      ledger = await readContinuationLedgerBounded(path, id, limits, undefined, control);
+    }
+    catch (error) {
+      current();
+      const failure = error as {code?: string; cause?: PhysicalFailure} | null | undefined;
+      if (failure?.code === 'ENOENT' ||
+          (failure?.code === 'ContinuationMetadataUnavailable' && failure.cause?.code === 'ENOENT')) {
+        return undefined;
+      }
+      throw error;
+    }
+    current();
+    if (ledger.request_cid !== definitionCid || ledger.key_id !== keyId || ledger.abandoned === true) {
+      fail('SourceCaptureCustodyUnavailable');
+    }
+    return ledger;
+  }
+
+  function captureHolding(entry: Holding, record: Awaited<ReturnType<typeof readPhysical.readPhysicalHoldingAt>>) {
+    const object = record?.objects[0];
+    if (record === undefined || object === undefined || record.objects.length !== 1 ||
+        record.manifest_cid !== entry.semantic_cid || typeof object.cid !== 'string') {
+      fail('SourceCaptureCustodyUnavailable');
+    }
+    return {holding_cid: entry.holding_cid, semantic_cid: entry.semantic_cid,
+      object_cid: object.cid, bytes: object.byte_count};
+  }
+
+  async function read(runId: string, keyId: string, definitionCid: string, current: Current) {
+    const ledger = await readLedger(runId, keyId, definitionCid, current);
+    if (ledger === undefined) return {ledger, retained: [] as SourceCaptureFileHolding[]};
+    for (const directory of [privateStore, objects, holdings]) {
+      if (!(await lstat(directory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+    }
+    current();
+    const retained: SourceCaptureFileHolding[] = [];
+    for (const entry of ledger.holdings) {
+      if (entry.name !== 'source_capture' || entry.state !== 'held' || entry.key_id !== keyId) {
+        fail('SourceCaptureCustodyUnavailable');
+      }
+      const record = await readPhysical.readPhysicalHoldingAt(holdingPath(entry.holding_cid), entry.holding_cid);
+      current();
+      retained.push(captureHolding(entry, record));
+    }
+    return {ledger, retained};
+  }
+
+  async function publish(runId: string, keyId: string, definitionCid: string,
+    previous: Ledger | undefined, selected: SourceCaptureFileHolding, ciphertext: Uint8Array, current: Current) {
+    const {id, path} = attempt(runId);
+    current();
+    if (!(await lstat(stateDirectory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+    for (const directory of [attempts, privateStore, objects, holdings, staging]) {
+      current();
+      try { await mkdir(directory, {mode: 0o700}); await syncDirectoryPath(dirname(directory)); }
+      catch (error) { if ((error as PhysicalFailure | null | undefined)?.code !== 'EEXIST') throw error; }
+      if (!(await lstat(directory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+    }
+    const ledger = previous ?? {version: LEDGER_VERSION, prepare_attempt_id: id,
+      request_cid: definitionCid, key_id: keyId, holdings: []};
+    const holding: Holding = {name: 'source_capture', semantic_cid: selected.semantic_cid,
+      holding_cid: selected.holding_cid, key_id: keyId, state: 'held'};
+    const {bytes: record} = readPhysical.admitPhysicalHolding({version: 'actql-local-physical-holding/0.1', namespace: NAMESPACE,
+      holding_cid: selected.holding_cid, manifest_cid: selected.semantic_cid,
+      objects: [{cid: selected.object_cid, byte_count: selected.bytes}]});
+    await durableOriginalWrite(path, Buffer.from(JSON.stringify({...ledger,
+      holdings: [...ledger.holdings, holding]}), 'utf8'), current);
+    current();
+    await writePhysical(holdingPath(selected.holding_cid), record, false, holdings);
+    current();
+    await writePhysical(join(objects, cidHex(selected.object_cid)), Buffer.from(ciphertext), false, objects);
+    current();
+  }
+
+  async function readRetirement(runId: string, keyId: string, definitionCid: string, current: Current) {
+    const ledger = await readLedger(runId, keyId, definitionCid, current);
+    if (ledger === undefined) return undefined;
+    const logical: SourceCaptureLogicalHolding[] = [];
+    const held: SourceCaptureFileHolding[] = [];
+    for (const entry of ledger.holdings) {
+      if (entry.name !== 'source_capture' || entry.key_id !== keyId) fail('SourceCaptureCustodyUnavailable');
+      const {holding_cid, semantic_cid} = entry;
+      logical.push({source_holding_cid: holding_cid, source_semantic_cid: semantic_cid});
+      const record = await readPhysical.readPhysicalHoldingAt(holdingPath(holding_cid), holding_cid);
+      current();
+      if (record !== undefined) held.push(captureHolding(entry, record));
+    }
+    return {ledger, logical, held};
+  }
+
+  async function retire(ledger: Ledger,
+    verify: (entry: SourceCaptureFileHolding, deletionRecorded: boolean) => Promise<void>, current: Current) {
+    current();
+    try { await mkdir(deletions, {mode: 0o700}); await syncDirectoryPath(privateStore); }
+    catch (error) { if ((error as PhysicalFailure | null | undefined)?.code !== 'EEXIST') throw error; }
+    for (const directory of [privateStore, objects, holdings, staging, deletions]) {
+      if (!(await lstat(directory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+    }
+    const removed: SourceCaptureLogicalHolding[] = [];
+    for (const entry of ledger.holdings) {
+      const {holding_cid, semantic_cid} = entry;
+      current();
+      const path = holdingPath(holding_cid), pendingPath = deletionPath(holding_cid);
+      const record = await readPhysical.readPhysicalHoldingAt(path, holding_cid);
+      const pending = await readPhysical.readPhysicalHoldingAt(pendingPath, holding_cid);
+      const original = pending ?? record;
+      if (original === undefined || (record !== undefined && pending !== undefined &&
+          JSON.stringify(record) !== JSON.stringify(pending))) fail('SourceCaptureCustodyUnavailable');
+      const selected = captureHolding(entry, original);
+      if (pending === undefined) {
+        await writePhysical(pendingPath, Buffer.from(JSON.stringify(original), 'utf8'), false, deletions);
+        current();
+      }
+      await verify(selected, true);
+      current();
+      const objectPath = join(objects, cidHex(selected.object_cid));
+      if (record !== undefined) await unlink(path);
+      await syncDirectoryPath(holdings);
+      current();
+      try {
+        const mark = await lstat(objectPath);
+        if (!mark.isFile() || mark.size !== selected.bytes || mark.nlink !== 1) fail('SourceCaptureCustodyUnavailable');
+        current();
+        await unlink(objectPath);
+      } catch (error) { if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error; }
+      await syncDirectoryPath(objects);
+      current();
+      removed.push({source_holding_cid: holding_cid, source_semantic_cid: semantic_cid});
+    }
+    return removed;
+  }
+
+  async function finishRetirement(ledger: Ledger, current: Current) {
+    for (const entry of ledger.holdings) {
+      current();
+      try { await unlink(deletionPath(entry.holding_cid)); }
+      catch (error) { if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error; }
+    }
+    await syncDirectoryPath(deletions);
+    current();
+    await unlink(join(attempts, `${ledger.prepare_attempt_id}.json`));
+    await syncDirectoryPath(attempts);
+    current();
+  }
+
+  return Object.freeze({privateStore, read, publish, readRetirement, retire, finishRetirement, keyId: cidOf});
+}
+
 // `preparation(id)` returns undefined when the journal has no preparation,
 // else {status, runStatus}. The journal supplies its Core-owned outcome
 // classifier; this storage port owns no Run state vocabulary.
@@ -421,9 +617,7 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
     directory: join(stateDirectory, 'private-store'),
     storeAuthorityCid: cidOf(Buffer.from(
       'actql-local-host-continuation-store/0.1', 'utf8')),
-    capacityBytes: 1024 * 1024 * 1024,
-    maxObjectBytes: 4 * 1024 * 1024,
-    maxObjects: 100_000,
+    ...CONTINUATION_STORE_CAPACITY,
     maxContractNodes: 4096,
     maxContractDepth: 64,
     ...storeOptions,

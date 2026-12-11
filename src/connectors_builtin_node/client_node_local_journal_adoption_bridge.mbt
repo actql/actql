@@ -460,12 +460,56 @@ pub fn client_select_node_values_installed_policy(
 }
 
 ///|
-#export_name("clientSelectNodeValuesReferencedScope")
-pub fn client_select_node_values_referenced_scope(
+#export_name("clientNodeValuesMatchesReferenceReadScope")
+pub fn client_node_values_matches_reference_read_scope(
   policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
   scope : String,
+) -> Bool {
+  policy.referenced_scope(scope) is
+  (@publication_host.CurrentScope | @publication_host.RetainedSourceScope)
+}
+
+///|
+#export_name("clientNodeValuesReferenceReadAction")
+pub fn client_node_values_reference_read_action(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  scope : String,
+  operation : String,
 ) -> String {
-  policy.referenced_scope(scope)
+  match policy.referenced_scope(scope).read_action(operation) {
+    @publication_host.CheckInstalledRead => "installed"
+    @publication_host.CheckRetainedRunRead => "run"
+    @publication_host.CheckRetainedResultConnection => "result"
+    @publication_host.DenyRetainedRead => "denied"
+  }
+}
+
+///|
+#export_name("clientNodeValuesReferenceSubmissionAction")
+pub fn client_node_values_reference_submission_action(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  scope : String,
+  local_connection : Bool,
+) -> String {
+  match policy.referenced_scope(scope).submission_action(local_connection) {
+    @publication_host.CheckCurrentSubmission => "current"
+    @publication_host.CheckRetainedSubmission => "retained"
+    @publication_host.DenyReferencedSubmission => "denied"
+  }
+}
+
+///|
+#export_name("clientNodeValuesSubmissionCurrent")
+pub fn client_node_values_submission_current(
+  retained : Bool,
+  read_current : () -> Bool,
+  admission_current : () -> Bool,
+) -> () -> Bool {
+  if retained {
+    read_current
+  } else {
+    admission_current
+  }
 }
 
 ///|

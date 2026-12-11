@@ -692,7 +692,21 @@ fn ClientNodeModelEvidenceFiles::reserve(
   max_reservations : Int64,
   fund~ : () -> Bool = () => true,
 ) -> Result[Unit, @model.ModelCallEntryJournalIssue] {
-  let namespace_name = self.layout.record_namespace()
+  reserve_node_model_file_capacity(
+    rows, self.layout.record_namespace(), self.capacity, amount, max_reservations,
+    fund,
+  )
+}
+
+///|
+fn reserve_node_model_file_capacity(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  capacity : ClientNodePublicationCapacity,
+  amount : (Int64, Int64),
+  max_reservations : Int64,
+  fund : () -> Bool,
+) -> Result[Unit, @model.ModelCallEntryJournalIssue] {
   let key = "store"
   let (bytes, objects) = amount
   guard read_node_journal_capacity(rows, namespace_name) is Some(usage) &&
@@ -716,7 +730,7 @@ fn ClientNodeModelEvidenceFiles::reserve(
   guard @capacity_arithmetic.journal_reservation_fits(
       (before_bytes, before_objects),
       amount,
-      (self.capacity.bytes, self.capacity.objects),
+      (capacity.bytes, capacity.objects),
     ) &&
     (before_count == 1L || usage.total < max_reservations) &&
     fund() else {
