@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {chmod, mkdtemp, readFile, readdir, rename, rm, symlink, unlink} from 'node:fs/promises';
+import {chmod, link, lstat, mkdtemp, readFile, readdir, rename, rm, symlink, unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -82,6 +82,12 @@ test('the combined Source capture file port uses the original retention and hold
   const checked = [];
   const verify = async (entry, recorded) => { assert.deepEqual(entry, retained); checked.push(recorded); };
   const logical = [{source_holding_cid: holdingCid, source_semantic_cid: semanticCid}];
+  const foreignLink = join(state, 'foreign-ciphertext-link');
+  await link(join(reopened.privateStore, 'objects', objectCid.slice(7)), foreignLink);
+  await assert.rejects(reopened.retire(retirement.ledger, async () => {}, current),
+    {code: 'SourceCaptureCustodyUnavailable'});
+  assert.deepEqual(await readFile(foreignLink), body);
+  await unlink(foreignLink);
   assert.deepEqual(await reopened.retire(retirement.ledger, verify, current), logical);
   assert.deepEqual(await readdir(holdingDir), []);
   assert.deepEqual(await readdir(join(reopened.privateStore, 'objects')), []);
@@ -100,9 +106,31 @@ test('Source capture files preserve retained prefixes across stops and current f
   const control = runtimeCore(moon).publicationControl;
   const runChild = promisify(execFile);
   const child = `
-    import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+    import fs, {existsSync, readFileSync, writeFileSync} from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    import {dirname} from 'node:path';
     const {modules, state, run, keyId, holding, ledgerPath, holdingPath, objectPath, digestPath, boundary, failure, index} =
       JSON.parse(process.argv[1]);
+    if (boundary === 'staged') {
+      const link = fs.promises.link;
+      fs.promises.link = async (from, to) => {
+        if (to === objectPath) process.kill(process.pid, 'SIGKILL');
+        return link(from, to);
+      };
+    } else if (boundary === 'linked') {
+      const open = fs.promises.open;
+      fs.promises.open = async (path, flags, mode) => {
+        const handle = await open(path, flags, mode);
+        if (path !== dirname(objectPath)) return handle;
+        const close = handle.close.bind(handle);
+        handle.close = async () => {
+          await close();
+          if (existsSync(objectPath)) process.kill(process.pid, 'SIGKILL');
+        };
+        return handle;
+      };
+    }
+    syncBuiltinESMExports();
     const {openSourceCaptureFiles} = await import(modules.files);
     const {runtimeCore} = await import(modules.runtime);
     const moon = await import(modules.moon);
@@ -142,8 +170,8 @@ test('Source capture files preserve retained prefixes across stops and current f
   const other = {holding_cid: `sha256:${'a'.repeat(64)}`, semantic_cid: `sha256:${'b'.repeat(64)}`,
     object_cid: `sha256:${'c'.repeat(64)}`, bytes: 3};
   for (const index of [1, 2]) {
-    for (const boundary of ['ledger', 'holding', 'digest', 'ciphertext']) {
-      for (const failure of ['stop', 'current']) {
+    for (const boundary of ['ledger', 'holding', 'digest', 'staged', 'linked', 'ciphertext']) {
+      for (const failure of boundary === 'staged' || boundary === 'linked' ? ['stop'] : ['stop', 'current']) {
         await t.test(`${index}: ${boundary}, ${failure}`, async caseTest => {
           const state = await mkdtemp(join(tmpdir(), 'actql-source-capture-interrupted-'));
           caseTest.after(() => rm(state, {recursive: true, force: true}));
@@ -160,8 +188,11 @@ test('Source capture files preserve retained prefixes across stops and current f
               ledgerPath, digestPath, holdingPath: holder(holding), objectPath: object(holding)})]),
           failure === 'stop' ? {signal: 'SIGKILL'} : {code: 78});
           assert.equal(existsSync(holder(holding)), boundary !== 'ledger');
-          assert.equal(existsSync(object(holding)), boundary === 'ciphertext');
-          assert.equal(existsSync(digestPath), boundary === 'digest' || boundary === 'ciphertext');
+          assert.equal(existsSync(object(holding)), boundary === 'ciphertext' || boundary === 'linked');
+          assert.equal(existsSync(digestPath), boundary !== 'ledger' && boundary !== 'holding');
+          const staging = join(files.privateStore, 'staging');
+          assert.equal((await readdir(staging)).length, boundary === 'staged' || boundary === 'linked' ? 1 : 0);
+          if (boundary === 'linked') assert.equal((await lstat(object(holding))).nlink, 2);
           const recovered = openSourceCaptureFiles(state, control);
           const selection = await recovered.readRetirement(run.runId, keyId, run.request, current);
           assert.equal(selection.logical.length, index);
@@ -182,8 +213,16 @@ test('Source capture files preserve retained prefixes across stops and current f
           }
           assert.equal(existsSync(holder(holding)), false);
           assert.equal(existsSync(object(holding)), false);
+          assert.deepEqual(await readdir(staging), []);
           assert.equal(existsSync(holder(other)), true);
           assert.deepEqual(await readFile(object(other)), Buffer.from('sib'));
+          if (boundary === 'ledger' || boundary === 'holding') {
+            const retained = await recovered.read(run.runId, keyId, run.request, current);
+            await recovered.publish(run.runId, keyId, run.request, retained.ledger, holding, Buffer.from('new'), current);
+            const retry = await recovered.read(run.runId, keyId, run.request, current);
+            assert.deepEqual(retry.retained, index === 2 ? [prior, holding] : [holding]);
+            if (index === 2) assert.deepEqual(await readFile(object(prior)), Buffer.from('old'));
+          }
         });
       }
     }

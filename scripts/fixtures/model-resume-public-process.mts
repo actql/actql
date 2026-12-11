@@ -30,7 +30,8 @@ type FixtureArguments = {
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; sourceDeny?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
-  sourceCaptureStop?: 'preparing' | 'ledger' | 'holding' | 'roster' | 'ciphertext' | 'retained' | 'terminal';
+  sourceCaptureStop?: 'preparing' | 'ledger' | 'holding' | 'roster' | 'ciphertext-staged' |
+    'ciphertext-linked' | 'ciphertext' | 'retained' | 'terminal';
   sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
   expectCaptureReleased?: boolean;
   signBeforeExpiry?: boolean;
@@ -105,7 +106,8 @@ function stopSourceCapture(runId: string, revision: number, ledgerExists: boolea
   output(boundary);
   process.exit(77);
 }
-if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 'ciphertext') {
+if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 'ciphertext' ||
+    captureStage === 'ciphertext-staged' || captureStage === 'ciphertext-linked') {
   const checkpoint = join(options.root, 'host', 'checkpoints');
   const attempts = join(checkpoint, 'attempts');
   const storage = join(checkpoint, 'private-store');
@@ -121,7 +123,16 @@ if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 
     }
     return undefined;
   }
-  if (captureStage === 'ciphertext') {
+  if (captureStage === 'ciphertext-staged') {
+    const link = fs.promises.link;
+    fs.promises.link = async (from, to) => {
+      if (typeof to === 'string' && to.startsWith(join(storage, 'objects') + '/')) {
+        const last = lastSourceHolding();
+        if (last !== undefined) stopSourceCapture(last.runId, 1, true);
+      }
+      await link(from, to);
+    };
+  } else if (captureStage === 'ciphertext') {
     const unlink = fs.promises.unlink;
     fs.promises.unlink = async function(file) {
       await unlink(file);
@@ -137,14 +148,20 @@ if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 
     const open = fs.promises.open;
     fs.promises.open = async function(file, flags, mode) {
       const handle = await open(file, flags, mode);
-      if (file !== (captureStage === 'ledger' ? attempts : held)) return handle;
+      const selected = captureStage === 'ledger' ? attempts : captureStage === 'holding' ? held : join(storage, 'objects');
+      if (file !== selected) return handle;
       const close = handle.close.bind(handle);
       handle.close = async () => {
         await close();
         const last = lastSourceHolding();
-        if (last !== undefined &&
-            (captureStage === 'ledger' || existsSync(join(held, last.entry.holding_cid.slice(7) + '.json'))))
+        if (last === undefined) return;
+        const metadata = join(held, last.entry.holding_cid.slice(7) + '.json');
+        if (captureStage === 'ledger' || captureStage === 'holding' && existsSync(metadata)) {
           stopSourceCapture(last.runId, 0, true);
+        } else if (captureStage === 'ciphertext-linked' && existsSync(metadata)) {
+          const record = JSON.parse(readFileSync(metadata, 'utf8'));
+          if (existsSync(join(storage, 'objects', record.objects[0].cid.slice(7)))) stopSourceCapture(last.runId, 1, true);
+        }
       };
       return handle;
     };

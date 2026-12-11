@@ -432,6 +432,46 @@ export function openSourceCaptureFiles(stateDirectory: string,
   };
   const holdingPath = (cid: string) => join(holdings, `${cidHex(cid)}.json`);
   const deletionPath = (cid: string) => join(deletions, `${cidHex(cid)}.json`);
+  // Use the existing temporary filename shape, scoped by the Run-specific
+  // holding and by the kind of write. A restarted owner can name one file.
+  function stageName(kind: 'holding' | 'object' | 'deletion', holdingCid: string, objectCid?: string) {
+    const hex = createHash('sha256').update(kind).update('\0').update(cidHex(holdingCid))
+      .update('\0').update(objectCid === undefined ? '' : cidHex(objectCid)).digest('hex');
+    return `object-${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+  }
+
+  async function markAt(path: string) {
+    try { return await lstat(path, {bigint: true}); }
+    catch (error) {
+      if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error;
+      return undefined;
+    }
+  }
+
+  async function clearStage(path: string, name: string, bytes: number, current: Current) {
+    current();
+    const pendingPath = join(staging, name);
+    const pending = await markAt(pendingPath);
+    const final = await markAt(path);
+    current();
+    if (final !== undefined && (!final.isFile() || final.size !== BigInt(bytes))) fail('SourceCaptureCustodyUnavailable');
+    if (pending === undefined) {
+      if (final !== undefined && final.nlink !== 1n) fail('SourceCaptureCustodyUnavailable');
+      return;
+    }
+    if (!pending.isFile() ||
+        (final === undefined ? pending.nlink !== 1n || pending.size > BigInt(bytes)
+          : pending.nlink !== 2n || final.nlink !== 2n || pending.ino !== final.ino || pending.dev !== final.dev)) {
+      fail('SourceCaptureCustodyUnavailable');
+    }
+    // With no final name, only this Run's exclusive pending file may remain.
+    // With both names, they must be the same complete, size-checked file.
+    current();
+    await unlink(pendingPath);
+    await syncDirectoryPath(staging);
+    current();
+  }
+
   const attempt = (runId: string) => {
     if (!ATTEMPT.test(runId)) fail('SourceCaptureCustodyUnavailable');
     const id = `effect-${runId}`;
@@ -478,6 +518,11 @@ export function openSourceCaptureFiles(stateDirectory: string,
       object_cid: object.cid, bytes: object.byte_count};
   }
 
+  const physicalRecord = (holding: SourceCaptureFileHolding) =>
+    readPhysical.admitPhysicalHolding({version: 'actql-local-physical-holding/0.1', namespace: NAMESPACE,
+      holding_cid: holding.holding_cid, manifest_cid: holding.semantic_cid,
+      objects: [{cid: holding.object_cid, byte_count: holding.bytes}]}).bytes;
+
   const logicalHolding = (entry: Holding) => ({
     source_holding_cid: entry.holding_cid, source_semantic_cid: entry.semantic_cid,
   });
@@ -520,20 +565,20 @@ export function openSourceCaptureFiles(stateDirectory: string,
       request_cid: definitionCid, key_id: keyId, holdings: []};
     const holding: Holding = {name: 'source_capture', semantic_cid: selected.semantic_cid,
       holding_cid: selected.holding_cid, key_id: keyId, state: 'held'};
-    const {bytes: record} = readPhysical.admitPhysicalHolding({version: 'actql-local-physical-holding/0.1', namespace: NAMESPACE,
-      holding_cid: selected.holding_cid, manifest_cid: selected.semantic_cid,
-      objects: [{cid: selected.object_cid, byte_count: selected.bytes}]});
+    const record = physicalRecord(selected);
     await durableOriginalWrite(path, Buffer.from(JSON.stringify({...ledger,
       holdings: [...ledger.holdings, holding]}), 'utf8'), current);
     current();
-    await writePhysical(holdingPath(selected.holding_cid), record, false, holdings);
+    await writePhysical(holdingPath(selected.holding_cid), record, false, holdings,
+      stageName('holding', selected.holding_cid));
     current();
     if (confirmRoster !== undefined) {
       const synced = await read(runId, keyId, definitionCid, current);
       confirmRoster(synced.retained);
       current();
     }
-    await writePhysical(join(objects, cidHex(selected.object_cid)), Buffer.from(ciphertext), false, objects);
+    await writePhysical(join(objects, cidHex(selected.object_cid)), Buffer.from(ciphertext), false, objects,
+      stageName('object', selected.holding_cid, selected.object_cid));
     current();
   }
 
@@ -561,14 +606,17 @@ export function openSourceCaptureFiles(stateDirectory: string,
     current();
     const record = await readPhysical.readPhysicalHoldingAt(path, holdingCid);
     current();
-    if (record !== undefined) {
+    if (record === undefined) {
+      const maximumMetadata = physicalRecord({holding_cid: holdingCid, semantic_cid: last.semantic_cid,
+        object_cid: holdingCid, bytes: CONTINUATION_STORE_CAPACITY.maxObjectBytes}).byteLength;
+      await clearStage(path, stageName('holding', holdingCid), maximumMetadata, current);
+    } else {
       const selected = captureHolding(last, record);
-      try {
-        await lstat(join(objects, cidHex(selected.object_cid)));
+      const objectPath = join(objects, cidHex(selected.object_cid));
+      const objectStage = join(staging, stageName('object', holdingCid, selected.object_cid));
+      if (await markAt(objectPath) !== undefined || await markAt(objectStage) !== undefined)
         fail('SourceCaptureCustodyUnavailable');
-      } catch (error) {
-        if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error;
-      }
+      await clearStage(path, stageName('holding', holdingCid), physicalRecord(selected).byteLength, current);
       current();
       await unlink(path);
       await syncDirectoryPath(holdings);
@@ -604,13 +652,17 @@ export function openSourceCaptureFiles(stateDirectory: string,
       if (original === undefined || (record !== undefined && pending !== undefined &&
           JSON.stringify(record) !== JSON.stringify(pending))) fail('SourceCaptureCustodyUnavailable');
       const selected = captureHolding(entry, original);
+      const holdingBytes = physicalRecord(selected);
+      await clearStage(path, stageName('holding', holding_cid), holdingBytes.length, current);
+      await clearStage(pendingPath, stageName('deletion', holding_cid), holdingBytes.length, current);
       if (pending === undefined) {
-        await writePhysical(pendingPath, Buffer.from(JSON.stringify(original), 'utf8'), false, deletions);
+        await writePhysical(pendingPath, holdingBytes, false, deletions, stageName('deletion', holding_cid));
         current();
       }
       await verify(selected, true);
-      current();
       const objectPath = join(objects, cidHex(selected.object_cid));
+      await clearStage(objectPath, stageName('object', holding_cid, selected.object_cid), selected.bytes, current);
+      current();
       if (record !== undefined) await unlink(path);
       await syncDirectoryPath(holdings);
       current();

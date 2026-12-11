@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync, execFileSync} from 'node:child_process';
 import {createDecipheriv, createHash} from 'node:crypto';
-import {existsSync, readFileSync, readdirSync, renameSync} from 'node:fs';
+import {existsSync, lstatSync, readFileSync, readdirSync, renameSync} from 'node:fs';
 import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -1084,15 +1084,32 @@ for (const transport of ['local', 'https']) {
     assert.deepEqual(sourceCaptureReservation(roster.root, rosterStop.runId), {keyBytes: 36, valueBytes: 41, state: '00'});
     assertSends(roster, []);
 
-    for (const sourceCaptureStop of ['ledger', 'holding', 'roster', 'ciphertext', 'retained']) {
+    for (const sourceCaptureStop of ['ledger', 'holding', 'roster', 'ciphertext-staged', 'ciphertext-linked', 'ciphertext', 'retained']) {
       const stopped = await fixture(t, options);
       const boundary = stopped.phase('wait', {sourceCaptureStop}, 77);
-      assert.equal(stopped.read(`host/checkpoints/attempts/effect-${boundary.runId}.json`).holdings.length, 1);
+      const roster = stopped.read(`host/checkpoints/attempts/effect-${boundary.runId}.json`);
+      assert.equal(roster.holdings.length, 1);
+      const privateStore = join(stopped.root, 'host', 'checkpoints', 'private-store');
+      const staging = join(privateStore, 'staging');
+      if (sourceCaptureStop === 'ciphertext-staged' || sourceCaptureStop === 'ciphertext-linked') {
+        const holding = stopped.read(`host/checkpoints/private-store/physical-holdings/${roster.holdings[0].holding_cid.slice(7)}.json`);
+        const object = join(privateStore, 'objects', holding.objects[0].cid.slice(7));
+        const [pending] = readdirSync(staging);
+        assert.ok(pending);
+        if (sourceCaptureStop === 'ciphertext-staged') assert.equal(existsSync(object), false);
+        else {
+          const final = lstatSync(object, {bigint: true});
+          const duplicate = lstatSync(join(staging, pending), {bigint: true});
+          assert.equal(final.nlink, 2n);
+          assert.equal(final.ino, duplicate.ino);
+        }
+      }
       const cold = stopped.phase('probe', {expectCaptureReleased: true});
       assert.equal(cold.runId, boundary.runId);
       assert.equal(cold.source.sourceReadSessions, 0);
       assert.deepEqual(cold.databases, {combined: 1, legacy: []});
       assert.equal(sourceCaptureReservation(stopped.root, boundary.runId), undefined);
+      assert.deepEqual(readdirSync(staging), []);
       assertSends(stopped, []);
     }
 
