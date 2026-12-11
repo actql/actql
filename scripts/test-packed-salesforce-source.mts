@@ -279,7 +279,7 @@ console.log(published.declared.catalog_cid);
 `);
   await writeFile(join(root, 'read.mjs'), `
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {connect} from '@actql/local-node';
 const client = await connect({mode: 'local', owner: 'local',
   durability: 'durable',
@@ -314,6 +314,9 @@ try {
       ? 'packed-read-1' : 'packed-coinstalled-read'})});
   assert.equal((await execution.wait()).status, 'succeeded');
   const rows = await execution.result('records').all();
+  if (process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined) {
+    writeFileSync('original-source-run.json', JSON.stringify(execution.ref), {flag: 'wx', mode: 0o600});
+  }
   process.stdout.write(JSON.stringify(rows.map(row =>
     [row.External_Key__c, row.Name]).sort()) + '\\n');
 } finally { await client.close(); }
@@ -454,6 +457,61 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     '/services/data/v62.0/sobjects/Test_Record__c/describe',
     '/services/data/v62.0/sobjects/Other_Record__c/describe']);
   console.log('packed Local Host Salesforce Effect publication passed');
+
+  await writeFile(join(root, 'read-original-source.mjs'), `
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {connect} from '@actql/local-node';
+const ref = JSON.parse(readFileSync('original-source-run.json', 'utf8'));
+const authorization = JSON.parse(readFileSync('authorization.json', 'utf8'));
+const omitted = process.argv[2];
+if (omitted) {
+  const account = JSON.parse(authorization.accountConfiguration);
+  const read = account.entries.find(entry => entry.entry_id === 'host-read');
+  assert.ok(read.resource.any_of.includes(omitted));
+  read.resource.any_of = read.resource.any_of.filter(resource => resource !== omitted);
+  authorization.accountConfiguration = JSON.stringify(account);
+}
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+  ...(process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined ? {} : {installation: {
+    directory: process.env.ACTQL_LOCAL_STATE_DIR,
+    sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
+    effectProfilePath: process.env.ACTQL_LOCAL_EFFECT_PROFILE,
+    authorization,
+  }}),
+});
+try {
+  if (omitted === 'run') {
+    await assert.rejects(client.attach(ref), {code: 'ClientConnectionDenied', status: 403});
+    console.log('attach denied by current Account');
+  } else {
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref, 'retained Source ref includes the original scope');
+    assert.equal((await execution.status()).status, 'succeeded');
+    if (omitted === 'result/records') {
+      await assert.rejects(execution.result('records').all(), {code: 'ResultAccessDenied'});
+      console.log('Result denied by current Account');
+    } else {
+      const rows = await execution.result('records').all();
+      assert.deepEqual(rows.map(row => [row.External_Key__c, row.Name]).sort(),
+        [['key-1', 'record-1'], ['key-3', 'record-3']]);
+      console.log('original Source Result read');
+    }
+  }
+} finally { await client.close(); }
+`);
+  for (const [environment, args, expected] of [
+    [childEnvironment, [], 'original Source Result read'],
+    [effectEnvironment, [], 'original Source Result read'],
+    [effectEnvironment, ['run'], 'attach denied by current Account'],
+    [effectEnvironment, ['result/records'], 'Result denied by current Account'],
+  ] as const) {
+    const beforeOriginalRead = server.seen.length;
+    assert.equal((await runChild('read-original-source.mjs', environment, args)).trim(), expected);
+    assert.equal(server.seen.length, beforeOriginalRead,
+      'retained Source reads and authorization refusals make no provider request');
+    console.log('packed Salesforce Source after Effect publication: ' + expected);
+  }
 
   const coinstalledRead = (await runChild('read.mjs', effectEnvironment))
     .trim().split('\n');

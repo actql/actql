@@ -18,7 +18,7 @@ export interface NodeSqliteWriteOutcome {
 }
 type NodeSqliteScope = Readonly<{
   run(write: boolean, stamped: boolean, use: SqliteScopeBody, rolledBack: () => void,
-    commitLost: ObserveSqliteCommitLoss): void;
+    commitLost: ObserveSqliteCommitLoss, recover?: boolean): void;
   borrowRead(use: (loan: SqliteLoan) => undefined): boolean;
   observeWrite(use: SqliteScopeBody, commitLost: ObserveSqliteCommitLoss): NodeSqliteWriteOutcome;
   confirmWrite(outcome: NodeSqliteWriteOutcome, observe: () => undefined): void;

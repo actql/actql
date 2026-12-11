@@ -287,7 +287,8 @@ pub fn[I] reserve_request_run_journal_decode(
     retained_identity == require_retained_identity else {
     return Err(WrongPhase)
   }
-  if stage is @publication_host.RunJournalCanonical(_, _, _, _) {
+  if stage is @publication_host.RunJournalCanonical(_, _, _, _) ||
+    stage is @publication_host.RunJournalDefinition(_, _, _, _, _) {
     // The exact decoder quote includes the parsed original that is still
     // live. Grow the same peak by the excess needed for canonical work.
     if working <= peak {

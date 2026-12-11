@@ -183,6 +183,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   releasePending?: boolean; unresolvedCleanup?: boolean; borrowedSources?: boolean; publicationCommitted?: boolean;
   promise?: Promise<unknown>; publicationWait?: Promise<void>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
+  retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
@@ -873,8 +874,18 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     const usage = moon.clientProgramMultiCapturedLedgerUsage(ledger);
     return ledgerUsageDiagnostic(usage);
   };
-  const cancel = (ref: Ref) => current(ref)?.abort.abort(
-    new Error('ClientRunCancellationRequested'));
+  const cancel = (ref: Ref) => {
+    const entry = current(ref);
+    if (entry === undefined) return;
+    entry.abort.abort(new Error('ClientRunCancellationRequested'));
+    if (entry.retryStopAfterCancellation?.() === true) {
+      // The original owner proved that its failed stop Write never committed.
+      // After cancellation, retry only that retained stop observation.
+      const done = () => settleRetainedEntry(entry);
+      entry.promise = Promise.resolve(entry.promise).then(done, done);
+      entry.promise.catch(() => {});
+    }
+  };
   const live = (ref: Ref) => current(ref)?.settled === false;
 
   function controlledDebugTask<Result>(ref: Ref, {principalId, connection, authorize}: DebugActor,

@@ -572,6 +572,7 @@ fn verify_funded_saved_policy_evidence(
       let extent = match stage {
         RunJournalParse(bytes)
         | RunJournalCanonical(bytes, _, _, _)
+        | RunJournalDefinition(bytes, _, _, _, _)
         | RunJournalRetained(bytes, _, _, _) => bytes
       }
       quotes.push(extent)

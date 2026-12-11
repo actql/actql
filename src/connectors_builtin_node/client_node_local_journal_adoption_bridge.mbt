@@ -313,6 +313,32 @@ pub fn client_select_node_local_account_subject(
 }
 
 ///|
+/// Select the original standard Source profile only from the admitted stored
+/// Account. The installed policy still binds its principal and Account CID.
+#export_name("clientSelectNodeRetainedStandardSourceSubject")
+pub fn client_select_node_retained_standard_source_subject(
+  retained : AuthorizationAccount,
+  principal : String,
+  scope : String,
+) -> (ClientNodeLocalAccountSubject, (String) -> Int32)? {
+  guard retained.state is @authorization.Admitted(account) &&
+    @publication_host.client_local_product_account_is_standard(account) else {
+    return None
+  }
+  match
+    client_select_node_local_account_subject(
+      principal,
+      None,
+      None,
+      None,
+      Some(scope),
+    ) {
+    Ok(subject) => Some(subject)
+    Err(_) => None
+  }
+}
+
+///|
 #export_name("clientVisitNodeLocalSource")
 pub fn client_visit_node_local_source(
   root : String,

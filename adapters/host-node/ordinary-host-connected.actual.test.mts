@@ -752,14 +752,16 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
   const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
     maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
   async function open(owner: ReturnType<typeof newJournal>,
-    configuration: {accountConfiguration?: string; accountConfig?: string}, siteKey = connection, observedPrincipal = principal) {
+    configuration: {accountConfiguration?: string; accountConfig?: string}, siteKey = connection, observedPrincipal = principal,
+    retainedSourceScope?: string) {
     const authorization = {...configuration, siteKey};
     return owner.openCanonicalValuesInstallation(options, {profile: 'configured', moon: accountMoon,
-      principal: observedPrincipal, observedAt: '2026-10-13T00:00:04.000Z', authorization});
+      principal: observedPrincipal, observedAt: '2026-10-13T00:00:04.000Z', currentAuthorization: authorization,
+      ...(retainedSourceScope === undefined ? {} : {retainedSourceAdoption: {authorityScopeCid: retainedSourceScope}})});
   }
   const allowsSubmit = (opened: Awaited<ReturnType<typeof open>>) => {
     const policy = opened.journal.publisherInstallation(moon).policy;
-    const account = observeInstalledAccountBinding(accountMoon, opened.authorization);
+    const account = observeInstalledAccountBinding(accountMoon, opened.currentAuthorization);
     assert(policy && account);
     return accountMoon.clientAuthorizeNodeLocalSubmission(policy.original, account.account, 'source-free-values');
   };
@@ -794,9 +796,10 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
   try {
     assert.equal(await retained.prepareCanonicalRoot(), 'retained');
     const live = wire('installed-account', true);
-    const reopened = await open(retained, {accountConfiguration: live});
+    const reopened = await open(retained, {accountConfiguration: live}, connection, principal, scope);
+    assert.equal(reopened.retainedStandardSourceAdopted, false);
     assert.equal(reopened.authorityScopeCid, scope);
-    assert.equal(reopened.authorization.accountConfiguration, live);
+    assert.equal(reopened.currentAuthorization.accountConfiguration, live);
     assert.equal(allowsSubmit(reopened), true);
     assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
   } finally {assert.equal((await retained.close()).pending, false);}
@@ -805,7 +808,7 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
     [initial, 'different-site', principal], [initial, connection, 'different-principal']] as const) {
     const foreign = newJournal();
     try {
-      await assert.rejects(open(foreign, {accountConfiguration: account}, site, caller), originalRefused('MoonBitHostFailure'));
+      await assert.rejects(open(foreign, {accountConfiguration: account}, site, caller, scope), originalRefused('MoonBitHostFailure'));
     } finally {assert.equal((await foreign.close()).pending, false);}
   }
   for (const [configuration, code] of [[{}, 'LocalAccountJournalOriginalUnavailable'],
@@ -830,6 +833,58 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
       await writeFile(path, original);
     }
   }
+});
+
+test('retained standard Source adoption preserves its Account and refuses a foreign or concurrent owner', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-standard-source-account-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const newJournal = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const accountMoon = moon as unknown as Parameters<ReturnType<typeof newJournal>['openCanonicalValuesInstallation']>[1]['moon'];
+  const principal = 'source-owner', connection = 'actql-remote-host';
+  const common = {moon: accountMoon, principal, observedAt: '2026-10-13T00:00:04.000Z'};
+  const scope = 'sha256:' + '1'.repeat(64);
+  const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
+    maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
+  const current = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'effect-owner', entries: []});
+  const standard = {...common, profile: 'standard' as const, configuredSourceScope: scope,
+    subjects: {controlConnection: connection, configuredConnections: [], modelTasks: [],
+      requestTarget: [connection, 'salesforce-acquired'] as const}};
+  const configured = {...common, profile: 'configured' as const,
+    currentAuthorization: {accountConfiguration: current, siteKey: connection},
+    retainedSourceAdoption: {authorityScopeCid: scope}};
+  const original = newJournal();
+  let saved: string;
+  try {
+    const opened = await original.openCanonicalValuesInstallation(options, standard);
+    assert.equal(opened.authorityScopeCid, scope);
+    assert.ok(opened.adoptedAuthorization.accountConfig);
+    saved = await readFile(opened.adoptedAuthorization.accountConfig, 'utf8');
+  } finally {assert.equal((await original.close()).pending, false);}
+
+  const retained = newJournal();
+  try {
+    const opened = await retained.openCanonicalValuesInstallation(options, configured);
+    assert.equal(opened.retainedStandardSourceAdopted, true);
+    assert.equal(opened.authorityScopeCid, scope);
+    assert.equal(opened.currentAuthorization.accountConfiguration, current);
+    assert.ok(opened.adoptedAuthorization.accountConfig);
+    assert.equal(await readFile(opened.adoptedAuthorization.accountConfig, 'utf8'), saved);
+    assert.notEqual(JSON.parse(saved).account_id, 'effect-owner');
+    const concurrent = newJournal();
+    try {
+      await assert.rejects(concurrent.openCanonicalValuesInstallation(options, configured), {code: 'PublicationStoreBusy'});
+    } finally {assert.equal((await concurrent.close()).pending, false);}
+  } finally {assert.equal((await retained.close()).pending, false);}
+
+  const foreign = newJournal();
+  try {
+    await assert.rejects(foreign.openCanonicalValuesInstallation(options, {...configured, principal: 'foreign-owner'}), cause => {
+      const failure = describeFailure(cause);
+      assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
+      assert.equal(failure?.cause?.code, 'MoonBitHostFailure');
+      return true;
+    });
+  } finally {assert.equal((await foreign.close()).pending, false);}
 });
 
 async function configuredLocal(t: TestContext, accountInHostRoot = false) {
@@ -1936,10 +1991,18 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     const modelKey = Buffer.from(await readFile(join('.actql', 'mock-account', 'continuation.key'), 'utf8'), 'base64');
     const checkpointKey = await readFile(join('.actql', 'checkpoints', 'private-evidence.key'));
     const waitingStore = new DatabaseSync(journalPath, {readOnly: true});
-    const prepared = (() => {
+    const {rows: prepared, submittedAt} = (() => {
       try {
         const budget = waitingStore.prepare('SELECT records FROM client_observation_runs WHERE run_definition_cid = ?');
         assert.ok(Number(budget.get(execution.ref.runDefinitionCid)?.records) > 0);
+        const saved = waitingStore.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+        assert.ok(saved?.body instanceof Uint8Array);
+        const original = JSON.parse(Buffer.from(saved.body).toString('utf8'));
+        const definition = JSON.parse(original.run_definition);
+        const policy = JSON.parse(JSON.parse(original.local_run_policy_originals).retention_policy_wire);
+        const submittedAt = Date.parse(definition.created_at);
+        assert.equal(Date.parse(policy.available_until) - submittedAt, 24 * 3_600_000);
+        assert.equal(Date.parse(policy.delete_by) - submittedAt, 25 * 3_600_000);
         type Leaf = {cid: string; role: string; holding_cid: string};
         type Envelope = {nonce: string; ciphertext: string; tag: string};
         const model = waitingStore.prepare('SELECT body FROM actql_records WHERE namespace = ? LIMIT 1')
@@ -1986,7 +2049,7 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
           assert.equal(entry.state, 'prepared');
           assert.equal(entry.attempt_sequence, 0);
         }
-        return rows;
+        return {rows, submittedAt};
       } finally {waitingStore.close(); modelKey.fill(0); checkpointKey.fill(0);}
     })();
     const waitingOwners = await execution.observeOwners({maxEntries: 1});
@@ -2077,7 +2140,23 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     assert.deepEqual((await client.checkpoints({checkpointId: checkpoint.id})).items, []);
     await client.close();
     client = await open();
-    assert.deepEqual(await (await client.attach(execution.ref)).result('updates').all(), rows);
+    const original = await client.attach(execution.ref);
+    assert.deepEqual(await original.result('updates').all(), rows);
+    await t.test('retained Effect Result is available 23.9 hours after submission', async check => {
+      check.mock.timers.enable({apis: ['Date'], now: submittedAt + 23.9 * 3_600_000});
+      const state = await original.status();
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.result_availability.updates?.state, 'available');
+      assert.deepEqual(await original.result('updates').all(), rows);
+    });
+    await t.test('Effect Result expires after 24 hours while Run status stays succeeded', async check => {
+      check.mock.timers.enable({apis: ['Date'], now: submittedAt + 24.1 * 3_600_000});
+      const state = await original.status();
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.result_availability.updates?.state, 'unavailable');
+      assert.equal(state.result_availability.updates?.reason, 'retention_expired');
+      await assert.rejects(original.result('updates').all(), {code: 'ResultUnavailable'});
+    });
   } catch (error) {
     t.diagnostic(JSON.stringify({originalFailure: describeFailure(error)}));
     primaryFailure = error; throw error;

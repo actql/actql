@@ -100,8 +100,16 @@ pub fn client_program_reserve_request_result_journal_decode(
     let (stage, require_retained_identity) = match phase {
       "parse" => (@publication_host.RunJournalParse(bytes), false)
       "canonical" =>
+        (@publication_host.RunJournalCanonical(bytes, text, nodes, depth), false)
+      "definition" =>
         (
-          @publication_host.RunJournalCanonical(bytes, text, nodes, depth),
+          @publication_host.RunJournalDefinition(
+            bytes,
+            text.to_int(),
+            (text >> 32).to_int(),
+            nodes,
+            depth,
+          ),
           false,
         )
       "retained" =>

@@ -291,19 +291,28 @@ fn prepare_waiting_effect_entries(
     return Err(Encoding(CapacityExceeded))
   }
   let locators : Set[String] = Set([])
-  let keys : Set[String] = Set([])
+  let member_keys : Set[(String, String, String, String)] = Set([])
   let limits = client_effect_ledger_wire_limits()
   let mut bytes = 0
   let mut nodes = 0
   let mut depth = 0
   for claim in claims {
+    // A dispatch key identifies a row in the Preview. Different Effect
+    // members can share that row while owning separate ledger entries.
+    let locator = claim.locator
+    let member_key = (
+      locator.program_id,
+      locator.node_id,
+      locator.effect_id,
+      claim.key.cid,
+    )
     guard claim.belongs_to(scope, preview) &&
-      !locators.contains(claim.locator.cid) &&
-      !keys.contains(claim.key.cid) else {
+      !locators.contains(locator.cid) &&
+      !member_keys.contains(member_key) else {
       return Err(ForeignOriginal)
     }
-    locators.insert(claim.locator.cid)
-    keys.insert(claim.key.cid)
+    locators.insert(locator.cid)
+    member_keys.insert(member_key)
     guard @effect.measure_prepared_effect_ledger_entry(
         claim.basis,
         limits.max_wire_bytes,

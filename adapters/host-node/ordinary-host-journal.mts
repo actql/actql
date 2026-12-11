@@ -38,7 +38,8 @@ type ValuesSource = Readonly<{
   configuredSourceScope?: string;
 }> & (
   | Readonly<{profile: 'standard'; subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]}>
-  | Readonly<{profile: 'configured'; authorization: ValuesAuthorization; httpsScope?: string | undefined}>
+  | Readonly<{profile: 'configured'; currentAuthorization: ValuesAuthorization; httpsScope?: string | undefined;
+      retainedSourceAdoption?: Readonly<{authorityScopeCid: string}>}>
 );
 type ValuesState = ReturnType<typeof openOrdinaryValuesState>;
 type ValuesPublication = Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>;
@@ -49,7 +50,9 @@ type ValuesInstallation = Readonly<{
   authorityScopeCid: string;
   principal: string;
   connection: string;
-  authorization: ValuesAuthorization;
+  currentAuthorization: ValuesAuthorization;
+  adoptedAuthorization: ValuesAuthorization;
+  retainedStandardSourceAdopted: boolean;
 }>;
 type ValuesEpochOptions = Pick<NonNullable<Parameters<typeof openClientRequestJournal>[1]>,
   'submissionEpochNow' | 'submissionEpochTtlMs'>;
@@ -71,6 +74,8 @@ type OrdinaryJournalView = Readonly<{
   close(): Promise<CloseState>;
   admitRootFormat(directory: string): Promise<RootAdmission>;
   prepareCanonicalRoot(roster?: CanonicalRootRoster): Promise<CanonicalRootAdmission>;
+  openRetainedPublicationJournal(moon: Parameters<ValuesState['publisher']['readRetainedProjectSource']>[0],
+    principal: string): Promise<void>;
   openRequestJournal(directory: string, options: object): Promise<Journal>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
@@ -410,7 +415,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     const {moon, principal: observedPrincipal, observedAt} = source;
     const selectedOptions = journalRecipe(epochOptions);
     const flight = prepareCanonicalRoot(source.rootRoster).then(async admission => {
-      const configured = source.profile === 'configured' ? source.authorization : undefined;
+      const configured = source.profile === 'configured' ? source.currentAuthorization : undefined;
       const observed = configured === undefined ? undefined :
         observeInstalledAccountBinding(moon, configured, construction) ?? noAccountOriginal();
       const subject = selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
@@ -421,6 +426,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       current();
       const state = openValuesState(admission === 'fresh');
       const prepared = view.publicationOwnership();
+      let retainedStandardSourceAdopted = false;
       function selectProjectSource(frame?: ReturnType<NonNullable<typeof construction>['begin']>) {
         if (state.kind === 'fresh') {
           const subjects = source.profile === 'standard' ? source.subjects : undefined;
@@ -428,7 +434,11 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
             ? prepareCanonicalStandardAccount(moon, observedPrincipal, subjects!, construction, previousAccount)
             : {account: observed.account, accountOriginal: observed.wire};
           state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt, subjects?.controlConnection, frame);
-        } else state.publisher.readRetainedProjectSource(moon, subject, frame);
+        } else {
+          const original = source.profile === 'configured' ? source.retainedSourceAdoption : undefined;
+          retainedStandardSourceAdopted = state.publisher.readRetainedProjectSource(moon, subject, frame,
+            original === undefined ? undefined : {...original, principal: observedPrincipal});
+        }
       }
       if (configured !== undefined && construction !== undefined) {
         construction.observe(frame => {
@@ -437,17 +447,22 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
           return undefined;
         });
       } else selectProjectSource();
-      let authorization = configured;
+      let adoptedAuthorization = configured;
       function selectStandardAuthorization(policy: NodeValuesInstalledPolicy): undefined {
         const accountConfig = join(root, policy.accountFile ?? noAccountOriginal());
         if (state.kind === 'retained' && lstatSync(accountConfig, {bigint: true, throwIfNoEntry: false})?.isFile() !== true) {
           noAccountOriginal();
         }
-        authorization = Object.freeze({accountConfig, siteKey: policy.connection});
+        adoptedAuthorization = Object.freeze({accountConfig, siteKey: policy.connection});
         return undefined;
       }
-      const journal = await openSelectedValuesJournal(() => state.openJournal(moon, selectedOptions,
-        configured === undefined ? selectStandardAuthorization : undefined));
+      const requireInstalledPolicy = configured === undefined ? selectStandardAuthorization :
+        retainedStandardSourceAdopted ? (policy: NodeValuesInstalledPolicy) => {
+          if (!policy.namedResultAuthority) noAccountOriginal();
+          return selectStandardAuthorization(policy);
+        } : undefined;
+      const journal = await openSelectedValuesJournal(() =>
+        state.openJournal(moon, selectedOptions, requireInstalledPolicy));
       current();
       const policy = valuesPolicy(journal, moon);
       if (configured === undefined && state.kind === 'fresh') selectStandardAuthorization(policy);
@@ -463,13 +478,23 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
           state, prepared, options, moon, selectedAuthority, journal);
       }
       return Object.freeze({openPublisher, journal, policy, authorityScopeCid, principal, connection,
-        authorization: authorization ?? noAccountOriginal()});
+        currentAuthorization: configured ?? adoptedAuthorization ?? noAccountOriginal(),
+        adoptedAuthorization: adoptedAuthorization ?? noAccountOriginal(), retainedStandardSourceAdopted});
     });
     valuesInstallationFlight = flight;
     return flight;
   }
 
   const view: OrdinaryJournalView = Object.freeze({assertCurrent: current, close, prepareCanonicalRoot,
+    async openRetainedPublicationJournal(moon, principal) {
+      if (await prepareCanonicalRoot() !== 'retained') noAccountOriginal();
+      const state = openValuesState(false);
+      state.publisher.readRetainedProjectSource(moon, selectNodeValuesAccountSubject(moon, principal));
+      const authority = state.publisher.selectStoreAuthority(moon, principal);
+      await openSelectedValuesJournal(() => state.openRetainedPublicationJournal(moon, journalRecipe()));
+      (await state.publisher.prepareContentEvidenceKey(moon, authority)).fill(0);
+      current();
+    },
     async admitRootFormat(directory: string) {
       current(); if (directory !== root) throw new TypeError('ForeignInstalledHostRoot');
       if (!rootFormatAttempted && canonicalRootFlight !== undefined) {

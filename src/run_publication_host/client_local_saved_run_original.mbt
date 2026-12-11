@@ -69,7 +69,16 @@ pub fn[E] inspect_client_local_saved_run_reference(
   } else {
     None
   }
-  let (profile, adoption_cid, read_selection_cid) = selected_policy
+  let (installed_profile, adoption_cid, read_selection_cid) = selected_policy
+  let profile = if run.effect_material_originals is Some(_) &&
+    run.publication_binding is Some(_) {
+    guard installed_profile.for_effect() is Ok(effect_profile) else {
+      return Err(custody_lost)
+    }
+    effect_profile
+  } else {
+    installed_profile
+  }
   let policy = match
     admit_client_saved_run_original_policy(
       original.policy_evidence(),
@@ -394,11 +403,23 @@ pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(
   self : Self,
 ) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
   let (_, run) = self.run()
+  if run.cancellation_requested() {
+    return Ok(false)
+  }
+  self.can_stop_recovered_direct_model()
+}
+
+///|
+/// A cancellation prevents opening a recovery, but the already-stopped
+/// recovery owner can acknowledge that same Run's cancellation.
+fn ClientLocalSavedRunOriginal::can_stop_recovered_direct_model(
+  self : Self,
+) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
+  let (_, run) = self.run()
   if client_request_input_cid(run.request) !=
     source_free_caller_input_intent_cid() ||
     !run.dispatch_reserved ||
     !run.physical_start_claimed ||
-    run.cancellation_requested() ||
     (
       self.snapshot.state_original is Some(state) &&
       state.original.is_unpublished_terminal()
