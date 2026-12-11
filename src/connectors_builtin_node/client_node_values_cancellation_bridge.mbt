@@ -194,11 +194,18 @@ pub fn client_prepare_node_values_cancellation(
   let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
   let scan = node_values_cancellation_read(physical_scan, max_records, true)
+  let (snapshot, _, _) = saved.originals()
+  // A projected pre-start cancellation is the original request, even after
+  // status has recorded the cancelled outcome. Published terminal Runs and
+  // checkpoint terminals retain their own terminal evidence.
+  let cancelled_before_start = run.cancellation_requested() &&
+    snapshot.physically_unstarted
   let issued_before : Ref[@publication_host.ClientJournalPhysicalRow?] = Ref(
     None,
   )
   let was_terminal = saved.checkpoint_is_terminal() ||
     (
+      !cancelled_before_start &&
       saved.check_projection() is Ok(_) &&
       client_restore_journal_saved_run_state(saved) is Ok(Some(_))
     )

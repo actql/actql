@@ -146,9 +146,9 @@ pub fn Store::prepare_effect_source_custody(
   physical_digest : String,
   physical_bytes : Int64,
 ) -> Result[EffectSourceCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(_) {
+  self.with_read(fn(store_read) {
     self.prepare_effect_source_custody_in_scope(
-      run, source, request, physical_digest, physical_bytes,
+      store_read, run, source, request, physical_digest, physical_bytes,
     )
   })
 }
@@ -156,6 +156,7 @@ pub fn Store::prepare_effect_source_custody(
 ///|
 fn Store::prepare_effect_source_custody_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   run : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   request : @payload.PublicationPayloadRequest,
@@ -165,6 +166,24 @@ fn Store::prepare_effect_source_custody_in_scope(
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  // Native's custody owner cannot read or retire shared payloads. A
+  // marker on the physical request covers both its original and aliases.
+  let material = record_key(request)
+  let shared = @publication.effect_source_custody_share_index_key(material)
+  match store_read.read("effect_source_custody", shared) {
+    Ok(_) => return Err(StateCollision)
+    Err(@sqlite.NotFound) => ()
+    Err(issue) => return Err(Database(issue))
+  }
+  // Native's own custody has only the record under the physical request.
+  let holding = @publication.captured_effect_source_holding_cid(source)
+  if holding != material {
+    match store_read.read("effect_source_custody", holding) {
+      Ok(_) => return Err(StateCollision)
+      Err(@sqlite.NotFound) => ()
+      Err(issue) => return Err(Database(issue))
+    }
   }
   prepare_effect_custody(
     self, run, source, request, physical_digest, physical_bytes,
@@ -244,13 +263,9 @@ fn Store::restore_effect_source_custody_in_scope(
   physical_digest : String,
   physical_bytes : Int64,
 ) -> Result[EffectSourceCustody, NativePublicationStoreIssue] {
-  match require_store_open(self) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
   let custody = match
-    prepare_effect_custody(
-      self, run, source, request, physical_digest, physical_bytes,
+    self.prepare_effect_source_custody_in_scope(
+      store_read, run, source, request, physical_digest, physical_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

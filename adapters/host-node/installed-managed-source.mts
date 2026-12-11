@@ -1,7 +1,87 @@
 // The existing Host Run owns admission and retirement. This view associates
 // each real Source preparation with that same parent; it owns no Ledger,
 // physical reader, retry engine or replacement cleanup acknowledgement.
+import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {capturedDuckDBConfiguration} from './captured-duckdb-source.mjs';
+import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
+import {captureOrdinarySourceOriginals, type SourceAcquisitionOriginals} from './ordinary-source-binding.mjs';
+
+type Dispatch = Parameters<ReturnType<typeof installNodeClientDispatchOwner>['start']>[3];
+type PreparedSourceInputs = Pick<Dispatch, 'preparedSource' | 'preparedSourceAccess' | 'preparedSources'> &
+  Readonly<{sourceOriginals?: () => SourceAcquisitionOriginals}>;
+type PreparedMember = NonNullable<Dispatch['preparedSources']>[number];
+type SelectedMember = PreparedMember & Readonly<{prepared: Readonly<{selection?: unknown}>}>;
+
+type SourceAccess = PreparedMember['sourceAccess'];
+type SourceOccurrence = PreparedMember['occurrence'];
+type SourcePreparation = SelectedMember['prepared'];
+type RetirementDiagnostic = (name: 'source_preparation_retirement_failed',
+  detail: {stage: 'member_preparation' | 'parent_recheck'; cause: unknown}) => void;
+
+type PreparationPort<Prepared> = Readonly<{
+  sourceAccess?: SourceAccess;
+  prepare(input: object): Prepared | PromiseLike<Prepared>;
+}>;
+
+// Selection remains with the checked occurrence. This call uses that adapter
+// and the original read scope, and projects the same outward refusal.
+export async function prepareConfiguredSourceMember<Prepared extends SourcePreparation, Adapter,
+    Input extends Readonly<{occurrence: SourceOccurrence; sourceAccess?: SourceAccess}>>(
+    adapter: Adapter & PreparationPort<Prepared>, input: Input,
+    diagnostic: (name: 'acquisition_selection', facts: {task: number; selection: unknown}) => void,
+    operationError: (code: string, cause?: unknown) => Error) {
+  const {occurrence} = input;
+  const sourceAccess = input.sourceAccess ?? adapter.sourceAccess;
+  try {
+    const prepared = await adapter.prepare({...input, sourceAccess});
+    if (prepared.selection !== undefined) diagnostic('acquisition_selection',
+      {task: occurrence.task, selection: prepared.selection});
+    return Object.freeze({occurrence, prepared, adapter, sourceAccess});
+  } catch (cause) {
+    if (cause instanceof ExecutionAuthorizationError) {
+      throw operationError(cause.runtimeCode ?? 'ACTQL_E_DELEGATION_UNAVAILABLE', cause);
+    }
+    const selection = (cause as {selection?: {status?: string}} | undefined)?.selection;
+    if (selection !== undefined) {
+      diagnostic('acquisition_selection', {task: occurrence.task, selection});
+      throw operationError(selection.status === 'deferred' ? 'ClientProgramRejected' : 'ClientProgramUnsupported', cause);
+    }
+    throw cause;
+  }
+}
+
+// The Host supplies its checked occurrence and authorized preparation for each member.
+export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
+    prepare: (index: 0 | 1) => Promise<SelectedMember>, environmentCid?: string,
+    diagnostic?: RetirementDiagnostic): Promise<PreparedSourceInputs> {
+  if (count === 0) return {};
+  const first = await prepare(0);
+  if (count === 1) {
+    return {preparedSource: first.prepared, preparedSourceAccess: first.sourceAccess,
+      ...(environmentCid === undefined ? {} : {sourceOriginals: () => captureOrdinarySourceOriginals([first], environmentCid)})};
+  }
+  let second: SelectedMember | undefined;
+  try {
+    second = await prepare(1);
+    for (const member of [first, second]) {
+      if (member.prepared.selection !== undefined) capturedDuckDBConfiguration(member.prepared);
+    }
+    const preparedSources = Object.freeze([first, second]);
+    return {preparedSources, ...(environmentCid === undefined ? {} :
+      {sourceOriginals: () => captureOrdinarySourceOriginals(preparedSources, environmentCid)})};
+  } catch (cause) {
+    // First write has not admitted a Run, so dispatch cannot retire these reads.
+    for (const original of [second, first]) {
+      try { original?.adapter.retirePreparedSource?.(original.prepared); }
+      catch (retirementFailure) {
+        // Installation close still owns the prepared member.
+        diagnostic?.('source_preparation_retirement_failed', {stage: 'member_preparation', cause: retirementFailure});
+      }
+    }
+    throw cause;
+  }
+}
 
 type RunParent = Extract<SynchronousRuntimeData, object>;
 type Method = (...args: never[]) => unknown;
@@ -15,7 +95,8 @@ type ManagedSource = Readonly<{
 type ManagedProfile = ManagedSource & Readonly<{sources?: readonly ManagedSource[]}>;
 type PreparationOwner = Readonly<{prepared: unknown; parent: RunParent}>;
 
-export function bindInstalledManagedSources(profile: ManagedProfile | undefined, runFor: (prepared: unknown) => RunParent) {
+export function bindInstalledManagedSources(profile: ManagedProfile | undefined, runFor: (prepared: unknown) => RunParent,
+    diagnostic?: RetirementDiagnostic) {
   if (profile === undefined || typeof profile.prepareManagedRun === 'function') return profile;
   const originals = profile.sources ?? [profile];
   if (!originals.every(source => typeof source.managedCaptureCapacity === 'function')) return profile;
@@ -56,14 +137,30 @@ export function bindInstalledManagedSources(profile: ManagedProfile | undefined,
           throw new TypeError('ForeignInstalledManagedSource');
         }
         const checkedPrepared = field.value, parent = runFor(checkedPrepared);
-        const forwardedFacts = Object.freeze({...facts, managedRun: parent});
+        const forwardedFacts: Readonly<{managedRun: RunParent; preparedSource?: unknown}> =
+          Object.freeze({...facts, managedRun: parent});
         const prepared = await Reflect.apply(prepare!, source, [forwardedFacts]);
         // A cancellation or retirement during preparation cannot publish a
         // new association or upgrade an equal-shaped Source preparation.
-        const after = Object.getOwnPropertyDescriptor(facts, name);
-        if (after === undefined || !Object.hasOwn(after, 'value') ||
-            after.value !== checkedPrepared || runFor(checkedPrepared) !== parent) {
-          throw new TypeError('ForeignInstalledManagedSource');
+        try {
+          const after = Object.getOwnPropertyDescriptor(facts, name);
+          if (after === undefined || !Object.hasOwn(after, 'value') ||
+              after.value !== checkedPrepared || runFor(checkedPrepared) !== parent) {
+            throw new TypeError('ForeignInstalledManagedSource');
+          }
+        } catch (cause) {
+          // The dispatch owner has not received this new preparation. An
+          // existing loan still belongs to its original owner.
+          const retire = forwarded.retirePreparedSource;
+          if (retire !== undefined && forwardedFacts.preparedSource !== prepared &&
+              !preparations.has(prepared)) {
+            try { Reflect.apply(retire, source, [prepared]); }
+            catch (retirementFailure) {
+              // The adapter retains the member until installation close.
+              diagnostic?.('source_preparation_retirement_failed', {stage: 'parent_recheck', cause: retirementFailure});
+            }
+          }
+          throw cause;
         }
         preparations.set(prepared, Object.freeze({prepared: checkedPrepared, parent}));
         return prepared;

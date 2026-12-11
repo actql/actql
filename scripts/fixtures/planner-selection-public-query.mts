@@ -440,8 +440,9 @@ function readAcquisition(events: HostEvent[], selection: Selection) {
 }
 
 export async function exercisePlannerSelectionPublicQuery({connect, openInstalledRemoteHttpHost,
-  root, installation, duckdb, tls}: Required<HostPorts> & {root: string; installation: Installation;
-    duckdb: DuckDB; tls: ServerOptions}): Promise<PlannerObservation[]> {
+  root, installation, duckdb, tls, acceptedRuns = directory => readTwoSourceJournal(directory).length
+}: Required<HostPorts> & {root: string; installation: Installation; duckdb: DuckDB;
+  tls: ServerOptions; acceptedRuns?: (directory: string) => number}): Promise<PlannerObservation[]> {
   const provider = observeTwoSourceProvider(duckdb, {source: installation.database});
   const observations: PlannerObservation[] = [];
   const program = plannerSelectionProgram();
@@ -477,7 +478,7 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
           assert.deepEqual(provider.snapshot(), before, 'refusal performs zero provider opens and zero SQL');
           assert.deepEqual(await client.lookupSubmission(submissionRef), refusalOutcome,
             'the same original submission retains its exact preparation refusal');
-          assert.equal(readTwoSourceJournal(directory).length, 0, 'refusal accepts no Run');
+          assert.equal(acceptedRuns(directory), 0, 'refusal accepts no Run');
           assert.equal(events.filter(event => event.name === 'acquisition_started').length, 0);
           assert.equal(events.filter(event => event.name === 'acquisition_completed').length, 0);
           const selection = item.deferred ? readSelection(events) : undefined;
@@ -516,7 +517,7 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
         assert.deepEqual(lookup.submissionRef, submissionRef);
         assert.deepEqual((lookup as Extract<typeof lookup, {kind: 'ready'}>).admission.ref, execution.ref);
         assert.deepEqual(provider.snapshot(), after, 'retained reads and duplicate submission do not reacquire');
-        assert.equal(readTwoSourceJournal(directory).length, 1);
+        assert.equal(acceptedRuns(directory), 1);
         observations.push({mode, name: item.name, ref: execution.ref,
           selection, acquisition, sourceReadCommands: commands, rows, columns});
         console.log(`Public planner selection passed: ${mode}/${item.name}`);

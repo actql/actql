@@ -734,8 +734,8 @@ test('packed Source approval preserves the credential Site account identity', ()
       principal: {all: true}, connection: {any_of: ['unused-model']},
       resource: {any_of: ['unused-task']}, operation: {any_of: ['infer']}, exclusions: []}],
   });
-  const setup = script.slice(script.indexOf('const authorization = JSON.parse(readFileSync'),
-    script.indexOf('const pendingScratch ='));
+  const end = script.indexOf('const pendingScratch =');
+  const setup = script.slice(script.lastIndexOf('const authorization = JSON.parse(readFileSync', end), end);
   const actual = JSON.parse(runInNewContext(setup + '\nJSON.stringify(authorization)', {
     readFileSync: () => JSON.stringify({accountConfiguration}),
     sourceReadApproval: true, modelApproval: false,

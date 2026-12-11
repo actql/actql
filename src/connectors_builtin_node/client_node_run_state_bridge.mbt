@@ -25,7 +25,13 @@ fn read_node_saved_status_original(
     @publication_host.ClientJournalOriginalDataStamp,
   ],
 ) -> @publication_host.ClientSavedStatusOriginal {
-  let snapshot = services.read(rows, stamp, @node_journal.same_stamp)
+  let acknowledged = match purpose {
+    ReadStatusSuccessor(_, acknowledged) => acknowledged
+    ReadStatusOriginal | ReadStatusUpdate => None
+  }
+  let snapshot = services.read(
+    rows, stamp, @node_journal.same_stamp, acknowledged,
+  )
   let stopped = match purpose {
     ReadStatusUpdate =>
       services
@@ -125,6 +131,7 @@ pub fn client_observe_node_unpublished_run_state(
   claim : ClientNodeValuesPhysicalClaim?,
   stop : ClientNodeUnpublishedStopFacts?,
   failure_message : String?,
+  running : @publication_host.ClientLocalNodeValuesFirstWrite?,
 ) -> Result[String, Int32] {
   let (_, record) = saved.run()
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
@@ -144,9 +151,12 @@ pub fn client_observe_node_unpublished_run_state(
       Some(@publication.RunOutcomeStatus::Failed)
     _ => None
   }
-  let results = claim
-    .map(value => value.step.captured_result_names(record.definition))
-    .unwrap_or([])
+  let results = match (claim, running) {
+    (Some(value), _) => value.step.captured_result_names(record.definition)
+    (None, Some(value)) if live =>
+      value.declared_result_names(record.definition)
+    _ => []
+  }
   let cancelled_before_start = cancelled && !record.physical_start_claimed
   let execution_unknown = record.physical_start_claimed &&
     (unresolved || (!live && outcome is None))

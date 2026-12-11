@@ -268,7 +268,19 @@ pub fn[E] inspect_client_local_saved_run_reference(
       confirm_client_saved_submission_cancellation(snapshot, read, custody_lost) {
       Ok(true) =>
         Ok({
-          snapshot,
+          snapshot: {
+            ..snapshot,
+            physically_unstarted: !run.physical_start_claimed &&
+            (
+              owner_required is Some(SavedSourceOwnerRequired) ||
+              (
+                checkpoint is None &&
+                materials is None &&
+                client_request_input_cid(run.request) ==
+                source_free_caller_input_intent_cid()
+              )
+            ),
+          },
           policy,
           original,
           run_policy_wire,

@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import {createClientDispatchCleanup} from './client-dispatch-cleanup.mjs';
 import {readFileSync} from 'node:fs';
-import {readFile} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {parse} from 'acorn';
-import {bindInstalledManagedSources} from './installed-managed-source.mjs';
+import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
+import {localRetainedStore, localSnapshotStore} from '../local-node/retained-store.mjs';
+import {installLocalHostStore} from './client-dispatch-owner.mjs';
+import {bindInstalledManagedSources, prepareConfiguredSourceInputs,
+  prepareConfiguredSourceMember} from './installed-managed-source.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
@@ -13,6 +19,137 @@ import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
 import {createInstalledRowSource} from './installed-row-source.mjs';
+
+const sourceOperationError = (code, cause) => Object.assign(new Error(code, {cause}), {code});
+
+test('configured Source member borrows the exact checked read scope and adapter', async () => {
+  const occurrence = {stage: 1, input: 0, task: 2}, sourceAccess = {}, originalAccess = {};
+  const original = {selection: {status: 'selected'}};
+  const decisions = [];
+  const adapter = {sourceAccess: originalAccess, async prepare(input) {
+    assert.strictEqual(this, adapter);
+    assert.strictEqual(input.occurrence, occurrence);
+    assert.equal(input.requireImmediateReadAuthorization, true);
+    assert.strictEqual(input.sourceAccess, sourceAccess);
+    return original;
+  }};
+  const result = await prepareConfiguredSourceMember(adapter,
+    {occurrence, sourceAccess, requireImmediateReadAuthorization: true},
+    (name, facts) => decisions.push([name, facts]), sourceOperationError);
+  assert.strictEqual(result.adapter, adapter);
+  assert.strictEqual(result.prepared, original);
+  assert.strictEqual(result.sourceAccess, sourceAccess);
+  assert.deepEqual(decisions, [['acquisition_selection', {task: 2, selection: original.selection}]]);
+});
+
+test('configured Source member keeps authorization and acquisition refusals distinct', async () => {
+  const occurrence = {stage: 0, input: 1, task: 1}, sourceAccess = {};
+  const denied = new ExecutionAuthorizationError({action: 'deny', basis: 'account', reason: 'denied'});
+  const deferred = Object.assign(new Error('Deferred'), {selection: {status: 'deferred'}});
+  const unsupported = Object.assign(new Error('Unsupported'), {selection: {status: 'unsupported'}});
+  for (const [cause, code] of [[denied, denied.runtimeCode], [deferred, 'ClientProgramRejected'],
+    [unsupported, 'ClientProgramUnsupported']]) {
+    const decisions = [];
+    const adapter = {sourceAccess, async prepare(input) {
+      assert.strictEqual(input.sourceAccess, sourceAccess);
+      throw cause;
+    }};
+    await assert.rejects(prepareConfiguredSourceMember(adapter, {occurrence},
+      (name, facts) => decisions.push([name, facts]), sourceOperationError),
+    error => error.code === code && error.cause === cause);
+    assert.deepEqual(decisions, cause.selection === undefined ? []
+      : [['acquisition_selection', {task: 1, selection: cause.selection}]]);
+  }
+});
+
+test('configured Source dispatch keeps the original members and authored order', async () => {
+  const adapter = {retirePreparedSource() {assert.fail('successful preparations transfer to dispatch');}};
+  const members = [{adapter, prepared: {}, sourceAccess: {}}, {adapter, prepared: {}, sourceAccess: {}}];
+  const indexes = [];
+  const prepare = async index => {
+    indexes.push(index);
+    return members[index];
+  };
+  assert.deepEqual(await prepareConfiguredSourceInputs(0, prepare), {});
+  assert.deepEqual(indexes.splice(0), []);
+  const single = await prepareConfiguredSourceInputs(1, prepare);
+  assert.strictEqual(single.preparedSource, members[0].prepared);
+  assert.strictEqual(single.preparedSourceAccess, members[0].sourceAccess);
+  assert.deepEqual(indexes.splice(0), [0]);
+  const {preparedSources} = await prepareConfiguredSourceInputs(2, prepare);
+  assert.deepEqual(indexes, [0, 1]);
+  assert.equal(Object.isFrozen(preparedSources), true);
+  assert.strictEqual(preparedSources[0], members[0]);
+  assert.strictEqual(preparedSources[1], members[1]);
+});
+
+test('configured Source keeps the primary preparation error and reports failed retirement', async () => {
+  const primary = new Error('source preparation refused');
+  const cleanup = new Error('prepared member could not retire');
+  const diagnostic = [];
+  const prepared = {};
+  const adapter = {retirePreparedSource(value) {
+    assert.strictEqual(value, prepared);
+    throw cleanup;
+  }};
+  const prepare = async index => {
+    if (index === 0) return {adapter, prepared};
+    throw primary;
+  };
+  await assert.rejects(prepareConfiguredSourceInputs(2, prepare, undefined,
+    (name, detail) => diagnostic.push([name, detail])), error => error === primary);
+  assert.deepEqual(diagnostic, [
+    ['source_preparation_retirement_failed', {stage: 'member_preparation', cause: cleanup}],
+  ]);
+});
+
+test('configured Source dispatch stops at a refused preparation and rejects a foreign selection', async () => {
+  const refusal = new Error('SourceReadRefused');
+  await assert.rejects(prepareConfiguredSourceInputs(2, async index => {
+    assert.equal(index, 0);
+    throw refusal;
+  }), error => error === refusal);
+  const earlier = {}, later = {selection: {}};
+  const retired = [];
+  const adapter = {retirePreparedSource(prepared) {
+    assert.strictEqual(this, adapter);
+    retired.push(prepared);
+  }};
+  await assert.rejects(prepareConfiguredSourceInputs(2, async index => {
+    if (index === 1) throw refusal;
+    return {adapter, prepared: earlier};
+  }), error => error === refusal);
+  assert.deepEqual(retired.splice(0), [earlier]);
+  await assert.rejects(prepareConfiguredSourceInputs(2, async index => ({
+    adapter, prepared: index === 0 ? earlier : later,
+  })), /InstalledSourcePreparationMismatch/);
+  assert.deepEqual(retired, [later, earlier]);
+});
+
+test('installed Source output uses the reserved file lease only when the driver opens it', async t => {
+  const root = await mkdtemp(fileURLToPath(new URL('../../_build/installed-source-store-', import.meta.url)));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const snapshotsOnly = installLocalHostStore(root, false);
+  const retained = installLocalHostStore(root, true);
+  const open = localRetainedStore(retained);
+  assert.equal(localRetainedStore(snapshotsOnly), undefined);
+  assert.equal(typeof localSnapshotStore(snapshotsOnly), 'function');
+  assert.strictEqual(open, localSnapshotStore(retained));
+  assert.deepEqual(await readdir(root), []);
+  const cancellation = new Error('cancelled before the original reservation');
+  await assert.rejects(open('task-2', 128, 64, AbortSignal.abort(cancellation)), error => error === cancellation);
+  assert.deepEqual(await readdir(root), []);
+  const lease = await open('task-2', 128, 64);
+  try {
+    assert.throws(() => lease.reserve(129), {code: 'StoreCapacity'});
+    lease.reserve(128);
+    assert.equal(lease.status().reservedBytes, 128);
+  } finally {
+    lease.close();
+    await lease.cleanup();
+  }
+  assert.deepEqual(await readdir(join(root, 'carrier-snapshots')), []);
+});
 
 test('managed Source Plan selection captures the original declaration method and receiver', () => {
   const selection = Object.freeze({declaration: {}, provider: {}, transferBytes: 1n, executionBytes: 2n});
@@ -58,6 +195,7 @@ async function publishLoadedSources(profile) {
       const root='/host', principalId='reader', environment={};
       const runtimeUrl=undefined, baseEnvironmentWire=undefined, resolveSourceSecret=undefined;
       const connectorTable=undefined, installationServices=undefined;
+      const diagnostic=()=>assert.fail('Successful publication must not report cleanup failure');
       const installedEffect=undefined, effectInstallation=undefined, environmentWire=undefined;
       const sourceNamespace='queries', sourceSelectorNamespace=undefined;
       ${source.slice(loading.start, loading.end)}
@@ -153,14 +291,36 @@ test('plural Source preparations forward one original parent and retain original
 });
 
 test('Source preparation cannot install a parent association after cancellation during await', async () => {
-  const checked = {}, parent = {}, prepared = {}; let current = true, capacities = 0;
-  const profile = bindInstalledManagedSources({managedCaptureCapacity() {},
-    async prepare() {await Promise.resolve(); current = false; return prepared;},
-    ledgerCapacity() {capacities++; return {};},
-  }, value => {assert.strictEqual(value, checked); if (!current) throw new Error('CancelledOriginal'); return parent;});
-  await assert.rejects(profile.prepare({preparedProgram: checked}), /CancelledOriginal/);
-  assert.throws(() => profile.ledgerCapacity(prepared), /ForeignInstalledManagedSource/);
-  assert.equal(capacities, 0);
+  for (const retirement of ['returned', 'pending', 'borrowed']) {
+    const checked = {}, parent = {}, prepared = {};
+    const cancellation = new Error('CancelledOriginal');
+    const pending = new Error('OriginalRetirementPending');
+    const notices = [];
+    let current = true, capacities = 0;
+    const retired = [];
+    const source = {managedCaptureCapacity() {},
+      async prepare() {await Promise.resolve(); current = false; return prepared;},
+      ledgerCapacity() {capacities++; return {};},
+      retirePreparedSource(value) {
+        assert.strictEqual(this, source);
+        retired.push(value);
+        if (retirement === 'pending') throw pending;
+      },
+    };
+    const profile = bindInstalledManagedSources(source, value => {
+      assert.strictEqual(value, checked);
+      if (!current) throw cancellation;
+      return parent;
+    }, (name, detail) => notices.push([name, detail]));
+    const facts = {preparedProgram: checked,
+      ...(retirement === 'borrowed' ? {preparedSource: prepared} : {})};
+    await assert.rejects(profile.prepare(facts), error => error === cancellation);
+    assert.deepEqual(retired, retirement === 'borrowed' ? [] : [prepared], retirement);
+    assert.deepEqual(notices, retirement === 'pending' ?
+      [['source_preparation_retirement_failed', {stage: 'parent_recheck', cause: pending}]] : []);
+    assert.throws(() => profile.ledgerCapacity(prepared), /ForeignInstalledManagedSource/);
+    assert.equal(capacities, 0);
+  }
 });
 
 test('Source preparation requires the same captured own checked Program across its original await', async () => {

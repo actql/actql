@@ -56,7 +56,7 @@ pub fn prepare_client_run_state_storage_update(
     Some({
       revision: run.revision.to_int(),
       cancellation_requested: original.cancellation_head is Some(_),
-      physically_unstarted: false,
+      physically_unstarted: current.physically_unstarted,
       pre_dispatch_failure_confirmed: false,
       physical_close_confirmed: confirmed,
     })
@@ -271,7 +271,7 @@ pub fn client_run_state_storage_update_retained_wire(
 
 ///|
 /// Close an exact dispatch reservation that stopped before any physical claim.
-pub fn prepare_client_model_pre_dispatch_refusal(
+pub fn prepare_client_run_pre_dispatch_refusal(
   reserved : ClientLocalNodeValuesObservedStartStep,
   saved : ClientLocalSavedRunOriginal,
   at : String,

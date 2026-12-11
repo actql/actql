@@ -451,7 +451,7 @@ test('planner refusals require the exact original durable preparation outcome', 
     const submissionRef = {original: 'fixture-submission'};
     const outcome = {kind: scenario.kind, submissionRef: scenario.foreign ? {foreign: 'submission'} : submissionRef,
       problem: {code: scenario.code}};
-    let durableLookups = 0;
+    let durableLookups = 0, runObservations = 0;
     const ports = {assert, items: [scenario.item], text: 'original-program', requestId: 'original-request', submissionRef,
       client: {async startSource() {throw Object.assign(new Error('SubmissionPreparationFailed'),
         {code: 'SubmissionPreparationFailed', outcome});},
@@ -459,7 +459,12 @@ test('planner refusals require the exact original durable preparation outcome', 
         async lookupSubmission(ref: unknown) {assert.equal(ref, submissionRef);durableLookups++;return outcome;}},
       provider: {snapshot: () => ({sourceIo: 0})}, before: {sourceIo: 0},
       events: [], readSelection: () => ({original: 'selection'}), assertSelection() {},
-      readTwoSourceJournal: () => [], directory: 'original-fixture', mode: 'local', installation: {source: {}},
+      acceptedRuns(directory: string) {
+        assert.equal(directory, 'original-fixture');
+        runObservations++;
+        return 0;
+      },
+      directory: 'original-fixture', mode: 'local', installation: {source: {}},
       observations: [],
     };
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -468,10 +473,12 @@ test('planner refusals require the exact original durable preparation outcome', 
     if (scenario.valid) {
       await run();
       assert.equal(durableLookups, 1);
+      assert.equal(runObservations, 1);
       assert.equal(ports.observations.length, 1);
     } else {
       await assert.rejects(run(), {code: 'ERR_ASSERTION'});
       assert.equal(durableLookups, 0);
+      assert.equal(runObservations, 0);
     }
   }
 });
@@ -585,7 +592,11 @@ test('cold cohort restart preserves recorded authorization without Graph-only ob
   const {observeRetainedGraphDispatch} = await import('./fixtures/retained-graph-observer.mjs');
   const source = await readFile(new URL('./fixtures/string-values-restart.mjs', import.meta.url), 'utf8');
   const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const loops = syntax.body.filter(node => node.type === 'ForOfStatement' && (node.right as import('acorn').Identifier).name === 'cohorts');
+  const boundary = syntax.body.find((node): node is import('acorn').FunctionDeclaration =>
+    node.type === 'FunctionDeclaration' && node.id?.name === 'verifyRetainedResults');
+  assert.ok(boundary);
+  const loops = boundary.body.body.filter(node =>
+    node.type === 'ForOfStatement' && (node.right as import('acorn').Identifier).name === 'cohorts');
   assert.equal(loops.length, 1);
   const policySource = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
   const policySyntax = parse(policySource, {sourceType: 'module', ecmaVersion: 'latest'});

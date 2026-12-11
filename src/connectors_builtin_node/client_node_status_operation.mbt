@@ -19,7 +19,8 @@ extern "js" fn NodeStatusServices::read(
     @publication_host.ClientJournalOriginalDataStamp,
     @publication_host.ClientJournalOriginalDataStamp,
   ) -> Bool,
-) -> @publication_host.ClientSavedSubmissionSnapshot = "(services, rows, stamp, same) => services.read(rows, stamp, same)"
+  acknowledged : @publication_host.ClientJournalOriginalDataStamp?,
+) -> @publication_host.ClientSavedSubmissionSnapshot = "(services, rows, stamp, same, acknowledged) => services.read(rows, stamp, same, acknowledged)"
 
 ///|
 extern "js" fn NodeStatusServices::authorize(

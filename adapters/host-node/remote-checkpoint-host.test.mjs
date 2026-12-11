@@ -49,6 +49,7 @@ import {withFixtureConnector} from
 import {canonicalJson} from './local-account-config.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
+import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
   from '../../scripts/fixtures/two-source-public-query.mjs';
 
@@ -171,6 +172,7 @@ test('public HTTP source text uses the installed alias and existing Run owner', 
   account.entries.find(entry => entry.entry_id === 'owner-read')
     .resource.any_of = ['result/main', 'run'];
   authorization.accountConfiguration = canonicalJson(account);
+  const journal = observeSourceRequestJournal(t, join(directory, 'state'));
   const host = await remoteHost(t, authorization,
     {directory, sourceProfilePath: profilePath,
       hostCapacityPolicy: environment.host_policy_profile.capacity}).catch(error => {
@@ -186,18 +188,11 @@ test('public HTTP source text uses the installed alias and existing Run owner', 
     sourceIo++;
     return Reflect.apply(stream, this, args);
   });
-  const journal = new DatabaseSync(join(directory, 'state', 'requests',
-    'client-requests.sqlite3'), {readOnly: true});
-  try {
-    const observe = () => ({sourceIo, acceptedRuns:
-      journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get().count});
-    await exercisePublicQueryInput(connect, host.options('owner-token'),
-      {requestPrefix: 'source', observe, primaryResultName: 'main'});
-    assert.equal(observe().acceptedRuns, 5);
-    assert.ok(sourceIo >= 5, 'successful queries must exercise the I/O probe');
-  } finally {
-    journal.close();
-  }
+  const observe = () => ({sourceIo, acceptedRuns: journal.counts().runs});
+  await exercisePublicQueryInput(connect, host.options('owner-token'),
+    {requestPrefix: 'source', observe, primaryResultName: 'main'});
+  assert.equal(observe().acceptedRuns, 5);
+  assert.ok(sourceIo >= 5, 'successful queries must exercise the I/O probe');
 });
 async function effectFixture({twoMembers = false} = {}) {
   const environment = JSON.parse(await readFile(join(repository,

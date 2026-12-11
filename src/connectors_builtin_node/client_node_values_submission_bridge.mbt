@@ -410,6 +410,7 @@ pub fn client_node_values_submission_originals(
   String,
   (String, String)?,
   (String, String)?,
+  String?,
 ) {
   let (snapshot, run) = @publication_host.client_local_node_values_submission_originals(
     original,
@@ -434,6 +435,9 @@ pub fn client_node_values_submission_originals(
     @publication_host.client_submitted_intent_cid(retained.intent),
     retained.preparation_problem,
     @publication_host.client_local_node_values_submission_restart(original),
+    retained.preparation_problem.map(_ => {
+      @publication_host.client_submitted_intent_wire(retained.intent)
+    }),
   )
 }
 
@@ -495,6 +499,7 @@ pub fn client_prepare_node_values_ready_write(
   admitted_high : Double,
   fund : (Int32, Int32, Int32) -> Bool,
   request_observed_at : String,
+  read : ClientNodeSubmissionPhysicalRead,
 ) -> Result[@publication_host.ClientLocalNodeValuesReadyWrite?, String] {
   guard client_node_submission_nonnegative_word64(admitted_low, admitted_high)
     is Some(admitted) else {
@@ -513,6 +518,12 @@ pub fn client_prepare_node_values_ready_write(
         Err(@publication_host.CapacityExceeded)
       }
     },
+    read_deadline=Some((namespace_name, key, extent) => {
+      client_node_submission_read_point(read, namespace_name, key, extent).map_err(_ => {
+          ()
+        },
+      )
+    }),
     request_observed_at=if request_observed_at == "" {
       None
     } else {

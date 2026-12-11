@@ -156,6 +156,8 @@ pub fn local_saved_submission_revisions(LocalSavedSubmissionObservation, LocalSu
 
 pub fn local_saved_submission_snapshot(LocalSavedSubmissionObservation, LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[@run_publication_host.ClientSavedSubmissionSnapshot, LocalSubmittedRunRowsIssue]
 
+pub fn local_sdk_effect_source_share_body(@run_publication.PublicationContract, @run_publication.CapturedEffectSourceArtifact, @run_publication.CapturedEffectSourceArtifact, LocalSDKObservedPayload[String], String, Int32) -> Bytes?
+
 pub fn[E] local_sdk_ordered_body_reader(FixedArray[@run_publication_host.ClientJournalPhysicalBodyTarget], () -> Result[FixedArray[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], E], E, leading? : (String, (String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E])?) -> (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]
 
 pub fn local_sdk_ordered_body_window(Array[(String, String, Int32)]) -> (FixedArray[@run_publication_host.ClientJournalPhysicalBodyTarget], Int32, Int32)?
