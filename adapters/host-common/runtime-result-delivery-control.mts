@@ -77,6 +77,7 @@ type NodeJournalStampedStore<Rows> = Readonly<{
   readStamped<Result extends SynchronousRuntimeData>(
     body: (rows: Rows, sample: NodeJournalPhysicalReadSample) => Result,
     commitLost?: ObserveSqliteCommitLoss,
+    recover?: boolean,
   ): Result;
 }>;
 declare const nodeJournalReadStamp: unique symbol;
@@ -218,7 +219,7 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
       const confirmed = store.readStamped((rows, sample) => {
         observe(sample);
         return confirm(rows) === true;
-      });
+      }, undefined, true);
       if (!confirmed || uncertainWrite !== pending) return false;
       generation = bindGeneration();
       uncertainWrite = undefined;

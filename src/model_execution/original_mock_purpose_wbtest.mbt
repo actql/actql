@@ -317,32 +317,46 @@ test "original response lookup retains Unknown without another invocation budget
   ).unwrap()
   state.reservations[1] = unsent
   let (authority, _, _, _) = restored_attachment_test_originals()
+  restore_model_unknown_quantities(state, 0).unwrap()
   state.unknown_calls[0] = { attempt: authority, authority, }
+  let lookup = state.reservations[0]
   let before = @resources.ledger_usage(state.ledger)
+  let quantities_before = @resources.quantity_usage(state.ledger)
+  assert_eq(before.attempts, 1)
+  assert_eq(before.reserved_attempts, 1)
+  assert_eq(quantities_before.uncertain, quantities.per_attempt)
   // Another INVOCATION is still refused: the original Unknown and the
   // unsent slot already occupy this selected two-attempt Model contract.
   assert_true(
     check_original_mock_attempt_capacity(state, 2000L, 83920L, 0L)
     is Err(Ledger(@resources.AttemptLimit)),
   )
-  check_original_mock_capacity(state, 83920L, 0L, reserve_quantities=true).unwrap()
+  check_original_mock_capacity(state, 83920L, 0L).unwrap()
   assert_eq(@resources.ledger_usage(state.ledger), before)
-  // The separate same-Run lookup custody still charges actual finite bytes
-  // and Unknown quantities. It neither refunds that history nor permits send.
-  let lookup = @resources.reserve_attempt(
+  // Lookup funds its finite bytes on the original reservation. It leaves
+  // both the spent attempt and the uncertain quantity charge in place.
+  @resources.ensure_transfer_reservation_capacity(state.ledger, lookup, 2000L).unwrap()
+  @resources.grow_execution_reservation_capacity(
     state.ledger,
-    2000L,
+    lookup,
     83920L,
     0L,
-    quantities=Some(quantities.per_attempt),
   ).unwrap()
-  state.reservations[0] = lookup
   @resources.consume_reserved_attempt(state.ledger, lookup).unwrap()
-  @resources.mark_quantities_uncertain(state.ledger, lookup).unwrap()
-  assert_eq(@resources.ledger_usage(state.ledger).attempts, 1)
+  let after = @resources.ledger_usage(state.ledger)
+  assert_eq(after.attempts, before.attempts)
+  assert_eq(after.reserved_attempts, before.reserved_attempts)
   assert_eq(
-    @resources.ledger_usage(state.ledger).reserved_retention_bytes,
+    after.reserved_transfer_bytes,
+    before.reserved_transfer_bytes + 2000L,
+  )
+  assert_eq(
+    after.reserved_retention_bytes,
     before.reserved_retention_bytes + 83920L,
+  )
+  assert_eq(@resources.quantity_usage(state.ledger), quantities_before)
+  assert_true(
+    state.reservations.get(0) is Some(same) && physical_equal(same, lookup),
   )
   assert_true(state.unknown_calls.contains(0))
   assert_true(

@@ -17,6 +17,7 @@ type TrackedEntry<Ref extends DispatchRef> = {
   settled: boolean;
   abort: AbortController;
   observeStopped?: (outcome: Outcome) => unknown;
+  retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   physicalStarted?: boolean;
   physicalWorkMayHaveStarted?: boolean;
@@ -52,6 +53,8 @@ type TrackingOptions = Readonly<{
   run(scope: DispatchRun): unknown;
   observeStopped(outcome: Outcome): unknown;
   barrierFailureOutcome?: Outcome;
+  returnsAfterConfirmedStop?(cause: unknown): boolean;
+  retryStopAfterCancellation?(): boolean;
 }>;
 type DispatchTracking<Ref extends DispatchRef> = Readonly<{
   entries: Map<string, TrackedEntry<Ref>>;
@@ -83,7 +86,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
   // that can retain resources. Its common Run observer records the stop
   // independently from waiting, failed, unknown or published outcome.
   const track = (ref: Ref, {run, observeStopped,
-    barrierFailureOutcome = null}: TrackingOptions) => {
+    barrierFailureOutcome = null, returnsAfterConfirmedStop, retryStopAfterCancellation}: TrackingOptions) => {
     if (typeof ref?.runDefinitionCid !== 'string' ||
         typeof run !== 'function' || typeof observeStopped !== 'function') {
       throw new TypeError('InvalidClientOwnedDispatch');
@@ -91,7 +94,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
     const existing = current(ref);
     if (existing !== undefined) return existing.promise;
     const entry: TrackedEntry<Ref> = {ref: Object.freeze({...ref}), settled: false,
-      abort: new AbortController(), observeStopped,
+      abort: new AbortController(), observeStopped, retryStopAfterCancellation,
       // The original Run-start claim does not prove that this continuation
       // began physical work. The installed Site marks that boundary itself.
       physicalStarted: false, physicalWorkMayHaveStarted: false,
@@ -191,6 +194,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
       }
       try { await settleCleanup(entry); }
       catch (failure) { entry.cleanupFailure = failure; }
+      if (entry.stopObserved && returnsAfterConfirmedStop?.(cause) === true) return undefined;
       throw cause;
     }).finally(() => {
       entry.settled = true;

@@ -50,12 +50,13 @@ export function bindLocalSqliteStore(
   function run<Result extends SynchronousRuntimeData>(
     write: boolean, sample: boolean, use: (loan: SqliteLoan, stamp: number) => Result,
     onRollback: () => void = unchanged, commitLost: ObserveSqliteCommitLoss = unchanged,
+    recover = false,
   ): Result {
     let result!: Result;
     scope.run(write, sample, (loan, stamp) => {
       result = requireSynchronousBody(use(loan, stamp));
       return undefined;
-    }, onRollback, commitLost);
+    }, onRollback, commitLost, recover);
     return result;
   }
   const prepare = () => prepareLocalSqliteRecordRows(database, role, prepareRecordPoints(
@@ -135,7 +136,8 @@ export function bindLocalSqliteStore(
     readStamped: <Result extends SynchronousRuntimeData>(
       body: (rows: ReadRows, stamp: LocalSqliteReadStamp) => Result,
       commitLost?: ObserveSqliteCommitLoss,
-    ): Result => run(false, true, (loan, stamp) => body(borrow.read(loan), mark(stamp)), undefined, commitLost),
+      recover?: boolean,
+    ): Result => run(false, true, (loan, stamp) => body(borrow.read(loan), mark(stamp)), undefined, commitLost, recover),
     writeStamped: <Result extends SynchronousRuntimeData>(
       body: (rows: WriteRows, beforeWrite: LocalSqliteReadStamp) => Result,
       observeRollback?: () => undefined,
