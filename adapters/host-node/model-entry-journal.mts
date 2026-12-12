@@ -172,14 +172,17 @@ type SourceCaptureRun = CapturedInputRun & Pick<Run, 'request' | 'definition'>;
 type ScopedSourceCaptureRun = Pick<OriginalRun, 'request' | 'definition' |
   'current' | 'fund_body' | 'fund_run' | 'max_reservations'>;
 type SourceCaptureResume = ModelEntryClock & Readonly<{scope_cid: string}>;
+type SourceCaptureReadResume = Readonly<{opened(): object; clock(): bigint}>;
 type SourceCaptureResumption = Readonly<{
-  read?: SourceCaptureResume;
+  read?: Readonly<{model?: SourceCaptureResume; source?: SourceCaptureReadResume;
+    afterAdmission?(): unknown}>;
   write?: Readonly<{current(): object; clock(): bigint}>;
 }>;
 
 type SourceCaptureRuntime = Readonly<{
   clientAuthorizeNodeSourceCaptureRead(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun,
-    runId: string, definitionCid: string, resume: SourceCaptureResume | undefined): unknown;
+    runId: string, definitionCid: string, model: SourceCaptureResume | undefined,
+    source: SourceCaptureReadResume | undefined): unknown;
   clientSelectNodeSourceCaptureRetainedPrefix(admitted: object,
     logical: Readonly<SourceCaptureRetirement['logical']>, writing: boolean): unknown;
   clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun, claim: object | undefined,
@@ -232,7 +235,9 @@ export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal
   async function read(runId: string, definitionCid: string, writing = false) {
     current();
     const admitted = receive<object>(runtime.clientAuthorizeNodeSourceCaptureRead(
-      scopedFacts, original, runId, definitionCid, resumption?.read));
+      scopedFacts, original, runId, definitionCid, resumption?.read?.model,
+      writing ? undefined : resumption?.read?.source));
+    if (!writing && resumption?.read?.afterAdmission !== undefined) await resumption.read.afterAdmission();
     const keyId = await withKey(({key}) => files.keyId(key));
     const retained = await files.read(runId, keyId, definitionCid, current, logical =>
       receive<number>(runtime.clientSelectNodeSourceCaptureRetainedPrefix(admitted, logical, writing)));

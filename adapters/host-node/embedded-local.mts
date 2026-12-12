@@ -7222,7 +7222,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               continuation: JSON.parse(opened.continuation)};
             const assertScope = () => {if (!currentRun()) throw clientOperationError('ClientConnectionDenied');};
             const captures = bindSourceCapturesForRun(ref, {request: opened.original.request, definition: opened.original.definition,
-              current: currentRun, fundBody: body, fundRun: run}, assertScope, undefined, {write: {current: () => opened, clock}});
+              current: currentRun, fundBody: body, fundRun: run}, assertScope, undefined, {
+                read: {source: {opened: () => opened, clock},
+                  afterAdmission: typeof config.faultInjection === 'function'
+                    ? () => config.faultInjection?.('source_capture_read_admitted', {ref}) : undefined},
+                write: {current: () => opened, clock},
+              });
             sourceCaptures = {...captures, async retainComputationSource(...args) {
               renewSource();
               captureCut = true;
@@ -7921,7 +7926,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               : moon.clientProgramEffectAcquisitionCount(effect.prepared);
             const sourceCaptures = acquisitionCount === 0 ? undefined
               : bindSourceCapturesForRun(ref, {...original, current: currentRun, fundBody: body, fundRun: run}, assertCurrent,
-                undefined, {read: {lease: heldLease, scope_cid: fixed.scopeCid, clock}});
+                undefined, {read: {model: {lease: heldLease, scope_cid: fixed.scopeCid, clock}}});
             const resume = bindNodeModelResumeAuthorization(moon, local.journal, target, heldLease, fixed.scopeCid, clock, access);
             const runEvidence = bindNodeModelRunEvidence(moon, local.journal, original, {current: currentRun, fundBody: body, fundRun: run},
               control, withModelEvidenceKey, construction);
