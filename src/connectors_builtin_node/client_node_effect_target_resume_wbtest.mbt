@@ -16,9 +16,9 @@ test "Target resume rejects changed bytes in an otherwise readable continuation"
 test "only an admitted Table continuation selects physical Effect capture" {
   let table =
     #|{"version":"actql-installed-effect-continuation/0.1","provider":{"version":"actql-installed-table-continuation/0.1"}}
-  assert_true(node_effect_has_physical_capture(table))
+  assert_true(node_effect_is_table_capture(table))
   assert_false(
-    node_effect_has_physical_capture(
+    node_effect_is_table_capture(
       table.replace(
         old="actql-installed-table-continuation/0.1",
         new="actql-installed-row-continuation/0.1",
@@ -26,7 +26,7 @@ test "only an admitted Table continuation selects physical Effect capture" {
     ),
   )
   assert_false(
-    node_effect_has_physical_capture(
+    node_effect_is_table_capture(
       table.replace(
         old="actql-installed-effect-continuation/0.1",
         new="actql-other-continuation/0.1",
@@ -34,7 +34,7 @@ test "only an admitted Table continuation selects physical Effect capture" {
     ),
   )
   assert_false(
-    node_effect_has_physical_capture(
+    node_effect_is_table_capture(
       (
         #|{"version":"actql-installed-effect-continuation/0.1","provider":{"version":"actql-installed-table-continuation/0.1","version":"actql-installed-row-continuation/0.1"}}
       ),

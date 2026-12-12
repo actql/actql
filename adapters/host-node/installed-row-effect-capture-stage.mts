@@ -103,7 +103,7 @@ type StageInputs = Readonly<{
   updateTargetSelections?: unknown;
   retainEffectSource?: SourceInputs['retainEffectSource'];
   retainEffectDependency?: SourceInputs['retainEffectDependency'];
-  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[]): void;
+  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
   own(sourceSet: SourceSet): void; ownInputs: BaseCapture['ownInputs'];
   ownChildren: BaseCapture['ownChildren']; assertCurrent?: RowOptions['assertCurrent'];
 }>;
@@ -156,7 +156,6 @@ export type JournalEffectCapture =
   Pick<CaptureResult, 'preview' | 'computation' | 'storedResults' | 'scopes' | 'continuationWire' | 'releaseInputs'> &
   Readonly<{
     captureWire: string;
-    retainPhysicalCapture?(): Promise<void>;
     ledgerPreview: ApplyPreview;
     apply: Omit<CapturedEffectAuthorization, 'authorization' | 'signal'>;
     publication: Pick<CaptureResult['publication'], 'contractLimits'>;

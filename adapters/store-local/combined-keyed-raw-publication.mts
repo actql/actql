@@ -4,7 +4,7 @@ import {createPreparedCustodyQueue} from './prepared-custody-queue.mjs';
 import {createPreparedHolderRegistry} from './prepared-holder-owner.mjs';
 import {createPreparedObjectOwnership} from './prepared-object-ownership.mjs';
 import {createPhysicalHoldingObjectVerifier, createPhysicalHoldingReaders, createPhysicalHoldingRecordReader,
-  physicalHoldingReferencesMaterial, type SelectedPhysicalHoldingRecord} from './physical-holding-record-reader.mjs';
+  physicalHoldingReferencesMaterial} from './physical-holding-record-reader.mjs';
 import {createPhysicalHoldingLifecycle, createPhysicalHoldingRecordWriter,
   type ActivePhysicalRecordWriter} from './physical-holding-record-writer.mjs';
 import {createPublicationCustodyRecords} from './publication-custody-records.mjs';
@@ -129,32 +129,6 @@ export function bindCombinedKeyedRawPublication(
     prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
     confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} =
     createPrivatePublicationEvidence(configuration, [], evidencePorts);
-  function tableEffectEvidence(key: Uint8Array) {
-    const {preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence} =
-      createPrivatePublicationEvidence({...configuration, privateEvidenceKey: key}, [], evidencePorts);
-    type ReadPorts = Parameters<typeof readPrivateEvidence>;
-    const readTableEffectEvidence = <Value,>(name: 'effect_capture', semanticCid: string, holdingCid: string,
-        consume?: (plaintext: Buffer, read: Parameters<ReadPorts[3]>[1]) => Value, beforeRead?: ReadPorts[4]) => {
-      if (name !== 'effect_capture') return fail('InvalidPublicationPrivateEvidence');
-      if (consume === undefined) return readPrivateEvidence(name, semanticCid, holdingCid);
-      return readPrivateEvidence(name, semanticCid, holdingCid, consume, beforeRead);
-    };
-    return Object.freeze({
-      preparePrivateEvidence(name: 'effect_capture', wire: string, semanticCid: string) {
-        if (name !== 'effect_capture') return fail('InvalidPublicationPrivateEvidence');
-        return preparePrivateEvidence(name, wire, semanticCid);
-      },
-      confirmPrivateEvidence(binding: Parameters<typeof confirmPrivateEvidence>[0]) {
-        if ((binding as Readonly<{name?: unknown}> | null)?.name !== 'effect_capture') {
-          return fail('InvalidPublicationPrivateEvidence');
-        }
-        return confirmPrivateEvidence(binding);
-      },
-      readPrivateEvidence: readTableEffectEvidence as typeof readPrivateEvidence,
-      inspectPhysicalHolding: holdingReaders.inspectPhysicalHolding,
-      commitPhysicalHolding: holding.commitPhysicalHolding,
-    });
-  }
   function initialize() {
     active();
     return opening ??= (async () => {
@@ -195,24 +169,15 @@ export function bindCombinedKeyedRawPublication(
         commitPhysicalHolding: holding.commitPhysicalHolding, retirePhysicalHolding: holding.retirePhysicalHolding,
         preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence};
     },
-    async withTableEffectEvidence<Value>(key: Uint8Array,
-        use: (evidence: ReturnType<typeof tableEffectEvidence>) => Value): Promise<Awaited<Value>> {
+    async effectCapture() {
       await initialize();
-      return await use(tableEffectEvidence(key));
-    },
-    async retireTableEffectCapture(capture: SelectedPhysicalHoldingRecord) {
-      await initialize();
-      const cid = capture.holding_cid;
-      const current = await readPhysicalHolding(cid) ?? await readPhysicalHoldingDeletion(cid);
-      if (current === undefined) return;
-      if (capture.namespace !== 'publication-private' || capture.objects.length !== 1 ||
-          JSON.stringify(current) !== JSON.stringify(capture)) return fail('EffectCaptureCleanupPending');
-      const retired = await holding.retirePhysicalHolding(cid);
-      if (!retired.deleted) return fail('EffectCaptureCleanupPending');
-    },
-    async retryTableCaptureRetirements() {
-      active();
-      for (const cleanup of pendingPhysicalHoldingDeletions.values()) await cleanup.retry();
+      return {
+        storeAuthorityCid: configuration.storeAuthorityCid,
+        preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence,
+        inspectPhysicalHolding: holdingReaders.inspectPhysicalHolding, readPhysicalHoldingDeletion,
+        commitPhysicalHolding: holding.commitPhysicalHolding,
+        retirePhysicalHolding: holding.retirePhysicalHolding,
+      };
     },
     async putSemantic(...args: Parameters<typeof putSemantic>) {
       await initialize();

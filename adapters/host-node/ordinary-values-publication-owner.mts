@@ -17,8 +17,6 @@ import type {NodeModelEvidenceLoan, NodeModelResourceCutEvidenceLoan, NodeRemain
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
-type TableEvidenceLoan = ReturnType<typeof bindCombinedKeyedRawPublication>['withTableEffectEvidence'];
-type TableEvidence = Parameters<Parameters<TableEvidenceLoan>[1]>[0];
 type ContentRuntime = Readonly<{
   clientNodeModelEvidenceWireLimit(maximum: number): number;
   clientBindNodeModelEvidenceFiles(journal: ScopedFacts, root: string,
@@ -214,25 +212,6 @@ export async function openOrdinaryValuesPublisher(
         assertOwnerCurrent();
         if (privateEvidence !== undefined) fail('PublicationStoreOwnershipLost');
         return privateEvidence = openPrivateEvidence(key);
-      },
-      async withTableEffectEvidence<Value>(use: (evidence: TableEvidence) => Value): Promise<Awaited<Value>> {
-        assertOwnerCurrent();
-        const owner = privateEvidence ??= openPrivateEvidence(undefined);
-        const key = await selectCheckpointEvidenceKey();
-        try {
-          assertOwnerCurrent();
-          return await owner.withTableEffectEvidence<Value>(key, use);
-        } finally { key.fill(0); }
-      },
-      async retireTableEffectCapture(
-          capture: Parameters<ReturnType<typeof bindCombinedKeyedRawPublication>['retireTableEffectCapture']>[0]) {
-        assertOwnerCurrent();
-        if (privateEvidence === undefined) return fail('EffectCaptureCleanupPending');
-        await privateEvidence.retireTableEffectCapture(capture);
-      },
-      async retryTableCaptureRetirements() {
-        assertOwnerCurrent();
-        await privateEvidence?.retryTableCaptureRetirements();
       },
       authorityInScope() {
         assertOwnerCurrent();

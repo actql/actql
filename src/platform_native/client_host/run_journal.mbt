@@ -312,7 +312,15 @@ fn read_run_record_in_mode(
     @host.DeferPublicationWire => ()
   }
   if decoded.effect_material_originals is Some(wire) &&
-    read_effect_material_original_packet(wire) is Err(_) {
+    (
+      decoded.task_materials_cid is Some(_) ||
+      @host.client_effect_material_journal_locator_cid(
+        wire,
+        @host.client_request_scope_cid(request),
+        @publication.publication_contract_identity(definition),
+      )
+      is None
+    ) {
     return Err(CustodyLost)
   }
   let checkpoint = match decoded.checkpoint {
@@ -494,7 +502,15 @@ fn run_journal_custody(
         definition: record.definition,
         checkpoint: record.checkpoint.map(value => value.effect_ledger),
         cancellation_head: record.cancellation_head,
-        task_materials_cid: record.task_materials_cid,
+        task_materials_cid: match record.effect_material_originals {
+          Some(wire) =>
+            @host.client_effect_material_journal_locator_cid(
+              wire,
+              row.key,
+              @publication.publication_contract_identity(record.definition),
+            )
+          None => record.task_materials_cid
+        },
       })
     },
     () => Err(CustodyLost),

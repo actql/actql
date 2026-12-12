@@ -99,6 +99,10 @@ pub fn[E] read_client_pending_run_checkpoint(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_task_read : (Int64) -> Result[Unit, E],
+  before_submission~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
   observed_at~ : String? = None,
 ) -> Result[ClientCheckpointPendingOriginal?, E] {
   let (location, row, decoded) = match
@@ -126,6 +130,8 @@ pub fn[E] read_client_pending_run_checkpoint(
       custody_lost,
       fund,
       ConfiguredMetadata,
+      fund_material_read=Some(fund_task_read),
+      before_submission~,
       kind=effect_run_checkpoint_kind(run, location),
     ).map(original => {
       match original {
@@ -185,6 +191,10 @@ pub fn[E] read_client_checkpoint_review_original(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_task_read : (Int64) -> Result[Unit, E],
+  before_submission~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
   effect_binding~ : ClientEffectWaitingBinding = ConfiguredMetadata,
   close_cancelled_model~ : Bool = false,
 ) -> Result[ClientCheckpointReviewOriginal?, E] {
@@ -208,6 +218,8 @@ pub fn[E] read_client_checkpoint_review_original(
         custody_lost,
         fund,
         effect_binding,
+        fund_material_read=Some(fund_task_read),
+        before_submission~,
         kind~,
       ).map(original => {
         original.map(value => {

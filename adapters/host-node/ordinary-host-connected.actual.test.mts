@@ -501,7 +501,7 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
     await rm(directory, {recursive: true, force: true});
   });
   const capacityBytes = 4096, maxObjects = 3;
-  async function open(name: string, {capacityBytes: bytes = capacityBytes, maxObjects: maximum = maxObjects, withKey = true} = {}) {
+  async function open(name: string, {capacityBytes: bytes = capacityBytes, maxObjects: maximum = maxObjects, withKey = true, useCheckpointKey = false} = {}) {
     const root = join(directory, name);
     const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
     const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
@@ -512,6 +512,10 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
     }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
       subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
     const publisher = await openPublisher();
+    if (useCheckpointKey) {
+      const raw = await publisher.withCheckpointEvidenceKey(({key}) => publisher.bindPrivateEvidence(key));
+      return {root, publisher, raw};
+    }
     const key = withKey ? Buffer.alloc(32, 42) : undefined;
     try {return {root, publisher, raw: publisher.bindPrivateEvidence(key)};}
     finally {key?.fill(0);}
@@ -521,7 +525,7 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
   const binding = {name: 'lookup_raw_response' as const, wire: '{"original":"descriptor"}',
     semanticCid: digest('semantic'), holdingCid: digest('holding'), contentCid: digest(body), byteCount: body.length};
 
-  const rawFirst = await open('raw-first');
+  const rawFirst = await open('raw-first', {useCheckpointKey: true});
   const evidenceLoan = rawFirst.publisher.bindModelEvidenceKey(undefined);
   const evidenceCapacity = () => evidenceLoan(({remaining_capacity}) => remaining_capacity());
   assert.deepEqual(await evidenceCapacity(), {bytes: BigInt(capacityBytes), objects: BigInt(maxObjects)});
@@ -542,15 +546,14 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
     const sqliteFiles = async () => (await readdir(rawFirst.root, {recursive: true}))
       .filter(name => name.endsWith('.sqlite3')).sort();
     const before = await sqliteFiles();
-    const retained = await rawFirst.publisher.withTableEffectEvidence(evidence =>
-      preparePrivatePublicationHolding(evidence, capture).commit());
+    const evidence = await rawFirst.raw.effectCapture();
+    const retained = await preparePrivatePublicationHolding(evidence, capture).commit();
     assert.equal(retained.namespace, 'publication-private');
     assert.equal(retained.manifest_cid, capture.semanticCid);
     assert.equal(retained.objects.length, 1);
     const [object] = retained.objects;
     assert.deepEqual(await evidenceCapacity(), {bytes: BigInt(remaining - object.byte_count), objects: 0n});
-    assert.deepEqual(await rawFirst.publisher.withTableEffectEvidence(evidence =>
-      evidence.readPrivateEvidence(capture.name, capture.semanticCid, capture.holdingCid)),
+    assert.deepEqual(await evidence.readPrivateEvidence(capture.name, capture.semanticCid, capture.holdingCid),
     Buffer.from(capture.wire));
     const envelope = JSON.parse(await readFile(join(rawFirst.root, 'publication', 'objects', object.cid.slice(7)), 'utf8'));
     const checkpointKey = await readFile(join(rawFirst.root, 'checkpoints', 'private-evidence.key'));

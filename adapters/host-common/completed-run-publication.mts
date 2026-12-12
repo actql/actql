@@ -4,7 +4,7 @@ import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
 // coordinator only sequences bounded export and durable Store effects.
 import {publishEffectFreeRun, publishEffectfulRun} from
   './run-publication.mjs';
-import {preparePrivatePublicationHolding} from
+import {preparePrivatePublicationHolding, type BeforeHoldingCommit} from
   './private-publication-holding.mjs';
 
 import type {storeCompletedResultPublicationPayload} from './durable-result-payload.mjs';
@@ -1017,17 +1017,18 @@ export async function captureCompletedEffectfulComputationEvidence(
   return Object.freeze({computation: issued, wire: captureRecordWire});
 }
 
-// The capture wire and its semantic CID come from the original computation.
-// Physical custody uses the same Run-and-Store derived holding on both routes.
-export function prepareEffectfulCaptureHolding(store: Pick<CaptureStore, 'storeAuthorityCid'> & HoldingStore,
-  control: Pick<CaptureControl, 'effectComputationRecordHoldingCid'>, runDefinition: Contract,
-  computation: Computation, wire: string) {
+export function prepareEffectCaptureRecordHolding(
+  store: HoldingStore & Pick<CaptureStore, 'storeAuthorityCid'>,
+  control: Pick<CaptureControl, 'effectComputationRecordHoldingCid'>,
+  runDefinition: Contract, capturedRun: Pick<Contract, 'identity'>, wire: string,
+  beforeCommit?: BeforeHoldingCommit,
+) {
   return preparePrivatePublicationHolding(store, Object.freeze({
     name: 'effect_capture',
-    semanticCid: computation.capturedRun.identity,
+    semanticCid: capturedRun.identity,
     holdingCid: control.effectComputationRecordHoldingCid(runDefinition, store.storeAuthorityCid),
     wire,
-  }));
+  }), undefined, beforeCommit);
 }
 
 // Bind an already retained Effectful computation to its exact private
@@ -1079,8 +1080,9 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
   // that connection in a new private owner until the capture holding commits.
   if (owner.captureRecordOwner === undefined) {
     owner.captureRecordWire = captureRecordWire;
-    owner.captureRecordOwner = prepareEffectfulCaptureHolding(store, control,
-      runDefinition, issued, captureRecordWire);
+    owner.captureRecordOwner = prepareEffectCaptureRecordHolding(
+      store, control, runDefinition, issued.capturedRun, captureRecordWire,
+    );
   } else if (owner.captureRecordWire !== captureRecordWire) {
     fail('CompletedEffectfulCaptureConflict');
   }
@@ -1301,7 +1303,7 @@ export async function recoverCompletedEffectfulComputation(options: RecoveryOpti
 // Finishing this synchronous/asynchronous constructor does not settle it:
 // successful returned schema/material owners and any failed physical child
 // remain backed until their original caller's actual retirement continuation.
-async function withCaptureRecoveryResources<Value>(resources: RecoveryResources | undefined,
+export async function withCaptureRecoveryResources<Value>(resources: RecoveryResources | undefined,
   consume: (beforeRead: BeforeRead | undefined, extent: Extent | undefined) => Awaitable<Value>): Promise<Value> {
   if (resources === undefined) return consume(undefined, undefined);
   if (!['begin', 'reserve', 'finish', 'retainCleanup'].every(name => typeof resources?.[name as keyof RecoveryResources] === 'function')) {
@@ -1475,13 +1477,6 @@ function admitCompletedEffectfulCapture(captured: CaptureRecord, admittedRun: Co
 
 // The scoped Store supplies the already authenticated capture and original
 // Run. Signing and recovery share the existing computation-chain admission.
-export function admitCompletedEffectfulCaptureRecord(
-    captureRecordWire: string, storeAuthorityCid: string, admittedRun: Contract,
-    control: CaptureControl, contractLimits: Limits) {
-  const captured = readCompletedEffectfulCaptureRecord(captureRecordWire, storeAuthorityCid, admittedRun);
-  return admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits);
-}
-
 function selectCompletedEffectfulRecoveryMembers(
     captured: CaptureRecord, admitted: ReturnType<typeof admitCompletedEffectfulCapture>,
     storeAuthorityCid: string, control: CaptureControl, contractLimits: Limits) {
@@ -1547,29 +1542,14 @@ function selectCompletedEffectfulRecoveryMembers(
 
 export function admitCompletedEffectfulRecoveryRecord(
     wire: string, storeAuthorityCid: string, runDefinition: Contract,
-    control: CaptureControl, contractLimits: Limits, original?: Readonly<{manifestCid: unknown}>) {
+    control: CaptureControl, contractLimits: Limits,
+    original?: Readonly<{manifestCid: unknown; resources: RecoveryResources}>) {
   const captured = readCompletedEffectfulCaptureRecord(wire, storeAuthorityCid, runDefinition);
   const admitted = admitCompletedEffectfulCapture(captured, runDefinition, control, contractLimits, original);
   const {sourceHoldings, connectorRecovery} =
     selectCompletedEffectfulRecoveryMembers(captured, admitted, storeAuthorityCid, control, contractLimits);
   return Object.freeze({admitted, sources: sourceHoldings, connectorRecovery,
     resultSchemas: captured.result_schemas, dependencyPayloads: captured.effect_dependency_payloads});
-}
-
-// The Run has already been admitted by the Journal. Open its single private
-// holding and admit the original capture before returning any material.
-export function admitPhysicalCompletedEffectfulRecoveryRecord(
-    store: PhysicalCaptureReadStore, runDefinition: Contract,
-    control: CaptureControl, contractLimits: Limits, beforeRead?: BeforeRead) {
-  return withCompletedEffectfulCaptureRecord(store, control, runDefinition, beforeRead, async (read, record, _, holdingCid) => {
-    const wire = read.releaseBytes();
-    const recovery = admitCompletedEffectfulRecoveryRecord(wire, store.storeAuthorityCid, runDefinition,
-      control, contractLimits, {manifestCid: record.manifest_cid});
-    const confirmed = await read.confirm({name: 'effect_capture', holdingCid, wire,
-      semanticCid: recovery.admitted.capturedRun.identity});
-    if (confirmed === undefined) fail('CompletedEffectfulCaptureRecordUnavailable');
-    return {...recovery, physicalHolding: record};
-  });
 }
 
 // One trusted consumer of the same temporary decrypted backing. The Store's

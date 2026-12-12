@@ -52,18 +52,6 @@ fn eligible_effect_retirement_checkpoint(
 }
 
 ///|
-/// A retained Checkpoint can discover unpublished retirement on reopen.
-pub fn ClientEffectClosedOriginal::retirement_definition(
-  self : Self,
-) -> @publication.PublicationContract? {
-  guard eligible_effect_retirement_checkpoint(self.checkpoint) is Some(_) &&
-    self.current is Some((_, (run, _, _))) else {
-    return None
-  }
-  Some(run.definition)
-}
-
-///|
 /// Qualify the already selected Run for the finite installed read policy. The
 /// selector supplies the original snapshot only after its scope, canonical
 /// Reference, Submission and any funded task materials match this Run.
@@ -175,7 +163,15 @@ pub fn[E] inspect_client_local_saved_run_reference(
   let materials = match run.effect_material_originals {
     None => None
     Some(wire) =>
-      match read_client_effect_material_journal_packet(wire) {
+      match
+        read_client_effect_material_journal_packet(
+          wire,
+          read,
+          custody_lost,
+          fund_workspace=fund_nested.map(fund => {
+            bytes => fund(bytes.to_int(), 1, 1)
+          }),
+        ) {
         Ok(packet) if packet.matches_run(
             row.key,
             @publication.publication_contract_identity(run.definition),

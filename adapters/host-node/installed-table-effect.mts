@@ -132,8 +132,6 @@ type Plan = Pick<CaptureResult, 'runDefinition' | 'invocation' | 'results' | 'co
   }>;
 type TableStore = CaptureResult['store'] & Parameters<typeof prepareRecoveredTableInput>[0]['store'] &
   SourceInputs['store'] & SourceHolding['store'];
-export type RetainPhysicalTableCapture = (definition: IssueCapture['runDefinition'],
-  computation: Awaited<ReturnType<typeof issueCompletedEffectfulComputationEvidence>>, wire: string) => Promise<void>;
 type CapturedFacts = Readonly<{
   moon: Runtime; control: Control; store: TableStore; execution: CaptureResult['execution'] & SourceInputs['execution'];
   checkedHost: unknown; prepared: unknown; identity: unknown; compilation: unknown; unit?: Unit;
@@ -143,7 +141,6 @@ type CapturedFacts = Readonly<{
   retainEffectResults?: EffectResultRetention;
   retainEffectSource?: SourceInputs['retainEffectSource'];
   retainEffectDependency?: SourceInputs['retainEffectDependency'];
-  retainPhysicalTableCapture?: RetainPhysicalTableCapture;
   readPreparedTableSource?: PhysicalOptions['readPreparedSource'];
   signal?: AbortSignal;
 }>;
@@ -494,15 +491,14 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
   async function prepareCaptured(facts: CapturedFacts) {
     const {moon: runMoon, control, store, execution, checkedHost, prepared,
       identity, compilation, signal, retainEffectResults, retainEffectSource,
-      retainEffectDependency, retainPhysicalTableCapture, readPreparedTableSource} = facts ?? {};
+      retainEffectDependency, readPreparedTableSource} = facts ?? {};
     const plan = facts?.publicationPlan ?? facts?.plan;
     if (runMoon !== moon || !plan || !execution || !checkedHost || !prepared || !identity) {
       fail('InvalidInstalledTableCapture');
     }
     signal?.throwIfAborted();
-    const combined = retainPhysicalTableCapture !== undefined;
-    if (combined !== (retainEffectResults !== undefined) ||
-        combined !== (retainEffectSource !== undefined) ||
+    const combined = retainEffectResults !== undefined;
+    if (combined !== (retainEffectSource !== undefined) ||
         combined !== (readPreparedTableSource !== undefined)) {
       fail('InvalidInstalledTableCapture');
     }
@@ -647,10 +643,9 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         maxFrontierWork: limits.maxFrontierWork,
         refreshPreflight: ({preflight, signal}: Parameters<NonNullable<Apply['refreshPreflight']>>[0]) =>
           refreshCapturedTableTargets({prepared: owner.materials, preflight, signal})};
-      if ('wire' in captured && retainPhysicalTableCapture !== undefined) {
+      if ('wire' in captured && combined) {
         const stage = {preview, computation, storedResults, scopes, continuationWire,
-          captureWire: '', ledgerPreview: applyPreview, async releaseInputs() { releaseInputs(); },
-          retainPhysicalCapture: () => retainPhysicalTableCapture(plan.runDefinition, computation, captured.wire),
+          captureWire: captured.wire, ledgerPreview: applyPreview, async releaseInputs() { releaseInputs(); },
           cleanupOwner: owner, dispose: dispose(owner),
           publication: {contractLimits: plan.contractLimits}, apply,
         } satisfies JournalEffectCapture & Readonly<{cleanupOwner: CleanupOwner; dispose(): Promise<void>}>;
