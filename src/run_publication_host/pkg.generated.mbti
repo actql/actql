@@ -4030,7 +4030,7 @@ pub fn select_client_local_journal_installation(@execution_authorization.Admitte
 
 pub fn[E] select_client_local_journal_settings_file(String, Bytes, (UInt64, UInt64, Int64), (Bytes) -> Result[String, E], E) -> Result[ClientLocalJournalSettingsFile, E]
 
-pub fn select_client_local_node_accountless_https_metadata(Bool, () -> Bool, () -> String, () -> Bool, () -> Bool) -> ClientNodeAccountlessHttpsMetadata
+pub fn select_client_local_node_accountless_https_metadata(Bool, () -> Bool, () -> String, () -> Bool) -> ClientNodeAccountlessHttpsMetadata
 
 pub fn select_client_local_node_publication_clock(String, String?) -> ClientLocalNodePublicationClock?
 
