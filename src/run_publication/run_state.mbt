@@ -580,6 +580,7 @@ pub fn issue_pre_checkpoint_unpublished_run_state_wire(
   cancelled_before_start~ : Bool = false,
   observed_terminal_outcome~ : RunOutcomeStatus? = None,
   execution_unknown~ : Bool = false,
+  effect_authorization_expired~ : Bool = false,
 ) -> Result[String, RunStateIssue] {
   issue_unpublished_computation_run_state_wire(
     run_id,
@@ -593,6 +594,16 @@ pub fn issue_pre_checkpoint_unpublished_run_state_wire(
     cancelled_before_start~,
     observed_terminal_outcome~,
     execution_unknown~,
+    failure_code=if effect_authorization_expired {
+      Some("ACTQL_E_EFFECT_RUN_EXPIRED")
+    } else {
+      None
+    },
+    failure_message=if effect_authorization_expired {
+      Some("Effect authorization expired before first dispatch")
+    } else {
+      None
+    },
   )
 }
 
@@ -609,6 +620,7 @@ fn issue_unpublished_computation_run_state_wire(
   cancelled_before_start~ : Bool = false,
   observed_terminal_outcome~ : RunOutcomeStatus? = None,
   execution_unknown~ : Bool = false,
+  failure_code~ : String? = None,
   failure_message~ : String? = None,
 ) -> Result[String, RunStateIssue] {
   match validate_unpublished_run_identity(run_id, updated_at) {
@@ -662,6 +674,7 @@ fn issue_unpublished_computation_run_state_wire(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    failure_code~,
     failure_message~,
   )
 }
@@ -781,6 +794,7 @@ fn issue_determined_unpublished_run_state_wire(
   max_nodes : Int32,
   max_depth : Int32,
   model_failure~ : BoundModelHttpFailure? = None,
+  failure_code~ : String? = None,
   failure_message~ : String? = None,
 ) -> Result[String, RunStateIssue] {
   let names = declared_results.copy()
@@ -849,7 +863,7 @@ fn issue_determined_unpublished_run_state_wire(
         Some(original) => original.diagnostic
         None =>
           (
-            "ACTQL_E_UNPUBLISHED_RUN",
+            failure_code.unwrap_or("ACTQL_E_UNPUBLISHED_RUN"),
             failure_message.unwrap_or("Run ended before publication"),
           )
       }

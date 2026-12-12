@@ -131,7 +131,7 @@ const submitRejections = new Set<unknown>([
   'ClientProgramRejected', 'ClientProgramUnsupported', 'ClientProgramAnalysisLimit',
   'ClientProgramImplementationLimit',
   'ClientAuthenticationDenied', 'ClientConnectionDenied',
-  'ClientRunStartDenied', 'ClientRequestIntentConflict',
+  'ClientRunStartDenied', 'ClientEffectRunExpired', 'ClientRequestIntentConflict',
   'ACTQL_E_ACCOUNT_DENIED', 'ACTQL_E_ACCOUNT_NO_MATCH',
   'ACTQL_E_ACCOUNT_CONFIG_INVALID',
   'ACTQL_E_DELEGATION_REJECTED',
