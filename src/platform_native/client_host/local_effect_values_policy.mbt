@@ -171,7 +171,8 @@ pub fn NativeLocalHostConnection::lookup_submitted_effect_values_policy_original
       return Err(CustodyLost)
     }
     guard record.effect_material_originals is Some(packet_wire) &&
-      read_effect_material_original_packet(packet_wire) is Ok(packet) &&
+      read_effect_material_original_packet(packet_wire, self.journal.database)
+      is Ok(packet) &&
       packet.intent_cid == @host.client_submitted_intent_cid(submission.intent) &&
       packet.submission_reference == reference.wire &&
       packet.request_scope_cid == @host.client_request_scope_cid(request) &&

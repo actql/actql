@@ -55,6 +55,7 @@ struct ComputationEvidenceCheck {
   mut retained_capture : CapturedRunIssuancePreparation?
   mut retained_snapshots : Array[CapturedResultSnapshot?]?
   max_workspace : Int32
+  context_extent : (Int32, Int32, Int32)?
   mut prelude : ComputationEvidencePrelude?
   mut values : @json.CanonicalValue?
   mut field_inventory : @json.CanonicalValue?
@@ -70,12 +71,14 @@ struct ComputationEvidenceCheck {
 fn start_computation_evidence_check(
   inputs : ComputationEvidenceInputs,
   max_workspace : Int32,
+  context_extent~ : (Int32, Int32, Int32)? = None,
 ) -> ComputationEvidenceCheck {
   {
     inputs: Some(inputs),
     retained_capture: None,
     retained_snapshots: None,
     max_workspace,
+    context_extent,
     prelude: None,
     values: None,
     field_inventory: None,
@@ -149,11 +152,10 @@ fn ComputationEvidenceCheck::step(
         Ok(_) => ()
       }
       try {
-        let writer = @encode.hashing_writer(
-          inputs.max_wire_bytes,
-          inputs.max_nodes,
-          inputs.max_depth,
+        let (bytes, nodes, depth) = self.context_extent.unwrap_or(
+          (inputs.max_wire_bytes, inputs.max_nodes, inputs.max_depth),
         )
+        let writer = @encode.hashing_writer(bytes, nodes, depth)
         self.writer = Some(writer)
         self.phase = ContextHash(@json.start_emit(body, writer), identity)
       } catch {
@@ -206,7 +208,12 @@ fn ComputationEvidenceCheck::step(
     }
     Inventory => {
       let prelude = self.prelude.unwrap()
-      match computation_evidence_capture_preflight(inputs, prelude) {
+      match
+        computation_evidence_capture_preflight(
+          inputs,
+          prelude,
+          self.context_extent,
+        ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }

@@ -176,6 +176,7 @@ type Runtime = Readonly<{
     schemas: readonly string[], scoped: ScopedFacts, bindPayload: BindResumedEffectPayload, clock: () => bigint,
     limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
     physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object; account(): unknown}>): unknown;
+  clientCommitNodeCatalogEffectPublication: Runtime['clientCommitNodeResumedEffectPublication'];
   clientNodePublicationWriteError(issue: unknown): unknown;
   clientSelectNodeStoredPublicationObservation(unscoped: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -470,6 +471,20 @@ export function bindNodeValuesPublicationInstallation(
         durableBinding: capturedContract(selected.publication.durableBinding)})};
   }
 
+  function commitEffect(commit: Runtime['clientCommitNodeResumedEffectPublication']) {
+    return (draft: object, opened: object, receipts: object, schemas: readonly string[],
+        bindPayload: BindResumedEffectPayload, clock: () => bigint, limits: WireLimits, access: ResumedEffectPublicationAccess) => {
+      const policy = journalInstallation.policy?.original;
+      if (policy === undefined) throw new TypeError('ClientNodeValuesPublisherUnavailable');
+      const result = commit.call(runtime, draft, opened, receipts, original,
+        schemas, journal.scopedFacts, bindPayload, clock,
+        {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
+        database.store, {...access, policy, account: publisherAccount});
+      if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
+      return checked(result);
+    };
+  }
+
   const installation = Object.freeze({
     accepted(first: AcceptedNodeValuesFirstWrite): object {
       return runtime.clientNodeValuesPublicationOriginal(first);
@@ -584,17 +599,8 @@ export function bindNodeValuesPublicationInstallation(
         },
       }));
     },
-    commitResumedEffect(draft: object, opened: object, receipts: object, schemas: readonly string[],
-        bindPayload: BindResumedEffectPayload, clock: () => bigint, limits: WireLimits, access: ResumedEffectPublicationAccess) {
-      const policy = journalInstallation.policy?.original;
-      if (policy === undefined) throw new TypeError('ClientNodeValuesPublisherUnavailable');
-      const result = runtime.clientCommitNodeResumedEffectPublication(draft, opened, receipts, original,
-        schemas, journal.scopedFacts, bindPayload, clock,
-        {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
-        database.store, {...access, policy, account: publisherAccount});
-      if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
-      return checked(result);
-    },
+    commitResumedEffect: commitEffect(runtime.clientCommitNodeResumedEffectPublication),
+    commitCatalogEffect: commitEffect(runtime.clientCommitNodeCatalogEffectPublication),
     publisher(operation: PublisherOperation) {
       if (typeof runtime.clientCheckNodeValuesPublication !== 'function') {
         throw new TypeError('ClientNodeValuesPublisherUnavailable');

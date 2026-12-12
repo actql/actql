@@ -16,6 +16,7 @@ struct ClientLocalSavedRunOriginal {
     @checkpoint.CheckpointKind,
   )?
   cancellable_checkpoint : ClientCheckpointJournalRecord?
+  effect_reconciliation_checkpoint : @checkpoint.SealedCheckpoint?
   effect_retirement_checkpoint : @checkpoint.SealedCheckpoint?
   published_effect_preview : String?
   published_captured_model : Bool
@@ -162,7 +163,15 @@ pub fn[E] inspect_client_local_saved_run_reference(
   let materials = match run.effect_material_originals {
     None => None
     Some(wire) =>
-      match read_client_effect_material_journal_packet(wire) {
+      match
+        read_client_effect_material_journal_packet(
+          wire,
+          read,
+          custody_lost,
+          fund_workspace=fund_nested.map(fund => {
+            bytes => fund(bytes.to_int(), 1, 1)
+          }),
+        ) {
         Ok(packet) if packet.matches_run(
             row.key,
             @publication.publication_contract_identity(run.definition),
@@ -348,6 +357,18 @@ pub fn[E] inspect_client_local_saved_run_reference(
             )
           }),
           cancellable_checkpoint,
+          effect_reconciliation_checkpoint: checkpoint.bind(value => {
+            if companion &&
+              value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+              value.state.status == @publication.NeedsReconciliation &&
+              value.effect_ledger.any(entry => {
+                entry.state is (@effect.Dispatching | @effect.Unknown)
+              }) {
+              Some(value.artifact)
+            } else {
+              None
+            }
+          }),
           effect_retirement_checkpoint,
           published_effect_preview,
           published_captured_model,
@@ -545,6 +566,13 @@ pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(
     Some({ checkpoint: Some(entries), .. }) => entries[:]
     _ => []
   }
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::effect_reconciliation_checkpoint(
+  self : Self,
+) -> @checkpoint.SealedCheckpoint? {
+  self.effect_reconciliation_checkpoint
 }
 
 ///|

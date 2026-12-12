@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {readdirSync} from 'node:fs';
-import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
@@ -1020,6 +1020,31 @@ await writeFile(sourceProfilePath, JSON.stringify({
     }],
   }),
 }));
+
+const exampleSource = join(repository, 'adapters/connectors/duckdb/node/examples');
+const example = join(root, 'duckdb-local-host-example');
+await mkdir(example);
+for (const name of ['local-host-cli.mjs', 'local-host.mjs', 'program.json', 'parameters.json']) {
+  await copyFile(join(exampleSource, name), join(example, name));
+}
+const exampleOptions = join(example, 'open-options.json');
+await writeFile(exampleOptions, JSON.stringify({
+  stateDir: join(example, 'state'),
+  durability: 'durable',
+  installation: {sourceProfilePath, hostCapacityPolicy},
+}));
+const exampleOutput = JSON.parse(run('node', [join(example, 'local-host-cli.mjs'),
+  exampleOptions], example)) as {
+    ref: {runDefinitionCid: string};
+    status: string;
+    results: {b: {id: number}[]; c: {id: number}[]};
+  };
+assert.equal(exampleOutput.status, 'succeeded');
+assert.match(exampleOutput.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+assert.deepEqual(exampleOutput.results.b.map(row => row.id).sort((a, b) => a - b), [2, 3, 3]);
+assert.deepEqual(exampleOutput.results.c, [{id: 3}, {id: 3}]);
+console.log('Packed DuckDB Local Host example publishes both Results through the public client');
+
 environment.ACTQL_LOCAL_SOURCE_PROFILE = sourceProfilePath;
 
 await writeFile(join(root, 'smoke.mjs'), `

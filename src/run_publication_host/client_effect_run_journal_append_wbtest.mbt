@@ -200,12 +200,17 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_eq(write.guards.length(), 1)
   assert_eq(write.guards[0].namespace_name, "client_submitted_intents")
   assert_eq(write.guards[0].row.body, before.body)
-  assert_eq(write.mutations.length(), 5)
+  assert_eq(write.mutations.length(), 6)
   assert_eq(write.mutations[0].expected_revision, Some(issued_revision))
   assert_eq(write.mutations[1].body, body)
   assert_eq(write.mutations[3].target.key, locator.0)
-  assert_eq(write.mutations[4].expected_revision, Some(before.revision))
-  assert_eq(write.mutations[4].body, ready)
+  assert_eq(
+    write.mutations[4].target.namespace_name,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+  )
+  assert_eq(write.mutations[4].body, @utf8.encode(wire))
+  assert_eq(write.mutations[5].expected_revision, Some(before.revision))
+  assert_eq(write.mutations[5].body, ready)
   if !normalized {
     let wires : ClientEffectRunExplanationWires = {
       compiled_plan: "{}",
@@ -230,9 +235,9 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       .unwrap()
       .write_plan(locators)
       .unwrap()
-    assert_eq(extended.mutations.length(), 6)
-    let original = extended.mutations[4]
-    assert_eq(extended.mutations[5].body, ready)
+    assert_eq(extended.mutations.length(), 7)
+    let original = extended.mutations[5]
+    assert_eq(extended.mutations[6].body, ready)
     let point = client_effect_run_explanation_point(request)
     assert_eq(original.target.namespace_name, point.namespace_name)
     assert_eq(original.target.key, point.key)
@@ -292,13 +297,13 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   ).unwrap()
   assert_eq(offer.guards[1].namespace_name, "client_submission_epoch")
   assert_eq(offer.guards[1].row.body, authority.body)
-  assert_eq(offer.mutations[5].expected_revision, Some(authority.revision))
-  assert_eq(offer.mutations[5].body, epoch_authority_fixture_body("1500"))
+  assert_eq(offer.mutations[6].expected_revision, Some(authority.revision))
+  assert_eq(offer.mutations[6].body, epoch_authority_fixture_body("1500"))
   assert_eq(
-    offer.mutations[6].target.namespace_name,
+    offer.mutations[7].target.namespace_name,
     CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
   )
-  assert_eq(offer.mutations[6].target.key, client_request_scope_cid(request))
+  assert_eq(offer.mutations[7].target.key, client_request_scope_cid(request))
   let successor = Array::from_fixed_array(offer.mutations).map(mutation => {
     let revision = mutation.successor_revision()
     (
@@ -459,6 +464,19 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(row.checkpoint is None)
   let packet = read_client_effect_material_journal_packet(
     row.effect_material_originals.unwrap(),
+    (namespace_name, key) => {
+      inventory_read(
+        candidate.material_chunks.map(chunk => {
+          (
+            CLIENT_TASK_MATERIAL_NAMESPACE,
+            inventory_row(chunk.0, @utf8.encode(chunk.1)),
+          )
+        }),
+        namespace_name,
+        key,
+      )
+    },
+    "material custody lost",
   ).unwrap()
   assert_eq(packet.materials_wire, wire)
   assert_eq(packet.submission_reference, reference.wire)
@@ -922,6 +940,11 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     ("client_effect_custody", witness),
     ("client_checkpoint_id_index", cp_location),
   ]
+  for entry in successor {
+    if entry.0 == CLIENT_TASK_MATERIAL_NAMESPACE {
+      actual_rows.push(entry)
+    }
+  }
   let early_rows = actual_rows.copy()
   early_rows[2] = ("client_runs", inventory_row(key, body))
   let selected_policy = (
@@ -1497,7 +1520,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   }
   let page = client_checkpoint_pending_page(scope, "", 1).unwrap()
   let listing = @encode.writer(8192, 54, 8)
-  let reads : Array[String] = []
+  let reads : Array[(String, String)] = []
   page
   .write(
     listing,
@@ -1509,7 +1532,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         binding,
         cp_location,
         (table, key) => {
-          reads.push(table)
+          reads.push((table, key))
           Ok(indexed.read(table, key))
         },
         row => {
@@ -1530,9 +1553,22 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   )
   .unwrap()
   assert_eq(@encode.finish(listing), "{\"items\":[" + body + "]}")
-  assert_eq(reads, [
-    "client_runs", "client_run_reference_index", "client_submitted_intents", "client_effect_custody",
+  assert_eq(reads.map(pair => pair.0), [
+    "client_runs",
+    "client_run_reference_index",
+    "client_submitted_intents",
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    "client_effect_custody",
   ])
+  assert_eq(
+    reads
+    .filter(pair => pair.0 == CLIENT_TASK_MATERIAL_NAMESPACE)
+    .map(pair => pair.1),
+    client_task_material_read_keys(client_request_scope_cid(request)),
+  )
   assert_true(view.pending_page_original(until) is None)
   let expired_listing = @encode.writer(8192, 54, 8)
   page

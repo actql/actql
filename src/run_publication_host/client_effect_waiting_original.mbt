@@ -58,6 +58,11 @@ fn[E] read_client_waiting_effect_original_with_binding(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   binding : ClientEffectWaitingBinding,
   companion : Bool,
+  fund_material_read~ : ((Int64) -> Result[Unit, E])? = None,
+  before_submission~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
   kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   let original : Ref[
@@ -160,22 +165,32 @@ fn[E] read_client_waiting_effect_original_with_binding(
           checkpoint.verified_wire is None &&
           checkpoint.resume_intent is None &&
           checkpoint.resume_intent_id is None &&
-          !checkpoint.settlement_only &&
-          read_client_effect_material_journal_packet(materials_wire)
-          is Ok(materials) &&
-          materials.matches_run(row.key, definition_cid) else {
+          !checkpoint.settlement_only else {
           return Err(custody_lost)
         }
-        original.val = Some((run, checkpoint, materials))
-        Ok({
-          request: run.request,
-          definition: run.definition,
-          checkpoint: Some(checkpoint.effect_ledger),
-          cancellation_head: run.cancellation_head,
-          task_materials_cid: None,
+        read_client_effect_material_journal_packet(
+          materials_wire,
+          read,
+          custody_lost,
+          fund_workspace=Some(
+            fund_material_read.unwrap_or(bytes => fund(bytes.to_int(), 1, 1)),
+          ),
+        ).bind(materials => {
+          guard materials.matches_run(row.key, definition_cid) else {
+            return Err(custody_lost)
+          }
+          original.val = Some((run, checkpoint, materials))
+          Ok({
+            request: run.request,
+            definition: run.definition,
+            checkpoint: Some(checkpoint.effect_ledger),
+            cancellation_head: run.cancellation_head,
+            task_materials_cid: None,
+          })
         })
       },
       custody_lost,
+      before_construction=before_submission,
     ) {
     Ok(submission) => submission
     Err(issue) => return Err(issue)
@@ -295,6 +310,11 @@ fn[E] read_active_effect_waiting(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   binding : ClientEffectWaitingBinding,
   companion~ : Bool = false,
+  fund_material_read~ : ((Int64) -> Result[Unit, E])? = None,
+  before_submission~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
   kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   read_client_waiting_effect_original_with_binding(
@@ -315,6 +335,8 @@ fn[E] read_active_effect_waiting(
     fund,
     binding,
     companion,
+    fund_material_read~,
+    before_submission~,
     kind~,
   )
 }
@@ -567,14 +589,30 @@ pub fn[E] read_client_effect_checkpoint_original(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   waiting_binding : ClientEffectWaitingBinding,
+  fund_material_read~ : ((Int64) -> Result[Unit, E])? = None,
+  before_submission~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
 ) -> Result[ClientEffectCheckpointOriginal?, E] {
   read_checkpoint_locator_run(
     authority_scope_cid, locator, read, decode_run, custody_lost, fund,
   ).bind(selected => {
     guard selected is Some((location, row, decoded)) else { return Ok(None) }
     read_selected_effect_checkpoint(
-      namespace_id, authority_scope_cid, store_binding, locator, location, row, decoded,
-      read, custody_lost, fund, waiting_binding,
+      namespace_id,
+      authority_scope_cid,
+      store_binding,
+      locator,
+      location,
+      row,
+      decoded,
+      read,
+      custody_lost,
+      fund,
+      waiting_binding,
+      fund_material_read~,
+      before_submission~,
     )
   })
 }
@@ -640,6 +678,11 @@ fn[E] read_selected_effect_checkpoint(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   waiting_binding : ClientEffectWaitingBinding,
+  fund_material_read~ : ((Int64) -> Result[Unit, E])? = None,
+  before_submission~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
   kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[ClientEffectCheckpointOriginal?, E] {
   let { request, waiting_revision, state, .. } = location
@@ -665,6 +708,8 @@ fn[E] read_selected_effect_checkpoint(
       fund,
       waiting_binding,
       companion=kind == @checkpoint.EffectSet && compact_run,
+      fund_material_read~,
+      before_submission~,
       kind~,
     ).map(original => Some(PendingEffect(original)))
   }

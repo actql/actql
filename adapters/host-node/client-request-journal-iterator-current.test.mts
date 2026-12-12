@@ -8,7 +8,9 @@ import {parse} from 'acorn';
 import test from 'node:test';
 
 const prefix = readFileSync(new URL('./node-public-initial-control-bootstrap.cjs', import.meta.url), 'utf8');
-const capture = parse(prefix, {ecmaVersion: 'latest', sourceType: 'script'}).body
+const statements = parse(prefix, {ecmaVersion: 'latest', sourceType: 'script'}).body;
+const capture = statements
+  .flatMap<(typeof statements)[number]>(node => node.type === 'BlockStatement' ? node.body : [node])
   .filter(node => node.type === 'FunctionDeclaration' && node.id!.name === 'captureJournalNativeBindings');
 assert.equal(capture.length, 1);
 const captureBody = prefix.slice(capture[0].start, capture[0].end);
@@ -18,8 +20,9 @@ const setup = `
   import {DatabaseSync,StatementSync} from 'node:sqlite';
   import {types} from 'node:util';import {compileFunction} from 'node:vm';
   import journalFacilityFields from ${JSON.stringify(new URL('./host-journal-facility-fields.cjs', import.meta.url).href)};
-  import {assertOriginalClientRequestJournalFacilityCurrent as current}
-    from ${JSON.stringify(new URL('./client-request-journal.mjs', import.meta.url).href)};
+  import {originalClientRequestJournalFacility}
+    from ${JSON.stringify(new URL('./client-request-journal-facility.mjs', import.meta.url).href)};
+  const {assertOriginalClientRequestJournalFacilityCurrent: current} = originalClientRequestJournalFacility;
   const descriptor=Object.getOwnPropertyDescriptor,freeze=Object.freeze;
   const field=(value,name)=>{const p=value===undefined?undefined:descriptor(value,name);
     if(p===undefined||!Object.hasOwn(p,'value'))throw Object.assign(new Error('Unavailable'),

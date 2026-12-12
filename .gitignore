@@ -253,6 +253,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/fixtures/named-submission-host.fixture.mjs
 !/adapters/host-node/fixtures/reference-effect-managed.fixture.mjs
 !/adapters/host-node/fixtures/retained-row-store.mjs
+!/adapters/host-node/fixtures/table-catalog-public.fixture.mjs
 !/adapters/host-node/fixtures/table-completed-capture.mjs
 !/adapters/host-node/fixtures/values-cleanup-contention.fixture.mjs
 !/adapters/host-node/generated-content-holding.test.mjs

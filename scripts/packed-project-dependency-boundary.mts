@@ -17,6 +17,7 @@ const fixtureMembers = [
   'scripts/fixtures/project-file-dependency-boundary-cases.mjs',
   'scripts/fixtures/project-effect-dependency-observation.mjs',
   'scripts/fixtures/project-file-store-ledger-observation.mjs',
+  'scripts/fixtures/model-resource-cut.fixture.mjs',
   'scripts/fixtures/record-approval/scoped-fds.fixture.mjs',
   'adapters/host-node/fixtures/work-observation.fixture.mjs',
   'adapters/host-common/connector-manifest.fixture.mjs',

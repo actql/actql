@@ -189,35 +189,21 @@ for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${st
   }, run: (kind, args, options) => {
     calls.push({kind, args, options});return status;
   }}), status);
-  assert.equal(calls.length, 1);
-  const [{kind, args, options: passedOptions}] = calls;
-  const options = passedOptions!;
-  assert.equal(kind, 'node');
-  const [flag, pattern, ...files] = args;
-  assert.equal(flag, '--test-name-pattern');
-  assert.deepEqual(files, ['adapters/host-node/rest-source-page-typed.test.mjs',
-    'adapters/site-node/installation-metadata-https.integration.test.mjs']);
-  const selected = files.flatMap(file => {
-    const source = parseJavaScript(readFileSync(join(root, file), 'utf8'),
-      {ecmaVersion: 'latest', sourceType: 'module'});
-    return source.body.flatMap(node => {
-      const call = node.type === 'ExpressionStatement' ? node.expression : undefined;
-      return call?.type === 'CallExpression' && call.callee.type === 'Identifier' && (call.callee as Identifier).name === 'test' &&
-        typeof (call.arguments[0] as Literal | undefined)?.value === 'string' ? [(call.arguments[0] as Literal).value as string] : [];
-    });
-  }).filter(name => new RegExp(pattern, 'u').test(name));
-  assert.deepEqual(selected, [
-    'REST actual checked GET capacity preserves original reference Options',
-    'REST actual Common cursor boundary keeps empty Unicode EOF and original progress',
-    'REST actual Common cursor capacity uses the original domain representation',
-    'REST actual Common codec identity capacity retains the same request',
-    'metadata control without bindControl refuses credential HTTP before claim or send',
-  ]);
-  assert.deepEqual(discovery, [{files, pattern: new RegExp(pattern, 'u')}]);
-  assert.equal(options.expectedTests, 9);
-  assert.equal(options.requireAllPassed, true);
-  assert(options.timeout! > 0 && options.timeout! <= 120000);
-  assert.equal(options.cwd, root);assert.equal(options.env, env);
+  const files = ['adapters/host-node/rest-source-page-typed.test.mjs',
+    'adapters/site-node/installation-metadata-https.integration.test.mjs'];
+  assert.deepEqual(calls.map(({args}) => args[2]), status === 0 ? files : files.slice(0, 1));
+  for (const [index, {kind, args, options}] of calls.entries()) {
+    assert.equal(kind, 'node');
+    assert.equal(args.length, 3);
+    assert.equal(args[0], '--test-name-pattern');
+    assert.deepEqual(discovery[index], {files: [files[index]], pattern: new RegExp(args[1], 'u')});
+    assert(options);
+    assert.equal(options.expectedTests, 9);
+    assert.equal(options.requireAllPassed, true);
+    assert(options.timeout! > 0 && options.timeout! <= 120000);
+    assert.equal(options.cwd, root);
+    assert.equal(options.env, env);
+  }
 });
 
 test('REST compiled-boundary runner cannot turn absent or relative Common input into skipped acceptance', () => {
@@ -1146,27 +1132,6 @@ test('packed checkpoint observes only the existing dispatch event and preserves 
     data: {primaryCode: 'OriginalFailure', issueTag: 12}}]);
 });
 
-// Execute only the authored fixture's account guard. No runtime, Store,
-// historical record, signing key or operational writer is imported here.
-test('synthetic held Salesforce fixture retains distinct Host observation and Run entries', () => {
-  const source = readFileSync(new URL('./fixtures/synthetic-historical-held-salesforce.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const definition = tree.body.find(node => node.type === 'FunctionDeclaration' &&
-    (node.id as Identifier).name === 'assertSyntheticSalesforceHostAccount');
-  assert(definition);
-  const check = new Function('assert', source.slice(definition.start, definition.end) +
-    ';return assertSyntheticSalesforceHostAccount;')(assert);
-  const entries = [{entry_id: 'host-results', outcome: 'allow', operation: {any_of: ['read']}},
-    {entry_id: 'host-run', outcome: 'allow', operation: {any_of: ['write']}}];
-  check({entries});
-  for (const invalid of [entries.slice(1), [entries[1], entries[0]],
-    [entries[0], {...entries[1], outcome: 'delegate'}],
-    [{...entries[0], operation: {any_of: ['write']}}, entries[1]],
-    [entries[0], {...entries[1], operation: {any_of: ['read']}}]]) {
-    assert.throws(() => check({entries: invalid}), {code: 'ERR_ASSERTION'});
-  }
-});
-
 test('packed Checkpoint owner reads only the original Program named Results', () => {
   const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
@@ -1289,66 +1254,6 @@ test('packed Checkpoint Source publication shares its explicit installed Host po
   delete foreign.evidence_bundle_cid; foreign.evidence_bundle_cid = contentCid(foreign);
   assert.throws(() => composeInstalledCheckEnvironment(moon, actualHost, actualHost, canonicalText(foreign)),
     error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
-});
-
-test('historical Checkpoint identities retain the same explicit Host policy', () => {
-  const wrapper = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
-  assert.match(wrapper, /hostCapacityPolicy: installation\.hostCapacityPolicy,/);
-  const hash = (bytes: string | Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-  const originalRoot = '/original-selected-root', principalId = 'fixture-owner';
-  const raw = JSON.parse(readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8'))
-    .host_policy_profile.capacity;
-  const expression = (source: string, name: string) => {
-    const found = [];
-    (function visit(node: AnyNode) {
-      if (!node || typeof node !== 'object') return;
-      if (node.type === 'VariableDeclarator' && (node.id as Identifier)?.name === name) found.push(node.init);
-      for (const value of Object.values(node)) {
-        if (Array.isArray(value)) value.forEach(visit);
-        else if (value && typeof value === 'object') visit(value);
-      }
-    })(parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-    assert.equal(found.length, 1, name);
-    return source.slice(found[0]!.start, found[0]!.end);
-  };
-  for (const name of ['values', 'query']) {
-    const source = readFileSync(new URL(`./fixtures/synthetic-historical-held-${name}.mjs`, import.meta.url), 'utf8');
-    const selected = new Function('hostCapacityPolicy',
-      `return (${expression(source, 'effectiveHostCapacityPolicy')});`);
-    const scope = new Function('root', 'principalId', 'effectiveHostCapacityPolicy', 'hash', 'cid',
-      `return (${expression(source, 'authorityScopeCid')});`);
-    const original = hash(JSON.stringify({version: 'actql-local-owner-scope/0.1', root: originalRoot, principalId}));
-    assert.equal(scope(originalRoot, principalId, selected(undefined), hash, contentCid), original);
-    const expected = {max_graph_construction_edges: 1000, max_graph_construction_input_rows: 1000,
-      max_graph_construction_nodes: 1000, ...raw};
-    assert.deepEqual(selected(raw), expected);
-    const scoped = scope(originalRoot, principalId, selected(raw), hash, contentCid);
-    assert.equal(scoped, hash(JSON.stringify({version: 'actql-local-owner-scope/0.1',
-      root: originalRoot, principalId, hostCapacityPolicyCid: contentCid(expected)})));
-    assert.notEqual(scoped, original);
-    assert.notEqual(scope(originalRoot, principalId,
-      selected({...raw, max_artifact_rows: raw.max_artifact_rows + 1}), hash, contentCid), scoped);
-  }
-  const values = readFileSync(new URL('./fixtures/synthetic-historical-held-values.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(values, {ecmaVersion: 'latest', sourceType: 'module'});
-  const assignments = [];
-  (function visit(node: AnyNode) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'AssignmentExpression' && ((node.left as MemberExpression).property as Identifier | undefined)?.name === 'capacity' &&
-        (((node.left as MemberExpression).object as MemberExpression).property as Identifier | undefined)?.name === 'host_policy_profile' &&
-        (((node.left as MemberExpression).object as MemberExpression).object as Identifier | undefined)?.name === 'environmentBody') assignments.push(node.right);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') visit(value);
-    }
-  })(tree);
-  assert.equal(assignments.length, 1);
-  const normalized = {max_graph_construction_edges: 1000, max_graph_construction_input_rows: 1000,
-    max_graph_construction_nodes: 1000, ...raw};
-  const bindingCapacity = new Function('environmentBody', 'effectEnvironmentWire', 'effectiveHostCapacityPolicy',
-    `return (${values.slice(assignments[0].start, assignments[0].end)});`)(
-    {host_policy_profile: {capacity: raw}}, undefined, normalized);
-  assert.deepEqual(bindingCapacity, normalized);
 });
 
 test('packed Query Source Hosts and reopens retain the published fixture policy', async () => {

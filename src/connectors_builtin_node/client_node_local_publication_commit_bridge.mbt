@@ -510,6 +510,7 @@ pub(all) struct ClientNodeEffectPublicationCapture {
   manifest : @publication.PublicationContract
   computation_receipt : @publication.PublicationContract
   captured_run : @publication.PublicationContract
+  prepared_capture : @publication.PreparedCapturedEffectRun?
 }
 
 ///|
@@ -533,8 +534,62 @@ pub fn client_prepare_node_resumed_effect_publication(
   max_workspace : Int32,
   sources : FixedArray[@publication.CapturedEffectSourceArtifact],
 ) -> Result[ClientNodeResumedEffectPublication, ClientNodePublicationWriteIssue] {
+  prepare_node_effect_publication(
+    opened.material.original.definition,
+    receipts,
+    capture,
+    preview,
+    request,
+    attempt,
+    now,
+    limits,
+    max_workspace,
+    sources,
+  )
+}
+
+///|
+#export_name("clientPrepareNodeCatalogEffectPublication")
+pub fn client_prepare_node_catalog_effect_publication(
+  opened : ClientNodeCatalogEffectOriginal,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  capture : ClientNodeEffectPublicationCapture,
+  preview : @publication.EffectPreviewIdentity,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  now : Int64,
+  limits : @publication.CommittedPublicationLimits,
+  max_workspace : Int32,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+) -> Result[ClientNodeResumedEffectPublication, ClientNodePublicationWriteIssue] {
+  prepare_node_effect_publication(
+    opened.original.definition,
+    receipts,
+    capture,
+    preview,
+    request,
+    attempt,
+    now,
+    limits,
+    max_workspace,
+    sources,
+  )
+}
+
+///|
+fn prepare_node_effect_publication(
+  definition : @publication.PublicationContract,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  capture : ClientNodeEffectPublicationCapture,
+  preview : @publication.EffectPreviewIdentity,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  now : Int64,
+  limits : @publication.CommittedPublicationLimits,
+  max_workspace : Int32,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+) -> Result[ClientNodeResumedEffectPublication, ClientNodePublicationWriteIssue] {
   let { wire_bytes, nodes, depth, } = limits
-  let definition = opened.material.original.definition
   let definitions = capture.definitions.iter().collect()
   let artifacts = capture.artifacts.iter().collect()
   let bindings = capture.durable_bindings.iter().collect()
@@ -551,6 +606,7 @@ pub fn client_prepare_node_resumed_effect_publication(
       wire_bytes,
       nodes,
       depth,
+      prepared=capture.prepared_capture,
     )
     is Ok(computation) &&
     computation.matches_source_holdings(sources) &&
@@ -675,6 +731,72 @@ pub fn client_commit_node_resumed_effect_publication(
   store : NodePublicationStore,
   access : ClientNodeEffectPublisherAccess,
 ) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
+  let { intent_id, claim, resume_binding, .. } = opened.input
+  commit_node_effect_publication(
+    draft,
+    opened.material.original.definition,
+    @publication_host.ResumedEffect(intent_id, claim, resume_binding),
+    receipts,
+    original_store,
+    schemas,
+    journal,
+    bind_payload,
+    clock,
+    limits,
+    store,
+    access,
+  )
+}
+
+///|
+#export_name("clientCommitNodeCatalogEffectPublication")
+pub fn client_commit_node_catalog_effect_publication(
+  draft : ClientNodeResumedEffectPublication,
+  opened : ClientNodeCatalogEffectOriginal,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  journal : @node_journal.Journal,
+  bind_payload : (ClientNodeEffectResultGeneration) -> NodePublicationSeal,
+  clock : () -> Int64,
+  limits : @publication.CommittedPublicationLimits,
+  store : NodePublicationStore,
+  access : ClientNodeEffectPublisherAccess,
+) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
+  commit_node_effect_publication(
+    draft,
+    opened.original.definition,
+    @publication_host.CatalogEffectReconciliation(
+      opened.checkpoint_cid,
+      opened.run,
+    ),
+    receipts,
+    original_store,
+    schemas,
+    journal,
+    bind_payload,
+    clock,
+    limits,
+    store,
+    access,
+  )
+}
+
+///|
+fn commit_node_effect_publication(
+  draft : ClientNodeResumedEffectPublication,
+  definition : @publication.PublicationContract,
+  owner : @publication_host.ClientEffectTerminalOwner,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  journal : @node_journal.Journal,
+  bind_payload : (ClientNodeEffectResultGeneration) -> NodePublicationSeal,
+  clock : () -> Int64,
+  limits : @publication.CommittedPublicationLimits,
+  store : NodePublicationStore,
+  access : ClientNodeEffectPublisherAccess,
+) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
   access.journal.assert_current()
   let { preparation, evidence, sources, } = draft
   match finish_node_values_stored_work(steps => preparation.advance(steps)) {
@@ -763,12 +885,9 @@ pub fn client_commit_node_resumed_effect_publication(
       })
       .bind(prepared => {
         let (plan, captured_retention) = prepared
-        let { intent_id, claim, resume_binding, .. } = opened.input
         let terminal = match
-          receipts.prepare_published_run(
-            intent_id,
-            claim,
-            resume_binding,
+          receipts.prepare_published_run_with_owner(
+            owner,
             evidence,
             preparation,
             view,
@@ -797,7 +916,7 @@ pub fn client_commit_node_resumed_effect_publication(
           () => access.journal.assert_current(),
           run_write=terminal,
           effect_inputs={
-            definition: opened.material.original.definition,
+            definition,
             authority,
             sources,
             max_record_bytes: limits.wire_bytes,

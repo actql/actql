@@ -255,6 +255,35 @@ pub fn[I] with_request_result_capture_scratch(
 }
 
 ///|
+/// Return the original opened by this synchronous Journal Write. The body
+/// and its decoded originals stay charged through the observed transaction.
+/// The writer funds its plan and returned entries separately.
+pub fn[I] with_request_effect_dispatch_original(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  write : ((() -> Bool) -> Bool) -> Bool,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  if check_request_result_metadata_owner(owner, input) is Err(issue) {
+    return Err(issue)
+  }
+  let peak = () => {
+    owner.result_read_metadata.map(value => value.peak).unwrap_or(0L)
+  }
+  let mut scratch = 0L
+  let complete = write(reserve => {
+    let before = peak()
+    let accepted = reserve()
+    scratch += peak() - before
+    accepted
+  })
+  if complete && scratch > 0L && owner.result_read_metadata is Some(value) {
+    reconcile_request_journal_decode_scratch(owner, input, value, scratch)
+  } else {
+    Ok(())
+  }
+}
+
+///|
 /// Carry the decoded Run into subsequent work on this same Request. The
 /// parser and canonical comparison are temporary, while the returned exact
 /// row and its decoded originals remain funded until their existing end.
