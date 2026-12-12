@@ -218,6 +218,8 @@ pub fn client_commit_node_direct_effect_prepared(@journal.Journal, ClientNodeVal
 
 pub fn client_commit_node_direct_effect_publication(ClientNodeRetainedEffectPublication, ClientNodeDirectEffectPrepared, @run_publication_host.ClientDirectEffectReceipts, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], (ClientNodeEffectResultGeneration) -> NodePublicationSeal, @run_publication.CommittedPublicationLimits, NodePublicationStore, ClientNodeEffectPublisherAccess) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue]
 
+pub fn client_commit_node_direct_resumed_effect_prepared(@journal.Journal, ClientNodeTargetCheckpointReplacement, @run_publication.EffectPreviewIdentity, String, ClientNodeEffectCheckpointCapture, ClientNodeModelEvidenceStorage, Int64, ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeDirectEffectPrepared, @journal.HostError]
+
 pub fn client_commit_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeEffectDispatchBatch, ClientNodeEffectResolutionIssue]
 
 pub fn client_commit_node_effect_first_write(@journal.Journal, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientEffectJournalMaterials, @run_publication_host.ClientSubmittedIntent, (@journal.WriteRows) -> @run_publication_host.ClientLocalNodeValuesSubmission, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Double, String, Int32, (Int64) -> Bool, (Int64, Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> ((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), String)
@@ -284,7 +286,7 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_effect_send(JsEffectSendPorts) -> @js_async.Promise[JsEffectSendValue]
 
-pub fn client_drive_node_direct_effect_batch(ClientNodeDirectEffectPrepared, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, ClientNodeEffectJournalAccess, () -> @js_async.Promise[JsEffectSendValue]) -> @js_async.Promise[Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue]]
+pub fn client_drive_node_direct_effect_batch(ClientNodeDirectEffectPrepared, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, ClientNodeEffectJournalAccess, Bool, () -> @js_async.Promise[JsEffectSendValue]) -> @js_async.Promise[Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue]]
 
 pub fn client_drive_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, ClientNodeEffectJournalAccess, () -> Int64, Bool, () -> @js_async.Promise[JsEffectSendValue]) -> @js_async.Promise[Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue]]
 

@@ -236,7 +236,7 @@ fn select_node_committed_result_in_original(
   ClientNodeValuesStoredPublicationIssue,
 ] {
   let (snapshot, policy, _) = saved.originals()
-  guard saved.check_projection() is Ok(_) else {
+  guard saved.can_read_committed_result() else {
     return Err(OperationUnavailable)
   }
   let (_, run) = saved.run()

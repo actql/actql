@@ -157,6 +157,7 @@ fn stage_write_records(
   records : @sqlite_scope.SqliteRecordWriteLoan,
   plan : @publication_host.ClientJournalPhysicalWritePlan,
   retire : @publication_host.ClientJournalPhysicalExactRow?,
+  allow_guards_only~ : Bool = false,
 ) -> Result[Unit, WriteStageIssue] {
   for exact in plan.guards {
     if !records.matches(exact.namespace_name, exact.row.key, {
@@ -177,7 +178,11 @@ fn stage_write_records(
         ) {
         return Err(WriteConflict)
       }
-    None => if plan.mutations.is_empty() { return Err(EmptyPlan) }
+    None =>
+      if plan.mutations.is_empty() &&
+        !(allow_guards_only && !plan.guards.is_empty()) {
+        return Err(EmptyPlan)
+      }
   }
   for mutation in plan.mutations {
     let { namespace_name, key, } = mutation.target
@@ -216,7 +221,7 @@ pub fn stage_publication_run_write(
   records : @sqlite_scope.SqliteRecordWriteLoan,
   plan : @publication_host.ClientJournalPhysicalWritePlan,
 ) -> Bool {
-  stage_write_records(records, plan, None) is Ok(_)
+  stage_write_records(records, plan, None, allow_guards_only=true) is Ok(_)
 }
 
 ///|

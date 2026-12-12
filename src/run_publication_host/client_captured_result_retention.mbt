@@ -122,7 +122,10 @@ pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(
   if self.owner_required is Some(SavedSourceOwnerRequired) ||
     self.published_captured_model ||
     (
-      self.published_effect_preview is Some(_) &&
+      (
+        self.published_effect_preview is Some(_) ||
+        self.claimed_effect_without_checkpoint()
+      ) &&
       self.original.run.publication_policy_originals is Some(_)
     ) {
     Some(captured_result_retention_key(self.original.run.request))

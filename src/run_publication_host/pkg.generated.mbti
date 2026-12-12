@@ -4607,6 +4607,7 @@ pub struct ClientClosedModelCheckpointOriginal {
   checkpoint : ClientCheckpointJournalRecord
   // private fields
 }
+pub fn ClientClosedModelCheckpointOriginal::direct_effect_predecessor(Self, ClientModelResumeLease, Int64) -> Result[ClientDirectEffectPredecessor, ClientEffectResumeAdmissionIssue]
 pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(Self, ClientModelResumeLease, Int64, ClientModelResumePreparationOriginal, ClientEffectRunMaterials, ClientLocalNodeValuesPublicationBinding, ClientLocalNodeValuesInstalledPolicy) -> ClientEffectCaptureOriginal?
 pub fn ClientClosedModelCheckpointOriginal::observe_resume_authorization(Self, ClientModelResumeLease, String, Int64) -> (ClientEffectCheckpointAuthorization, @checkpoint_runtime.ResumedApproval)?
 pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(Self, ClientModelResumeLease, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
@@ -4821,9 +4822,15 @@ pub fn ClientDirectEffectLedgerPlan::install_publisher(Self, ClientLocalNodeValu
 pub fn ClientDirectEffectLedgerPlan::prepare_dispatch(Self, FixedArray[ClientEffectDispatchClaim], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchBatch[Self], ClientEffectRowDispatchIssue]
 pub fn[E] ClientDirectEffectLedgerPlan::prepare_outcomes(Self, @run_publication.EffectPreviewIdentity, FixedArray[ClientEffectDispatchOutcome], String, Int32, Bytes, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(FixedArray[@effect_application.EffectLedgerEntry], Self?), ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientDirectEffectLedgerPlan::prepare_response(Self, FixedArray[@effect_application.EffectLedgerEntry], String, Int32, Bytes, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self?, ClientEffectDispatchWriteIssue[E]]
+pub fn[E] ClientDirectEffectLedgerPlan::prepare_unknown(Self, FixedArray[@effect_application.EffectLedgerEntry], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self?, ClientEffectDispatchWriteIssue[E]]
 pub fn ClientDirectEffectLedgerPlan::publication_definition(Self) -> @run_publication.PublicationContract
 pub fn ClientDirectEffectLedgerPlan::publication_guards(Self, ClientDirectEffectReceipts, @run_publication.EffectfulFinalRunEvidence) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
 pub fn[E] ClientDirectEffectLedgerPlan::read_receipts(Self, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientDirectEffectReceipts, ClientEffectDispatchWriteIssue[E]]
+
+pub struct ClientDirectEffectPredecessor {
+  // private fields
+}
+pub fn ClientDirectEffectPredecessor::prepare_direct_effect_ledger(Self, ClientEffectCaptureOriginal, ClientJournalPhysicalRow, @run_publication.EffectPreviewIdentity, String, FixedArray[ClientEffectDispatchClaim], (Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue]
 
 pub struct ClientDirectEffectReceipts {
   members : Array[@run_publication.PublicationContract]
@@ -4973,6 +4980,7 @@ pub struct ClientEffectClosedOriginal {
   approval : @checkpoint_runtime.ResumedApproval?
 }
 pub fn ClientEffectClosedOriginal::admit_resume(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientEffectResumeAdmission, ClientEffectResumeAdmissionIssue]
+pub fn ClientEffectClosedOriginal::direct_effect_predecessor(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientDirectEffectPredecessor, ClientEffectResumeAdmissionIssue]
 pub fn ClientEffectClosedOriginal::owns_resume_claim(Self, String, @checkpoint_runtime.ResumeClaim) -> Bool
 pub fn ClientEffectClosedOriginal::pending_approved_run(Self) -> (String, String, String)?
 pub fn ClientEffectClosedOriginal::pending_approved_target_run(Self) -> (String, String, String)?
@@ -7234,12 +7242,14 @@ pub struct ClientLocalSDKReadPreimages {
 
 type ClientLocalSavedRunOriginal
 pub fn ClientLocalSavedRunOriginal::can_attach(Self) -> Bool
+pub fn ClientLocalSavedRunOriginal::can_read_committed_result(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(Self) -> Result[Bool, ClientSavedRunStateUpdateIssue]
 pub fn ClientLocalSavedRunOriginal::cancellation_run(Self) -> ClientRequestCancellationRun
 pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(Self) -> ClientJournalPhysicalKey?
 pub fn ClientLocalSavedRunOriginal::check_projection(Self) -> Result[Unit, ClientLocalSavedRunSupport]
 pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : Bool) -> Result[String?, ClientCheckpointJournalIssue]
+pub fn ClientLocalSavedRunOriginal::claimed_effect_without_checkpoint(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn ClientLocalSavedRunOriginal::effect_input_retirement_state(Self) -> ClientEffectInputRetirementState?

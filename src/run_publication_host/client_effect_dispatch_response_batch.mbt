@@ -39,28 +39,10 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_unknown(
   }
   let (row, (run, _, _)) = before
   let checkpoint = self.checkpoint
-  let targets = match client_effect_dispatched_members(dispatches) {
-    Ok(targets) => targets
+  let entries = match
+    client_effect_dispatch_unknown_entries(checkpoint.effect_ledger, dispatches) {
+    Ok(entries) => entries
     Err(issue) => return Err(issue)
-  }
-  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
-  for entry in checkpoint.effect_ledger {
-    let locator = entry.logical_item_locator_cid
-    if targets.get(locator) is Some(original) &&
-      (entry.wire == original.wire || heads.contains(locator)) {
-      heads[locator] = entry
-    }
-  }
-  let entries : Array[@effect.EffectLedgerEntry] = []
-  for entry in dispatches {
-    guard heads.get(entry.logical_item_locator_cid) is Some(head) else {
-      return Err(DispatchOriginalChanged)
-    }
-    match client_effect_unknown_successor(head) {
-      Ok(next) if next.cid != head.cid => entries.push(next)
-      Ok(_) => ()
-      Err(issue) => return Err(DispatchPlanRefused(EffectDispatchLedger(issue)))
-    }
   }
   read_effect_dispatch_witness(run, checkpoint, row.key, read).bind(original => {
     if entries.is_empty() {
@@ -78,6 +60,37 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_unknown(
       ).map(plan => Some(plan))
     }
   })
+}
+
+///|
+fn[E] client_effect_dispatch_unknown_entries(
+  ledger : Array[@effect.EffectLedgerEntry],
+  dispatches : FixedArray[@effect.EffectLedgerEntry],
+) -> Result[Array[@effect.EffectLedgerEntry], ClientEffectDispatchWriteIssue[E]] {
+  let targets = match client_effect_dispatched_members(dispatches) {
+    Ok(targets) => targets
+    Err(issue) => return Err(issue)
+  }
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
+  for entry in ledger {
+    let locator = entry.logical_item_locator_cid
+    if targets.get(locator) is Some(original) &&
+      (entry.wire == original.wire || heads.contains(locator)) {
+      heads[locator] = entry
+    }
+  }
+  let entries : Array[@effect.EffectLedgerEntry] = []
+  for entry in dispatches {
+    guard heads.get(entry.logical_item_locator_cid) is Some(head) else {
+      return Err(DispatchOriginalChanged)
+    }
+    match client_effect_unknown_successor(head) {
+      Ok(next) if next.cid != head.cid => entries.push(next)
+      Ok(_) => ()
+      Err(issue) => return Err(DispatchPlanRefused(EffectDispatchLedger(issue)))
+    }
+  }
+  Ok(entries)
 }
 
 ///|

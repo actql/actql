@@ -27,8 +27,194 @@ pub fn client_commit_node_direct_effect_prepared(
   let invalid = node_effect_journal_error(
     "ClientEffectRunJournalOriginalUnavailable",
   )
-  guard claimed.step.effect_capture_original() is Some(original) &&
-    @publication.private_evidence_record_bytes(capture.body.length())
+  guard claimed.step.effect_capture_original() is Some(original) else {
+    return Err(invalid)
+  }
+  let (execution_key, execution_body) = @publication_host.client_local_node_values_execution_owner_row(
+    claimed.receipt,
+  )
+  let execution : @publication_host.ClientJournalPhysicalExactRow = {
+    namespace_name: execution_key.namespace_name,
+    row: { key: execution_key.key, revision: 0L, body: execution_body, },
+  }
+  commit_node_direct_effect_prepared(
+    journal,
+    original,
+    continuation_wire,
+    capture,
+    storage,
+    max_reservations,
+    (_, continuation_cid) => {
+      claimed.step
+      .prepare_direct_effect_ledger(
+        preview,
+        continuation_cid,
+        capture.claims,
+        stage => client_fund_node_run_journal_decode(stage, fund_run),
+        direct_effect_output_funding(fund_encode),
+      )
+      .map(prepared => (prepared, execution))
+      .map_err(_ => invalid)
+    },
+    assert_current,
+  )
+}
+
+///|
+/// The existing ReadAccess or Model claim lends only the original Run. This
+/// entry is called after a separate immediate Effect Commit was authorized.
+#export_name("clientCommitNodeDirectResumedEffectPrepared")
+pub fn client_commit_node_direct_resumed_effect_prepared(
+  journal : @node_journal.Journal,
+  resumed : ClientNodeTargetCheckpointReplacement,
+  preview : @publication.EffectPreviewIdentity,
+  continuation_wire : String,
+  capture : ClientNodeEffectCheckpointCapture,
+  storage : ClientNodeModelEvidenceStorage,
+  max_reservations : Int64,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[ClientNodeDirectEffectPrepared, @node_journal.HostError] {
+  let invalid = node_effect_journal_error(
+    "ClientEffectRunJournalOriginalUnavailable",
+  )
+  commit_node_direct_effect_prepared(
+    journal,
+    resumed.capture,
+    continuation_wire,
+    capture,
+    storage,
+    max_reservations,
+    (loan, continuation_cid) => {
+      let points = @publication_host.new_client_journal_point_selection()
+      let (predecessor, request, target) = match
+        (resumed.opened, resumed.model) {
+        (Some(opened), None) => {
+          let input = opened.input
+          let target = {
+            scope: input.scope,
+            checkpoint_id: input.checkpoint_id,
+            checkpoint_cid: input.checkpoint_cid,
+            run_definition_cid: @publication.publication_contract_identity(
+              opened.original.definition,
+            ),
+          }
+          guard read_node_closed_target_checkpoint(
+              loan,
+              target,
+              input.resume_binding,
+              access,
+              selected=points,
+            )
+            is Ok(Some(closed)) &&
+            closed.direct_effect_predecessor(
+              input.intent_id,
+              input.claim,
+              input.resume_binding,
+              clock(),
+            )
+            is Ok(predecessor) else {
+            return Err(invalid)
+          }
+          (predecessor, closed.request, target)
+        }
+        (None, Some(model)) => {
+          let target = model.target
+          guard read_node_configured_checkpoint_from_loan(
+              loan,
+              target.scope,
+              target.checkpoint_id,
+              access,
+              @publication_host.ExactResumeBinding(model.binding),
+              false,
+              selected=points,
+            )
+            is Ok(Some(ClosedModelReview(closed))) &&
+            closed.checkpoint.artifact.checkpoint_cid == target.checkpoint_cid &&
+            closed.direct_effect_predecessor(model.lease, clock())
+            is Ok(predecessor) else {
+            return Err(invalid)
+          }
+          (predecessor, closed.request, target)
+        }
+        _ => return Err(invalid)
+      }
+      let locator_key = @publication_host.client_checkpoint_locator_key(
+        target.scope.authority_scope_cid,
+        target.checkpoint_id,
+      )
+      let read = node_checkpoint_reader(loan, access, selected=points)
+      let records = client_bind_node_publication_read(
+        loan,
+        access.fund_body,
+        Some(points),
+      )
+      let (owner_key, owner_bound) = @publication_host.client_local_node_values_execution_owner_point(
+        request,
+      )
+      guard read("client_checkpoint_id_index", locator_key) is Ok(Some(locator)) &&
+        predecessor.prepare_direct_effect_ledger(
+          resumed.capture,
+          locator,
+          preview,
+          continuation_cid,
+          capture.claims,
+          direct_effect_output_funding(access.fund_nested),
+        )
+        is Ok(prepared) &&
+        records.point(owner_key.namespace_name, owner_key.key, owner_bound)
+        is Ok(Some(owner)) &&
+        @publication_host.admit_client_local_node_values_execution_owner_receipt(
+          request,
+          prepared.publication_definition(),
+          owner,
+        )
+        is Ok(_) else {
+        return Err(invalid)
+      }
+      Ok((prepared, { namespace_name: owner_key.namespace_name, row: owner, }))
+    },
+    () => access.assert_current(),
+  )
+}
+
+///|
+fn direct_effect_output_funding(
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> (Int32, Int32, Int32, Int32) -> Result[
+  Unit,
+  @publication_host.ClientJournalEncodingIssue,
+] {
+  (bytes, nodes, depth, held) => {
+    if fund(bytes + held, nodes, depth) {
+      Ok(())
+    } else {
+      Err(@publication_host.CapacityExceeded)
+    }
+  }
+}
+
+///|
+fn commit_node_direct_effect_prepared(
+  journal : @node_journal.Journal,
+  original : @publication_host.ClientEffectCaptureOriginal,
+  continuation_wire : String,
+  capture : ClientNodeEffectCheckpointCapture,
+  storage : ClientNodeModelEvidenceStorage,
+  max_reservations : Int64,
+  select : (@node_sqlite.SqliteRecordLoan, String) -> Result[
+    (
+      @publication_host.ClientDirectEffectLedgerPlan,
+      @publication_host.ClientJournalPhysicalExactRow,
+    ),
+    @node_journal.HostError,
+  ],
+  assert_current : () -> Unit,
+) -> Result[ClientNodeDirectEffectPrepared, @node_journal.HostError] {
+  let invalid = node_effect_journal_error(
+    "ClientEffectRunJournalOriginalUnavailable",
+  )
+  guard @publication.private_evidence_record_bytes(capture.body.length())
     is Some(capture_extent) &&
     capture_extent <= storage.max_record_bytes else {
     return Err(invalid)
@@ -50,39 +236,25 @@ pub fn client_commit_node_direct_effect_prepared(
   }
   let continuation = @utf8.encode(continuation_wire)
   let continuation_cid = "sha256:" + @sha.hex(continuation)
-  guard claimed.step.prepare_direct_effect_ledger(
-      preview,
-      continuation_cid,
-      capture.claims,
-      stage => client_fund_node_run_journal_decode(stage, fund_run),
-      (bytes, nodes, depth, held) => {
-        if fund_encode(bytes + held, nodes, depth) {
-          Ok(())
-        } else {
-          Err(@publication_host.CapacityExceeded)
-        }
-      },
-    )
-    is Ok(prepared) else {
-    return Err(invalid)
-  }
-  let { anchor_cid, write: plan, } = prepared
-  let (execution_key, execution_body) = @publication_host.client_local_node_values_execution_owner_row(
-    claimed.receipt,
-  )
-  let execution : @publication_host.ClientJournalPhysicalExactRow = {
-    namespace_name: execution_key.namespace_name,
-    row: { key: execution_key.key, revision: 0L, body: execution_body, },
-  }
-  let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
-    anchor_cid,
-  )
-  let continuation_key = effect_checkpoint_continuation_key(anchor_cid)
-  let continuation_reservation = effect_checkpoint_continuation_reservation(
-    anchor_cid,
-  )
+  let mut proposed = None
   let outcome = journal.commit_run_write(
     rows => {
+      let (prepared, execution) = match
+        select(rows.record_reader(), continuation_cid) {
+        Ok(value) => value
+        Err(cause) => {
+          @node_journal.abort_write(cause)
+          return None
+        }
+      }
+      let { anchor_cid, write: plan, } = prepared
+      let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
+        anchor_cid,
+      )
+      let continuation_key = effect_checkpoint_continuation_key(anchor_cid)
+      let continuation_reservation = effect_checkpoint_continuation_reservation(
+        anchor_cid,
+      )
       guard reserve_node_checkpoint_evidence(
           rows,
           storage,
@@ -112,6 +284,7 @@ pub fn client_commit_node_direct_effect_prepared(
         @node_journal.abort_write(invalid)
         return None
       }
+      proposed = Some((prepared, execution))
       Some({
         ..plan,
         guards: FixedArray::from_array(
@@ -126,16 +299,17 @@ pub fn client_commit_node_direct_effect_prepared(
     },
     assert_current,
   )
-  match outcome {
-    @publication_host.Committed(Some(_)) =>
-      Ok({ journal, execution, ledger: prepared, available: true, })
-    @publication_host.Conflict(cause)
-    | @publication_host.DefinitelyNotCommitted(cause)
-    | @publication_host.Unavailable(cause)
-    | @publication_host.OutcomeUnknown(_, Some(cause)) => Err(cause)
-    @publication_host.Committed(None)
-    | @publication_host.OutcomeUnknown(_, None) =>
-      Err(node_effect_journal_error("ClientEffectPrepareCommitUnknown"))
+  match (outcome, proposed) {
+    (@publication_host.Committed(Some(_)), Some((ledger, execution))) =>
+      Ok({ journal, execution, ledger, available: true, })
+    (
+      @publication_host.Conflict(cause)
+      | @publication_host.DefinitelyNotCommitted(cause)
+      | @publication_host.Unavailable(cause)
+      | @publication_host.OutcomeUnknown(_, Some(cause)),
+      _,
+    ) => Err(cause)
+    _ => Err(node_effect_journal_error("ClientEffectPrepareCommitUnknown"))
   }
 }
 
@@ -283,6 +457,31 @@ pub fn client_record_node_direct_effect_response(
       )
       .map(plan => ((), plan))
       .map_err(_ => invalid)
+    },
+    () => access.assert_current(),
+  )
+}
+
+///|
+fn client_record_node_direct_effect_unknown(
+  prepared : ClientNodeDirectEffectPrepared,
+  dispatches : FixedArray[@effect.EffectLedgerEntry],
+  access : ClientNodeEffectJournalAccess,
+) -> Result[Unit, @node_journal.HostError] {
+  commit_direct_effect_record(
+    prepared,
+    _ => {
+      let plan : Result[
+        @publication_host.ClientDirectEffectLedgerPlan?,
+        @publication_host.ClientEffectDispatchWriteIssue[Unit],
+      ] = prepared.ledger.prepare_unknown(dispatches, (bytes, nodes, depth) => {
+        access.fund_output(bytes, nodes, depth)
+      })
+      plan
+      .map(next => ((), next))
+      .map_err(_ => {
+        node_effect_journal_error("ClientEffectUnknownOriginalUnavailable")
+      })
     },
     () => access.assert_current(),
   )
@@ -468,8 +667,5 @@ pub fn client_direct_effect_receipt_disposition(
 pub fn client_node_saved_run_may_observe_direct_effect(
   saved : @publication_host.ClientLocalSavedRunOriginal,
 ) -> Bool {
-  let (_, run) = saved.run()
-  run.checkpoint is None &&
-  run.physical_start_claimed &&
-  run.effect_material_originals is Some(_)
+  saved.claimed_effect_without_checkpoint()
 }

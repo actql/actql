@@ -48,6 +48,32 @@ pub fn ClientLocalNodeValuesStartStep::prepare_direct_effect_ledger(
     Ok(original) => original
     Err(_) => return Err(InvalidEffectDispatch)
   }
+  prepare_direct_effect_ledger_for_run(
+    before,
+    run,
+    policy,
+    publication.body,
+    preview,
+    continuation_cid,
+    claims,
+    before_encode,
+  )
+}
+
+///|
+fn prepare_direct_effect_ledger_for_run(
+  before : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  policy : String?,
+  binding : String,
+  preview : @publication.EffectPreviewIdentity,
+  continuation_cid : String,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  before_encode : (Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
   let definition = @publication.publication_contract_identity(run.definition)
   let scope = client_request_scope_cid(run.request)
   let subject = @publication.effect_preview_semantic_identity(preview)
@@ -93,7 +119,7 @@ pub fn ClientLocalNodeValuesStartStep::prepare_direct_effect_ledger(
     run_row: before,
     run,
     policy,
-    binding: publication.body,
+    binding,
     owner,
     preview_cid: subject,
     witness,
@@ -104,6 +130,172 @@ pub fn ClientLocalNodeValuesStartStep::prepare_direct_effect_ledger(
       mutations: FixedArray::from_array(mutations),
       exact_replacement: None,
     },
+  })
+}
+
+///|
+/// Proof that this execution borrowed an earlier Checkpoint to reach the
+/// current Effect. It carries no authority for an Effect Commit.
+pub struct ClientDirectEffectPredecessor {
+  priv before : ClientJournalPhysicalRow
+  priv run : ClientRunJournalEncoding
+  priv policy : String?
+  priv observation : String?
+  priv checkpoint : @checkpoint.SealedCheckpoint
+}
+
+///|
+pub fn ClientEffectClosedOriginal::direct_effect_predecessor(
+  self : Self,
+  intent : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  clock : Int64,
+) -> Result[ClientDirectEffectPredecessor, ClientEffectResumeAdmissionIssue] {
+  guard self.checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    self.current is Some((before, (run, policy, observation))) else {
+    return Err(ResumeOriginalUnavailable)
+  }
+  self
+  .admit_resume(intent, claim, binding, clock)
+  .map(admitted => {
+    before,
+    run,
+    policy,
+    observation,
+    checkpoint: admitted.checkpoint,
+  })
+}
+
+///|
+pub fn ClientClosedModelCheckpointOriginal::direct_effect_predecessor(
+  self : Self,
+  lease : ClientModelResumeLease,
+  clock : Int64,
+) -> Result[ClientDirectEffectPredecessor, ClientEffectResumeAdmissionIssue] {
+  guard self.checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    self.current is Some((before, (run, policy, observation))) &&
+    self.approval is Some(approval) else {
+    return Err(ResumeOriginalUnavailable)
+  }
+  guard lease.matches_current_claim(
+    self.checkpoint,
+    approval,
+    lease.scope_cid,
+    clock,
+  ) else {
+    return Err(ResumeClaimStale)
+  }
+  Ok({ before, run, policy, observation, checkpoint: self.checkpoint.artifact, })
+}
+
+///|
+/// Archive the prior approval in its existing locator and prepare the direct
+/// ledger in the same Write. A previous approval can never resume this Effect.
+pub fn ClientDirectEffectPredecessor::prepare_direct_effect_ledger(
+  self : Self,
+  capture : ClientEffectCaptureOriginal,
+  locator : ClientJournalPhysicalRow,
+  preview : @publication.EffectPreviewIdentity,
+  continuation_cid : String,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  fund : (Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
+  let { before, run, policy, observation, checkpoint, } = self
+  let binding = capture.publication.body
+  guard before.revision >= 0L &&
+    before.revision < 9223372036854775807L &&
+    run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    !run.cancellation_requested() &&
+    run.publication_binding == Some(binding) &&
+    run.effect_material_originals is Some(_) &&
+    client_request_identity_relation(run.request, capture.request) ==
+    SameRequest &&
+    @publication.publication_contract_identity(run.definition) ==
+    @publication.publication_contract_identity(capture.materials.run_definition) &&
+    (
+      checkpoint.checkpoint.kind != @checkpoint.ModelInvocation ||
+      (
+        capture.model_effect_packet_wire is Some(_) &&
+        capture.model_effect_packet_wire == run.effect_material_originals
+      )
+    ) &&
+    run.checkpoint is Some(prior) &&
+    locator.key ==
+    client_checkpoint_locator_key(
+      client_request_authority_scope_cid(run.request),
+      checkpoint.checkpoint.checkpoint_id,
+    ) else {
+    return Err(InvalidEffectDispatch)
+  }
+  guard fund(locator.body.length(), 16, 4, 0) is Ok(_) else {
+    return Err(EffectDispatchCapacity)
+  }
+  guard decode_client_checkpoint_locator(locator)
+    is Ok({ waiting_revision, state: ActiveCheckpointLocator, .. }) &&
+    waiting_revision < before.revision &&
+    client_checkpoint_locator_body(run.request, checkpoint, waiting_revision) ==
+    Ok(locator.body) else {
+    return Err(InvalidEffectDispatch)
+  }
+  let archive = match
+    encode_client_checkpoint_locator(
+      run.request,
+      checkpoint,
+      waiting_revision,
+      ArchivedCheckpointLocator(prior),
+      fund=Some((bytes, nodes, depth) => fund(bytes, nodes, depth, 0) is Ok(_)),
+    ) {
+    Ok(body) => body
+    Err(CheckpointLocatorCapacityExceeded) => return Err(EffectDispatchCapacity)
+    Err(InvalidCheckpointLocator) => return Err(InvalidEffectDispatch)
+  }
+  let after = { ..run, checkpoint: None, }
+  let body = match
+    client_run_journal_row_body(
+      after,
+      local_run_policy_originals=policy,
+      run_observation_originals=observation,
+      measure_construction=true,
+      before_construction=Some((bytes, nodes, depth) => {
+        fund(bytes, nodes, depth, archive.length())
+      }),
+    ) {
+    Ok(body) if body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => body
+    Ok(_) | Err(CapacityExceeded) => return Err(EffectDispatchCapacity)
+    Err(_) => return Err(InvalidEffectDispatch)
+  }
+  let after_row = { key: before.key, revision: before.revision + 1L, body, }
+  prepare_direct_effect_ledger_for_run(
+    after_row, after, policy, binding, preview, continuation_cid, claims, fund,
+  ).map(prepared => {
+    let mutations = Array::from_iter(prepared.write.mutations.iter())
+    mutations.push({
+      target: {
+        namespace_name: "client_checkpoint_id_index",
+        key: locator.key,
+      },
+      expected_revision: Some(locator.revision),
+      body: archive,
+    })
+    {
+      ..prepared,
+      write: {
+        guards: [
+          { namespace_name: "client_checkpoint_id_index", row: locator, },
+        ],
+        exact_replacement: Some({
+          original: { namespace_name: "client_runs", row: before, },
+          revision: after_row.revision,
+          body,
+        }),
+        mutations: FixedArray::from_array(mutations),
+      },
+    }
   })
 }
 
@@ -257,6 +449,29 @@ pub fn[E] ClientDirectEffectLedgerPlan::prepare_response(
         },
       }),
     )
+  })
+}
+
+///|
+/// Record uncertainty for the same acknowledged dispatch. This consumes no
+/// provider authorization and cannot start another attempt.
+pub fn[E] ClientDirectEffectLedgerPlan::prepare_unknown(
+  self : Self,
+  dispatches : FixedArray[@effect.EffectLedgerEntry],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientDirectEffectLedgerPlan?, ClientEffectDispatchWriteIssue[E]] {
+  client_effect_dispatch_unknown_entries(self.entries, dispatches).bind(entries => {
+    if entries.is_empty() {
+      Ok(None)
+    } else {
+      self
+      .stage_entries(entries, self.suffix, before_encode)
+      .map(next => Some(next))
+      .map_err(issue => DispatchPlanRefused(issue))
+    }
   })
 }
 

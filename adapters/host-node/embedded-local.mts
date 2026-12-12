@@ -5957,8 +5957,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type EffectRunFacts = Pick<PreparedOrdinaryEffect['facts'],
       'prepared' | 'compilation' | 'allowed' | 'definition' | 'identity' | 'runDefinition' |
       'queryTimePreparation' | 'queryTime' | 'resultPolicyOriginal'>;
+    type ResumedEffectCheckpoint = Parameters<typeof submit.bindResumedEffectCheckpoint>[1];
+    type DirectEffectStart = Readonly<{fund: ReturnType<typeof bindNodeJournalReadFunding>}> &
+      (Readonly<{claim: EffectRunFlight['claim']}> |
+        Readonly<{resumed: ResumedEffectCheckpoint; clock(): bigint; committed(): void}>);
     async function executeCombinedEffect({facts, managed, publicationCapacity, original, originalSubmission,
-        captureOriginal, authority, config, connection, retainedApprovals, assertCurrent, flight, resumedModel, direct}: Readonly<{
+        captureOriginal, authority, config, connection, retainedApprovals,
+        assertCurrent: assertOriginalCurrent, flight, resumedModel, direct}: Readonly<{
       facts: EffectRunFacts; managed: PreparedOrdinaryEffect['managed'];
       publicationCapacity: PreparedOrdinaryEffect['publicationCapacity'];
       original: Pick<NodeValuesSubmissionOriginal, 'intent' | 'referenceWire' | 'current' | 'fundBody'>;
@@ -5967,12 +5972,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       config: NonNullable<typeof authorization>; connection: WireConnection;
       retainedApprovals?: TargetReadOptions['retainedApprovals']; assertCurrent(): undefined;
       flight: Omit<EffectRunFlight, 'claim'>;
-      direct?: Readonly<{claim: EffectRunFlight['claim']; fund: ReturnType<typeof bindNodeJournalReadFunding>}>;
+      direct?: DirectEffectStart;
       resumedModel?: Pick<EffectComputationInput, 'existingModel' | 'modelClaim'>;
     }>) {
       const {ref, signal, persistCheckpoint, persistTargetCheckpoint, retainExecution, beginPhysicalWork,
         observePreEffectFailure, selectModelJournal} = flight;
       const {binding, configurationCid} = authority;
+      let directHandoffCommitted = false;
+      const assertDirectCurrent = (): undefined => {
+        authority.assertCurrent();
+        if (!original.current()) throw clientOperationError('ClientConnectionDenied');
+      };
+      const assertCurrent = (): undefined => {
+        return directHandoffCommitted ? assertDirectCurrent() : assertOriginalCurrent();
+      };
       const authorities = [...(checkpointSigning?.trusted.values() ?? [])].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
       const effectCheckpointLimits = checkpointLimits ?? installedCheckpointLimits(config);
       const requestIdentity = {principalId: local.principal, connection};
@@ -6040,6 +6053,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               claim: EffectRunFlight['claim'], preview: unknown, continuation: string, capture: WaitingCapture,
               storage: object, maxReservations: bigint, fundRun: typeof fund.run,
               fundEncode: typeof fund.nested, current: () => void): unknown;
+            clientCommitNodeDirectResumedEffectPrepared(journal: typeof local.journal.scopedFacts,
+              resumed: ResumedEffectCheckpoint, preview: unknown, continuation: string, capture: WaitingCapture,
+              storage: object, maxReservations: bigint, access: object, clock: () => bigint): unknown;
             clientReadNodeDirectEffectReceipts(prepared: object, preview: unknown,
               members: readonly (readonly unknown[])[], access: object): unknown;
             clientDirectEffectReceiptDisposition(receipts: object): number;
@@ -6055,13 +6071,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             local.publisher.authorityInScope();
             return true;
           }};
-          const prepared = await withCheckpointEvidenceKey(evidence => checked(
-            runtime.clientCommitNodeDirectEffectPrepared(local.journal.scopedFacts, direct.claim,
-              stage.ledgerPreview, continuationWire, capture, {...evidence, fund: fund.construction},
-              BigInt(localSqliteFormat.ordinaryReservationLimit), fund.run, fund.nested, assertCurrent)) as object);
+          const prepared = await withCheckpointEvidenceKey(evidence => {
+            const storage = {...evidence, fund: fund.construction};
+            const reservations = BigInt(localSqliteFormat.ordinaryReservationLimit);
+            if ('claim' in direct) {
+              return checked(runtime.clientCommitNodeDirectEffectPrepared(local.journal.scopedFacts, direct.claim,
+                stage.ledgerPreview, continuationWire, capture, storage, reservations,
+                fund.run, fund.nested, assertCurrent)) as object;
+            }
+            const prepared = checked(runtime.clientCommitNodeDirectResumedEffectPrepared(local.journal.scopedFacts,
+              direct.resumed, stage.ledgerPreview, continuationWire, capture, storage, reservations,
+              {...access, current: () => {assertDirectCurrent(); return true;}}, direct.clock)) as object;
+            directHandoffCommitted = true;
+            direct.committed();
+            return prepared;
+          });
           const application = runtimeCore(moon).effectApplicationControl;
           const heads = new Map<string, unknown>();
-          const physical = bindDirectJournalEffectRowDispatch(moon, prepared, access, record, entries => {
+          const physical = bindDirectJournalEffectRowDispatch(moon, prepared, access, record, mockSourceInstallation, entries => {
             for (const entry of entries) heads.set(application.ledgerEntryLocatorCid(entry), entry);
           });
           await applyAuthorizedDirectEffectSet(admitted, stage.bindDispatchThrough(physical),
@@ -6080,7 +6107,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             admitted.ownedMembers.map(member => member.claims), record)) as object;
           const disposition = runtime.clientDirectEffectReceiptDisposition(receipts);
           if (disposition === 1) return {status: 'needs_reconciliation'};
-          if (disposition !== 0) return {status: 'failed_effect_set'};
+          if (disposition !== 0) {
+            queueSourceCaptureRetirement(ref);
+            return {status: 'failed_effect_set'};
+          }
           const definition = control.describeNodeAdmittedRunDefinition(facts.definition);
           const retained = admitCompletedEffectfulRecoveryRecord(stage.captureWire, authorityCid(),
             definition, control, localContractLimits);
@@ -6112,6 +6142,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               }, localContractLimits, {journal: access, fund_construction: fund.construction,
                 principal: local.principal, connection: local.connection});
           } finally {await reader.close();}
+          queueSourceCaptureRetirement(ref);
           return {status: 'published'};
         };
       const execute = (targetReads?: Awaited<ReturnType<typeof effectTargetReadContinuation>>) =>
@@ -6941,7 +6972,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         workspace.close(work, failure);
       };
       try {
-        const {body, run, nested, submission, construction} = bindNodeJournalReadFunding(workspace, work);
+        const directFund = bindNodeJournalReadFunding(workspace, work);
+        const {body, run, nested, submission, construction} = directFund;
         const clock = () => BigInt(Date.now());
         const journal = local.journal.scopedFacts;
         return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning, local.principal, async authority => {
@@ -6977,11 +7009,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const funding = {current, fundBody: (words: Parameters<NodeValuesSubmissionOriginal['fundBody']>[0]) =>
             body(journalNonnegativeI64(words)), fundRun: run, fundEncode: nested};
           const originalSubmission = JSON.parse(checked(targetResumeRuntime.clientNodeTargetResumeSubmission(opened)) as string);
-          const waiting = submit.bindResumedEffectCheckpoint(funding, {opened, capture: captureOriginal}, construction, clock);
+          const resumed = {opened, capture: captureOriginal};
+          const waiting = submit.bindResumedEffectCheckpoint(funding, resumed, construction, clock);
           return executeCombinedEffect({facts: restored as EffectRunFacts, managed, publicationCapacity,
             original: {...funding, intent: intent as NodeValuesSubmissionOriginal['intent'], referenceWire},
             originalSubmission, captureOriginal, authority, config, connection,
             retainedApprovals: retainedTargetApprovals(target, binding, access), assertCurrent,
+            direct: {resumed, fund: directFund, clock, committed() {}},
             flight: {...physical, ref, persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget,
               retainExecution(owner) {
                 physical.retainExecution({...owner, async cleanup() {
@@ -7262,7 +7296,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const assertConnectionCurrent = (): undefined => {
           if (!currentRun()) throw clientOperationError('ClientConnectionDenied');
         };
-        const {body, run, nested, construction} = bindNodeJournalReadFunding(workspace, work);
+        const directFund = bindNodeJournalReadFunding(workspace, work);
+        const {body, run, nested, construction} = directFund;
         const access = {current: currentRun, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction};
         const clock = () => BigInt(Date.parse(now()));
         type ResumeLease = Parameters<typeof bindNodeModelResumeAuthorization>[3];
@@ -7450,6 +7485,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             };
             let stopped: AbortSignal | undefined;
             let unresolved = false;
+            let effectHandoffCommitted = false;
             return dispatch.track(ref, {
               run: async physical => {
                 stopped = physical.signal;
@@ -7468,7 +7504,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                       const funding = {current: publicationCurrent,
                         fundBody: (words: Parameters<NodeValuesSubmissionOriginal['fundBody']>[0]) =>
                           body(journalNonnegativeI64(words)), fundRun: run, fundEncode: nested};
-                      const waiting = submit.bindResumedEffectCheckpoint(funding, {capture, model: replacement}, construction, clock);
+                      const resumed = {capture, model: replacement};
+                      const waiting = submit.bindResumedEffectCheckpoint(funding, resumed, construction, clock);
                       const {intent, referenceWire} = effect.originalSubmittedIntent;
                       if (effect.publicationCapacity === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
                       return executeCombinedEffect({facts: effect as EffectRunFacts,
@@ -7476,6 +7513,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                         original: {...funding, intent: intent as NodeValuesSubmissionOriginal['intent'], referenceWire},
                         originalSubmission: submission,
                         captureOriginal: capture, authority, config: authorization!, connection, assertCurrent,
+                        direct: {resumed, fund: directFund, clock, committed() {
+                          effectHandoffCommitted = true;
+                          clearInterval(renewal);
+                        }},
                         flight: {...physical, ref, async persistCheckpoint(...args) {
                           const checkpoint = await waiting.persist(...args);
                           clearInterval(renewal);
@@ -7495,8 +7536,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 return result;
               },
               observeStopped: outcome => {
-                if (unresolved || outcome === 'cancelled' || stopped?.aborted) checked(runtime.clientFinishNodeModelResumeStop(local.journal.scopedFacts,
-                  target, heldLease, approved.grant, now(), access));
+                if (!effectHandoffCommitted &&
+                    (unresolved || outcome === 'cancelled' || stopped?.aborted)) {
+                  checked(runtime.clientFinishNodeModelResumeStop(local.journal.scopedFacts,
+                    target, heldLease, approved.grant, now(), access));
+                }
                 return observeRun({ref, principalId: local.principal, connection});
               },
             });

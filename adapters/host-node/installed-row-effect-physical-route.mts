@@ -187,15 +187,17 @@ export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, re
 }
 
 export function bindDirectJournalEffectRowDispatch(moon: unknown, prepared: object,
-    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, recorded: (entries: readonly unknown[]) => void) {
+    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, mockSource: boolean,
+    recorded: (entries: readonly unknown[]) => void) {
   const runtime = moon as JournalDispatchRuntime & Readonly<{
     clientDriveNodeDirectEffectBatch(prepared: object, claims: readonly EffectDispatchClaim[],
-      dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, send: RowDispatchWork['send']): Promise<unknown>;
+      dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess,
+      mockSource: boolean, send: RowDispatchWork['send']): Promise<unknown>;
     clientRecordNodeDirectEffectOutcomes(prepared: object, preview: unknown, rows: readonly JournalOutcomeRow[],
       credential: string, status: number, bytes: Uint8Array, recordAccess: JournalDispatchAccess): unknown;
   }>;
   return projectJournalEffectResponse(runtime, work => runtime.clientDriveNodeDirectEffectBatch(
-    prepared, [work.claim], dispatchAccess, recordAccess, work.send),
+    prepared, [work.claim], dispatchAccess, recordAccess, mockSource, work.send),
   recordEffectOutcome(runtime, (preview, rows, credential, status, bytes) =>
     runtime.clientRecordNodeDirectEffectOutcomes(prepared, preview, rows, credential, status, bytes, recordAccess),
   recorded), recorded);
