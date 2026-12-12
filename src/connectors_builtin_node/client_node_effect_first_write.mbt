@@ -2248,7 +2248,7 @@ fn refuse_node_unsent_effect_resume(
   definition_cid : String,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
-  revoked_binding : @checkpoint.ResumeBinding?,
+  current_binding : @checkpoint.ResumeBinding?,
 ) -> Result[String?, ClientNodeEffectResolutionIssue] {
   let { scope, checkpoint_id, checkpoint_cid, .. } = input
   let mut proposal = None
@@ -2271,7 +2271,8 @@ fn refuse_node_unsent_effect_resume(
               input.claim,
               clock(),
               (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
-              revoked_binding~,
+              revoked_binding=current_binding,
+              stop_binding=current_binding,
             )
             .map_err(issue => Resolution(issue))
           @publication_host.PendingEffect(original) if original.checkpoint.artifact.checkpoint_cid ==
@@ -2307,7 +2308,16 @@ fn refuse_node_unsent_effect_resume(
   .bind(_ => {
     guard proposal is Some(Ok((reply, _))) else { return Err(Changed) }
     match reply {
-      @publication_host.ClosedUnsentEffect(_) => Ok(Some("failed"))
+      @publication_host.ClosedUnsentEffect(state) =>
+        Ok(
+          Some(
+            if state.status == @publication.Cancelled {
+              "cancelled"
+            } else {
+              "failed"
+            },
+          ),
+        )
       @publication_host.EffectAlreadyEntered
       | @publication_host.EffectNoLongerResuming => Ok(None)
     }

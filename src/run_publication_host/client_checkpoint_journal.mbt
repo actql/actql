@@ -634,6 +634,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       Some(authorization)
     }
   }
+  let companion_effect = companion &&
+    artifact.checkpoint.kind == @checkpoint.EffectSet
   let target_read = artifact.checkpoint.kind == @checkpoint.ReadAccess &&
     effect_authorization is Some(_)
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
@@ -673,7 +675,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               (
                 (
                   artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
-                  target_read
+                  target_read ||
+                  companion_effect
                 ) &&
                 state.status == Cancelled
               ) ||
@@ -780,11 +783,12 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
           } else if state.status == Cancelled &&
             (
               artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
-              target_read
+              target_read ||
+              companion_effect
             ) &&
             effect_authorization is Some(_) &&
             !settlement_only &&
-            ledger_wires.is_empty() &&
+            (ledger_wires.is_empty() || companion_effect) &&
             unknown_effects.is_empty() {
             @checkpoint.issue_waiting_exit_run_state(
               run_id,
@@ -907,6 +911,12 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     }
     effect_ledger.push(entry)
     heads[entry.logical_item_locator_cid] = entry
+  }
+  if companion_effect &&
+    state.status == Cancelled &&
+    resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) &&
+    !effect_ledger.all(entry => entry.state is @effect.Prepared) {
+    return Err(invalid)
   }
   if (state.status == Failed || state.status == NeedsReconciliation) &&
     resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) {

@@ -1252,6 +1252,70 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     )
     is Err(ResumeFenceStale),
   )
+  let cancelled_run = {
+    ..hosted_waiting.run,
+    cancellation_head: Some(cancellation_journal_head_fixture),
+  }
+  let logical_scope = client_request_logical_scope(cancelled_run.request)
+  let preview = partial_review.checkpoint.required_artifact_cid
+  let correlation = "\"1\""
+  let dispatch_key = @effect.prepare_effect_dispatch_key(
+    logical_scope, preview, correlation, 128, 16, 4,
+  ).unwrap()
+  let locator = @effect.prepare_logical_item_locator(
+    logical_scope, "program", "unit", "save", correlation, 64, 128, 16, 4,
+  ).unwrap()
+  let basis = @effect.prepare_effect_ledger_basis(
+    logical_scope, locator, dispatch_key, scope, scope, scope, scope, scope, "unavailable",
+    scope, scope,
+  ).unwrap()
+  let (effect_ledger, _) = prepare_waiting_effect_entries(
+    client_request_scope_cid(cancelled_run.request),
+    preview,
+    [{ locator, key: dispatch_key, basis, }],
+    None,
+  ).unwrap()
+  let cancelled : ClientEffectClosedOriginal = {
+    ..settlement,
+    current: Some((waiting, (cancelled_run, policy, observation))),
+    checkpoint: { ..settlement.checkpoint, effect_ledger, },
+  }
+  fn stop_effect(
+    original : ClientEffectClosedOriginal,
+    binding : @checkpoint.ResumeBinding,
+    claim : @checkpoint.ResumeClaim,
+    now : Int64,
+  ) {
+    original.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      claim,
+      now,
+      (_, _, _) => Ok(()),
+      stop_binding=Some(binding),
+    )
+  }
+  assert_true(
+    stop_effect(cancelled, stop_binding, current, 1999L)
+    is Ok((ClosedUnsentEffect({ status: @publication.Cancelled, .. }), Some(_))),
+  )
+  assert_true(
+    stop_effect(cancelled, changed_binding, current, 1999L)
+    is Ok((EffectNoLongerResuming, None)),
+  )
+  for (claim, now) in [(previous, 1999L), (current, 2000L)] {
+    assert_true(
+      stop_effect(cancelled, stop_binding, claim, now) is Err(ResumeFenceStale),
+    )
+  }
+  let cancelled_uncertain : ClientEffectClosedOriginal = {
+    ..cancelled,
+    checkpoint: uncertain.checkpoint,
+  }
+  assert_true(
+    stop_effect(cancelled_uncertain, stop_binding, current, 1999L)
+    is Ok((EffectAlreadyEntered, None)),
+  )
   let proof = first_effect_fixture_rejection_proof(
     partial_review, definition_cid, "reviewer", at, cp_limits,
   )

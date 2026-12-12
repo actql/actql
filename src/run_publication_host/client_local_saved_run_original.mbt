@@ -183,7 +183,10 @@ pub fn[E] inspect_client_local_saved_run_reference(
     (
       value.is_unapproved_cancellation() ||
       (
-        value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+        (
+          value.artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+          (companion && value.artifact.checkpoint.kind == @checkpoint.EffectSet)
+        ) &&
         value.state.status == @publication.Cancelled &&
         value.resume_intent.map(intent => intent.state) ==
         Some(@checkpoint.ResumeCompleted)

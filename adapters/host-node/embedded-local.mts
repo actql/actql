@@ -1069,7 +1069,8 @@ import * as publicationStoreModule from '../store-local/publication-store.mjs';
 import type {installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {installCombinedCheckpointReads} from './client-checkpoint-review.mjs';
-import {checkpointSigner, hasInstalledCheckpointOptions, installedCheckpointServices,
+import {createAuthorizationDecisionBudget} from '../host-common/authorization-gate.mjs';
+import {admitInstalledCheckpointSettings, checkpointSigner, hasInstalledCheckpointOptions, installedCheckpointServices,
   installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
   selectInstalledCheckpointRoute, installedCheckpointLimits, signedCheckpointProofs, withCombinedCheckpointDecision,
   hasInstalledHostDecider, installedHostDeciderOptions} from './client-checkpoints.mjs';
@@ -2706,7 +2707,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   if (missingRemoteSubmissionAccount !== undefined) {
     const runtime: Readonly<{
       clientNodeAccountlessHttpsMetadata(database: boolean, hasHostSigning: () => boolean,
-        settings: () => string, hasDecider: () => boolean, hasOldMarker: () => boolean): 'none' | 'empty' | 'retained';
+        settings: () => string, hasOldMarker: () => boolean): 'none' | 'empty' | 'retained';
     }> = await import(runtimeUrl.href);
     function checkpointSettings() {
       if (authorization === undefined) return 'none';
@@ -2715,7 +2716,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     accountlessMetadata = runtime.clientNodeAccountlessHttpsMetadata(hasCanonicalHostDatabase(root),
       () => authorization?.hostKey !== undefined, checkpointSettings,
-      () => authorization != null && hasInstalledHostDecider(authorization),
       () => existsSync(join(root, 'host-format.json')));
   }
   const retainedHttpsCheckpoints = accountlessMetadata === 'retained';
@@ -2789,8 +2789,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
     (mode === 'local' || observationConnection === undefined || checkpointRoute === 'combined-signed')) &&
     checkpointRoute !== 'legacy';
+  const projectSourceModel = mode === 'local' && originalSourcePreparation !== undefined &&
+    !mockSourceInstallation && checkpointModel !== undefined &&
+    selectedSourcePaths.length === 0 && !configuredEffectProfile && effectInstallation === undefined;
   const useCanonicalResult = retainedHttpsCheckpoints || mockSourceInstallation || canonicalAccount &&
-    (usesCombinedEffectSite || (originalSourcePreparation === undefined || ordinaryProjectSource) &&
+    (usesCombinedEffectSite || (originalSourcePreparation === undefined || ordinaryProjectSource || projectSourceModel) &&
       (selectedSourcePaths.length === 0 || combinedSource) &&
       effectInstallation === undefined);
   async function admitExistingStoreLayout() {
@@ -4747,10 +4750,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
         readAuthorization.staticPlanImmediate, {kind: 'configured'});
       const {resultReadLimits} = resultReadSettings();
-      const signing = authorization != null && installedCheckpointServices(authorization) === 'signed'
-        ? {trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey)} : undefined;
-      const actors = signing === undefined ? undefined : checkpointRoles(principalId, signing.trusted, authorization?.reviewReaders);
-      if (authorization != null && signing !== undefined) installedCheckpointLimits(authorization);
+      const signing = authorization != null && installedCheckpointServices(authorization) !== 'none'
+        ? admitInstalledCheckpointSettings(authorization, principalId) : undefined;
+      const actors = signing?.roles;
+      if (signing !== undefined) createAuthorizationDecisionBudget(authorization!).close();
       const checkpointOperation = new Set(['checkpoints', 'checkpoint-review', 'resolve']);
       const checkpointConnection = bindInstalledCheckpointConnection('remote',
         principal => actors?.canList(principal) === true);
@@ -5103,7 +5106,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const workspace = preparation.resultReadWorkspace(moon);
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
     const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
-    const originalSourceAdmission = combinedSource || ordinaryProjectSource;
+    const originalSourceAdmission = combinedSource || ordinaryProjectSource || projectSourceModel;
     const retainsOrdinarySource = originalSourceAdmission || local.retainedStandardSourceAdopted;
     const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
@@ -8814,9 +8817,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             dispatch.operation(request.ref) === undefined,
-            closedWaitingCheckpoint => {
+            (closedWaitingCheckpoint, pendingEffect) => {
               dispatch.cancel(request.ref);
               if (closedWaitingCheckpoint) queueSourceCaptureRetirement(request.ref);
+              if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, request.connection);
             });
           if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
             const {ref, revision} = receipt.cancellation;

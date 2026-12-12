@@ -5,7 +5,7 @@ import crypto, {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import fs, {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import type {CheckpointSummary, CheckpointSigner, Client, EmbeddedHostInstallation, RunReference}
+import type {CheckpointSummary, CheckpointSigner, Client, EmbeddedHostInstallation, ResultReference, RunReference}
   from '@actql/node';
 import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-node/http-host';
 import type {createNodeHostObservability} from '@actql/otel-node';
@@ -25,6 +25,7 @@ type FixtureArguments = {
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
     'contextManager' | 'journalObserver', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
+  projectFiles?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
@@ -256,7 +257,42 @@ if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true
 const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
   : undefined;
-const {connect} = await import(runtime.client) as typeof import('@actql/node');
+// Follow the real native listing cursor rooted in the fixture's Project data.
+const projectSource = options.projectFiles ? {sourceReadSessions: 0} : undefined;
+if (projectSource !== undefined) {
+  const data = join(options.root, 'data');
+  const load = process.dlopen;
+  const sourceDirectories = new WeakSet<object>();
+  const listings = new WeakSet<object>();
+  process.dlopen = function(...args) {
+    // Preserve the omitted flags argument so Node can select its default mode.
+    load.apply(process, args);
+    const [module] = args;
+    const native = (module as NodeJS.Module).exports;
+    if (typeof native.fileRootNext !== 'function') return;
+    const {openFileRoot, openFileDirectory, fileRootNext} = native;
+    const observedOpenRoot = (path: string) => {
+      const handle = openFileRoot(path);
+      if (path === data) sourceDirectories.add(handle);
+      return handle;
+    };
+    const observedOpenDirectory = (parent: object, ...args: unknown[]) => {
+      const handle = openFileDirectory(parent, ...args);
+      if (sourceDirectories.has(parent)) sourceDirectories.add(handle);
+      return handle;
+    };
+    const observedListingNext = (directory: object) => {
+      if (sourceDirectories.has(directory) && !listings.has(directory)) {
+        listings.add(directory);
+        projectSource.sourceReadSessions++;
+      }
+      return fileRootNext(directory);
+    };
+    (module as NodeJS.Module).exports = Object.freeze({...native,
+      openFileRoot: observedOpenRoot, openFileDirectory: observedOpenDirectory, fileRootNext: observedListingNext});
+  };
+}
+const {connect, open: openLocal} = await import(runtime.client) as typeof import('@actql/node');
 const {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {canonical, cid, configuration} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
@@ -282,7 +318,27 @@ if (!existsSync(path('keys.json'))) {
 const keys = read<{reviewerPrivate: string; reviewerPublic: string; hostPrivate: string}>('keys.json');
 const signer: CheckpointSigner = {keyId: 'model-reviewer-key', reviewerId: 'model-reviewer',
   sign: bytes => sign(null, bytes, keys.reviewerPrivate)};
-const base = JSON.parse(readFileSync(runtime.environment, 'utf8'));
+let base = JSON.parse(readFileSync(runtime.environment, 'utf8'));
+let hostLookupExecutionPolicy: EmbeddedHostInstallation['hostLookupExecutionPolicy'];
+let projectModelTransferBytes: ((attempts: bigint) => bigint) | undefined;
+if (options.projectFiles) {
+  const local = import.meta.resolve('@actql/local-node');
+  const {localResourceLookupExecutionPolicy, localFilesLookupExecutionPolicy,
+    selectInstalledLocalMaterializationEnvironment} = await import(
+      new URL('./adapters/host-node/installed-host-policy.mjs', local).href
+    ) as typeof import('../../adapters/host-node/installed-host-policy.mjs');
+  const {LOCAL_FILES_DEFAULT_LIMITS} = await import(
+    new URL('./adapters/connectors/local/host/installed-project-files.mjs', local).href
+  ) as typeof import('../../adapters/connectors/local/host/installed-project-files.mjs');
+  const moon = await import('@actql/local-node/runtime') as unknown as
+    Parameters<typeof selectInstalledLocalMaterializationEnvironment>[0] &
+    Readonly<{clientProgramStandardInferModelTransferBytes(attempts: bigint): bigint}>;
+  projectModelTransferBytes = moon.clientProgramStandardInferModelTransferBytes;
+  hostLookupExecutionPolicy = localResourceLookupExecutionPolicy(moon, moon.clientLocalResourcePolicyOriginal(),
+    localFilesLookupExecutionPolicy([LOCAL_FILES_DEFAULT_LIMITS]));
+  base = JSON.parse(selectInstalledLocalMaterializationEnvironment(moon, canonical(base), undefined,
+    hostLookupExecutionPolicy));
+}
 const configured = configuration(base);
 const environment = JSON.parse(configured.installation.environmentWire);
 const {contract_cid: ignoredTask, ...task} = environment.model_task_contracts[0];
@@ -295,7 +351,9 @@ const {self_cid: ignoredExecution, ...execution} = JSON.parse(configured.install
 void ignoredExecution;
 const runCalls = count + (options.composed ? count : options.secondModelScope ? 1 : 0);
 Object.assign(execution, {model_task_contract_cid: taskCid, max_total_attempts: runCalls,
-  max_total_duration_ms: 500 * runCalls, max_total_wire_bytes: 66536 * runCalls,
+  max_total_duration_ms: 500 * runCalls,
+  max_total_wire_bytes: projectModelTransferBytes === undefined ? 66536 * runCalls
+    : Number(projectModelTransferBytes(BigInt(runCalls))),
   max_total_token_reservation: 33 * runCalls});
 const modelInstallation = Object.freeze({...configured.installation,
   environmentWire: canonical({...environment, evidence_bundle_cid: cid(environment)}),
@@ -340,6 +398,7 @@ const accountConfiguration = canonical({version: 'actql-execution-account-config
     phase === 'preparation-delegate' ? 'delegate' : 'allow'),
     entry('model', 'infer', options.denyInfer ? 'deny' : options.immediate ? 'allow' : 'delegate'),
     entry('effect', 'effect', 'delegate'),
+    ...(options.projectFiles ? [entry('read-project-files', 'read', 'allow')] : []),
     ...(options.permitCancellation ? [{...entry('cancel-run', 'cancel', 'allow'),
       principal: {any_of: [owner]}, resource: {any_of: ['run']}}] : []),
     {entry_id: 'read-original', outcome: 'allow', principal: {any_of: [owner]},
@@ -423,13 +482,18 @@ let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
 const observations: Observation[] = [];
-const output = (value: object) => save(`${phase}-result.json`, {...value, calls: calls().length,
-  observations, source: sourceObservation?.snapshot(),
-  sourceRestoreReads: sourceRestoreReads?.counts,
-  ...(journal === undefined ? {} : {databases: journal.databaseFiles(path('host')),
-    ...(probeLegacySourceRead ? {} : {journal: journal.counts(path('host'))}),
-    ...(probeLegacySourceRead || options.sourceCaptureReadAs !== undefined ? {sourceCaptureFilesOpened} : {})}),
-  ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
+let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
+const output = (value: object) => {
+  const databases = journal?.databaseFiles(path('host'));
+  save(`${phase}-result.json`, {...value, calls: calls().length,
+    observations, source: projectSource ?? sourceObservation?.snapshot(), projectFiles: projectSourceReport,
+    sourceRestoreReads: sourceRestoreReads?.counts, databases,
+    ...(journal === undefined || probeLegacySourceRead || options.projectFiles && databases?.combined === 0
+      ? {} : {journal: journal.counts(path('host'))}),
+    ...(journal !== undefined && (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined)
+      ? {sourceCaptureFilesOpened} : {}),
+    ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
+};
 const crash = (boundary: string, detail: unknown, runId?: string) => {
   output({boundary, detail, runId});
   process.exit(77);
@@ -622,6 +686,7 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
     : options.combined ? {accountConfiguration, observe: authorization.observe}
     : changePreparationAuthority ? {...checkpointAuthorization, accountConfig} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
+  ...(hostLookupExecutionPolicy === undefined ? {} : {hostLookupExecutionPolicy}),
   ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
   llm: {transport: (moon: ModelRuntime) => {
     diagnosticMoon = moon;
@@ -765,10 +830,22 @@ const execute = async () => { try {
       endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
       token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
+  } else if (options.projectFiles) {
+    const {directory: stateDir, ...options} = installation;
+    client = await openLocal({stateDir, durability: 'durable', installation: options});
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (options.projectFiles) {
+    const ref = phase === 'wait'
+      ? (await client!.sql('SELECT path FROM LIST_FILES(files)')).ref
+      : read<ResultReference>('file-result.json');
+    if (phase === 'wait') save('file-result.json', ref);
+    const inventory = await (await client!.attach(ref.run)).result(ref.resultName).all();
+    assert.deepEqual(inventory, [{path: 'alpha'}]);
+    projectSourceReport = {ref, inventory};
+  }
   if (options.expectCaptureReleased) {
     const stopped = read<{runId: string}>('source-capture-stopped.json');
     const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
@@ -949,7 +1026,7 @@ const execute = async () => { try {
     // Failure-only diagnostic through the real Core reader. Public check()
     // accepts text/SQL, so it cannot diagnose this JSON Program directly.
     // This never substitutes for public submission or establishes a pass.
-    if (!acquired && diagnosticMoon !== undefined) {
+    if (!acquired && !options.projectFiles && diagnosticMoon !== undefined) {
       try {
         const wire = modelInstallation.environmentWire;
         const environment = diagnosticMoon.clientProgramCheckEnvironment(wire,

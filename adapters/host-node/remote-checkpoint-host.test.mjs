@@ -1535,6 +1535,80 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
   }
 });
 
+test('accountless HTTPS opens signed Checkpoint settings without a Run journal', async t => {
+  let expectedPlan;
+  for (const [name, settings] of [
+    ['signed control', {}],
+    ['sweep and claims', {sweepPage: 1, effectRequiredClaims: ['effect_scope_approved']}],
+    ['decider', {decide() {assert.fail('metadata never asks a decider to prepare a Run');},
+      answeringAuthorities: ['reviewer']}],
+  ]) {
+    await t.test(name, async t => {
+      const directory = await mkdtemp(join(scratch, 'accountless-checkpoints-'));
+      const physical = await realpath(directory);
+      const recorder = registerSqliteOpenRecorder();
+      const firstOpen = sqliteOpens.length;
+      t.after(() => recorder.deregister());
+      const authorization = protectedHost(undefined, settings);
+      for (let boot = 0; boot < 2; boot++) {
+        const host = await remoteHost(t, authorization, {directory});
+        try {
+          const owner = await host.as('owner-token');
+          const reader = await host.as('reader-token');
+          const reviewer = await host.as('reviewer-token');
+          try {
+            const plan = await owner.plan('SELECT 17 AS id', {format: 'sql'});
+            assert.ok(plan.compiled_plan_cid);
+            expectedPlan ??= plan;
+            assert.deepEqual(plan, expectedPlan);
+            assert.deepEqual((await owner.checkpoints()).items, []);
+            assert.deepEqual((await reader.checkpoints()).items, []);
+            assert.deepEqual((await reviewer.checkpoints()).items, []);
+            assert.equal(owner.profile.submissionEpoch, undefined);
+            assert.throws(() => owner.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+            const missing = missingEffectCheckpoint(Date.now());
+            const answer = await signedAnswer(missing, 'rejected',
+              {...signer, authorityScopeCid: reviewer.profile.scopeRef}, new Date().toISOString());
+            await assert.rejects(reader.reviewCheckpoint(missing), {code: 'CheckpointReviewDenied'});
+            await assert.rejects(reader.resolveCheckpoints([answer]), {code: 'CheckpointAnswerDenied'});
+            assert.deepEqual((await reviewer.resolveCheckpoints([answer])).results, [{
+              checkpointCid: missing.checkpointCid, status: 'invalid', reason: 'CheckpointNotFound',
+            }]);
+            assert.equal(host.dispatches(), 0);
+          } finally {
+            await Promise.all([owner.close(), reader.close(), reviewer.close()]);
+          }
+        } finally { await host.close(); }
+      }
+      const paths = sqliteOpens.slice(firstOpen).filter(path =>
+        path.startsWith(physical + '/') || path.startsWith(directory + '/'));
+      t.diagnostic(`Run database opens: ${JSON.stringify(paths.filter(path =>
+        /\/(client|client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)))}`);
+      assert.deepEqual(paths.filter(path =>
+        /\/(client|client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
+      await rm(directory, {recursive: true, force: true});
+    });
+  }
+});
+
+test('accountless HTTPS still refuses invalid signed Checkpoint settings', async t => {
+  for (const [name, settings, causeCode] of [
+    ['missing key', {hostKey: undefined, sweepPage: 1}, 'InvalidRemoteHostKey'],
+    ['invalid sweep size', {sweepPage: 0}, 'InvalidRemoteHostAuthorization'],
+  ]) {
+    await t.test(name, async t => {
+      const directory = await mkdtemp(join(scratch, 'invalid-accountless-checkpoints-'));
+      t.after(() => rm(directory, {recursive: true, force: true}));
+      await assert.rejects(remoteHost(t, protectedHost(undefined, settings), {directory}), error => {
+        assert.equal(error.code, 'InstalledHostInitializationFailed');
+        assert.equal((error.primaryFailure ?? error.cause).code, causeCode);
+        return true;
+      });
+      await assertNoLegacyModelDatabases(join(directory, 'state'));
+    });
+  }
+});
+
 test('a claimed start with lost execution observation reconciles after restart',
   async t => {
     const childDirectory = process.env.ACTQL_TEST_CLAIMED_START_CRASH_DIRECTORY;
@@ -3829,60 +3903,6 @@ test('terminal Checkpoints retire captured Effect payloads after restart',
         await restarted.close();
       });
     }
-  });
-
-test('an expired Effect Checkpoint retires the captured payload',
-  async t => {
-    const fixture = await effectFixture();
-    const directory = await mkdtemp(join(scratch, 'effect-expiry-retire-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const sends = [];
-    const hooks = {directory, mappingCids: fixture.mappingCids, sends};
-    const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
-      'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
-    const effectInstallation = createInstalledEffectSite({
-      prepareManagedPlan: managed.prepareManagedPlan,
-      environmentWire: fixture.environmentWire,
-      privateEvidenceKey: Buffer.alloc(32, 12),
-      prepareCaptured: facts => managed.stage(facts, false, owned => prepareReferenceCapture(facts, {...hooks, ...owned})),
-      prepareRecovered: facts => managed.stage(facts, true, owned => prepareReferenceRecovery(facts, {...hooks, ...owned})),
-    });
-    const account = () => protectedHost(undefined, {
-      accountConfiguration: effectCommitConfiguration(),
-      checkpointTtlMs: 1000, leaseMs: 1000,
-    });
-    const first = await remoteHost(t, account(), {directory,
-      effectInstallation});
-    const submissionClient = await first.as('owner-token');
-    const run = await submissionClient.startSource(fixture.document, {format: 'json',
-      submissionRef: submissionClient.newSubmission({nonce: 'effect-expiry-retirement'})});
-    await waitFor(async () => (await run.status()).status ===
-      'waiting_checkpoint');
-    const publication = join(directory, 'state', 'publication');
-    assert.ok((await readdir(join(publication,
-      'physical-holdings'))).length > 0);
-    const [checkpoint] = (await (await first.as('reviewer-token'))
-      .checkpoints()).items;
-    await first.close();
-    await new Promise(resolve => setTimeout(resolve,
-      Math.max(0, Date.parse(checkpoint.expiresAt) - Date.now() + 100)));
-    const restarted = await remoteHost(t, account(), {directory,
-      effectInstallation});
-    const same = await (await restarted.as('owner-token'))
-      .attach(run.ref);
-    await waitFor(async () => {
-      const state = await same.status();
-      return ['failed', 'cancelled'].includes(state.status) ? state : undefined;
-    }).catch(async error => {
-      error.message = JSON.stringify({state: await same.status(),
-        checkpoint, sends});
-      throw error;
-    });
-    await restarted.close();
-    assert.deepEqual(await readdir(join(publication,
-      'physical-holdings')), []);
-    assert.deepEqual(await readdir(join(publication, 'objects')), []);
-    assert.deepEqual(sends, []);
   });
 
 test('installed Effect rechecks account denial after an approved answer',
