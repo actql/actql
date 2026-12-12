@@ -22,13 +22,13 @@ import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './m
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
-    'contextManager' | 'journalObserver' | 'root', string>;
+    'contextManager' | 'journalObserver', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
-  changeSource?: boolean; sourceDelegate?: boolean; sourceDeny?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
+  changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
   sourceCaptureStop?: 'preparing' | 'ledger' | 'holding' | 'roster' | 'ciphertext-staged' |
     'ciphertext-linked' | 'ciphertext' | 'retained' | 'terminal';
@@ -213,14 +213,13 @@ if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true
 const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
   : undefined;
-const {connect, RequestHeld} = await import(runtime.client) as typeof import('@actql/node');
+const {connect} = await import(runtime.client) as typeof import('@actql/node');
 const {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {canonical, cid, configuration} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {providerBindingOriginals} = await import(runtime.providerFixture) as typeof import('./model-provider-binding-fixture.mjs');
 const {root, phase, transport = 'local', count = 1, acquired = false,
   checkpointTtlMs = 120_000, providerRevision = 'public-model-fixture-1'} = options;
-const historicalSource = acquired && options.sourceDelegate && options.historicalSource === true;
 const owner = userInfo().username;
 const path = (name: string) => join(root, name);
 mkdirSync(root, {recursive: true});
@@ -369,7 +368,7 @@ if (acquired) {
     acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
     checkEnvironmentWire: canonical(source), accountConfigurationWire: canonical({
       version: 'actql-execution-account-config/0.1', account_id: 'public-model-source',
-      entries: [entry('read-source', 'read', options.sourceDelegate ? 'delegate' : options.sourceDeny ? 'deny' : 'allow')]}),
+      entries: [entry('read-source', 'read', options.sourceDeny ? 'deny' : 'allow')]}),
   }));
 }
 
@@ -873,134 +872,86 @@ const execute = async () => { try {
     return;
   }
   try {
-    if (historicalSource) {
-      if (phase === 'wait-source') {
-        // Author only an unresolved historical-format Source original while
-        // all public Host owners are closed. This is current recovery
-        // coverage, not a claim of earlier public-Host acceptance.
-        assert.equal(existsSync(path('historical-source.json')), false);
-        await client!.close(); client = undefined;
-        if (server) {
-          server.closeAllConnections();
-          await new Promise(resolve => server!.close(resolve)); server = undefined;
-        }
-        await host?.close(); host = undefined;
-        assert.equal(typeof runtime.root, 'string');
-        const {writeSyntheticHistoricalHeldQuery} = await import('./synthetic-historical-held-query.mjs');
-        const original = await writeSyntheticHistoricalHeldQuery({directory: installation.directory,
-          document: JSON.stringify(program), requestId: 'historical-public-model-resume', authorization,
-          sourceProfile: JSON.parse(readFileSync(sourceProfilePath!, 'utf8')),
-          runtimeRootUrl: new URL(runtime.root), mode: transport === 'https' ? 'remote' : 'local',
-          modelEnvironmentWire: modelInstallation.environmentWire,
-          hostCapacityPolicy: base.host_policy_profile.capacity});
-        save('historical-source.json', original);
-        await open();
-      }
-      const original = read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json');
-      assert.equal(original.kind, 'synthetic_historical_format');
-      const found = await client!.lookupRequest(original.requestId);
-      if (found.kind === 'found') run = await client!.attach(found.ref);
-      else {
-        assert.equal(found.kind, 'held');
-        assert.ok(['wait-source', 'approve-source'].includes(phase));
-        assert.equal(found.checkpoint!.checkpointCid, original.checkpointCid);
-      }
-      if (run !== undefined) {
-        if (existsSync(path('run.json'))) assert.deepEqual(run!.ref, read<RunReference>('run.json'));
-        else save('run.json', run!.ref);
-      }
-    } else {
-      const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss' ||
-        phase === 'resume-cancelled-contended';
-      if (!existsSync(path('submission-ref.json'))) {
-        assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
-        save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
-      }
-      const submissionRef = read<SubmissionReference>('submission-ref.json');
-      if (phase === 'approve-replacement-probe') {
-        const original = read<RunReference>('run.json');
-        await assert.rejects(client!.start(program, {submissionRef}), error => {
-          assert.equal((error as ErrorDetail).code, 'SubmissionConflict');
-          const attempt = getSubmissionAttempt(error) as {reason?: string; submissionRef?: SubmissionReference} | undefined;
-          assert.equal(attempt?.reason, 'model_provider_selection');
-          assert.deepEqual(attempt?.submissionRef, submissionRef);
-          return true;
-        });
-        const observed = await client!.lookupSubmission(submissionRef);
-        assert.equal(observed.kind, 'ready');
-        assert.deepEqual(observed.admission.ref, original);
-        run = await client!.attach(original);
-      } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
-      if (existsSync(path('run.json'))) {
-        const original = read<RunReference>('run.json');
-        assert.deepEqual(run!.ref, original);
-      } else save('run.json', run!.ref);
+    const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss' ||
+      phase === 'resume-cancelled-contended';
+    if (!existsSync(path('submission-ref.json'))) {
+      assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
+      save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
     }
+    const submissionRef = read<SubmissionReference>('submission-ref.json');
+    if (phase === 'approve-replacement-probe') {
+      const original = read<RunReference>('run.json');
+      await assert.rejects(client!.start(program, {submissionRef}), error => {
+        assert.equal((error as ErrorDetail).code, 'SubmissionConflict');
+        const attempt = getSubmissionAttempt(error) as {reason?: string; submissionRef?: SubmissionReference} | undefined;
+        assert.equal(attempt?.reason, 'model_provider_selection');
+        assert.deepEqual(attempt?.submissionRef, submissionRef);
+        return true;
+      });
+      const observed = await client!.lookupSubmission(submissionRef);
+      assert.equal(observed.kind, 'ready');
+      assert.deepEqual(observed.admission.ref, original);
+      run = await client!.attach(original);
+    } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
+    if (existsSync(path('run.json'))) {
+      const original = read<RunReference>('run.json');
+      assert.deepEqual(run!.ref, original);
+    } else save('run.json', run!.ref);
   } catch (error) {
-    if (!(error instanceof RequestHeld)) {
-      // Failure-only diagnostic through the real Core reader. Public check()
-      // accepts text/SQL, so it cannot diagnose this JSON Program directly.
-      // This never substitutes for public submission or establishes a pass.
-      if (!acquired && diagnosticMoon !== undefined) {
-        try {
-          const wire = modelInstallation.environmentWire;
-          const environment = diagnosticMoon.clientProgramCheckEnvironment(wire,
-            JSON.parse(wire).evidence_bundle_cid,
-            false, false, true, false, false, false, false);
-          assert.ok(environment, 'DiagnosticModelEnvironmentRejected');
-          const outcome = diagnosticMoon.clientProgramPrepareEffectFreeWithParameters(
-            JSON.stringify(program), 'json', environment, undefined);
-          observations.push({name: 'core_json_preparation_diagnostic', detail: {
-            code: diagnosticMoon.clientProgramPreparationIssueCode(outcome),
-            issue: inspect(diagnosticMoon.clientProgramPreparationIssue(outcome), {depth: 10}),
-          }});
-        } catch (checkError) {
-          observations.push({name: 'core_json_preparation_diagnostic_failed',
-            detail: {code: (checkError as ErrorDetail).code, message: (checkError as ErrorDetail).message}});
-        }
+    // Failure-only diagnostic through the real Core reader. Public check()
+    // accepts text/SQL, so it cannot diagnose this JSON Program directly.
+    // This never substitutes for public submission or establishes a pass.
+    if (!acquired && diagnosticMoon !== undefined) {
+      try {
+        const wire = modelInstallation.environmentWire;
+        const environment = diagnosticMoon.clientProgramCheckEnvironment(wire,
+          JSON.parse(wire).evidence_bundle_cid,
+          false, false, true, false, false, false, false);
+        assert.ok(environment, 'DiagnosticModelEnvironmentRejected');
+        const outcome = diagnosticMoon.clientProgramPrepareEffectFreeWithParameters(
+          JSON.stringify(program), 'json', environment, undefined);
+        observations.push({name: 'core_json_preparation_diagnostic', detail: {
+          code: diagnosticMoon.clientProgramPreparationIssueCode(outcome),
+          issue: inspect(diagnosticMoon.clientProgramPreparationIssue(outcome), {depth: 10}),
+        }});
+      } catch (checkError) {
+        observations.push({name: 'core_json_preparation_diagnostic_failed',
+          detail: {code: (checkError as ErrorDetail).code, message: (checkError as ErrorDetail).message}});
       }
-      throw error;
     }
-    assert.equal(acquired && options.sourceDelegate, true);
+    throw error;
   }
-  if (phase === 'wait' || phase === 'wait-source') {
-    const expectedKind = phase === 'wait-source' ? 'read_access' : 'model_invocation';
+  if (phase === 'wait') {
+    const expectedKind = 'model_invocation';
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
     if (options.signBeforeExpiry) save('expired-model-signed.json', [await signCheckpointAnswer(summary, 'approved', signer)]);
     const reviewWire = new TextDecoder().decode((await client!.reviewCheckpoint(summary)).bytes);
-    if (transport === 'https' && expectedKind === 'model_invocation' &&
-        (options.legacyFence || options.accountlessAnswer !== undefined)) {
+    if (transport === 'https' && (options.legacyFence || options.accountlessAnswer !== undefined)) {
       save('original-model-review.json', reviewWire);
-    }
-    if (historicalSource && expectedKind === 'read_access') {
-      assert.equal(reviewWire, read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json').reviewWire);
     }
     const review = JSON.parse(reviewWire);
     save(`${expectedKind}-summary.json`, summary);
     await assertSeparateReviewDisclosure(summary);
     assert.equal(calls().length, options.expectedPriorCalls ?? 0);
-    if (expectedKind === 'model_invocation') {
-      assert.equal(typeof (summary.subject as RunSubject).runId, 'string');
-      assert.ok((summary.subject as RunSubject).runId.length > 0);
-      assert.equal((summary.subject as RunSubject).runDefinitionCid, run!.ref.runDefinitionCid);
-      assert.equal(summary.requiredArtifact.type, 'model_invocation_scope');
-      assert.deepEqual(summary.requirements, ['invocation_scope_approved']);
-      assert.equal(review.displayed_scope.model_invocation_scope_cid, summary.requiredArtifact.cid);
-      assert.equal(review.displayed_scope.model_call_slot_cids.length, count);
-    }
-    if (expectedKind === 'model_invocation' && options.assertModelInputReleased) {
+    assert.equal(typeof (summary.subject as RunSubject).runId, 'string');
+    assert.ok((summary.subject as RunSubject).runId.length > 0);
+    assert.equal((summary.subject as RunSubject).runDefinitionCid, run!.ref.runDefinitionCid);
+    assert.equal(summary.requiredArtifact.type, 'model_invocation_scope');
+    assert.deepEqual(summary.requirements, ['invocation_scope_approved']);
+    assert.equal(review.displayed_scope.model_invocation_scope_cid, summary.requiredArtifact.cid);
+    assert.equal(review.displayed_scope.model_call_slot_cids.length, count);
+    if (options.assertModelInputReleased) {
       await until(() => observations.filter(value => value.name === 'model_input_custody_changed')
         .at(-1)?.detail.retainedInputs === 0);
     }
-    const state = run === undefined ? undefined : await run!.status();
-    if (state !== undefined) assert.equal(state.run_id, (summary.subject as RunSubject).runId);
-    output({summary, review, runId: state?.run_id, status: state?.status ?? 'held',
-      ...(historicalSource ? {originalKind: read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json').kind} : {})});
+    const state = await run!.status();
+    assert.equal(state.run_id, (summary.subject as RunSubject).runId);
+    output({summary, review, runId: state.run_id, status: state.status});
   } else {
     let resolution: Awaited<ReturnType<Client['resolveCheckpoints']>> | undefined;
     let cancellationRecovery: {cancelRef: CancelRef; first?: unknown; second?: unknown; unknownCode?: string} | undefined;
     if (phase.startsWith('approve') || phase === 'reject') {
-      const kind = phase === 'approve-source' ? 'read_access' : 'model_invocation';
+      const kind = 'model_invocation';
       const summary = read<CheckpointSummary>(`${kind}-summary.json`);
       resolution = await client!.resolveCheckpoints([{checkpoint: summary,
         decision: phase === 'reject' ? 'rejected' : 'approved'}], {signer});
@@ -1015,7 +966,7 @@ const execute = async () => { try {
         const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
         for (const [token, context] of [['fixture-metadata-only', connection],
           ['fixture-owner', {...connection, workspaceId: 'unbound-workspace'}]] as const) {
-          const response = await fetch(endpoint, {method: 'POST',
+          const response: Response = await fetch(endpoint, {method: 'POST',
             headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
             body: JSON.stringify({connection: context, ref: run!.ref, cancelId: 'foreign-cancel',
               expectedRevision: state.control!.revision, attemptRef: {operation: 'cancel', attemptId: 'foreign-attempt'}})});
@@ -1111,22 +1062,6 @@ const execute = async () => { try {
     } else if (cancellationRecovery !== undefined) {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control, cancellationRecovery});
-    } else if (phase === 'approve-source') {
-      const found = await until(async () => {
-        const lookup = historicalSource
-          ? await client!.lookupRequest(read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json').requestId)
-          : await client!.lookupSubmission(read<SubmissionReference>('submission-ref.json'));
-        return lookup.kind === (historicalSource ? 'found' : 'ready') ? lookup : undefined;
-      });
-      run = await client!.attach(historicalSource ? (found as Extract<typeof found, {kind: 'found'}>).ref :
-        (found as Extract<typeof found, {kind: 'ready'}>).admission.ref);
-      save('run.json', run!.ref);
-      const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === 'model_invocation'));
-      save('model_invocation-summary.json', summary);
-      assert.equal(calls().length, 0, 'Source approval cannot authorize Model I/O');
-      const state = await run!.status();
-      assert.equal(state.run_id, (summary.subject as RunSubject).runId);
-      output({summary, runId: state.run_id, status: state.status, resolution});
     } else if (phase === 'cancel-unknown-during-lease') {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control});

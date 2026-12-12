@@ -324,6 +324,45 @@ test('A1: an allowed read runs; a denied read acquires nothing', async t => {
   assert.deepEqual(await deniedClient.lookupSubmission(deniedRef), refusal);
 });
 
+test('a delegated Source read refuses the current submission before acquiring rows', async t => {
+  const host = await acquiringHost(t);
+  const owner = await host.as('owner-token');
+  const submissionRef = owner.newSubmission({nonce: 'source-delegate'});
+  let refused;
+  await assert.rejects(owner.startSource(program, {format: 'json', submissionRef,
+    parameters: {minimum: 1}}), error => {
+    assert.equal(error.code, 'SubmissionPreparationFailed');
+    refused = getSubmissionOutcome(error);
+    assert.equal(refused.kind, 'preparation_failed');
+    assert.deepEqual(refused.submissionRef, submissionRef);
+    assert.equal(refused.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    return true;
+  });
+  async function assertRefusedWithoutRead(host, owner) {
+    assert.deepEqual(await owner.lookupSubmission(submissionRef), refused);
+    const reviewer = await host.as('reviewer-token');
+    try {
+      assert.deepEqual((await reviewer.checkpoints()).items, []);
+    } finally {
+      await reviewer.close();
+    }
+    assert.equal(host.count('dispatch_reserved'), 0);
+    assert.equal(host.count('acquisition_started'), 0);
+  }
+  await assertRefusedWithoutRead(host, owner);
+  await owner.close();
+  await host.close();
+
+  const reopened = await acquiringHost(t, {directory: host.root, profile: host.source});
+  const coldOwner = await reopened.as('owner-token');
+  try {
+    await assertRefusedWithoutRead(reopened, coldOwner);
+  } finally {
+    await coldOwner.close();
+    await reopened.close();
+  }
+});
+
 test('A2: a delegated read is permitted or rejected at once by the Host',
   async t => {
     let answer = 'permit';
