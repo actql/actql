@@ -90,6 +90,8 @@ pub fn client_authorize_node_source_capture_read(@journal.Journal, ClientNodeMod
 
 pub fn client_begin_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalPhysicalReadStamp) -> Result[@run_publication_host.ClientJournalStampedWrite, Unit]
 
+pub fn client_begin_node_effect_capture_retirement(@journal.Journal, ClientNodeEffectCaptureRetirement, FixedArray[@run_publication.CapturedEffectSourceArtifact], ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals) -> ClientNodeEffectCaptureRetirement
+
 pub fn client_begin_node_source_capture_retirement(ClientNodeSourceCaptureCleanup, String, Bool, Bool, FixedArray[SourceCaptureLogicalHolding], FixedArray[SourceCaptureHolding], (Int64) -> Bool) -> Result[ClientNodeSourceCaptureRetirement?, @journal.HostError]
 
 pub fn client_bind_journal_fact_generation(@run_publication_host.ClientJournalPhysicalConnection) -> @run_publication_host.ClientJournalFactGeneration
@@ -218,7 +220,7 @@ pub fn client_commit_node_effect_first_write(@journal.Journal, @client_local_hos
 
 pub fn client_commit_node_effect_target_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim?, String, @checkpoint_runtime.ResumeBinding, String, ClientNodeEffectJournalAccess, String, String, String, ClientNodeModelEvidenceStorage, Int64, ClientNodeTargetCheckpointReplacement?, (() -> Int64)?) -> (String, String, String, String, () -> Bool, (@run_publication_host.ClientJournalPhysicalRow) -> Bool)
 
-pub fn client_commit_node_effect_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim?, String, @checkpoint_runtime.ResumeBinding, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit, String, String, @run_publication.RunEvidenceValue, ClientNodeModelEvidenceStorage, Int64, ClientNodeEffectCheckpointCapture, ClientNodeTargetCheckpointReplacement?, ClientNodeEffectJournalAccess?, (() -> Int64)?) -> (String, String, String, String, () -> Bool, (@run_publication_host.ClientJournalPhysicalRow) -> Bool)
+pub fn client_commit_node_effect_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim?, () -> Unit, @run_publication.RunEvidenceValue, ClientNodeModelEvidenceStorage, Int64, ClientNodeEffectCheckpointCapture, ClientNodeTargetCheckpointReplacement?, ClientNodeEffectAwaitingCapture, ClientNodeEffectCaptureLocator) -> (String, String, String, String, () -> Bool, (@run_publication_host.ClientJournalPhysicalRow) -> Bool)
 
 pub fn client_commit_node_model_waiting_checkpoint(@journal.Journal, ClientNodeModelWaitingInput, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, Int64) -> (String, String, String, String, (String) -> Bool)
 
@@ -296,11 +298,15 @@ pub fn client_effect_row_targets_existing(String) -> Bool
 
 pub fn client_encode_submission_epoch_custody(Bytes, Double, Double) -> Result[Bytes, Unit]
 
+pub fn client_finish_node_effect_capture_retirement(@journal.Journal, ClientNodeEffectCaptureRetirement, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals) -> Unit
+
 pub fn client_finish_node_model_resource_cut(ClientNodeModelCutMatch, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, ClientNodeModelEntryResume?) -> Result[Unit, @journal.HostError]
 
 pub fn client_finish_node_model_resume_stop(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, @checkpoint_runtime.ModelInvocationGrant, String, ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
 
 pub fn client_finish_node_source_capture_retirement(ClientNodeSourceCaptureRetirement, FixedArray[SourceCaptureLogicalHolding]) -> Result[Unit, @journal.HostError]
+
+pub fn client_fund_node_effect_capture_construction(Int32, Int32, (Int64) -> Bool) -> Bool
 
 pub fn client_host_signer_allows_kind(@run_publication_host.ClientHostSignerSelection, String) -> Bool
 
@@ -484,6 +490,8 @@ pub fn client_local_signing_use_prepare(@remote_credential.LocalSigningCredentia
 
 pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUse) -> String raise NodeHostFailure
 
+pub fn client_match_node_effect_capture_locator(ClientNodeEffectCaptureLocator, ClientNodeEffectCaptureLocator) -> Bool
+
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
 pub fn client_node_account_may_allow_effect(AuthorizationAccount, String?) -> Bool
@@ -514,7 +522,9 @@ pub fn client_node_decider_request(@run_publication_host.PreparedClientProgram, 
 
 pub fn client_node_effect_capture_original(ClientNodeValuesPhysicalClaim) -> @run_publication_host.ClientEffectCaptureOriginal?
 
-pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?) -> Bool
+pub fn client_node_effect_capture_retirement_needs_original(ClientNodeEffectCaptureRetirementSelection, ClientNodeEffectCaptureLocator?) -> Result[Bool, @journal.HostError]
+
+pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
 pub fn client_node_effect_live_materials(@run_publication_host.ClientEffectJournalMaterials) -> ClientNodeEffectLiveMaterials
 
@@ -6196,6 +6206,8 @@ pub fn client_program_with_captured_task_journal_materials(@client_local_host.Cl
 
 pub fn client_program_with_relation_sample_journal(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientCheckedRelationSampleProfile, @client_local_host.InstalledRelationSamplePrefix, () -> Bool, (String, String, String, String, String, () -> Bool, Int32) -> Bool) -> Result[Unit, @client_local_host.InstalledRelationSampleAdoptionIssue]
 
+pub fn client_program_with_request_effect_dispatch_original(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, ((() -> Bool) -> Bool) -> Bool) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
+
 pub fn client_program_with_request_result_capture_scratch(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, ((Int32) -> Bool) -> Bool) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_with_values_row_limit(@run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.PreparedClientProgram?
@@ -6346,7 +6358,11 @@ pub fn client_read_node_direct_model_send_mask(@journal.Journal, String, Int32) 
 
 pub fn client_read_node_effect_capture_generations(@journal.Journal, ClientNodeEffectOpenedResume, FixedArray[@run_publication.CapturedEffectSourceArtifact], ClientNodeEffectPublicationCapture, FixedArray[ClientNodeEffectDependencyPayload], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectPayloadGeneration], ClientNodeEffectResolutionIssue]
 
+pub fn client_read_node_effect_capture_retirement_page(@journal.Journal, String) -> Result[ClientNodeEffectSourceRetirementPage, @journal.HostError]
+
 pub fn client_read_node_effect_dispatch_receipt_set(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess) -> Result[@run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectResolutionIssue]
+
+pub fn client_read_node_effect_retirement_capture(@journal.Journal, String, ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals) -> Result[ClientNodeEffectRetirementCapture?, @journal.HostError]
 
 pub fn client_read_node_effect_signing_original(@journal.Journal, String, String, String, UInt64, UInt64, String, String, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, () -> String) -> Result[ClientNodeEffectSigningOriginal, ClientNodeEffectResolutionIssue]
 
@@ -6450,6 +6466,8 @@ pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendVa
 
 pub fn client_require_node_published_result(@run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> @run_publication_host.ClientLocalNodeValuesInstalledPolicy
 
+pub fn client_reserve_node_effect_waiting_capture(@journal.Journal, ClientNodeValuesPhysicalClaim?, String, @checkpoint_runtime.ResumeBinding, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit, String, String, ClientNodeModelEvidenceStorage, ClientNodeEffectCheckpointCapture, ClientNodeEffectCaptureLocator, ClientNodeTargetCheckpointReplacement?, ClientNodeEffectJournalAccess?, (() -> Int64)?) -> ClientNodeEffectAwaitingCapture
+
 pub fn client_resolve_node_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding?, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices, ClientNodeModelEvidenceStorage?, @run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> ClientNodeEffectAnswer
 
 pub fn client_resolve_node_checkpoint_without_original(ClientNodeEffectAnswerInput, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (String) -> @run_publication_host.ClientEffectResolutionReviewer?) -> String
@@ -6509,6 +6527,8 @@ pub fn client_select_node_cold_debug_entry(@run_publication_host.ClientLocalSave
 pub fn client_select_node_combined_reconciliation(@run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool, (Int64) -> Bool) -> Result[String, String]
 
 pub fn client_select_node_direct_model_publication(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> Result[(@run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeValuesPublication, @run_publication.PublicationContract, String), @journal.HostError]
+
+pub fn client_select_node_effect_capture_retirement(@journal.Journal, String, ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals) -> Result[ClientNodeEffectCaptureRetirementSelection?, @journal.HostError]
 
 pub fn client_select_node_evidence_key(ClientNodeLocalJournalInstallation?, String, Bool, (String, Int32) -> @js_async.Promise[Bytes], (String, Bytes) -> @js_async.Promise[Bytes], Bytes?, Bool) -> @js_async.Promise[Result[NodeContentKeySelection, @journal.HostError]]
 
@@ -8729,13 +8749,29 @@ pub(all) struct ClientNodeEffectAnswerInput {
   approvalEvidenceWire : String
 }
 
+type ClientNodeEffectAwaitingCapture
+
 pub(all) enum ClientNodeEffectBatchResponse {
   RecordedEffectBatch(FixedArray[@effect_application.EffectLedgerEntry], JsEffectSendValue)
   RetainedEffectBatch(FixedArray[@effect_application.EffectRowAction])
 }
 
+pub(all) struct ClientNodeEffectCaptureLocator {
+  holding_cid : String
+  ciphertext_cid : String
+  byte_count : Int64
+}
+
+type ClientNodeEffectCaptureRetirement
+
+pub(all) struct ClientNodeEffectCaptureRetirementSelection {
+  original : ClientNodeEffectCaptureRetirement
+  locator : ClientNodeEffectCaptureLocator
+  definition : @run_publication.PublicationContract
+  request : @run_publication_host.ClientRequestIdentity
+}
+
 pub(all) struct ClientNodeEffectCheckpointCapture {
-  body : Bytes
   originals : FixedArray[@run_publication_host.ClientJournalPhysicalExactRow]
   claims : FixedArray[@run_publication_host.ClientEffectDispatchClaim]
   source_shares : FixedArray[ClientNodeEffectSourceShare]
@@ -8769,7 +8805,9 @@ pub(all) struct ClientNodeEffectJournalAccess {
   fund_body : (Int64) -> Bool
   fund_construction : ((Int64) -> Bool)?
   fund_run : (String, Int32, Double, Double, Int32, Int32) -> Bool
+  fund_submission : ((String, Int32, Double, Double, Int32, Int32) -> Bool)?
   fund_nested : (Int32, Int32, Int32) -> Bool
+  with_dispatch_original : ((((() -> Bool) -> Bool) -> Unit) -> Unit)?
 }
 
 pub(all) struct ClientNodeEffectLiveMaterials {
@@ -8801,6 +8839,7 @@ pub(all) struct ClientNodeEffectPublicationCapture {
   manifest : @run_publication.PublicationContract
   computation_receipt : @run_publication.PublicationContract
   captured_run : @run_publication.PublicationContract
+  prepared_capture : @run_publication.PreparedCapturedEffectRun?
 }
 
 pub(all) struct ClientNodeEffectPublisherAccess {
@@ -8871,7 +8910,7 @@ pub(all) struct ClientNodeEffectResumeAdmissionInput {
 pub(all) struct ClientNodeEffectResumeDescription {
   checkpoint_wire : String
   continuation : String
-  capture : String
+  capture : ClientNodeEffectCaptureLocator
   intent_id : String
   claimant : String
   generation : Int64
@@ -8900,14 +8939,20 @@ pub(all) struct ClientNodeEffectResumeMaterials {
   admission : @run_publication_host.ClientEffectResumeAdmission
   original : @run_publication_host.ClientEffectResumeSubmission
   continuation : Bytes
-  capture : Bytes
+  capture : ClientNodeEffectCaptureLocator
   ledger : FixedArray[@effect_application.EffectLedgerEntry]
+}
+
+pub(all) struct ClientNodeEffectRetirementCapture {
+  definition : @run_publication.PublicationContract
+  locator : ClientNodeEffectCaptureLocator
+  request : @run_publication_host.ClientRequestIdentity
 }
 
 pub(all) struct ClientNodeEffectSigningOriginal {
   original : @run_publication_host.ClientEffectCheckpointSigningOriginal
   summary_wire : String
-  capture : String
+  capture : ClientNodeEffectCaptureLocator
 }
 
 pub(all) struct ClientNodeEffectSigningRecords {
@@ -8918,8 +8963,8 @@ pub(all) struct ClientNodeEffectSigningRecords {
 pub(all) struct ClientNodeEffectSourceRetirementOriginals {
   features : FixedArray[Bool]
   fund_submission : (String, Int32, Double, Double, Int32, Int32) -> Bool
-  with_captured_sources : (Bytes, @run_publication.PublicationContract, (FixedArray[@run_publication.CapturedEffectSourceArtifact]) -> Unit) -> Unit
-  storage : ClientNodeModelEvidenceStorage
+  with_captured_sources : (ClientNodeEffectCaptureLocator, @run_publication.PublicationContract, (FixedArray[@run_publication.CapturedEffectSourceArtifact]) -> Unit) -> Unit
+  fund_capture : (Int64) -> Bool
   live : (String) -> Bool
   stopped : (@run_publication_host.ClientLocalExecutionOwnerOriginal) -> Bool
   drained_owner : @run_publication_host.ClientLocalExecutionOwnerOriginal?

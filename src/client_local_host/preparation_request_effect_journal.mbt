@@ -283,6 +283,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
     indexed_store=true,
     publication_store=Some(publication_store),
     source_free_policy=Some(data_policy),
+    before_ready_construction=Some(encode),
   ).bind(candidate => {
     @publication_host.prepare_client_local_node_effect_first_write(
       observed, candidate, installed_policy, request_observed_at, read, encode, custody_lost,

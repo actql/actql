@@ -619,12 +619,12 @@ fn write_client_submitted_row_tail(
 /// Project the original candidate for the existing physical row writer.
 /// Callers supply the authenticated candidate and its construction backing.
 /// The preparing revision is the actual CAS coordinate, in decimal text.
-pub fn[Plan] client_submitted_run_candidate_wire(
+pub fn client_submitted_run_candidate_wire(
   fields : (String, String, Bytes, Bytes, Bytes),
   issued~ : (Int64, Bytes)? = None,
   reference_locator~ : (String, Bytes)? = None,
   run_id_locator~ : ClientSavedRunIdLocatorPlan? = None,
-  task_materials~ : ClientTaskMaterialsOriginal[Plan]? = None,
+  material_chunks~ : Array[(String, String)]? = None,
   preparing_revision~ : Int64,
 ) -> Result[String, ClientJournalEncodingIssue] {
   if preparing_revision < 0L || preparing_revision == 9223372036854775807L {
@@ -693,10 +693,10 @@ pub fn[Plan] client_submitted_run_candidate_wire(
         @encode.end_object(writer)
       }
     }
-    if task_materials is Some(original) {
+    if material_chunks is Some(chunks) {
       @encode.key(writer, "task_materials")
       @encode.begin_array(writer)
-      for (key, body) in client_task_materials_original_chunks(original) {
+      for (key, body) in chunks {
         @encode.begin_object(writer)
         @encode.key(writer, "key")
         @encode.string_value(writer, key)

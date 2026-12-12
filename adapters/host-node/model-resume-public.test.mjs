@@ -883,6 +883,7 @@ for (const transport of ['local', 'https']) {
     const waiting = f.phase('wait');
     const cancelled = f.phase('approve-cancel-saved');
     assertSameRun(waiting, cancelled);
+    assert.equal(cancelled.cancellation?.kind, 'accepted');
     assert.equal(cancelled.status, 'cancelled');
     assertSends(f, ['alpha']);
     assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
@@ -1193,8 +1194,10 @@ for (const transport of ['local', 'https']) {
 for (const finishWaitingModel of ['cancel', 'expire']) {
   test(`public Source and Model local: ${finishWaitingModel} releases the waiting Source capture without restart`, async t => {
     const f = await fixture(t, {transport: 'local', acquired: true, permitCancellation: true,
-      observeSourceModelBoundary: true, checkpointTtlMs: 6000, finishWaitingModel});
+      observeSourceModelBoundary: true, finishWaitingModel,
+      ...(finishWaitingModel === 'expire' ? {checkpointTtlMs: 6000} : {})});
     const closed = f.phase('wait');
+    if (finishWaitingModel === 'cancel') assert.equal(closed.cancellation?.kind, 'accepted');
     assert.equal(closed.status, 'cancelled');
     assert.equal(closed.sourceCaptureReleased, true);
     assert.equal(closed.source.sourceReadSessions, 1);
@@ -1389,6 +1392,7 @@ test('public Model local: an unreadable stop recovery keeps cancellation fenced'
 test('public Model: immediate running cancellation waits for stop and retains the saved response across restart', async t => {
   const f = await fixture(t, {immediate: true, count: 3});
   const cancelled = f.phase('immediate-cancel-saved');
+  assert.equal(cancelled.cancellation?.kind, 'accepted');
   assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
   assertSends(f, ['alpha']);
   assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);

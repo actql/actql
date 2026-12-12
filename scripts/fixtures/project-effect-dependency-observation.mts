@@ -3,9 +3,10 @@
 // tests, without opening a Host, manufacturing evidence, or mutating the Store.
 import assert from 'node:assert/strict';
 import {createDecipheriv, createHash} from 'node:crypto';
-import {constants} from 'node:fs';
+import {constants, existsSync} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 
 type DependencyData = {kind: string; cid: string; body: unknown};
 type DependencyWire = {kind: string; cid: string; wire: string};
@@ -38,17 +39,43 @@ const decoded = (text: string, size?: number) => {
   return bytes;
 };
 
+function observeCombinedCapture(path: string, runDefinitionCid: string) {
+  const journal = new DatabaseSync(path, {readOnly: true});
+  try {
+    const [row, other] = journal.prepare(
+      "SELECT record_key, revision, body FROM actql_records WHERE namespace = 'effect_capture_custody'",
+    ).all();
+    assert(row && other === undefined);
+    assert.equal(row.revision, 1);
+    const [saved, extraRun] = journal.prepare(
+      "SELECT body FROM actql_records WHERE namespace = 'client_runs'",
+    ).all();
+    assert(saved && extraRun === undefined);
+    const run = JSON.parse(Buffer.from(saved.body as Uint8Array).toString('utf8'));
+    const definition = JSON.parse(run.run_definition);
+    assert.equal(definition.run_definition_cid, runDefinitionCid);
+    const checkpoint = JSON.parse(JSON.parse(run.checkpoint).checkpoint);
+    assert.match(checkpoint.checkpoint_cid, cidPattern);
+    assert.equal(row.record_key, `${definition.run_id}:${checkpoint.checkpoint_cid}`);
+    assert.equal(Buffer.byteLength(String(row.record_key)), 108);
+    const [, storeAuthority] = JSON.parse(run.publication_binding);
+    return {storeAuthority: String(storeAuthority), locator: Buffer.from(row.body as Uint8Array)};
+  } finally {journal.close();}
+}
+
 export async function observeProjectEffectDependencies(stateDir: string, ref: {runDefinitionCid: string}, maximumBytes: number,
   keySelection: 'ordinary' | 'project-mock' = 'ordinary') {
   assert(cidPattern.test(ref?.runDefinitionCid));
   assert(Number.isSafeInteger(maximumBytes) && maximumBytes > 0);
   assert(['ordinary', 'project-mock'].includes(keySelection));
   const root = join(stateDir, 'publication');
-  const store = JSON.parse(await readOriginal(join(root, 'store.json'), maximumBytes) as unknown as string);
-  assert(cidPattern.test(store.store_authority_cid));
+  const journalPath = join(stateDir, 'state', 'client.sqlite3');
+  const combined = existsSync(journalPath) ? observeCombinedCapture(journalPath, ref.runDefinitionCid) : undefined;
+  const storeAuthority = combined?.storeAuthority ??
+    JSON.parse(await readOriginal(join(root, 'store.json'), maximumBytes) as unknown as string).store_authority_cid;
+  assert(cidPattern.test(storeAuthority));
   const recordCid = digest(canonical({run_definition_cid: ref.runDefinitionCid,
-    store_authority_cid: store.store_authority_cid,
-    version: 'actql-effect-computation-record/0.1'}));
+    store_authority_cid: storeAuthority, version: 'actql-effect-computation-record/0.1'}));
   const holding = JSON.parse(await readOriginal(
     join(root, 'physical-holdings', recordCid.slice(7) + '.json'), maximumBytes) as unknown as string);
   assert.equal(holding.holding_cid, recordCid);
@@ -60,6 +87,13 @@ export async function observeProjectEffectDependencies(stateDir: string, ref: {r
   const encrypted = await readOriginal(join(root, 'objects', object.cid.slice(7)), maximumBytes);
   assert.equal(encrypted.byteLength, object.byte_count);
   assert.equal(digest(encrypted), object.cid);
+  if (combined !== undefined) {
+    const {locator} = combined;
+    assert.equal(locator.byteLength, 72);
+    assert.equal(locator.subarray(0, 32).toString('hex'), recordCid.slice(7));
+    assert.equal(locator.subarray(32, 64).toString('hex'), object.cid.slice(7));
+    assert.equal(locator.readBigUInt64LE(64), BigInt(encrypted.length));
+  }
   const envelope = JSON.parse(encrypted as unknown as string);
   assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
   // The fixture explicitly names its original installation. Never try other
@@ -82,7 +116,7 @@ export async function observeProjectEffectDependencies(stateDir: string, ref: {r
   try {
     const record = JSON.parse(plaintext as unknown as string);
     assert.equal(record.version, 'actql-completed-effectful-capture/0.1');
-    assert.equal(record.store_authority_cid, store.store_authority_cid);
+    assert.equal(record.store_authority_cid, storeAuthority);
     assert.equal(JSON.parse(record.run_definition).run_definition_cid, ref.runDefinitionCid);
     const captured = JSON.parse(record.captured_run);
     assert.equal(captured.captured_run_cid, holding.manifest_cid);
