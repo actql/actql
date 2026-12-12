@@ -494,7 +494,7 @@ pub fn client_node_accountless_https_metadata(Bool, () -> Bool, Bool, () -> Stri
 
 pub fn client_node_accountless_https_operation(String) -> Bool
 
-pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]
+pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, String?) -> Result[String?, ClientNodeEffectResolutionIssue]
 
@@ -526,7 +526,7 @@ pub fn client_node_host_connection_matches(String, String, String, String, Strin
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
-pub fn client_node_inspect_run(String, String, () -> @js_async.Promise[NodeInspectValue], () -> Unit, () -> NodeInspectOriginal, () -> @js_async.Promise[NodeInspectValue]) -> @js_async.Promise[NodeInspectOutcome]
+pub fn client_node_inspect_run(String, String, () -> @js_async.Promise[NodeInspectValue], () -> Unit, () -> NodeInspectOriginal, () -> @js_async.Promise[NodeInspectValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
 
@@ -566,9 +566,9 @@ pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDeb
 
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
-pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[NodeRunPlanOutcome]
+pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[@journal.HostOperationOutcome]
 
-pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> NodeRunPlanOutcome
+pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> @journal.HostOperationOutcome
 
 pub fn client_node_resumed_model_journal_original(ClientNodeValuesPublication, @run_publication_host.ClientLocalNodeValuesPublicationBinding) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
@@ -630,7 +630,7 @@ pub fn client_node_values_submission_current(Bool, () -> Bool, () -> Bool) -> ()
 
 pub fn client_node_values_submission_originals(@run_publication_host.ClientLocalNodeValuesSubmission) -> (@run_publication_host.ClientSavedSubmissionSnapshot, Double, Double, (String, Double, Double)?, String, String, (String, String)?, (String, String)?, String?)
 
-pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -> @js_async.Promise[Unit], () -> @js_async.Promise[Unit], () -> @js_async.Promise[NodeWaitState]) -> @js_async.Promise[NodeWaitOutcome]
+pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -> @js_async.Promise[Unit], () -> @js_async.Promise[Unit], () -> @js_async.Promise[NodeWaitState]) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_wait_source_unavailable(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, Bool, Bool) -> Bool
 
@@ -9502,8 +9502,6 @@ type NodeAttachInput
 
 type NodeAttachOriginal
 
-type NodeAttachOutcome
-
 type NodeAttachScope
 
 type NodeCancellationData
@@ -9524,8 +9522,6 @@ pub type NodeEffectRetirementDirectory
 pub type NodeEffectRetirementFiles
 
 type NodeInspectOriginal
-
-type NodeInspectOutcome
 
 type NodeInspectProjection
 
@@ -9565,8 +9561,6 @@ pub type NodeResultPayloadReader
 pub type NodeResultPayloadWriter
 
 type NodeRunPlanOriginal
-
-type NodeRunPlanOutcome
 
 type NodeRunPlanWires
 
@@ -9615,8 +9609,6 @@ pub type NodeSubmissionLookupData
 
 #external
 pub type NodeValuesSubmitData
-
-type NodeWaitOutcome
 
 type NodeWaitRequest
 
