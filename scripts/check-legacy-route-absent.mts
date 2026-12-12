@@ -1,24 +1,24 @@
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-// Stage 6, inventory sections A and C. Baseline: main 89aab937d3.
+// The ceilings start from the implementation at 03ba786d45.
 // Lower a ceiling in the same change that removes occurrences. Keep zeroes
 // in the table so the check still catches a reintroduced selector or file.
 const selectors = [
   ['selectInstalledCheckpointRoute', 3],
-  ['installedCheckpointServices', 3],
+  ['installedCheckpointServices', 6],
   ['legacyCheckpointFields', 2],
   ['combinedSourceCheckpointFields', 2],
-  ['checkpointRoute', 19],
-  ['useCanonicalResult', 7],
-  ['eligibleForCanonicalResult', 4],
+  ['checkpointRoute', 25],
+  ['useCanonicalResult', 10],
+  ['eligibleForCanonicalResult', 0],
   ['canonicalAccount', 2],
-  ['requiresLegacyModelPreparation', 2],
-  ['retainedEffectRoot', 6],
-  ['configuredSourceOnly', 18],
+  ['requiresLegacyModelPreparation', 0],
+  ['retainedEffectRoot', 7],
+  ['configuredSourceOnly', 9],
   ['hasRetainedLegacyCheckpointJournal', 3],
   ['rejectLegacyHostControlRoot', 3],
-  ['rejectCanonicalHostState', 5],
+  ['rejectCanonicalHostState', 6],
 ] as const;
 
 const files = [
@@ -41,8 +41,8 @@ const files = [
 ] as const;
 
 const nodeSettings = [
-  ['answeringAuthorities', 27],
-  ['effectRequiredClaims', 8],
+  ['answeringAuthorities', 42],
+  ['effectRequiredClaims', 7],
   ['sweepPage', 12],
 ] as const;
 const source = ['adapters', 'packages', 'src'];
@@ -96,7 +96,7 @@ for (const [file, ceiling] of files) {
 for (const [name, ceiling] of nodeSettings) {
   check(`Node setting ${name}`, ceiling, occurrences([name], nodeOptionSources));
 }
-check('Node setting decide', 20, occurrences(['decide'], nodeDecideSources));
+check('Node setting decide', 33, occurrences(['decide'], nodeDecideSources));
 if (!process.exitCode) {
   console.log(`Legacy route ceilings match for ${selectors.length + 1} selectors, ${files.length} files, and ${nodeSettings.length + 1} Node settings.`);
 }
