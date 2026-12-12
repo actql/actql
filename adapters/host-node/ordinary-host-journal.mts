@@ -39,7 +39,7 @@ type ValuesSource = Readonly<{
 }> & (
   | Readonly<{profile: 'standard'; subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]}>
   | Readonly<{profile: 'configured'; currentAuthorization: ValuesAuthorization; httpsScope?: string | undefined;
-      retainedHttpsReadScope?: string;
+      retainedOtherTransportScope?: string;
       retainedSourceAdoption?: Readonly<{authorityScopeCid: string}>}>
 );
 type ValuesState = ReturnType<typeof openOrdinaryValuesState>;
@@ -422,7 +422,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       const subject = selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
         {connection: configured.siteKey, account: observed!.account,
           httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource,
-        admission === 'retained' && source.profile === 'configured' ? source.retainedHttpsReadScope : undefined);
+        admission === 'retained' && source.profile === 'configured' ? source.retainedOtherTransportScope : undefined);
       const previousAccount = admission === 'fresh' && prepublishedRoot && configured === undefined
         ? await readUnadoptedStandardAccountId(root, observedPrincipal) : undefined;
       current();

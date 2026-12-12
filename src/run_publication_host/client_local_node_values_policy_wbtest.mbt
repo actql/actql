@@ -198,7 +198,7 @@ fn verify_node_values_original_finite_policy(
       Some(site),
       installed_adoption,
       bootstrap=ConfiguredHost,
-      retained_https_read_scope=Some(source_scope),
+      retained_other_transport_scope=Some(source_scope),
       current_account=Some(current),
     )
   }

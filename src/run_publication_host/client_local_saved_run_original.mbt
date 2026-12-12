@@ -222,6 +222,10 @@ pub fn[E] inspect_client_local_saved_run_reference(
       @checkpoint.ModelInvocation => !companion
       _ => false
     }
+    let unknown_effect = companion &&
+      value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+      value.state.status == @publication.NeedsReconciliation &&
+      !value.unknown_effects.is_empty()
     if cancellable_kind &&
       value.effect_authorization is Some(_) &&
       (
@@ -237,7 +241,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
           ) &&
           value.resume_intent.map(intent => intent.state) ==
           Some(@checkpoint.ResumeCompleted) &&
-          run.cancellation_requested()
+          (run.cancellation_requested() || unknown_effect)
         )
       ) {
       Some(value)
@@ -585,20 +589,28 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
       }
       let invalid = ClientCheckpointJournalIssue::InvalidMaterial
       guard row.revision <= 2147483647L else { return Err(invalid) }
-      let stopped = if self.completed_effect_checkpoint {
+      let stopped_revision = if self.completed_effect_checkpoint {
         match client_run_state_storage_retained_control(self.snapshot) {
-          Ok(value) => value == Some((row.revision, true))
+          Ok(Some((revision, true))) if revision == row.revision =>
+            Some(revision)
+          // This Saved Read already verified the accepted cancellation head.
+          // It advances control once without reopening the stopped Effect.
+          Ok(Some((revision, true))) if self.cancellable_unknown_effect() &&
+            revision + 1L == row.revision &&
+            run.cancellation_head is Some(head) &&
+            head.observed_revision == row.revision => Some(revision)
+          Ok(_) => None
           Err(_) => return Err(invalid)
         }
       } else {
-        false
+        None
       }
       let control : @publication.RunControlFacts = {
         revision: row.revision.to_int(),
         cancellation_requested: run.cancellation_requested(),
         physically_unstarted: false,
         pre_dispatch_failure_confirmed: false,
-        physical_close_confirmed: stopped ||
+        physical_close_confirmed: stopped_revision is Some(_) ||
         (state.status == @publication.Cancelled && run.cancellation_requested()),
       }
       @publication.prepare_run_state_observation(
@@ -612,10 +624,31 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
       )
       .map_err(_ => invalid)
       .bind(observed => {
-        if stopped {
+        if stopped_revision is Some(revision) {
+          let original_key = if revision == row.revision {
+            observed.key()
+          } else {
+            guard @publication.prepare_run_state_observation(
+                state.wire,
+                state.run_id,
+                revision,
+                65536,
+                8192,
+                64,
+                control=Some({
+                  ..control,
+                  revision: revision.to_int(),
+                  cancellation_requested: false,
+                }),
+              )
+              is Ok(original) else {
+              return Err(invalid)
+            }
+            original.key()
+          }
           guard self.snapshot.record.run_state_observation
             is Some((_, Some(key))) &&
-            observed.key() == key else {
+            original_key == key else {
             return Err(invalid)
           }
         }
@@ -630,10 +663,21 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
 }
 
 ///|
+fn ClientLocalSavedRunOriginal::cancellable_unknown_effect(self : Self) -> Bool {
+  self.completed_effect_checkpoint &&
+  self.cancellable_checkpoint is Some(checkpoint) &&
+  checkpoint.state.status == @publication.NeedsReconciliation &&
+  !checkpoint.unknown_effects.is_empty()
+}
+
+///|
 /// The presence of a Checkpoint state does not imply that the Run has ended.
 pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(self : Self) -> Bool {
-  self.checkpoint_status_original
-  is Some({ status: Cancelled | Failed | NeedsReconciliation, .. })
+  self.checkpoint_status_original is Some({ status: Cancelled | Failed, .. }) ||
+  (
+    self.checkpoint_status_original is Some({ status: NeedsReconciliation, .. }) &&
+    !self.cancellable_unknown_effect()
+  )
 }
 
 ///|

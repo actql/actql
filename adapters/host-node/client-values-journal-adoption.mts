@@ -184,15 +184,15 @@ export function projectNodeLocalSettings(moon: unknown,
 export function selectNodeValuesAccountSubject(moon: unknown, principal: string,
   configured?: Readonly<{connection: string; account: object; httpsScope: string | undefined}>,
   localSource?: Readonly<{scope: string; sourceSubmission: boolean}>,
-  retainedHttpsReadScope?: string): NodeValuesAccountSubject {
+  retainedOtherTransportScope?: string): NodeValuesAccountSubject {
   const runtime = moon as Readonly<{
     clientSelectNodeLocalAccountSubject(principal: string, connection: string | undefined, account: object | undefined,
       httpsScope: string | undefined, localSourceScope: string | undefined, sourceSubmission: boolean,
-      retainedHttpsReadScope: string | undefined): unknown;
+      retainedOtherTransportScope: string | undefined): unknown;
   }>;
   const selected = checked(runtime.clientSelectNodeLocalAccountSubject(principal, configured?.connection,
     configured?.account, configured?.httpsScope, localSource?.scope, localSource?.sourceSubmission ?? false,
-    retainedHttpsReadScope));
+    retainedOtherTransportScope));
   return Object.freeze({original: runtimeField(selected, 0) as AccountSubject,
     fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit']});
 }

@@ -1,6 +1,7 @@
 // Public cancellation over an existing uncertain Effect. Each invocation owns
 // its real Host and execution process; the parent owns only the HTTPS provider.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
@@ -42,12 +43,16 @@ const originalExec = DatabaseSync.prototype.exec;
 // Host opens. Install the hook before that capture, but arm it only after the
 // SAME cancellation reference is saved. Lookup and other COMMITs stay intact.
 if (action === 'cancel') DatabaseSync.prototype.exec = function(this: DatabaseSync, sql: string) {
-  const outcome = cancelRef !== undefined && sql === 'COMMIT' && !lost && this.prepare(
-    "SELECT name FROM sqlite_master WHERE name = 'client_cancellation_operations'").get() !== undefined
-    ? this.prepare('SELECT outcome_wire FROM client_cancellation_operations WHERE cancel_id = ?')
-      .get(cancelRef.cancelId)?.outcome_wire : undefined;
+  let committedCancellation = false;
+  if (cancelRef !== undefined && sql === 'COMMIT' && !lost && this.prepare(
+    "SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined) {
+    const recordKey = createHash('sha256').update(JSON.stringify(
+      [cancelRef.namespaceId, cancelRef.authorityScopeCid, cancelRef.cancelId])).digest('hex');
+    committedCancellation = this.prepare(`SELECT 1 FROM actql_records
+      WHERE namespace = 'client_cancellations' AND record_key = ?`).get(recordKey) !== undefined;
+  }
   const result = originalExec.call(this, sql);
-  if (outcome != null) {
+  if (committedCancellation) {
     lost = true;
     throw new Error('FixtureEffectCancellationCommitReplyLost');
   }

@@ -58,7 +58,7 @@ pub fn select_client_local_node_values_installed_policy(
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
   https_scope~ : String? = None,
-  retained_https_read_scope~ : String? = None,
+  retained_other_transport_scope~ : String? = None,
   local_source_scope~ : String? = None,
   source_submission~ : Bool = false,
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
@@ -83,13 +83,16 @@ pub fn select_client_local_node_values_installed_policy(
   }
   // Choose one retained profile before admission. The window identifies its
   // family only; the exact body and the installed Account are checked below.
-  let retained_https_read_only = bootstrap is ConfiguredHost &&
-    retained_https_read_scope is Some(_) &&
+  let allow_retained_transport = retained_other_transport_scope is Some(_)
+  let retained_https = allow_retained_transport &&
     retained_run_profile_is_https(profile_text)
-  let (bootstrap, https_scope) = if retained_https_read_only {
-    (ConfiguredHttpsHost, retained_https_read_scope)
-  } else {
-    (bootstrap, https_scope)
+  let retained_https_read_only = bootstrap is ConfiguredHost && retained_https
+  let (bootstrap, https_scope) = match bootstrap {
+    ConfiguredHost if retained_https_read_only =>
+      (ConfiguredHttpsHost, retained_other_transport_scope)
+    ConfiguredHttpsHost if allow_retained_transport && !retained_https =>
+      (ConfiguredHost, None)
+    _ => (bootstrap, https_scope)
   }
   let (profile, result_policy) = match
     admit_client_local_run_policy_profile_with_result(

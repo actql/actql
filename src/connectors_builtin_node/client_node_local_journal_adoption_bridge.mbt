@@ -266,7 +266,7 @@ struct ClientNodeLocalAccountSubject {
   configured : (String, @authorization.AdmittedAccountConfiguration)?
   bootstrap : @publication_host.ClientLocalProductBootstrapProfile
   https_scope : String?
-  retained_https_read_scope : String?
+  retained_other_transport_scope : String?
   local_source_scope : String?
   source_submission : Bool
 }
@@ -280,7 +280,7 @@ pub fn client_select_node_local_account_subject(
   https_scope : String?,
   local_source_scope : String?,
   source_submission : Bool,
-  retained_https_read_scope : String?,
+  retained_other_transport_scope : String?,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
@@ -309,7 +309,7 @@ pub fn client_select_node_local_account_subject(
         configured,
         bootstrap,
         https_scope,
-        retained_https_read_scope,
+        retained_other_transport_scope,
         local_source_scope,
         source_submission,
       },
@@ -444,7 +444,7 @@ pub fn client_select_node_values_installed_policy(
     adoption,
     bootstrap=subject.bootstrap,
     https_scope=subject.https_scope,
-    retained_https_read_scope=subject.retained_https_read_scope,
+    retained_other_transport_scope=subject.retained_other_transport_scope,
     local_source_scope=subject.local_source_scope,
     source_submission=subject.source_submission,
     current_account~,
