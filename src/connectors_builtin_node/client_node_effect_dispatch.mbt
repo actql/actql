@@ -829,3 +829,75 @@ fn[Reply] commit_node_effect_write_original(
     }
   })
 }
+
+///|
+/// A direct permit may call the existing provider only after the same live
+/// owner's write is acknowledged. A transport loss keeps its Dispatching
+/// fact and never manufactures another ticket from saved evidence.
+#export_name("clientDriveNodeDirectEffectBatch")
+pub fn client_drive_node_direct_effect_batch(
+  prepared : ClientNodeDirectEffectPrepared,
+  claims : FixedArray[@publication_host.ClientEffectDispatchClaim],
+  dispatch_access : ClientNodeEffectJournalAccess,
+  record_access : ClientNodeEffectJournalAccess,
+  send : () -> @js_async.Promise[JsEffectSendValue],
+) -> @js_async.Promise[
+  Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue],
+] {
+  @js_async.Promise::from_async(() => {
+    let outcome = @effect.send_effect_once(
+      () => {
+        client_commit_node_direct_effect_dispatch(
+          prepared,
+          claims,
+          (bytes, nodes, depth) => {
+            (dispatch_access.fund_nested)(bytes, nodes, depth)
+          },
+          () => dispatch_access.assert_current(),
+        )
+        .map_err(error => ClientNodeEffectResolutionIssue::Commit(error))
+        .map(value => {
+          match value {
+            DispatchBatchAcknowledged(entries, _) => @effect.Acquired(entries)
+            DispatchBatchRetained(actions) => @effect.Retained(actions)
+          }
+        })
+      },
+      _ => {
+        @node_journal.await_host(
+          (fulfilled, rejected) => {
+            request_node_effect_batch(send, fulfilled, rejected)
+          },
+          cause => @effect.PossiblySent(cause),
+          @effect.PossiblySent(missing_effect_observation()),
+        ) catch {
+          _ => Err(@effect.PossiblySent(missing_effect_observation()))
+        }
+      },
+      (dispatches, physical) => {
+        effect_send_observation(physical)
+        .map_err(cause => Transport(cause))
+        .bind(observation => {
+          client_record_node_direct_effect_response(
+            prepared,
+            dispatches,
+            observation.effect_credential_use(),
+            observation.effect_status(),
+            observation.effect_body(),
+            record_access,
+          )
+          .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
+          .map(_ => RecordedEffectBatch(dispatches, physical))
+        })
+      },
+      (_, cause) => Err(Transport(cause)),
+      (_, cause) => Err(Transport(cause)),
+    )
+    outcome.map(value => {
+      match value {
+        @effect.Acquired(recorded) => recorded
+        @effect.Retained(actions) => RetainedEffectBatch(actions)
+      }
+    })
+  })
+}

@@ -176,6 +176,10 @@ type Runtime = Readonly<{
     schemas: readonly string[], scoped: ScopedFacts, bindPayload: BindResumedEffectPayload, clock: () => bigint,
     limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
     physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object; account(): unknown}>): unknown;
+  clientCommitNodeDirectEffectPublication(draft: object, prepared: object, receipts: object, store: object,
+    schemas: readonly string[], bindPayload: BindResumedEffectPayload,
+    limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
+    physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object; account(): unknown}>): unknown;
   clientNodePublicationWriteError(issue: unknown): unknown;
   clientSelectNodeStoredPublicationObservation(unscoped: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -591,6 +595,16 @@ export function bindNodeValuesPublicationInstallation(
       const result = runtime.clientCommitNodeResumedEffectPublication(draft, opened, receipts, original,
         schemas, journal.scopedFacts, bindPayload, clock,
         {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
+        database.store, {...access, policy, account: publisherAccount});
+      if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
+      return checked(result);
+    },
+    commitDirectEffect(draft: object, prepared: object, receipts: object, schemas: readonly string[],
+        bindPayload: BindResumedEffectPayload, limits: WireLimits, access: ResumedEffectPublicationAccess) {
+      const policy = journalInstallation.policy?.original;
+      if (policy === undefined) throw new TypeError('ClientNodeValuesPublisherUnavailable');
+      const result = runtime.clientCommitNodeDirectEffectPublication(draft, prepared, receipts, original,
+        schemas, bindPayload, {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
         database.store, {...access, policy, account: publisherAccount});
       if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
       return checked(result);

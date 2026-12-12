@@ -340,14 +340,31 @@ fn NodeCommittedPublication::apply(
             return Err(OriginalChanged)
           }
           match run_write {
-            Some(completion) if !completion.matches_successor((
-                namespace_name,
-                key,
-                revision,
-                body,
-              ) => loan.matches(namespace_name, key, Some({ revision, body, }))) =>
-              Err(OriginalChanged)
-            _ => Ok(())
+            None => Ok(())
+            Some(completion) => {
+              let exact = (namespace_name, key, revision, body) => {
+                loan.matches(namespace_name, key, Some({ revision, body, }))
+              }
+              let confirmed = if completion.mutations.is_empty() &&
+                completion.exact_replacement is None {
+                !completion.guards.is_empty() &&
+                completion.guards.all(original => {
+                  exact(
+                    original.namespace_name,
+                    original.row.key,
+                    original.row.revision,
+                    original.row.body,
+                  )
+                })
+              } else {
+                completion.matches_successor(exact)
+              }
+              if confirmed {
+                Ok(())
+              } else {
+                Err(OriginalChanged)
+              }
+            }
           }
         })
       })
@@ -513,7 +530,7 @@ pub(all) struct ClientNodeEffectPublicationCapture {
 }
 
 ///|
-pub struct ClientNodeResumedEffectPublication {
+pub struct ClientNodeRetainedEffectPublication {
   preparation : @publication.PublicationCommitPreparation
   evidence : @publication.EffectfulFinalRunEvidence
   sources : FixedArray[@publication.CapturedEffectSourceArtifact]
@@ -532,9 +549,72 @@ pub fn client_prepare_node_resumed_effect_publication(
   limits : @publication.CommittedPublicationLimits,
   max_workspace : Int32,
   sources : FixedArray[@publication.CapturedEffectSourceArtifact],
-) -> Result[ClientNodeResumedEffectPublication, ClientNodePublicationWriteIssue] {
+) -> Result[
+  ClientNodeRetainedEffectPublication,
+  ClientNodePublicationWriteIssue,
+] {
+  prepare_node_retained_effect_publication(
+    opened.material.original.definition,
+    receipts.outcomes,
+    capture,
+    preview,
+    request,
+    attempt,
+    now,
+    limits,
+    max_workspace,
+    sources,
+  )
+}
+
+///|
+#export_name("clientPrepareNodeDirectEffectPublication")
+pub fn client_prepare_node_direct_effect_publication(
+  prepared : ClientNodeDirectEffectPrepared,
+  receipts : @publication_host.ClientDirectEffectReceipts,
+  capture : ClientNodeEffectPublicationCapture,
+  preview : @publication.EffectPreviewIdentity,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  now : Int64,
+  limits : @publication.CommittedPublicationLimits,
+  max_workspace : Int32,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+) -> Result[
+  ClientNodeRetainedEffectPublication,
+  ClientNodePublicationWriteIssue,
+] {
+  prepare_node_retained_effect_publication(
+    prepared.ledger.publication_definition(),
+    receipts.outcomes,
+    capture,
+    preview,
+    request,
+    attempt,
+    now,
+    limits,
+    max_workspace,
+    sources,
+  )
+}
+
+///|
+fn prepare_node_retained_effect_publication(
+  definition : @publication.PublicationContract,
+  outcomes : @publication.EffectSetApplyReceiptEvidence,
+  capture : ClientNodeEffectPublicationCapture,
+  preview : @publication.EffectPreviewIdentity,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  now : Int64,
+  limits : @publication.CommittedPublicationLimits,
+  max_workspace : Int32,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+) -> Result[
+  ClientNodeRetainedEffectPublication,
+  ClientNodePublicationWriteIssue,
+] {
   let { wire_bytes, nodes, depth, } = limits
-  let definition = opened.material.original.definition
   let definitions = capture.definitions.iter().collect()
   let artifacts = capture.artifacts.iter().collect()
   let bindings = capture.durable_bindings.iter().collect()
@@ -559,7 +639,7 @@ pub fn client_prepare_node_resumed_effect_publication(
       capture.derivations.iter().collect(),
       capture.orderings.iter().collect(),
       capture.retentions.iter().collect(),
-      receipts.outcomes,
+      outcomes,
       wire_bytes,
       nodes,
       depth,
@@ -663,7 +743,7 @@ pub(all) struct ClientNodeEffectPublisherAccess {
 ///|
 #export_name("clientCommitNodeResumedEffectPublication")
 pub fn client_commit_node_resumed_effect_publication(
-  draft : ClientNodeResumedEffectPublication,
+  draft : ClientNodeRetainedEffectPublication,
   opened : ClientNodeEffectOpenedResume,
   receipts : @publication_host.ClientEffectDispatchReceiptSet,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,
@@ -674,6 +754,141 @@ pub fn client_commit_node_resumed_effect_publication(
   limits : @publication.CommittedPublicationLimits,
   store : NodePublicationStore,
   access : ClientNodeEffectPublisherAccess,
+) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
+  let { intent_id, claim, resume_binding, .. } = opened.input
+  commit_node_retained_effect_publication(
+    draft,
+    opened.material.original.definition,
+    original_store,
+    schemas,
+    journal,
+    bind_payload,
+    limits,
+    store,
+    access,
+    (request, attempt, account) => {
+      receipts.install_resumed_effect_publisher(
+        access.policy,
+        original_store,
+        request,
+        attempt,
+        access.principal,
+        access.connection,
+        account,
+        access.journal.current,
+      )
+    },
+    (rows, fund) => receipts.captured_result_retention(rows, fund),
+    request => {
+      receipts.committed_publication_context(original_store, request, limits)
+    },
+    (evidence, preparation, view) => {
+      receipts.prepare_published_run(
+        intent_id,
+        claim,
+        resume_binding,
+        evidence,
+        preparation,
+        view,
+        clock(),
+        (bytes, nodes, depth) => access.journal.fund_output(bytes, nodes, depth),
+      )
+    },
+  )
+}
+
+///|
+#export_name("clientCommitNodeDirectEffectPublication")
+pub fn client_commit_node_direct_effect_publication(
+  draft : ClientNodeRetainedEffectPublication,
+  prepared : ClientNodeDirectEffectPrepared,
+  receipts : @publication_host.ClientDirectEffectReceipts,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  bind_payload : (ClientNodeEffectResultGeneration) -> NodePublicationSeal,
+  limits : @publication.CommittedPublicationLimits,
+  store : NodePublicationStore,
+  access : ClientNodeEffectPublisherAccess,
+) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
+  guard prepared.available else { return Err(OriginalChanged) }
+  let ledger = prepared.ledger
+  commit_node_retained_effect_publication(
+    draft,
+    ledger.publication_definition(),
+    original_store,
+    schemas,
+    prepared.journal,
+    bind_payload,
+    limits,
+    store,
+    access,
+    (request, attempt, account) => {
+      ledger.install_publisher(
+        access.policy,
+        original_store,
+        request,
+        attempt,
+        access.principal,
+        access.connection,
+        account,
+        access.journal.current,
+      )
+    },
+    (rows, fund) => ledger.captured_result_retention(rows, fund),
+    request => {
+      ledger.committed_publication_context(original_store, request, limits)
+    },
+    (evidence, _, _) => {
+      ledger
+      .publication_guards(receipts, evidence)
+      .map(plan => {
+        ..plan,
+        guards: FixedArray::from_array(
+          Array::from_iter(plan.guards.iter()) + [prepared.execution],
+        ),
+      })
+    },
+  )
+}
+
+///|
+fn commit_node_retained_effect_publication(
+  draft : ClientNodeRetainedEffectPublication,
+  definition : @publication.PublicationContract,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  journal : @node_journal.Journal,
+  bind_payload : (ClientNodeEffectResultGeneration) -> NodePublicationSeal,
+  limits : @publication.CommittedPublicationLimits,
+  store : NodePublicationStore,
+  access : ClientNodeEffectPublisherAccess,
+  install_publisher : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    () -> @authorization.AdmittedAccountConfiguration?,
+  ) -> Result[
+    @publication.PublicationPublisherPort,
+    @publication.PublicationPublisherIssue,
+  ],
+  retain_result : (
+    @publication.PublicationCommitStoreRows,
+    (@publication_host.ClientTaskPolicyConstructionStage) -> Bool,
+  ) -> Result[
+    @publication_host.ClientJournalPhysicalMutation?,
+    @publication.CommittedPublicationIssue,
+  ],
+  bind_commit : (@publication.PublicationContract) -> Result[
+    @publication_host.CommittedReadContext,
+    @publication.CommittedPublicationIssue,
+  ],
+  prepare_run : (
+    @publication.EffectfulFinalRunEvidence,
+    @publication.PublicationCommitPreparation,
+    @publication.PublicationCommitReadView,
+  ) -> Result[
+    @publication_host.ClientJournalPhysicalWritePlan,
+    @publication_host.ClientEffectResolutionOriginalIssue,
+  ],
 ) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
   access.journal.assert_current()
   let { preparation, evidence, sources, } = draft
@@ -711,22 +926,12 @@ pub fn client_commit_node_resumed_effect_publication(
     preparation.view_contract(view, 6) is Ok(attempt) &&
     preparation.view_contract(view, 7) is Ok(index) &&
     @publication.project_public_index_read(index) is Ok(scope) {
-    receipts
-    .install_resumed_effect_publisher(
-      access.policy,
-      original_store,
-      request,
-      attempt,
-      access.principal,
-      access.connection,
-      () => {
-        match (access.account)().state {
-          @authorization.Admitted(account) => Some(account)
-          _ => None
-        }
-      },
-      access.journal.current,
-    )
+    install_publisher(request, attempt, () => {
+      match (access.account)().state {
+        @authorization.Admitted(account) => Some(account)
+        _ => None
+      }
+    })
     .map_err(issue => PublisherRefused(issue))
     .bind(port => {
       let authority = original_store.authority()
@@ -745,8 +950,7 @@ pub fn client_commit_node_resumed_effect_publication(
         .map_err(issue => CommitPlanFailure(issue))
       })
       .bind(rows => {
-        receipts
-        .captured_result_retention(rows, stage => {
+        retain_result(rows, stage => {
           match
             @publication_host.client_task_policy_construction_capacity(stage) {
             Some((_, peak)) => (access.fund_construction)(peak)
@@ -754,8 +958,7 @@ pub fn client_commit_node_resumed_effect_publication(
           }
         })
         .bind(retention => {
-          receipts
-          .committed_publication_context(original_store, request, limits)
+          bind_commit(request)
           .bind(context => context.prepare_publication(rows, limits))
           .map(plan => (plan, retention))
         })
@@ -763,20 +966,7 @@ pub fn client_commit_node_resumed_effect_publication(
       })
       .bind(prepared => {
         let (plan, captured_retention) = prepared
-        let { intent_id, claim, resume_binding, .. } = opened.input
-        let terminal = match
-          receipts.prepare_published_run(
-            intent_id,
-            claim,
-            resume_binding,
-            evidence,
-            preparation,
-            view,
-            clock(),
-            (bytes, nodes, depth) => {
-              access.journal.fund_output(bytes, nodes, depth)
-            },
-          ) {
+        let terminal = match prepare_run(evidence, preparation, view) {
           Ok(value) => value
           Err(_) => return Err(OriginalChanged)
         }
@@ -797,7 +987,7 @@ pub fn client_commit_node_resumed_effect_publication(
           () => access.journal.assert_current(),
           run_write=terminal,
           effect_inputs={
-            definition: opened.material.original.definition,
+            definition,
             authority,
             sources,
             max_record_bytes: limits.wire_bytes,

@@ -64,6 +64,7 @@ const root = await mkdtemp(join(externalScratch, 'actql-packed-salesforce-'));
 // do not construct another product route or weaken their prerequisites.
 const admissionHttpsOnly = process.argv.includes('--admission-https-only');
 const admissionOnly = admissionHttpsOnly || process.argv.includes('--admission-only');
+const immediateEffectOnly = process.argv.includes('--immediate-effect-only');
 const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
 const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
@@ -76,8 +77,8 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
 const targetReadApprovalEnabled = !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
-const optionalCases = admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
-const compositionCases = admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
+const optionalCases = immediateEffectOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
+const compositionCases = immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
   : process.argv.includes('--optional-effect-only') ? []
   : process.argv.includes('--composed-graph-node') ? ['infer-graph-node']
@@ -200,7 +201,7 @@ const server = await (async () => {
 })();
 
 let passed = false;
-try {
+acceptance: try {
   const sourceRevision = run('git', ['rev-parse', 'HEAD'], repository).trim();
   assert.match(sourceRevision, /^[0-9a-f]{40}$/u);
   console.log('packed source revision ' + sourceRevision);
@@ -694,9 +695,10 @@ const {classified:expectedClassified,classifiedColumns,updates:expectedUpdates,
 import {optionalEffectSubmission, optionalEffectExpectations} from './two-source-optional-effect.mjs';
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
-const authorization = JSON.parse(readFileSync(process.env.PACKED_TARGET_READ_APPROVAL === '1'
-  ? 'target-read-authorization.json' : modelApproval
-  ? 'model-approval-authorization.json' : 'authorization.json', 'utf8'));
+const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
+  (process.env.PACKED_TARGET_READ_APPROVAL === '1'
+    ? 'target-read-authorization.json' : modelApproval
+    ? 'model-approval-authorization.json' : 'authorization.json'), 'utf8'));
 const foreignAdmissionActor = process.argv[2] === 'admission-foreign-actor';
 if (foreignAdmissionActor || targetReadCombined) {
   // A recognized review reader can negotiate the real Host connection but
@@ -878,6 +880,23 @@ async function waitFor(check) {
   }
   throw new Error('PackedEffectTimeout: ' + JSON.stringify(resumeFailures));
 }
+async function printImmediateEffectOutcome(execution, waitForEnd = false) {
+  const state = waitForEnd ? await waitFor(async () => {
+    const current = await execution.status();
+    return ['succeeded', 'failed', 'needs_reconciliation', 'waiting_checkpoint',
+      'cancelled'].includes(current.status) ? current : undefined;
+  }) : await execution.status();
+  console.log(JSON.stringify({
+    runId: state.run_id,
+    status: state.status,
+    error: state.terminal_error?.code,
+    nextAction: state.next_action,
+    reason: state.result_availability?.answer?.reason,
+    rows: state.status === 'succeeded' ? await execution.result('answer').all() : undefined,
+    checkpoints: state.status === 'succeeded' && authorization.hostKey !== undefined
+      ? (await client.checkpoints()).items.length : undefined,
+  }));
+}
 try {
   const step = process.argv[2];
   if (step === 'target-seed-root') {
@@ -904,11 +923,15 @@ try {
       {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
     }
     console.log('identity-refused');
-  } else if (step === 'submit') {
-    const generation = JSON.parse(readFileSync('effect-publication.json',
-      'utf8'));
-    // One member per installed Resource: an Effect Set over two Resources.
-    const effects = Object.fromEntries(generation.mappings.map(
+  } else if (step === 'submit' || step === 'immediate-submit') {
+    const immediate = step === 'immediate-submit';
+    const generation = JSON.parse(readFileSync(process.env.PACKED_EFFECT_PUBLICATION ??
+      'effect-publication.json', 'utf8'));
+    // The immediate comparison updates two rows of one Resource.
+    const mappings = immediate ? generation.mappings.filter(entry =>
+      entry.write.resource === 'Test_Record__c') : generation.mappings;
+    assert.ok(!immediate || mappings.length === 1);
+    const effects = Object.fromEntries(mappings.map(
       (entry, index) => ['save_' + index, {update: {
         target: 'connector://crm-main/' + entry.write.resource,
         mapping: entry.mapping_ref, from: {result: 'rows'}, id: 'id',
@@ -925,19 +948,27 @@ try {
     writeFileSync('effect-submission.json', JSON.stringify(submissionRef));
     const execution = await client.startSource(JSON.stringify(program), {
       format: 'json', submissionRef});
-    await waitFor(async () => {
-      const status = await execution.status();
-      const terminal = effectCheckpointTerminalData(status);
-      if (terminal !== undefined) {
-        const report = {...terminal, firstEffectFailure};
-        const failure = new Error('PackedEffectFailed: ' + JSON.stringify(report));
-        try {console.error('packed Effect capture terminal ' + JSON.stringify(report));} catch {}
-        throw failure;
-      }
-      return status.status === 'waiting_checkpoint';
-    });
-    writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
-    console.log('held');
+    if (immediate) {
+      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+      await printImmediateEffectOutcome(execution, true);
+    } else {
+      await waitFor(async () => {
+        const status = await execution.status();
+        const terminal = effectCheckpointTerminalData(status);
+        if (terminal !== undefined) {
+          const report = {...terminal, firstEffectFailure};
+          const failure = new Error('PackedEffectFailed: ' + JSON.stringify(report));
+          try {console.error('packed Effect capture terminal ' + JSON.stringify(report));} catch {}
+          throw failure;
+        }
+        return status.status === 'waiting_checkpoint';
+      });
+      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+      console.log('held');
+    }
+  } else if (step === 'immediate-reopen') {
+    await printImmediateEffectOutcome(await client.attach(
+      JSON.parse(readFileSync('effect-ref.json', 'utf8'))));
   } else if (step === 'target-source-read') {
     const program = readFileSync('source-program.json', 'utf8');
     const execution = await client.startSource(program, {format: 'json',
@@ -1512,6 +1543,100 @@ try {
   if (expiredTargetRecovery) mock.timers.reset();
 }
 `);
+  async function checkImmediateEffects() {
+    const originalAccount = JSON.parse(effectAccount);
+    const originalProfile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
+    const originalAuthorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
+    const cases = [
+      {name: 'allow', read: 'allow', commit: 'allow', status: 'succeeded', gets: 6, patches: 2},
+      {name: 'unsigned-allow', read: 'allow', commit: 'allow', status: 'succeeded', gets: 6, patches: 2,
+        unsigned: true},
+      {name: 'target-denied', read: 'deny', commit: 'allow', status: 'failed', gets: 0, patches: 0},
+      {name: 'commit-denied', read: 'allow', commit: 'deny', status: 'failed', gets: 6, patches: 0},
+      {name: 'lost-reply', read: 'allow', commit: 'allow', status: 'needs_reconciliation', gets: 6, patches: 1},
+    ];
+    function immediateAccount(read: string, commit: string) {
+      return canonicalJson({...originalAccount, entries: originalAccount.entries.map(
+        (entry: {entry_id: string; outcome: string}) => entry.entry_id === 'target-read'
+          ? {...entry, outcome: read} : entry.entry_id === 'effect-commit'
+          ? {...entry, outcome: commit} : entry)});
+    }
+    async function checkScenario(transport: string, scenario: typeof cases[number]) {
+      childBoundary = {source: 'immediate-effect', protocol: transport};
+      const name = 'immediate-' + transport + '-' + scenario.name;
+      const directory = join(root, name);
+      const profile = join(root, name + '-effect.json');
+      const publication = join(root, name + '-publication.json');
+      const authorization = join(root, name + '-authorization.json');
+      const account = immediateAccount(scenario.read, scenario.commit);
+      const writes = originalProfile.writes.filter((write: {resource: string}) =>
+        write.resource === 'Test_Record__c');
+      assert.equal(writes.length, 1);
+      const configuration = {...originalProfile, publicationPath: publication, writes};
+      await writeFile(profile, canonicalJson({...configuration,
+        accountConfigurationWire: immediateAccount('allow', scenario.commit)}));
+      await writeFile(authorization, JSON.stringify(scenario.unsigned
+        ? {accountConfiguration: account}
+        : {...originalAuthorization, accountConfiguration: account}));
+      const environment: ProfileEnvironment = {...effectEnvironment, ACTQL_LOCAL_STATE_DIR: directory,
+        ACTQL_LOCAL_EFFECT_PROFILE: profile, PACKED_EFFECT_AUTHORIZATION: authorization,
+        PACKED_EFFECT_PUBLICATION: publication, PACKED_RCE_TRANSPORT: transport,
+        NODE_EXTRA_CA_CERTS: join(root, 'org.crt')};
+      delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
+      await runChild('publish-effect.mjs', environment);
+      await writeFile(profile, canonicalJson({...configuration, accountConfigurationWire: account}));
+      server.target.name = 'prior-name';
+      server.target.loseReply = scenario.name === 'lost-reply';
+      const before = server.seen.length;
+      const live = JSON.parse((await runChild('effect-run.mjs', environment, ['immediate-submit'])).trim());
+      const methods = server.seen.slice(before).map(request => request.method);
+      console.log('packed immediate Effect ' + name + ' ' + JSON.stringify({
+        status: live.status, checkpoints: live.checkpoints, error: live.error,
+        nextAction: live.nextAction, reason: live.reason,
+        gets: methods.filter(method => method === 'GET').length,
+        patches: methods.filter(method => method === 'PATCH').length,
+      }));
+      const after = server.seen.length;
+      const cold = JSON.parse((await runChild('effect-run.mjs', environment, ['immediate-reopen'])).trim());
+      const coldRequests = server.seen.length - after;
+      console.log('packed immediate Effect reopened ' + name + ' ' + JSON.stringify({
+        status: cold.status, providerRequests: coldRequests,
+      }));
+      assert.equal(live.status, scenario.status, name);
+      assert.deepEqual(methods,
+        [...Array(scenario.gets).fill('GET'), ...Array(scenario.patches).fill('PATCH')], name);
+      if (scenario.status === 'succeeded') {
+        if (!scenario.unsigned) assert.equal(live.checkpoints, 0, name);
+        assert.deepEqual(live.rows, [{id: 'a00000000000001'}, {id: 'a00000000000002'}], name);
+      } else {
+        assert.equal(live.reason, 'not_published', name);
+        if (scenario.status === 'failed') assert.equal(live.error, 'ACTQL_E_UNPUBLISHED_RUN', name);
+        else assert.deepEqual(live.nextAction, {kind: 'reconcile_run', reason: 'execution_unknown'}, name);
+      }
+      assert.deepEqual(cold, live, name);
+      assert.equal(coldRequests, 0, name + ': cold attach contacts no provider');
+      await assert.rejects(access(join(directory, 'state', 'effects', 'ledger', 'effect-ledger.sqlite3')),
+        {code: 'ENOENT'}, name + ': direct Effect does not create the old ledger');
+    }
+    const mismatches: unknown[] = [];
+    for (const transport of ['local', 'https']) for (const scenario of cases) {
+      try {
+        await checkScenario(transport, scenario);
+      } catch (cause) {
+        mismatches.push(new Error(transport + ' ' + scenario.name, {cause}));
+      }
+    }
+    if (mismatches.length > 0) throw new AggregateError(mismatches, 'Immediate Effect public outcomes differed');
+  }
+  if (immediateEffectOnly) {
+    await checkImmediateEffects();
+    if (normalRelease !== undefined) {
+      await normalRelease.verifyUnchanged();
+      auditPackedPackages(root, normalRelease.manifest.cohort.packages);
+    }
+    passed = true;
+    break acceptance;
+  }
   const beforeIdentity = server.seen.length;
   assert.equal((await runChild('effect-run.mjs', effectEnvironment,
     ['identity'])).trim(), 'identity-refused');
@@ -2497,6 +2622,7 @@ try {
         JSON.stringify({transport, providerRequests: 3, ...evidence}));
     }
   }
+  if (!admissionOnly && compositionCases.includes('source')) await checkImmediateEffects();
   if (normalRelease !== undefined) {
     await normalRelease.verifyUnchanged();
     auditPackedPackages(root, normalRelease.manifest.cohort.packages);

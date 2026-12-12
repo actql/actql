@@ -59,6 +59,19 @@ pub fn ClientEffectDispatchReceiptSet::captured_result_retention(
   guard self.original.current is Some((_, (run, policy, _))) else {
     return Err(CommittedPublicationOriginal)
   }
+  captured_effect_result_retention(run, policy, rows, fund)
+}
+
+///|
+fn captured_effect_result_retention(
+  run : ClientRunJournalEncoding,
+  policy : String?,
+  rows : @publication.PublicationCommitStoreRows,
+  fund : (ClientTaskPolicyConstructionStage) -> Bool,
+) -> Result[
+  ClientJournalPhysicalMutation?,
+  @publication.CommittedPublicationIssue,
+] {
   guard run.publication_policy_originals is Some(wire) else { return Ok(None) }
   guard policy is Some(original) &&
     client_saved_run_retention(
