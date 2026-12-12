@@ -6545,9 +6545,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   for (const original of physicalSources) {
                     const reader = openReader!();
                     const size = hostResultStorePolicy.maxObjectBytes;
-                    await reader.start({...original.file, name: original.file_name, bytes: original.file.size,
-                      sha256: original.digest.slice(7)},
-                    {maxFileBytes: size, maxReadBytes: size, windowBytes: 16384}, undefined, signal);
+                    try {
+                      await reader.start({...original.file, name: original.file_name, bytes: original.file.size,
+                        sha256: original.digest.slice(7)},
+                      {maxFileBytes: size, maxReadBytes: size, windowBytes: 16384}, undefined, signal);
+                    } catch (cause) {
+                      // The resume owner can settle a changed original only if the Journal still proves no send.
+                      if ((cause as ModelFault | undefined)?.code === 'LocalFileOriginalChanged') {
+                        throw refusedEffectPreparation(cause);
+                      }
+                      throw cause;
+                    }
                   }
                 });
               const recoveryFacts = {...recoverySelection, ...ports, journalRecovery, targetReads};

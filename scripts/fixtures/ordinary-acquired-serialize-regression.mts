@@ -78,11 +78,6 @@ async function readOriginal(client: Client, ref: RunRef, root: string, variant: 
   assert.equal(row.size_bytes, fixture.bytes.byteLength);
   assert.equal(row.content.metadata.content_cid, 'sha256:' + hash);
   const state = join(root, 'state');
-  if (variant === 'join') {
-    // This installed Local Source still publishes through its original Store.
-    assert.deepEqual(await readFile(join(state, 'publication', 'objects', hash)), fixture.bytes);
-    return;
-  }
   const journal = new DatabaseSync(join(state, 'state', 'client.sqlite3'), {readOnly: true});
   try {
     const stored = journal.prepare(`SELECT record_key, revision, body FROM actql_records
