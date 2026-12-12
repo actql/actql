@@ -137,6 +137,7 @@ type Opened = Readonly<{execution?: Physical; checkedHost?: unknown; cleanupOwne
   modelUnknown?: boolean}>;
 type CapturedFacts = Facts & Readonly<{
   assertUpdateSelectionCurrent?: Current; observePreEffectFailure?(): void;
+  observeCommitTimeout?(): void;
   publicationPlan?: unknown; contentOwner?: object;
   retainEffectResults?: import('./installed-row-effect-capture-entry.mjs').EffectResultRetention;
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
@@ -847,7 +848,7 @@ export function createInstalledEffectSite({environmentWire,
               claims.map(rows => rows.map(() => undefined)),
               claims.map(rows => rows.map(() => false)),
               members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
-          }).catch(error => {
+          }, facts.observeCommitTimeout).catch(error => {
             // This preflight owns no dispatch authority. A denied Commit can
             // use the existing definitive physical-stop observation.
             if (error instanceof ExecutionAuthorizationError &&

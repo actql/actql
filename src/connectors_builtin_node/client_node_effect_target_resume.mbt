@@ -260,6 +260,64 @@ pub fn client_node_target_read_resume_current(
 }
 
 ///|
+#export_name("clientRecordStoppedNodeTargetReadResume")
+pub fn client_record_stopped_node_target_read_resume(
+  journal : @node_journal.Journal,
+  opened : ClientNodeTargetReadResume,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[Unit, ClientNodeEffectResolutionIssue] {
+  let input = opened.input
+  let target = {
+    scope: input.scope,
+    checkpoint_id: input.checkpoint_id,
+    checkpoint_cid: input.checkpoint_cid,
+    run_definition_cid: @publication.publication_contract_identity(
+      opened.original.definition,
+    ),
+  }
+  let mut issue = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      let proposed = read_node_closed_target_checkpoint(
+        rows.record_reader(),
+        target,
+        input.resume_binding,
+        access,
+      ).bind(closed => {
+        guard closed is Some(original) else { return Err(Changed) }
+        original
+        .prepare_stopped_read_resume(input.intent_id, input.claim, clock(), (
+          bytes,
+          nodes,
+          depth,
+        ) => access.fund_output(bytes, nodes, depth))
+        .map_err(cause => Resolution(cause))
+      })
+      match proposed {
+        Ok(plan) => plan
+        Err(failure) => {
+          issue = Some(failure)
+          @node_journal.abort_write(
+            node_effect_journal_error("TargetReadResumeStopUnavailable"),
+          )
+          None
+        }
+      }
+    },
+    () => access.assert_current(),
+  )
+  if issue is Some(cause) {
+    return Err(cause)
+  }
+  @node_journal.attempt(() => {
+    require_node_effect_journal_commit(
+      outcome, "TargetReadResumeStopCommitUnknown",
+    )
+  }).map_err(cause => Commit(cause))
+}
+
+///|
 #export_name("clientBindNodeTargetEffectCapture")
 pub fn client_bind_node_target_effect_capture(
   journal : @node_journal.Journal,

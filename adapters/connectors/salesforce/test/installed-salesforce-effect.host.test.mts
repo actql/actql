@@ -35,6 +35,7 @@ import {releaseCompletedRunPreparedPayloads, isCompletedEffectfulPublicationClea
 import {completeInterruptedEffectRun} from '../../../host-node/effect-run-completion.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from
   '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
+import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type FixtureOptions = NonNullable<Parameters<typeof installedEffect>[1]>;
@@ -1180,6 +1181,7 @@ for (const {boundary, combinedSite} of [
   {boundary: 'acquisition', combinedSite: false},
   {boundary: 'effect_commit', combinedSite: false},
   {boundary: 'acquisition', combinedSite: true},
+  {boundary: 'effect_commit', combinedSite: true},
 ] as const) {
   const journal = combinedSite ? ' on the combined journal' : '';
   test(`integrated Run keeps a timed-out ${boundary} callback through shutdown retry${journal}`,
@@ -1258,7 +1260,16 @@ for (const {boundary, combinedSite} of [
     assert.equal(x.installation.org.seen.length, io,
       'late permit cannot dispatch or reacquire the timed-out Run');
     assert.equal(writesOf(x.installation.org).length, 0);
-    if (boundary === 'effect_commit') {
+    const combinedCapture = combinedSite && boundary === 'effect_commit' ? observeEffectInput(root) : undefined;
+    if (combinedCapture !== undefined) {
+      assert.equal(combinedCapture.state, 'sealed');
+      assert.equal(combinedCapture.completed, false);
+      assert.equal(combinedCapture.generationPresent, true);
+      assert.equal(combinedCapture.allocationPresent, true);
+      assert.ok(combinedCapture.reservation);
+      assert.equal(combinedCapture.reservation.objects, 1);
+      assert.ok(combinedCapture.reservation.bytes > 0);
+    } else if (boundary === 'effect_commit') {
       const kept = await retained(x);
       assert.ok(kept.holdings.length > 0 && kept.objects.length > 0,
         'releasing process-local payloads cannot erase the durable capture');
@@ -1266,12 +1277,17 @@ for (const {boundary, combinedSite} of [
     const restarted = await remoteHost(t, x.installation, x.directory, options);
     const attached = await (await restarted.as('owner-token')).attach(run.ref);
     assert.deepEqual(attached.ref, run.ref);
-    const coldStatus = (await attached.status()).status;
-    if (boundary === 'acquisition') assert.equal(coldStatus, 'failed');
-    else assert.ok(!['succeeded', 'cancelled'].includes(coldStatus));
+    const cold = await attached.status();
+    const coldStatus = cold.status;
+    assert.equal(coldStatus, boundary === 'effect_commit' ? 'needs_reconciliation' : 'failed');
+    if (boundary === 'effect_commit') {
+      assert.equal(cold.next_action?.kind, 'reconcile_run');
+      assert.equal((await attached.wait({signal: AbortSignal.timeout(2_000)})).status, coldStatus);
+    }
     await restarted.close();
     assert.equal(calls.length, 1, 'restart does not request a replacement judgment');
     assert.equal(x.installation.org.seen.length, io, 'restart cannot resend the Run');
+    if (combinedCapture !== undefined) assert.deepEqual(observeEffectInput(root), combinedCapture);
     t.diagnostic(JSON.stringify({boundary, configuredTimeoutMs: 40,
       runDefinitionCid: run.ref.runDefinitionCid, coldStatus, callbacks: calls.length,
       latePermitWrites: writesOf(x.installation.org).length}));

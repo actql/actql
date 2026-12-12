@@ -387,7 +387,8 @@ export async function authorizeCapturedEffectSet({
   moon, capturedInputs, preflight: suppliedPreflight, members,
   maxFrontierWork, signal, refreshPreflight, authorization,
 }: Omit<CapturedApply, 'ledger' | 'dispatchRow' | 'bindDispatch'>,
-    frontier: CapturedApply['ledger']['frontierFromCapturedHeads']) {
+    frontier: CapturedApply['ledger']['frontierFromCapturedHeads'],
+    observeCommitTimeout?: () => void) {
   if (!moon || !capturedInputs || !suppliedPreflight ||
       !Array.isArray(members) || members.length === 0 ||
       (refreshPreflight !== undefined &&
@@ -472,6 +473,7 @@ export async function authorizeCapturedEffectSet({
         checkpoint: last.checkpoint, authorization: authorized.decisions})};
   }
   if (last?.action !== 'dispatch') {
+    if (last?.action === 'failure' && last.reason === 'timeout') observeCommitTimeout?.();
     throw Object.assign(new ExecutionAuthorizationError(last), {
       subjectCid, resume: authorized.claim,
     });

@@ -6084,7 +6084,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           fundEncode: fund.nested, retainedRead};
       }},
     });
-    type EffectRunFlight = Parameters<ReturnType<Parameters<typeof submit.effect>[2]>['run']>[0];
+    type EffectRunFlight = Parameters<ReturnType<Parameters<typeof submit.effect>[2]>['run']>[0] &
+      Readonly<{observeCommitTimeout?(): void}>;
     type PreparedOrdinaryEffect = Awaited<ReturnType<typeof prepareOrdinaryEffect>>;
     type EffectRunFacts = Pick<PreparedOrdinaryEffect['facts'],
       'prepared' | 'compilation' | 'allowed' | 'definition' | 'identity' | 'runDefinition' |
@@ -6102,7 +6103,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       resumedModel?: Pick<EffectComputationInput, 'existingModel' | 'modelClaim'>;
     }>) {
       const {ref, signal, persistCheckpoint, persistTargetCheckpoint, retainExecution, beginPhysicalWork,
-        observePreEffectFailure, selectModelJournal} = flight;
+        observePreEffectFailure, observeCommitTimeout, selectModelJournal} = flight;
       const {binding, configurationCid} = authority;
       const authorities = [...checkpointSigning!.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
       const requestIdentity = {principalId: local.principal, connection};
@@ -6150,7 +6151,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         bytes => original.fundBody(encodeJournalWord64(bytes, 'i64')));
       const execute = (targetReads?: Awaited<ReturnType<typeof effectTargetReadContinuation>>) =>
         effectInstallation!.execute({...facts, ref, signal, moon, control, store: runStore, targetReads,
-        beginPhysicalWork, observePreEffectFailure, retainExecution, managedEffect: managed,
+        beginPhysicalWork, observePreEffectFailure, observeCommitTimeout, retainExecution, managedEffect: managed,
         originalSubmittedIntent: {intent: original.intent, referenceWire: original.referenceWire, assertCurrent},
         assertContinuationCurrent: assertCurrent,
         observeRun: () => observeRun(Object.freeze({...requestIdentity, ref})),
@@ -6940,6 +6941,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         submission: ReturnType<typeof bindNodeJournalReadFunding>['submission'], evidence: object, clock: () => bigint): unknown;
       clientNodeTargetReadResumeCurrent(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
         access: TargetResumeAccess, clock: () => bigint): unknown;
+      clientRecordStoppedNodeTargetReadResume(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
+        access: TargetResumeAccess & Readonly<{fund_submission: ReturnType<typeof bindNodeJournalReadFunding>['submission']}>,
+        clock: () => bigint): unknown;
       clientBindNodeTargetEffectCapture(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
         restored: object, selected: ReturnType<typeof submit.selectPublicationBinding>, installed: object,
         access: TargetResumeAccess, clock: () => bigint): unknown;
@@ -7040,17 +7044,42 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             body(journalNonnegativeI64(words)), fundRun: run, fundEncode: nested};
           const originalSubmission = JSON.parse(checked(targetResumeRuntime.clientNodeTargetResumeSubmission(opened)) as string);
           const waiting = submit.bindResumedEffectCheckpoint(funding, {opened, capture: captureOriginal}, construction, clock);
+          let commitTimedOut = false;
           return executeCombinedEffect({facts: restored as EffectRunFacts, managed, publicationCapacity,
             original: {...funding, intent: intent as NodeValuesSubmissionOriginal['intent'], referenceWire},
             originalSubmission, captureOriginal, authority, config, connection,
             retainedApprovals: retainedTargetApprovals(target, binding, access), assertCurrent,
             flight: {...physical, ref, persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget,
+              observeCommitTimeout() {commitTimedOut = true;},
               retainExecution(owner) {
-                physical.retainExecution({...owner, async cleanup() {
+                const execution = {...owner, async cleanup() {
                   const result = await owner.cleanup();
                   if (owner.cleanupPending() === false) release();
                   return result;
-                }});
+                }};
+                physical.retainExecution(execution, receipt => {
+                  if (!matchesSettledDispatchExecution(receipt, execution)) {
+                    throw clientOperationError('ClientRunStopCleanupOriginalUnavailable');
+                  }
+                  const stopped = {ref, principalId: local.principal, connection};
+                  if (!commitTimedOut) return observeRun(stopped);
+                  workspace.begin(stopped);
+                  let failure: unknown;
+                  try {
+                    const fund = bindNodeJournalReadFunding(workspace, stopped);
+                    const current = () => {
+                      assertProjectRuntime();
+                      selectedJournalOwner.assertCurrent();
+                      local.publisher.authorityInScope();
+                      return hostConnection(stopped);
+                    };
+                    checked(targetResumeRuntime.clientRecordStoppedNodeTargetReadResume(journal, opened,
+                      {current, fund_body: fund.body, fund_run: fund.run, fund_nested: fund.nested,
+                        fund_construction: fund.construction, fund_submission: fund.submission}, clock));
+                    return Promise.resolve();
+                  } catch (cause) {failure = cause; throw cause;}
+                  finally {workspace.close(stopped, failure);}
+                });
                 retained = true;
               }}});
         });

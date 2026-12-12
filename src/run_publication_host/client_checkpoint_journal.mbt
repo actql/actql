@@ -671,7 +671,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               (
                 (
                   companion ||
-                  artifact.checkpoint.kind == @checkpoint.ModelInvocation
+                  artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+                  target_read
                 ) &&
                 state.status == NeedsReconciliation
               )
@@ -781,11 +782,14 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               limits,
             )
           } else if state.status == NeedsReconciliation &&
-            artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+            (
+              artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+              target_read
+            ) &&
             !settlement_only &&
             ledger_wires.is_empty() &&
             unknown_effects.is_empty() {
-            guard client_model_resume_reconciliation_wire(
+            guard client_resume_reconciliation_wire(
                 run_id, updated_at, declared_results, limits,
               ) ==
               Ok(state_wire) else {
@@ -914,6 +918,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     match state.status {
       NeedsReconciliation if artifact.checkpoint.kind !=
         @checkpoint.ModelInvocation &&
+        !target_read &&
         !uncertain => return Err(invalid)
       Failed if !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
         (!companion || uncertain) => return Err(invalid)
