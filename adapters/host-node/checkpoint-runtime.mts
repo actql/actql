@@ -1,8 +1,11 @@
+import type {WireCheckpointSummary} from '../../packages/client-wire/index.d.ts';
+
 // The Node Host uses the original generated Checkpoint module at the same
 // repository-relative address in a checkout and in the Local package.
 // This interface describes its Checkpoint, Resolution and Model entry points.
 // The compiler output is selected only when a caller opens the runtime.
 export type CheckpointRuntime = Readonly<{
+  effectTargetReadCheckpointId(runId: string, index: number): string;
   resumeRevalidationFailedCode(): string;
   approvalVerificationInput(approvalEvidenceWire: string): string;
   waitingExitState(
@@ -204,4 +207,65 @@ const runtimeUrl = new URL(
 
 export async function loadCheckpointRuntime(): Promise<CheckpointRuntime> {
   return import(runtimeUrl.href) as Promise<CheckpointRuntime>;
+}
+
+// Shape of the wire already admitted by checkpoint_runtime before projection.
+// Retain its original snake_case fields until the inspection view is built.
+export type CheckpointArtifact = Readonly<{
+  checkpoint_id: string; checkpoint_cid: string;
+  continuation_state_cid: string; review_projection_cid: string;
+  required_artifact: Readonly<{artifact_type: string; artifact_cid: string}>;
+  phase: WireCheckpointSummary['phase']; kind: WireCheckpointSummary['kind'];
+  requirements: readonly string[]; reason_code: string; human_summary: string;
+  created_at: string; expires_at: string;
+}> & (Readonly<{
+  run_id?: never; run_definition_cid?: never;
+  subject: Readonly<{kind: 'prepare_attempt'; prepare_attempt_id: string; continuation: 'start_run'}>;
+}> | Readonly<{
+  run_id: string; run_definition_cid: string;
+  subject: Readonly<{kind: 'run_unit'; run_id: string; unit_id: string;
+    continuation: 'resume_unit'; prepare_attempt_id?: never}>;
+}>);
+
+type CheckpointViewFields = Readonly<{
+  decision_subject_cid: string;
+  requested_claims_json: string;
+  closure: 'open' | 'resolved' | 'expired' | 'cancelled';
+  resolution_cid: string;
+}>;
+
+// Safe inspection view: identities, the review subject reference, and the
+// non-restricted metadata sealed in the Checkpoint. No review projection
+// contents, evidence, or Host authority configuration are returned.
+export function checkpointView(
+  wire: string,
+  row: CheckpointViewFields,
+) {
+  const artifact = JSON.parse(wire) as CheckpointArtifact;
+  return Object.freeze({
+    checkpointCid: artifact.checkpoint_cid,
+    checkpointId: artifact.checkpoint_id,
+    runId: artifact.run_id ?? null,
+    runDefinitionCid: artifact.run_definition_cid ?? null,
+    prepareAttemptId: artifact.subject.prepare_attempt_id ?? null,
+    subject: Object.freeze({...artifact.subject}),
+    phase: artifact.phase,
+    kind: artifact.kind,
+    requiredArtifact: Object.freeze({
+      type: artifact.required_artifact.artifact_type,
+      cid: artifact.required_artifact.artifact_cid,
+    }),
+    reviewProjectionCid: artifact.review_projection_cid,
+    continuationStateCid: artifact.continuation_state_cid,
+    requirements: Object.freeze([...artifact.requirements]),
+    reasonCode: artifact.reason_code,
+    humanSummary: artifact.human_summary,
+    createdAt: artifact.created_at,
+    expiresAt: artifact.expires_at,
+    decisionSubjectCid: row.decision_subject_cid === '' ? null :
+      row.decision_subject_cid,
+    requestedClaims: Object.freeze(JSON.parse(row.requested_claims_json) as string[]),
+    closure: row.closure,
+    resolutionCid: row.resolution_cid === '' ? null : row.resolution_cid,
+  });
 }

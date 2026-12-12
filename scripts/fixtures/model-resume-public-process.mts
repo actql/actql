@@ -1,8 +1,8 @@
 // Real installed Host acceptance process. Only provider I/O is a deterministic
 // local fixture; authorization, Model/Core issuance, journal and Store are real.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
-import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import crypto, {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
+import fs, {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import type {CheckpointSummary, CheckpointSigner, Client, EmbeddedHostInstallation, RunReference}
@@ -10,7 +10,7 @@ import type {CheckpointSummary, CheckpointSigner, Client, EmbeddedHostInstallati
 import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-node/http-host';
 import type {createNodeHostObservability} from '@actql/otel-node';
 import type {observeTwoSourceProvider} from './two-source-public-query.mjs';
-import {createRequire} from 'node:module';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {spawnSync} from 'node:child_process';
@@ -22,13 +22,21 @@ import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './m
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
-    'contextManager' | 'root', string>;
+    'contextManager' | 'journalObserver', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
-  changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
+  changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
+  observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
+  sourceCaptureStop?: 'preparing' | 'ledger' | 'holding' | 'roster' | 'ciphertext-staged' |
+    'ciphertext-linked' | 'ciphertext' | 'retained' | 'terminal';
+  sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
+  expectCaptureReleased?: boolean;
+  countSourceRestoreReads?: boolean;
+  finishWaitingModel?: 'cancel' | 'expire';
+  signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   permitCancellation?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
@@ -60,6 +68,32 @@ type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
   manager: import('@opentelemetry/api').ContextManager; parent: import('@opentelemetry/api').Context};
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
+let sourceCaptureFilesOpened = 0;
+const probeLegacySourceRead = options.phase === 'legacy-source-read';
+const undoCaptureReads: (() => void)[] = [];
+if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined) {
+  const directory = join(options.root, 'host', 'checkpoints');
+  const count = (file: unknown) => {
+    const name = file instanceof URL ? fileURLToPath(file) : Buffer.isBuffer(file) ? file.toString() : file;
+    if (typeof name === 'string' && (name === directory || name.startsWith(directory + '/')))
+      sourceCaptureFilesOpened++;
+  };
+  for (const key of ['open', 'openSync', 'readFile', 'readFileSync'] as const) {
+    const original = fs[key];
+    Object.defineProperty(fs, key, {value: new Proxy(original, {apply(target, receiver, args) {
+      count(args[0]); return Reflect.apply(target, receiver, args);
+    }})});
+    undoCaptureReads.push(() => Object.defineProperty(fs, key, {value: original}));
+  }
+  for (const key of ['open', 'readFile'] as const) {
+    const original = fs.promises[key];
+    Object.defineProperty(fs.promises, key, {value: new Proxy(original, {apply(target, receiver, args) {
+      count(args[0]); return Reflect.apply(target, receiver, args);
+    }})});
+    undoCaptureReads.push(() => Object.defineProperty(fs.promises, key, {value: original}));
+  }
+  syncBuiltinESMExports();
+}
 const assertJournalOpens = options.resumeAfterAnswer === false
   ? observeLegacyModelDatabaseOpens(join(options.root, 'host', 'state', 'client.sqlite3')) : undefined;
 // Source and packed acceptance supply ordinary public entry points explicitly.
@@ -67,23 +101,166 @@ const assertJournalOpens = options.resumeAfterAnswer === false
 const {runtime} = options;
 assert.ok(runtime && typeof runtime.client === 'string' &&
   typeof runtime.httpHost === 'string' && typeof runtime.environment === 'string');
+const captureStage = options.sourceCaptureStop;
+function observeSourceRestoreReads() {
+  if (options.countSourceRestoreReads !== true) return undefined;
+  const summary = JSON.parse(readFileSync(join(options.root, 'model_invocation-summary.json'), 'utf8')) as CheckpointSummary;
+  const directory = join(options.root, 'host', 'checkpoints');
+  const rosterPath = join(directory, 'attempts', `effect-${(summary.subject as RunSubject).runId}.json`);
+  const roster = JSON.parse(readFileSync(rosterPath, 'utf8')) as {holdings: {holding_cid: string}[]};
+  const store = join(directory, 'private-store');
+  const holdings = new Set<string>(), objects = new Set<string>();
+  for (const entry of roster.holdings) {
+    const metadata = join(store, 'physical-holdings', `${entry.holding_cid.slice(7)}.json`);
+    holdings.add(metadata);
+    const record = JSON.parse(readFileSync(metadata, 'utf8')) as {objects: {cid: string}[]};
+    objects.add(join(store, 'objects', record.objects[0].cid.slice(7)));
+  }
+  const counts = {sources: holdings.size, roster: 0, holdings: 0, decryptions: 0};
+  let active = true, sourceCiphertext = false;
+  const open = fs.promises.open, openSync = fs.openSync, decipher = crypto.createDecipheriv;
+  fs.promises.open = (...args) => {
+    const [file] = args;
+    if (active && typeof file === 'string') {
+      if (file === rosterPath) counts.roster++;
+      if (holdings.has(file)) counts.holdings++;
+    }
+    return open(...args);
+  };
+  fs.openSync = (...args) => {
+    const [file] = args;
+    sourceCiphertext = active && typeof file === 'string' && objects.has(file);
+    return openSync(...args);
+  };
+  crypto.createDecipheriv = ((...args: Parameters<typeof decipher>) => {
+    if (sourceCiphertext) counts.decryptions++;
+    sourceCiphertext = false;
+    return decipher(...args);
+  }) as typeof decipher;
+  syncBuiltinESMExports();
+  // Stop counting before the original Provider send or any post-send retirement.
+  return {counts, finish() {active = false;}};
+}
+const sourceRestoreReads = observeSourceRestoreReads();
+function stopSourceCapture(runId: string, revision: number, ledgerExists: boolean) {
+  const boundary = {runId, revision, ledgerExists, boundary: captureStage};
+  writeFileSync(join(options.root, 'source-capture-stopped.json'), JSON.stringify(boundary));
+  output(boundary);
+  process.exit(77);
+}
+if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 'ciphertext' ||
+    captureStage === 'ciphertext-staged' || captureStage === 'ciphertext-linked') {
+  const checkpoint = join(options.root, 'host', 'checkpoints');
+  const attempts = join(checkpoint, 'attempts');
+  const storage = join(checkpoint, 'private-store');
+  const held = join(storage, 'physical-holdings');
+  function lastSourceHolding() {
+    if (!existsSync(attempts)) return undefined;
+    for (const name of readdirSync(attempts)) {
+      const runId = /^effect-([a-f0-9-]{36})\.json$/u.exec(name)?.[1];
+      if (runId === undefined) continue;
+      const roster = JSON.parse(readFileSync(join(attempts, name), 'utf8'));
+      const entry = roster.holdings.at(-1);
+      if (entry?.name === 'source_capture') return {runId, entry};
+    }
+    return undefined;
+  }
+  if (captureStage === 'ciphertext-staged') {
+    const link = fs.promises.link;
+    fs.promises.link = async (from, to) => {
+      if (typeof to === 'string' && to.startsWith(join(storage, 'objects') + '/')) {
+        const last = lastSourceHolding();
+        if (last !== undefined) stopSourceCapture(last.runId, 1, true);
+      }
+      await link(from, to);
+    };
+  } else if (captureStage === 'ciphertext') {
+    const unlink = fs.promises.unlink;
+    fs.promises.unlink = async function(file) {
+      await unlink(file);
+      if (typeof file !== 'string' || !file.startsWith(join(storage, 'staging') + '/')) return;
+      const last = lastSourceHolding();
+      if (last === undefined) return;
+      const metadata = join(held, last.entry.holding_cid.slice(7) + '.json');
+      if (!existsSync(metadata)) return;
+      const record = JSON.parse(readFileSync(metadata, 'utf8'));
+      if (existsSync(join(storage, 'objects', record.objects[0].cid.slice(7)))) stopSourceCapture(last.runId, 1, true);
+    };
+  } else {
+    const open = fs.promises.open;
+    fs.promises.open = async function(file, flags, mode) {
+      const handle = await open(file, flags, mode);
+      const selected = captureStage === 'ledger' ? attempts : captureStage === 'holding' ? held : join(storage, 'objects');
+      if (file !== selected) return handle;
+      const close = handle.close.bind(handle);
+      handle.close = async () => {
+        await close();
+        const last = lastSourceHolding();
+        if (last === undefined) return;
+        const metadata = join(held, last.entry.holding_cid.slice(7) + '.json');
+        if (captureStage === 'ledger' || captureStage === 'holding' && existsSync(metadata)) {
+          stopSourceCapture(last.runId, 0, true);
+        } else if (captureStage === 'ciphertext-linked' && existsSync(metadata)) {
+          const record = JSON.parse(readFileSync(metadata, 'utf8'));
+          if (existsSync(join(storage, 'objects', record.objects[0].cid.slice(7)))) stopSourceCapture(last.runId, 1, true);
+        }
+      };
+      return handle;
+    };
+  }
+  syncBuiltinESMExports();
+}
 // The real request Journal retains its physical exec original when opening.
 // Install this fixture fault before that capture, then arm only the selected
 // final cancellation transaction without replacing a live connection method.
 const originalSqliteExec = DatabaseSync.prototype.exec;
 const originalSqlitePrepare = DatabaseSync.prototype.prepare;
 let cancellationCommitFault: typeof originalSqliteExec | undefined;
-if (options.commitLoss !== undefined) DatabaseSync.prototype.exec = function(sql) {
+let sourceCaptureReplyLost = false;
+if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
+    options.sourceCaptureStop !== undefined) DatabaseSync.prototype.exec = function(sql) {
+  if ((captureStage === 'preparing' || captureStage === 'roster' || captureStage === 'retained' || captureStage === 'terminal') &&
+      /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
+      this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
+      originalSqlitePrepare.call(this, "SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined) {
+    const stage = captureStage;
+    const revision = stage === 'preparing' ? 0 : stage === 'roster' ? 1 : 2;
+    const point = originalSqlitePrepare.call(this, `SELECT record_key AS runId, revision FROM actql_records
+      WHERE namespace = 'client_source_capture_reservations' AND hex(substr(body, 9, 1)) = ?
+      AND revision = ? AND (? = 1 OR EXISTS (SELECT 1 FROM actql_records WHERE namespace = 'committed_result'))`)
+      .get(stage === 'terminal' || stage === 'retained' ? '01' : '00', revision, Number(stage !== 'terminal'));
+    if (point !== undefined) {
+      const ledgerExists = existsSync(join(options.root, 'host', 'checkpoints', 'attempts', `effect-${point.runId}.json`));
+      assert.equal(ledgerExists, stage !== 'preparing');
+      originalSqliteExec.call(this, sql);
+      stopSourceCapture(point.runId as string, point.revision as number, ledgerExists);
+    }
+  }
+  if (options.sourceCaptureCommitLoss === true && !sourceCaptureReplyLost &&
+      /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
+      this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
+      originalSqlitePrepare.call(this, "SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined) {
+    const capture = originalSqlitePrepare.call(this, `SELECT record_key AS runId, revision FROM actql_records
+      WHERE namespace = 'client_source_capture_reservations' AND hex(substr(body, 9, 1)) = '01'`).get();
+    if (capture !== undefined) {
+      originalSqliteExec.call(this, sql);
+      sourceCaptureReplyLost = true;
+      save('source-capture-commit-reply-lost.json', capture);
+      throw new Error('FixtureRetainedSourceCaptureReplyLost');
+    }
+  }
   return (cancellationCommitFault ?? originalSqliteExec).call(this, sql);
 };
-const {connect, RequestHeld} = await import(runtime.client) as typeof import('@actql/node');
-const {getSubmissionAttempt} = await import('@actql/sdk');
+const journal = options.observeSourceModelBoundary
+  ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
+  : undefined;
+const {connect} = await import(runtime.client) as typeof import('@actql/node');
+const {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {canonical, cid, configuration} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {providerBindingOriginals} = await import(runtime.providerFixture) as typeof import('./model-provider-binding-fixture.mjs');
 const {root, phase, transport = 'local', count = 1, acquired = false,
   checkpointTtlMs = 120_000, providerRevision = 'public-model-fixture-1'} = options;
-const historicalSource = acquired && options.sourceDelegate && options.historicalSource === true;
 const owner = userInfo().username;
 const path = (name: string) => join(root, name);
 mkdirSync(root, {recursive: true});
@@ -232,7 +409,7 @@ if (acquired) {
     acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
     checkEnvironmentWire: canonical(source), accountConfigurationWire: canonical({
       version: 'actql-execution-account-config/0.1', account_id: 'public-model-source',
-      entries: [entry('read-source', 'read', options.sourceDelegate ? 'delegate' : 'allow')]}),
+      entries: [entry('read-source', 'read', options.sourceDeny ? 'deny' : 'allow')]}),
   }));
 }
 
@@ -244,7 +421,12 @@ let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
 const observations: Observation[] = [];
 const output = (value: object) => save(`${phase}-result.json`, {...value, calls: calls().length,
-  observations, source: sourceObservation?.snapshot(), ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
+  observations, source: sourceObservation?.snapshot(),
+  sourceRestoreReads: sourceRestoreReads?.counts,
+  ...(journal === undefined ? {} : {databases: journal.databaseFiles(path('host')),
+    ...(probeLegacySourceRead ? {} : {journal: journal.counts(path('host'))}),
+    ...(probeLegacySourceRead || options.sourceCaptureReadAs !== undefined ? {sourceCaptureFilesOpened} : {})}),
+  ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
 const crash = (boundary: string, detail: unknown, runId?: string) => {
   output({boundary, detail, runId});
   process.exit(77);
@@ -430,7 +612,8 @@ const authorization = {...checkpointAuthorization, accountConfiguration};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
 const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
-  authorization: phase === 'ordinary-cancel-denied' ? {accountConfiguration}
+  authorization: phase === 'missing-account-review' ? checkpointAuthorization
+    : phase === 'ordinary-owner-cancel' ? {accountConfiguration}
     : options.combined ? {accountConfiguration, observe: authorization.observe}
     : changePreparationAuthority ? {...checkpointAuthorization, accountConfig} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
@@ -460,6 +643,7 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
             assert.ok(!sentDuringCapacityTest.has(sent), `Duplicate physical send: ${sent}`);
             sentDuringCapacityTest.add(sent);
           }
+          sourceRestoreReads?.finish();
           log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
           if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
           if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
@@ -573,12 +757,85 @@ const execute = async () => { try {
     server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable',
-      endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`, token: 'fixture-owner',
+      endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
+      token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (options.expectCaptureReleased) {
+    const stopped = read<{runId: string}>('source-capture-stopped.json');
+    const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const reservation = audit.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?");
+      await until(() => reservation.get(stopped.runId) === undefined);
+    } finally {audit.close();}
+  }
+  if (probeLegacySourceRead) {
+    const original = read<CheckpointSummary>('model_invocation-summary.json');
+    await client!.reviewCheckpoint(original);
+    assert.fail('An old Checkpoint reader opened a combined Host root');
+  }
+  if (options.sourceCaptureReadAs !== undefined) {
+    assert.ok(journal);
+    if (options.sourceCaptureReadAs === 'foreign-principal') assert.equal(transport, 'https');
+    const original = read<RunReference>('run.json');
+    const submission = read<SubmissionReference>('submission-ref.json');
+    const foreignScope = 'sha256:' + '0'.repeat(64);
+    const scopeChanged = options.sourceCaptureReadAs === 'foreign-scope';
+    const runRef = scopeChanged ? {...original, authorityScopeCid: foreignScope} : original;
+    const submissionRef = scopeChanged
+      ? {...submission, epoch: {...submission.epoch, authorityScopeCid: foreignScope}} : submission;
+    const writesBefore = journal.writeCount(path('host'));
+    sourceCaptureFilesOpened = 0;
+    const attempt = async (action: () => Promise<unknown>) => {
+      try {await action(); return 'accepted';}
+      catch (cause) {return (cause as ErrorDetail).code ?? (cause as ErrorDetail).message;}
+    };
+    const codes = {
+      submission: await attempt(() => client!.lookupSubmission(submissionRef)),
+      result: await attempt(async () => (await client!.attach(runRef)).result('answer').all()),
+    };
+    const writes = journal.writeCount(path('host')) - writesBefore;
+    output({codes, writes});
+    assert.equal(sourceCaptureFilesOpened, 0);
+    assert.equal(writes, 0);
+    assert.deepEqual(codes, {
+      submission: scopeChanged && transport === 'https' ? 'ClientHostFailure' : 'ClientConnectionDenied',
+      result: 'ClientConnectionDenied',
+    });
+    return;
+  }
+  if (phase === 'probe-expired-source-model-approval') {
+    const saved = await client!.attach(read<RunReference>('run.json'));
+    const resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('expired-model-signed.json'));
+    const state = await until(async () => {
+      const original = await saved.status();
+      return original.status === 'cancelled' ? original : undefined;
+    });
+    output({runId: state.run_id, status: state.status, resolution});
+    assert.equal(calls().length, 0);
+    assert.notEqual(resolution.results[0].status, 'committed');
+    return;
+  }
+  if (phase === 'missing-account-review') {
+    assert.equal(transport, 'https');
+    const original = read<CheckpointSummary>('model_invocation-summary.json');
+    const {items} = await client!.checkpoints();
+    const summary = items.find(item => item.checkpointCid === original.checkpointCid);
+    assert.ok(summary);
+    assert.deepEqual(summary, original);
+    const review = await client!.reviewCheckpoint(summary);
+    assert.equal(new TextDecoder().decode(review.bytes), read<string>('original-model-review.json'));
+    assert.throws(() => client!.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+    await assert.rejects(client!.start(program, {submissionRef: read<SubmissionReference>('submission-ref.json')}),
+      {code: 'SubmissionEpochUnavailable'});
+    assert.deepEqual(observations.filter(event => event.name === 'submission_epoch_unavailable')
+      .map(event => event.detail), [{reason: 'account_missing'}]);
+    output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength});
+    return;
+  }
   if (phase === 'evidence-capacity') {
     const {batches} = options;
     assert.ok(batches !== undefined && Number.isSafeInteger(batches) && batches > 0);
@@ -637,140 +894,123 @@ const execute = async () => { try {
     output({problem: receipt.problem.code});
     return;
   }
-  if (phase === 'ordinary-cancel-denied') {
+  if (phase === 'ordinary-owner-cancel') {
     run = await client!.start(program);
-    const state = await run.wait({signal: AbortSignal.timeout(15000)});
+    // Publication may be visible before the physical stop increments control.
+    const state = await until(async () => {
+      const observed = await run!.status();
+      return observed.control?.physical_stop === 'confirmed' ? observed : undefined;
+    });
     assert.equal(state.status, 'succeeded');
-    const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision: state.control!.revision});
-    assert.equal(result.kind, 'refused');
-    if (result.kind === 'refused') assert.equal(result.reason, 'authorization');
-    output({status: state.status, refused: result.kind});
+    const expectedRevision = state.control!.revision;
+    const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision});
+    assert.equal(result.kind, 'already_satisfied');
+    assert.equal(result.cancellation.kind, 'already_terminal');
+    assert.equal(result.cancellation.revision, expectedRevision);
+    assert.deepEqual(await run.lookupCancellation(result.cancellation.cancelRef),
+      {kind: 'found', cancellation: result.cancellation});
+    output({status: state.status, cancellation: result.cancellation.kind});
     return;
   }
   try {
-    if (historicalSource) {
-      if (phase === 'wait-source') {
-        // Author only an unresolved historical-format Source original while
-        // all public Host owners are closed. This is current recovery
-        // coverage, not a claim of earlier public-Host acceptance.
-        assert.equal(existsSync(path('historical-source.json')), false);
-        await client!.close(); client = undefined;
-        if (server) {
-          server.closeAllConnections();
-          await new Promise(resolve => server!.close(resolve)); server = undefined;
-        }
-        await host?.close(); host = undefined;
-        assert.equal(typeof runtime.root, 'string');
-        const {writeSyntheticHistoricalHeldQuery} = await import('./synthetic-historical-held-query.mjs');
-        const original = await writeSyntheticHistoricalHeldQuery({directory: installation.directory,
-          document: JSON.stringify(program), requestId: 'historical-public-model-resume', authorization,
-          sourceProfile: JSON.parse(readFileSync(sourceProfilePath!, 'utf8')),
-          runtimeRootUrl: new URL(runtime.root), mode: transport === 'https' ? 'remote' : 'local',
-          modelEnvironmentWire: modelInstallation.environmentWire,
-          hostCapacityPolicy: base.host_policy_profile.capacity});
-        save('historical-source.json', original);
-        await open();
-      }
-      const original = read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json');
-      assert.equal(original.kind, 'synthetic_historical_format');
-      const found = await client!.lookupRequest(original.requestId);
-      if (found.kind === 'found') run = await client!.attach(found.ref);
-      else {
-        assert.equal(found.kind, 'held');
-        assert.ok(['wait-source', 'approve-source'].includes(phase));
-        assert.equal(found.checkpoint!.checkpointCid, original.checkpointCid);
-      }
-      if (run !== undefined) {
-        if (existsSync(path('run.json'))) assert.deepEqual(run!.ref, read<RunReference>('run.json'));
-        else save('run.json', run!.ref);
-      }
-    } else {
-      const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss' ||
-        phase === 'resume-cancelled-contended';
-      if (!existsSync(path('submission-ref.json'))) {
-        assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
-        save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
-      }
-      const submissionRef = read<SubmissionReference>('submission-ref.json');
-      if (phase === 'approve-replacement-probe') {
-        const original = read<RunReference>('run.json');
-        await assert.rejects(client!.start(program, {submissionRef}), error => {
-          assert.equal((error as ErrorDetail).code, 'SubmissionConflict');
-          const attempt = getSubmissionAttempt(error) as {reason?: string; submissionRef?: SubmissionReference} | undefined;
-          assert.equal(attempt?.reason, 'model_provider_selection');
-          assert.deepEqual(attempt?.submissionRef, submissionRef);
-          return true;
-        });
-        const observed = await client!.lookupSubmission(submissionRef);
-        assert.equal(observed.kind, 'ready');
-        assert.deepEqual(observed.admission.ref, original);
-        run = await client!.attach(original);
-      } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
-      if (existsSync(path('run.json'))) {
-        const original = read<RunReference>('run.json');
-        assert.deepEqual(run!.ref, original);
-      } else save('run.json', run!.ref);
+    const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss' ||
+      phase === 'resume-cancelled-contended';
+    if (!existsSync(path('submission-ref.json'))) {
+      assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
+      save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
     }
+    const submissionRef = read<SubmissionReference>('submission-ref.json');
+    if (phase === 'approve-replacement-probe') {
+      const original = read<RunReference>('run.json');
+      await assert.rejects(client!.start(program, {submissionRef}), error => {
+        assert.equal((error as ErrorDetail).code, 'SubmissionConflict');
+        const attempt = getSubmissionAttempt(error) as {reason?: string; submissionRef?: SubmissionReference} | undefined;
+        assert.equal(attempt?.reason, 'model_provider_selection');
+        assert.deepEqual(attempt?.submissionRef, submissionRef);
+        return true;
+      });
+      const observed = await client!.lookupSubmission(submissionRef);
+      assert.equal(observed.kind, 'ready');
+      assert.deepEqual(observed.admission.ref, original);
+      run = await client!.attach(original);
+    } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
+    if (existsSync(path('run.json'))) {
+      const original = read<RunReference>('run.json');
+      assert.deepEqual(run!.ref, original);
+    } else save('run.json', run!.ref);
   } catch (error) {
-    if (!(error instanceof RequestHeld)) {
-      // Failure-only diagnostic through the real Core reader. Public check()
-      // accepts text/SQL, so it cannot diagnose this JSON Program directly.
-      // This never substitutes for public submission or establishes a pass.
-      if (!acquired && diagnosticMoon !== undefined) {
-        try {
-          const wire = modelInstallation.environmentWire;
-          const environment = diagnosticMoon.clientProgramCheckEnvironment(wire,
-            JSON.parse(wire).evidence_bundle_cid,
-            false, false, true, false, false, false, false);
-          assert.ok(environment, 'DiagnosticModelEnvironmentRejected');
-          const outcome = diagnosticMoon.clientProgramPrepareEffectFreeWithParameters(
-            JSON.stringify(program), 'json', environment, undefined);
-          observations.push({name: 'core_json_preparation_diagnostic', detail: {
-            code: diagnosticMoon.clientProgramPreparationIssueCode(outcome),
-            issue: inspect(diagnosticMoon.clientProgramPreparationIssue(outcome), {depth: 10}),
-          }});
-        } catch (checkError) {
-          observations.push({name: 'core_json_preparation_diagnostic_failed',
-            detail: {code: (checkError as ErrorDetail).code, message: (checkError as ErrorDetail).message}});
-        }
+    // Failure-only diagnostic through the real Core reader. Public check()
+    // accepts text/SQL, so it cannot diagnose this JSON Program directly.
+    // This never substitutes for public submission or establishes a pass.
+    if (!acquired && diagnosticMoon !== undefined) {
+      try {
+        const wire = modelInstallation.environmentWire;
+        const environment = diagnosticMoon.clientProgramCheckEnvironment(wire,
+          JSON.parse(wire).evidence_bundle_cid,
+          false, false, true, false, false, false, false);
+        assert.ok(environment, 'DiagnosticModelEnvironmentRejected');
+        const outcome = diagnosticMoon.clientProgramPrepareEffectFreeWithParameters(
+          JSON.stringify(program), 'json', environment, undefined);
+        observations.push({name: 'core_json_preparation_diagnostic', detail: {
+          code: diagnosticMoon.clientProgramPreparationIssueCode(outcome),
+          issue: inspect(diagnosticMoon.clientProgramPreparationIssue(outcome), {depth: 10}),
+        }});
+      } catch (checkError) {
+        observations.push({name: 'core_json_preparation_diagnostic_failed',
+          detail: {code: (checkError as ErrorDetail).code, message: (checkError as ErrorDetail).message}});
       }
-      throw error;
     }
-    assert.equal(acquired && options.sourceDelegate, true);
+    throw error;
   }
-  if (phase === 'wait' || phase === 'wait-source') {
-    const expectedKind = phase === 'wait-source' ? 'read_access' : 'model_invocation';
+  if (phase === 'wait') {
+    const expectedKind = 'model_invocation';
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
+    if (options.signBeforeExpiry) save('expired-model-signed.json', [await signCheckpointAnswer(summary, 'approved', signer)]);
     const reviewWire = new TextDecoder().decode((await client!.reviewCheckpoint(summary)).bytes);
-    if (historicalSource && expectedKind === 'read_access') {
-      assert.equal(reviewWire, read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json').reviewWire);
+    if (options.legacyFence && transport === 'https') {
+      save('original-model-review.json', reviewWire);
     }
     const review = JSON.parse(reviewWire);
     save(`${expectedKind}-summary.json`, summary);
     await assertSeparateReviewDisclosure(summary);
     assert.equal(calls().length, options.expectedPriorCalls ?? 0);
-    if (expectedKind === 'model_invocation') {
-      assert.equal(typeof (summary.subject as RunSubject).runId, 'string');
-      assert.ok((summary.subject as RunSubject).runId.length > 0);
-      assert.equal((summary.subject as RunSubject).runDefinitionCid, run!.ref.runDefinitionCid);
-      assert.equal(summary.requiredArtifact.type, 'model_invocation_scope');
-      assert.deepEqual(summary.requirements, ['invocation_scope_approved']);
-      assert.equal(review.displayed_scope.model_invocation_scope_cid, summary.requiredArtifact.cid);
-      assert.equal(review.displayed_scope.model_call_slot_cids.length, count);
-    }
-    if (expectedKind === 'model_invocation' && options.assertModelInputReleased) {
+    assert.equal(typeof (summary.subject as RunSubject).runId, 'string');
+    assert.ok((summary.subject as RunSubject).runId.length > 0);
+    assert.equal((summary.subject as RunSubject).runDefinitionCid, run!.ref.runDefinitionCid);
+    assert.equal(summary.requiredArtifact.type, 'model_invocation_scope');
+    assert.deepEqual(summary.requirements, ['invocation_scope_approved']);
+    assert.equal(review.displayed_scope.model_invocation_scope_cid, summary.requiredArtifact.cid);
+    assert.equal(review.displayed_scope.model_call_slot_cids.length, count);
+    if (options.assertModelInputReleased) {
       await until(() => observations.filter(value => value.name === 'model_input_custody_changed')
         .at(-1)?.detail.retainedInputs === 0);
     }
-    const state = run === undefined ? undefined : await run!.status();
-    if (state !== undefined) assert.equal(state.run_id, (summary.subject as RunSubject).runId);
-    output({summary, review, runId: state?.run_id, status: state?.status ?? 'held',
-      ...(historicalSource ? {originalKind: read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json').kind} : {})});
+    const state = await run!.status();
+    assert.equal(state.run_id, (summary.subject as RunSubject).runId);
+    if (options.finishWaitingModel !== undefined) {
+      assert.equal(state.status, 'waiting_checkpoint');
+      const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+      try {
+        const reservation = audit.prepare(`SELECT 1 FROM actql_records
+          WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`);
+        assert.ok(reservation.get(state.run_id));
+        if (options.finishWaitingModel === 'cancel') await run!.cancel();
+        const closed = await until(async () => {
+          const observed = await run!.status();
+          return observed.status === 'cancelled' ? observed : undefined;
+        });
+        assert.equal(closed.run_id, state.run_id);
+        await until(() => reservation.get(state.run_id) === undefined);
+        output({runId: closed.run_id, status: closed.status, sourceCaptureReleased: true});
+        return;
+      } finally {audit.close();}
+    }
+    output({summary, review, runId: state.run_id, status: state.status});
   } else {
     let resolution: Awaited<ReturnType<Client['resolveCheckpoints']>> | undefined;
     let cancellationRecovery: {cancelRef: CancelRef; first?: unknown; second?: unknown; unknownCode?: string} | undefined;
     if (phase.startsWith('approve') || phase === 'reject') {
-      const kind = phase === 'approve-source' ? 'read_access' : 'model_invocation';
+      const kind = 'model_invocation';
       const summary = read<CheckpointSummary>(`${kind}-summary.json`);
       resolution = await client!.resolveCheckpoints([{checkpoint: summary,
         decision: phase === 'reject' ? 'rejected' : 'approved'}], {signer});
@@ -785,7 +1025,7 @@ const execute = async () => { try {
         const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
         for (const [token, context] of [['fixture-metadata-only', connection],
           ['fixture-owner', {...connection, workspaceId: 'unbound-workspace'}]] as const) {
-          const response = await fetch(endpoint, {method: 'POST',
+          const response: Response = await fetch(endpoint, {method: 'POST',
             headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
             body: JSON.stringify({connection: context, ref: run!.ref, cancelId: 'foreign-cancel',
               expectedRevision: state.control!.revision, attemptRef: {operation: 'cancel', attemptId: 'foreign-attempt'}})});
@@ -881,22 +1121,6 @@ const execute = async () => { try {
     } else if (cancellationRecovery !== undefined) {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control, cancellationRecovery});
-    } else if (phase === 'approve-source') {
-      const found = await until(async () => {
-        const lookup = historicalSource
-          ? await client!.lookupRequest(read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json').requestId)
-          : await client!.lookupSubmission(read<SubmissionReference>('submission-ref.json'));
-        return lookup.kind === (historicalSource ? 'found' : 'ready') ? lookup : undefined;
-      });
-      run = await client!.attach(historicalSource ? (found as Extract<typeof found, {kind: 'found'}>).ref :
-        (found as Extract<typeof found, {kind: 'ready'}>).admission.ref);
-      save('run.json', run!.ref);
-      const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === 'model_invocation'));
-      save('model_invocation-summary.json', summary);
-      assert.equal(calls().length, 0, 'Source approval cannot authorize Model I/O');
-      const state = await run!.status();
-      assert.equal(state.run_id, (summary.subject as RunSubject).runId);
-      output({summary, runId: state.run_id, status: state.status, resolution});
     } else if (phase === 'cancel-unknown-during-lease') {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control});
@@ -972,8 +1196,11 @@ const execute = async () => { try {
   const state = phase === 'cancel-recovery-commit-refused' ? await run?.status().catch(statusError => ({
     error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
   })) : await run?.status();
+  const submission = options.observeSourceModelBoundary ? getSubmissionOutcome(error) : undefined;
   output({state, error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
-    cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? '')}});
+    cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? ''),
+    ...(submission?.kind === 'preparation_failed' || submission?.kind === 'not_accepted'
+      ? {problem: submission.problem.code} : {})}});
   throw error;
 } finally {
   await client?.close();
@@ -982,7 +1209,8 @@ const execute = async () => { try {
     await new Promise(resolve => server!.close(resolve));
   }
   await host?.close();
-  if (options.commitLoss !== undefined || phase === 'cancel-recovery-commit-refused')
+  if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
+      options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused')
     DatabaseSync.prototype.exec = originalSqliteExec;
   if (phase === 'refuse-stopped-settlement' || options.recoveryCommitMode === 'unreadable')
     DatabaseSync.prototype.prepare = originalSqlitePrepare;
@@ -992,7 +1220,12 @@ const execute = async () => { try {
     telemetryContext!.context.disable();
     telemetryContext!.manager.disable();
   }
+  journal?.restore();
   sourceObservation?.restore();
+  if (probeLegacySourceRead) {
+    for (const undo of undoCaptureReads) undo();
+    syncBuiltinESMExports();
+  }
   if (assertJournalOpens !== undefined) {
     assertJournalOpens();
     await assertNoLegacyModelDatabases(path('host'));

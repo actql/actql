@@ -250,6 +250,7 @@ fn PublicationCommitPreparation::step(
           index_entry: inputs.index_entry,
         },
         Some(preparation.max_workspace - preparation.live),
+        captured=Some(chain.captured_run),
       )
       preparation.phase = Bindings(child)
       match preparation.advance_bindings(child, chain) {
@@ -479,7 +480,7 @@ pub fn computation_evidence_check_fixture_phase(
     InventoryCheck(_) => "capture-inventory"
     ResultLookup(_, _, _, _, _) => "result-lookup"
     SuffixCheck(_) => "suffix-check"
-    Fields(_, _, _, _, _) | Rows(_, _) => "rows-check"
+    Fields(_, _, _, _, _) => "rows-check"
     Done => "done"
     _ => "metadata-check"
   }

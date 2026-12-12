@@ -36,6 +36,7 @@ import {
 #cfg(target="native")
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
 } for "wbtest"
 
 #cfg(target="native")
@@ -57,12 +58,17 @@ options(
     "captured_content_custody_native_wbtest.mbt": [ "native" ],
     "captured_content_custody_unsupported.mbt": [ "not", "native" ],
     "publication_observation_native.mbt": [ "native" ],
+    "result_staging.mbt": [ "native" ],
+    "result_staging_unsupported.mbt": [ "not", "native" ],
     "effectful_preparation_native.mbt": [ "native" ],
     "publication_observation_unsupported.mbt": [ "not", "native" ],
     "original_checkpoint_continuation.mbt": [ "native" ],
     "original_checkpoint_continuation_wbtest.mbt": [ "native" ],
     "effect_source_custody_native.mbt": [ "native" ],
     "effect_capture_custody_native.mbt": [ "native" ],
+    "effect_result_payload_native.mbt": [ "native" ],
+    "effect_result_payload_recovery_native.mbt": [ "native" ],
+    "effect_result_payload_native_wbtest.mbt": [ "native" ],
     "effect_catalog_custody_native.mbt": [ "native" ],
     "model_evidence_custody_native.mbt": [ "native" ],
     "model_evidence_custody_native_wbtest.mbt": [ "native" ],

@@ -6,7 +6,37 @@ pub enum CanonicalValue {
   Number(Double)
   String(String)
   Array(FrozenArray[CanonicalValue])
+  ReplayedArray(CanonicalArrayReplay)
   Object(FrozenArray[(String, CanonicalValue)])
+}
+
+///|
+pub(all) enum CanonicalArrayReplayStep {
+  ArrayReplayProgress
+  ArrayReplayItem(CanonicalValue)
+  ArrayReplayEnd
+}
+
+///|
+pub(all) struct CanonicalArrayReader {
+  poll : () -> CanonicalArrayReplayStep raise @encode.EncodeFailure
+  close : () -> Unit
+}
+
+///|
+/// A bounded view of one immutable canonical array. Each pass must open the
+/// exact same original, check its end, and release its physical reader.
+pub struct CanonicalArrayReplay {
+  count : Int32
+  open : () -> CanonicalArrayReader
+}
+
+///|
+pub fn replayed_array(
+  count : Int32,
+  open : () -> CanonicalArrayReader,
+) -> CanonicalValue {
+  ReplayedArray({ count, open, })
 }
 
 ///|

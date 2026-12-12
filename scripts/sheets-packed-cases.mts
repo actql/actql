@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import {compositionReleaseDirectory} from './composition-release-input.mjs';
 
+export const sheetsPackedTestFile = 'adapters/connectors/sheets/test/sheets-packed.fixture.mjs';
+export const sheetsPackedRangePattern = /^Sheets range Command/u;
+
 export const sheetsPackedFixturePaths = Object.freeze([
   'adapters/site-node/https-exchange-fixture.mjs',
   ...['sheets-api.fixture.mjs', 'sheets-public-acceptance.fixture.mjs',
@@ -25,9 +28,9 @@ export function sheetsPackedSelection(argv: readonly string[]) {
   const directory = compositionReleaseDirectory(argv);
   assert(!rangeOnly || directory !== undefined,
     'Range-only acceptance reuses an existing normal release; it never starts a producer');
-  return Object.freeze({directory, rangeOnly, expectedTests: rangeOnly ? 2 : 18,
+  return Object.freeze({directory, rangeOnly,
     testArguments: Object.freeze([
-      ...(rangeOnly ? ['--test-name-pattern=^Sheets range Command'] : []),
-      'adapters/connectors/sheets/test/sheets-packed.fixture.mjs',
+      ...(rangeOnly ? [`--test-name-pattern=${sheetsPackedRangePattern.source}`] : []),
+      sheetsPackedTestFile,
     ])});
 }

@@ -13,7 +13,7 @@ fn capture_contract_extent(
 ) -> (Int64, Int64, Int64) {
   match value.wire_usage {
     Some((b, n, d)) => (b.to_int64(), n.to_int64(), d.to_int64())
-    None => capture_metadata_extent(value.wire)
+    None => capture_metadata_extent(publication_contract_json(value))
   }
 }
 
@@ -29,7 +29,14 @@ fn capture_evidence_extent(value : RunEvidenceValue) -> (Int64, Int64, Int64) {
 // Exact field names and empty container kinds mirror EffectContextPreparation;
 // retaining the placeholders is conservative when adding the real children.
 let capture_context_extent_skeleton : String =
-  #|{"authoring_context":null,"effect_dependency_inventory":[],"effect_plan_logical_cids":{},"effect_plans":{},"effect_source_artifacts":{},"effect_source_holding_cids":{},"effect_source_local_inventory":{},"effects":{},"model_invocation_evidence":[],"model_invocation_evidence_cids":[],"pending_source_state_advances":[],"result_artifacts":{},"result_fields":{},"result_values":{},"version":"actql-run-effect-context/0.1"}
+  #|{"authoring_context":null,"effect_dependency_inventory":[],"effect_plan_logical_cids":{},"effect_plans":{},"effect_source_artifacts":{},"effect_source_holding_cids":{},"effect_source_local_inventory":{},"effects":{},"model_invocation_evidence":[],"model_invocation_evidence_cids":[],"pending_source_state_advances":[],"result_artifacts":{},"result_fields":{},"result_payloads":{},"version":"actql-run-effect-context/0.1"}
+
+///|
+let captured_result_payload_wire_bound : Int64 = {
+  let wire =
+    #|{"byte_length":9007199254740991,"logical_relation_cid":"sha256:0000000000000000000000000000000000000000000000000000000000000000","physical_sha256":"0000000000000000000000000000000000000000000000000000000000000000","row_count":9007199254740991}
+  wire.length().to_int64()
+}
 
 ///|
 let capture_outer_extent_skeleton : String =
@@ -81,20 +88,17 @@ fn captured_plain_run_construction_extent(
     let (artifact_bytes, artifact_nodes, artifact_depth) = capture_contract_extent(
       snapshot.artifact,
     )
-    // Three original occurrences: result_artifacts, result_fields, result_values.
+    // The same Result name occurs in the artifact, fields and payload maps.
     // Each map key uses quote/colon/comma plus escaped UTF-16 text.
     bytes += 3L * (4L + 6L * snapshot.name.length().to_int64()) +
       artifact_bytes +
-      snapshot.row_wire_bytes.to_int64() +
+      captured_result_payload_wire_bound +
       2L
-    metadata_nodes += artifact_nodes + 1L + snapshot.fields.length().to_int64()
+    metadata_nodes += artifact_nodes + 6L + snapshot.fields.length().to_int64()
     total_fields += snapshot.fields.length().to_int64()
     max_fields = Int32::max(max_fields, snapshot.fields.length())
-    nodes += artifact_nodes + snapshot.row_nodes.to_int64() + 1L
-    depth = Int64::max(
-      depth,
-      Int64::max(artifact_depth, snapshot.row_depth.to_int64()) + 3L,
-    )
+    nodes += artifact_nodes + 6L
+    depth = Int64::max(depth, Int64::max(artifact_depth, 1L) + 3L)
     for field in snapshot.fields {
       bytes += 3L + 6L * field.length().to_int64()
       nodes += 1L

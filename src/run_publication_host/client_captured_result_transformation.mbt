@@ -247,6 +247,60 @@ pub fn[T] start_captured_managed_result_publication_export(
   CapturedClientResultTransformation,
   CapturedClientResultTransformationIssue,
 ] {
+  start_captured_managed_result_export(
+    run,
+    result,
+    managed,
+    output,
+    limits,
+    max_pins,
+    definition?,
+    verify=Some((preparation, occurrence) => {
+      @execution.managed_publication_bridge_matches_result_export(
+        bridge, managed, preparation, occurrence,
+      )
+    }),
+  )
+}
+
+///|
+/// Borrow the producer table sealed by the exact managed completion. The
+/// captured Result pin fences the borrowed table until its export closes.
+pub fn[T] start_captured_original_managed_result_publication_export(
+  run : @strategy.CapturedDAG,
+  result : Int32,
+  managed : @execution.ManagedCompletedOutput[T],
+  output : @execution.CompletedOutput,
+  limits : PublicationOutputExportLimits,
+) -> Result[
+  CapturedClientResultTransformation,
+  CapturedClientResultTransformationIssue,
+] {
+  guard @execution.managed_completed_output_original_occurrence(managed)
+    is Some(original) &&
+    @execution.completed_output_occurrence_matches_original(original, output) else {
+    return Err(ForeignSelection)
+  }
+  start_captured_managed_result_export(run, result, managed, output, limits, 0)
+}
+
+///|
+fn[T] start_captured_managed_result_export(
+  run : @strategy.CapturedDAG,
+  result : Int32,
+  managed : @execution.ManagedCompletedOutput[T],
+  output : @execution.CompletedOutput,
+  limits : PublicationOutputExportLimits,
+  max_pins : Int32,
+  definition? : @publication.PublicationContract,
+  verify~ : ((
+    @execution.CompletedResultRelationExportPreparation,
+    @execution.ManagedResultOccurrence,
+  ) -> Bool)? = None,
+) -> Result[
+  CapturedClientResultTransformation,
+  CapturedClientResultTransformationIssue,
+] {
   let (task, occurrence, definition) = match
     captured_result_publication_binding(run, result, definition?) {
     Ok(value) => value
@@ -279,20 +333,22 @@ pub fn[T] start_captured_managed_result_publication_export(
     @strategy.release_captured_any_result_borrow(borrow) |> ignore
     return Err(Transform(Output(Admission(CaptureLimit))))
   }
+  let source = if verify is None {
+    @execution.restrict_completed_output(output, () => {
+      @strategy.captured_any_result_borrow_available(borrow)
+    })
+  } else {
+    output
+  }
   let preparation = match
-    start_result_publication_export(output, occurrence, definition, limits) {
+    start_result_publication_export(source, occurrence, definition, limits) {
     Ok(value) => value
     Err(issue) => {
       @strategy.release_captured_any_result_borrow(borrow) |> ignore
       return Err(Transform(issue))
     }
   }
-  if !@execution.managed_publication_bridge_matches_result_export(
-      bridge,
-      managed,
-      preparation.preparation,
-      occurrence,
-    ) {
+  if verify is Some(check) && !check(preparation.preparation, occurrence) {
     preparation.cancel() |> ignore
     @strategy.release_captured_any_result_borrow(borrow) |> ignore
     return Err(ForeignSelection)

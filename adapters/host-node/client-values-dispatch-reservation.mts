@@ -2,7 +2,7 @@ import {observeOriginalLocalPublisherDatabase, type openLocalPublicationStore} f
 import type {RunCancellationFacts} from '../host-common/runtime-run-state-control.mjs';
 import {matchesSettledDispatchExecution, type settleOriginalDispatchExecution} from './client-dispatch-cleanup.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
-import {bindDeliveryStorageRead, stageSdkDeliveryStoragePlan} from '../host-common/runtime-result-delivery-control.mjs';
+import {bindDeliveryStorageRead, encodeJournalWord64, stageSdkDeliveryStoragePlan} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {captureOriginalLocalExecutionOwner} from '../store-local/prepared-publication-store-ownership.mjs';
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
@@ -10,6 +10,7 @@ import {matchesNodeValuesFirstWritePlan, type AcceptedNodeValuesFirstWrite,
   type NodeValuesPublicationBinding} from './client-values-first-write.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {observeNodeModelWaitingDecision} from './model-checkpoint-waiting-journal.mjs';
+import type {SourceCaptureStore} from './acquired-effect-continuation.mjs';
 
 type Store = Pick<ReturnType<typeof bindLocalSqliteStore>, 'readStamped' | 'writeStamped'>;
 type Rows = Parameters<Parameters<Store['readStamped']>[0]>[0];
@@ -32,6 +33,7 @@ type Runtime = Readonly<{
   clientVisitNodeValuesStartStepStorage(step: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
   clientObserveNodeValuesStartStep(step: RuntimeObject, reference: string, read: ReadBody,
     fundSubmission: FundDecode, current: () => boolean): unknown;
+  clientNodeValuesDispatchRevision(dispatch: RuntimeObject): bigint;
 }>;
 export type NodeValuesPendingStart = Readonly<{
   ref: Ref;
@@ -41,16 +43,21 @@ export type NodeValuesPendingStart = Readonly<{
 type Reserved = NodeValuesPendingStart & Readonly<{
   kind: 'reserved';
   dispatch: RuntimeObject;
+  revision: number;
 }>;
 export type NodeValuesDispatchReservation = Pick<Reserved, 'ref' | 'dispatch'>;
 type PhysicalClaimRuntime = Readonly<{
   clientPrepareNodeValuesPhysicalClaim(pending: RuntimeObject, requested: object, dispatch: RuntimeObject,
     reference: string, token: string, anchorIdentity: string,
-    publication: NodeValuesPublicationBinding, read: ReadBody, fundSubmission: FundDecode, fundDecode: FundDecode, fundEncode: FundEncode, current: () => boolean): unknown;
+    publication: NodeValuesPublicationBinding, read: ReadBody, fundSubmission: FundDecode,
+    fundDecode: FundDecode, fundEncode: FundEncode, current: () => boolean, debugEntry?: RuntimeObject,
+    sampleProfile?: RuntimeObject): unknown;
   clientVisitNodeValuesPhysicalClaimStorage(claim: RuntimeObject,
     ...callbacks: Parameters<VisitStorage>): boolean;
   clientObserveNodeValuesPhysicalClaim(claim: RuntimeObject, reference: string,
     read: ReadBody, fundSubmission: FundDecode, current: () => boolean): unknown;
+  clientNodeValuesPhysicalSampleRevision(claim: RuntimeObject): number;
+  clientRecordNodeValuesDebugBoundary(claim: RuntimeObject, boundary: RuntimeObject): boolean;
   clientNodeValuesPreworkCleanupReady(facts: PreworkCustody & Readonly<{execution_bound: boolean}>,
     publicationCommitted: boolean): boolean;
 }>;
@@ -178,7 +185,8 @@ export function installNodeValuesDispatchReservation(moon: unknown, store: Store
     return store.readStamped(rows => {
       const dispatch = original(checked(runtime.clientObserveNodeValuesStartStep(step,
         referenceWire, createRead(rows, fundBody), fundSubmission, isCurrent(rows))));
-      return Object.freeze({kind: 'reserved' as const, ref, definition, pending, dispatch});
+      const revision = Number(runtime.clientNodeValuesDispatchRevision(dispatch));
+      return Object.freeze({kind: 'reserved' as const, ref, definition, pending, dispatch, revision});
     });
   };
 }
@@ -190,55 +198,84 @@ type PhysicalClaimInput = Pick<Input, 'requested' | 'facts' | 'referenceWire' | 
 type PhysicalEntry<Output> = Readonly<{
   kind: 'entered';
   output: Output;
+  sampleRevision: number;
+  recordDebugBoundary(boundary: RuntimeObject): void;
   observeStopBeforeWork: ObserveStopBeforeWork;
   observeUnenteredCompute(confirmed: () => boolean, causes: StopCauses): Promise<'observed'>;
 }> | Readonly<{kind: 'not_entered'}>;
 
 export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBinding,
   committed: RuntimeObject, assertSameOwner: () => void) => Output;
+export type BindNodeSourceCaptures = (committed: RuntimeObject, assertSameOwner: () => void) => SourceCaptureStore;
 
 // The installed dispatch supervisor owns scheduling and settlement. This
 // continuation supplies the two exact Journal boundaries for one live call.
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Input & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{plan: object; allowPreworkCancellation?: true}>,
+  input: Input & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{plan: object; allowPreworkCancellation?: true;
+    bindSourceCaptures?: BindNodeSourceCaptures}>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
   failPreDispatch?: (reserved: NodeValuesDispatchReservation) => void,
 ) {
   let reservation: Reserved | undefined;
   let reservationAttempted = false;
+  let recordDebugBoundary: ((boundary: RuntimeObject) => void) | undefined;
   const matches = (plan: object, request: unknown, ref: Ref) => !reservationAttempted &&
     request === input.requested && ref.namespaceId === input.ref.namespaceId &&
     ref.authorityScopeCid === input.ref.authorityScopeCid && ref.runDefinitionCid === input.ref.runDefinitionCid &&
     ('accepted' in input ? matchesNodeValuesFirstWritePlan(input.accepted, plan, request) : input.plan === plan);
   return Object.freeze({
     matches,
+    originalReference() {
+      if (reservation === undefined || input.current() !== true) throw denied();
+      return input.referenceWire;
+    },
+    recordDebugBoundary(boundary: RuntimeObject) {
+      if (recordDebugBoundary === undefined) throw denied();
+      recordDebugBoundary(boundary);
+    },
+    debugFunding() {
+      if (input.current() !== true) throw denied();
+      return {
+        body: (bytes: bigint) => input.fundBody(encodeJournalWord64(bytes, 'i64')),
+        submission: input.fundSubmission,
+        run: input.fundDecode,
+        construction: (bytes: bigint) => bytes <= 2147483647n && input.fundEncode(Number(bytes), 1, 1),
+        nested: input.fundEncode,
+      };
+    },
     acceptedForObservation: (): AcceptedNodeValuesFirstWrite | undefined => 'accepted' in input ? input.accepted : undefined,
     async reserve(plan: object, request: unknown, ref: Ref) {
       if (!matches(plan, request, ref)) throw denied();
       reservationAttempted = true;
       reservation = await reserve(input);
-      return reservation.ref;
+      return {ref: reservation.ref, revision: reservation.revision};
     },
     recordPreDispatchFailure: failPreDispatch === undefined ? undefined : () => {
       if (reservation === undefined) throw denied();
       failPreDispatch(reservation);
       reservation = undefined;
     },
-    claim() {
+    claim(debugEntry?: RuntimeObject, sampleProfile?: RuntimeObject) {
       const original = reservation;
       if (original === undefined) throw denied();
       reservation = undefined;
-      const entered = claim(original, input, bindStop => (execution: PhysicalExecution) => {
-        const observe = bindStop(execution);
-        return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
-          observe(receipt, checkpoint === undefined
-            ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
-            : {checkpoint});
-      });
+      const entered = claim(original, input, (bindStop, committed, assertSameOwner) => ({
+        sourceCaptures: input.bindSourceCaptures?.(committed, assertSameOwner),
+        observeStop(execution: PhysicalExecution) {
+          const observe = bindStop(execution);
+          return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
+            observe(receipt, checkpoint === undefined
+              ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
+              : {checkpoint});
+        },
+      }), debugEntry, sampleProfile);
       if (entered.kind !== 'entered') return entered;
-      return Object.freeze({kind: entered.kind, output: entered.output,
+      recordDebugBoundary = entered.recordDebugBoundary;
+      return Object.freeze({kind: entered.kind, output: entered.output.observeStop,
+        sourceCaptures: entered.output.sourceCaptures,
+        sampleRevision: entered.sampleRevision,
         observeStopBeforeWork: input.allowPreworkCancellation !== true ? undefined
           : (observe: () => PreworkCustody) =>
             entered.observeStopBeforeWork(Object.freeze({...stopCauses(false), failureObserved: false}), observe),
@@ -267,7 +304,8 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     return async (ref: Ref) => await Reflect.apply(confirm, legacy, [ref]) !== undefined;
   })();
   return <Output,>(reservation: Reserved, input: PhysicalClaimInput,
-    enter: NodeValuesPhysicalContinuation<Output>): PhysicalEntry<Output> => {
+    enter: NodeValuesPhysicalContinuation<Output>, debugEntry?: RuntimeObject,
+    sampleProfile?: RuntimeObject): PhysicalEntry<Output> => {
     if (typeof enter !== 'function') throw new TypeError('ClientNodeValuesPhysicalEntryUnavailable');
     const {requested, referenceWire, current, fundBody, fundSubmission, fundDecode, fundEncode} = input;
     if (current() !== true) throw denied();
@@ -283,7 +321,7 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
       const claim = original(checked(runtime.clientPrepareNodeValuesPhysicalClaim(reservation.pending, requested,
         reservation.dispatch, referenceWire, token, identity,
         input.selectPublicationBinding(reservation.definition),
-        createRead(rows, fundBody), fundSubmission, fundDecode, fundEncode, isCurrent)));
+        createRead(rows, fundBody), fundSubmission, fundDecode, fundEncode, isCurrent, debugEntry, sampleProfile)));
       stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
         runtime.clientVisitNodeValuesPhysicalClaimStorage(claim, guard, mutation));
       assertSameOwner();
@@ -367,6 +405,12 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
       };
     };
     return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner),
+      sampleRevision: runtime.clientNodeValuesPhysicalSampleRevision(committed),
+      recordDebugBoundary(boundary: RuntimeObject) {
+        if (current() !== true) throw denied();
+        assertSameOwner();
+        if (runtime.clientRecordNodeValuesDebugBoundary(committed, boundary) !== true) throw denied();
+      },
       observeStopBeforeWork: (causes: StopCauses, observe: () => PreworkCustody) =>
         // The saved Run validates the borrowed claim and live cancellation head.
         settle(causes, {preworkCancellation: true, confirm: publicationCommitted =>

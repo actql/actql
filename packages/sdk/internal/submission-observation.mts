@@ -467,9 +467,9 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
     submissionInputs.set(pending, snapshot);
     return pending;
   };
+  const requireSubmissionEpoch = () => confirmed.submissionEpoch ?? fail('SubmissionEpochUnavailable');
   const newSubmission: Client['newSubmission'] = ({nonce = crypto.randomUUID()} = {}) => {
-    if (confirmed.submissionEpoch === undefined) fail('SubmissionEpochUnavailable');
-    const ref = freezeInput(snapshotClientRequest({epoch: confirmed.submissionEpoch, nonce}));
+    const ref = freezeInput(snapshotClientRequest({epoch: requireSubmissionEpoch(), nonce}));
     if (!validSubmissionRef(ref)) fail('InvalidSubmissionRef');
     return ref;
   };
@@ -482,6 +482,7 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
       }
       const requestName = options.submissionRef === undefined ? options.requestId : undefined;
       if (requestName !== undefined && !validSubmissionName(requestName)) fail('InvalidRequestId');
+      if (options.submissionRef !== undefined) requireSubmissionEpoch();
       return submitIntent(kind, input, {...options,
         submissionRef: options.submissionRef ?? newSubmission()}, sourceProducer, requestName);
     } catch (cause) {return Promise.reject(cause);}

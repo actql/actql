@@ -56,6 +56,8 @@ pub fn decide_resume_fence(ResumeIntentView, ResumeClaim, Int64) -> ResumeFenceA
 
 pub fn effect_settlement_completion_allowed(@run_publication.RunOutcomeStatus) -> Bool
 
+pub fn effect_target_read_checkpoint_id(String, Int32) -> String
+
 pub fn inspect_stored_checkpoint_decision(String, WireLimits) -> Result[StoredCheckpointDecision, ResolutionIssue]
 
 pub fn installed_checkpoint_wire_limits() -> WireLimits

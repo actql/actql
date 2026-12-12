@@ -32,8 +32,10 @@ priv enum DurableBindingPhase {
 /// is needed: uniqueness and exact index membership are checked by cursors.
 priv struct DurableBindingPreparation {
   mut inputs : DurableBindingInputs?
+  mut captured : PublicationContract?
   max_workspace : Int32?
   mut binding : Int32
+  mut definition : Int32
   mut artifact : Int32
   mut phase : DurableBindingPhase
   mut live : Int32
@@ -45,11 +47,14 @@ priv struct DurableBindingPreparation {
 fn start_durable_binding_preparation(
   inputs : DurableBindingInputs,
   max_workspace : Int32?,
+  captured~ : PublicationContract? = None,
 ) -> DurableBindingPreparation {
   {
     inputs: Some(inputs),
+    captured,
     max_workspace,
     binding: 0,
+    definition: -1,
     artifact: -1,
     phase: Begin,
     live: 16,
@@ -115,6 +120,7 @@ fn DurableBindingPreparation::step(
         return Err(CommitInventoryMismatch)
       }
       self.phase = if inputs.definitions[index].identity == cid {
+        self.definition = index
         Artifact(cid, 0, -1, 0)
       } else {
         Definition(cid, index + 1)
@@ -191,6 +197,15 @@ fn DurableBindingPreparation::step(
         if contract_count(binding, "row_count") !=
           contract_count(artifact, "actual_row_count") {
           return Err(CommitReferenceMismatch("binding.row_count"))
+        }
+        if self.captured is Some(captured) &&
+          !captured_result_payload_matches_binding(
+            captured,
+            inputs.definitions[self.definition],
+            artifact,
+            binding,
+          ) {
+          return Err(CommitReferenceMismatch("binding.captured_result_payload"))
         }
         self.phase = Binding(self.binding + 1)
       } else {
@@ -295,6 +310,7 @@ fn DurableBindingPreparation::advance(
 ///|
 fn DurableBindingPreparation::cancel(self : DurableBindingPreparation) -> Unit {
   self.inputs = None
+  self.captured = None
   self.phase = Done
   self.live = 0
   self.closed = true

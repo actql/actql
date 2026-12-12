@@ -3,6 +3,7 @@ import {cpSync, mkdirSync} from 'node:fs';
 import {join, basename} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
+import {buildNodeDirectoryNative} from './build-node-directory-native.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
@@ -14,6 +15,7 @@ for (const pkg of packages) {
 const scratch = await createOwnedScratch({parent: tmpdir(),
   prefix: 'actql-node-no-duckdb-', label: 'Node dependency isolation'});
 const isolated = scratch.path;
+buildNodeDirectoryNative({root, destination: isolated});
 for (const path of ['adapters','scripts','packages/client-wire','package.json']) {
   cpSync(join(root,path),join(isolated,path),{recursive:true,
     filter: path => basename(path) !== 'node_modules'});

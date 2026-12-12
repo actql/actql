@@ -26,11 +26,13 @@ type LocalFormat = {
     effectRunExplanationRetirement: CatalogEntry;
     pendingContentIndex: CatalogEntry;
     pendingEffectHoldingIndex: CatalogEntry;
+    relationSampleAdoptionOrdinalIndex: CatalogEntry;
     observation: Readonly<{version: string; catalog: readonly CatalogEntry[]}>;
     physicalObjectRecovery: Readonly<{pragma: 'user_version'; sealed: 0; unsealed: 1;
       owner: 'node-keyed-raw'; nativeOpen: 'preserve'}>;
     physicalObjectTables: Readonly<Record<'physical_objects' | 'physical_object_preparations' | 'physical_object_usage', string>>;
   }>;
+  readonly privateEffectResultRecoveryIndex: CatalogEntry;
   readonly publicationStore: Readonly<{
     applicationId: number;
     resultsDirectory: string;
@@ -49,6 +51,7 @@ type LocalFormat = {
     effectRunExplanation: RecordRole<'journal'>;
     capturedContent: RecordRole<'journal'>;
     modelResourceCut: RecordRole<'journal'> & {readonly maxWireBytes: number};
+    sourceCaptureReservations: RecordRole<'journal'> & {readonly keyBytes: 36; readonly bodyBytes: 41};
     adoption: RecordRole<'journal'> & {readonly key: string; readonly bodyVersion: string};
     settings: RecordRole<'journal'> & {
       readonly manifestKey: string;
@@ -119,6 +122,7 @@ const definition: LocalFormat = {
     effectRunExplanation: withNamespace(format.records.effectRunExplanation, 'EffectRunExplanation'),
     capturedContent: withNamespace(format.records.capturedContent, 'CapturedContent'),
     modelResourceCut: withNamespace(format.records.modelResourceCut, 'ModelResourceCut'),
+    sourceCaptureReservations: withNamespace(format.records.sourceCaptureReservations, 'SourceCaptureReservations'),
     adoption: withNamespace(format.records.adoption, 'LocalAdoption'),
     settings: withNamespace(format.records.settings, 'LocalSettings'),
     runIdLocator: withNamespace(format.records.runIdLocator, 'RunIdIndex'),
@@ -267,7 +271,21 @@ if (scopeIndex.kind !== 'index' || catalogNames.has(scopeIndex.name) ||
   throw new Error('Invalid Publication SQLite evidence scope index');
 }
 const publicationScopeIndex = {...scopeIndex, ddl: expandFormatReferences(scopeIndex.ddl)};
-publicationEntries.push(publicationScopeIndex);
+const privateEffectResultNamespace = 'effect_result_payload_owner';
+const privateEffectResultPredicate = `namespace = '${privateEffectResultNamespace}' AND NOT (revision = 1 AND body = X'72657469726564')`;
+const privateEffectResultIndexOriginal = definition.privateEffectResultRecoveryIndex;
+replacements.set('privateEffectResultRecovery.name', privateEffectResultIndexOriginal.name);
+replacements.set('privateEffectResultRecovery.table', privateEffectResultIndexOriginal.table);
+replacements.set('privateEffectResultRecovery.predicate', privateEffectResultPredicate);
+const privateEffectResultRecoveryIndex = {...privateEffectResultIndexOriginal,
+  ddl: expandFormatReferences(privateEffectResultIndexOriginal.ddl)};
+const ensurePrivateEffectResultRecoveryIndex =
+  privateEffectResultRecoveryIndex.ddl.replace(/^CREATE INDEX /u, 'CREATE INDEX IF NOT EXISTS ');
+publicationEntries.push(publicationScopeIndex, privateEffectResultRecoveryIndex);
+const readPrivateEffectResultRecovery = 'SELECT record_key, revision, body, typeof(body) = \'blob\' ' +
+  `FROM main.${privateEffectResultRecoveryIndex.table} INDEXED BY ${privateEffectResultRecoveryIndex.name} ` +
+  `WHERE ${privateEffectResultPredicate} AND namespace = ?1 AND record_key > ?2 ` +
+  'ORDER BY record_key LIMIT 1';
 const publication = {
   applicationId: publicationId,
   storeLocation: {resultsDirectory, publicationDatabaseFile},
@@ -291,7 +309,20 @@ replacements.set('pendingEffectHolding.name', pendingEffectHoldingOriginal.name)
 replacements.set('pendingEffectHolding.table', pendingEffectHoldingOriginal.table);
 replacements.set('pendingEffectHolding.predicate', pendingEffectHolding);
 const pendingEffectHoldingIndex = {...pendingEffectHoldingOriginal, ddl: expandFormatReferences(pendingEffectHoldingOriginal.ddl)};
-const combinedIndexes = [publicationScopeIndex, pendingContentIndex, pendingEffectHoldingIndex];
+const sampleOrdinalsOriginal = definition.combinedStore.relationSampleAdoptionOrdinalIndex;
+const sampleJournalOrdinal = 'substr(body, 364, 8)';
+const sampleAdoption = "namespace = 'client_relation_sample_adoptions'";
+replacements.set('relationSampleAdoption.ordinal', sampleJournalOrdinal);
+replacements.set('relationSampleAdoption.predicate', sampleAdoption);
+const sampleOrdinalsIndex = {...sampleOrdinalsOriginal, ddl: expandFormatReferences(sampleOrdinalsOriginal.ddl)};
+const combinedIndexes = [publicationScopeIndex, pendingContentIndex, pendingEffectHoldingIndex,
+  sampleOrdinalsIndex, privateEffectResultRecoveryIndex];
+const sampleAdoptions = 'main.' + sampleOrdinalsIndex.table;
+const readRelationSampleOrdinals = 'SELECT ' +
+  `COALESCE((SELECT ${sampleJournalOrdinal} FROM ${sampleAdoptions} INDEXED BY ${sampleOrdinalsIndex.name} ` +
+  `WHERE ${sampleAdoption} ORDER BY ${sampleJournalOrdinal} DESC LIMIT 1), zeroblob(8)) AS journal, ` +
+  `COALESCE((SELECT MAX(substr(body, 372, 8)) FROM ${sampleAdoptions} ` +
+  `WHERE ${sampleAdoption} AND record_key > ?1 AND record_key < ?2), zeroblob(8)) AS run`;
 const physicalObjectCatalog = Object.fromEntries(
   Object.entries(definition.combinedStore.physicalObjectTables).map(([name, ddl]) => [name, {
     kind: 'table' as const, name, table: name, ddl,
@@ -364,26 +395,28 @@ if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
 }
 const {records, stateOwnership} = definition;
 const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract,
-  modelResourceCut} = records;
+  modelResourceCut, sourceCaptureReservations} = records;
 if (stateOwnership.platform !== 'native' || stateOwnership.directory !== 'stateDirectory' ||
     stateOwnership.acquire !== 'flock-exclusive-nonblocking-before-either-sqlite-open' ||
     stateOwnership.release !== 'after-all-opened-sqlite-connections-close' ||
     adoption.store !== 'journal' || settings.store !== 'journal' || runIdLocator.store !== 'journal' ||
     runReferenceLocator.store !== 'journal' ||
     capturedContent.store !== 'journal' || modelResourceCut.store !== 'journal' ||
+    sourceCaptureReservations.store !== 'journal' ||
     publicationIndex.store !== 'publication' || publicationContract.store !== 'publication') {
   throw new Error('Invalid Local SQLite record or state directory ownership');
 }
 const names = [adoption.namespace, settings.namespace, runIdLocator.namespace,
   runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace,
-  resultRecordNamespace, capturedContent.namespace, modelResourceCut.namespace];
+  resultRecordNamespace, capturedContent.namespace, modelResourceCut.namespace, sourceCaptureReservations.namespace];
 if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
     new Set(names).size !== names.length || !/^[a-z][a-z0-9_]*$/u.test(settings.manifestKey) ||
     !/^actql-[a-z0-9-]+\/[0-9]+\.[0-9]+$/u.test(settings.manifestBodyVersion) ||
     !/^[a-z][a-z0-9_]*:$/u.test(settings.fileKeyPrefix) || settings.initialRevision !== 0 ||
     !/^[a-z]+$/u.test(runIdLocator.ambiguous) || !/^[a-z]+$/u.test(runReferenceLocator.ambiguous) ||
     !Number.isSafeInteger(publicationIndex.pointerBytes) || publicationIndex.pointerBytes < 1 ||
-    !Number.isSafeInteger(modelResourceCut.maxWireBytes) || modelResourceCut.maxWireBytes < 1) {
+    !Number.isSafeInteger(modelResourceCut.maxWireBytes) || modelResourceCut.maxWireBytes < 1 ||
+    sourceCaptureReservations.keyBytes !== 36 || sourceCaptureReservations.bodyBytes !== 41) {
   throw new Error('Invalid Local SQLite record role');
 }
 const quoted = JSON.stringify;
@@ -406,6 +439,9 @@ generated('src/platform_node/sqlite_scope/content_recovery_sql_generated.mbt',
     moonConstant('READ_PENDING_CHECKPOINT_EXTENT', 'String', pendingCheckpointExtent) +
     moonConstant('READ_PENDING_CHECKPOINT_BODIES', 'String', pendingCheckpointBodies) +
     moonConstant('REPLACE_EXACT_RECORD', 'String', replaceExactRecord)).trimEnd() + '\n');
+generated('src/platform_node/sqlite_scope/relation_sample_sql_generated.mbt',
+  '// Generated by scripts/generate-local-sqlite-format.mts.\n\n' +
+  moonConstant('READ_RELATION_SAMPLE_ORDINALS', 'String', readRelationSampleOrdinals).trimEnd() + '\n');
 generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
   JSON.stringify({...storage, replaceExactRecord}, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
@@ -421,9 +457,11 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   quoted(explanationRetirement) + '],\n' +
   `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
   `  seed: ${quoted(seedCombined)},\n` +
+  `  readPrivateEffectResultRecovery: ${quoted(readPrivateEffectResultRecovery)},\n` +
   `  physicalObjectRecovery: ${JSON.stringify(physicalObjectRecovery)},\n` +
   `  readPendingContent: ${quoted(readPendingContent)},\n` +
   `  readPendingEffectHoldings: ${quoted(readPendingEffectHoldings)},\n` +
+  `  readRelationSampleOrdinals: ${quoted(readRelationSampleOrdinals)},\n` +
   `  readPendingCheckpointExtent: ${quoted(pendingCheckpointExtent)},\n` +
   `  readPendingCheckpointBodies: ${quoted(pendingCheckpointBodies)},\n` +
   '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
@@ -472,6 +510,9 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES\n};\n' +
   Object.entries(statements).map(([name, sql]) =>
     `#define ACTQL_LOCAL_SQLITE_${name.replace(/[A-Z]/gu, letter => '_' + letter).toUpperCase()} ${quoted(sql)}\n`).join('') +
+  `#define ACTQL_LOCAL_SQLITE_ENSURE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX ${quoted(ensurePrivateEffectResultRecoveryIndex)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_NAMESPACE ${quoted(privateEffectResultNamespace)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY ${quoted(readPrivateEffectResultRecovery)}\n` +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID ${publicationId}\n` +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_RESULTS_DIRECTORY ${quoted(resultsDirectory)}\n` +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_DATABASE_FILE ${quoted(publicationDatabaseFile)}\n` +
@@ -509,6 +550,9 @@ generated('src/run_publication_host/client_local_journal_location_generated.mbt'
   moonConstant('CLIENT_CAPTURED_CONTENT_NAMESPACE', 'String', capturedContent.namespace, 'pub ') +
   moonConstant('CLIENT_MODEL_RESOURCE_CUT_NAMESPACE', 'String', modelResourceCut.namespace, 'pub ') +
   moonConstant('CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES', 'Int32', modelResourceCut.maxWireBytes, 'pub ') +
+  moonConstant('CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE', 'String', sourceCaptureReservations.namespace, 'pub ') +
+  moonConstant('CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES', 'Int32', sourceCaptureReservations.keyBytes, 'pub ') +
+  moonConstant('CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES', 'Int32', sourceCaptureReservations.bodyBytes, 'pub ') +
   moonConstant('CLIENT_EFFECT_RUN_EXPLANATION_NAMESPACE', 'String', effectRunExplanation.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_NAMESPACE', 'String', settings.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_KEY', 'String', settings.manifestKey) +

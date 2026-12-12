@@ -259,13 +259,14 @@ pub fn[E] CommittedPublicationPlan::visit_store_rows(
   self : CommittedPublicationPlan,
   invalid : (CommittedPublicationIssue) -> E,
   consume : (String, String, Bytes) -> Result[Unit, E],
+  retain_contract? : (PublicationContract) -> Result[Bool, E],
 ) -> Result[Unit, E] {
   self.original
-  .visit_materials(issue => invalid(CommittedPublicationValidation(issue)), (
-    kind,
-    key,
-    body,
-  ) => consume(kind.namespace_name(), key, body))
+  .visit_materials(
+    issue => invalid(CommittedPublicationValidation(issue)),
+    (kind, key, body) => consume(kind.namespace_name(), key, body),
+    retain_contract?,
+  )
   .bind(_ => {
     visit_committed_result_records(
       self.original.preparation,
@@ -290,18 +291,23 @@ pub fn[E] CommittedPublicationPlan::apply(
   index_conflict : E,
   insert : (String, String, Bytes) -> Result[Bool, E],
   existing : (String, String, Bytes) -> Result[Unit, E],
+  retain_contract? : (PublicationContract) -> Result[Bool, E],
 ) -> Result[Unit, E] {
-  self.visit_store_rows(invalid, (namespace_name, key, body) => {
-    insert(namespace_name, key, body).bind(inserted => {
-      if inserted {
-        Ok(())
-      } else if namespace_name == PUBLICATION_STORE_INDEX_NAMESPACE {
-        Err(index_conflict)
-      } else {
-        existing(namespace_name, key, body)
-      }
-    })
-  })
+  self.visit_store_rows(
+    invalid,
+    (namespace_name, key, body) => {
+      insert(namespace_name, key, body).bind(inserted => {
+        if inserted {
+          Ok(())
+        } else if namespace_name == PUBLICATION_STORE_INDEX_NAMESPACE {
+          Err(index_conflict)
+        } else {
+          existing(namespace_name, key, body)
+        }
+      })
+    },
+    retain_contract?,
+  )
 }
 
 ///|

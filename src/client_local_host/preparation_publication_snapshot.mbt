@@ -24,10 +24,11 @@ fn program_snapshot_current(value : ClientProgramSnapshot) -> Bool {
 /// When the plan could not prepay the snapshot, price that observed shape
 /// before starting the constructor against the same body reservation.
 /// Dimensions come from the exact live Result occurrence.
-pub fn begin_program_snapshot(
+fn reserve_program_snapshot_original(
   value : ClientProgramPublication,
   output : @publication_host.PublicationOutputExport,
-) -> Result[ClientProgramSnapshot, ClientClosedValuesPreparationIssue] {
+  replay_window~ : (Int32, Int32)? = None,
+) -> Result[(Int32, Int32, Int32, Int32), ClientClosedValuesPreparationIssue] {
   guard publication_original_body(value) is Some(_) &&
     value.run is Some(run) &&
     value.row_bound is Some(row_bound) else {
@@ -51,23 +52,46 @@ pub fn begin_program_snapshot(
   if rows < 0 || rows > row_bound || bytes < 1 || nodes < 1 {
     return Err(Policy)
   }
+  if value.sealed_replay != (replay_window is Some(_)) {
+    return Err(WrongPhase)
+  }
   // Consume the occurrence before imported currentness can reenter. Failure
   // never reopens this occurrence or authorizes a second retained row copy.
   value.snapshot_starting = true
   value.next_snapshot_index += 1
+  let mut replay_workspace = 0L
   let reservation = if value.snapshot_prequoted {
     refresh_publication_original(value).map(_ => ())
   } else {
     let schema = @results.port_schema(
       @execution.managed_result_occurrence_port(occurrence),
     )
-    match
-      completed_snapshot_capacity_estimate(schema, bytes, nodes, rows, depth) {
-      None => Err(Policy)
-      Some(capacity) => {
+    let capacity = completed_snapshot_capacity_estimate(
+      schema,
+      bytes,
+      nodes,
+      rows,
+      depth,
+      sealed_replay=value.sealed_replay,
+    )
+    let replay_capacity = match replay_window {
+      None => Some(0L)
+      Some((row_bytes, chunk_bytes)) =>
+        sealed_snapshot_replay_workspace(
+          schema, bytes, nodes, rows, depth, row_bytes, chunk_bytes,
+        )
+    }
+    match (capacity, replay_capacity) {
+      (Some(capacity), Some(workspace)) => {
         let (retained, temporary) = capacity.for_reservation()
-        reserve_publication_constructor(value, retained, temporary)
+        replay_workspace = workspace
+        reserve_publication_constructor(
+          value,
+          retained,
+          Int64::max(temporary, workspace),
+        )
       }
+      _ => Err(Policy)
     }
   }
   match reservation {
@@ -80,6 +104,66 @@ pub fn begin_program_snapshot(
   if publication_original_body(value) is None || value.run is None {
     value.snapshot_starting = false
     return Err(ForeignOriginal)
+  }
+  value.replay_workspace = Int64::max(value.replay_workspace, replay_workspace)
+  if replay_window is Some((row_bytes, _)) {
+    value.replay_row_bytes = Int32::max(value.replay_row_bytes, row_bytes)
+  }
+  Ok((bytes, nodes, rows, depth))
+}
+
+///|
+pub fn register_program_replayed_snapshot(
+  value : ClientProgramPublication,
+  output : @publication_host.PublicationOutputExport,
+  artifact : @publication.PublicationContract,
+  replay : @publication.CapturedResultReplay,
+  replay_window~ : (Int32, Int32)? = None,
+) -> Result[
+  @publication.CapturedResultSnapshot,
+  ClientClosedValuesPreparationIssue,
+] {
+  let (_, nodes, rows, depth) = match
+    reserve_program_snapshot_original(value, output, replay_window~) {
+    Ok(extent) => extent
+    Err(issue) => return Err(issue)
+  }
+  value.snapshot_starting = false
+  // The reservation includes the logical Relation envelope. The payload
+  // reference covers only the canonical row bytes stored by the codec.
+  guard output.definition() is Ok(definition) &&
+    output.result_fields() is Ok(fields) &&
+    output.content_bytes() is Ok(bytes) &&
+    output.content_cid() is Ok(physical_cid) &&
+    physical_cid.has_prefix("sha256:") else {
+    return Err(Policy)
+  }
+  match
+    @publication.prepare_captured_result_replay_snapshot(
+      definition,
+      artifact,
+      fields,
+      (bytes, nodes, rows, depth),
+      replay,
+      physical_sha256=Some(physical_cid[7:].to_owned()),
+    ) {
+    Ok(snapshot) => {
+      value.completed_snapshots.push(snapshot)
+      Ok(snapshot)
+    }
+    Err(issue) => Err(PublicationCapture(issue))
+  }
+}
+
+///|
+pub fn begin_program_snapshot(
+  value : ClientProgramPublication,
+  output : @publication_host.PublicationOutputExport,
+) -> Result[ClientProgramSnapshot, ClientClosedValuesPreparationIssue] {
+  let (bytes, nodes, _, depth) = match
+    reserve_program_snapshot_original(value, output) {
+    Ok(extent) => extent
+    Err(issue) => return Err(issue)
   }
   let issuer = match output.start_captured_snapshot(bytes, nodes, depth) {
     Ok(issuer) => issuer

@@ -132,7 +132,8 @@ fn ClientModelResumeLease::checked_entry_claim(
 
 ///|
 /// Project the public data preimage while the original Entry Write still
-/// holds the checked claim. Only the sealed CID is kept in the Entry.
+/// holds the checked claim. The saved sealed identity and its CID describe
+/// the historical claim for response lookup.
 pub fn ClientModelResumeLease::entry_identity_admission(
   self : Self,
   run : ClientRunJournalEncoding,

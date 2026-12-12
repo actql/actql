@@ -113,8 +113,8 @@ const selectedHttpLibrary = process.env.ACTQL_TEST_NATIVE_HTTP_LIBRARY;
 if (selectedHttpLibrary !== undefined) assert(isAbsolute(selectedHttpLibrary), 'Use the admitted installed HTTP member');
 if (pythonSdk) assert(selectedHttpLibrary, 'Python and Native acceptance requires the verified Remote HTTPS component');
 const compatibilityHttpLibrary = process.platform === 'darwin' ? '/usr/lib/libcurl.4.dylib' : 'libcurl.so.4';
-function remoteArguments(connectionDirectory: string) {
-  return ['--endpoint', endpoint, '--connection-root', connectionDirectory, '--connection-file', 'connection.json',
+function remoteArguments(connectionDirectory: string, selectedEndpoint = endpoint) {
+  return ['--endpoint', selectedEndpoint, '--connection-root', connectionDirectory, '--connection-file', 'connection.json',
     '--token-root', root, '--token-file', 'token.txt', '--http-library',
     pythonSdk ? selectedHttpLibrary! : selectedHttpLibrary ?? compatibilityHttpLibrary,
     '--ca', join(root, 'remote.crt'), '--cert', join(root, 'remote.crt'), '--key', join(root, 'remote.key')];
@@ -387,6 +387,41 @@ async function pythonSdkCase() {
   console.log('Installed Client and AsyncClient / Native CLI: same original Runs, status, Result schema and rows, no redispatch');
 }
 
+async function verifyMissingAccountSubmission() {
+  const missingHost = await openInstalledRemoteHttpHost({
+    directory: join(root, 'missing-account-host-state'),
+    authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined,
+    beforeDispatch: () => assert.fail('A Host without an Account must not dispatch'),
+  });
+  const paths: (string | undefined)[] = [];
+  const missingServer = createServer({key: await readFile('remote.key'), cert: certificate,
+    ca: certificate, requestCert: true, rejectUnauthorized: true}, (request, response) => {
+    paths.push(request.url);
+    return missingHost.handler(request, response);
+  });
+  try {
+    await new Promise<void>(resolve => missingServer.listen(0, '127.0.0.1', resolve));
+    const missingEndpoint = `https://127.0.0.1:${(missingServer.address() as AddressInfo).port}/`;
+    const authorizationArgs = remoteArguments(root, missingEndpoint);
+    for (const args of [
+      ['new-submission', '--request-id', 'native-release-missing-account'],
+      ['aql', '--program-file', 'query.sql', '--format', 'sql',
+        '--submission-ref-file', 'submission.json', '--request-id', 'native-release-query',
+        '--operation-attempt-id', 'native-release-missing-account'],
+    ]) {
+      const refused = await capture(executable!, [...authorizationArgs, ...args], args);
+      assert.equal(refused.code, 1);
+      assert.equal(refused.stdout, '');
+      assert.equal(refused.stderr.trim(), 'actql-native-client: SubmissionEpochUnavailable');
+    }
+    assert.deepEqual(paths, ['/actql/client/0.1/connect', '/actql/client/0.1/connect']);
+  } finally {
+    missingServer.closeAllConnections();
+    try {await new Promise<void>(resolve => missingServer.close(() => resolve()));}
+    finally {await missingHost.close();}
+  }
+}
+
 async function singleClientCase() {
   assert.equal(JSON.parse(await run('connect')).mode, 'remote');
   const original = JSON.parse(await run('new-submission', '--request-id', 'native-release-query'));
@@ -425,6 +460,7 @@ async function singleClientCase() {
     '--expected-revision', String(attached.revision)));
   assert.equal(cancelled.kind, 'found'); assert.deepEqual(cancelled.cancellation, cancellation.cancellation);
   assert.equal(computes, 1, 'Lookup, reads and terminal cancel must not start another Compute');
+  await verifyMissingAccountSubmission();
   await writeFile('native-host-acceptance.json', JSON.stringify({version: 'actql-native-release-host-acceptance/0.1',
     rows, computes, operations: records}, null, 2));
   console.log('Installed Native Remote CLI: real Host connect, submit, wait, lookup, Result/schema, terminal cancel and cleanup passed');

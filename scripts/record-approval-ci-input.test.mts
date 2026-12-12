@@ -22,7 +22,7 @@ test('packed ordered Mock rejection uses the original authored case and one inst
   const rejected = packedRecordApprovalInvocation({...original, reject: true});
   assert.deepEqual(rejected, {...expected, options: {...expected.options, env: {...expected.options.env,
     ACTQL_RECORD_APPROVAL_DECISION: 'rejected'}}});
-  assert.equal(expected.options.expectedTests, 1);
+  assert.equal(expected.options.requireAllPassed, true);
   assert.deepEqual(expected.files, ['scripts/fixtures/packed-record-approval-mock.mjs']);
   assert.deepEqual(expected.options.env, {...original.env,
     ACTQL_RECORD_APPROVAL_MOCK_CONNECTOR: 'salesforce', ACTQL_RECORD_APPROVAL_MOCK_VARIANT: '',

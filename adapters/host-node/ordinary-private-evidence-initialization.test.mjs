@@ -26,7 +26,7 @@ import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
 import {publishInstalledEffect, publishInstalledSource} from './embedded-local.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {openNodeStoreOwnerLease} from '../host-common/sqlite-transaction.mjs';
+import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
 import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
   from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
@@ -539,7 +539,7 @@ test('ordinary Journal retains the same exclusion until a partial key FD closes 
     assert.equal((await held.cleanupHandle.retry()).pending, false);
     assert.equal((await f.journal.close()).pending, false);
     assert.equal(owner.isOpen, false);
-    assert.equal(openNodeStoreOwnerLease(publication).close(), true);
+    assert.equal(openStoreOwnerLease(publication).close(), true);
     assert.equal(keyAttempts, 1); assert.equal(writes, 1); assert.equal(closeCalls, 2);
   } finally {
     allowClose = true;

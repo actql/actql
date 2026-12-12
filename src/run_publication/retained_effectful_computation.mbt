@@ -75,6 +75,31 @@ pub fn retained_effectful_computation_result_count(
 }
 
 ///|
+/// Compare the offered physical inputs to the complete holding map in the
+/// admitted captured Run. The publisher still checks the original Store rows.
+pub fn RetainedEffectfulComputation::matches_source_holdings(
+  self : Self,
+  sources : FixedArray[CapturedEffectSourceArtifact],
+) -> Bool {
+  guard @json.object_field(self.inputs.captured_run.value, "effect_context")
+    is Some(context) &&
+    @json.object_field(context, "effect_source_holding_cids") is Some(holdings) &&
+    evidence_inventory_names(holdings) is Some(names) &&
+    names.length() == sources.length() else {
+    return false
+  }
+  let seen : Set[String] = Set([])
+  for source in sources {
+    if seen.contains(source.effect_id) ||
+      evidence_string(holdings, source.effect_id) != Some(source.holding_cid) {
+      return false
+    }
+    seen.insert(source.effect_id)
+  }
+  true
+}
+
+///|
 /// Borrow the original successfully checked snapshot; no parse, execution or
 /// field/row array copy is performed. Immutable rows stay with this original.
 pub fn retained_effectful_computation_result_at(
@@ -85,6 +110,29 @@ pub fn retained_effectful_computation_result_at(
     Some(value) => value
     None => None
   }
+}
+
+///|
+/// Install the exact, separately admitted Result payloads under the same
+/// computation. The caller owns their physical pins and construction quota.
+pub fn RetainedEffectfulComputation::with_result_payloads(
+  self : RetainedEffectfulComputation,
+  payloads : Array[CapturedResultSnapshot],
+) -> Result[RetainedEffectfulComputation, RunEvidenceChainIssue] {
+  if payloads.length() != self.snapshots.length() {
+    return Err(EvidenceInventoryMismatch("captured_result_payloads"))
+  }
+  for index, payload in payloads {
+    guard self.snapshots[index] is Some(original) &&
+      payload.rows is Some(_) &&
+      physical_equal(payload.definition, original.definition) &&
+      physical_equal(payload.artifact, original.artifact) &&
+      captured_result_snapshot_reference(payload) ==
+      captured_result_snapshot_reference(original) else {
+      return Err(EvidenceReferenceMismatch("captured_result_payloads"))
+    }
+  }
+  Ok({ inputs: self.inputs, snapshots: payloads.map(payload => Some(payload)), })
 }
 
 ///|

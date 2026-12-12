@@ -53,6 +53,7 @@ fn read_node_saved_status_original(
             read.point(namespace_name, key, extent).map_err(_ => lost)
           },
           lost,
+          debug_boundary=claim.debug_boundary,
           fund_run=Some(stage => {
             client_fund_node_run_journal_decode(stage, decode)
           }),
@@ -163,6 +164,30 @@ pub fn client_observe_node_unpublished_run_state(
     failure_message,
     running.map(value => () => value.declared_result_names(record.definition)),
   )
+}
+
+///|
+/// A retained Source reference can observe this original while its Host
+/// has no Source installed. A pre-start Run has no worker to await there.
+#export_name("clientNodeWaitSourceUnavailable")
+pub fn client_node_wait_source_unavailable(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  source_installed : Bool,
+  live : Bool,
+) -> Bool {
+  guard !source_installed &&
+    !live &&
+    saved.support() is Some(@publication_host.SavedSourceOwnerRequired) else {
+    return false
+  }
+  let (_, run) = saved.run()
+  policy.referenced_scope(
+    @publication_host.client_request_authority_scope_cid(run.request),
+  )
+  is @publication_host.RetainedSourceScope &&
+  !run.physical_start_claimed &&
+  !run.cancellation_requested()
 }
 
 ///|

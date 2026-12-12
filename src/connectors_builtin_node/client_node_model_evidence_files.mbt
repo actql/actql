@@ -342,6 +342,7 @@ fn ClientNodeModelEvidenceFiles::read(
   self : Self,
   key : String,
   reference : NodeModelEvidenceFileReference,
+  on_corrupt~ : () -> Unit = () => (),
 ) -> Result[Bytes, @node_journal.HostError] {
   let unavailable = node_model_evidence_file_failure()
   guard self.layout.file_name(key) is Some(name) else {
@@ -350,11 +351,14 @@ fn ClientNodeModelEvidenceFiles::read(
   @node_journal.attempt(() => {
     let fd = node_open_model_evidence_file(node_content_path(self.root, name))
     defer node_content_close(fd)
-    let body = read_model_evidence_file_exact(fd, reference.bytes, unavailable)
-    if @sha.hex(body) != reference.digest {
-      @node_journal.abort_write(unavailable)
+    read_model_evidence_file_exact(fd, reference.bytes, unavailable)
+  }).bind(body => {
+    if @sha.hex(body) == reference.digest {
+      Ok(body)
+    } else {
+      on_corrupt()
+      Err(unavailable)
     }
-    body
   })
 }
 
@@ -366,6 +370,8 @@ fn ClientNodeModelEvidenceFiles::read_committed(
   maximum : Int32,
   cover : (Int64) -> Bool,
   observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
+  on_corrupt~ : () -> Unit = () => (),
+  before_read~ : (Int32) -> Unit = _ => (),
 ) -> Bytes? {
   let read = client_bind_node_publication_read(
     rows.record_reader(),
@@ -384,10 +390,11 @@ fn ClientNodeModelEvidenceFiles::read_committed(
       maximum.min(self.record_maximum),
     )
     is Some(reference) &&
-    cover(7L * reference.bytes.to_int64() + 512L) &&
-    self.read(key, reference) is Ok(body) else {
+    cover(7L * reference.bytes.to_int64() + 512L) else {
     return None
   }
+  before_read(reference.bytes)
+  guard self.read(key, reference, on_corrupt~) is Ok(body) else { return None }
   if observe_reference is Some(observe) {
     observe({ namespace_name: self.layout.record_namespace(), row, })
   }
@@ -692,7 +699,25 @@ fn ClientNodeModelEvidenceFiles::reserve(
   max_reservations : Int64,
   fund~ : () -> Bool = () => true,
 ) -> Result[Unit, @model.ModelCallEntryJournalIssue] {
-  let namespace_name = self.layout.record_namespace()
+  reserve_node_model_file_capacity(
+    rows,
+    self.layout.record_namespace(),
+    self.capacity,
+    amount,
+    max_reservations,
+    fund,
+  )
+}
+
+///|
+fn reserve_node_model_file_capacity(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  capacity : ClientNodePublicationCapacity,
+  amount : (Int64, Int64),
+  max_reservations : Int64,
+  fund : () -> Bool,
+) -> Result[Unit, @model.ModelCallEntryJournalIssue] {
   let key = "store"
   let (bytes, objects) = amount
   guard read_node_journal_capacity(rows, namespace_name) is Some(usage) &&
@@ -716,7 +741,7 @@ fn ClientNodeModelEvidenceFiles::reserve(
   guard @capacity_arithmetic.journal_reservation_fits(
       (before_bytes, before_objects),
       amount,
-      (self.capacity.bytes, self.capacity.objects),
+      (capacity.bytes, capacity.objects),
     ) &&
     (before_count == 1L || usage.total < max_reservations) &&
     fund() else {

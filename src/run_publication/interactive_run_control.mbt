@@ -29,6 +29,22 @@ pub fn parse_interactive_run_control_shape(
 }
 
 ///|
+/// Validate closed interactive data from an already-bounded parser. Artifact
+/// wire equality and self identity belong to the separate admission functions.
+pub fn valid_interactive_run_control_data(
+  name : String,
+  value : @json.CanonicalValue,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Bool {
+  generated_interactive_protocol_schema(name) &&
+  validate_generated_protocol_shape(
+    name, value, true, max_wire_bytes, max_nodes, max_depth,
+  )
+}
+
+///|
 /// Validate the same closed canonical value supplied by an already-backed
 /// source parser. Wire equality, complete shape and self identity remain
 /// mandatory; this entry issues no control authority or resource backing.
