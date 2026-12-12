@@ -2034,7 +2034,7 @@ try {
           installedSourceProfiles: submission.installedSourceProfiles,
           retainedNamedResults: normalResult.retainedNamedResults, custodyBefore,
           readCustody: () => readFile(join(root, 'composition-custody.jsonl'), 'utf8'),
-          readJournal: () => readTwoSourceJournal(rceEnvironment.ACTQL_LOCAL_STATE_DIR!),
+          readJournal: () => readTwoSourceJournal(rceEnvironment.ACTQL_LOCAL_STATE_DIR!, {includeResultPolicy: true}),
           runDefinitionCid: ref.runDefinitionCid,
         }));
       }
