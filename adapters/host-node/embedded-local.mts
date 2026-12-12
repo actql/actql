@@ -2732,6 +2732,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           hasInstalledHostDecider(checkpointAuthorization));
       },
     });
+  // A direct Account permit has no signed resume claim. Select its sender
+  // before creating a Host, never as a fallback after dispatch or on a
+  // retained combined journal.
+  if (usesCombinedEffectSite && !hasCanonicalHostDatabase(root) &&
+      typeof configuredAccount?.accountConfiguration === 'string') {
+    const runtime = await import(runtimeUrl.href);
+    if (runtime.clientNodeAccountMayAllowEffect(
+      runtime.executionAuthorizationAdmit(configuredAccount.accountConfiguration),
+      mode === 'local' ? principalId : undefined)) checkpointRoute = 'legacy';
+  }
   // Stage 4b moves the pre-Run holds of an already installed legacy Host.
   if (!standardLocal && checkpointRoute === 'combined-signed' && await hasRetainedLegacyCheckpointJournal(root)) {
     rejectCanonicalHostState(root);

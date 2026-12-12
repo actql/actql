@@ -337,6 +337,30 @@ async function approvedSetResumes(t: TestContext, targets: string[], combinedSit
 test('an approved Salesforce Effect Set resumes after a restart and publishes once',
   t => approvedSetResumes(t, ['Test_Record__c']));
 
+test('an immediate Salesforce Effect permit publishes once without a review', async t => {
+  const x = await setup(t, {commit: 'allow'});
+  const open = () => remoteHost(t, x.installation, x.directory,
+    {configuration: x.configuration, combinedSite: true});
+  const host = await open();
+  const owner = await host.as('owner-token');
+  const run = await owner.startSource(x.program, {format: 'json',
+    submissionRef: owner.newSubmission({nonce: 'salesforce-direct-permit'})});
+  await waitFor(async () => {
+    const {status} = await run.status();
+    assert.notEqual(status, 'waiting_checkpoint');
+    assert.notEqual(status, 'failed');
+    return status === 'succeeded';
+  });
+  assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
+  assert.equal(writesOf(x.installation.org).length, ids.length);
+  await host.close();
+  const again = await open();
+  const saved = await (await again.as('owner-token')).attach(run.ref);
+  assert.deepEqual(await saved.result('answer').all(), ids.map(id => ({id})));
+  assert.equal(writesOf(x.installation.org).length, ids.length);
+  await again.close();
+});
+
 test('an injected Salesforce Effect Site resumes its approved Set through the combined Journal',
   t => approvedSetResumes(t, resources, true));
 
