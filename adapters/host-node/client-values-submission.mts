@@ -51,6 +51,7 @@ type Problem = Extract<WireSubmissionOutcome, {kind: 'not_accepted' | 'preparati
 type Runtime = NameRuntime & Readonly<{
   clientSubmittedIntentCid(intent: RuntimeObject): string;
   clientReadNodeValuesSubmission: ReadSubmission;
+  clientReadNodeRetainedSubmissionReplay: ReadSubmission;
   clientReadNodeValuesLookup: ReadSubmission;
   clientPreflightNodeValuesSubmission(...args: [...ReadSubmissionArguments,
     intent: RuntimeObject, current: () => boolean, retainedRead: RuntimeObject, restart: RestartArgument]): unknown;
@@ -528,6 +529,13 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
     if (typeof wire !== 'string') throw issue('InvalidClientNodeValuesReadyAdmission');
     return wire;
   };
+  const restartFrom = (value: unknown) => {
+    const restart = optional(value);
+    return restart === undefined ? undefined : Object.freeze({
+      submissionRef: JSON.parse(runtimeField(restart, 0) as string) as WireSubmissionRef,
+      acknowledgement: runtimeField(restart, 1) as WireSubmissionRestart['acknowledgement'],
+    });
+  };
   const selected = (observed: RuntimeObject) => {
     const value = runtime.clientNodeValuesSubmissionOriginals(observed);
     const run = optional(runtimeField(value, 3));
@@ -542,11 +550,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
     if (failure && retainedProblem === undefined) throw issue('InvalidClientNodeValuesSubmissionOriginal');
     const problem = retainedProblem === undefined ? undefined :
       {code: runtimeField(retainedProblem, 0), classification: runtimeField(retainedProblem, 1)} as Problem;
-    const restart = optional(runtimeField(value, 7));
-    const unresolvedHistory = restart === undefined ? undefined : Object.freeze({
-      submissionRef: JSON.parse(runtimeField(restart, 0) as string) as WireSubmissionRef,
-      acknowledgement: runtimeField(restart, 1) as WireSubmissionRestart['acknowledgement'],
-    });
+    const unresolvedHistory = restartFrom(runtimeField(value, 7));
     const intentWire = failure ? runtimeUnboxedReferenceOption(runtimeField(value, 8)) : undefined;
     return Object.freeze({snapshot, outerRevision: revision(value, 1, 2), phase, intentCid, problem, unresolvedHistory,
       intentWire: typeof intentWire === 'string' ? intentWire : undefined,
@@ -633,6 +637,17 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
       return journal.facts.read(rows => {
         const observed = read(rows, input);
         return observed === undefined ? undefined : selected(observed);
+      });
+    },
+    observeRetainedReplay(input: Observation) {
+      return journal.facts.read(rows => {
+        const replay = optional(readSubmission(runtime.clientReadNodeRetainedSubmissionReplay, rows, input));
+        if (replay === undefined) return undefined;
+        const intentCid = runtimeField(replay, 0), admissionWire = runtimeField(replay, 1);
+        if (typeof intentCid !== 'string' || typeof admissionWire !== 'string') {
+          throw issue('InvalidClientNodeValuesSubmissionOriginal');
+        }
+        return Object.freeze({intentCid, admissionWire, unresolvedHistory: restartFrom(runtimeField(replay, 2))});
       });
     },
     lookup(input: Observation) {

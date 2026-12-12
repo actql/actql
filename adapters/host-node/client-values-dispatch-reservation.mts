@@ -10,6 +10,7 @@ import {matchesNodeValuesFirstWritePlan, type AcceptedNodeValuesFirstWrite,
   type NodeValuesPublicationBinding} from './client-values-first-write.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {observeNodeModelWaitingDecision} from './model-checkpoint-waiting-journal.mjs';
+import type {SourceCaptureStore} from './acquired-effect-continuation.mjs';
 
 type Store = Pick<ReturnType<typeof bindLocalSqliteStore>, 'readStamped' | 'writeStamped'>;
 type Rows = Parameters<Parameters<Store['readStamped']>[0]>[0];
@@ -196,13 +197,15 @@ type PhysicalEntry<Output> = Readonly<{
 
 export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBinding,
   committed: RuntimeObject, assertSameOwner: () => void) => Output;
+export type BindNodeSourceCaptures = (committed: RuntimeObject, assertSameOwner: () => void) => SourceCaptureStore;
 
 // The installed dispatch supervisor owns scheduling and settlement. This
 // continuation supplies the two exact Journal boundaries for one live call.
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Input & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{plan: object; allowPreworkCancellation?: true}>,
+  input: Input & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{plan: object; allowPreworkCancellation?: true;
+    bindSourceCaptures?: BindNodeSourceCaptures}>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
   failPreDispatch?: (reserved: NodeValuesDispatchReservation) => void,
 ) {
@@ -230,15 +233,19 @@ export function bindNodeValuesDispatch(
       const original = reservation;
       if (original === undefined) throw denied();
       reservation = undefined;
-      const entered = claim(original, input, bindStop => (execution: PhysicalExecution) => {
-        const observe = bindStop(execution);
-        return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
-          observe(receipt, checkpoint === undefined
-            ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
-            : {checkpoint});
-      });
+      const entered = claim(original, input, (bindStop, committed, assertSameOwner) => ({
+        sourceCaptures: input.bindSourceCaptures?.(committed, assertSameOwner),
+        observeStop(execution: PhysicalExecution) {
+          const observe = bindStop(execution);
+          return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
+            observe(receipt, checkpoint === undefined
+              ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
+              : {checkpoint});
+        },
+      }));
       if (entered.kind !== 'entered') return entered;
-      return Object.freeze({kind: entered.kind, output: entered.output,
+      return Object.freeze({kind: entered.kind, output: entered.output.observeStop,
+        sourceCaptures: entered.output.sourceCaptures,
         observeStopBeforeWork: input.allowPreworkCancellation !== true ? undefined
           : (observe: () => PreworkCustody) =>
             entered.observeStopBeforeWork(Object.freeze({...stopCauses(false), failureObserved: false}), observe),

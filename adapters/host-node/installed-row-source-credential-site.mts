@@ -58,6 +58,8 @@ type InstalledSiteOptions = Pick<SiteOptions, 'profile' | 'principalId' | 'commo
   accountConfiguration: InstallAuthorizationOptions['accountConfiguration'];
   originalContext?: InstallAuthorizationOptions['originalContext'];
   accountConstruction?: NonNullable<InstallAuthorizationOptions['gateOptions']>['accountConstruction'];
+  decider?: Pick<NonNullable<InstallAuthorizationOptions['gateOptions']>,
+    'decide' | 'answeringAuthorities' | 'decisionTimeoutMs' | 'decisionBudget' | 'decideInChildScope'>;
   assertCurrent: () => unknown;
   receiver?: unknown;
   prepareSecretMaterial?: () => unknown;
@@ -431,7 +433,7 @@ export function createInstalledRowSourceCredentialSite({runtimeCore, text, cidPa
   }
 
   async function openInstalledRowSite({root, principalId, commonMoon,
-    installation, runtimeBundleCid, accountConfiguration, originalContext, accountConstruction,
+    installation, runtimeBundleCid, accountConfiguration, originalContext, accountConstruction, decider,
     connection, profile, resolveSecret, ca, responseHeaders = [],
     admitsApprovalTarget, admitsEffectTargetRead, runAcquisitionLimits,
     assertCurrent, receiver, configurationReader, prepareSecretMaterial, openCredentialJournal}: InstalledSiteOptions) {
@@ -475,7 +477,7 @@ export function createInstalledRowSourceCredentialSite({runtimeCore, text, cidPa
     try {
       authorization = await installRowSourceAuthorization({root, principalId,
         connectorRegistration: registration, accountConfiguration, originalContext,
-        gateOptions: {runtime: commonMoon, accountConstruction}});
+        gateOptions: {...decider, runtime: commonMoon, accountConstruction}});
       current();
       if (prepareSecretMaterial !== undefined) {
         // Retain the returned original before inspecting methods/currentness.

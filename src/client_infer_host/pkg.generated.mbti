@@ -290,7 +290,7 @@ pub fn preconsumer_model_unit_observation_capacity(OutputUse, @run_publication_h
 
 pub fn prepare_call_settlement_journal_write(Execution, ModelCallSettlementOriginal, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (Int32) -> Bool, (@run_publication_host.ClientJournalPhysicalKey) -> Bool, () -> Int64?) -> Result[ModelCallSettlementJournalWrite?, @model_execution.ModelCallEntryJournalIssue]
 
-pub fn prepare_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet, @run_publication.BoundModelInvocationScope) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
+pub fn prepare_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
 
 pub fn prepare_original_infer_capture_usage(Execution, @model_execution.OriginalModelPublicationCapacity, @model_execution.VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), Issue]
 
@@ -537,6 +537,7 @@ pub fn ModelCallSettlementJournalWrite::outcome(Self) -> @model_execution.ModelC
 pub struct ModelCallSettlementOriginal {
   settlement : @model_execution.ModelCallSettlement?
   prepared : @model_execution.ModelPreparedCallSet
+  scope : @run_publication.BoundModelInvocationScope
   slot : Int32
   count : Int32
   scope_cid : String

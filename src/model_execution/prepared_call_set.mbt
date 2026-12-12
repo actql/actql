@@ -68,9 +68,13 @@ pub fn prepared_model_call_set(
 
 ///|
 fn prepared_model_current(value : ModelPreparedCallSet) -> Bool {
+  !value.owner.state.stop_requested && prepared_model_original(value)
+}
+
+///|
+fn prepared_model_original(value : ModelPreparedCallSet) -> Bool {
   let state = value.owner.state
   !state.reclaimed &&
-  !state.stop_requested &&
   state.prepared_call_set is Some(original) &&
   physical_equal(original, value) &&
   state.call_scope is Some(scope) &&
@@ -412,6 +416,29 @@ pub fn model_call_settlement_slot(value : ModelCallSettlement) -> Int32? {
   } else {
     None
   }
+}
+
+///|
+/// Borrow the already accepted response and its fixed call even if a stop
+/// closed dispatch. Only the exact pending settlement can use this path.
+pub fn pending_model_call_settlement_original(
+  prepared : ModelPreparedCallSet,
+  settlement : ModelCallSettlement,
+) -> (
+  @publication.BoundModelInvocationScope,
+  Int32,
+  Int32,
+  @publication.RunEvidenceValue,
+)? {
+  let state = prepared.owner.state
+  guard physical_equal(settlement.owner, prepared.owner) &&
+    prepared_model_original(prepared) &&
+    model_call_settlement_slot(settlement) is Some(slot) &&
+    prepared.scope is Some(scope) &&
+    state.requests.get(slot) is Some({ call: Some(call), .. }) else {
+    return None
+  }
+  Some((scope, slot, state.requests.length(), call))
 }
 
 ///|

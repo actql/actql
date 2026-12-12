@@ -130,6 +130,8 @@ type ValuesInstallation = ValuesLookupInstallation &
   finishNamedPreparation?(request: NamedRequest): void;
   preparationObservation?: Readonly<{kind: 'original' | 'local-selector';
     observe: NonNullable<Installation['observeOriginalPreparationFailure']>}>;
+  authorizePreparedSubmission?(request: AttemptRequest, requestId: string,
+    prepared: unknown, intent: ValuesPreparing['intent']): Promise<ProblemOutcome['problem'] | undefined>;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
   resumeRetainedRun?(request: AttemptRequest, ref: WireRunRef,
     prepare: () => Promise<NodeValuesSourceSubmissionOriginal>): Promise<void>;
@@ -412,19 +414,9 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
     return ready(value, retained.intentCid, completed.admissionWire, retained.unresolvedHistory);
   }
   function observeRetainedReady(value: LookupRequest, scope: Scope): Ready | undefined {
-    try {
-      const retained = submission.observe(observation(value, scope));
-      if (retained?.admissionWire === undefined || retained.internallyAccepted === undefined) return undefined;
-      const outcome = ready(value, retained.intentCid, retained.admissionWire, retained.unresolvedHistory);
-      return sameRun(outcome.admission.ref, {...scope, runDefinitionCid: retained.internallyAccepted.definitionCid})
-        ? outcome : undefined;
-    } catch (cause) {
-      const code = (cause as Failure)?.code;
-      if (code === 'ClientSubmissionEpochUnverifiable' || code === 'ClientSubmissionEpochScopeMismatch' ||
-          code === 'ClientSubmissionEpochUnauthorized') fail('ClientConnectionDenied');
-      if (code === 'ClientSubmittedIntentCustodyLost') return undefined;
-      throw cause;
-    }
+    const retained = submission.observeRetainedReplay(observation(value, scope));
+    return retained === undefined ? undefined
+      : ready(value, retained.intentCid, retained.admissionWire, retained.unresolvedHistory);
   }
   async function lookupSubmission(request: LookupRequest): Promise<WireSubmissionLookup> {
     const raw = snapshot(request);
@@ -449,6 +441,8 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
 }
 
 type ValuesSubmitObservationPort = Readonly<{
+  clientNodeRetainedSubmissionAttemptAction(observed: boolean, matches: () => boolean):
+    'denied' | 'conflict' | 'already_satisfied';
   clientValuesSubmitAfterUnusedFlight(retained: boolean, outcome: WireSubmissionAttempt, requested: string): boolean;
   clientValuesSubmitObserved(point: 'joined' | 'dispatch', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied';
   clientValuesSubmitObserved(point: 'retained' | 'lost_reply', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied' | undefined;
@@ -462,7 +456,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   authorizeReferencedScope,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
   finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedRun, checkSubmissionInput,
-  observeOriginalPreparationFailure, preparationObservation}: ValuesInstallation): ValuesSubmissionService {
+  observeOriginalPreparationFailure, preparationObservation, authorizePreparedSubmission}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -552,13 +546,16 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       // Only a complete admission can be replayed across Local Scopes.
       // Do not open the preparing or dispatch paths for a retained reference.
       const outcome = observeRetainedReady(value, referenced);
-      if (outcome === undefined) fail('ClientConnectionDenied');
-      if (!validSubmissionOutcome(outcome, value.connection, value.submissionRef, value.intentCid, value.unresolvedHistory)) {
-        return immutable({kind: 'conflict', reason: 'intent',
-          attemptRef: {operation: 'submit', attemptId: value.attemptRef.attemptId},
-          submissionRef: value.submissionRef, intentCid: value.intentCid});
+      const action = decisions.clientNodeRetainedSubmissionAttemptAction(outcome !== undefined, () =>
+        validSubmissionOutcome(outcome!, value.connection, value.submissionRef, value.intentCid, value.unresolvedHistory));
+      switch (action) {
+        case 'denied': fail('ClientConnectionDenied');
+        case 'conflict':
+          return immutable({kind: 'conflict', reason: 'intent',
+            attemptRef: {operation: 'submit', attemptId: value.attemptRef.attemptId},
+            submissionRef: value.submissionRef, intentCid: value.intentCid});
+        case 'already_satisfied': return projectAttempt(value, action, outcome!);
       }
-      return projectAttempt(value, 'already_satisfied', outcome);
     }
     const scope = scopeFields(authorized);
     const preparationProblem = authorized.preparationProblem;
@@ -596,6 +593,16 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
       let firstPreparationProblem: ProblemOutcome['problem'] | undefined;
+      if (problem === undefined && preparation?.kind === 'prepared' && authorizePreparedSubmission !== undefined) {
+        try {
+          problem = await authorizePreparedSubmission(value, requestId, preparedValue(preparation.value), originalIntent);
+        } catch (error) {
+          const code = (error as Failure)?.code;
+          if (code === undefined || !isClientSubmitRejection(code) ||
+              (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
+          problem = {code, classification: classification(code)};
+        }
+      }
       let originalObservation: WireCheckOutcome | null = null;
       let observeCheck: (() => Promise<WireCheckOutcome | null>) | undefined;
       if (preparation?.kind === 'failed') {
