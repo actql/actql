@@ -238,6 +238,8 @@ pub fn client_confirm_node_source_capture_roster(ClientNodePreparedSourceCapture
 
 pub fn client_confirm_node_submission_preparing(@run_publication_host.ClientNodeSubmissionPreparing, String, String, ((Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], () -> Bool) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]
 
+pub fn client_confirm_node_table_effect_capture_retirement(@journal.Journal, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedEffectSourceArtifact], ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String) -> Bool, (@run_publication_host.ClientLocalExecutionOwnerOriginal) -> Bool) -> Result[String?, @journal.HostError]
+
 pub fn client_confirm_node_values_first_write(@run_publication_host.ClientLocalNodeValuesFirstWrite, String, String, (((String, Bytes) -> Bool) -> Result[Unit, Int32]) -> Result[Unit, Int32], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], () -> Bool) -> Result[Unit, Int32]
 
 pub fn client_confirm_node_values_payload_allocation(ClientNodeValuesPayloadAllocationWrite, Int32, Bytes) -> Result[Unit, ClientNodeValuesResultPayloadIssue]
@@ -6302,7 +6304,7 @@ pub fn client_read_node_catalog_effect_source_generations(@journal.Journal, Clie
 
 pub fn client_read_node_checkpoint_page(@journal.Journal, String, String, String, UInt64, UInt64, String, Int32, String?, String, ClientNodeEffectJournalAccess) -> Result[String, ClientNodeEffectResolutionIssue]
 
-pub fn client_read_node_checkpoint_resume_page(@journal.Journal, String, String, String, UInt64, UInt64, String, Bool, ClientNodeEffectJournalAccess) -> Result[ClientNodeCheckpointResumePage, ClientNodeEffectResolutionIssue]
+pub fn client_read_node_checkpoint_resume_page(@journal.Journal, String, String, String, UInt64, UInt64, String, Bool, Bool, ClientNodeEffectJournalAccess) -> Result[ClientNodeCheckpointResumePage, ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_checkpoint_review(@journal.Journal, String, String, String, UInt64, UInt64, String, String, @checkpoint_runtime.WireLimits, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> (String, String, Int32)
 
@@ -8668,6 +8670,7 @@ pub(all) struct ClientNodeCheckpointResumePage {
   targets : FixedArray[ClientNodeCheckpointResumeTarget]
   models : FixedArray[ClientNodeModelResumeCandidate]
   waiting_models : FixedArray[ClientNodeModelResumeCandidate]
+  retirement : FixedArray[@run_publication.PublicationContract]
   next : String
 }
 

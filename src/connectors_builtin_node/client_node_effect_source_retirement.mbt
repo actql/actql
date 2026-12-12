@@ -145,8 +145,7 @@ fn read_node_effect_source_retirement_run(
     return Err(pending)
   }
   let definition_cid = @publication.publication_contract_identity(definition)
-  if custody.cleanup_complete ||
-    @publication.run_definition_namespace(definition) != Some(namespace_id) ||
+  if @publication.run_definition_namespace(definition) != Some(namespace_id) ||
     live(definition_cid) {
     return Ok(None)
   }
@@ -878,7 +877,8 @@ pub fn client_retire_node_effect_source_holding(
       scope.store_authority_cid,
       scope.max_record_bytes,
     ).bind(candidate => {
-      if candidate.row.revision == NODE_EFFECT_CUSTODY_PUBLISHED {
+      if candidate.custody.cleanup_complete ||
+        candidate.row.revision == NODE_EFFECT_CUSTODY_PUBLISHED {
         return Ok(None)
       }
       read_node_effect_source_retirement_run(
@@ -960,4 +960,77 @@ pub fn client_retire_node_effect_source_holding(
       )
     }
   })
+}
+
+///|
+/// The encrypted Table capture stays available until each original source
+/// holding has completed its existing retirement.
+#export_name("clientConfirmNodeTableEffectCaptureRetirement")
+pub fn client_confirm_node_table_effect_capture_retirement(
+  journal : @node_journal.Journal,
+  definition : @publication.PublicationContract,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  scope : ClientNodeEffectSourceRetirementScope,
+  access : ClientNodeEffectJournalAccess,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  live : (String) -> Bool,
+  stopped : (@publication_host.ClientLocalExecutionOwnerOriginal) -> Bool,
+) -> Result[String?, @node_journal.HostError] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let loan = rows.record_reader()
+    let read = client_bind_node_publication_read(loan, access.fund_body, None)
+    let wire = @publication.publication_contract_json(definition)
+    let mut original = None
+    for source in sources {
+      let key = @publication.captured_effect_source_holding_cid(source)
+      let candidate = match
+        read_node_effect_source_custody_original(
+          read,
+          key,
+          scope.store_authority_cid,
+          scope.max_record_bytes,
+        ) {
+        Ok(value) => value
+        Err(cause) => return Err(cause)
+      }
+      guard candidate.custody.run_wire == wire &&
+        candidate.custody.source_wire ==
+        @publication.captured_effect_source_artifact_json(source) &&
+        @publication.captured_effect_source_payload_facts(source, definition)
+        is Some(_) else {
+        return Err(pending)
+      }
+      if !candidate.custody.cleanup_complete {
+        return Ok(None)
+      }
+      if original is None {
+        original = Some(candidate.custody)
+      }
+    }
+    guard original is Some(custody) else { return Err(pending) }
+    read_node_effect_source_retirement_run(
+      loan,
+      custody,
+      scope.namespace_id,
+      scope.authority_scope_cid,
+      scope.installed,
+      access,
+      fund_submission,
+      live,
+      stopped,
+    ).map(run => {
+      match run {
+        Some({ status: TerminalEffectInput(_), .. }) =>
+          @publication.effect_computation_record_holding_cid(
+            definition,
+            scope.store_authority_cid,
+          )
+        _ => None
+      }
+    })
+  })
+  .bind(result => result)
 }

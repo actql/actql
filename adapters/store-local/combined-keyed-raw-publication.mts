@@ -4,7 +4,7 @@ import {createPreparedCustodyQueue} from './prepared-custody-queue.mjs';
 import {createPreparedHolderRegistry} from './prepared-holder-owner.mjs';
 import {createPreparedObjectOwnership} from './prepared-object-ownership.mjs';
 import {createPhysicalHoldingObjectVerifier, createPhysicalHoldingReaders, createPhysicalHoldingRecordReader,
-  physicalHoldingReferencesMaterial} from './physical-holding-record-reader.mjs';
+  physicalHoldingReferencesMaterial, type SelectedPhysicalHoldingRecord} from './physical-holding-record-reader.mjs';
 import {createPhysicalHoldingLifecycle, createPhysicalHoldingRecordWriter,
   type ActivePhysicalRecordWriter} from './physical-holding-record-writer.mjs';
 import {createPublicationCustodyRecords} from './publication-custody-records.mjs';
@@ -197,6 +197,20 @@ export function bindCombinedKeyedRawPublication(
         use: (evidence: ReturnType<typeof tableEffectEvidence>) => Value): Promise<Awaited<Value>> {
       await initialize();
       return await use(tableEffectEvidence(key));
+    },
+    async retireTableEffectCapture(capture: SelectedPhysicalHoldingRecord) {
+      await initialize();
+      const cid = capture.holding_cid;
+      const current = await readPhysicalHolding(cid) ?? await readPhysicalHoldingDeletion(cid);
+      if (current === undefined) return;
+      if (capture.namespace !== 'publication-private' || capture.objects.length !== 1 ||
+          JSON.stringify(current) !== JSON.stringify(capture)) return fail('EffectCaptureCleanupPending');
+      const retired = await holding.retirePhysicalHolding(cid);
+      if (!retired.deleted) return fail('EffectCaptureCleanupPending');
+    },
+    async retryTableCaptureRetirements() {
+      active();
+      for (const cleanup of pendingPhysicalHoldingDeletions.values()) await cleanup.retry();
     },
     async putSemantic(...args: Parameters<typeof putSemantic>) {
       await initialize();

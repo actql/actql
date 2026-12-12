@@ -2418,6 +2418,7 @@ pub(all) struct ClientNodeCheckpointResumePage {
   targets : FixedArray[ClientNodeCheckpointResumeTarget]
   models : FixedArray[ClientNodeModelResumeCandidate]
   waiting_models : FixedArray[ClientNodeModelResumeCandidate]
+  retirement : FixedArray[@publication.PublicationContract]
   next : String
 }
 
@@ -2434,6 +2435,7 @@ pub fn client_read_node_checkpoint_resume_page(
   inode : UInt64,
   after : String,
   include_model : Bool,
+  include_table_retirement : Bool,
   access : ClientNodeEffectJournalAccess,
 ) -> Result[ClientNodeCheckpointResumePage, ClientNodeEffectResolutionIssue] {
   guard @publication_host.client_publication_store_binding_body(
@@ -2462,6 +2464,7 @@ pub fn client_read_node_checkpoint_resume_page(
     let targets = []
     let models = []
     let waiting_models = []
+    let retirement = []
     for key in keys {
       let locator = match
         records.point(
@@ -2521,7 +2524,11 @@ pub fn client_read_node_checkpoint_resume_page(
           peak => access.fund_saved_task(peak),
           close_cancelled_model=true,
         ) {
-        Ok(Some(@publication_host.EffectReview(ClosedEffect(closed)))) =>
+        Ok(Some(@publication_host.EffectReview(ClosedEffect(closed)))) => {
+          if include_table_retirement &&
+            closed.retirement_definition() is Some(definition) {
+            retirement.push(definition)
+          }
           if closed.pending_approved_run()
             is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) {
             effects.push({
@@ -2531,6 +2538,7 @@ pub fn client_read_node_checkpoint_resume_page(
               run_definition_cid,
             })
           }
+        }
         Ok(Some(@publication_host.TargetReadReview(ClosedEffect(closed)))) =>
           if closed.pending_approved_target_run()
             is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) {
@@ -2595,6 +2603,7 @@ pub fn client_read_node_checkpoint_resume_page(
       targets: FixedArray::from_array(targets),
       models: FixedArray::from_array(models),
       waiting_models: FixedArray::from_array(waiting_models),
+      retirement: FixedArray::from_array(retirement),
     })
   })
   .map_err(issue => Loan(issue))

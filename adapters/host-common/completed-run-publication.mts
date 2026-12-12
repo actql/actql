@@ -1568,7 +1568,7 @@ export function admitPhysicalCompletedEffectfulRecoveryRecord(
     const confirmed = await read.confirm({name: 'effect_capture', holdingCid, wire,
       semanticCid: recovery.admitted.capturedRun.identity});
     if (confirmed === undefined) fail('CompletedEffectfulCaptureRecordUnavailable');
-    return recovery;
+    return {...recovery, physicalHolding: record};
   });
 }
 

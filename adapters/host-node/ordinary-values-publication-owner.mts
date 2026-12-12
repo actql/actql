@@ -222,6 +222,16 @@ export async function openOrdinaryValuesPublisher(
           return await owner.withTableEffectEvidence<Value>(key, use);
         } finally { key.fill(0); }
       },
+      async retireTableEffectCapture(
+          capture: Parameters<ReturnType<typeof bindCombinedKeyedRawPublication>['retireTableEffectCapture']>[0]) {
+        assertOwnerCurrent();
+        if (privateEvidence === undefined) return fail('EffectCaptureCleanupPending');
+        await privateEvidence.retireTableEffectCapture(capture);
+      },
+      async retryTableCaptureRetirements() {
+        assertOwnerCurrent();
+        await privateEvidence?.retryTableCaptureRetirements();
+      },
       authorityInScope() {
         assertOwnerCurrent();
         return authorityCid;

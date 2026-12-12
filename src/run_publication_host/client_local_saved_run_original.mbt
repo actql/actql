@@ -49,6 +49,18 @@ fn eligible_effect_retirement_checkpoint(
 }
 
 ///|
+/// A retained Checkpoint can discover unpublished retirement on reopen.
+pub fn ClientEffectClosedOriginal::retirement_definition(
+  self : Self,
+) -> @publication.PublicationContract? {
+  guard eligible_effect_retirement_checkpoint(self.checkpoint) is Some(_) &&
+    self.current is Some((_, (run, _, _))) else {
+    return None
+  }
+  Some(run.definition)
+}
+
+///|
 /// Qualify the already selected Run for the finite installed read policy. The
 /// selector supplies the original snapshot only after its scope, canonical
 /// Reference, Submission and any funded task materials match this Run.
