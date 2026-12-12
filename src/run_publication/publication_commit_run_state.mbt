@@ -71,10 +71,10 @@ pub fn CommittedPublicationConfirmation::prepare_run_state(
 }
 
 ///|
-pub fn CommittedPublicationConfirmation::request_and_index(
+pub fn CommittedPublicationConfirmation::publication_request(
   self : Self,
-) -> (PublicationContract, PublicationContract) {
-  (self.inputs.request, self.inputs.index_entry)
+) -> PublicationContract {
+  self.inputs.request
 }
 
 ///|

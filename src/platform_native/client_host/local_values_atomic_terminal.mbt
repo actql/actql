@@ -24,7 +24,7 @@ pub fn NativeAtomicValuesTerminal::committed(
 
 ///|
 // Select current RunRead on the original Host before the Publication Write.
-// The existing fence checks the same adoption material again inside its Write.
+// Inside the Write the fence reuses the material to check Submit and custody.
 fn NativeAtomicValuesTerminal::read_allowed(
   self : Self,
   host : NativeLocalHostConnection,
@@ -54,22 +54,16 @@ fn NativeAtomicValuesTerminal::save_locked(
   host : NativeLocalHostConnection,
   request : @host.ClientRequestIdentity,
   fenced_run : NativeClientRunRecord,
-  result : @native_publication.NativeRunPublicationResult,
   expected : @publication.CommittedPublicationConfirmation,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
 ) -> Result[(NativeClientSavedRunState, String), NativeClientRunJournalIssue] {
   let publisher = self.publisher
   let journal = host.journal
-  let (publication_request, index) = expected.request_and_index()
-  guard physical_equal(host, publisher.authority.host) &&
-    @host.client_request_identity_relation(request, publisher.request) ==
-    @host.SameRequest &&
-    @publication.project_publication_request_context(publication_request)
+  guard @publication.project_publication_request_context(
+      expected.publication_request(),
+    )
     is Ok(context) &&
-    @publication.publication_contract_identity(index) ==
-    result.public_index_entry_cid &&
-    context.publication_request_cid == result.publication_request_cid &&
     context.namespace_id == publisher.namespace_id &&
     context.authority_scope_cid == publisher.authority.scope &&
     context.run_definition_cid ==
@@ -78,7 +72,9 @@ fn NativeAtomicValuesTerminal::save_locked(
     context.publication_target_cid == publisher.target_cid else {
     return Err(CustodyLost)
   }
-  let (original, run) = match
+  // The fence already selected the current Run and refused cancellation in
+  // this Write. The Submitted lookup still joins its exact reference to it.
+  let (original, _) = match
     journal.saved_run_state_locked(
       self.reference,
       request,
@@ -87,21 +83,19 @@ fn NativeAtomicValuesTerminal::save_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard run.revision == fenced_run.revision &&
-    !run.cancellation_requested() &&
-    run.run_observation_originals is Some(_) &&
-    run.publication_binding == Some(publisher.store_binding) &&
+  guard fenced_run.run_observation_originals is Some(_) &&
+    fenced_run.publication_binding == Some(publisher.store_binding) &&
     @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
     is Some(at) &&
     expected.prepare_run_state(at) is Ok((definition, manifest, wire)) &&
     @publication.publication_contract_identity(definition) ==
-    @publication.publication_contract_identity(run.definition) else {
+    @publication.publication_contract_identity(fenced_run.definition) else {
     return Err(CustodyLost)
   }
   journal
   .retain_run_state_locked(
     original,
-    run,
+    fenced_run,
     wire,
     Some(manifest),
     current,

@@ -101,18 +101,17 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
     }
     let operations = queries.operation_access()
     let terminal_result : Ref[(NativeClientSavedRunState, String)?] = Ref(None)
-    let save_terminal : ((
-      NativeClientRunRecord,
-      @native_publication.NativeRunPublicationResult,
-    ) -> Result[Unit, NativeClientRunJournalIssue])? = terminal.map(terminal => {
-      (run, result) => {
+    let save_terminal : ((NativeClientRunRecord) -> Result[
+      Unit,
+      NativeClientRunJournalIssue,
+    ])? = terminal.map(terminal => {
+      run => {
         guard confirmation.val is Some(staged) else { return Err(CustodyLost) }
         terminal
         .save_locked(
           host,
           self.request,
           run,
-          result,
           staged.expected,
           current,
           operations,

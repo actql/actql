@@ -262,10 +262,10 @@ fn NativeClientRunJournal::fence_publication_outcome(
   ],
   operations : NativeClientJournalOperationAccess,
   atomic_publication~ : Bool = false,
-  save_terminal~ : ((
-    NativeClientRunRecord,
-    @native_publication.NativeRunPublicationResult,
-  ) -> Result[Unit, NativeClientRunJournalIssue])? = None,
+  save_terminal~ : ((NativeClientRunRecord) -> Result[
+    Unit,
+    NativeClientRunJournalIssue,
+  ])? = None,
 ) -> Result[
   Result[
     @native_publication.NativeRunPublicationResult,
@@ -318,7 +318,7 @@ fn NativeClientRunJournal::fence_publication_outcome(
         if outcome is Ok(result) &&
           result.committed &&
           save_terminal is Some(save) {
-          match save(run, result) {
+          match save(run) {
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }
