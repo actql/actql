@@ -4965,7 +4965,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientSelectNodeEffectCaptureRetirement(journal: typeof canonicalJournal.scopedFacts, key: string,
         scope: object, access: object, originals: object): unknown;
       clientBeginNodeEffectCaptureRetirement(journal: typeof canonicalJournal.scopedFacts, selection: object,
-        sources: readonly unknown[], scope: object, access: object, originals: object): object;
+        sources: readonly unknown[], capture: object | undefined, dependencies: readonly unknown[], scope: object,
+        access: object, originals: object,
+        reclaim: (use: (files: object, root: unknown) => void) => void): object;
       clientFinishNodeEffectCaptureRetirement(journal: typeof canonicalJournal.scopedFacts, selection: object,
         access: object, originals: object): void;
       clientRunNodeEffectSourceRetirementPage(holdings: readonly string[],
@@ -8811,17 +8813,32 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             await store.readPhysicalHoldingDeletion(selected.locator.holding_cid)) as EffectCaptureHolding | undefined;
           const needsOriginal = checked(effectRetirementRuntime.clientNodeEffectCaptureRetirementNeedsOriginal(
             selected, holding === undefined ? undefined : readEffectCaptureHolding(holding)));
-          const begin = (sources: readonly unknown[]) =>
+          let reader: ReturnType<typeof local.publisher.preparePayloadReader> | undefined;
+          const begin = (sources: readonly unknown[], capture?: object, dependencies: readonly unknown[] = []) =>
             local.journal.withPublisherInstallation(moon, (_, installed) => {
               if (installed === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
               return effectRetirementRuntime.clientBeginNodeEffectCaptureRetirement(local.journal.scopedFacts,
-                selected.original, sources, decisionScope(installed), access, originals);
+                selected.original, sources, capture, dependencies, decisionScope(installed), access, originals,
+                (reclaim: (files: object, root: unknown) => void) => {
+                  reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
+                  reader.withReclamation(reclaim);
+                });
             });
-          const retiring = needsOriginal
-            ? await withRetainedEffectCapture(selected, effectRetirementCurrent, capture =>
-              control.withNodeEffectRecoveryOriginals(capture.admitted, capture.sources.map(({source}) => source),
-                (_preview, _capture, originals) => begin(originals)), true)
-            : begin([]);
+          let retiring: object;
+          try {
+            retiring = needsOriginal
+              ? await withRetainedEffectCapture(selected, effectRetirementCurrent, capture =>
+                control.withNodeEffectRecoveryOriginals(capture.admitted, capture.sources.map(({source}) => source),
+                  (_preview, original, sources) => {
+                    const dependencies = control.capturedEffectDependencyPayloadBindings(
+                      capture.admitted.capturedRun, capture.dependencyPayloads)
+                      .map(value => ({...value, byte_count: BigInt(value.byte_count)}));
+                    return begin(sources, original, dependencies);
+                  }), true)
+              : begin([]);
+          } finally {
+            if (reader !== undefined && !await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
+          }
           if ((await store.retirePhysicalHolding(selected.locator.holding_cid)).cleanup.status().pending) {
             throw clientOperationError('EffectCaptureCleanupPending');
           }

@@ -91,6 +91,7 @@ pub fn[E] observe_local_sdk_effect_capture_payload(
   bytes : Int64,
   authority : String,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
+  reclaiming~ : Bool = false,
 ) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]] {
   observe_local_sdk_payload_original(
     material,
@@ -98,7 +99,10 @@ pub fn[E] observe_local_sdk_effect_capture_payload(
     read,
     record => {
       let request = @payload.publication_payload_record_request(record)
-      guard @payload.publication_payload_record_state(record) is Sealed &&
+      let state = @payload.publication_payload_record_state(record)
+      guard (
+          state is Sealed || (reclaiming && state is (Reclaiming | Reclaimed))
+        ) &&
         @payload.publication_payload_record_generation(record)
         is Some(generation) &&
         generation.size == bytes &&
