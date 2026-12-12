@@ -34,3 +34,52 @@ export function localProjectFilesystem(): unknown {
   }
   throw Object.assign(new Error('LocalFilesNativeUnavailable'), {code: 'LocalFilesNativeUnavailable'});
 }
+
+type PublicationDirectories = Readonly<{
+  openLockedFileRoot(root: string): object;
+  fileRootCurrent(handle: object): void;
+  fileRootClose(handle: object): {outcome: string};
+}>;
+
+function publicationDirectoryFailure(code: string, cause?: unknown) {
+  return Object.assign(new Error(code, {cause}), {code});
+}
+
+export function lockPublicationStoreDirectory(root: string) {
+  let native: PublicationDirectories;
+  let directory: object;
+  try {
+    native = localProjectFilesystem() as PublicationDirectories;
+    directory = native.openLockedFileRoot(root);
+  } catch (cause) {
+    throw publicationDirectoryFailure('PublicationStoreLeaseUnavailable', cause);
+  }
+  let closed = false;
+  const close = () => {
+    if (!closed) {
+      const outcome = native.fileRootClose(directory);
+      if (outcome.outcome !== 'closed') {
+        throw publicationDirectoryFailure('PublicationStoreLeaseCleanupPending', outcome);
+      }
+      closed = true;
+    }
+    return true;
+  };
+  try {
+    native.fileRootCurrent(directory);
+  } catch (cause) {
+    const code = (cause as {code?: unknown} | null)?.code;
+    const primary = publicationDirectoryFailure(code === 'LocalSqliteStateDirectoryBusy'
+      ? 'PublicationStoreBusy' : 'PublicationStoreLeaseUnavailable', cause);
+    try {close();}
+    catch (cleanupError) {
+      const status = () => Object.freeze({pending: !closed});
+      throw Object.assign(publicationDirectoryFailure('PublicationStoreLeaseCleanupPending', primary), {
+        cleanupPending: true, primaryFailure: primary, cleanupError,
+        cleanupHandle: Object.freeze({status, retry() {close(); return status();}}),
+      });
+    }
+    throw primary;
+  }
+  return close;
+}

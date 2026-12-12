@@ -10,7 +10,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
 import {openContinuationEvidence} from './local-continuation-evidence.mjs';
-import {openNodeStoreOwnerLease} from '../host-common/sqlite-transaction.mjs';
+import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
 
 const version = 'actql-local-continuation-retention/0.1';
 const unavailable = {code: 'InferOriginalMetadataAcquisitionUnavailable'};
@@ -242,7 +242,7 @@ test('selected initial storage binding preserves the Store ceiling and rejects a
       'model-meta', g.runDefinition.identity, g.acquisition), unavailable);
     assert.ok(observations > 0, 'the original operation changes during actual directory acquisition');
     await closing;
-    assert.equal(openNodeStoreOwnerLease(join(g.state, 'private-store')).close(), true);
+    assert.equal(openStoreOwnerLease(join(g.state, 'private-store')).close(), true);
     assert.deepEqual(await readFile(g.path), before);
     g.done();
   } finally { prototype.read = read; }

@@ -1874,6 +1874,12 @@ pub fn strategy_publication_evidence_workspace(max_nodes : Int) -> Int {
 }
 
 ///|
+#export_name("strategyPublicationWorkQuantum")
+pub fn strategy_publication_work_quantum() -> Int {
+  @publication.PUBLICATION_WORK_QUANTUM
+}
+
+///|
 pub type StrategyHostPublicationInputArray = (
   Int,
   (Int) -> @publication.PublicationContract,

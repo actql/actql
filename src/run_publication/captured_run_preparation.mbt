@@ -1,4 +1,8 @@
 ///|
+/// Maximum steps in one host publication turn.
+pub const PUBLICATION_WORK_QUANTUM : Int32 = 4096
+
+///|
 priv struct CapturedRunIssuanceInputs {
   run_definition : PublicationContract
   invocation : PublicationContract

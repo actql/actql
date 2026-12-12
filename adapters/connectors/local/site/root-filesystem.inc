@@ -20,7 +20,7 @@ typedef struct local_fs_original {
   napi_ref retained, parent_reference;
   int descriptor, failure, close_error;
   bool consumed, closed, stopping, directory, writable, published, unlinked;
-  bool write_active, write_lock, write_peer, exclusive_directory, payload_area, payload_file;
+  bool write_active, write_lock, write_peer, exclusive_directory, publication_lock, payload_area, payload_file;
   bool payload_stage_entered, payload_staged, payload_stop_prepared, payload_final_entered;
   dev_t payload_root_device;
   ino_t payload_root_inode;
@@ -162,13 +162,32 @@ static napi_value local_fs_create(napi_env env, local_fs_owner *owner,
   }
   return object;
 }
-static napi_value local_fs_open_root(napi_env env, napi_callback_info info) {
+static void local_fs_lock_directory(local_fs_original *original) {
+  int locked;
+  do {locked = flock(original->descriptor, LOCK_EX | LOCK_NB);} while (locked < 0 && errno == EINTR);
+  if (locked != 0) original->failure = errno;
+}
+static napi_value local_fs_open_root_original(napi_env env, napi_callback_info info, bool lock) {
   napi_value args[1]; size_t count = 1; void *data = NULL;
   char path[LOCAL_ROOT_BYTES + 1];
   if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok || count != 1 || !data ||
       !local_fs_text(env, args[0], path, LOCAL_ROOT_BYTES, true, false))
     return unavailable(env, "InvalidLocalFileRoot");
-  return local_fs_create(env, data, NULL, NULL, path, true, 0);
+  napi_value object = local_fs_create(env, data, NULL, NULL, path, true, 0);
+  if (lock && object) {
+    local_fs_original *original = local_fs_argument(env, object, data);
+    if (original && !original->failure) {
+      original->publication_lock = true;
+      local_fs_lock_directory(original);
+    }
+  }
+  return object;
+}
+static napi_value local_fs_open_root(napi_env env, napi_callback_info info) {
+  return local_fs_open_root_original(env, info, false);
+}
+static napi_value local_fs_open_locked_root(napi_env env, napi_callback_info info) {
+  return local_fs_open_root_original(env, info, true);
 }
 static napi_value local_fs_open_child(napi_env env, napi_callback_info info, bool directory) {
   napi_value args[3]; size_t count = directory ? 3 : 2; void *data = NULL;
@@ -269,10 +288,8 @@ static napi_value local_fs_open_locked_directory(napi_env env, napi_callback_inf
       !local_fs_same(&named, &original->identity) || !local_fs_current(original)) {
     original->failure = ESTALE; return object;
   }
-  int locked;
-  do {locked = flock(original->descriptor, LOCK_EX | LOCK_NB);} while (locked < 0 && errno == EINTR);
-  if (locked != 0) original->failure = errno;
-  else local_fs_current(original);
+  local_fs_lock_directory(original);
+  if (!original->failure) local_fs_current(original);
   return object;
 }
 static napi_value local_fs_open_file(napi_env env, napi_callback_info info) {
@@ -285,7 +302,7 @@ static local_fs_original *local_fs_one(napi_env env, napi_callback_info info) {
 }
 static napi_value local_fs_check(napi_env env, napi_callback_info info) {
   local_fs_original *original = local_fs_one(env, info);
-  if (original && original->exclusive_directory &&
+  if (original && (original->exclusive_directory || original->publication_lock) &&
       (original->failure == EWOULDBLOCK || original->failure == EAGAIN))
     return unavailable(env, "LocalSqliteStateDirectoryBusy");
   if (!local_fs_current(original)) return unavailable(env, "LocalFileOriginalChanged");
@@ -562,7 +579,7 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
   local_fs_owner *owner = calloc(1, sizeof(*owner));
   if (!owner) {unavailable(env, "LocalFileAllocationFailed"); return false;}
   owner->tag.lower = (uint64_t)(uintptr_t)owner; owner->tag.upper = UINT64_C(0x414354514c46494c);
-  const char *names[] = {"openFileRoot", "openFileDirectory", "openRootFile", "fileRootCurrent",
+  const char *names[] = {"openFileRoot", "openLockedFileRoot", "openFileDirectory", "openRootFile", "fileRootCurrent",
     "fileRootStat", "fileRootNext", "fileRootRead", "fileRootClose", "fileRootEntryKind",
     "openRootFileWriter", "fileRootWrite", "fileRootPublish",
     "localFileWriteConstructionProfile",
@@ -570,7 +587,7 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
     "stagePayloadAreaFile", "preparePayloadFileStop", "publishStoppedPayloadFile", "openStateSourceFileWriter",
     "reclaimFileGeneration", "removeEmptyDirectory", "inspectFileGeneration",
     "inspectFileDirectory", "syncFileRoot"};
-  napi_callback callbacks[] = {local_fs_open_root, local_fs_open_directory, local_fs_open_file,
+  napi_callback callbacks[] = {local_fs_open_root, local_fs_open_locked_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
     local_fs_open_writer, local_fs_write, local_fs_publish,
     local_fs_write_construction_profile,

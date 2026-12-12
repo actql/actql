@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir, userInfo} from 'node:os';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
-import {openNodeStoreOwnerLease} from '../host-common/sqlite-transaction.mjs';
+import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
 import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
   from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
@@ -84,7 +84,7 @@ test('embedded final close releases the physical owner and reopens the same save
   await c.close();
   assert.equal(computations, 1);
   assert.equal(nextOwner.isOpen, false);
-  assert.equal(openNodeStoreOwnerLease(publication).close(), true);
+  assert.equal(openStoreOwnerLease(publication).close(), true);
   const changed = await connectEmbeddedLocal({...options,
     installation: {...installation, retainedRelationOutput: true}});
   await changed.close();
