@@ -19,30 +19,12 @@ import {installedEffect, accountConfiguration, recordEntry} from
 import {modelConfiguration, registerCompositionModel} from '../../scripts/fixtures/composed-infer-effect-input.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {graphResultDataPolicy} from '../../scripts/fixtures/graph-infer-effect-input.mjs';
+import {modelEffectProgram as programFor, modelEffectRows as expectedRows,
+  modelEffectWrites as expectedWrites} from '../../scripts/fixtures/model-effect-program.mjs';
 
 const pem = key => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
 const owner = userInfo().username;
 const orgId = '00D000000000001EAA';
-const expectedRows = [{id: 'a00000000000002', risk: 'high', next_name: 'review-required'}];
-const expectedWrites = [{path: '/services/data/v62.0/sobjects/Test_Record__c/a00000000000002',
-  body: {Name: 'review-required'}}];
-
-const programFor = mapping => ({version: 'actql/0.1', id: 'public-model-effect',
-  stages: [{id: 'classify', inputs: {}, steps: [
-    {values: {schema: {id: {type: 'string', nullable: false}, score: {type: 'number', nullable: false}},
-      rows: [{id: 'a00000000000001', score: 100}, {id: 'a00000000000002', score: 200}]}, as: 'input'},
-    {assert_rows: {unique_by: ['id']}},
-    {infer: {contract: 'model-task:composition-risk.v1', key: 'id',
-      input: {score: {field: 'score'}}, on_non_success: 'outcomes'}, as: 'captured'},
-    {filter: {eq: [{field: 'outcome'}, {literal: 'ok'}]}},
-    {derive: {risk: {property: {value: {field: 'value'}, name: 'risk'}}}},
-    {filter: {eq: [{field: 'risk'}, {literal: 'high'}]}},
-    {derive: {next_name: {literal: 'review-required'}}},
-    {select: ['id', 'risk', 'next_name'], as: 'updates'},
-  ], results: {rows: {from: 'updates', fields: ['id', 'risk', 'next_name']}},
-  effects: {save: {update: {target: mapping.target, mapping: mapping.mappingRef,
-    from: {result: 'rows'}, id: 'id', set: {Name: {field: 'next_name'}}}}}}],
-  results: {answer: {from: {stage: 'classify', result: 'rows'}}}});
 
 test('public Model approval leaves downstream Effect writes at zero until its own approval',
   t => checkModelEffect(t, 'delegate'));

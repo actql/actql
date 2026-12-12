@@ -79,7 +79,8 @@ const modelApprovalOnly = process.argv.includes('--model-approval-only');
 const targetReadApprovalEnabled = !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
 const optionalCases = immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
-const compositionCases = immediateAfterApprovalOnly ? ['read-approval', 'infer-model-approval']
+const compositionCases = immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
+  : twoSourceReadApproval ? ['read-approval'] : ['read-approval', 'infer-model-approval']
   : immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
   : process.argv.includes('--optional-effect-only') ? []
@@ -534,7 +535,7 @@ try {
     [['key-1', 'record-1'], ['key-3', 'record-3']]);
   console.log('packed Local Host coinstalled Source and Effect read passed');
 
-  for (const name of ['composed-infer-effect-input.mjs',
+  for (const name of ['composed-infer-effect-input.mjs', 'model-effect-program.mjs',
     'composed-infer-effect.program.template.json', 'composed-infer-effect.expected.json',
     'two-source-read-approval.expected.json', 'effect-target-read-approval.expected.json',
     'model-resource-cut.fixture.mjs',
@@ -676,6 +677,7 @@ import {compositionProgram, compositionText, twoSourceEffectProgram, modelConfig
   './composed-infer-effect-input.mjs';
 import {graphCompositionProgram, graphCompositionExpectations,
   graphCompositionRefusalProgram, graphResultDataPolicy} from './graph-infer-effect-input.mjs';
+import {modelEffectProgram, modelEffectRows} from './model-effect-program.mjs';
 const composed = process.env.PACKED_COMPOSED_INFER === '1';
 const twoSourceEffect = process.env.PACKED_TWO_SOURCE_EFFECT === '1';
 const sourceReadApproval = process.env.PACKED_SOURCE_READ_APPROVAL === '1';
@@ -701,6 +703,7 @@ import {optionalEffectSubmission, optionalEffectExpectations} from './two-source
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
 const immediateAfterApproval = process.env.PACKED_IMMEDIATE_AFTER_APPROVAL === '1';
+const immediateAfterModel = immediateAfterApproval && modelApproval;
 const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
   (process.env.PACKED_TARGET_READ_APPROVAL === '1'
     ? 'target-read-authorization.json' : modelApproval
@@ -791,7 +794,7 @@ if (composed) {
       '@duckdb/node-api'), JSON.parse(readFileSync(
         process.env.PACKED_COMPOSITION_DATABASES ?? 'composition-databases.json', 'utf8')));
   delete installation.sourceProfilePath;
-  if (graphFamily) {
+  if (graphFamily || immediateAfterModel) {
     // This acceptance binds its own Result Policy without an installed Source.
     assert.equal(process.env.ACTQL_LOCAL_SOURCE_PROFILE, undefined);
     if (process.env.PACKED_GRAPH_POLICY !== 'absent') {
@@ -910,6 +913,9 @@ try {
   if (step === 'target-seed-root') {
     assert.ok(targetReadApproval);
     assert.equal(installation.sourceProfilePath, undefined);
+    assert.equal(installation.effectProfilePath, undefined);
+    console.log('combined-root-ready');
+  } else if (step === 'immediate-seed-root') {
     assert.equal(installation.effectProfilePath, undefined);
     console.log('combined-root-ready');
   } else if (step === 'identity') {
@@ -1351,7 +1357,9 @@ try {
       'utf8'));
     const mapping = generation.mappings.find(entry =>
       entry.write.resource === 'Test_Record__c');
-    const program = optionalKind ? undefined : composed ? graphFamily
+    const program = immediateAfterModel ? modelEffectProgram({
+      target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref,
+    }) : optionalKind ? undefined : composed ? graphFamily
       ? graphCompositionProgram(mapping.mapping_ref,graphFamily)
       : (twoSourceEffect ? twoSourceEffectProgram : compositionProgram)(mapping.mapping_ref)
       : {version: 'actql/0.1', id: 'packed-rce', stages: [
@@ -1488,7 +1496,10 @@ try {
         'source-checkpoint.json', 'utf8')).subject.runId);
     }
     let retainedNamedResults;
-    if (state.status === 'succeeded' && optionalKind) {
+    const resultName = immediateAfterModel ? 'answer' : 'updates';
+    if (state.status === 'succeeded' && immediateAfterModel) {
+      assert.deepEqual(await execution.result(resultName).all(), modelEffectRows);
+    } else if (state.status === 'succeeded' && optionalKind) {
       assert.deepEqual(await execution.result('updates').all(), optionalEffectExpectations.rows);
       assert.deepEqual((await execution.result('updates').describe()).columns, optionalEffectExpectations.columns);
     } else if (state.status === 'succeeded' && composed) {
@@ -1520,7 +1531,7 @@ try {
         ? {columns: (await execution.result('updates').describe()).columns} : {}),
       ...(immediateAfterApproval ? {runId: state.run_id, ref: execution.ref} : {}),
       rows: state.status === 'succeeded'
-        ? await execution.result('updates').all() : undefined,
+        ? await execution.result(resultName).all() : undefined,
       ...(sourceReadApproval && state.status === 'succeeded' ? {
         columns: (await execution.result('updates').describe()).columns} : {})}));
   } else if (step === 'resume' || step === 'recheck') {
@@ -1918,7 +1929,14 @@ try {
         accountConfigurationWire: allowed, publicationPath: publication}));
       const direct = {...rceEnvironment, ACTQL_LOCAL_STATE_DIR: join(root, prefix),
         ACTQL_LOCAL_EFFECT_PROFILE: profile, PACKED_EFFECT_AUTHORIZATION: authorization,
-        PACKED_EFFECT_PUBLICATION: publication, PACKED_IMMEDIATE_AFTER_APPROVAL: '1'};
+        PACKED_EFFECT_PUBLICATION: publication, PACKED_IMMEDIATE_AFTER_APPROVAL: '1',
+        ...(process.env.TMPDIR === undefined ? {} : {TMPDIR: process.env.TMPDIR})};
+      const seed: NodeJS.ProcessEnv = {...direct, PACKED_IMMEDIATE_AFTER_APPROVAL: '0'};
+      delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
+      const beforeSeed = server.seen.length;
+      assert.equal((await runChild('effect-run.mjs', seed, ['immediate-seed-root'])).trim(), 'combined-root-ready');
+      assert.equal(server.seen.length, beforeSeed, 'opening without an Effect performs no provider I/O');
+      assert.equal((await stat(join(direct.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'))).isFile(), true);
       await runChild('publish-effect.mjs', direct);
       const writes = () => server.seen.filter(item => item.method === 'PATCH').length;
       const initialWrites = writes();
@@ -1937,7 +1955,7 @@ try {
       assert.equal(writes(), initialWrites, 'the prerequisite approval performs no Effect write');
       const live = JSON.parse((await runChild('effect-run.mjs', direct, ['finish-immediate-after-approval'])).trim());
       assert.equal(live.status, 'succeeded');
-      assert.deepEqual(live.rows, expectedUpdates);
+      if (!modelApproval) assert.deepEqual(live.rows, expectedUpdates);
       assert.equal(writes() - initialWrites, expectedWrites.length);
       const providerRequests = server.seen.length;
       const computed = await computeCount();
@@ -1947,7 +1965,7 @@ try {
       assert.equal(await computeCount(), computed, 'reopening does not execute Compute again');
       const sources = (await lines(sourceTrace)).slice(sourceBefore);
       assert.deepEqual(sources.map(item => item.sourceReadSessions),
-        modelApproval ? [2, 0, 0, 0] : [1, 0, 1, 0]);
+        modelApproval ? [0, 0, 0, 0] : [1, 0, 1, 0]);
       assert.deepEqual(sources.at(-1).sourceProviderOpens, [], 'reopening acquires no Source');
       assert.deepEqual((await lines(modelTrace)).slice(modelBefore).map(item => item.score),
         modelApproval ? [100, 200] : []);
