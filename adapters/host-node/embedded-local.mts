@@ -1067,7 +1067,8 @@ import * as publicationStoreModule from '../store-local/publication-store.mjs';
 import type {installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {installCombinedCheckpointReads} from './client-checkpoint-review.mjs';
-import {checkpointSigner, hasInstalledCheckpointOptions, installedCheckpointServices,
+import {createAuthorizationDecisionBudget} from '../host-common/authorization-gate.mjs';
+import {admitInstalledCheckpointSettings, checkpointSigner, hasInstalledCheckpointOptions, installedCheckpointServices,
   installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
   selectInstalledCheckpointRoute, installedCheckpointLimits, signedCheckpointProofs, withCombinedCheckpointDecision,
   hasInstalledHostDecider, installedHostDeciderOptions} from './client-checkpoints.mjs';
@@ -2703,7 +2704,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   if (missingRemoteSubmissionAccount !== undefined) {
     const runtime: Readonly<{
       clientNodeAccountlessHttpsMetadata(database: boolean, hasHostSigning: () => boolean,
-        settings: () => string, hasDecider: () => boolean, hasOldMarker: () => boolean): 'none' | 'empty' | 'retained';
+        settings: () => string, hasOldMarker: () => boolean): 'none' | 'empty' | 'retained';
     }> = await import(runtimeUrl.href);
     function checkpointSettings() {
       if (authorization === undefined) return 'none';
@@ -2712,7 +2713,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     accountlessMetadata = runtime.clientNodeAccountlessHttpsMetadata(hasCanonicalHostDatabase(root),
       () => authorization?.hostKey !== undefined, checkpointSettings,
-      () => authorization != null && hasInstalledHostDecider(authorization),
       () => existsSync(join(root, 'host-format.json')));
   }
   const retainedHttpsCheckpoints = accountlessMetadata === 'retained';
@@ -4738,10 +4738,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
         readAuthorization.staticPlanImmediate, {kind: 'configured'});
       const {resultReadLimits} = resultReadSettings();
-      const signing = authorization != null && installedCheckpointServices(authorization) === 'signed'
-        ? {trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey)} : undefined;
-      const actors = signing === undefined ? undefined : checkpointRoles(principalId, signing.trusted, authorization?.reviewReaders);
-      if (authorization != null && signing !== undefined) installedCheckpointLimits(authorization);
+      const signing = authorization != null && installedCheckpointServices(authorization) !== 'none'
+        ? admitInstalledCheckpointSettings(authorization, principalId) : undefined;
+      const actors = signing?.roles;
+      if (signing !== undefined) createAuthorizationDecisionBudget(authorization!).close();
       const checkpointOperation = new Set(['checkpoints', 'checkpoint-review', 'resolve']);
       const checkpointConnection = bindInstalledCheckpointConnection('remote',
         principal => actors?.canList(principal) === true);

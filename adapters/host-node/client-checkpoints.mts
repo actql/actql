@@ -901,6 +901,19 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
   }
 }
 
+export function admitInstalledCheckpointSettings(authorization: Authorization, ownerPrincipal: string) {
+  const {reviewers, reviewReaders, hostKey, effectRequiredClaims, sweepPage = PAGE} = authorization;
+  const trusted = trustedReviewers(reviewers);
+  const effectClaims = installedEffectApprovalClaims(effectRequiredClaims);
+  const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
+  const attest = checkpointSigner(hostKey);
+  const limits = installedCheckpointLimits(authorization);
+  if (!Number.isSafeInteger(sweepPage) || sweepPage < 1 || sweepPage > 1000) {
+    fail('InvalidRemoteHostAuthorization');
+  }
+  return {trusted, effectClaims, roles, attest, limits, sweepPage};
+}
+
 // Install the Checkpoint connection for one installed Host scope. A delegated
 // Source read is held before provider I/O. Plural Sources bind occurrences to
 // their account by sourceRef, and Effect targets bind trusted Mapping selectors.
@@ -917,20 +930,11 @@ export async function installRemoteCheckpoints({root, namespaceId,
   const installedEffectTargets = admitCheckpointSourceOptions({
     source, sources, sourceInventory, effectTarget, effectTargets,
   });
-  const {accountConfig, accountConfiguration, accountConstruction, reviewers, reviewReaders,
-    hostKey, decide, answeringAuthorities, effectRequiredClaims,
-    maxInFlightDecisions = 16, maxRetainedDecisions = 1024,
-    observe, faultInjection,
-    sweepPage = PAGE} = authorization;
-  const trusted = trustedReviewers(reviewers);
-  const effectClaims = installedEffectApprovalClaims(effectRequiredClaims);
-  const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
-  const attestResolution = checkpointSigner(hostKey);
-  const {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer} =
-    installedCheckpointLimits(authorization);
-  if (!Number.isSafeInteger(sweepPage) || sweepPage < 1 || sweepPage > 1000) {
-    fail('InvalidRemoteHostAuthorization');
-  }
+  const {accountConfig, accountConfiguration, accountConstruction, decide, answeringAuthorities,
+    maxInFlightDecisions = 16, maxRetainedDecisions = 1024, observe, faultInjection} = authorization;
+  const {trusted, effectClaims, roles, attest: attestResolution, limits, sweepPage} =
+    admitInstalledCheckpointSettings(authorization, ownerPrincipal);
+  const {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer} = limits;
   const decisionBudget = createAuthorizationDecisionBudget({
     maxInFlightDecisions, maxRetainedDecisions});
   const decisionOptions = {decisionBudget, decisionTimeoutMs};

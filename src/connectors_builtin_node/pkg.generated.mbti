@@ -490,7 +490,7 @@ pub fn client_node_account_may_allow_effect(AuthorizationAccount, String?) -> Bo
 
 pub fn client_node_account_requires_original_preparation(AuthorizationAccount, String?, String, String, Bool) -> Bool
 
-pub fn client_node_accountless_https_metadata(Bool, () -> Bool, () -> String, () -> Bool, () -> Bool) -> String
+pub fn client_node_accountless_https_metadata(Bool, () -> Bool, () -> String, () -> Bool) -> String
 
 pub fn client_node_accountless_https_operation(String) -> Bool
 
