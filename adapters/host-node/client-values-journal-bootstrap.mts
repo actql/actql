@@ -46,6 +46,7 @@ export type NodeValuesJournal = Readonly<{
     ReturnType<typeof bindCombinedMockSeedStore>;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
+  sampleWireBytes: number;
   observeSubmissionEpoch(): bigint;
   close(): undefined;
   databaseClosed(): boolean;
@@ -283,6 +284,7 @@ export function openNodeValuesJournal(original: OriginalState,
         return publisher;
       },
       submissionLimits: Object.freeze({maxRecords, maxRetainedIntentBytes: BigInt(maxDatabaseBytes)}),
+      sampleWireBytes: inspectionBytes,
       observeSubmissionEpoch: epochIssuer.observeClock,
       withPublisherInstallation<Data extends SynchronousRuntimeData>(
         runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,

@@ -125,14 +125,11 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}]},
   };
   await mkdir(installation.directory);
-  const combined = transport === 'local';
-  const observeJournal = combined ? observeCombinedRunJournal(installation.directory) : undefined;
+  const observeJournal = observeCombinedRunJournal(installation.directory);
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  const journal = combined ? join(installation.directory, stateDirectory, journalDatabaseFile)
-    : join(installation.directory, 'requests/client-requests.sqlite3');
-  const runRows = () => journalCount(journal, combined
-    ? "SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'"
-    : 'SELECT count(*) AS n FROM client_requests');
+  const journal = join(installation.directory, stateDirectory, journalDatabaseFile);
+  const runRows = () => journalCount(journal,
+    "SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'");
   let client: Client | undefined, host: Host | undefined, server: Server | undefined;
   const manager = new AsyncLocalStorageContextManager().enable();
   assert.equal(context.setGlobalContextManager(manager), true);
@@ -220,10 +217,8 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     if (server) { await new Promise<Error | undefined>(resolve => server!.close(resolve)); server = undefined; }
     await host?.close(); host = undefined;
   });
-  if (observeJournal !== undefined) {
-    const databaseOpens = observeJournal();
-    t.diagnostic(`Run Journal SQLite opens: ${JSON.stringify(databaseOpens)}`);
-  }
+  const databaseOpens = observeJournal();
+  t.diagnostic(`Run Journal SQLite opens: ${JSON.stringify(databaseOpens)}`);
   const logs = Buffer.concat(sink.packets.filter(packet => packet.path === '/v1/logs').map(packet => packet.body));
   for (const packet of sink.packets) assert.equal(packet.body.includes(Buffer.from(sentinel)), false);
   if (mode === 'observation-commit-lost') {

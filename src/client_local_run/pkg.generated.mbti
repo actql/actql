@@ -200,6 +200,8 @@ pub fn[E] observe_local_node_values_run_availability(@run_publication_host.Clien
 
 pub fn[E] observe_local_sdk_committed_payload(@run_publication_host.ClientCommittedResultRead, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]]
 
+pub fn[E] observe_local_sdk_effect_capture_payload(String, String, Int64, String, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]]
+
 pub fn[E] observe_local_sdk_effect_source_payload(@run_publication.PublicationContract, @run_publication.CapturedEffectSourceArtifact, String, Int32, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[LocalSDKObservedPayload[String], LocalSDKPayloadOriginalIssue[E]]
 
 pub fn[E] observe_local_sdk_exact_result_payload(String, @run_publication.CommittedResultRead, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]]

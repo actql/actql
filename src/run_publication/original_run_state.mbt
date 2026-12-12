@@ -70,10 +70,27 @@ pub fn validate_original_unpublished_run_state(
     observations.push({ name, state: Unavailable, reason: NotPublished, })
   }
   let action = if status == NeedsReconciliation {
-    if contract_string_from_value(next, "kind") != Some("reconcile_run") {
-      return Err(InvalidField("next_action"))
+    match contract_string_from_value(next, "kind") {
+      Some("reconcile_run") => ReconcileRun
+      Some("reconcile") if @json.object_field(value, "control").bind(
+          run_state_public_control,
+        )
+        is Some({ physical_stop: Confirmed, .. }) &&
+        @json.object_field(next, "effects") is Some(@json.Array(effects)) &&
+        @json.array_count(effects) > 0 => {
+        let unique : Set[String] = Set([])
+        for effect in @json.array_values(effects) {
+          guard effect is @json.String(name) &&
+            !name.is_empty() &&
+            !unique.contains(name) else {
+            return Err(InvalidField("next_action"))
+          }
+          unique.insert(name)
+        }
+        Reconcile
+      }
+      _ => return Err(InvalidField("next_action"))
     }
-    ReconcileRun
   } else {
     if contract_string_from_value(next, "kind") != Some("none") {
       return Err(InvalidField("next_action"))

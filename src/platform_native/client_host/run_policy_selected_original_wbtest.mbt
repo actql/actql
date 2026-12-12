@@ -128,6 +128,7 @@ fn selected_policy_fixture_record() -> NativeClientRunRecord raise {
     local_run_policy_originals: None,
     run_observation_originals: None,
     observation_original: None,
+    debug_park: None,
     revision: 0L,
     checkpoint: None,
     checkpoint_companion: false,

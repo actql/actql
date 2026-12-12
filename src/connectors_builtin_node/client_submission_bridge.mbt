@@ -7,6 +7,18 @@ pub fn client_submitted_intent_requests_debug(
 }
 
 ///|
+#export_name("clientProgramSupportsDebugEntry")
+pub fn client_program_supports_debug_entry(
+  value : @publication_host.PreparedClientProgram,
+) -> Bool {
+  @publication_host.prepared_client_acquisition_count(value) == 0 &&
+  @publication_host.prepared_client_serialization_occurrences(value).is_empty() &&
+  @publication_host.prepared_client_composed_infer_occurrences(value)
+  is Some(occurrences) &&
+  occurrences.is_empty()
+}
+
+///|
 #export_name("clientSubmittedIntentRequestsReadOnly")
 pub fn client_submitted_intent_requests_read_only(
   value : @publication_host.ClientSubmittedIntent,

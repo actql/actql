@@ -52,7 +52,8 @@ type Limits = Readonly<{
 type Control = ReleaseOptions['control'] & SourceInput['control'] & Readonly<{
   bindCheckedInstalledEffectSourceFreeInvocation(parent: unknown, prepared: unknown, identity: unknown, plan: unknown,
     host: unknown, admission: unknown, definition: unknown, invocation: unknown): unknown;
-  prepareEffectCommandContentArtifact(prepared: unknown, inputs: unknown, memberIndex: number, artifact: unknown, limits: Limits): unknown;
+  prepareEffectCommandContentArtifact(prepared: unknown, inputs: unknown, memberIndex: number,
+    artifact: unknown, limits: Limits, retainReplay: boolean): unknown;
   releaseEffectCommandContentArtifact(artifact: unknown, maxWork: number): boolean;
 }>;
 type Plan<Output> = Readonly<{
@@ -294,7 +295,7 @@ export function prepareInstalledRowEffectCaptureInputs<Member extends MemberRef,
       if (!contentArtifacts.includes(artifact)) contentArtifacts.push(artifact);
       // Retain before a Common/source callback can fail after the move.
       control.prepareEffectCommandContentArtifact(prepared, inputs,
-        memberIndex, artifact, limits);
+        memberIndex, artifact, limits, retainEffectSource !== undefined);
     },
     onProposalRow(memberIndex, rowIndex, proposal) {
       if (rowIndex !== proposals[memberIndex]?.length ||

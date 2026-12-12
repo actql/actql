@@ -595,6 +595,7 @@ pub fn replay_completed_publication_relation(
   values : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
   max_batch_bytes : Int32,
+  content_references? : @execution.CompletedContentReferences,
 ) -> Result[PublicationOutputReplay, PublicationOutputExportIssue] {
   guard @execution.completed_output_export_workspace_slots(values, wire)
     is Some(workspace_slots) else {
@@ -603,9 +604,17 @@ pub fn replay_completed_publication_relation(
   let expected = @execution.output_stream_identity(
     @execution.completed_relation_export_content(receipt),
   )
-  @execution.replay_completed_relation_export(
-    stream, receipt, values, wire, max_batch_bytes,
-  )
+  let replay = match content_references {
+    None =>
+      @execution.replay_completed_relation_export(
+        stream, receipt, values, wire, max_batch_bytes,
+      )
+    Some(content) =>
+      @execution.replay_completed_content_export(
+        content, stream, receipt, values, wire, max_batch_bytes,
+      )
+  }
+  replay
   .map(stream => {
     origin: Completed(stream, expected, workspace_slots),
     captured_ended: false,

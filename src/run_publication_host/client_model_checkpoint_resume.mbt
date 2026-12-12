@@ -17,6 +17,8 @@ pub struct ClientClosedModelCheckpointOriginal {
 pub struct ClientModelResumePreparationOriginal {
   definition : @publication.PublicationContract
   materials_wire : String
+  effect : ClientEffectResumeSubmission?
+  priv effect_packet_wire : String?
   result_policy : @publication.CapturedEffectDependencyBody
 }
 
@@ -43,31 +45,29 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
     () => true,
     custody_lost,
     Some(fund),
-  ).bind(original => {
-    guard original.task_materials is Some(materials_wire) else {
-      return Err(custody_lost)
+  ).bind(tuple => {
+    let (original, material) = tuple
+    let materials_wire = match (original.task_materials, material) {
+      (Some(wire), None) => wire
+      (None, Some(packet)) => packet.materials_wire
+      _ => return Err(custody_lost)
     }
-    let mut capacity_refusal = None
-    let policies = read_client_run_policy_originals(
-      policy_wire,
-      fund=Some(stage => {
-        guard client_task_policy_construction_capacity(stage)
-          is Some((retained, working)) else {
-          return false
-        }
-        match fund(retained + working) {
-          Ok(_) => true
-          Err(issue) => {
-            capacity_refusal = Some(issue)
-            false
-          }
-        }
-      }),
-    )
-    guard policies is Ok(policies) && policies.get(0) is Some(result_policy) else {
-      return Err(capacity_refusal.unwrap_or(custody_lost))
-    }
-    Ok({ definition: run.definition, materials_wire, result_policy, })
+    read_client_run_result_policy(policy_wire, fund, custody_lost).map(result_policy => {
+      let effect = material.map(packet => {
+        request: run.request,
+        definition: run.definition,
+        intent: original.record.intent,
+        materials: packet,
+        result_policy: Some(client_effect_resume_result_policy(result_policy)),
+      })
+      {
+        definition: run.definition,
+        materials_wire,
+        effect,
+        effect_packet_wire: run.effect_material_originals,
+        result_policy,
+      }
+    })
   })
 }
 

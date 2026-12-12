@@ -85,8 +85,9 @@ export function runMeasuredNativeTests(args: readonly string[], options: NativeT
   if (raceBudget <= 0) return 1;
   const raceStart = now();
   const artifacts = startClaimArtifacts(result.stdout!, options.cwd ?? process.cwd());
+  const {expectedTests: _expectedTests, ...raceOptions} = options;
   const raceCode = execute('node', ['scripts/test-native-start-claim-process.test.mjs'], {
-    ...options, timeout: raceBudget, expectedTests: 1, requireAllPassed: true,
+    ...raceOptions, timeout: raceBudget, requireAllPassed: true,
     env: {...(options.env ?? process.env), ...artifacts},
   });
   report({phase: 'start-claim', milliseconds: Math.round(now() - raceStart), succeeded: raceCode === 0});

@@ -458,16 +458,38 @@ pub fn client_read_node_combined_control_history(
   scope : String,
   operation_wire : String,
   current : () -> Bool,
+  physical_read : ClientNodePublicationRead,
+  fund : (Int64) -> Bool,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, String] {
-  let (_, run) = saved.run()
+  let (row, run) = saved.run()
   @publication_host.read_client_combined_control_history(
+    row.key,
     run.definition,
     scope,
     operation_wire,
     current,
+    (namespace_name, key, maximum) => {
+      physical_read
+      .point(namespace_name, key, maximum)
+      .map_err(issue => {
+        match issue {
+          ReadRefused(
+            @node_sqlite.PointHeaderInvalid
+            | @node_sqlite.PointChanged,
+          ) => @publication_host.CombinedControlHistoryReceiptCorrupt
+          _ => @publication_host.CombinedControlHistoryReadUnavailable
+        }
+      })
+    },
+    (size, nodes, depth) => {
+      let charge = client_program_local_debug_resume_receipt_construction_bytes(
+        size, nodes, depth, false,
+      )
+      charge > 0L && fund(charge)
+    },
     max_wire_bytes,
     max_nodes,
     max_depth,
@@ -481,8 +503,389 @@ pub fn client_read_node_combined_control_history(
       @publication.ControlHistoryOriginalIssue(
         @publication_host.ForeignControlHistoryRun,
       ) => "RunObservationAccessDenied"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.CombinedControlHistoryReceiptCorrupt,
+      ) => "ClientRunDebugEntryCorrupt"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.CombinedControlHistoryReadUnavailable,
+      ) => "RunControlReadLimit"
     }
   })
+}
+
+///|
+extern "js" fn node_combined_debug_resume_error(
+  code : String,
+) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
+
+///|
+extern "js" fn node_combined_debug_resume_unknown() -> @node_journal.HostError = "() => Object.assign(new Error('ClientRunDebugEntryUnknown'), {code: 'ClientRunDebugEntryUnknown', outcome: 'unknown'})"
+
+///|
+extern "js" fn node_combined_debug_resume_committed(
+  command_cid : String,
+  revision : Int32,
+  until : String,
+  accepted_at : String,
+  entry : @publication_host.ClientCombinedDebugAcceptedEntry?,
+  task : @publication_host.ClientCombinedDebugTaskBoundary?,
+) -> NodeLocalDebugResumeDispatch =
+  #|(commandCid, revision, until, acceptedAt, entry, task) => Object.freeze({
+  #|  kind: 'resume_accepted', commandCid, revision, until, acceptedAt: Date.parse(acceptedAt), entry, task,
+  #|})
+
+///|
+#export_name("clientNodeCombinedDebugBoundary")
+pub fn client_node_combined_debug_boundary(
+  step_id : String?,
+  logical_map_cid : String?,
+  task : (Int32, Int32, Int32, String?)?,
+) -> @publication_host.ClientCombinedDebugBoundary {
+  {
+    step_id,
+    logical_map_cid,
+    task: task.map(value => {
+      let (start_revision, control_revision, committed_generation, next_step_id) = value
+      { start_revision, control_revision, committed_generation, next_step_id, }
+    }),
+  }
+}
+
+///|
+#export_name("clientNodeCombinedDebugParkFields")
+pub fn client_node_combined_debug_park_fields(
+  park : @publication_host.ClientDebugPark,
+) -> (String, String, String?, String?, (Int32, Int32, Int32, String?)?) {
+  (
+    park.paused_at,
+    park.expires_at,
+    park.step_id,
+    park.logical_map_cid,
+    park.task.map(task => {
+      (
+        task.start_revision,
+        task.control_revision,
+        task.committed_generation,
+        task.next_step_id,
+      )
+    }),
+  )
+}
+
+///|
+fn node_combined_debug_resume_issue(
+  issue : @publication_host.ClientCombinedDebugResumeIssue,
+) -> @node_journal.HostError {
+  let code = match issue {
+    @publication_host.CombinedDebugResumeDenied => "ClientRunDebugEntryDenied"
+    @publication_host.CombinedDebugResumeExpired => "ClientRunDebugEntryExpired"
+    @publication_host.CombinedDebugResumeChanged =>
+      "ClientRunDebugEntryRevisionConflict"
+    @publication_host.CombinedDebugResumeReceipt(_) =>
+      "ClientRunDebugEntryReceiptRejected"
+    @publication_host.CombinedDebugResumeEncoding(_) => "RunControlReadLimit"
+  }
+  node_combined_debug_resume_error(code)
+}
+
+///|
+/// The installed Host passes the already authorized Saved Run and the live
+/// boundary selected by its driver. The deadline is read from this Write.
+#export_name("clientCommitNodeCombinedDebugPark")
+pub fn client_commit_node_combined_debug_park(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  journal : @node_journal.Journal,
+  boundary : @publication_host.ClientCombinedDebugBoundary,
+  expected_revision : Int32,
+  observe_current_time : (@node_journal.WriteRows) -> String,
+  current : () -> Bool,
+  fund_body : (Int64) -> Bool,
+  fund_run : (Int32, Int32, Int32) -> Bool,
+) -> Result[
+  (
+    Int32,
+    @publication_host.ClientDebugPark,
+    @publication_host.ClientCombinedDebugTaskBoundary?,
+  ),
+  @node_journal.HostError,
+] {
+  let denied = node_combined_debug_resume_error("ClientRunDebugEntryDenied")
+  let unavailable = node_combined_debug_resume_error(
+    "ClientRunDebugEntryOriginalUnavailable",
+  )
+  guard current() else { return Err(denied) }
+  let target = @publication_host.client_combined_debug_deadline_point(saved)
+  let mut committed = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      let read = client_bind_node_publication_read(
+        rows.record_reader(),
+        fund_body,
+        None,
+      )
+      guard read.point(
+          target.key.namespace_name,
+          target.key.key,
+          target.max_body_bytes,
+        )
+        is Ok(Some(deadline)) else {
+        @node_journal.abort_write(unavailable)
+        return None
+      }
+      match
+        @publication_host.prepare_client_combined_debug_park(
+          saved,
+          deadline,
+          boundary,
+          observe_current_time(rows),
+          expected_revision,
+          current,
+          (size, nodes, depth) => {
+            if fund_run(size, nodes, depth) {
+              Ok(())
+            } else {
+              Err(@publication_host.CapacityExceeded)
+            }
+          },
+        ) {
+        Ok((plan, park)) => {
+          committed = plan.exact_replacement.map(row => {
+            (
+              row.revision.to_int(),
+              park,
+              @publication_host.client_combined_debug_task_boundary(
+                boundary, row,
+              ),
+            )
+          })
+          Some(plan)
+        }
+        Err(issue) => {
+          @node_journal.abort_write(node_combined_debug_resume_issue(issue))
+          None
+        }
+      }
+    },
+    () => if !current() { @node_journal.abort_write(denied) },
+  )
+  match outcome {
+    @publication_host.Committed(Some(_)) if committed is Some(park) => Ok(park)
+    @publication_host.Committed(_) | @publication_host.OutcomeUnknown(_, _) =>
+      Err(
+        node_combined_debug_resume_error(
+          "ClientRunDebugEntryReconciliationRequired",
+        ),
+      )
+    @publication_host.Conflict(_) =>
+      Err(
+        node_combined_debug_resume_error("ClientRunDebugEntryRevisionConflict"),
+      )
+    @publication_host.Unavailable(cause)
+    | @publication_host.DefinitelyNotCommitted(cause) => Err(cause)
+  }
+}
+
+///|
+#export_name("clientReadNodeCombinedDebugPark")
+pub fn client_read_node_combined_debug_park(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  observed_at : String,
+  current : () -> Bool,
+  refuse_expired : Bool,
+) -> Result[
+  (Int32, @publication_host.ClientDebugPark)?,
+  @node_journal.HostError,
+] {
+  @publication_host.read_client_combined_debug_park(
+    saved,
+    observed_at,
+    current,
+    refuse_expired~,
+  ).map_err(node_combined_debug_resume_issue)
+}
+
+///|
+#export_name("clientSelectNodeColdDebugEntry")
+pub fn client_select_node_cold_debug_entry(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  at : String,
+  current : () -> Bool,
+) -> Result[
+  (
+    Int32,
+    @publication_host.ClientDebugPark,
+    String,
+    @publication.PublicationContract,
+    @publication_host.ClientSubmittedIntent,
+    @publication_host.ClientRequestIdentity,
+    String,
+    String,
+  )?,
+  @node_journal.HostError,
+] {
+  guard @publication_host.client_local_saved_debug_entry_resume(saved)
+    is Some((definition, retention, _, intent, request, reference)) else {
+    return Ok(None)
+  }
+  @publication_host.read_client_combined_debug_park(
+    saved,
+    at,
+    current,
+    refuse_expired=true,
+  )
+  .map(value => {
+    value.map(park => {
+      let (revision, park) = park
+      (
+        revision,
+        park,
+        @publication.publication_contract_json(definition),
+        retention,
+        intent,
+        request,
+        @publication_host.client_request_caller_id(request),
+        reference,
+      )
+    })
+  })
+  .map_err(node_combined_debug_resume_issue)
+}
+
+///|
+#export_name("clientInspectNodeCombinedDebugPark")
+pub fn client_inspect_node_combined_debug_park(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  observe_clock : () -> Int64,
+  clock_floor : () -> Int64,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+  can_resume : Bool,
+  live_task : Bool,
+) -> Result[String?, @node_journal.HostError] {
+  @publication_host.inspect_client_combined_debug_park(
+    saved,
+    observe_clock,
+    clock_floor,
+    current,
+    fund,
+    can_resume~,
+    live_task~,
+  ).map_err(node_combined_debug_resume_issue)
+}
+
+///|
+/// The caller can wake its continuation only after the live Write replies.
+/// A recovered receipt is available through lookup after a lost response.
+#export_name("clientCommitNodeCombinedDebugResume")
+pub fn client_commit_node_combined_debug_resume(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  journal : @node_journal.Journal,
+  command_wire : String,
+  observe_current_time : (@node_journal.WriteRows) -> String,
+  current : () -> Bool,
+  fund_receipt : (Int64) -> Bool,
+  fund_run : (Int32, Int32, Int32) -> Bool,
+) -> Result[NodeLocalDebugResumeDispatch, @node_journal.HostError] {
+  let denied = node_combined_debug_resume_error("ClientRunDebugEntryDenied")
+  guard current() else { return Err(denied) }
+  let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
+  guard @scalar.admit_utf8_length(command_wire, bytes) is Ok(command_bytes) &&
+    command_bytes > 0 else {
+    return Err(
+      node_combined_debug_resume_error("ClientRunDebugEntryInvalidSelection"),
+    )
+  }
+  let charge = client_program_local_debug_resume_receipt_construction_bytes(
+    bytes, nodes, depth, true,
+  )
+  guard charge > 0L && fund_receipt(charge) else {
+    return Err(node_combined_debug_resume_error("RunControlReadLimit"))
+  }
+  guard current() else { return Err(denied) }
+  guard @publication.admit_run_evidence_value(
+      "control_command", command_wire, bytes, nodes, depth,
+    )
+    is Ok(command) &&
+    @identity.object_field(
+      @publication.run_evidence_value_data(command),
+      "interval",
+    )
+    is Some(interval) &&
+    @identity.object_field(interval, "until") is Some(@identity.String(until)) else {
+    return Err(
+      node_combined_debug_resume_error("ClientRunDebugEntryInvalidSelection"),
+    )
+  }
+  let mut accepted_revision = None
+  let mut accepted_at = ""
+  let mut accepted_entry = None
+  let mut accepted_task = None
+  let result = journal.commit_run_write(
+    rows => {
+      let at = observe_current_time(rows)
+      match
+        @publication_host.prepare_client_combined_debug_resume(
+          saved,
+          command,
+          at,
+          current,
+          (size, nodes, depth) => {
+            if fund_run(size, nodes, depth) {
+              Ok(())
+            } else {
+              Err(@publication_host.CapacityExceeded)
+            }
+          },
+        ) {
+        Ok((write, entry)) => {
+          accepted_revision = write.exact_replacement.map(row => {
+            accepted_task = @publication_host.client_combined_debug_resumed_task(
+              saved, row,
+            )
+            row.revision.to_int()
+          })
+          accepted_entry = entry
+          accepted_at = at
+          Some(write)
+        }
+        Err(issue) => {
+          @node_journal.abort_write(node_combined_debug_resume_issue(issue))
+          None
+        }
+      }
+    },
+    () => if !current() { @node_journal.abort_write(denied) },
+  )
+  match result {
+    @publication_host.Committed(Some(_)) => {
+      guard accepted_revision is Some(revision) else {
+        return Err(
+          node_combined_debug_resume_error(
+            "ClientRunDebugEntryReconciliationRequired",
+          ),
+        )
+      }
+      Ok(
+        node_combined_debug_resume_committed(
+          @publication.run_evidence_value_identity(command),
+          revision,
+          until,
+          accepted_at,
+          accepted_entry,
+          accepted_task,
+        ),
+      )
+    }
+    @publication_host.Committed(None)
+    | @publication_host.OutcomeUnknown(_, _) =>
+      Err(node_combined_debug_resume_unknown())
+    @publication_host.Conflict(_) =>
+      Err(
+        node_combined_debug_resume_error("ClientRunDebugEntryRevisionConflict"),
+      )
+    @publication_host.Unavailable(cause)
+    | @publication_host.DefinitelyNotCommitted(cause) => Err(cause)
+  }
 }
 
 ///|

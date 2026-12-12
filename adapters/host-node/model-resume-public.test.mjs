@@ -112,6 +112,21 @@ const assertSends = (f, expected) => {
   assert.deepEqual(f.lines('provider-calls.jsonl').map(value => value.text), expected);
 };
 
+for (const decision of ['approved', 'rejected']) {
+  test(`public Model https: a signed ${decision} answer commits after reopening without an Account`, async t => {
+    const f = await fixture(t, {transport: 'https', accountlessAnswer: decision});
+    const waiting = f.phase('wait');
+    const reopened = f.phase('missing-account-review');
+    assert.equal(reopened.checkpointCid, waiting.summary.checkpointCid);
+    assert.ok(reopened.reviewBytes > 0);
+    assert.deepEqual(reopened.resolution.results.map(({checkpointCid, status, decision}) =>
+      ({checkpointCid, status, decision})), [
+      {checkpointCid: waiting.summary.checkpointCid, status: 'committed', decision},
+    ]);
+    assertSends(f, []);
+  });
+}
+
 function cancellationCustody(f) {
   const database = new DatabaseSync(join(f.root, 'host', 'requests',
     'client-requests.sqlite3'), {readOnly: true});

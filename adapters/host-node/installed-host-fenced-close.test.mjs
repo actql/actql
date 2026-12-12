@@ -31,7 +31,9 @@ for (const lostCloseReply of [false, true]) {
   test(`Installed Host closes a fenced Checkpoint Journal ${name}`, async t => {
     const setup = await readComputeEffectInstallation(t);
     const id = 'fenced-approval';
-    const steps = await setup.embedded(id, setup.program(), {transport: 'https'});
+    // This fault targets the standalone Checkpoint Journal's recovery sweep
+    // and close receipt. Configure its public sweep size explicitly.
+    const steps = await setup.embedded(id, setup.program(), {transport: 'https', sweepPage: 100});
     assert.deepEqual(await steps('submit'), {held: true});
     const installation = join(setup.root, `embedded-${id}.json`);
     const {directory} = JSON.parse(await readFile(installation, 'utf8'));

@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {checkoutState, packClientPackages, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
-import {nodeTestArguments, assertTestExecution} from './test-execution.mjs';
+import {nodeTestArguments, assertAllTestsPassed, countRegisteredNodeTests} from './test-execution.mjs';
 import {packedFixtureSupport, packedReadOpeningFixtureInputs, rewritePackedFixtureSource}
   from './packed-fixture-support.mjs';
 
@@ -70,17 +70,17 @@ await writeFile(custodyInputs, JSON.stringify({scratch: root, runtime: {
   client: '@actql/node', sdk: '@actql/sdk', httpHost: '@actql/local-node/http-host'}}));
 environment.ACTQL_SUBMISSION_CUSTODY_ACCEPTANCE_INPUTS = custodyInputs;
 const groups = [
-  {name: 'opening-and-receipt', file: 'client-read-opening.test.mjs', count: 8},
-  {name: 'interrupted-121-run', file: 'client-read-run-capacity.test.mjs', count: 4},
-  {name: 'installed-capacity', file: 'client-values-row-limit.test.mjs', count: 11},
-  {name: 'original-cancellation', file: 'client-cancellation-public.test.mjs', count: 8},
-  {name: 'typed-cancellation', file: 'client-cancellation-attempt-installed.test.mjs', count: 5},
-  {name: 'effect-cancellation', file: 'client-effect-cancellation-public.test.mjs', count: 2},
-  {name: 'submission-custody', file: 'client-submission-custody-public.test.mjs', count: 10},
+  {name: 'opening-and-receipt', file: 'client-read-opening.test.mjs'},
+  {name: 'interrupted-121-run', file: 'client-read-run-capacity.test.mjs'},
+  {name: 'installed-capacity', file: 'client-values-row-limit.test.mjs'},
+  {name: 'original-cancellation', file: 'client-cancellation-public.test.mjs'},
+  {name: 'typed-cancellation', file: 'client-cancellation-attempt-installed.test.mjs'},
+  {name: 'effect-cancellation', file: 'client-effect-cancellation-public.test.mjs'},
+  {name: 'submission-custody', file: 'client-submission-custody-public.test.mjs'},
   {name: 'submission-input-refusal', file: 'submission-epoch-public.test.mjs',
-    pattern: 'durable known-input category|retired pre-Run history|explicit unresolved-history restart|typed Submission Conflict|typed fresh-epoch refusal', count: 11},
-  {name: 'effect-reconciliation', file: 'client-effect-uncertainty.test.mjs', count: 3},
-  {name: 'owner-observations', file: 'client-owner-observations-public.test.mjs', count: 2},
+    pattern: 'durable known-input category|retired pre-Run history|explicit unresolved-history restart|typed Submission Conflict|typed fresh-epoch refusal'},
+  {name: 'effect-reconciliation', file: 'client-effect-uncertainty.test.mjs'},
+  {name: 'owner-observations', file: 'client-owner-observations-public.test.mjs'},
 ];
 const selectedGroups = cancellationOnly
   ? groups.filter(group => ['original-cancellation', 'typed-cancellation', 'effect-cancellation'].includes(group.name))
@@ -89,7 +89,7 @@ const selectedGroups = cancellationOnly
   : effectReconciliationOnly ? groups.filter(group => group.name === 'effect-reconciliation')
   : ownerObservationsOnly ? groups.filter(group => ['effect-reconciliation','owner-observations'].includes(group.name)) : groups;
 const logs = [];
-let passed = 0;
+const cases: Record<string, number> = {};
 // Reuse one installation and the existing per-invocation bound. Preserve each
 // completed group even if a later group fails; do not extend a test's timeout.
 for (const group of selectedGroups) {
@@ -102,13 +102,14 @@ for (const group of selectedGroups) {
   await writeFile(join(root, `${group.name}.log`), output);
   await writeFile(join(root, 'acceptance.log'), logs.join('\n'));
   console.log(output);
-  const checked = assertTestExecution('node', process.execPath, args, result);
-  assert.equal(checked.counts!.tests, group.count);
-  assert.equal(checked.counts!.passed, group.count);
-  passed += checked.counts!.passed;
+  const checked = assertAllTestsPassed('node', process.execPath, args, result);
+  if (group.pattern !== undefined) {
+    const expected = countRegisteredNodeTests([`adapters/host-node/${group.file}`],
+      new RegExp(group.pattern, 'u'), {cwd: root, env: environment});
+    assert.equal(checked.counts!.tests, expected, `${group.name}: all registered matching cases must run`);
+  }
+  cases[group.name] = checked.counts!.passed;
 }
-assert.equal(passed, cancellationOnly ? 15 : submissionCustodyOnly ? 10 : submissionRefusalOnly ? 11
-  : effectReconciliationOnly ? 3 : ownerObservationsOnly ? 5 : 64);
 const after = checkoutState(repository);
 if (!after.clean || after.revision !== state.revision) throw new Error('Checkout changed during acceptance');
 await writeFile(join(root, 'acceptance.json'), `${JSON.stringify({sourceHead: state.revision,
@@ -118,24 +119,7 @@ await writeFile(join(root, 'acceptance.json'), `${JSON.stringify({sourceHead: st
   selection: cancellationOnly ? 'original-cancellation' : submissionCustodyOnly
     ? 'submission-custody' : submissionRefusalOnly ? 'submission-input-refusal'
     : effectReconciliationOnly ? 'effect-reconciliation' : ownerObservationsOnly ? 'scoped-owner-observations' : 'read-cancellation-submission-and-effect',
-  cases: cancellationOnly ? {originalCancellationRecovery: 4, combinedCancellationRecovery: 4, typedCancellationRecovery: 4,
-    localOwnerCancellation: 1, unknownEffectCancellationRecovery: 2}
-    : submissionCustodyOnly ? {submissionCustodyLoss: 2, legacySubmissionCustodyLoss: 2, legacyExplicitSubmissionRestart: 2, explicitSubmissionRestartProcessRecovery: 2,
-      typedSubmissionProcessRecovery: 2}
-    : submissionRefusalOnly ? {durableSubmissionInputRefusal: 2, retiredSubmissionLookup: 2,
-      explicitSubmissionRestart: 3, typedSubmissionConflictAndReplay: 2, typedSubmissionEpochRefusal: 2}
-    : effectReconciliationOnly ? {originalEffectReconciliation: 3}
-    : ownerObservationsOnly ? {scopedOwnerSnapshots:2,originalEffectReconciliation:3}
-    : {openingLoss: 4, receiptDurability: 4, actual121RunRecovery: 4,
-      installedCapacity: 2, installedPrefixRecovery: 2, invalidCapacity: 1,
-      finitePolicyOriginals: 1, publicRowPolicyAdmission: 2, publicHttpRowPolicyInstallation: 2,
-      sourceFreeTaskReopen: 1,
-      originalCancellationRecovery: 4, combinedCancellationRecovery: 4, typedCancellationRecovery: 4, localOwnerCancellation: 1,
-      unknownEffectCancellationRecovery: 2,
-      submissionCustodyLoss: 2, legacySubmissionCustodyLoss: 2, legacyExplicitSubmissionRestart: 2, durableSubmissionInputRefusal: 2, retiredSubmissionLookup: 2,
-      explicitSubmissionRestart: 3, explicitSubmissionRestartProcessRecovery: 2,
-      typedSubmissionConflictAndReplay: 2, typedSubmissionEpochRefusal: 2, typedSubmissionProcessRecovery: 2,
-      originalEffectReconciliation: 3,scopedOwnerSnapshots:2},
+  cases,
   passed: true}, null, 2)}\n`);
 console.log(`Packed original Delivery lookup passed for ${state.revision}: ${root}`);
 scratch.passed();

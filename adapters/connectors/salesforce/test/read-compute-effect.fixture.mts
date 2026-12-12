@@ -6,13 +6,14 @@
 // ActQL output.
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
-import {appendFileSync} from 'node:fs';
+import {appendFileSync, existsSync} from 'node:fs';
 import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {after, type TestContext} from 'node:test';
 import type {AddressInfo} from 'node:net';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -25,6 +26,8 @@ import {connect, RequestHeld} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from
   '../../../host-node/embedded-local.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {localSqliteCombinedFormat, localSqlitePublicationFormat} from
+  '../../../store-local/local-sqlite-format.generated.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
   '../host/installed-salesforce-site.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION,
@@ -47,8 +50,8 @@ type RecordInput = NonNullable<SiteFixtureOptions['storedRecords']>[number];
 type SetupOptions = {org?: Partial<SiteFixtureOptions>; records?: readonly RecordInput[];
   sourceRead?: string; effect?: string; writes?: readonly unknown[]};
 type OpenOptions = {accountConfiguration?: string; authorization?: Partial<Authorization>; diagnostics?: Diagnostic[]};
-type EmbeddedOptions = {accountConfiguration?: string; resultName?: string;
-  failFirstClose?: string; transport?: 'local' | 'https'};
+type EmbeddedOptions = {sweepPage?: number; accountConfiguration?: string; resultName?: string;
+  failCombinedClose?: boolean; transport?: 'local' | 'https'};
 type ChildProcessFacts = {step: string; pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null};
 type Progress = Partial<ChildProcessFacts> & {step: string; stage: string; code?: unknown};
 type HostInstallation = Readonly<{directory: string; sourceProfilePath: string; effectProfilePath: string;
@@ -339,17 +342,17 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
 
   // Run the Embedded steps of one request, each in a new process over this
   // installation: the local owner submits, reviews and resumes.
-  // `resultName` is the Named Result a resumed step reads; `failFirstClose`
-  // makes the first close of that module's journals fail in each step.
+  // `resultName` is the Named Result a resumed step reads; `failCombinedClose`
+  // makes the combined Journal's first close fail in the resume process.
   const embedded = async (requestId: string, program: ProgramInput, {accountConfiguration =
-    hostAccountConfiguration(org.orgId), resultName, failFirstClose, transport = 'local'}: EmbeddedOptions = {}) => {
+    hostAccountConfiguration(org.orgId), resultName, failCombinedClose, sweepPage, transport = 'local'}: EmbeddedOptions = {}) => {
     assert.ok(['local', 'https'].includes(transport));
     const path = join(root, `embedded-${requestId}.json`);
     await writeFile(path, JSON.stringify({directory: hostRoot,
       sourceProfilePath, effectProfilePath, program, requestId, resultName, transport,
       hostTls: {keyPath: join(tlsRoot, 'host.key'), certificatePath: join(tlsRoot, 'host.crt')},
       reviewerPrivateKey: pem(reviewerKeys.privateKey),
-      authorization: {...checkpointAuthorization(accountConfiguration),
+      authorization: {...checkpointAuthorization(accountConfiguration), sweepPage,
         reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
           principalId: owner, publicKey: pem(reviewerKeys.publicKey)}],
         reviewReaders: [owner]}} satisfies EmbeddedInput));
@@ -363,8 +366,8 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
       const child = execFile(process.execPath, [fileURLToPath(new URL(
         './read-compute-effect.embedded-child.mjs', import.meta.url)),
       step, path], {timeout: ['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step) ? 30_000 : 120_000, env: {...process.env,
-        ...(failFirstClose === undefined ? {}
-          : {ACTQL_EMBEDDED_FAIL_FIRST_CLOSE: failFirstClose})}},
+        ...(failCombinedClose === true && step === 'resume'
+          ? {ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE: '1'} : {})}},
       (error, stdout, stderr) => {
         if (error) {
           try { progress({step, stage: 'failed', pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode, code: error.code}); }
@@ -397,14 +400,40 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
 
   const count = (predicate: (item: (typeof org.seen)[number]) => boolean) => org.seen.filter(predicate).length;
   const prefix = '/services/data/v62.0/';
-  // The durable objects of a held Effect, by role, from the Store's own
-  // physical holding manifests (never by guessing file names or taking a
-  // manifest's first entry):
+  // Select the durable objects of a held Effect by role. Both storage paths
+  // use the original Effect input to distinguish upstream dependencies.
   // - 'effect-input': the Effect input body, named by an `effect-source`
   //   holding;
   // - 'upstream-dependency': a body only the `effect-capture` holding names,
   //   such as an acquired Program's upstream Stage Result.
   const heldObjects = async () => {
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journalPath = join(hostRoot, stateDirectory, journalDatabaseFile);
+    if (existsSync(journalPath)) {
+      const journal = new DatabaseSync(journalPath, {readOnly: true});
+      try {
+        const select = journal.prepare('SELECT record_key AS key, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ? ORDER BY record_key');
+        const inputs = select.all('effect_source_custody').map(row =>
+          JSON.parse(String(row.body)) as {payload_request: string; physical_digest: string});
+        const requests = new Set(inputs.map(input => input.payload_request));
+        const inputDigests = new Set(inputs.map(input => input.physical_digest));
+        const results = join(hostRoot, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+        const effects: string[] = [], dependencies: string[] = [];
+        for (const row of select.all('publication_payload')) {
+          const record = JSON.parse(String(row.body)) as {
+            state: string; request_json: string; physical_digest: string;
+          };
+          if (record.state !== 'sealed') continue;
+          assert.match(String(row.key), /^sha256:[a-f0-9]{64}$/u);
+          const path = join(results, 'payload-' + String(row.key).slice(7));
+          if (requests.has(record.request_json)) effects.push(path);
+          else if (!inputDigests.has(record.physical_digest)) dependencies.push(path);
+        }
+        return {'effect-input': effects, 'upstream-dependency': dependencies};
+      } finally {
+        journal.close();
+      }
+    }
     const holdings: {namespace: string; objects: string[]}[] = [];
     const walk = async (directory: string) => {
       for (const entry of await readdir(directory, {withFileTypes: true})) {
