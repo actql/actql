@@ -47,16 +47,20 @@ type BodyLifetime = Readonly<{
 }>;
 type Prepare = (operation: ClientHostOperation, request: Request) => Prepared;
 type PrepareRaw = Prepare & Readonly<{beforeBody(operation: ClientHostOperation, wireLimit: number): BodyLifetime}>;
-type Options = Readonly<{rawInput?: boolean}>;
+type Options = Readonly<{
+  rawInput?: boolean;
+  assertRequestCurrent?: (operation: ClientHostOperation) => void;
+}>;
 
 export function installHttpRequestPreparation(
-  preparation: Preparation, registry: Registry, originals: Originals, options: Readonly<{rawInput: true}>,
+  preparation: Preparation, registry: Registry, originals: Originals, options: Options & Readonly<{rawInput: true}>,
 ): PrepareRaw;
 export function installHttpRequestPreparation(
   preparation: Preparation, registry: Registry, originals: Originals, options?: Options,
 ): Prepare | PrepareRaw;
 export function installHttpRequestPreparation(
-  preparation: Preparation, registry: Registry, originals: Originals, {rawInput = false}: Options = {},
+  preparation: Preparation, registry: Registry, originals: Originals,
+  {rawInput = false, assertRequestCurrent}: Options = {},
 ) {
   const manager = preparation.requestPreparation();
   const {host, installation, generation} = originals;
@@ -80,7 +84,10 @@ export function installHttpRequestPreparation(
       } finally {settled();}
     };
     try {
-      if (operation !== 'connect') preparation.beforeResultPublicationOperation(operation);
+      if (operation !== 'connect') {
+        if (assertRequestCurrent === undefined) preparation.beforeResultPublicationOperation(operation);
+        else assertRequestCurrent(operation);
+      }
       if (['plan', 'static-explanation', 'submit', 'submit-intent', 'submit-named-intent', 'restart-intent'].includes(operation)) {
         if (raw === undefined) {
           receipt = manager.beforeSourceSnapshot(request.kind, request.input, request, request.connection);
@@ -98,7 +105,10 @@ export function installHttpRequestPreparation(
       }
       return Object.freeze({body,
         beforeReply(): undefined {
-          if (operation !== 'connect') preparation.assertResultPublicationCurrent();
+          if (operation !== 'connect') {
+            if (assertRequestCurrent === undefined) preparation.assertResultPublicationCurrent();
+            else assertRequestCurrent(operation);
+          }
         },
         bindRequest(derived: unknown): undefined {
           registry.bindSourceRequest(host, installation, generation, request, derived);

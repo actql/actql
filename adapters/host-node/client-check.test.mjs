@@ -158,7 +158,7 @@ async function installedConfigurations(root, configuration, hostEnvironmentWire)
 
 // Guard only after fixture creation: checking may consult authorization but
 // must never open an installed source, admit a Run, or reach dispatch.
-function observeCheckOnly(t, root) {
+function observeCheckOnly(t, root, {journalUnopened = false} = {}) {
   const original = DuckDBInstance.create;
   let sourceOpens = 0, dispatches = 0, explicitExecution = false;
   t.mock.method(DuckDBInstance, 'create', async function(database, ...args) {
@@ -166,7 +166,8 @@ function observeCheckOnly(t, root) {
         database.endsWith('records.duckdb')) sourceOpens++;
     return Reflect.apply(original, this, [database, ...args]);
   });
-  const {counts: readJournalCounts} = observeSourceRequestJournal(t, join(root, 'state'));
+  const journal = observeSourceRequestJournal(t, join(root, 'state'));
+  const readJournalCounts = journalUnopened ? journal.unopenedCounts : journal.counts;
   const counts = () => ({...readJournalCounts(), sourceOpens, dispatches});
   return {
     counts,
@@ -250,7 +251,7 @@ async function httpClient(t, configuration, mutateCheckReply, installed = {}) {
     (await readFile(join(repository, 'spec/local-check-environment.json'), 'utf8')).trimEnd(),
     installed.hostCapacityPolicy, installed.hostLookupExecutionPolicy);
   const sourceInstallation = await installedConfigurations(root, configuration, hostEnvironmentWire);
-  const observation = observeCheckOnly(t, root);
+  const observation = observeCheckOnly(t, root, {journalUnopened: installed.authorization === undefined});
   const openHost = () => openInstalledRemoteHttpHost({
     directory: join(root, 'state'), beforeDispatch: observation.beforeDispatch,
     authenticate: header => header === 'Bearer owner-token' ? owner
@@ -4906,7 +4907,7 @@ test('installed HTTPS: checkpoint readers receive context-unavailable without ex
   for (const configuration of [configurations.absent, configurations.denied]) {
     const root = await mkdtemp(join(scratch, 'context-reader-'));
     const sourceInstallation = await installedConfigurations(root, configuration);
-    const observation = observeCheckOnly(t, root);
+    const observation = observeCheckOnly(t, root, {journalUnopened: true});
     const host = await openInstalledRemoteHttpHost({directory: join(root, 'state'),
       authenticate: header => header === 'Bearer reader-token' ? 'reader-principal' : undefined,
       authorization, beforeDispatch: observation.beforeDispatch, ...sourceInstallation});

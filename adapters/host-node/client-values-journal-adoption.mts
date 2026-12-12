@@ -206,6 +206,16 @@ export function selectNodeRetainedStandardSourceSubject(moon: unknown, account: 
   });
 }
 
+export function selectNodeRetainedHttpsCheckpointSubject(moon: unknown, principal: string, connection: string,
+  authorityScopeCid: string): NodeValuesAccountSubject {
+  const runtime = moon as Readonly<{
+    clientSelectNodeRetainedHttpsCheckpointSubject(principal: string, connection: string, scope: string): unknown;
+  }>;
+  const selected = runtime.clientSelectNodeRetainedHttpsCheckpointSubject(principal, connection, authorityScopeCid);
+  return Object.freeze({original: runtimeField(selected, 0) as AccountSubject,
+    fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit']});
+}
+
 export function selectNodeValuesInstalledPolicy(moon: unknown, installation: SelectedNodeJournalInstallation,
   files: NodeValuesPolicyFiles, adoption: Uint8Array): NodeValuesInstalledPolicy {
   const runtime = moon as Readonly<{

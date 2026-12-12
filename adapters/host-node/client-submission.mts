@@ -130,6 +130,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   finishNamedPreparation?(request: NamedRequest): void;
   preparationObservation?: Readonly<{kind: 'original' | 'local-selector';
     observe: NonNullable<Installation['observeOriginalPreparationFailure']>}>;
+  validateBeforeFirstAdmission?(prepared: object): ProblemOutcome['problem'] | undefined;
   authorizePreparedSubmission?(request: AttemptRequest, requestId: string,
     prepared: unknown, intent: ValuesPreparing['intent']): Promise<ProblemOutcome['problem'] | undefined>;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
@@ -446,6 +447,7 @@ type ValuesSubmitObservationPort = Readonly<{
   clientValuesSubmitAfterUnusedFlight(retained: boolean, outcome: WireSubmissionAttempt, requested: string): boolean;
   clientValuesSubmitObserved(point: 'joined' | 'dispatch', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied';
   clientValuesSubmitObserved(point: 'retained' | 'lost_reply', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied' | undefined;
+  clientValuesSubmitNeedsFirstPreparation(retained: boolean, refused: boolean): boolean;
   clientValuesSubmitDispatchOriginal(original: ValuesRetained | undefined, intentCid: string):
     Readonly<{retained: ValuesRetained; observe: boolean}>;
   clientValuesSubmitAdmission(reply: WireSubmitReply, namespaceId: string, authorityScopeCid: string):
@@ -456,7 +458,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   authorizeReferencedScope,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
   finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedRun, checkSubmissionInput,
-  observeOriginalPreparationFailure, preparationObservation, authorizePreparedSubmission}: ValuesInstallation): ValuesSubmissionService {
+  observeOriginalPreparationFailure, preparationObservation, validateBeforeFirstAdmission,
+  authorizePreparedSubmission}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -593,6 +596,11 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
       let firstPreparationProblem: ProblemOutcome['problem'] | undefined;
+      if (validateBeforeFirstAdmission !== undefined && preparation?.kind === 'prepared' &&
+          decisions.clientValuesSubmitNeedsFirstPreparation(retained !== undefined, problem !== undefined)) {
+        firstPreparationProblem = validateBeforeFirstAdmission(preparedValue(preparation.value) as object);
+        problem = firstPreparationProblem;
+      }
       if (problem === undefined && preparation?.kind === 'prepared' && authorizePreparedSubmission !== undefined) {
         try {
           problem = await authorizePreparedSubmission(value, requestId, preparedValue(preparation.value), originalIntent);

@@ -1510,7 +1510,11 @@ pub fn client_local_model_configuration_file_limit(Int32) -> Int32
 
 pub fn client_local_model_configuration_limit() -> Int32
 
+pub fn client_local_node_accountless_https_operation(String) -> Bool
+
 pub fn client_local_node_infer_first_write_matches_run(ClientCapturedInferRunMaterials, PreparedClientProgram, ClientRequestIdentity, ClientRunCompilation) -> Bool
+
+pub fn client_local_node_model_prepares_before_write(Bool, Bool, Bool, Bool, Bool, Bool, () -> Bool) -> Bool
 
 pub fn client_local_node_values_admission_originals(ClientLocalNodeValuesAdmission) -> (ClientJournalPhysicalRow, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, ClientSubmittedIntent, ClientRunObservationOriginals)
 
@@ -2472,6 +2476,8 @@ pub fn client_values_executable_plan_fact_manifest_wire(ClientValuesExecutablePl
 
 pub fn client_values_executable_plan_wire(ClientValuesExecutablePlan) -> String
 
+pub fn client_values_first_model_refusal_is_definite(Int32, () -> Bool, () -> Bool, () -> Bool) -> Bool
+
 pub fn client_values_fragment_logical_cid(ClientValuesFragmentNode) -> String
 
 pub fn client_values_fragment_node_id(ClientValuesFragmentNode) -> String
@@ -2497,6 +2503,8 @@ pub fn client_values_static_plan_view(PreparedClientProgram, ClientValuesCompila
 pub fn client_values_submit_admission_matches(String, String, String, String, Bool) -> Bool
 
 pub fn client_values_submit_after_unused_flight(Bool, String, String?, String?, String?, String) -> ClientValuesSubmitWaitDisposition
+
+pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 
 pub fn client_values_submit_observed(ClientValuesSubmitObservationPoint, String) -> ClientValuesSubmitObservationDisposition
 
@@ -4018,11 +4026,13 @@ pub fn select_client_local_journal_installation(@execution_authorization.Admitte
 
 pub fn[E] select_client_local_journal_settings_file(String, Bytes, (UInt64, UInt64, Int64), (Bytes) -> Result[String, E], E) -> Result[ClientLocalJournalSettingsFile, E]
 
+pub fn select_client_local_node_accountless_https_metadata(Bool, () -> Bool, Bool, () -> String, () -> Bool, () -> Bool) -> ClientNodeAccountlessHttpsMetadata
+
 pub fn select_client_local_node_publication_clock(String, String?) -> ClientLocalNodePublicationClock?
 
 pub fn select_client_local_node_read_clock(String) -> ClientLocalNodeReadClock?
 
-pub fn select_client_local_node_values_installed_policy(ClientLocalJournalInstallationOriginal, ClientLocalProductCommonOriginals, Bytes, Bytes, String, String?, Bytes, bootstrap? : ClientLocalProductBootstrapProfile, https_scope? : String?, local_source_scope? : String?, source_submission? : Bool, current_account? : @execution_authorization.AdmittedAccountConfiguration?) -> Result[(ClientLocalNodeValuesInstalledPolicy, String), ClientLocalRunPolicyProfileIssue]
+pub fn select_client_local_node_values_installed_policy(ClientLocalJournalInstallationOriginal, ClientLocalProductCommonOriginals, Bytes, Bytes, String, String?, Bytes, bootstrap? : ClientLocalProductBootstrapProfile, https_scope? : String?, local_source_scope? : String?, source_submission? : Bool, current_account? : @execution_authorization.AdmittedAccountConfiguration?, accountless_checkpoints? : Bool) -> Result[(ClientLocalNodeValuesInstalledPolicy, String), ClientLocalRunPolicyProfileIssue]
 
 pub fn select_client_local_node_values_publication_binding(@run_publication.PublicationContract, String, String, UInt64, UInt64) -> ClientLocalNodeValuesPublicationBinding?
 
@@ -6905,6 +6915,8 @@ pub fn ClientLocalNodeValuesFirstWrite::publication_original(Self) -> ClientLoca
 
 type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
+pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(Self, String) -> Bool
+pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(Self, String) -> ClientNodeReferenceScope
 pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(Self) -> Self
@@ -7545,6 +7557,12 @@ pub(all) enum ClientNativeProductPart {
 }
 
 type ClientNativeProductPlacement
+
+pub(all) enum ClientNodeAccountlessHttpsMetadata {
+  NoAccountlessMetadata
+  EmptyAccountlessMetadata
+  RetainedAccountlessCheckpoints
+}
 
 pub(all) struct ClientNodeModelPreparationLayout {
   response_profile : @check_environment.ModelResponseProfile
