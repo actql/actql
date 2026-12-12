@@ -31,6 +31,7 @@ import {admitCompositionRelease, compositionReleaseDirectory} from './compositio
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
+import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
 type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeof graphCompositionExpectations>) & {
@@ -1886,15 +1887,36 @@ try {
         assert.equal(patches().length, expectedWriteCounts[index],
           phase.step + ': only separate Effect approval permits writes');
         const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
-        const database = new DatabaseSync(join(rceEnvironment.ACTQL_LOCAL_STATE_DIR!,
-          'requests/client-requests.sqlite3'), {readOnly: true});
+        const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR!;
+        await assertNoLegacyModelDatabases(directory);
+        const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'),
+          {readOnly: true});
         try {
-          const retained = database.prepare(`SELECT run_admission_evidence_json, run_definition_wire
-            FROM client_requests WHERE run_definition_cid = ?`).get(ref.runDefinitionCid);
-          assert.ok(retained, phase.step + ': the original Run remains in request custody');
-          const original = JSON.parse(retained.run_admission_evidence_json as string).updateTargetRunOriginal;
-          assert.equal(typeof original?.materialsWire, 'string');
-          const materials = JSON.parse(original.materialsWire);
+          const runs = database.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'").all();
+          assert.equal(runs.length, 1, phase.step + ': the original Run remains in request custody');
+          const [{record_key: requestKey, body}] = runs;
+          assert(body instanceof Uint8Array);
+          const retained = JSON.parse(Buffer.from(body).toString('utf8'));
+          const definition = JSON.parse(retained.run_definition);
+          const request = JSON.parse(retained.request);
+          assert.deepEqual([definition.run_definition_cid, definition.scope_id, request.authority_scope_cid],
+            [ref.runDefinitionCid, ref.namespaceId, ref.authorityScopeCid]);
+          const locator = JSON.parse(retained.effect_material_originals);
+          assert.equal(locator.request_scope_cid, requestKey);
+          assert.equal(locator.run_definition_cid, ref.runDefinitionCid);
+          const parts = database.prepare(`SELECT record_key, body FROM actql_records
+            WHERE namespace = 'client_task_run_materials' AND record_key GLOB ? ORDER BY record_key`)
+            .all(requestKey + ':*');
+          assert(parts.length > 0);
+          assert.equal(locator.materials_part_count, String(parts.length));
+          const materialBytes = Buffer.concat(parts.map(({record_key: key, body: bytes}, index) => {
+            assert.equal(key, requestKey + ':' + index);
+            assert(bytes instanceof Uint8Array);
+            return bytes;
+          }));
+          assert.equal(locator.materials_byte_count, String(materialBytes.length));
+          assert.equal(locator.materials_cid, 'sha256:' + createHash('sha256').update(materialBytes).digest('hex'));
+          const materials = JSON.parse(materialBytes.toString('utf8'));
           assert.equal(typeof materials.effect_target_selections_json, 'string');
           const selections = JSON.parse(materials.effect_target_selections_json);
           assert.equal(selections.length, 1, 'Two aliases do not create two actual UPDATE occurrences');
@@ -1903,7 +1925,6 @@ try {
           assert(selections[0].effect_id === 'save', 'The selected UPDATE retains its original save occurrence');
           assert.equal(typeof materials.infer_execution_contract_json, 'string');
           assert.ok(materials.infer_execution_contract_json.length > 0);
-          const definition = JSON.parse(retained.run_definition_wire as string);
           const observation = {runDefinitionCid: ref.runDefinitionCid, selectionCount: selections.length,
             selectionCid: definition.effect_target_selections_cid,
             inferExecutionContractCid: materials.infer_execution_contract_cid};
