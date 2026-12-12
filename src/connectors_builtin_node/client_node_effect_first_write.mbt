@@ -2197,6 +2197,71 @@ pub(all) struct ClientNodeEffectAnswerInput {
 }
 
 ///|
+fn client_node_checkpoint_refusal(
+  issue : ClientNodeEffectResolutionIssue,
+) -> (String, String) {
+  match issue {
+    ConflictingAnswer => ("conflicting", "CheckpointResolutionConflict")
+    ExpiredAnswer => ("expired", "CheckpointExpired")
+    NotFound => ("invalid", "CheckpointNotFound")
+    InvalidProof | Resolution(@publication_host.ReviewerActorMismatch) =>
+      ("invalid", "ResolutionAuthenticationFailed")
+    Resolution(@publication_host.ReviewerRefused) =>
+      ("invalid", "AnswerPrincipalMismatch")
+    Resolution(
+      @publication_host.Resolution(
+        @checkpoint.CheckpointBindingMismatch("checkpoint_cid"),
+      ),
+    ) => ("invalid", "ResolutionCheckpointMismatch")
+    Loan(cause) | Commit(cause) => {
+      @node_journal.abort_write(cause)
+      panic()
+    }
+    _ => ("invalid", "InvalidResolution")
+  }
+}
+
+///|
+/// Admit a signed answer against an installation that has no persisted Runs.
+/// An absent original cannot authenticate or commit the answer.
+#export_name("clientResolveNodeCheckpointWithoutOriginal")
+pub fn client_resolve_node_checkpoint_without_original(
+  answer : ClientNodeEffectAnswerInput,
+  at : String,
+  current : () -> Bool,
+  fund_input : (Int32, Int32, Int32) -> Bool,
+  select_reviewer : (String) -> @publication_host.ClientEffectResolutionReviewer?,
+) -> String {
+  let no_original : Result[
+    @publication_host.ClientConfiguredResolutionOriginal,
+    ClientNodeEffectResolutionIssue,
+  ] = Err(NotFound)
+  let result = @publication_host.prepare_client_configured_checkpoint_resolution(
+    answer.checkpointCid,
+    answer.resolutionWire,
+    Some(answer.approvalEvidenceWire),
+    at,
+    current,
+    @checkpoint.installed_checkpoint_wire_limits(),
+    fund_input,
+    select_reviewer,
+    _ => no_original,
+    issue => Resolution(issue),
+    actor_after_original=true,
+  )
+  let (status, reason) = match result {
+    Err(issue) => client_node_checkpoint_refusal(issue)
+    Ok(_) => ("invalid", "InvalidResolution")
+  }
+  (
+    {
+      "checkpointCid": Json(answer.checkpointCid),
+      "status": Json(status),
+      "reason": Json(reason),
+    } : Json).stringify()
+}
+
+///|
 pub(all) struct ClientNodeEffectLiveMaterials {
   cid : String
   materials : @publication_host.ClientEffectRunMaterials
@@ -2682,26 +2747,10 @@ pub fn client_resolve_node_checkpoint(
     }
     Ok(DuplicateEffect(decision, _, cid, effect, model, target)) =>
       answered("duplicate", decision, cid, None, effect, model, target)
-    Err(ConflictingAnswer) =>
-      refused("conflicting", "CheckpointResolutionConflict")
-    Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")
-    Err(NotFound) => refused("invalid", "CheckpointNotFound")
-    Err(InvalidProof | Resolution(@publication_host.ReviewerActorMismatch)) =>
-      refused("invalid", "ResolutionAuthenticationFailed")
-    Err(Resolution(@publication_host.ReviewerRefused)) =>
-      refused("invalid", "AnswerPrincipalMismatch")
-    Err(
-      Resolution(
-        @publication_host.Resolution(
-          @checkpoint.CheckpointBindingMismatch("checkpoint_cid"),
-        ),
-      ),
-    ) => refused("invalid", "ResolutionCheckpointMismatch")
-    Err(Loan(cause) | Commit(cause)) => {
-      @node_journal.abort_write(cause)
-      panic()
+    Err(issue) => {
+      let (status, reason) = client_node_checkpoint_refusal(issue)
+      refused(status, reason)
     }
-    Err(_) => refused("invalid", "InvalidResolution")
   }
 }
 

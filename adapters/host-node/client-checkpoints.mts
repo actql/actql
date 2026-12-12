@@ -175,7 +175,7 @@ export function hasInstalledCheckpointOptions(authorization: Authorization) {
   return checkpointServiceFields.some(name => name in authorization);
 }
 
-function installedCheckpointServices(authorization: Authorization) {
+export function installedCheckpointServices(authorization: Authorization) {
   if (legacyCheckpointFields.some(name => name in authorization)) return 'legacy';
   return hasInstalledCheckpointOptions(authorization) ? 'signed' : 'none';
 }

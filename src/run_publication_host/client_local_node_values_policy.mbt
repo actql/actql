@@ -307,9 +307,14 @@ pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(
   self : Self,
   operation : String,
 ) -> Bool {
-  if !self.accountless_checkpoints {
-    return true
-  }
+  !self.accountless_checkpoints ||
+  client_local_node_accountless_https_operation(operation)
+}
+
+///|
+pub fn client_local_node_accountless_https_operation(
+  operation : String,
+) -> Bool {
   match operation {
     "connect"
     | "check"

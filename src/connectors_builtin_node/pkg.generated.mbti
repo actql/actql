@@ -478,6 +478,8 @@ pub fn client_new_node_journal_point_selection() -> @run_publication_host.Client
 
 pub fn client_node_account_requires_original_preparation(AuthorizationAccount, String?, String, String, Bool) -> Bool
 
+pub fn client_node_accountless_https_operation(String) -> Bool
+
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]
 
 pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, String?) -> Result[String?, ClientNodeEffectResolutionIssue]
@@ -6405,6 +6407,8 @@ pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendVa
 pub fn client_require_node_published_result(@run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> @run_publication_host.ClientLocalNodeValuesInstalledPolicy
 
 pub fn client_resolve_node_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding?, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices, ClientNodeModelEvidenceStorage?, @run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> ClientNodeEffectAnswer
+
+pub fn client_resolve_node_checkpoint_without_original(ClientNodeEffectAnswerInput, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (String) -> @run_publication_host.ClientEffectResolutionReviewer?) -> String
 
 pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
 

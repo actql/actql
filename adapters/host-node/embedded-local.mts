@@ -36,7 +36,7 @@ import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
-import type {WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
+import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
 import {hostResultReadPolicy, hostResultStorePolicy, validOriginalResultPublicationExtent} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
 import {homedir, userInfo} from 'node:os';
@@ -515,6 +515,7 @@ type HttpTransportOptions = Pick<HttpOperations, 'authenticate' | 'loopbackHttp'
 type HttpRequestHandler = ReturnType<typeof createClientHttpHandler>;
 type HttpHost = Readonly<{
   hostOperations: Omit<HttpOperations, keyof HttpTransportOptions | 'prepareRequest'>;
+  assertRequestCurrent?: (operation: ClientHostOperation) => void;
   observation?: ReturnType<typeof installHostObservation>;
   inspectAcquisition: unknown; diagnostic: DiagnosticDelivery;
 }>;
@@ -1064,7 +1065,8 @@ import * as publicationStoreModule from '../store-local/publication-store.mjs';
 import type {installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {installCombinedCheckpointReads} from './client-checkpoint-review.mjs';
-import {checkpointSigner, hasInstalledCheckpointOptions, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
+import {checkpointSigner, hasInstalledCheckpointOptions, installedCheckpointServices,
+  installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
   selectInstalledCheckpointRoute, installedCheckpointLimits, signedCheckpointProofs, withCombinedCheckpointDecision,
   hasInstalledHostDecider, installedHostDeciderOptions} from './client-checkpoints.mjs';
 import {ExecutionAuthorizationError, requireAuthorizedDispatch} from '../host-common/authorization-gate.mjs';
@@ -2695,8 +2697,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const missingRemoteSubmissionAccount = mode === 'remote' && configuredAccount === undefined
     ? authorization === undefined ? 'authorization_omitted' : 'account_missing'
     : undefined;
-  const retainedHttpsCheckpoints = missingRemoteSubmissionAccount !== undefined &&
-    authorization?.hostKey !== undefined && hasCanonicalHostDatabase(root);
+  const retainedHttps = missingRemoteSubmissionAccount !== undefined && hasCanonicalHostDatabase(root);
+  const retainedHttpsCheckpoints = retainedHttps && authorization?.hostKey !== undefined;
+  const emptyAccountlessHttps = missingRemoteSubmissionAccount !== undefined && !retainedHttps &&
+    observationConnection === undefined && (authorization === undefined ||
+      authorization !== null && typeof authorization === 'object' && !Array.isArray(authorization) &&
+      installedCheckpointServices(authorization) !== 'legacy' && !hasInstalledHostDecider(authorization)) &&
+    !existsSync(join(root, 'host-format.json'));
   const reportSubmissionEpochAvailability = (report: DiagnosticDelivery) => {
     if (missingRemoteSubmissionAccount !== undefined) {
       if (authorization?.observe === undefined) {
@@ -2755,7 +2762,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return admission;
   }
-  const rootCreation = useCanonicalResult ? undefined : await admitExistingStoreLayout();
+  const emptyMetadataOwner = emptyAccountlessHttps && 'prepareCanonicalRoot' in selectedJournalOwner
+    ? selectedJournalOwner : undefined;
+  if (emptyAccountlessHttps) {
+    if (await emptyMetadataOwner?.prepareCanonicalRoot({kind: 'configured',
+      files: [...selectedSourcePaths, ...selectedEffectPaths]}) !== 'fresh') {
+      throw clientOperationError('UnknownHostRootFormat');
+    }
+  }
+  const rootCreation = useCanonicalResult || emptyAccountlessHttps ? undefined : await admitExistingStoreLayout();
   if (!mockSourceInstallation && llm !== undefined) {
     // The normal Host trusts its supported platform and embedding application.
     // Retain the actual installation/currentness identity, not an exact patch,
@@ -4630,6 +4645,86 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           installedSourceReadAccesses(source).map(access => ({
             sourceRef: access.sourceRef, ...source.readAuthorization})))}),
     };
+  }
+  if (emptyMetadataOwner !== undefined) {
+    const delivery = createDiagnosticObserver(authorization?.observe);
+    try {
+      if (originalSourcePreparation === undefined) await preparation.prepareManagedCompute();
+      reportSubmissionEpochAvailability(delivery);
+      const scope = Object.freeze({namespaceId, authorityScopeCid: configuredHostScope()});
+      const runtime = moon as typeof moon & Readonly<{
+        clientNodeAccountlessHttpsOperation(operation: string): boolean;
+        clientResolveNodeCheckpointWithoutOriginal(item: WireResolveItem, at: string,
+          current: () => boolean, fund: ReturnType<typeof bindNodeJournalReadFunding>['nested'],
+          reviewer: ReturnType<typeof signedCheckpointProofs>['selectReviewer']): string;
+      }>;
+      const current = () => {
+        if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
+        assertProjectRuntime();
+        return emptyMetadataOwner.assertCurrent();
+      };
+      const hostConnection = bindInstalledHostConnection(moon, 'remote', principalId, scope, current);
+      const readAuthorization = createLocalReadAuthorizations({moon, authorization, principalId, ...scope});
+      const {check} = checkForConnection(hostConnection, authorization);
+      const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
+        readAuthorization.staticPlanImmediate, {kind: 'configured'});
+      const {resultReadLimits} = resultReadSettings();
+      const signing = authorization != null && installedCheckpointServices(authorization) === 'signed'
+        ? {trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey)} : undefined;
+      const actors = signing === undefined ? undefined : checkpointRoles(principalId, signing.trusted, authorization?.reviewReaders);
+      if (authorization != null && signing !== undefined) installedCheckpointLimits(authorization);
+      const checkpointOperation = new Set(['checkpoints', 'checkpoint-review', 'resolve']);
+      const checkpointConnection = bindInstalledCheckpointConnection('remote',
+        principal => actors?.canList(principal) === true);
+      const authorize = createLocalReadConnectionAuthorization({profile: 'retained', ...scope,
+        hostConnection, checkpointOperation, checkpointConnection, authorizeLocalRun: readAuthorization.run});
+      const workspace = preparation.resultReadWorkspace(moon);
+      const hostOperations = {
+        workspaceForPrincipal: () => workspaceId,
+        authorizeConnection: request => runtime.clientNodeAccountlessHttpsOperation(request.operation) && authorize(request),
+        negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, 'remote',
+          typeof moon.clientSubmittedIntentRequestsDebug === 'function', resultReadLimits, async () => undefined),
+        check, plan, staticEffectExplanation, discovery: sourceProfile?.discovery,
+        checkpoints: () => Object.freeze({items: []}),
+        checkpointReview() {throw clientOperationError('CheckpointReviewDenied');},
+        async resolve(request) {
+          if (signing === undefined || actors?.answerers.has(request.principalId) !== true) {
+            throw clientOperationError('CheckpointAnswerDenied');
+          }
+          request.signal?.throwIfAborted();
+          workspace.begin(request);
+          let failure: unknown;
+          try {
+            const {nested} = bindNodeJournalReadFunding(workspace, request);
+            const {selectReviewer} = signedCheckpointProofs(signing, request.principalId);
+            const at = now();
+            return {results: request.items.map(item => JSON.parse(runtime.clientResolveNodeCheckpointWithoutOriginal(
+              item, at, () => {request.signal?.throwIfAborted(); current(); return true;},
+              nested, selectReviewer)) as WireResolveResult)};
+          } catch (cause) {failure = cause; throw cause;}
+          finally {workspace.close(request, failure);}
+        },
+        observe: delivery,
+      } satisfies HttpHost['hostOperations'];
+      return Object.assign(host, {initialControl: preparation.initialControl, retireModelRuntime, diagnostic: delivery,
+        sourceProfile, installedEffect, hostOperations,
+        assertRequestCurrent(operation: string) {
+          if (!runtime.clientNodeAccountlessHttpsOperation(operation)) throw clientOperationError('ClientConnectionDenied');
+          current();
+          emptyMetadataOwner.assertInitializationCurrent();
+        },
+        async prepareShutdown() {
+          modelRuntimeClosing = true;
+          if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
+        },
+        closeRequestJournal: () => undefined,
+        closePublicationStore: () => undefined,
+        async inspectAcquisition() {throw clientOperationError('AcquisitionInspectionDenied');}});
+    } catch (cause) {
+      delivery.close();
+      throw await retainInstalledHostInitializationFailure(cause,
+        {sourceProfile, installedEffect, initialControl: preparation.initialControl});
+    }
   }
   if (useCanonicalResult) {
     const checkpointSigning = authorization != null &&
@@ -12169,8 +12264,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         throw clientOperationError('ForeignInstalledComputePreparation');
       }
       if (computeManagedFlight !== undefined) return computeManagedFlight;
-      // The real Host calls only after its original Journal opens. A failed
-      // factory/partial carrier stays on this same flight; no replacement.
+      // A failed factory or partial carrier stays on the same flight. Static
+      // HTTPS preparation can use the managed owner before a Run Journal exists.
       computeManagedFlight = Promise.resolve().then(async () => {
         const original = await prepareManagedComputeInstallation(originals);
         if (original === undefined || original === null) {
@@ -13748,7 +13843,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       return installedRemoteHttpTransport(opened, {authenticate, loopbackHttp, maxRequestBytes}, shutdown,
         // Raw HTTP checks every required body method on this same manager.
         installHttpRequestPreparation(preparation as Parameters<typeof installHttpRequestPreparation>[0],
-          profiles, originals, {rawInput: true}));
+          profiles, originals, {rawInput: true, assertRequestCurrent: opened.assertRequestCurrent}));
     } catch (cause) {
       // No transport was returned. The SAME Host shutdown owns all acquired
       // children, including a failed close; initial control is its last duty.

@@ -50,6 +50,7 @@ import {withFixtureConnector} from
 import {canonicalJson} from './local-account-config.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
+import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
@@ -1009,6 +1010,16 @@ const reviewers = [{keyId: 'reviewer-key', reviewerId: 'reviewer',
 const hostKey = {keyId: 'host-key', privateKey: pem(hostKeys.privateKey)};
 const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
   sign: bytes => sign(null, bytes, reviewerKeys.privateKey)};
+function missingEffectCheckpoint(sampleTime) {
+  const asCid = digit => 'sha256:' + digit.repeat(64);
+  return {checkpointId: 'missing-effect-commit', checkpointCid: asCid('1'),
+    kind: 'effect_set', phase: 'commit', subject: {
+      kind: 'run_unit', runId: 'missing-run', runDefinitionCid: asCid('2'),
+    }, requiredArtifact: {type: 'effect_set_preview', cid: asCid('3')},
+    reviewProjectionCid: asCid('4'), requirements: ['effect_scope_approved'],
+    humanSummary: 'No matching original', createdAt: new Date(sampleTime - 1000).toISOString(),
+    expiresAt: new Date(sampleTime + 60000).toISOString()};
+}
 const protectedHost = (outcome, extra = {}) => ({
   ...(outcome === undefined ? {} :
     {accountConfiguration: runAcceptanceConfiguration(outcome)}),
@@ -1097,14 +1108,7 @@ test(`HTTPS review and answers require the original Checkpoint and their own rol
   const reviewer = await host.as('reviewer-token');
   const reader = await host.as('reader-token');
   const sampleTime = Date.now();
-  const asCid = digit => 'sha256:' + digit.repeat(64);
-  const summary = {checkpointId: 'missing-effect-commit', checkpointCid: asCid('1'),
-    kind: 'effect_set', phase: 'commit', subject: {
-      kind: 'run_unit', runId: 'missing-run', runDefinitionCid: asCid('2'),
-    }, requiredArtifact: {type: 'effect_set_preview', cid: asCid('3')},
-    reviewProjectionCid: asCid('4'), requirements: ['effect_scope_approved'],
-    humanSummary: 'No matching original', createdAt: new Date(sampleTime - 1000).toISOString(),
-    expiresAt: new Date(sampleTime + 60000).toISOString()};
+  const summary = missingEffectCheckpoint(sampleTime);
   const signing = {...signer, authorityScopeCid: reviewer.profile.scopeRef};
   const decidedAt = new Date(sampleTime).toISOString();
   const signed = await signedAnswer(summary, 'rejected', signing, decidedAt);
@@ -1189,16 +1193,23 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
   ]) {
     await t.test(name, async t => {
       const directory = await mkdtemp(join(scratch, 'no-account-'));
-      const journal = observeSourceRequestJournal(t, join(directory, 'state'));
       const warnings = [];
       const emitWarning = process.emitWarning;
       t.mock.method(process, 'emitWarning', function(warning, type, ...args) {
         if (type === 'SubmissionEpochUnavailable') warnings.push(warning);
         else emitWarning.call(this, warning, type, ...args);
       });
+      const databases = new Set();
+      const prepare = DatabaseSync.prototype.prepare;
+      t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+        const location = this.location();
+        if (typeof location === 'string' && location.startsWith(directory + '/')) {
+          databases.add(location);
+        }
+        return prepare.call(this, sql);
+      });
       const host = await remoteHost(t, authorization, {directory});
       t.after(async () => { await host.close(); await rm(directory, {recursive: true, force: true}); });
-      const before = journal.counts();
       let commits = 0;
       const exec = DatabaseSync.prototype.exec;
       t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
@@ -1232,18 +1243,29 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
       assert.ok((await owner.plan('SELECT 17 AS id', {format: 'sql'})).compiled_plan_cid);
       if (name === 'signed') {
         const reader = await host.as('reader-token');
+        const reviewer = await host.as('reviewer-token');
+        const time = Date.now();
+        const missing = missingEffectCheckpoint(time);
+        const answer = await signedAnswer(missing, 'rejected', {...signer, authorityScopeCid: reviewer.profile.scopeRef},
+          new Date(time).toISOString());
+        assert.deepEqual((await owner.checkpoints()).items, []);
         assert.deepEqual((await reader.checkpoints()).items, []);
-        await assert.rejects(reader.reviewCheckpoint(`sha256:${'0'.repeat(64)}`), {code: 'CheckpointReviewDenied'});
+        await assert.rejects(reader.reviewCheckpoint(missing), {code: 'CheckpointReviewDenied'});
+        await assert.rejects(reader.resolveCheckpoints([answer]), {code: 'CheckpointAnswerDenied'});
+        assert.deepEqual((await reviewer.resolveCheckpoints([answer])).results, [{
+          checkpointCid: missing.checkpointCid, status: 'invalid', reason: 'CheckpointNotFound',
+        }]);
         await reader.close();
+        await reviewer.close();
       } else {
         await assert.rejects(owner.checkpoints(), {code: 'ClientConnectionDenied'});
       }
       await owner.close();
       assert.equal(host.dispatches(), 0);
-      const counts = journal.counts();
-      assert.deepEqual(counts, before);
-      assert.equal(counts.runs, 0);
-      assert.equal(counts.physicalReservations, 0);
+      assert.deepEqual([...databases].filter(path =>
+        /\/(client|client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
+      await assertNoLegacyModelDatabases(join(directory, 'state'));
+      await assert.rejects(access(join(directory, 'state', 'state', 'client.sqlite3')), {code: 'ENOENT'});
       assert.deepEqual(warnings, [name === 'omitted' ? 'authorization_omitted' : 'account_missing']);
       assert.deepEqual(host.responses.filter(response => /\/submit(?:-|$)/u.test(response.path)),
         [{path: '/actql/client/0.1/submit-intent', status: 403}]);

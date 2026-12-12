@@ -496,6 +496,12 @@ pub fn client_node_values_policy_allows_operation(
 }
 
 ///|
+#export_name("clientNodeAccountlessHttpsOperation")
+pub fn client_node_accountless_https_operation(operation : String) -> Bool {
+  @publication_host.client_local_node_accountless_https_operation(operation)
+}
+
+///|
 #export_name("clientNodeValuesMatchesReferenceReadScope")
 pub fn client_node_values_matches_reference_read_scope(
   policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
