@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {parseCommands} from './verification-actions.mjs';
+import {workflowCommands} from './fixtures/workflow-commands.fixture.mjs';
 import test from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {parse} from 'yaml';
@@ -112,23 +116,73 @@ test('preflight remains mandatory at the final gate without delaying independent
   assert.equal(preflight.at(-1), 'node scripts/ci-preflight.mjs');
   assert(!preflight.some(command => /sleep|check:spec|run\.mjs all/u.test(command)));
 });
-test('pinned actionlint checks every workflow before expensive fan-out', () => {
+test('pinned actionlint checks every workflow before expensive fan-out', t => {
   const steps = jobs.preflight.steps;
   const step = steps.find(step => step.name === 'Check all workflows with pinned actionlint');
   assert(step);
-  assert(!/--ignore|\|\| true/u.test(step.run!));
+  const command = workflowCommands(t, ['curl']);
+  command.install('sha256sum', '#!/bin/sh\nread -r digest file\n' +
+    'test "$digest" = 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8\n');
+  const lint = join(command.root, 'lint.mjs');
+  const yaml = new URL(import.meta.resolve('yaml')).pathname;
+  writeFileSync(lint, `import assert from 'node:assert/strict';
+    import {parseDocument} from ${JSON.stringify(yaml)};
+    import {readFileSync, readdirSync} from 'node:fs';
+    assert(process.argv.slice(2).every(arg => ['-oneline', '-shellcheck=', '-pyflakes='].includes(arg)));
+    for (const file of readdirSync('.github/workflows')) {
+      const document = parseDocument(readFileSync('.github/workflows/' + file, 'utf8'));
+      if (document.errors.length) process.exit(7);
+    }
+  `);
+  command.install('tar', '#!/bin/sh\nwhile [ "$1" != "-C" ]; do shift; done\n' +
+    'printf "#!/bin/sh\\nexec \"%s\" \"%s\" \"\\$@\"\\n" "$ACTQL_FIXTURE_NODE" "$ACTQL_LINT" > "$2/actionlint"\n' +
+    'chmod +x "$2/actionlint"\n');
+  const target = join(command.root, '.github/workflows');
+  mkdirSync(target, {recursive: true});
+  for (const damaged of [false, true]) {
+    writeFileSync(join(target, 'ci.yml'), damaged ? 'jobs: [broken' : 'jobs: {}');
+    const trial = command.run('rm -rf "$RUNNER_TEMP/actionlint-1.7.12"\n' + step.run +
+      '\nprintf "admitted\\n"', {env: {ACTQL_LINT: lint}});
+    assert.equal(trial.status, damaged ? 7 : 0, trial.stderr);
+    assert(trial.calls[0].argv.some(arg => arg.endsWith('/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz')));
+    assert.equal(trial.stdout.includes('admitted'), !damaged);
+  }
 });
-test('operation evidence consistency is mandatory admission without changing the full plan', () => {
-  const command = 'node --test scripts/pure-operation-inventory.test.mjs';
-  const steps = jobs.preflight.steps.filter(step => step.run === command);
-  const preflight = commands('preflight');
-  assert(preflight.indexOf('npm ci') >= 0 && preflight.indexOf('npm ci') < preflight.indexOf(command));
-  // Keep the original semantic checks and local command intact. This early
-  // replay rejects invalid inputs; it is not a successful reduced profile.
+test('operation evidence consistency is mandatory admission without changing the full plan', t => {
+  const calls = (run: string | undefined) => parseCommands(run).commands.map(command => command.argv);
+  const preflight = jobs.preflight.steps;
+  const file = 'scripts/pure-operation-inventory.test.mjs';
+  const prepare = preflight.findIndex(step => calls(step.run).some(argv => argv[0] === 'npm' && argv[1] === 'ci'));
+  const verify = preflight.findIndex(step => calls(step.run).some(argv => argv.includes(file)));
+  assert(prepare >= 0 && verify > prepare);
   const {scripts}: {scripts: Record<string, string>} = JSON.parse(
     readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert(scripts['check:aoa'].includes('scripts/pure-operation-inventory.test.mjs'));
-  assert(commands('spec').includes('npm run check:spec-after-preflight'));
+  assert(calls(scripts['check:aoa']).some(argv => argv.includes(file)));
+  const spec = jobs.spec.steps.find(step => calls(step.run).some(argv => argv.includes('check:spec-after-preflight')));
+  assert(spec?.run);
+  const command = workflowCommands(t, ['node', 'npm']);
+  const actual = fileURLToPath(new URL('./pure-operation-inventory.test.mjs', import.meta.url));
+  const injection = join(command.root, 'evidence-input.mjs');
+  writeFileSync(injection, `import fs from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    const readFileSync = fs.readFileSync;
+    fs.readFileSync = (path, ...args) => process.env.ACTQL_INVALID_EVIDENCE === 'yes' &&
+      String(path).endsWith('/docs/design/pure-operation-test-inventory.md') ? '' : readFileSync(path, ...args);
+    syncBuiltinESMExports();
+  `);
+  renameSync(join(command.root, 'bin/node'), join(command.root, 'bin/record-node'));
+  command.install('node', '#!/bin/sh\nrecord-node "$@" || exit $?\n' +
+    'if [ "$1" = "--test" ] && [ "$2" = "scripts/pure-operation-inventory.test.mjs" ]; then\n' +
+    '  exec "$ACTQL_FIXTURE_NODE" --import "$ACTQL_EVIDENCE_INPUT" --test "$ACTQL_EVIDENCE_SUITE"\nfi\n');
+  for (const malformed of [false, true]) {
+    const result = command.run([preflight[prepare].run, preflight[verify].run, spec.run].join('\n'),
+      {env: {ACTQL_EVIDENCE_SUITE: actual, ACTQL_EVIDENCE_INPUT: injection,
+        ACTQL_INVALID_EVIDENCE: malformed ? 'yes' : 'no'}});
+    assert.equal(result.status, malformed ? 1 : 0, result.stderr + result.stdout);
+    assert(result.calls[0].argv.includes('ci'));
+    assert(result.calls[1].argv.includes(file));
+    assert.equal(result.calls.some(call => call.argv.includes('check:spec-after-preflight')), !malformed);
+  }
   const selection = selectTargets([
     'scripts/fixtures/graph-profile-classification.json',
     'src/program_check/check.mbt',
