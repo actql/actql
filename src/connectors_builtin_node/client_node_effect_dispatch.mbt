@@ -447,29 +447,44 @@ pub fn client_read_node_effect_source_generations(
         @client_local_run.LocalSDKObservedPayload[String],
       ),
     ] = Map([])
+    let holdings : Set[String] = Set([])
     for source in sources {
-      let artifact = @publication.captured_effect_source_artifact_cid(source)
-      if originals.get(artifact) is Some((original, payload)) {
-        // The stored member row must explicitly name this physical request.
-        // An identical Artifact alone never substitutes for missing custody.
-        let key = @publication.captured_effect_source_holding_cid(source)
-        guard @client_local_run.local_sdk_effect_source_share_body(
+      let key = @publication.captured_effect_source_holding_cid(source)
+      if holdings.contains(key) {
+        return Err(Changed)
+      }
+      holdings.insert(key)
+      let row = match
+        read(NODE_EFFECT_CUSTODY_NAMESPACE, key, max_record_bytes) {
+        Ok(Some(row)) if row.key == key => row
+        Ok(_) => return Err(Changed)
+        Err(issue) => return Err(Read(issue))
+      }
+      guard admit_node_effect_source_custody_original(
+          row, key, authority, max_record_bytes,
+        )
+        is Ok(custody) else {
+        return Err(Changed)
+      }
+      // Equal Artifact CIDs can have independently retained payloads.
+      let material = @payload.publication_payload_material_identity(
+        custody.request,
+      )
+      if material != key {
+        guard originals.get(material) is Some((original, payload)) &&
+          @client_local_run.local_sdk_effect_source_share_body(
             definition, original, source, payload, authority, max_record_bytes,
           )
-          is Some(body) else {
+          is Some(body) &&
+          row.body == body else {
           return Err(Changed)
         }
-        match read("effect_source_custody", key, max_record_bytes) {
-          Ok(Some(row)) if row.key == key && row.body == body => ()
-          Ok(_) => return Err(Changed)
-          Err(issue) => return Err(Read(issue))
-        }
-        let material = @publication.captured_effect_source_holding_cid(original)
         let shared = @publication.effect_source_custody_share_index_key(
           material,
         )
         let marker_body = @utf8.encode(material)
-        match read("effect_source_custody", shared, marker_body.length()) {
+        match
+          read(NODE_EFFECT_CUSTODY_NAMESPACE, shared, marker_body.length()) {
           Ok(Some(row)) if row.key == shared && row.body == marker_body => ()
           Ok(_) => return Err(Changed)
           Err(issue) => return Err(Read(issue))
@@ -477,10 +492,21 @@ pub fn client_read_node_effect_source_generations(
       } else {
         match
           @client_local_run.observe_local_sdk_effect_source_payload(
-            definition, source, authority, max_record_bytes, read,
+            definition,
+            source,
+            authority,
+            max_record_bytes,
+            (namespace_name, requested_key, bound) => {
+              if namespace_name == NODE_EFFECT_CUSTODY_NAMESPACE &&
+                requested_key == key {
+                Ok(Some(row))
+              } else {
+                read(namespace_name, requested_key, bound)
+              }
+            },
           ) {
           Ok(payload) => {
-            originals[artifact] = (source, payload)
+            originals[key] = (source, payload)
             generations.push(
               node_effect_payload_generation(payload, payload.binding),
             )

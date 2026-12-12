@@ -358,6 +358,19 @@ fn read_node_effect_source_custody_original(
     is Ok(Some(row)) else {
     return Err(pending)
   }
+  admit_node_effect_source_custody_original(
+    row, holding, store_authority_cid, max_record_bytes,
+  )
+}
+
+///|
+fn admit_node_effect_source_custody_original(
+  row : @publication_host.ClientJournalPhysicalRow,
+  holding : String,
+  store_authority_cid : String,
+  max_record_bytes : Int32,
+) -> Result[NodeEffectSourceCustodyOriginal, @node_journal.HostError] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
   let wire = @utf8.decode(row.body) catch { _ => return Err(pending) }
   guard @publication.decode_effect_source_custody_wire(wire, max_record_bytes)
     is Ok(custody) &&
@@ -938,14 +951,15 @@ fn node_effect_source_retirement_group(
         let mut seen_candidate = false
         let mut seen_primary = false
         let mut remaining = 0
-        let members : Set[String] = Set([])
+        let seen_holdings : Set[String] = Set([])
+        let mut members = 0
         for source in sources {
           guard @publication.captured_effect_source_artifact_cid(source) ==
             artifact_cid else {
             continue
           }
           let key = @publication.captured_effect_source_holding_cid(source)
-          guard !members.contains(key) &&
+          guard !seen_holdings.contains(key) &&
             @publication.captured_effect_source_payload_facts(
               source,
               admitted_run.definition,
@@ -955,10 +969,8 @@ fn node_effect_source_retirement_group(
             scope.store_authority_cid else {
             return Err(pending)
           }
-          members.insert(key)
-          seen_primary = seen_primary || key == material
+          seen_holdings.insert(key)
           let original = if key == candidate.row.key {
-            seen_candidate = true
             candidate
           } else {
             match
@@ -972,13 +984,18 @@ fn node_effect_source_retirement_group(
               Err(cause) => return Err(cause)
             }
           }
+          let in_group = @payload.publication_payload_material_identity(
+              original.request,
+            ) ==
+            material
+          let binding = if in_group { custody } else { original.custody }
           guard @publication.native_effect_source_custody_record_json(
               admitted_run.definition,
               source,
-              custody.request_wire,
+              binding.request_wire,
               scope.store_authority_cid,
-              custody.physical_digest,
-              custody.physical_bytes,
+              binding.physical_digest,
+              binding.physical_bytes,
               original.custody.cleanup_complete,
               scope.max_record_bytes,
             )
@@ -986,6 +1003,12 @@ fn node_effect_source_retirement_group(
             @utf8.encode(exact) == original.row.body else {
             return Err(pending)
           }
+          if !in_group {
+            continue
+          }
+          members += 1
+          seen_candidate = seen_candidate || key == candidate.row.key
+          seen_primary = seen_primary || key == material
           if !original.custody.cleanup_complete {
             remaining += 1
           }
@@ -999,7 +1022,7 @@ fn node_effect_source_retirement_group(
         guard seen_candidate &&
           seen_primary &&
           remaining > 0 &&
-          (members.length() > 1) == (found is Some(_)) else {
+          (members > 1) == (found is Some(_)) else {
           return Err(pending)
         }
         Ok({ peers: FixedArray::from_array(peers), last: remaining == 1, })

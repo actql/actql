@@ -473,29 +473,48 @@ test "Native original packet lookup refuses tampering foreign context and replac
       before.effect_material_originals.unwrap(),
       host.database,
     ).unwrap()
-    let changed = match mutation {
-      "wire" => { ..packet, materials_wire: packet.materials_wire + " ", }
-      "cid" => { ..packet, materials_cid: "sha256:" + "f".repeat(64), }
-      "intent" => { ..packet, intent_cid: "sha256:" + "f".repeat(64), }
-      "request" => { ..packet, request_scope_cid: "sha256:" + "f".repeat(64), }
-      "run" => { ..packet, run_definition_cid: "sha256:" + "f".repeat(64), }
-      _ => { ..packet, submission_reference: "{}", }
+    let (table_name, key, damaged) = if mutation == "wire" {
+      let (_, chunks) = prepare_effect_material_original_packet(packet).unwrap()
+      let (key, body) = chunks[0]
+      ("client_task_run_materials", key, @utf8.encode(body + " "))
+    } else {
+      let changed = match mutation {
+        "cid" => { ..packet, materials_cid: "sha256:" + "f".repeat(64), }
+        "intent" => { ..packet, intent_cid: "sha256:" + "f".repeat(64), }
+        "request" =>
+          { ..packet, request_scope_cid: "sha256:" + "f".repeat(64), }
+        "run" => { ..packet, run_definition_cid: "sha256:" + "f".repeat(64), }
+        _ => { ..packet, submission_reference: "{}", }
+      }
+      let (locator, _) = prepare_effect_material_original_packet(changed).unwrap()
+      (
+        "client_runs",
+        @host.client_request_scope_cid(request),
+        run_record_body({ ..before, effect_material_originals: Some(locator), }).unwrap(),
+      )
     }
+    // Corrupt the physical original so that even a foreign locator reaches the
+    // lookup. The ordinary writer is allowed to reject such a locator first.
+    let read = () => {
+      read_client_journal_value(host.database, table_name, key, None)
+    }
+    let row = read().unwrap()
     host.journal
     .transaction(() => {
-      host.journal
-      .save({
-        ..before,
-        effect_material_originals: Some(
-          prepare_effect_material_original_packet(changed).unwrap().0,
-        ),
-      })
+      compare_exchange_client_journal_value(
+        host.database,
+        table_name,
+        key,
+        row.revision,
+        damaged,
+        standalone_journal_access(host.database),
+      )
       .map(_ => ())
+      .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
     })
     .unwrap()
-    let corrupted = run_record_body(
-      host.journal.retained(request).unwrap().unwrap(),
-    ).unwrap()
+    let corrupted = read().unwrap()
+    assert_eq(corrupted.body, damaged)
     assert_true(
       host.lookup_submitted_effect_material_original(
         epoch_test_crypto(),
@@ -507,10 +526,9 @@ test "Native original packet lookup refuses tampering foreign context and replac
       )
       is Err(Journal(CustodyLost)),
     )
-    assert_eq(
-      run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap(),
-      corrupted,
-    )
+    let after = read().unwrap()
+    assert_eq(after.revision, corrupted.revision)
+    assert_eq(after.body, corrupted.body)
     assert_false(before.dispatch_reserved)
     assert_false(before.physical_start_claimed)
     host.close().unwrap()

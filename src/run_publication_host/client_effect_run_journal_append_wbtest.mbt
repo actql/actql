@@ -917,6 +917,11 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     ("client_effect_custody", witness),
     ("client_checkpoint_id_index", cp_location),
   ]
+  for entry in successor {
+    if entry.0 == CLIENT_TASK_MATERIAL_NAMESPACE {
+      actual_rows.push(entry)
+    }
+  }
   let early_rows = actual_rows.copy()
   early_rows[2] = ("client_runs", inventory_row(key, body))
   let selected_policy = (
@@ -1343,7 +1348,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   }
   let page = client_checkpoint_pending_page(scope, "", 1).unwrap()
   let listing = @encode.writer(8192, 54, 8)
-  let reads : Array[String] = []
+  let reads : Array[(String, String)] = []
   page
   .write(
     listing,
@@ -1355,7 +1360,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         binding,
         cp_location,
         (table, key) => {
-          reads.push(table)
+          reads.push((table, key))
           Ok(indexed.read(table, key))
         },
         row => {
@@ -1376,9 +1381,22 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   )
   .unwrap()
   assert_eq(@encode.finish(listing), "{\"items\":[" + body + "]}")
-  assert_eq(reads, [
-    "client_runs", "client_run_reference_index", "client_submitted_intents", "client_effect_custody",
+  assert_eq(reads.map(pair => pair.0), [
+    "client_runs",
+    "client_run_reference_index",
+    "client_submitted_intents",
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    "client_effect_custody",
   ])
+  assert_eq(
+    reads
+    .filter(pair => pair.0 == CLIENT_TASK_MATERIAL_NAMESPACE)
+    .map(pair => pair.1),
+    client_task_material_read_keys(client_request_scope_cid(request)),
+  )
   assert_true(view.pending_page_original(until) is None)
   let expired_listing = @encode.writer(8192, 54, 8)
   page
