@@ -9,7 +9,10 @@ import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {mkdir, readFile, rename, rm, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {userInfo} from 'node:os';
 import {publishInstalledEffect} from '../../../host-node/embedded-local.mjs';
+import {bytesCid} from '../../../host-node/local-account-config.mjs';
+import {prepareOrdinaryHostJournal} from '../../../host-node/ordinary-host-journal.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import test, {type TestContext} from 'node:test';
@@ -92,18 +95,25 @@ async function resumed(setup: Setup, execution: Run) {
   return {host, attached, state};
 }
 
-test('configured Salesforce publication admits only its unused installation shell', async t => {
+test('configured Salesforce Host admits only its unused installation shell', async t => {
   const setup = await readComputeEffectInstallation(t);
   const directory = join(setup.root, 'state');
   const publication = join(directory, 'publication');
+  const index = join(publication, 'delivery-attempts.sqlite3');
+  const originalIndex = await readFile(index);
   const declaration = join(setup.root, 'effect-publication.json');
-  const original = await readFile(declaration);
-  const initialRequests = setup.org.seen.length;
   const publish = () => publishInstalledEffect({directory,
     effectProfilePath: join(setup.root, 'effect-profile.json'),
     resolveEffectSecret: async () => 'test-only-secret'});
-  async function assertRefused(primaryCode = 'LocalAccountJournalOriginalUnavailable') {
-    await assert.rejects(publish(), error => {
+  async function open() {
+    const host = await setup.openHost();
+    await host.close();
+  }
+  async function assertRefused(primaryCode = 'LocalAccountJournalOriginalUnavailable',
+      operation: () => Promise<unknown> = open) {
+    const original = await readFile(declaration);
+    const initialRequests = setup.org.seen.length;
+    await assert.rejects(operation(), error => {
       const issue = error as {code?: string; primaryFailure?: {code?: string}};
       assert.equal(issue.code, 'InstalledHostInitializationFailed');
       assert.equal(issue.primaryFailure?.code, primaryCode);
@@ -123,17 +133,51 @@ test('configured Salesforce publication admits only its unused installation shel
   await assertRefused('UnknownPublicationStoreFormat');
   await rm(publication);
   await rename(displaced, publication);
-  const foreignObject = join(publication, 'retained');
-  await writeFile(foreignObject, 'retained');
+  const objects = join(publication, 'objects');
+  const displacedObjects = join(setup.root, 'objects-original');
+  await rename(objects, displacedObjects);
+  await symlink(displacedObjects, objects, 'dir');
   await assertRefused();
-  await rm(foreignObject);
+  await rm(objects);
+  await rename(displacedObjects, objects);
+  for (const parent of [publication, objects]) {
+    const foreignObject = join(parent, 'retained');
+    await writeFile(foreignObject, 'retained');
+    await assertRefused();
+    await rm(foreignObject);
+  }
   const requests = join(directory, 'requests');
   await mkdir(requests);
-  await assertRefused('LegacyHostRootFormat');
+  await assertRefused();
+  const marker = join(directory, 'host-format.json');
+  const savedMarker = join(setup.root, 'host-format-original.json');
+  await rename(marker, savedMarker);
+  await assertRefused('LegacyHostRootFormat', publish);
+  await rename(savedMarker, marker);
   await rm(requests, {recursive: true});
   const published = await publish() as {mappings: readonly {mappingRef: string}[]};
   assert.equal(published.mappings[0].mappingRef, setup.mappingRef);
   await assert.rejects(readFile(join(directory, 'state', 'client.sqlite3')), {code: 'ENOENT'});
+
+  const storeAuthority = bytesCid(Buffer.from(JSON.stringify({
+    version: 'actql-local-store-owner/0.1', root: directory, principalId: userInfo().username,
+  })));
+  const prepared = () => prepareOrdinaryHostJournal({host: {}, installation: {root: directory}, generation: {}});
+  const roster = {kind: 'configured' as const, files: [], publicationAuthority: storeAuthority};
+  async function admit(selected?: Parameters<ReturnType<typeof prepared>['prepareCanonicalRoot']>[0]) {
+    const view = prepared();
+    try {return await view.prepareCanonicalRoot(selected);}
+    finally {assert.equal((await view.close()).pending, false);}
+  }
+  const refusal = {code: 'LocalAccountJournalOriginalUnavailable'};
+  await assert.rejects(admit(), refusal);
+  await assert.rejects(admit({...roster, publicationAuthority: 'sha256:' + 'f'.repeat(64)}), refusal);
+  assert.equal(await admit(roster), 'fresh');
+  assert.deepEqual(await readFile(index), originalIndex);
+  const database = new DatabaseSync(index);
+  try {database.exec("INSERT INTO grant_uses VALUES ('used-grant', 1)");}
+  finally {database.close();}
+  await assertRefused();
 });
 
 test('typed values and nulls are held, approved across restarts and written once as approved',
