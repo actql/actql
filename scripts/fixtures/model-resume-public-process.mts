@@ -264,8 +264,10 @@ if (projectSource !== undefined) {
   const load = process.dlopen;
   const sourceDirectories = new WeakSet<object>();
   const listings = new WeakSet<object>();
-  process.dlopen = function(module, filename, flags) {
-    load.call(process, module, filename, flags);
+  process.dlopen = function(...args) {
+    // Preserve the omitted flags argument so Node can select its default mode.
+    load.apply(process, args);
+    const [module] = args;
     const native = (module as NodeJS.Module).exports;
     if (typeof native.fileRootNext !== 'function') return;
     const {openFileRoot, openFileDirectory, fileRootNext} = native;
