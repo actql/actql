@@ -508,14 +508,13 @@ pub fn client_node_values_policy_allows_operation(
 pub fn client_node_accountless_https_metadata(
   database : Bool,
   has_host_signing : () -> Bool,
-  observation : Bool,
   settings : () -> String,
   has_decider : () -> Bool,
   has_old_marker : () -> Bool,
 ) -> String {
   match
     @publication_host.select_client_local_node_accountless_https_metadata(
-      database, has_host_signing, observation, settings, has_decider, has_old_marker,
+      database, has_host_signing, settings, has_decider, has_old_marker,
     ) {
     @publication_host.NoAccountlessMetadata => "none"
     @publication_host.EmptyAccountlessMetadata => "empty"

@@ -2702,7 +2702,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let accountlessMetadata: 'none' | 'empty' | 'retained' = 'none';
   if (missingRemoteSubmissionAccount !== undefined) {
     const runtime: Readonly<{
-      clientNodeAccountlessHttpsMetadata(database: boolean, hasHostSigning: () => boolean, observation: boolean,
+      clientNodeAccountlessHttpsMetadata(database: boolean, hasHostSigning: () => boolean,
         settings: () => string, hasDecider: () => boolean, hasOldMarker: () => boolean): 'none' | 'empty' | 'retained';
     }> = await import(runtimeUrl.href);
     function checkpointSettings() {
@@ -2711,7 +2711,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return installedCheckpointServices(authorization);
     }
     accountlessMetadata = runtime.clientNodeAccountlessHttpsMetadata(hasCanonicalHostDatabase(root),
-      () => authorization?.hostKey !== undefined, observationConnection !== undefined, checkpointSettings,
+      () => authorization?.hostKey !== undefined, checkpointSettings,
       () => authorization != null && hasInstalledHostDecider(authorization),
       () => existsSync(join(root, 'host-format.json')));
   }
@@ -4715,8 +4715,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   if (emptyMetadataOwner !== undefined) {
     const delivery = createDiagnosticObserver(authorization?.observe);
+    let observation: InstalledObservation;
     try {
       if (originalSourcePreparation === undefined) await preparation.prepareManagedCompute();
+      observation = installHostObservation(observationConnection);
       reportSubmissionEpochAvailability(delivery);
       const scope = Object.freeze({namespaceId, authorityScopeCid: configuredHostScope()});
       const runtime = moon as typeof moon & Readonly<{
@@ -4731,8 +4733,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return emptyMetadataOwner.assertCurrent();
       };
       const hostConnection = bindInstalledHostConnection(moon, 'remote', principalId, scope, current);
-      const readAuthorization = createLocalReadAuthorizations({moon, authorization, principalId, ...scope});
-      const {check} = checkForConnection(hostConnection, authorization);
+      const readAuthorization = createLocalReadAuthorizations({moon, authorization, principalId, ...scope, observation});
+      const {check} = checkForConnection(hostConnection, authorization, observation);
       const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
         readAuthorization.staticPlanImmediate, {kind: 'configured'});
       const {resultReadLimits} = resultReadSettings();
@@ -4774,7 +4776,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         observe: delivery,
       } satisfies HttpHost['hostOperations'];
       return Object.assign(host, {initialControl: preparation.initialControl, retireModelRuntime, diagnostic: delivery,
-        sourceProfile, installedEffect, hostOperations,
+        sourceProfile, installedEffect, hostOperations, observation,
         assertRequestCurrent(operation: string) {
           if (!runtime.clientNodeAccountlessHttpsOperation(operation)) throw clientOperationError('ClientConnectionDenied');
           current();
@@ -4790,7 +4792,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     } catch (cause) {
       delivery.close();
       throw await retainInstalledHostInitializationFailure(cause,
-        {sourceProfile, installedEffect, initialControl: preparation.initialControl});
+        {sourceProfile, installedEffect, observation, initialControl: preparation.initialControl});
     }
   }
   if (useCanonicalResult) {
