@@ -7093,7 +7093,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 store: local.publisher.view, control, plan, publicationInventory: {...execution.publicationInventory,
                   programDefinitionCid: moon.clientProgramDefinitionCid(prepared)},
               });
-              return publication.publishCompleted({accepted, control, now, signal,
+              const published = await publication.publishCompleted({accepted, control, now, signal,
                 principal: local.principal, connection: local.connection,
                 current: publicationCurrent, authorize: () => publicationCurrent(), retainPublisher() {},
                 execution: {...execution, publicationPreflight}, resource: undefined, resultSource: value => value,
@@ -7101,6 +7101,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   if (!publicationCurrent()) throw clientOperationError('ClientConnectionDenied');
                 }, body),
               });
+              // Publication has acknowledged the Run before the Evidence copy.
+              clearInterval(renewal);
+              return published;
             };
             let stopped: AbortSignal | undefined;
             let unresolved = false;

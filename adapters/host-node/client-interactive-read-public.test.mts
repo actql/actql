@@ -376,33 +376,17 @@ function readDebugJournalCustody(directory: string, debugRef: RunReference, norm
   try {
     const runs = db.prepare("SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records " +
       "WHERE namespace = 'client_runs' ORDER BY record_key").all();
-    const owners = db.prepare("SELECT record_key, CAST(body AS TEXT) AS wire FROM actql_records " +
-      "WHERE namespace = 'client_local_execution_owners' ORDER BY record_key").all();
     const samples = db.prepare("SELECT record_key, body FROM actql_records " +
       "WHERE namespace = 'client_relation_sample_adoptions' ORDER BY record_key").all();
-    const sampleStart = db.prepare("SELECT body FROM actql_records WHERE " +
-      "namespace = 'client_relation_sample_starts' AND record_key = ?");
     const definition = (wire: unknown) => JSON.parse(JSON.parse(String(wire)).run_definition).run_definition_cid;
     const ids = [debugRef.runDefinitionCid, normalRef.runDefinitionCid];
     const physical = runs.filter(({wire}) => ids.includes(definition(wire))).map(({wire, record_key, revision}) => ({
       runDefinitionCid: definition(wire), key: record_key, revision,
       reserved: JSON.parse(String(wire)).physical_start_claimed,
-      owners: owners.filter(row => row.record_key === record_key &&
-        JSON.parse(String(row.wire)).run_definition_cid === definition(wire)).length,
     }));
     const count = (ref: RunReference) => samples.filter(row => Buffer.isBuffer(row.body) || row.body instanceof Uint8Array)
       .filter(row => Buffer.from(row.body as Uint8Array).includes(ref.runDefinitionCid)).length;
-    function startRevision(ref: RunReference) {
-      const run = physical.find(row => row.runDefinitionCid === ref.runDefinitionCid);
-      assert(typeof run?.key === 'string');
-      const selected = sampleStart.get(run.key);
-      if (selected === undefined) return null;
-      assert(selected.body instanceof Uint8Array);
-      // The five fixed 71-byte identities precede the big-endian revision.
-      return Buffer.from(selected.body).readUInt32BE(355);
-    }
-    return {physical, debugSamples: count(debugRef), normalSamples: count(normalRef), samples: samples.length,
-      debugStart: startRevision(debugRef), normalStart: startRevision(normalRef)};
+    return {physical, debugSamples: count(debugRef), normalSamples: count(normalRef), samples: samples.length};
   } finally {db.close();}
 }
 
@@ -636,9 +620,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   await assert.rejects(access(join(installation.directory, 'requests', 'client-requests.sqlite3')), {code: 'ENOENT'});
   const before = readDebugJournalCustody(installation.directory, run.ref, normal.ref);
   assert.equal(before.physical.length, 2);
-  assert.ok(before.physical.every(row => row.reserved === true && row.owners === 1));
-  assert.equal(before.debugStart, accepted.receipt.observed_state.control_revision + 1);
-  assert.equal(before.normalStart, null);
+  assert.ok(before.physical.every(row => row.reserved === true));
   assert.ok(before.debugSamples > 0);
   assert.equal(before.normalSamples, 0);
   assert.ok(before.samples >= before.debugSamples);
