@@ -31,7 +31,8 @@ import {inventory, verifyPackageRelease} from './package-release.mjs';
 import {assertReleaseProjectCohort, prepareReleaseProjectNode, retainReleaseProjectArchives, runReleaseProjectCli} from './release-project-sequence-install.mjs';
 import {runReleaseProjectSequences, projectTargetSnapshot, requiredProjectReplacements, projectCliExpectedExit} from './release-project-sequences.mjs';
 import {runNativeFileCurrentnessScenarios, runNativeSaveBeforeAllocationCancellationScenario,
-  runNativeSaveCancellationScenario, runNativeSaveVerificationCancellationScenario} from './native-save-cancellation-scenario.mjs';
+  runNativeSaveCancellationScenario, runNativeSaveVerificationCancellationScenario,
+  runNativeAtomicPublicationCrashScenario} from './native-save-cancellation-scenario.mjs';
 import {runOriginalMockRegressions} from './native-cli-mock-regressions.mjs';
 import type {NativeMockHarnessRecord} from './native-approval-performance.mjs';
 
@@ -395,6 +396,8 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       const locked = await observeInstalledCancellationWhileStoreLocked(root, runScenarioCommand);
       const live = await runNativeSaveCancellationScenario({root, binary: installedNative,
         environment: nativeEnvironment, run: runScenarioCommand, crash: false});
+      await runNativeAtomicPublicationCrashScenario({root, binary: installedNative,
+        environment: nativeEnvironment, run: runScenarioCommand});
       const verification = await runNativeSaveVerificationCancellationScenario({root, binary: installedNative,
         environment: nativeEnvironment, run: runScenarioCommand});
       const reopened = await runNativeSaveCancellationScenario({root, binary: installedNative,

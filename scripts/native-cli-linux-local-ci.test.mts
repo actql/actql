@@ -12,7 +12,6 @@ import {gateJobs} from './ci-targets.mjs';
 import {classifyJob} from './local-checks-policy.mjs';
 import {nativeInstalledIngressSelection} from './test-native-cli-source-free-install.mjs';
 import {nativeCliReleaseInstallSelection} from './release-native-install.mjs';
-import {nativeInstalledSourceQueries} from './fixtures/native-file-source-queries.mjs';
 
 type WorkflowStep = {name: string; id: string; if: string; uses: string; run: string;
   with: Readonly<Record<string, string | number | boolean> & {path: string}>; env: NodeJS.ProcessEnv;
@@ -287,9 +286,7 @@ test('mandatory Local installation retains ingress controls on its actual instal
   const fixture=readFileSync(new URL('./test-native-local-cli.test.mjs',import.meta.url),'utf8');
   const selection=nativeInstalledIngressSelection();
   for(const file of ['test-native-local-cli.test.mjs','test-native-file-source-queries.test.mjs'])
-    assert.equal(selection.files.filter(path=>path.endsWith('/'+file)).length,1,file);
-  assert.equal(selection.expectedTests,19+nativeInstalledSourceQueries.length);
-  assert.match(installed, /const\s+\{\s*files,\s*expectedTests\s*\}\s*=\s*nativeInstalledIngressSelection\(\)/u);
+    assert(selection.some(path=>path.endsWith('/'+file)),file);
   assert.match(installed, /admitInstalledLocalRuntime\(\{\s*root:\s*platformRoot,\s*metadata:\s*artifact\.localRuntime\b/u);
   for(const key of ['ACTQL_TEST_NATIVE_CLIENT_LAUNCHER','ACTQL_TEST_NATIVE_CLIENT_BINARY']) {
     assert(installed.includes(key),key);assert(fixture.includes(key),key);

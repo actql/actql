@@ -129,6 +129,11 @@ fn local_execute_original_publish_values(
   .publication_invocation(65536, 8192, 64)
   .unwrap_or_else(() => stop("LocalValuesPublicationEvidenceUnavailable"))
   |> ignore
+  let terminal = if store.uses_combined_publication() {
+    Some(publisher.atomic_values_terminal(reference))
+  } else {
+    None
+  }
   let service = match
     work.install_publication_service(
       store,
@@ -140,6 +145,7 @@ fn local_execute_original_publish_values(
       request_authorize=Some((context, facts) => {
         publisher.authorize_request(context, facts)
       }),
+      terminal~,
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -199,6 +205,7 @@ fn local_execute_original_publish_values(
     pending,
     evidence_entries,
     compiled,
+    terminal~,
     model=model_leader,
   )
 }
@@ -229,6 +236,9 @@ fn local_original_values_result_contexts(
 }
 
 ///|
+extern "C" fn native_publication_commit_race_barrier() = "actql_native_publication_commit_race_barrier"
+
+///|
 // The same original Journal/Store/Saved continuation for each selected Work.
 fn local_commit_original_publication(
   selection : LocalCommandBusinessPreparation,
@@ -241,6 +251,7 @@ fn local_commit_original_publication(
   pending : @local_publication.NativePreparedCapturedRunPublication,
   evidence_entries : Int32,
   compiled : @run_host.ClientCompiledRun,
+  terminal~ : @local_host.NativeAtomicValuesTerminal? = None,
   model~ : @local_host.NativeClientMockModelWork? = None,
 ) -> String raise ClientStop {
   // The existing Journal fence owns the parent Read, while each Store method
@@ -285,29 +296,34 @@ fn local_commit_original_publication(
     if !published.committed {
       stop("LocalPublicationNeedsReconciliation")
     }
+    native_publication_commit_race_barrier()
+    let atomic_saved = terminal.bind(value => value.committed())
+    let observed_at = match atomic_saved {
+      Some((_, at)) => at
+      None => local_utc_now()
+    }
     let saved = match
       selection.host.observe_publication_run_state(
-        publisher,
-        pending,
-        local_utc_now(),
-        evidence_entries,
-        16,
-        1000,
+        publisher, pending, observed_at, evidence_entries, 16, 1000,
       ) {
       Ok(observed) => {
         // Retain the same accepted receipt before the following Journal action.
         // The command cuts this alias only in existing publication-child cleanup.
         business.run_receipt_original = Some(FreshRunReceipt(observed))
-        selection.capture
-        .retain_observed_run_state_in_original_read(
-          settings.principal,
-          settings.connection,
-          reference,
-          request,
-          observed,
-          @env.now().to_double(),
-        )
-        .unwrap_or_else(() => stop("LocalRunStateNeedsReconciliation"))
+        match atomic_saved {
+          Some((saved, _)) => saved
+          None =>
+            selection.capture
+            .retain_observed_run_state_in_original_read(
+              settings.principal,
+              settings.connection,
+              reference,
+              request,
+              observed,
+              @env.now().to_double(),
+            )
+            .unwrap_or_else(() => stop("LocalRunStateNeedsReconciliation"))
+        }
       }
       Err(Journal(@local_host.AuthorizationDenied)) => {
         if !publisher.current() ||

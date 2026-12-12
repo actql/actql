@@ -39,7 +39,6 @@ const authorizationSettings = [
 
 const none = {runs: 0, dispatchReservations: 0, physicalReservations: 0};
 const once = {runs: 1, dispatchReservations: 1, physicalReservations: 1};
-const legacySigned = ['checkpoint-journal.sqlite3', 'client-requests.sqlite3', 'delivery-attempts.sqlite3'];
 const options = {format: 'json'} as const;
 
 function assertAcceptedRun(directory: string, legacy: readonly string[]) {
@@ -72,7 +71,7 @@ for (const [setting, authorization] of authorizationSettings) {
       ...(authorization === undefined ? {} : {installation: {authorization}})});
     try {
       await completeOneRun(client);
-      assertAcceptedRun(stateDir, setting === 'allow' ? legacySigned : []);
+      assertAcceptedRun(stateDir, []);
     } finally {await client.close();}
   });
 

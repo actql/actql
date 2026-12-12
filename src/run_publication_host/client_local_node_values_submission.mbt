@@ -563,6 +563,7 @@ pub fn[E] prepare_client_local_node_effect_first_write(
       body: candidate.ready.body,
     },
     preparing_revision: None,
+    reopened_debug_park: None,
     companion: Effect(materials),
   }
   Ok(

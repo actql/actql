@@ -55,6 +55,12 @@
       "name": "actql_effect_source_holding_pending",
       "table": "actql_records",
       "ddl": "CREATE INDEX {{pendingEffectHolding.name}} ON {{pendingEffectHolding.table}}(record_key) WHERE {{pendingEffectHolding.predicate}}"
+    },
+    "relationSampleAdoptionOrdinalIndex": {
+      "kind": "index",
+      "name": "actql_relation_sample_adoption_ordinal",
+      "table": "actql_records",
+      "ddl": "CREATE UNIQUE INDEX actql_relation_sample_adoption_ordinal ON actql_records({{relationSampleAdoption.ordinal}}) WHERE {{relationSampleAdoption.predicate}}"
     }
   },
   "privateEffectResultRecoveryIndex": {

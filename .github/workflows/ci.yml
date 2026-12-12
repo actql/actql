@@ -1963,7 +1963,7 @@ jobs:
         env:
           ACTQL_TEST_PRESERVE_SCRATCH: '1'
         run: node scripts/test-packed-hubspot-source.mjs --ci --mock-kintone-approval
-      - name: Test packed Embedded Local Checkpoint and Named Result
+      - name: Test packed Embedded Local preparation refusal
         if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         run: npm run check:packed-embedded-checkpoint
       - name: Test packed single INFER capture and replay

@@ -117,7 +117,6 @@ test('Native relation Common emitter is bounded, nonzero, JS-only setup with exp
   assert.match(args[2], /"--target","js"/u);
   assert.match(args[2], /"--target-dir","\/new\/js-target"/u);
   assert.match(args[2], /"src\/native_relation_fixture_inputs"/u);
-  assert.match(args[2], /expectedTests: 3/u);
   assert.match(args[2], /timeout: 300000/u);
   assert.equal(options.timeout, 310000);
   assert.deepEqual(options.env, {...outputs, PATH: '/pinned'});

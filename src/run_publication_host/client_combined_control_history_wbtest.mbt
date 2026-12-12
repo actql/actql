@@ -33,8 +33,11 @@ test "combined control history observes only the authorized Saved Run" {
   ).unwrap()
   let principal = Ref("owner")
   let online = Ref(true)
+  let reads : Array[(String, String, Int64)] = []
+  let stored : Ref[ClientJournalPhysicalRow?] = Ref(None)
   fn lookup(operation) {
     read_client_combined_control_history(
+      cid("d"),
       definition,
       scope,
       operation,
@@ -48,6 +51,11 @@ test "combined control history observes only the authorized Saved Run" {
         })
         is @authorization.Allow(_)
       },
+      (namespace_name, key, limit) => {
+        reads.push((namespace_name, key, limit))
+        Ok(stored.val)
+      },
+      (bytes, nodes, depth) => bytes <= 4096 && nodes == 64 && depth == 8,
       65536,
       1000,
       32,
@@ -72,4 +80,77 @@ test "combined control history observes only the authorized Saved Run" {
   }
   online.val = false
   assert_true(lookup(ref_wire) is Err(@publication.ControlHistoryReadDenied))
+  assert_eq(reads, [("client_run_control_receipts", cid("d") + "/7", 4096L)])
+  online.val = true
+  let run_ref = "{\"authorityScopeCid\":\"" +
+    scope +
+    "\",\"namespaceId\":\"scope\",\"runDefinitionCid\":\"" +
+    definition_cid +
+    "\"}"
+  let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
+  let operation_id = "境".repeat(256)
+  let command = @publication.seal_run_evidence_value(
+    "control_command",
+    "{\"version\":\"actql-control-command/0.1\",\"operation\":\"resume\",\"operation_id\":\"" +
+    operation_id +
+    "\",\"run_ref\":" +
+    run_ref +
+    ",\"expected_control_revision\":7,\"interval\":{\"until\":\"terminal\",\"guards\":null}}",
+    bytes,
+    nodes,
+    depth,
+  ).unwrap()
+  let park : ClientDebugPark = {
+    paused_at: "2026-10-11T00:01:00.000Z",
+    expires_at: "2026-10-11T00:02:00.000Z",
+    step_id: Some(cid("b")),
+    logical_map_cid: Some(cid("c")),
+    task: None,
+  }
+  let receipt = @publication.issue_local_debug_resume_receipt(
+    definition,
+    command,
+    park
+    .boundary_wire("scope", scope, definition_cid, 7L, bytes, nodes, depth)
+    .unwrap(),
+    8,
+    "2026-10-11T00:01:30.000Z",
+    bytes,
+    nodes,
+    depth,
+  ).unwrap()
+  let mutation = client_combined_control_receipt_mutation(cid("d"), 7, receipt).unwrap()
+  let receipt_wire = @publication.run_evidence_value_json(receipt)
+  assert_eq(mutation.body, @utf8.encode(receipt_wire))
+  assert_true(mutation.expected_revision is None)
+  assert_eq(mutation.target.key, cid("d") + "/7")
+  stored.val = Some({
+    key: mutation.target.key,
+    revision: 0L,
+    body: mutation.body,
+  })
+  let operation = ref_wire
+    .replace(
+      old=cid("8"),
+      new=@publication.run_evidence_value_identity(command),
+    )
+    .replace(
+      old="\"operation_id\":\"entry\"",
+      new="\"operation_id\":\"" + operation_id + "\"",
+    )
+  assert_true(
+    lookup(operation).unwrap().contains("\"receipt\":" + receipt_wire),
+  )
+  assert_true(
+    lookup(ref_wire).unwrap().contains("control_operation_unobserved"),
+  )
+  stored.val = stored.val.map(row => { ..row, revision: 1L, })
+  assert_true(
+    lookup(operation)
+    is Err(
+      @publication.ControlHistoryOriginalIssue(
+        CombinedControlHistoryReceiptCorrupt,
+      ),
+    ),
+  )
 }
