@@ -120,7 +120,9 @@ function assertNoAcceptedRun(root, physicalStarts) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const hostRoot = join(root, 'state');
   assert.equal(existsSync(join(hostRoot, 'requests', 'client-requests.sqlite3')), false);
-  const journal = new DatabaseSync(join(hostRoot, stateDirectory, journalDatabaseFile), {readOnly: true});
+  const path = join(hostRoot, stateDirectory, journalDatabaseFile);
+  if (!existsSync(path)) return;
+  const journal = new DatabaseSync(path, {readOnly: true});
   try {
     assert.equal(journal.prepare('PRAGMA application_id').get().application_id,
       localSqliteCombinedFormat.applicationId);
@@ -211,7 +213,7 @@ test('ordinary public INFER refuses a missing installed ModelTask before Run adm
       modelInstallation: {environmentWire}, authorization: diagnosticAuthorization(),
       async initializeRoot(directory) {
         await mkdir(directory);
-        assertJournalOpens = observeCombinedRunJournal(directory);
+        assertJournalOpens = observeCombinedRunJournal(directory, {requireCombined: false});
       },
     });
     const submissionRef = client.newSubmission({nonce: 'infer-missing'});

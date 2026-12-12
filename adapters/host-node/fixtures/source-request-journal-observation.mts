@@ -39,16 +39,19 @@ export function observeSourceRequestJournal(t: Pick<TestContext, 'mock'>, instal
       journal.close();
     }
   };
+  const counts = () => readSnapshot((prepare, combinedJournal) =>
+    combinedJournal ? combinedCounts(prepare) : separateCounts(prepare));
+  const unopenedCounts = () => {
+    assert.deepEqual([...opens], [], 'read-only checks leave the request Journal unopened');
+    assert.equal(existsSync(combined) || existsSync(separate), false,
+      'read-only checks leave the request Journal uncreated');
+    return {runs: 0, dispatchReservations: 0, physicalReservations: 0,
+      submissions: 0, issuedSubmissions: 0};
+  };
   return {
-    counts: () => readSnapshot((prepare, combinedJournal) =>
-      combinedJournal ? combinedCounts(prepare) : separateCounts(prepare)),
-    unopenedCounts() {
-      assert.deepEqual([...opens], [], 'read-only HTTPS leaves the request Journal unopened');
-      assert.equal(existsSync(combined) || existsSync(separate), false,
-        'read-only HTTPS leaves the request Journal uncreated');
-      return {runs: 0, dispatchReservations: 0, physicalReservations: 0,
-        submissions: 0, issuedSubmissions: 0};
-    },
+    counts,
+    unopenedCounts,
+    countsForReadOnly: () => opens.size === 0 ? unopenedCounts() : counts(),
     keyedAdmissions: () => readSnapshot((prepare, combinedJournal) => {
       // The installed keyed Source route writes its raw inventory at admission.
       // Require that original even when a future Host selects another journal.

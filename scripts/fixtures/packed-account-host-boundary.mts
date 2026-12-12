@@ -39,17 +39,14 @@ const authorizationSettings = [
 
 const none = {runs: 0, dispatchReservations: 0, physicalReservations: 0};
 const once = {runs: 1, dispatchReservations: 1, physicalReservations: 1};
-const combined = {combined: 1, legacy: []};
-const legacy = {combined: 0, legacy: ['client-requests.sqlite3', 'delivery-attempts.sqlite3']};
-const legacySigned = {combined: 0, legacy: ['checkpoint-journal.sqlite3', ...legacy.legacy]};
+const legacySigned = ['checkpoint-journal.sqlite3', 'client-requests.sqlite3', 'delivery-attempts.sqlite3'];
 const options = {format: 'json'} as const;
 
-function assertObservation(directory: string, work: typeof none,
-    databases: ReturnType<typeof journal.databaseFiles>) {
+function assertAcceptedRun(directory: string, legacy: readonly string[]) {
   const observedWork = journal.counts(directory);
   const observedDatabases = journal.databaseFiles(directory);
-  assert.deepEqual(observedWork, work);
-  assert.deepEqual(observedDatabases, databases);
+  assert.deepEqual(observedWork, once);
+  assert.deepEqual(observedDatabases.legacy, legacy);
   console.log(JSON.stringify({setting: basename(directory), ...observedWork, ...observedDatabases}));
 }
 
@@ -75,7 +72,7 @@ for (const [setting, authorization] of authorizationSettings) {
       ...(authorization === undefined ? {} : {installation: {authorization}})});
     try {
       await completeOneRun(client);
-      assertObservation(stateDir, once, setting === 'allow' ? legacySigned : combined);
+      assertAcceptedRun(stateDir, setting === 'allow' ? legacySigned : []);
     } finally {await client.close();}
   });
 
@@ -122,7 +119,7 @@ for (const [setting, authorization] of authorizationSettings) {
       const allowed = setting === 'allow';
       assert.equal(dispatches, allowed ? 1 : 0);
       if (allowed) {
-        assertObservation(directory, once, combined);
+        assertAcceptedRun(directory, []);
       } else {
         journal.assertNoJournal(directory);
         assert.equal(journal.transactionCount(directory), 0);

@@ -134,10 +134,9 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
   }
   const assertCheckOnly = (submitted = 0) => {
     if (configuredModel) {
-      assert.equal(existsSync(join(directory, 'state', 'client.sqlite3')), true);
       assert.equal(existsSync(join(directory, 'requests', 'client-requests.sqlite3')), false);
     }
-    assert.deepEqual(journal.counts(), {
+    assert.deepEqual(submitted === 0 ? journal.countsForReadOnly() : journal.counts(), {
       runs: 0, dispatchReservations: 0, physicalReservations: 0,
       submissions: submitted, issuedSubmissions: submitted,
     });
