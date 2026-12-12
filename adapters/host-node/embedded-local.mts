@@ -36,7 +36,7 @@ import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
-import type {WireCheckpointPage, WireCheckpointReview, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
+import type {WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
 import {hostResultReadPolicy, hostResultStorePolicy, validOriginalResultPublicationExtent} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
 import {homedir, userInfo} from 'node:os';
@@ -1063,7 +1063,7 @@ import {enableNodeCompileCache} from './compile-cache.mjs';
 import * as publicationStoreModule from '../store-local/publication-store.mjs';
 import type {installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
-import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
+import {installCombinedCheckpointReads} from './client-checkpoint-review.mjs';
 import {checkpointSigner, hasInstalledCheckpointOptions, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
   selectInstalledCheckpointRoute, installedCheckpointLimits, withCombinedCheckpointDecision,
   hasInstalledHostDecider, installedHostDeciderOptions} from './client-checkpoints.mjs';
@@ -6309,63 +6309,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         request.signal?.throwIfAborted();
         current();
       });
-    function checkpoints(request: HostRequest<'checkpoints'>): WireCheckpointPage {
-      request.signal?.throwIfAborted();
-      current();
-      workspace.begin(request);
-      let failure: unknown;
-      try {
-        const {body, run, nested, construction} = bindNodeJournalReadFunding(workspace, request);
-        const {authorityCid, device, inode} = observeOriginalLocalPublisherDatabase(local.publisher.view);
-        const runtime = moon as typeof moon & Readonly<{
-          clientReadNodeCheckpointPage(journal: typeof local.journal.scopedFacts,
-            namespaceId: string, authorityScopeCid: string, storeAuthorityCid: string,
-            device: bigint, inode: bigint, after: string, limit: number, checkpointId: string | undefined,
-            at: string, access: Readonly<{
-              current(): boolean; fund_body: typeof body; fund_run: typeof run; fund_nested: typeof nested;
-              fund_construction: typeof construction;
-            }>): unknown;
-        }>;
-        const wire = checked(runtime.clientReadNodeCheckpointPage(local.journal.scopedFacts,
-          scope.namespaceId, scope.authorityScopeCid, authorityCid, device, inode,
-          request.after, request.limit, request.checkpointId, now(),
-          {current: () => checkpointConnection(request), fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction})) as string;
-        return JSON.parse(wire) as WireCheckpointPage;
-      } catch (cause) {failure = cause; throw cause;}
-      finally {workspace.close(request, failure);}
-    }
-    async function checkpointReview(request: HostRequest<'checkpoint-review'>): Promise<WireCheckpointReview> {
-      function authorized() {
-        request.signal?.throwIfAborted();
-        return checkpointConnection(request) && checkpointActors?.readers.has(request.principalId) === true;
-      }
-      if (checkpointLimits === undefined || !authorized()) throw clientOperationError('CheckpointReviewDenied');
-      workspace.begin(request);
-      let failure: unknown;
-      try {
-        const {body, run, nested, construction} = bindNodeJournalReadFunding(workspace, request);
-        const {authorityCid, device, inode} = observeOriginalLocalPublisherDatabase(local.publisher.view);
-        return await withCheckpointEvidenceKey(evidence => {
-          const storage = {...evidence, fund: construction};
-          const access = {current: authorized, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction};
-          const codec = INSTALLED_EFFECT_CHECKPOINT_LIMITS;
-          const limits = {max_wire_bytes: Math.min(request.maxBytes, checkpointLimits.maxReviewBytes),
-            max_nodes: codec.maxNodes, max_depth: codec.maxDepth};
-          const runtime = moon as typeof moon & Readonly<{
-            clientReadNodeCheckpointReview(journal: typeof local.journal.scopedFacts,
-              namespaceId: string, authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint,
-              checkpointCid: string, at: string, readLimits: typeof limits, services: typeof access, evidence: typeof storage): unknown;
-          }>;
-          const read = runtime.clientReadNodeCheckpointReview(local.journal.scopedFacts,
-            scope.namespaceId, scope.authorityScopeCid, authorityCid, device, inode, request.checkpointCid, now(),
-            limits, access, storage);
-          return Object.freeze({kind: 'review' as const, checkpointCid: request.checkpointCid,
-            artifactCid: runtimeField(read, 0) as string, contentBase64: runtimeField(read, 1) as string,
-            byteLength: runtimeField(read, 2) as number});
-        });
-      } catch (cause) {failure = cause; throw cause;}
-      finally {workspace.close(request, failure);}
-    }
+    const {checkpoints, checkpointReview} = installCombinedCheckpointReads({
+      moon, journal: local.journal.scopedFacts, publisher: local.publisher, workspace,
+      scope, now, current, checkpointConnection, readers: checkpointActors?.readers,
+      maxReviewBytes: checkpointLimits?.maxReviewBytes,
+    });
     type EffectResumeTarget = Readonly<{run_definition_cid: string; checkpoint_id: string; checkpoint_cid: string;
       scope: Readonly<{namespace_id: string; authority_scope_cid: string; store_binding: string}>}>;
     type TargetResumeAccess = Readonly<{current(): boolean;
