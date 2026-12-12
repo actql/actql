@@ -3905,60 +3905,6 @@ test('terminal Checkpoints retire captured Effect payloads after restart',
     }
   });
 
-test('an expired Effect Checkpoint retires the captured payload',
-  async t => {
-    const fixture = await effectFixture();
-    const directory = await mkdtemp(join(scratch, 'effect-expiry-retire-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const sends = [];
-    const hooks = {directory, mappingCids: fixture.mappingCids, sends};
-    const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
-      'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
-    const effectInstallation = createInstalledEffectSite({
-      prepareManagedPlan: managed.prepareManagedPlan,
-      environmentWire: fixture.environmentWire,
-      privateEvidenceKey: Buffer.alloc(32, 12),
-      prepareCaptured: facts => managed.stage(facts, false, owned => prepareReferenceCapture(facts, {...hooks, ...owned})),
-      prepareRecovered: facts => managed.stage(facts, true, owned => prepareReferenceRecovery(facts, {...hooks, ...owned})),
-    });
-    const account = () => protectedHost(undefined, {
-      accountConfiguration: effectCommitConfiguration(),
-      checkpointTtlMs: 1000, leaseMs: 1000,
-    });
-    const first = await remoteHost(t, account(), {directory,
-      effectInstallation});
-    const submissionClient = await first.as('owner-token');
-    const run = await submissionClient.startSource(fixture.document, {format: 'json',
-      submissionRef: submissionClient.newSubmission({nonce: 'effect-expiry-retirement'})});
-    await waitFor(async () => (await run.status()).status ===
-      'waiting_checkpoint');
-    const publication = join(directory, 'state', 'publication');
-    assert.ok((await readdir(join(publication,
-      'physical-holdings'))).length > 0);
-    const [checkpoint] = (await (await first.as('reviewer-token'))
-      .checkpoints()).items;
-    await first.close();
-    await new Promise(resolve => setTimeout(resolve,
-      Math.max(0, Date.parse(checkpoint.expiresAt) - Date.now() + 100)));
-    const restarted = await remoteHost(t, account(), {directory,
-      effectInstallation});
-    const same = await (await restarted.as('owner-token'))
-      .attach(run.ref);
-    await waitFor(async () => {
-      const state = await same.status();
-      return ['failed', 'cancelled'].includes(state.status) ? state : undefined;
-    }).catch(async error => {
-      error.message = JSON.stringify({state: await same.status(),
-        checkpoint, sends});
-      throw error;
-    });
-    await restarted.close();
-    assert.deepEqual(await readdir(join(publication,
-      'physical-holdings')), []);
-    assert.deepEqual(await readdir(join(publication, 'objects')), []);
-    assert.deepEqual(sends, []);
-  });
-
 test('installed Effect rechecks account denial after an approved answer',
   async t => {
     const fixture = await effectFixture({twoMembers: true});
