@@ -236,3 +236,20 @@ export function runFocusedTests(kind: string, args: readonly string[], options: 
     checked.status + '; evidence is incomplete\n');
   return checked.status || (evidenceError ? 1 : 0);
 }
+
+
+export function runFocusedNodeTestFiles(files: readonly string[],
+  options: Omit<FocusedOptions, 'expectedTests'> = {}) {
+  if (files.length === 0) throw new Error('No required Node test files');
+  const deadline = options.timeout === undefined ? undefined : performance.now() + options.timeout;
+  for (const file of files) {
+    const timeout = deadline === undefined ? undefined : Math.floor(deadline - performance.now());
+    if (timeout !== undefined && timeout <= 0) {
+      process.stderr.write('Required Node test files exhausted the existing deadline\n');
+      return 1;
+    }
+    const status = runFocusedTests('node', [file], {...options, timeout});
+    if (status !== 0) return status;
+  }
+  return 0;
+}

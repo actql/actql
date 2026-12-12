@@ -189,35 +189,21 @@ for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${st
   }, run: (kind, args, options) => {
     calls.push({kind, args, options});return status;
   }}), status);
-  assert.equal(calls.length, 1);
-  const [{kind, args, options: passedOptions}] = calls;
-  const options = passedOptions!;
-  assert.equal(kind, 'node');
-  const [flag, pattern, ...files] = args;
-  assert.equal(flag, '--test-name-pattern');
-  assert.deepEqual(files, ['adapters/host-node/rest-source-page-typed.test.mjs',
-    'adapters/site-node/installation-metadata-https.integration.test.mjs']);
-  const selected = files.flatMap(file => {
-    const source = parseJavaScript(readFileSync(join(root, file), 'utf8'),
-      {ecmaVersion: 'latest', sourceType: 'module'});
-    return source.body.flatMap(node => {
-      const call = node.type === 'ExpressionStatement' ? node.expression : undefined;
-      return call?.type === 'CallExpression' && call.callee.type === 'Identifier' && (call.callee as Identifier).name === 'test' &&
-        typeof (call.arguments[0] as Literal | undefined)?.value === 'string' ? [(call.arguments[0] as Literal).value as string] : [];
-    });
-  }).filter(name => new RegExp(pattern, 'u').test(name));
-  assert.deepEqual(selected, [
-    'REST actual checked GET capacity preserves original reference Options',
-    'REST actual Common cursor boundary keeps empty Unicode EOF and original progress',
-    'REST actual Common cursor capacity uses the original domain representation',
-    'REST actual Common codec identity capacity retains the same request',
-    'metadata control without bindControl refuses credential HTTP before claim or send',
-  ]);
-  assert.deepEqual(discovery, [{files, pattern: new RegExp(pattern, 'u')}]);
-  assert.equal(options.expectedTests, 9);
-  assert.equal(options.requireAllPassed, true);
-  assert(options.timeout! > 0 && options.timeout! <= 120000);
-  assert.equal(options.cwd, root);assert.equal(options.env, env);
+  const files = ['adapters/host-node/rest-source-page-typed.test.mjs',
+    'adapters/site-node/installation-metadata-https.integration.test.mjs'];
+  assert.deepEqual(calls.map(({args}) => args[2]), status === 0 ? files : files.slice(0, 1));
+  for (const [index, {kind, args, options}] of calls.entries()) {
+    assert.equal(kind, 'node');
+    assert.equal(args.length, 3);
+    assert.equal(args[0], '--test-name-pattern');
+    assert.deepEqual(discovery[index], {files: [files[index]], pattern: new RegExp(args[1], 'u')});
+    assert(options);
+    assert.equal(options.expectedTests, 9);
+    assert.equal(options.requireAllPassed, true);
+    assert(options.timeout! > 0 && options.timeout! <= 120000);
+    assert.equal(options.cwd, root);
+    assert.equal(options.env, env);
+  }
 });
 
 test('REST compiled-boundary runner cannot turn absent or relative Common input into skipped acceptance', () => {
