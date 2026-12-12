@@ -5,6 +5,7 @@ import type {WireCheckpointSummary} from '../../packages/client-wire/index.d.ts'
 // This interface describes its Checkpoint, Resolution and Model entry points.
 // The compiler output is selected only when a caller opens the runtime.
 export type CheckpointRuntime = Readonly<{
+  effectSourceReadCheckpointId(runId: string, scopeCid: string): string | undefined;
   effectTargetReadCheckpointId(runId: string, index: number): string;
   resumeRevalidationFailedCode(): string;
   approvalVerificationInput(approvalEvidenceWire: string): string;

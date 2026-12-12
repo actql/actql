@@ -539,12 +539,18 @@ test('a rejected Salesforce Effect Set writes nothing', async t => {
   await host.close();
 });
 
-for (const outcome of ['rejected', 'current-denial']) {
-  test(`a target read ${outcome} leaves no provider I/O or retained capture`, async t => {
+for (const {outcome, combinedSite} of [
+  {outcome: 'rejected', combinedSite: false},
+  {outcome: 'current-denial', combinedSite: false},
+  {outcome: 'current-denial', combinedSite: true},
+]) {
+  test(`a target read ${outcome} leaves no provider I/O or retained capture${combinedSite ? ' on the combined Host' : ''}`, async t => {
     const x = await setup(t, {targets: resources, read: 'delegate'});
+    const root = join(x.directory, 'state');
+    if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
     const before = x.installation.org.seen.length;
     let host = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration});
+      {configuration: x.configuration, combinedSite});
     const client = await host.as('owner-token');
     const run = await client.startSource(x.program,
       {format: 'json', submissionRef: client.newSubmission({nonce: 'target-refusal-' + outcome})});
@@ -553,18 +559,37 @@ for (const outcome of ['rejected', 'current-denial']) {
     assert.equal(checkpoint!.kind, 'read_access');
     await host.close();
     await answer(t, x, checkpoint, outcome === 'rejected' ? 'rejected' : 'approved',
-      run.ref.authorityScopeCid);
-    host = await remoteHost(t, x.installation, x.directory,
-      {configuration: outcome === 'rejected' ? x.configuration : hostConfiguration({read: 'deny'})});
+      run.ref.authorityScopeCid, combinedSite);
+    const configuration = outcome === 'rejected' ? x.configuration : hostConfiguration({read: 'deny'});
+    host = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
     const attached = await (await host.as('owner-token')).attach(run.ref);
     const expected = outcome === 'rejected' ? 'cancelled' : 'failed';
     await waitFor(async () => (await attached.status()).status === expected);
+    const state = await attached.status();
+    if (outcome === 'current-denial') {
+      assert.deepEqual(state.terminal_error, {
+        code: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
+        message: 'Resume revalidation failed; the continuation was not dispatched.',
+      });
+      assert.equal(state.result_available, false);
+    }
     assert.equal(x.installation.org.seen.length, before);
     assert.equal(writesOf(x.installation.org).length, 0);
     const remaining = await host.close();
     assert.equal(remaining!.storeCleanupPending, false);
     assert.deepEqual(remaining!.pendingRetention, []);
-    assert.deepEqual(await retained(x), {holdings: [], objects: []});
+    assert.deepEqual(await retained(x, {beforeCapture: combinedSite}), {holdings: [], objects: []});
+    if (combinedSite) {
+      const cold = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
+      const restored = await (await cold.as('owner-token')).attach(run.ref);
+      const saved = await restored.wait();
+      assert.equal(saved.run_id, state.run_id);
+      assert.equal(saved.status, expected);
+      assert.deepEqual(saved.terminal_error, state.terminal_error);
+      assert.equal(x.installation.org.seen.length, before);
+      await cold.close();
+      await assertNoLegacyModelDatabases(root);
+    }
   });
 }
 
@@ -753,10 +778,16 @@ for (const [label, change] of [
 }
 
 // What a closed Host still holds of an unpublished capture.
-async function retained(x: Setup) {
+async function retained(x: Setup, {beforeCapture = false} = {}) {
   const publication = join(x.directory, 'state', 'publication');
-  return {holdings: await readdir(join(publication, 'physical-holdings')),
-    objects: await readdir(join(publication, 'objects'))};
+  async function entries(directory: string) {
+    try {return await readdir(join(publication, directory));}
+    catch (error) {
+      if (beforeCapture && (error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    }
+  }
+  return {holdings: await entries('physical-holdings'), objects: await entries('objects')};
 }
 
 // A two-Resource Set, two rows each, approved and then changed only for the
