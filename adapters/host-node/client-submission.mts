@@ -447,6 +447,7 @@ type ValuesSubmitObservationPort = Readonly<{
   clientValuesSubmitAfterUnusedFlight(retained: boolean, outcome: WireSubmissionAttempt, requested: string): boolean;
   clientValuesSubmitObserved(point: 'joined' | 'dispatch', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied';
   clientValuesSubmitObserved(point: 'retained' | 'lost_reply', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied' | undefined;
+  clientValuesSubmitNeedsFirstPreparation(retained: boolean, refused: boolean): boolean;
   clientValuesSubmitDispatchOriginal(original: ValuesRetained | undefined, intentCid: string):
     Readonly<{retained: ValuesRetained; observe: boolean}>;
   clientValuesSubmitAdmission(reply: WireSubmitReply, namespaceId: string, authorityScopeCid: string):
@@ -595,8 +596,9 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
       let firstPreparationProblem: ProblemOutcome['problem'] | undefined;
-      if (problem === undefined && retained === undefined && preparation?.kind === 'prepared') {
-        firstPreparationProblem = validateBeforeFirstAdmission?.(preparedValue(preparation.value) as object);
+      if (validateBeforeFirstAdmission !== undefined && preparation?.kind === 'prepared' &&
+          decisions.clientValuesSubmitNeedsFirstPreparation(retained !== undefined, problem !== undefined)) {
+        firstPreparationProblem = validateBeforeFirstAdmission(preparedValue(preparation.value) as object);
         problem = firstPreparationProblem;
       }
       if (problem === undefined && preparation?.kind === 'prepared' && authorizePreparedSubmission !== undefined) {

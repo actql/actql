@@ -301,6 +301,41 @@ pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(
 }
 
 ///|
+pub(all) enum ClientNodeAccountlessHttpsMetadata {
+  NoAccountlessMetadata
+  EmptyAccountlessMetadata
+  RetainedAccountlessCheckpoints
+}
+
+///|
+/// Choose the metadata available to an HTTPS installation without an Account.
+/// The old marker is observed only for a root eligible for fresh admission.
+pub fn select_client_local_node_accountless_https_metadata(
+  database : Bool,
+  has_host_signing : () -> Bool,
+  observation : Bool,
+  settings : () -> String,
+  has_decider : () -> Bool,
+  has_old_marker : () -> Bool,
+) -> ClientNodeAccountlessHttpsMetadata {
+  if database {
+    if has_host_signing() {
+      RetainedAccountlessCheckpoints
+    } else {
+      NoAccountlessMetadata
+    }
+  } else if observation {
+    NoAccountlessMetadata
+  } else {
+    match settings() {
+      "none" | "signed" if !has_decider() && !has_old_marker() =>
+        EmptyAccountlessMetadata
+      _ => NoAccountlessMetadata
+    }
+  }
+}
+
+///|
 /// An HTTPS installation without a current Account can still serve its
 /// Checkpoints and static operations.
 pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(
@@ -328,6 +363,31 @@ pub fn client_local_node_accountless_https_operation(
     | "resolve" => true
     _ => false
   }
+}
+
+///|
+/// Namespace diagnostics and validation-only providers keep the original
+/// preparation order on the combined Journal.
+pub fn client_local_node_model_prepares_before_write(
+  combined_model : Bool,
+  retained_effect_root : Bool,
+  mock_installation : Bool,
+  configured_source_model : Bool,
+  explicit_source_namespace : Bool,
+  providers_exist : Bool,
+  has_validation_only_provider : () -> Bool,
+) -> Bool {
+  combined_model &&
+  (
+    (
+      !retained_effect_root &&
+      !mock_installation &&
+      !configured_source_model &&
+      explicit_source_namespace
+    ) ||
+    !providers_exist ||
+    has_validation_only_provider()
+  )
 }
 
 ///|

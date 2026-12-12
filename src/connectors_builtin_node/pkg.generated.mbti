@@ -478,6 +478,8 @@ pub fn client_new_node_journal_point_selection() -> @run_publication_host.Client
 
 pub fn client_node_account_requires_original_preparation(AuthorizationAccount, String?, String, String, Bool) -> Bool
 
+pub fn client_node_accountless_https_metadata(Bool, () -> Bool, Bool, () -> String, () -> Bool, () -> Bool) -> String
+
 pub fn client_node_accountless_https_operation(String) -> Bool
 
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]
@@ -517,6 +519,8 @@ pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHisto
 pub fn client_node_model_evidence_wire_limit(Int32) -> Int32
 
 pub fn client_node_model_journal_original(@run_publication_host.ClientLocalNodeValuesFirstWrite) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
+
+pub fn client_node_model_prepares_before_write(Bool, Bool, Bool, Bool, Bool, Bool, () -> Bool) -> Bool
 
 pub fn client_node_model_resource_cut_data(ClientNodeModelCutSlotOriginals) -> String
 
@@ -6556,11 +6560,15 @@ pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent)
 
 pub fn client_use_node_effect_batch_response(ClientNodeEffectBatchResponse, (FixedArray[@effect_application.EffectLedgerEntry], JsEffectSendValue) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool]
 
+pub fn client_values_first_model_refusal_is_definite(Int32, () -> Bool, () -> Bool, () -> Bool) -> Bool
+
 pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
 
 pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, String) -> Bool
 
 pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 
 pub fn client_values_submit_observed(String, String) -> String?
 

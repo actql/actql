@@ -2697,13 +2697,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const missingRemoteSubmissionAccount = mode === 'remote' && configuredAccount === undefined
     ? authorization === undefined ? 'authorization_omitted' : 'account_missing'
     : undefined;
-  const retainedHttps = missingRemoteSubmissionAccount !== undefined && hasCanonicalHostDatabase(root);
-  const retainedHttpsCheckpoints = retainedHttps && authorization?.hostKey !== undefined;
-  const emptyAccountlessHttps = missingRemoteSubmissionAccount !== undefined && !retainedHttps &&
-    observationConnection === undefined && (authorization === undefined ||
-      authorization !== null && typeof authorization === 'object' && !Array.isArray(authorization) &&
-      installedCheckpointServices(authorization) !== 'legacy' && !hasInstalledHostDecider(authorization)) &&
-    !existsSync(join(root, 'host-format.json'));
+  let accountlessMetadata: 'none' | 'empty' | 'retained' = 'none';
+  if (missingRemoteSubmissionAccount !== undefined) {
+    const runtime: Readonly<{
+      clientNodeAccountlessHttpsMetadata(database: boolean, hasHostSigning: () => boolean, observation: boolean,
+        settings: () => string, hasDecider: () => boolean, hasOldMarker: () => boolean): 'none' | 'empty' | 'retained';
+    }> = await import(runtimeUrl.href);
+    function checkpointSettings() {
+      if (authorization === undefined) return 'none';
+      if (authorization === null || typeof authorization !== 'object' || Array.isArray(authorization)) return 'invalid';
+      return installedCheckpointServices(authorization);
+    }
+    accountlessMetadata = runtime.clientNodeAccountlessHttpsMetadata(hasCanonicalHostDatabase(root),
+      () => authorization?.hostKey !== undefined, observationConnection !== undefined, checkpointSettings,
+      () => authorization != null && hasInstalledHostDecider(authorization),
+      () => existsSync(join(root, 'host-format.json')));
+  }
+  const retainedHttpsCheckpoints = accountlessMetadata === 'retained';
+  const emptyAccountlessHttps = accountlessMetadata === 'empty';
   const reportSubmissionEpochAvailability = (report: DiagnosticDelivery) => {
     if (missingRemoteSubmissionAccount !== undefined) {
       if (authorization?.observe === undefined) {
@@ -2931,12 +2942,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     persistModelOriginals = configured.persistOriginals;
     configuredModelInstallation = configured.modelInstallationForRuntime;
   } else modelProviders = new Map();
-  // Keep the original preparation order for namespace diagnostics and
-  // validation-only Model providers on the combined Journal.
-  const modelPreparationBeforeWrite = checkpointRoute === 'combined-model' &&
-    (!retainedEffectRoot && !mockSourceInstallation && !configuredSourceModel &&
-      (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined) ||
-      modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
+  const modelAdmission = moon as typeof moon & Readonly<{
+    clientNodeModelPreparesBeforeWrite(combinedModel: boolean, retainedEffectRoot: boolean, mockInstallation: boolean,
+      configuredSourceModel: boolean, explicitSourceNamespace: boolean, providersExist: boolean,
+      hasValidationOnlyProvider: () => boolean): boolean;
+    clientValuesFirstModelRefusalIsDefinite(acquisitions: number, hasSerialization: () => boolean,
+      hasInstalledSelection: () => boolean, consumeOriginalRefusal: () => boolean): boolean;
+  }>;
+  const modelPreparationBeforeWrite = modelAdmission.clientNodeModelPreparesBeforeWrite(
+    checkpointRoute === 'combined-model', retainedEffectRoot, mockSourceInstallation, configuredSourceModel,
+    sourceNamespace !== undefined || sourceSelectorNamespace !== undefined, modelProviders.size !== 0,
+    () => [...modelProviders.values()].some(provider =>
       (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
   const installedDecider = useCanonicalResult && authorization != null && hasInstalledHostDecider(authorization)
     ? installedHostDeciderOptions(authorization,
@@ -5604,10 +5620,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         try {
           prepareCombinedModelSelection(prepared, acquisitions);
         } catch (error) {
-          // Only an original, inert Model refusal proves nonacceptance.
-          // A Provider validation callback can leave the attempt uncertain.
-          if (acquisitions !== 0 || moon.clientProgramSerializationOccurrences(prepared).length !== 0 ||
-              inferSelections.has(prepared) || !missingModelExecutionRefusals.delete(error as object)) throw error;
+          if (!modelAdmission.clientValuesFirstModelRefusalIsDefinite(acquisitions,
+            () => moon.clientProgramSerializationOccurrences(prepared).length !== 0,
+            () => inferSelections.has(prepared), () => missingModelExecutionRefusals.delete(error as object))) throw error;
           return {code: 'ClientProgramUnsupported', classification: 'implementation_limit'};
         }
         return undefined;

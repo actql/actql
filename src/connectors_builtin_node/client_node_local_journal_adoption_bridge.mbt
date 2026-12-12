@@ -496,9 +496,46 @@ pub fn client_node_values_policy_allows_operation(
 }
 
 ///|
+#export_name("clientNodeAccountlessHttpsMetadata")
+pub fn client_node_accountless_https_metadata(
+  database : Bool,
+  has_host_signing : () -> Bool,
+  observation : Bool,
+  settings : () -> String,
+  has_decider : () -> Bool,
+  has_old_marker : () -> Bool,
+) -> String {
+  match
+    @publication_host.select_client_local_node_accountless_https_metadata(
+      database, has_host_signing, observation, settings, has_decider, has_old_marker,
+    ) {
+    @publication_host.NoAccountlessMetadata => "none"
+    @publication_host.EmptyAccountlessMetadata => "empty"
+    @publication_host.RetainedAccountlessCheckpoints => "retained"
+  }
+}
+
+///|
 #export_name("clientNodeAccountlessHttpsOperation")
 pub fn client_node_accountless_https_operation(operation : String) -> Bool {
   @publication_host.client_local_node_accountless_https_operation(operation)
+}
+
+///|
+#export_name("clientNodeModelPreparesBeforeWrite")
+pub fn client_node_model_prepares_before_write(
+  combined_model : Bool,
+  retained_effect_root : Bool,
+  mock_installation : Bool,
+  configured_source_model : Bool,
+  explicit_source_namespace : Bool,
+  providers_exist : Bool,
+  has_validation_only_provider : () -> Bool,
+) -> Bool {
+  @publication_host.client_local_node_model_prepares_before_write(
+    combined_model, retained_effect_root, mock_installation, configured_source_model,
+    explicit_source_namespace, providers_exist, has_validation_only_provider,
+  )
 }
 
 ///|
