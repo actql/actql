@@ -6638,8 +6638,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             claimant: string, leaseMs: bigint, binding: object, services: typeof access, fund: typeof submission,
             evidence: object, clock: () => bigint): unknown;
           clientDescribeNodeEffectResume(opened: OpenedEffect): unknown;
-          clientReadNodeEffectSourceGenerations(journal: typeof local.journal.scopedFacts, opened: OpenedEffect,
-            sources: readonly unknown[], authority: string, maxBytes: number, services: typeof access): unknown;
+          clientReadNodeEffectCaptureGenerations(journal: typeof local.journal.scopedFacts, opened: OpenedEffect,
+            sources: readonly unknown[], capture: object,
+            dependencies: readonly Readonly<{artifact_cid: string; physical_cid: string; byte_count: bigint}>[],
+            authority: string, maxBytes: number, services: typeof access): unknown;
           clientReadNodeEffectDispatchReceiptSet(journal: typeof local.journal.scopedFacts, resumeInput: object,
             preview: unknown, members: readonly unknown[], services: typeof access): unknown;
           clientCloseNodeEffectUnpublishedResume(journal: typeof local.journal.scopedFacts, resumeInput: object,
@@ -6667,7 +6669,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const identity = opened.material.original.request;
           const retained = admitCompletedEffectfulRecoveryRecord(saved.capture, storeAuthority, restored.runDefinition,
             control, localContractLimits);
-          const {admitted, sources, connectorRecovery} = retained;
+          const {admitted, sources, connectorRecovery, dependencyPayloads} = retained;
           type PublicationInputs = Readonly<{request: Parameters<typeof control.issuePublicationRequest>[2];
             attempt: Parameters<typeof control.issuePublicationAttempt>[2]}>;
           const continuation = JSON.parse(saved.continuation) as SavedEffectContinuation &
@@ -6751,12 +6753,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               };
               const journalRecovery = bindRunJournalEffectRecovery(moon, local.journal.scopedFacts, opened, access, record, clock, mockSourceInstallation,
                 async () => {
-                  if (sources.length === 0) return;
-                  const physicalSources = control.withNodeEffectRecoveryOriginals(admitted,
-                    sources.map(value => value.source), (_preview, _capture, sourceOriginals) =>
-                      checked(runtime.clientReadNodeEffectSourceGenerations(local.journal.scopedFacts, opened, sourceOriginals,
+                  const dependencies = control.capturedEffectDependencyPayloadBindings(admitted.capturedRun, dependencyPayloads)
+                    .map(value => ({...value, byte_count: BigInt(value.byte_count)}));
+                  const physicalCapture = control.withNodeEffectRecoveryOriginals(admitted,
+                    sources.map(value => value.source), (_preview, capture, sourceOriginals) =>
+                      checked(runtime.clientReadNodeEffectCaptureGenerations(local.journal.scopedFacts, opened, sourceOriginals,
+                        capture, dependencies,
                         storeAuthority, localContractLimits.maxWireBytes, access)) as readonly EffectGeneration[]);
-                  for (const original of physicalSources) {
+                  for (const original of physicalCapture) {
                     const reader = openReader!();
                     const size = hostResultStorePolicy.maxObjectBytes;
                     try {

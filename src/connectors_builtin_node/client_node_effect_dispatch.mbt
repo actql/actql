@@ -408,13 +408,22 @@ fn[Binding] node_effect_payload_generation(
 }
 
 ///|
-/// Use the adopted Journal's Read for sealed payloads and their custody.
-/// The physical reader still owns opening and verifying these files.
-#export_name("clientReadNodeEffectSourceGenerations")
-pub fn client_read_node_effect_source_generations(
+pub(all) struct ClientNodeEffectDependencyPayload {
+  artifact_cid : String
+  physical_cid : String
+  byte_count : Int64
+}
+
+///|
+/// Select the saved Effect capture's sealed payloads in one Journal Read.
+/// The physical reader owns opening and verifying the selected files.
+#export_name("clientReadNodeEffectCaptureGenerations")
+pub fn client_read_node_effect_capture_generations(
   journal : @node_journal.Journal,
   opened : ClientNodeEffectOpenedResume,
   sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  capture : ClientNodeEffectPublicationCapture,
+  dependencies : FixedArray[ClientNodeEffectDependencyPayload],
   authority : String,
   max_record_bytes : Int32,
   access : ClientNodeEffectJournalAccess,
@@ -486,6 +495,55 @@ pub fn client_read_node_effect_source_generations(
             return Err(Read(issue))
           Err(_) => return Err(Changed)
         }
+      }
+    }
+    let digests : Map[String, Int64] = Map([])
+    for generation in generations {
+      digests[generation.digest] = generation.file.size
+    }
+    fn select_capture_payload(
+      material : String,
+      digest : String,
+      bytes : Int64,
+    ) {
+      match digests.get(digest) {
+        Some(size) => if size == bytes { Ok(()) } else { Err(Changed) }
+        None =>
+          match
+            @client_local_run.observe_local_sdk_effect_capture_payload(
+              material, digest, bytes, authority, read,
+            ) {
+            Ok(payload) => {
+              generations.push(node_effect_payload_generation(payload, digest))
+              digests[digest] = bytes
+              Ok(())
+            }
+            Err(@client_local_run.PayloadObservation(issue)) => Err(Read(issue))
+            Err(_) => Err(Changed)
+          }
+      }
+    }
+    // The original physical holding was content-addressed. One verified
+    // generation suffices when several captured artifacts name the same bytes.
+    for dependency in dependencies {
+      if select_capture_payload(
+          dependency.artifact_cid,
+          dependency.physical_cid,
+          dependency.byte_count,
+        )
+        is Err(issue) {
+        return Err(issue)
+      }
+    }
+    for binding in capture.durable_bindings {
+      guard @publication.durable_result_binding_capture_payload(
+          binding, definition, authority,
+        )
+        is Ok((material, digest, bytes)) else {
+        return Err(Changed)
+      }
+      if select_capture_payload(material, digest, bytes) is Err(issue) {
+        return Err(issue)
       }
     }
     Ok(FixedArray::from_array(generations))

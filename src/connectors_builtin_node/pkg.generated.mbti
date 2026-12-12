@@ -6302,11 +6302,11 @@ pub fn client_read_node_direct_model_recovery(@run_publication_host.ClientLocalS
 
 pub fn client_read_node_direct_model_send_mask(@journal.Journal, String, Int32) -> Result[FixedArray[Bool], @journal.HostError]
 
+pub fn client_read_node_effect_capture_generations(@journal.Journal, ClientNodeEffectOpenedResume, FixedArray[@run_publication.CapturedEffectSourceArtifact], ClientNodeEffectPublicationCapture, FixedArray[ClientNodeEffectDependencyPayload], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectPayloadGeneration], ClientNodeEffectResolutionIssue]
+
 pub fn client_read_node_effect_dispatch_receipt_set(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess) -> Result[@run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_effect_signing_original(@journal.Journal, String, String, String, UInt64, UInt64, String, String, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, () -> String) -> Result[ClientNodeEffectSigningOriginal, ClientNodeEffectResolutionIssue]
-
-pub fn client_read_node_effect_source_generations(@journal.Journal, ClientNodeEffectOpenedResume, FixedArray[@run_publication.CapturedEffectSourceArtifact], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectPayloadGeneration], ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_effect_source_retirement_page(@journal.Journal, String) -> Result[ClientNodeEffectSourceRetirementPage, @journal.HostError]
 
@@ -8694,6 +8694,12 @@ pub(all) struct ClientNodeEffectCheckpointScope {
   namespace_id : String
   authority_scope_cid : String
   store_binding : String
+}
+
+pub(all) struct ClientNodeEffectDependencyPayload {
+  artifact_cid : String
+  physical_cid : String
+  byte_count : Int64
 }
 
 pub(all) enum ClientNodeEffectDispatchBatch {
