@@ -155,13 +155,27 @@ fn node_wait_stopped(
 }
 
 ///|
+/// Settlement of the execution notification wakes the wait. Credential
+/// cleanup still owns its acknowledgement and any refusal it returns.
+extern "js" fn node_wait_publication_action(
+  notification : () -> @js_async.Promise[Unit],
+  cleanup : () -> @js_async.Promise[Unit],
+) -> () -> @js_async.Promise[Unit] =
+  #|(notification, cleanup) => async () => {
+  #|  try { await notification(); } catch {}
+  #|  await cleanup();
+  #|}
+
+///|
 #export_name("clientNodeWaitRun")
 pub fn client_node_wait_run(
   request : NodeWaitRequest,
   authorize : () -> @js_async.Promise[Bool],
-  publication : () -> @js_async.Promise[Unit],
+  notification : () -> @js_async.Promise[Unit],
+  cleanup : () -> @js_async.Promise[Unit],
   observe : () -> @js_async.Promise[NodeWaitState],
 ) -> @js_async.Promise[NodeWaitOutcome] {
+  let publication = node_wait_publication_action(notification, cleanup)
   @js_async.Promise::from_async(() => {
     let ports : @publication_host.ClientWaitPorts[
       NodeWaitState,

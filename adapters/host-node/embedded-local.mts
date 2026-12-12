@@ -7949,10 +7949,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
         const outcome = await moon.clientNodeWaitRun(request, async () =>
           readConnection(request) && await readAuthorization.run(facts, facts) === true,
+        // A configured Source wait also observes the provider's physical stop.
+        () => pendingModelResumes.get(request.ref.runDefinitionCid) ??
+          (configuredSourceOnly ? dispatch.operation(request.ref) : dispatch.waitForPublication(request.ref)),
         async () => {
-          // A configured Source wait also observes the provider's physical stop.
-          await (pendingModelResumes.get(request.ref.runDefinitionCid) ??
-            (configuredSourceOnly ? dispatch.operation(request.ref) : dispatch.waitForPublication(request.ref)));
           await dispatch.settleCredentialRefusal(request.ref);
         },
         () => observeRun(request, undefined, undefined, true));

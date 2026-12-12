@@ -261,7 +261,7 @@ test('combined wait polls a new process revision while holding only the original
   const controller = new AbortController();
   const waiting = moon.clientNodeWaitRun({
     since: 7, until: null, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-  }, async () => {authorizations++; return true;}, async () => {},
+  }, async () => {authorizations++; return true;}, async () => {}, async () => {},
   async () => {
     const state = JSON.parse(await readFile(path, 'utf8'));
     observations++;
@@ -280,4 +280,32 @@ test('combined wait polls a new process revision while holding only the original
     assert.ok(observations >= 2);
     scratch.passed();
   } finally {controller.abort(); await waiting;}
+});
+
+test('combined wait observes the authorized failed Run after a rejected execution notification', async () => {
+  const request = {since: null, until: null};
+  const state = {version: 'actql-run-state/0.1', run_id: 'original',
+    status: 'failed', revision: 3, updated_at: '2026-10-16T00:00:00.000Z',
+    result_available: false, result_availability: {}, next_action: {kind: 'none'},
+    control: {revision: 3, cancellation_requested: false, physical_stop: 'confirmed'}} as const;
+  const actions: string[] = [];
+  const authorize = (allowed: boolean) => async () => {actions.push('authorize'); return allowed;};
+  const notification = async () => {actions.push('notification'); throw new Error('ExecutionFailed');};
+  const cleanup = async () => {actions.push('cleanup');};
+  const observe = async () => {actions.push('observe'); return state;};
+  const result = await moon.clientNodeWaitRun(request, authorize(true), notification, cleanup, observe);
+  assert.deepEqual(result, {state});
+  assert.deepEqual(actions.splice(0), ['authorize', 'notification', 'cleanup', 'observe']);
+
+  const problem = new Error('CredentialCleanupFailed');
+  const refused = await moon.clientNodeWaitRun(request, authorize(true), notification, async () => {
+    actions.push('cleanup');
+    throw problem;
+  }, observe);
+  assert.deepEqual(refused, {failure: problem});
+  assert.deepEqual(actions.splice(0), ['authorize', 'notification', 'cleanup']);
+
+  const denied = await moon.clientNodeWaitRun(request, authorize(false), notification, cleanup, observe);
+  assert.equal('failure' in denied && (denied.failure as {code: string}).code, 'RunStateAccessDenied');
+  assert.deepEqual(actions, ['authorize']);
 });
