@@ -731,17 +731,15 @@ pub fn client_bind_node_model_settlement_write(
   run : ClientNodeModelJournalRun,
   active : @infer_host.Execution,
   prepared : @model.ModelPreparedCallSet,
-  entry : @model.ModelCallEntryJournalWrite,
+  live_entry : @model.ModelCallEntryJournalWrite?,
   publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
   capture : @model.ModelCaptureExport?,
   wire : String,
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
   retain_refused_stop : ((ClientNodeRefusedModelStop) -> Unit)?,
+  restored_slot : Int32?,
 ) -> () -> Result[(String, (() -> Unit)?), @node_journal.HostError] {
-  let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
-    entry,
-  )
   let clock = @node_journal.host_clock()
   let files = evidence.files.begin()
   let mut stopped = None
@@ -751,31 +749,68 @@ pub fn client_bind_node_model_settlement_write(
     (rows, reader) => {
       stopped = None
       let original : NodeModelQuota = {
-        namespace_name: run_target.namespace_name,
-        key: run_target.row.key,
+        namespace_name: "client_runs",
+        key: @publication_host.client_request_scope_cid(run.request),
       }
-      guard @model.prepared_model_scope(prepared) is Some(scope) &&
-        run.read_row(
+      guard run.read_row(
           reader,
           original,
           @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
         )
-        is Ok(Some(run_row)) &&
-        run.read_row(
-          reader,
-          entry_target.target,
-          entry_target.body.length().to_int64(),
-        )
-        is Ok(Some(original_entry)) else {
+        is Ok(Some(run_row)) else {
         return Err(@model.ForeignOriginal)
+      }
+      let observed = if capture is Some(_) {
+        match @infer_host.prepare_call_settlement_original(active, prepared) {
+          Ok(proof) => Some(proof)
+          Err(_) => return Err(@model.ForeignOriginal)
+        }
+      } else {
+        None
+      }
+      let original_scope = match observed {
+        Some(proof) => Some(proof.scope)
+        None => @model.prepared_model_scope(prepared)
+      }
+      guard original_scope is Some(scope) else {
+        return Err(@model.ForeignOriginal)
+      }
+      let (entry, original_entry) = match (live_entry, restored_slot) {
+        (Some(entry), None) => {
+          let (_, target, _) = @model.model_call_entry_journal_write_rows(entry)
+          guard run.read_row(
+              reader,
+              target.target,
+              target.body.length().to_int64(),
+            )
+            is Ok(Some(original_entry)) else {
+            return Err(@model.ForeignOriginal)
+          }
+          (entry, original_entry)
+        }
+        (None, Some(slot)) if capture is Some(_) => {
+          guard read_node_model_call_entry_point(run, reader, scope, slot)
+            is Ok(Some((_, original_entry))) else {
+            return Err(@model.ForeignOriginal)
+          }
+          match
+            @model.prepare_reconciled_model_call_entry_journal_original(
+              prepared,
+              run.request,
+              run_row,
+              original_entry,
+              slot,
+              evidence.fund,
+            ) {
+            Ok(entry) => (entry, original_entry)
+            Err(issue) => return Err(issue)
+          }
+        }
+        _ => return Err(@model.ForeignOriginal)
       }
       let (proof, held) = match capture {
         Some(capture) => {
-          guard @infer_host.prepare_call_settlement_original(
-              active, prepared, scope,
-            )
-            is Ok(proof) &&
-            proof.settlement is Some(settlement) else {
+          guard observed is Some(proof) && proof.settlement is Some(settlement) else {
             return Err(@model.ForeignOriginal)
           }
           match

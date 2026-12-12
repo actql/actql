@@ -91,8 +91,10 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
   let (_, run) = self.run()
   let definition = selected.definition
   let retention = self.policy.retention
+  let source_backed = client_request_input_cid(run.request) !=
+    source_free_caller_input_intent_cid()
   guard self.can_recover_direct_model() is Ok(true) &&
-    !prepared_client_has_checked_sources(compiled.owner) &&
+    prepared_client_has_checked_sources(compiled.owner) == source_backed &&
     installed.authority_scope_cid ==
     client_request_authority_scope_cid(run.request) &&
     run.publication_binding == Some(selected.body) &&
@@ -129,7 +131,11 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
         binding: selected.body,
         account: installed.account,
         policy_digest: @sha.hex_bytes(self.policy.body_digest),
-        retained_source: None,
+        retained_source: if source_backed {
+          Some(compiled.owner)
+        } else {
+          None
+        },
         model_compiled: Some(compiled),
       },
       retention,

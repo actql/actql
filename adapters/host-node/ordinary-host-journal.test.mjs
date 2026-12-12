@@ -305,7 +305,7 @@ test('owned native format refusal retains the captured close and Store exclusion
     const {prepareOrdinaryHostJournal}=await import(${JSON.stringify(new URL('./ordinary-host-journal.mjs', import.meta.url).href)});
     const {mock}=await import('node:test');
     const {assertStoreOwnerHeld,observeStoreOwnerAcquisitions}=await import(${JSON.stringify(new URL('../store-local/fixtures/publication-owner-lock.fixture.mjs', import.meta.url).href)});
-    const {openNodeStoreOwnerLease}=await import(${JSON.stringify(new URL('../host-common/sqlite-transaction.mjs', import.meta.url).href)});
+    const {openStoreOwnerLease}=await import(${JSON.stringify(new URL('../store-local/publication-store-ownership.mjs', import.meta.url).href)});
     const root=fs.mkdtempSync(join(tmpdir(),'actql-owned-journal-fault-'));
     const publication=join(root,'publication');
     const originals=()=>({host:{},installation:{root},generation:{},supplier(){},moduleLifetime:import.meta});
@@ -352,7 +352,7 @@ test('owned native format refusal retains the captured close and Store exclusion
     assert.equal((await current.close()).pending,false);
     assert.equal(closes,3);assert.equal(opens,1);assert.equal(replacements,0);
     assert.equal(owner.isOpen,false);
-    assert.equal(openNodeStoreOwnerLease(publication).close(),true);
+    assert.equal(openStoreOwnerLease(publication).close(),true);
     DatabaseSync.prototype.close=nativeClose;DatabaseSync.prototype.open=nativeOpen;mock.restoreAll();
   `;
   execFileSync(process.execPath, ['--input-type=module', '-e', script],

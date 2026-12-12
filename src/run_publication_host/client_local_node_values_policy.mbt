@@ -198,18 +198,79 @@ pub fn client_local_node_values_installed_scope_cid(
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum ClientNodeReferenceScope {
+  CurrentScope
+  RetainedSourceScope
+  ForeignScope
+}
+
+///|
 /// Select exactly the Scope in a reference. Only the current Scope can issue
 /// a new admission. A Local Source Scope can also name an existing admission.
 pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(
   self : Self,
   scope : String,
-) -> String {
+) -> ClientNodeReferenceScope {
   if scope == self.authority_scope_cid {
-    "current"
+    CurrentScope
   } else if self.local_source_scope == Some(scope) {
-    "retained_source"
+    RetainedSourceScope
   } else {
-    "foreign"
+    ForeignScope
+  }
+}
+
+///|
+pub(all) enum ClientNodeReferenceReadAction {
+  CheckInstalledRead
+  CheckRetainedRunRead
+  CheckRetainedResultConnection
+  DenyRetainedRead
+}
+
+///|
+pub fn ClientNodeReferenceScope::read_action(
+  self : Self,
+  operation : String,
+) -> ClientNodeReferenceReadAction {
+  if !(self is RetainedSourceScope) {
+    return CheckInstalledRead
+  }
+  match operation {
+    "attach"
+    | "status"
+    | "wait"
+    | "inspect-run"
+    | "owner-observations"
+    | "run-plan"
+    | "run-explanation"
+    | "run-explanation-context" => CheckRetainedRunRead
+    "read" | "result-describe" | "delivery-attempt" =>
+      CheckRetainedResultConnection
+    _ => DenyRetainedRead
+  }
+}
+
+///|
+pub(all) enum ClientNodeReferenceSubmissionAction {
+  CheckCurrentSubmission
+  CheckRetainedSubmission
+  DenyReferencedSubmission
+}
+
+///|
+pub fn ClientNodeReferenceScope::submission_action(
+  self : Self,
+  local_connection : Bool,
+) -> ClientNodeReferenceSubmissionAction {
+  match self {
+    CurrentScope => CheckCurrentSubmission
+    RetainedSourceScope => CheckRetainedSubmission
+    ForeignScope if local_connection => DenyReferencedSubmission
+    // HTTPS already checks the reference against the current authenticated
+    // submission epoch. Let that check issue its existing refusal.
+    ForeignScope => CheckCurrentSubmission
   }
 }
 
@@ -221,7 +282,8 @@ pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
   scope : String,
 ) -> Bool {
   match self.account {
-    ConfiguredAccount(_) => self.referenced_scope(scope) != "foreign"
+    ConfiguredAccount(_) =>
+      self.referenced_scope(scope) is (CurrentScope | RetainedSourceScope)
     OriginalConfiguration => true
   }
 }

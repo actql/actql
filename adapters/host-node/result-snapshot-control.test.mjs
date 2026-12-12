@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 
-const limits = Object.freeze({maxWireBytes: 1000, maxNodes: 100, maxDepth: 10});
+const limits = Object.freeze({maxLogicalWireBytes: 1000, maxLogicalWireNodes: 100, maxLogicalWireDepth: 10});
 const ok = value => ({$tag: 1, _0: value});
 
 function fixture(advance) {
   const exported = {}, preparation = {}, snapshot = {};
+  const bindingQuantum = 71;
   const calls = {begin: 0, advance: 0, finish: 0, cancel: 0};
   const control = runtimeCore({
+    strategyPublicationWorkQuantum: () => bindingQuantum,
     strategyRemoteManagedOutputEvidenceKind: () => 'unused-in-this-test',
     strategyHostOutputSnapshotBegin(actual, bytes, nodes, depth) {
       assert.equal(actual, exported);
@@ -18,7 +20,7 @@ function fixture(advance) {
     },
     strategyHostOutputSnapshotAdvance(actual, quantum) {
       assert.equal(actual, preparation);
-      assert.equal(quantum, 256);
+      assert.equal(quantum, bindingQuantum);
       calls.advance++;
       return advance?.(calls.advance) ?? ok(calls.advance === 2);
     },
