@@ -808,7 +808,10 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             !settlement_only &&
             unknown_effects.is_empty() &&
             (companion || ledger_wires.is_empty()) {
-            if artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+            if (
+                artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+                (target_read && ledger_wires.is_empty())
+              ) &&
               @checkpoint.issue_revalidation_failed_run_state(
                 run_id,
                 updated_at,
