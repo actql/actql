@@ -555,8 +555,13 @@ for (const transport of ['local', 'https']) {
   });
 
   test(`public Model ${transport}: deferred approval resumes the same Run on cold start`, async t => {
+    await deferredModelApproval(t, false);
+    if (transport === 'https') await t.test('with Host observation', t => deferredModelApproval(t, true));
+  });
+
+  async function deferredModelApproval(t, observeHost) {
     const checkpointTtlMs = 90_000;
-    const f = await fixture(t, {transport, resumeAfterAnswer: false, checkpointTtlMs, maxReviewBytes: 128 * 1024});
+    const f = await fixture(t, {transport, observeHost, resumeAfterAnswer: false, checkpointTtlMs, maxReviewBytes: 128 * 1024});
     const waiting = f.phase('wait');
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.equal(Date.parse(waiting.summary.expiresAt) - Date.parse(waiting.summary.createdAt), checkpointTtlMs);
@@ -578,7 +583,7 @@ for (const transport of ['local', 'https']) {
     assert.equal(replay.status, 'succeeded');
     assert.deepEqual(replay.rows, expectedRows());
     assertSends(f, ['alpha']);
-  });
+  }
 
   test(`public Model ${transport}: saved partial process crash resumes only unsent calls`, async t => {
     const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});

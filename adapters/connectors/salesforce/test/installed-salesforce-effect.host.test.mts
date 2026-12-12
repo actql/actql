@@ -28,6 +28,7 @@ import {effectProgram, installedEffect, moon, salesforceMoon} from
 import {installSalesforceAuthorization, installedSalesforceSiteBinding,
   loadInstalledSalesforceSite} from '../host/installed-salesforce-site.mjs';
 import type {createAuthorizationGate} from '../../../host-common/authorization-gate.mjs';
+import {createHostObservationConnection} from '../../../host-common/observation.mjs';
 import {recordCheckpointApproval} from '../../../host-common/checkpoint-approval.mjs';
 import {releaseCompletedRunPreparedPayloads, isCompletedEffectfulPublicationCleanupFailure} from
   '../../../host-common/completed-run-publication.mjs';
@@ -73,7 +74,7 @@ type SiteFault = {hooks?(hooks: EffectHooks): EffectHooks;
   observeResult?(result: ExecutionResult): unknown; observeFailure?(error: unknown): unknown};
 type Decide = NonNullable<NonNullable<Parameters<typeof createAuthorizationGate>[0]>['decide']>;
 type DecisionCall = {view: Parameters<Decide>[0]; signal: AbortSignal; settle(value: unknown): void};
-type RemoteOptions = Partial<Pick<HostOptions, 'beforeDispatch'>> &
+type RemoteOptions = Partial<Pick<HostOptions, 'beforeDispatch' | 'observation'>> &
   {decide?: Decide; resumeAfterAnswer?: boolean; configuration?: string; loseResolveReply?: boolean;
     decisionOptions?: Partial<HostAuthorization>; instrument?: SiteFault; combinedSite?: boolean};
 type Client = Awaited<ReturnType<typeof connect>>;
@@ -154,7 +155,7 @@ const tokens = new Map([['owner-token', owner],
 // One Host process over `directory` with the installed Effect as loaded now.
 async function remoteHost(t: TestContext, installation: Installation, directory: string, {configuration,
   resumeAfterAnswer = true, beforeDispatch, decide, loseResolveReply = false,
-  decisionOptions = {}, instrument, combinedSite = false}: RemoteOptions = {}) {
+  decisionOptions = {}, instrument, combinedSite = false, observation}: RemoteOptions = {}) {
   // The Host and its installed Site run under the same account text.
   const effect = await installation.load({
     accountConfigurationWire: configuration});
@@ -186,7 +187,7 @@ async function remoteHost(t: TestContext, installation: Installation, directory:
     host = await openInstalledRemoteHttpHost({
     directory: join(directory, 'state'),
     authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
-    beforeDispatch, effectInstallation,
+    beforeDispatch, effectInstallation, observation,
     authorization: {accountConfiguration: configuration, reviewers,
       ...(combinedSite ? {} : {decide}),
       ...decisionOptions,
@@ -274,9 +275,10 @@ async function setup(t: TestContext, {targets = ['Test_Record__c'], org = {}, ..
 }
 
 // Submit and wait until the whole Set's commit Checkpoint is held.
-async function heldSet(t: TestContext, x: Setup, requestId: string, combinedSite = false) {
+async function heldSet(t: TestContext, x: Setup, requestId: string, combinedSite = false,
+  observation?: HostOptions['observation']) {
   const host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, combinedSite});
+    {configuration: x.configuration, combinedSite, observation});
   const client = await host.as('owner-token');
   const execution = await client.startSource(x.program, {format: 'json',
     submissionRef: client.newSubmission({nonce: requestId})});
@@ -290,9 +292,9 @@ async function heldSet(t: TestContext, x: Setup, requestId: string, combinedSite
 }
 
 async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
-  decision: ReplyDecision, authorityScopeCid: string, combinedSite = false) {
+  decision: ReplyDecision, authorityScopeCid: string, combinedSite = false, observation?: HostOptions['observation']) {
   const host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, resumeAfterAnswer: false, combinedSite});
+    {configuration: x.configuration, resumeAfterAnswer: false, combinedSite, observation});
   const reviewer = await host.as('reviewer-token');
   const answered = await reviewer.resolveCheckpoints([{checkpoint,
     decision}], {signer: {...signer, authorityScopeCid}});
@@ -300,20 +302,23 @@ async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
   await host.close();
 }
 
-async function approvedSetResumes(t: TestContext, targets: string[], combinedSite = false) {
+async function approvedSetResumes(t: TestContext, targets: string[], combinedSite = false, observeHost = false) {
     const x = await setup(t, {targets});
     const root = join(x.directory, 'state');
     const verifyOpens = combinedSite ? observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')) : undefined;
     if (verifyOpens !== undefined) t.after(verifyOpens);
+    const events: string[] = [];
+    const observation = () => observeHost
+      ? (createHostObservationConnection({deliver(record) {events.push(record.event);}}) as HostOptions['observation']) : undefined;
     x.installation.org.setTargetName('observed-before');
-    const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-a', combinedSite);
+    const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-a', combinedSite, observation());
     // Previewed, read and held: nothing written before approval.
     assert.equal(writesOf(x.installation.org).length, 0);
     await answer(t, x, checkpoint, 'approved',
-      execution.ref.authorityScopeCid, combinedSite);
+      execution.ref.authorityScopeCid, combinedSite, observation());
     assert.equal(writesOf(x.installation.org).length, 0);
     const resumed = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration, combinedSite});
+      {configuration: x.configuration, combinedSite, observation: observation()});
     const attached = await (await resumed.as('owner-token'))
       .attach(execution.ref);
     await waitFor(async () => (await attached.status()).status ===
@@ -326,10 +331,11 @@ async function approvedSetResumes(t: TestContext, targets: string[], combinedSit
     await resumed.close();
     // Another restart: the same published Run, no further write.
     const again = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration, combinedSite});
+      {configuration: x.configuration, combinedSite, observation: observation()});
     const final = await (await again.as('owner-token')).attach(execution.ref);
     assert.equal((await final.status()).status, 'succeeded');
     assert.equal(writesOf(x.installation.org).length, 2 * targets.length);
+    if (observeHost) await waitFor(() => events.includes('segment_ended'));
     await again.close();
     if (combinedSite) await assertNoLegacyModelDatabases(root);
 }
@@ -363,6 +369,9 @@ test('an immediate Salesforce Effect permit publishes once without a review', as
 
 test('an injected Salesforce Effect Site resumes its approved Set through the combined Journal',
   t => approvedSetResumes(t, resources, true));
+
+test('an observed Salesforce Effect Set resumes its approval through the combined Journal',
+  t => approvedSetResumes(t, resources, true, true));
 
 // One approval of the complete Set covers its two independent Resource
 // tuples; each tuple still has to pass its current account decision.

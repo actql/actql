@@ -2777,8 +2777,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const ordinaryProjectSource = mode === 'local' && originalSourcePreparation !== undefined &&
     !mockSourceInstallation && checkpointModel === undefined && llm === undefined &&
     (checkpointRoute === undefined || checkpointRoute === 'combined');
-  const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
-    (mode === 'local' || observationConnection === undefined || checkpointRoute === 'combined-signed')) &&
+  const canonicalAccount = (standardLocal || configuredAccount !== undefined) &&
     checkpointRoute !== 'legacy';
   const useCanonicalResult = retainedHttpsCheckpoints || mockSourceInstallation || canonicalAccount &&
     (usesCombinedEffectSite || (originalSourcePreparation === undefined || ordinaryProjectSource) &&
