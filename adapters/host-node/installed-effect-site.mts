@@ -137,6 +137,7 @@ type Opened = Readonly<{execution?: Physical; checkedHost?: unknown; cleanupOwne
   modelUnknown?: boolean}>;
 type CapturedFacts = Facts & Readonly<{
   assertUpdateSelectionCurrent?: Current; observePreEffectFailure?(): void;
+  observeCommitTimeout?(): void;
   publicationPlan?: unknown; contentOwner?: object;
   retainEffectResults?: import('./installed-row-effect-capture-entry.mjs').EffectResultRetention;
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
@@ -589,7 +590,7 @@ export type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | '
   assertRequestedStopCurrent?: Current;
 }>;
 
-export async function runRecoveredJournalEffect<Value>({
+export async function runRecoveredJournalEffect<Value extends Readonly<{status: string}>>({
   facts, prepare, authorize, complete, interrupted, retainExecution, beginPhysicalWork, release,
 }: Readonly<{
   facts: Facts;
@@ -629,10 +630,13 @@ export async function runRecoveredJournalEffect<Value>({
     let observed;
     try {observed = await interrupted(stage, cause);}
     catch (completion) {throw interruptedCompletionFailure(cause, completion);}
-    if (observed !== undefined) return observed;
-    throw cause;
+    if (observed === undefined) throw cause;
+    projectEffectApplication(facts.observation, facts.ref, observed);
+    return observed;
   }
-  return complete(stage, progress);
+  const result = await complete(stage, progress);
+  projectEffectApplication(facts.observation, facts.ref, result);
+  return result;
 }
 
 function recordUnknown(facts: Facts, result: Result, stage: OwnedStage) {
@@ -844,7 +848,7 @@ export function createInstalledEffectSite({environmentWire,
               claims.map(rows => rows.map(() => undefined)),
               claims.map(rows => rows.map(() => false)),
               members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
-          }).catch(error => {
+          }, facts.observeCommitTimeout).catch(error => {
             // This preflight owns no dispatch authority. A denied Commit can
             // use the existing definitive physical-stop observation.
             if (error instanceof ExecutionAuthorizationError &&

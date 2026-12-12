@@ -3022,6 +3022,9 @@ jobs:
         uses: ./.github/actions/test-sqlite-binding
       - name: Install existing scoped component producer dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
+      - name: Test packed selected startup through the combined Journal
+        timeout-minutes: 12
+        run: node scripts/test-packed-selected-infer-startup.mjs
       - name: Test macOS local execution ownership and cancellation
         run: node --test scripts/local-checks.test.mjs scripts/local-checks-guard.test.mjs scripts/local-checks-policy.test.mjs scripts/local-checks-hook.test.mjs
       - name: Ensure the original curl signature verifier tools are available

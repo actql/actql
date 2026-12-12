@@ -9,6 +9,13 @@ type PublishSourceOptions = Parameters<typeof import('./index.d.ts').publishSour
 type PublishEffectOptions = Parameters<typeof import('./index.d.ts').publishEffect>[0];
 type HttpChatFactory = typeof import('./adapters/host-node/model-http/normal-http-chat.mjs').createHttpChatProvider;
 const requireOriginal = createRequire(import.meta.url);
+type StartupDispatch = Readonly<{selectedInitialControlHostPreparation?:
+  (kind: 'connect', options: ConnectOptions) => ReturnType<typeof import('./index.d.ts').connect> | undefined}>;
+const usesSelectedStartup = process.execArgv.includes('@actql/node/selected-infer-startup') ||
+  process.execArgv.includes('@actql/local-node/selected-infer-startup');
+const selectedStartup = usesSelectedStartup
+  ? (requireOriginal('./initial-control-public-dispatch.cjs') as StartupDispatch).selectedInitialControlHostPreparation
+  : undefined;
 
 // The protected Host calls this only after the original package image has
 // been acquired. Importing the public facade does not preload the adapter.
@@ -37,6 +44,8 @@ export function publishEffect(options?: PublishEffectOptions) {
 }
 
 export function connect(options: ConnectOptions) {
+  const prepared = selectedStartup?.('connect', options);
+  if (prepared !== undefined) return prepared;
   const mode = options?.mode, owner = options?.owner;
   if (mode !== 'local' || owner !== undefined && owner !== 'local') {
     throw new ClientError('LocalHybridUnavailable');
