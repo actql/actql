@@ -6749,7 +6749,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 ports.retainAuthorization({close: reader.close, cleanupPending: () => reader.status().pending});
                 return reader;
               };
-              const journalRecovery = bindRunJournalEffectRecovery(moon, local.journal.scopedFacts, opened, access, record, clock,
+              const journalRecovery = bindRunJournalEffectRecovery(moon, local.journal.scopedFacts, opened, access, record, clock, mockSourceInstallation,
                 async () => {
                   if (sources.length === 0) return;
                   const physicalSources = control.withNodeEffectRecoveryOriginals(admitted,

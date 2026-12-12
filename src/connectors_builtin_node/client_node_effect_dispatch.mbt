@@ -566,6 +566,7 @@ pub fn client_drive_node_effect_dispatch_batch(
   dispatch_access : ClientNodeEffectJournalAccess,
   record_access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
+  mock_source : Bool,
   send : () -> @js_async.Promise[JsEffectSendValue],
 ) -> @js_async.Promise[
   Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue],
@@ -617,10 +618,16 @@ pub fn client_drive_node_effect_dispatch_batch(
         }
       },
       unknown,
-      // A lost response supplies no new ledger evidence. Keep the original
-      // Dispatching claim: receipt selection treats it as unresolved and
-      // forbids another send, including after reopening the Run.
-      (_, cause) => Err(Transport(cause)),
+      // The Mock file owner records an uncertain replacement. A missing
+      // remote reply leaves the dispatch claim itself as the only evidence.
+      // Neither permits a second send after reopening the Run.
+      (dispatches, cause) => {
+        if mock_source {
+          unknown(dispatches, cause)
+        } else {
+          Err(Transport(cause))
+        }
+      },
     )
     outcome.map(value => {
       match value {
