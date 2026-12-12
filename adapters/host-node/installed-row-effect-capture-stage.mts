@@ -9,12 +9,13 @@ import {createInstalledRowEffectCaptureRows} from './installed-row-effect-captur
 import {canonicalJson} from './local-account-config.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
+import type {applyAuthorizedDirectEffectSet, authorizeCapturedEffectSet} from './effect-run-apply.mjs';
 import type {createInstalledRowEffectCapability, createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import type {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import type {createInstalledRowEffectClaims} from './installed-row-effect-claims.mjs';
 import type {InstalledRowPreviewMatches} from './installed-row-effect-commit.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
-import type {createInstalledRowEffectPhysicalRoute, EffectTargetMemberRuntime} from './installed-row-effect-physical-route.mjs';
+import type {createInstalledRowEffectPhysicalRoute, EffectTargetMemberRuntime, RunJournalRowDispatch} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import type {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
   createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
@@ -50,7 +51,9 @@ type Entries = readonly (readonly Entry[])[];
 type Limits = ReturnType<BaseCapture['runLimits']> & PreviewInput['limits'] & Readonly<{maxFrontierWork: number}>;
 type Control = BaseCapture['control'] & EffectCapture['control'] & PreviewInput['control'] &
   Parameters<Values['commandContentBorrower']>[0]['control'] & SourceHolding['control'] & DependencyRetention['control'];
-type Runtime = BaseCapture['moon'] & RowOptions['moon'] & VerifyPlan['moon'] & EffectTargetMemberRuntime & Readonly<{
+type CapturedEffectAuthorization = Parameters<typeof authorizeCapturedEffectSet>[0];
+type Runtime = BaseCapture['moon'] & RowOptions['moon'] & VerifyPlan['moon'] & EffectTargetMemberRuntime &
+  CapturedEffectAuthorization['moon'] & Readonly<{
   strategyPublicationContractIdentity(value: unknown): string;
   clientProgramEffectInputAt(inputs: unknown, index: number): unknown;
   clientProgramEffectInputStage(input: unknown): number;
@@ -154,8 +157,8 @@ export type JournalEffectCapture =
   Readonly<{
     captureWire: string;
     ledgerPreview: ApplyPreview;
-    bindDispatchThrough: ReturnType<Route>['bindDispatchThrough'];
-    apply: Omit<CaptureResult['apply'], 'ledger' | 'bindDispatch'>;
+    bindDispatchThrough?(dispatch: RunJournalRowDispatch): Parameters<typeof applyAuthorizedDirectEffectSet>[1];
+    apply: Omit<CapturedEffectAuthorization, 'authorization' | 'signal'>;
     publication: Pick<CaptureResult['publication'], 'contractLimits'>;
   }>;
 

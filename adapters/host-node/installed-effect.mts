@@ -20,6 +20,7 @@ import {readSourceProfileJson, installedRuntimeBundleCid, captureConfigurationRe
 import {composeInstalledEffects, installedUpdateTargets, validPluralEffectPaths}
   from './installed-effect-inventory.mjs';
 import {retainInstalledRowEffectAdapter} from './installed-row-effect.mjs';
+import {retainInstalledTableEffectAdapter} from './installed-table-effect.mjs';
 import {retainInstalledHostServiceInstallation, installedSourceConfigurationReader,
   reserveInstalledSourceRuntimeIdentity, withInstalledSourceLoading,
   beginInstalledSourceInitialization, finishInstalledSourceInitialization,
@@ -283,7 +284,7 @@ async function loadEffect(path: unknown, {root, principalId, moon,
         prepareRecovered: installed.prepareRecovered,
         close: () => installed!.close()})) as LoadedEffect;
       finishInstalledSourceInitialization(sourceInitialization, installed);
-      return adapter;
+      return retainInstalledTableEffectAdapter(installed, adapter);
     } catch (cause) {
       const failure = await retainBoundInstalledSourceFailure(sourceInitialization!, cause, installed);
       finishInstalledSourceInitialization(sourceInitialization, installed, failure, true);

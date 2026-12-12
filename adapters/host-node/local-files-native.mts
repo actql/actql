@@ -3,7 +3,18 @@ import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
 import packageCustody from './initial-control-package-custody.cjs';
 const require = createRequire(import.meta.url);
+const selectedStartup = process.execArgv.some(value => value === '@actql/node/selected-infer-startup' ||
+  value === '@actql/local-node/selected-infer-startup');
+const selectedFiles = selectedStartup ? Object.getOwnPropertyDescriptor(
+  require('./infer-trusted-node-preload.cjs'), 'selectedLocalFilesNative')?.value as (() => object) | undefined : undefined;
+
 export function localProjectFilesystem(): unknown {
+  if (selectedStartup) {
+    if (selectedFiles === undefined) {
+      throw Object.assign(new Error('LocalFilesNativeUnavailable'), {code: 'LocalFilesNativeUnavailable'});
+    }
+    return selectedFiles();
+  }
   const verified = packageCustody.ordinaryLocalFilesNative();
   if (verified !== undefined) return verified;
   // Normal native delivery and Node's ABI checks, not a selected-preload image

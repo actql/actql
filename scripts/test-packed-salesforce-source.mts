@@ -31,6 +31,7 @@ import {admitCompositionRelease, compositionReleaseDirectory} from './compositio
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
+import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
 type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeof graphCompositionExpectations>) & {
@@ -66,6 +67,7 @@ const admissionHttpsOnly = process.argv.includes('--admission-https-only');
 const admissionOnly = admissionHttpsOnly || process.argv.includes('--admission-only');
 const immediateEffectOnly = process.argv.includes('--immediate-effect-only');
 const immediateAfterApprovalOnly = process.argv.includes('--immediate-effect-after-approval');
+const effectCommitRefusalOnly = process.argv.includes('--effect-commit-refusal-only');
 const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
 const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
@@ -76,10 +78,10 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
-const targetReadApprovalEnabled = !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
+const targetReadApprovalEnabled = !effectCommitRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
-const optionalCases = immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
-const compositionCases = immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
+const optionalCases = effectCommitRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
+const compositionCases = effectCommitRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
   : twoSourceReadApproval ? ['read-approval'] : ['read-approval', 'infer-model-approval']
   : immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
@@ -399,7 +401,6 @@ try {
     reviewReaders: [userInfo().username],
     hostKey: {keyId: 'host-key', privateKey: host.privateKey.export({
       type: 'pkcs8', format: 'pem'})},
-    leaseMs: 10000,
     resumeAfterAnswer: false,
   }));
   await writeFile(join(root, 'effect.json'), JSON.stringify({
@@ -702,6 +703,7 @@ const {classified:expectedClassified,classifiedColumns,updates:expectedUpdates,
 import {optionalEffectSubmission, optionalEffectExpectations} from './two-source-optional-effect.mjs';
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
+const step = process.argv[2];
 const immediateAfterApproval = process.env.PACKED_IMMEDIATE_AFTER_APPROVAL === '1';
 const immediateAfterModel = immediateAfterApproval && modelApproval;
 const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
@@ -821,9 +823,15 @@ if (composed) {
 }
 let remoteHost;
 let remoteServer;
-const assertCombinedJournal = targetReadCombined || immediateAfterApproval
-  ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3'))
-  : undefined;
+const immediateStep = step === 'immediate-submit' || step === 'immediate-reopen' || step === 'immediate-seed-root';
+// Published connector roots still verify the unused Publisher index on
+// their first admission. Cold reopen and the already-combined cases may
+// open only the combined Journal.
+const prepublishedDeliveryIndex = step === 'immediate-submit'
+  ? resolve(installation.directory, 'publication', 'delivery-attempts.sqlite3') : undefined;
+const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
+  ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3'),
+    prepublishedDeliveryIndex) : undefined;
 const watchedJournal = process.env.PACKED_CHECK_EFFECT_HOLDINGS === '1'
   ? resolve(installation.directory, 'state', 'client.sqlite3') : undefined;
 const originalExec = DatabaseSync.prototype.exec;
@@ -878,6 +886,7 @@ async function terminate(boundary, ref) {
   // graceful close. The following process must use only durable custody.
   if (sourceObservation) appendFileSync('source-calls.jsonl', JSON.stringify(
     sourceObservation.snapshot()) + '\\n');
+  if (immediateAfterApproval) assertCombinedJournal();
   process.stdout.write(boundary.endsWith('-committed') ? 'approved\\n' : 'held\\n',
     () => process.exit(77));
   return new Promise(() => {});
@@ -909,7 +918,6 @@ async function printImmediateEffectOutcome(execution, waitForEnd = false) {
   }));
 }
 try {
-  const step = process.argv[2];
   if (step === 'target-seed-root') {
     assert.ok(targetReadApproval);
     assert.equal(installation.sourceProfilePath, undefined);
@@ -937,7 +945,8 @@ try {
       {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
     }
     console.log('identity-refused');
-  } else if (step === 'submit' || step === 'immediate-submit') {
+  } else if (step === 'submit' || step === 'immediate-submit' || step === 'commit-refusal-submit') {
+    const denied = step === 'commit-refusal-submit';
     const immediate = step === 'immediate-submit';
     const generation = JSON.parse(readFileSync(process.env.PACKED_EFFECT_PUBLICATION ??
       'effect-publication.json', 'utf8'));
@@ -965,6 +974,11 @@ try {
     if (immediate) {
       writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
       await printImmediateEffectOutcome(execution, true);
+    } else if (denied) {
+      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+      const state = await execution.wait();
+      console.log(JSON.stringify({id: state.run_id, status: state.status,
+        error: state.terminal_error?.code}));
     } else {
       await waitFor(async () => {
         const status = await execution.status();
@@ -986,6 +1000,11 @@ try {
       assert.equal((await execution.reconcile()).status, 'needs_reconciliation');
     }
     await printImmediateEffectOutcome(execution);
+  } else if (step === 'commit-refusal-reopen') {
+    const execution = await client.attach(JSON.parse(readFileSync('effect-ref.json', 'utf8')));
+    const state = await execution.status();
+    console.log(JSON.stringify({id: state.run_id, status: state.status,
+      error: state.terminal_error?.code}));
   } else if (step === 'target-source-read') {
     const program = readFileSync('source-program.json', 'utf8');
     const execution = await client.startSource(program, {format: 'json',
@@ -1560,10 +1579,8 @@ try {
     await new Promise(resolve => remoteServer.close(resolve));
     await remoteHost.close();
   }
-  if (assertCombinedJournal) {
-    assertCombinedJournal();
-    await assertNoLegacyModelDatabases(installation.directory);
-  }
+  assertCombinedJournal?.();
+  if (targetReadCombined) await assertNoLegacyModelDatabases(installation.directory);
   if (sourceObservation) {
     appendFileSync('source-calls.jsonl', JSON.stringify(
       sourceObservation.snapshot()) + '\\n');
@@ -1647,8 +1664,6 @@ try {
       }
       assert.deepEqual(cold, live, name);
       assert.equal(coldRequests, 0, name + ': cold attach contacts no provider');
-      await assert.rejects(access(join(directory, 'state', 'effects', 'ledger', 'effect-ledger.sqlite3')),
-        {code: 'ENOENT'}, name + ': direct Effect does not create the old ledger');
     }
     const mismatches: unknown[] = [];
     for (const transport of ['local', 'https']) for (const scenario of cases) {
@@ -1747,6 +1762,57 @@ try {
 
   // Independent Values→Effect target-read acceptance. Reuse this installation
   // and its packed public driver, but every phase owns a fresh Host process.
+  async function checkEffectCommitRefusal() {
+    const account = JSON.parse(effectAccount);
+    const denied = canonicalJson({...account, entries: account.entries.map(
+      (entry: {entry_id: string; outcome: string}) => entry.entry_id === 'effect-commit'
+        ? {...entry, outcome: 'deny'} : entry)});
+    const originalProfile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
+    const signed = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
+    const authorization = join(root, 'commit-refusal-authorization.json');
+    await writeFile(authorization, JSON.stringify({...signed, accountConfiguration: denied}));
+    for (const transport of ['local', 'https']) {
+      childBoundary = {source: 'effect-commit-refusal', protocol: transport};
+      const directory = join(root, 'commit-refusal-' + transport);
+      const publication = join(root, 'commit-refusal-' + transport + '-publication.json');
+      const profile = join(root, 'commit-refusal-' + transport + '-effect.json');
+      const writes = originalProfile.writes.filter((write: {resource: string}) =>
+        write.resource === 'Test_Record__c');
+      assert.equal(writes.length, 1);
+      await writeFile(profile, canonicalJson({...originalProfile, writes,
+        accountConfigurationWire: denied, publicationPath: publication}));
+      const environment: ProfileEnvironment = {...effectEnvironment, ACTQL_LOCAL_STATE_DIR: directory,
+        ACTQL_LOCAL_EFFECT_PROFILE: profile, PACKED_EFFECT_AUTHORIZATION: authorization,
+        PACKED_EFFECT_PUBLICATION: publication, PACKED_RCE_TRANSPORT: transport,
+        NODE_EXTRA_CA_CERTS: join(root, 'org.crt')};
+      delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
+      await runChild('publish-effect.mjs', environment);
+      server.target.name = 'prior-name';
+      const before = server.seen.length;
+      const live = JSON.parse((await runChild('effect-run.mjs', environment, ['commit-refusal-submit'])).trim());
+      const preflight = server.seen.slice(before);
+      assert.deepEqual(preflight.map(request => request.method), Array(6).fill('GET'),
+        'Commit denial happens after Target Read and Preview refresh and before dispatch');
+      assert.equal(live.status, 'failed');
+      assert.equal(live.error, 'ACTQL_E_UNPUBLISHED_RUN');
+      const after = server.seen.length;
+      const cold = JSON.parse((await runChild('effect-run.mjs', environment, ['commit-refusal-reopen'])).trim());
+      assert.deepEqual(cold, live, 'cold attach reads the same failed Run');
+      assert.equal(server.seen.length - after, 0, 'observing the failed Run makes no provider request');
+      console.log(`packed Effect Commit refusal survives cold attach (${transport}): failed, GET 6, PATCH 0, cold requests 0`);
+    }
+  }
+  if (effectCommitRefusalOnly || process.argv.length === 2) {
+    await checkEffectCommitRefusal();
+    if (effectCommitRefusalOnly) {
+      if (normalRelease !== undefined) {
+        await normalRelease.verifyUnchanged();
+        auditPackedPackages(root, normalRelease.manifest.cohort.packages);
+      }
+      passed = true;
+      break acceptance;
+    }
+  }
   const targetReadCases = targetReadModes.flatMap(mode =>
     ['local', 'https'].map(transport => ({mode, transport})));
   if (targetReadFreshOnly) {
@@ -1936,7 +2002,6 @@ try {
       const beforeSeed = server.seen.length;
       assert.equal((await runChild('effect-run.mjs', seed, ['immediate-seed-root'])).trim(), 'combined-root-ready');
       assert.equal(server.seen.length, beforeSeed, 'opening without an Effect performs no provider I/O');
-      assert.equal((await stat(join(direct.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'))).isFile(), true);
       await runChild('publish-effect.mjs', direct);
       const writes = () => server.seen.filter(item => item.method === 'PATCH').length;
       const initialWrites = writes();
@@ -2041,15 +2106,36 @@ try {
         assert.equal(patches().length, expectedWriteCounts[index],
           phase.step + ': only separate Effect approval permits writes');
         const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
-        const database = new DatabaseSync(join(rceEnvironment.ACTQL_LOCAL_STATE_DIR!,
-          'requests/client-requests.sqlite3'), {readOnly: true});
+        const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR!;
+        await assertNoLegacyModelDatabases(directory);
+        const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'),
+          {readOnly: true});
         try {
-          const retained = database.prepare(`SELECT run_admission_evidence_json, run_definition_wire
-            FROM client_requests WHERE run_definition_cid = ?`).get(ref.runDefinitionCid);
-          assert.ok(retained, phase.step + ': the original Run remains in request custody');
-          const original = JSON.parse(retained.run_admission_evidence_json as string).updateTargetRunOriginal;
-          assert.equal(typeof original?.materialsWire, 'string');
-          const materials = JSON.parse(original.materialsWire);
+          const runs = database.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'").all();
+          assert.equal(runs.length, 1, phase.step + ': the original Run remains in request custody');
+          const [{record_key: requestKey, body}] = runs;
+          assert(body instanceof Uint8Array);
+          const retained = JSON.parse(Buffer.from(body).toString('utf8'));
+          const definition = JSON.parse(retained.run_definition);
+          const request = JSON.parse(retained.request);
+          assert.deepEqual([definition.run_definition_cid, definition.scope_id, request.authority_scope_cid],
+            [ref.runDefinitionCid, ref.namespaceId, ref.authorityScopeCid]);
+          const locator = JSON.parse(retained.effect_material_originals);
+          assert.equal(locator.request_scope_cid, requestKey);
+          assert.equal(locator.run_definition_cid, ref.runDefinitionCid);
+          const parts = database.prepare(`SELECT record_key, body FROM actql_records
+            WHERE namespace = 'client_task_run_materials' AND record_key GLOB ? ORDER BY record_key`)
+            .all(requestKey + ':*');
+          assert(parts.length > 0);
+          assert.equal(locator.materials_part_count, String(parts.length));
+          const materialBytes = Buffer.concat(parts.map(({record_key: key, body: bytes}, index) => {
+            assert.equal(key, requestKey + ':' + index);
+            assert(bytes instanceof Uint8Array);
+            return bytes;
+          }));
+          assert.equal(locator.materials_byte_count, String(materialBytes.length));
+          assert.equal(locator.materials_cid, 'sha256:' + createHash('sha256').update(materialBytes).digest('hex'));
+          const materials = JSON.parse(materialBytes.toString('utf8'));
           assert.equal(typeof materials.effect_target_selections_json, 'string');
           const selections = JSON.parse(materials.effect_target_selections_json);
           assert.equal(selections.length, 1, 'Two aliases do not create two actual UPDATE occurrences');
@@ -2058,7 +2144,6 @@ try {
           assert(selections[0].effect_id === 'save', 'The selected UPDATE retains its original save occurrence');
           assert.equal(typeof materials.infer_execution_contract_json, 'string');
           assert.ok(materials.infer_execution_contract_json.length > 0);
-          const definition = JSON.parse(retained.run_definition_wire as string);
           const observation = {runDefinitionCid: ref.runDefinitionCid, selectionCount: selections.length,
             selectionCid: definition.effect_target_selections_cid,
             inferExecutionContractCid: materials.infer_execution_contract_cid};

@@ -99,14 +99,20 @@ pub fn client_reserve_node_direct_resumed_effect_capture(
               opened.original.definition,
             ),
           }
-          guard read_node_closed_target_checkpoint(
+          guard read_node_closed_read_checkpoint(
               loan,
               target,
-              input.resume_binding,
+              @publication_host.ExactResumeBinding(input.resume_binding),
               access,
               selected=points,
             )
-            is Ok(Some(closed)) &&
+            is Ok(Some((closed, kind))) &&
+            kind == opened.kind &&
+            (
+              kind != "source" ||
+              closed.checkpoint.source_read_entered_generation ==
+              Some(input.claim.generation)
+            ) &&
             closed.direct_effect_predecessor(
               input.intent_id,
               input.claim,

@@ -23,7 +23,8 @@ fn effect_response_projection(
 ) -> @effect.EffectResponseProjection {
   match kind {
     "provider-response" => ProviderResponse
-    "typed-success-response" | "typed-failure-response" => TerminalResponse
+    "typed-response" | "typed-success-response" | "typed-failure-response" =>
+      TerminalResponse
     _ => Unverified
   }
 }

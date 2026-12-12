@@ -13,6 +13,7 @@ function fixture(separateCaptureStore = false) {
   const rows = ['{"id":3}'];
   const calls = [], records = new Map();
   let current = true, wholeCapacity = true, missingSource = false, pendingClose = false, retainedCurrent;
+  let acquisition = 'dispatch';
   const occurrence = {stage: 0, input: 1, task: 1, computeTask: 0};
   const preparedSource = {occurrence, checkedSource: {sourceInput: ['original-program', 'original-parameters']},
     readTuple: {source: 'original-source'}, physicalBinding: {binding: 'original-installation'},
@@ -83,7 +84,7 @@ function fixture(separateCaptureStore = false) {
       submission: {request: 'original-request'}, declaredResults: [], principalId: 'original-principal',
       unitId: 'original-unit', currentRun: () => current, restore});
     continuation.accessFor({authorization: {async authorize() {
-      calls.push('current-authorize'); return {action: 'dispatch'};
+      calls.push('current-authorize'); return {action: acquisition};
     }}}, occurrence);
     return continuation;
   };
@@ -97,7 +98,8 @@ function fixture(separateCaptureStore = false) {
     await restored.prepared([source]);
     return {restored, record: (await restored.beforeRead(source)).retained};
   };
-  return {source, capacity, ledger, dag, read, borrowedInput, captured, calls, records, save, cold,
+  return {source, capacity, ledger, dag, read, borrowedInput, captured, calls, records, make, save, cold,
+    decideAcquisition(action) {acquisition = action;},
     setWhole(value) {wholeCapacity = value;}, setMissingSource() {missingSource = true;},
     setPending(value) {pendingClose = value;}, revoke() {current = false;},
     retainedCurrent: () => retainedCurrent()};
@@ -171,4 +173,28 @@ test('Whole restore retains its returned owner before a missing Source observati
   const {restored, record} = await f.cold(saved); f.setMissingSource();
   assert.throws(() => restored.restore(f.source, record, f.ledger), {code: 'SourceCaptureCustodyUnavailable'});
   await restored.close(); assert.deepEqual(f.calls.slice(-2), ['close', 'retire']);
+});
+
+test('Source capture storage leaves fresh acquisition and restored input under the installed Source authority', async () => {
+  const f = fixture(true);
+  const original = f.make();
+  await original.prepared([f.source]);
+  const allowed = await original.beforeRead(f.source);
+  assert.equal(typeof allowed.enter, 'function');
+  allowed.enter();
+  assert.deepEqual(f.calls, ['current-authorize']);
+
+  await original.captured(f.source, f.captured, 'original-evidence', 1, 2);
+  const saved = await original.retainAll();
+  assert.equal(f.records.size, 1);
+  f.decideAcquisition('deny');
+  const fresh = f.make();
+  await fresh.prepared([f.source]);
+  await assert.rejects(fresh.beforeRead(f.source), {code: 'ExecutionAuthorizationDenied'});
+  await assert.rejects(f.cold(saved), {code: 'ExecutionAuthorizationDenied'});
+  f.decideAcquisition('waiting');
+  await assert.rejects(fresh.beforeRead(f.source), {code: 'ExecutionAuthorizationWaiting'});
+  assert.equal(f.records.size, 1);
+  assert.deepEqual(f.calls, ['current-authorize', 'export-whole',
+    'current-authorize', 'current-authorize', 'current-authorize']);
 });

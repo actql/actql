@@ -407,6 +407,27 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     node_claim,
   )
   assert_eq((predecessor.revision, predecessor.body), (1L, dispatch_body))
+  let source_capture_run = node_claim
+    .effect_source_capture_original(request, definition)
+    .unwrap()
+  assert_eq(
+    (
+      source_capture_run.key,
+      source_capture_run.revision,
+      source_capture_run.body,
+    ),
+    (predecessor.key, predecessor.revision + 1L, claim_body),
+  )
+  assert_true(
+    node_dispatch.effect_source_capture_original(request, definition) is None,
+  )
+  assert_true(
+    node_claim.effect_source_capture_original(
+      { ..request, caller_request_id: "another-request", },
+      definition,
+    )
+    is None,
+  )
   let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
     claim_body,
   ).unwrap()
@@ -698,7 +719,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     configuration_cid: Some("sha256:" + "5".repeat(64)),
   }
   let (target_plan, target_waiting) = node_claim
-    .prepare_effect_target_waiting(
+    .prepare_effect_read_waiting(
       target,
       target_approval,
       resume_binding,
@@ -763,7 +784,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     is Err(Checkpoint(UnsupportedReview)),
   )
   assert_true(
-    node_dispatch.prepare_effect_target_waiting(
+    node_dispatch.prepare_effect_read_waiting(
       target,
       target_approval,
       resume_binding,
@@ -1065,6 +1086,83 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_false(active.owns_resume_claim("original-intent", previous))
   assert_false(active.owns_resume_claim("another-intent", current))
   assert_true(active.owns_resume_claim("original-intent", current))
+  let source_original = hosted_waiting.checkpoint.artifact.checkpoint
+  let source = @checkpoint.seal_checkpoint(
+    {
+      ..source_original,
+      checkpoint_id: @checkpoint.effect_source_read_checkpoint_id(
+        resumed.run_id,
+        source_original.required_artifact_cid,
+      ).unwrap(),
+      kind: @checkpoint.ReadAccess,
+      phase: @checkpoint.Preflight,
+      requirements: [@checkpoint.InvocationScopeApproved],
+    },
+    cp_limits,
+  ).unwrap()
+  let before_source_read = {
+    ..active,
+    checkpoint: {
+      ..active.checkpoint,
+      artifact: source,
+      effect_ledger: [],
+      effect_authorization: active.checkpoint.effect_authorization.map(authorization => {
+        ..authorization,
+        requested_claims: [],
+      }),
+    },
+    companion: false,
+  }
+  let after_source_read = {
+    ..before_source_read,
+    checkpoint: {
+      ..before_source_read.checkpoint,
+      source_read_entered_generation: Some(2L),
+    },
+  }
+  assert_true(
+    before_source_read.prepare_resume(
+      "next-owner",
+      2001L,
+      1000L,
+      active.checkpoint.binding,
+      (_, _, _) => Ok(()),
+    )
+    is Ok(ReserveEffectResume(_)),
+  )
+  assert_true(
+    after_source_read.prepare_resume(
+      "next-owner",
+      2001L,
+      1000L,
+      active.checkpoint.binding,
+      (_, _, _) => Ok(()),
+    )
+    is Ok(EffectResumeBusy),
+  )
+  let target_active = {
+    ..active,
+    companion: false,
+    checkpoint: {
+      ..active.checkpoint,
+      artifact: target,
+      effect_authorization: Some(target_approval),
+    },
+  }
+  fn stopped_read(original : ClientEffectClosedOriginal, claim, sampled) {
+    original.prepare_stopped_read_resume("original-intent", claim, sampled, (
+      _,
+      _,
+      _,
+    ) => Ok(()))
+  }
+  assert_true(stopped_read(active, current, 1999L) is Err(InvalidOriginal))
+  assert_true(
+    stopped_read(target_active, previous, 1999L) is Err(InvalidOriginal),
+  )
+  assert_true(
+    stopped_read(target_active, current, 2000L) is Err(ResumeFenceStale),
+  )
   let snapshot = { ..hosted_waiting.submission, run: Some(waiting), }
   let stop_binding = active.checkpoint.binding
   assert_true(
@@ -1176,6 +1274,70 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       revoked_binding=Some(changed_binding),
     )
     is Err(ResumeFenceStale),
+  )
+  let cancelled_run = {
+    ..hosted_waiting.run,
+    cancellation_head: Some(cancellation_journal_head_fixture),
+  }
+  let logical_scope = client_request_logical_scope(cancelled_run.request)
+  let preview = partial_review.checkpoint.required_artifact_cid
+  let correlation = "\"1\""
+  let dispatch_key = @effect.prepare_effect_dispatch_key(
+    logical_scope, preview, correlation, 128, 16, 4,
+  ).unwrap()
+  let locator = @effect.prepare_logical_item_locator(
+    logical_scope, "program", "unit", "save", correlation, 64, 128, 16, 4,
+  ).unwrap()
+  let basis = @effect.prepare_effect_ledger_basis(
+    logical_scope, locator, dispatch_key, scope, scope, scope, scope, scope, "unavailable",
+    scope, scope,
+  ).unwrap()
+  let (effect_ledger, _) = prepare_effect_ledger_entries(
+    client_request_scope_cid(cancelled_run.request),
+    preview,
+    [{ locator, key: dispatch_key, basis, }],
+    None,
+  ).unwrap()
+  let cancelled : ClientEffectClosedOriginal = {
+    ..settlement,
+    current: Some((waiting, (cancelled_run, policy, observation))),
+    checkpoint: { ..settlement.checkpoint, effect_ledger, },
+  }
+  fn stop_effect(
+    original : ClientEffectClosedOriginal,
+    binding : @checkpoint.ResumeBinding,
+    claim : @checkpoint.ResumeClaim,
+    now : Int64,
+  ) {
+    original.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      claim,
+      now,
+      (_, _, _) => Ok(()),
+      stop_binding=Some(binding),
+    )
+  }
+  assert_true(
+    stop_effect(cancelled, stop_binding, current, 1999L)
+    is Ok((ClosedUnsentEffect({ status: @publication.Cancelled, .. }), Some(_))),
+  )
+  assert_true(
+    stop_effect(cancelled, changed_binding, current, 1999L)
+    is Ok((EffectNoLongerResuming, None)),
+  )
+  for (claim, now) in [(previous, 1999L), (current, 2000L)] {
+    assert_true(
+      stop_effect(cancelled, stop_binding, claim, now) is Err(ResumeFenceStale),
+    )
+  }
+  let cancelled_uncertain : ClientEffectClosedOriginal = {
+    ..cancelled,
+    checkpoint: uncertain.checkpoint,
+  }
+  assert_true(
+    stop_effect(cancelled_uncertain, stop_binding, current, 1999L)
+    is Ok((EffectAlreadyEntered, None)),
   )
   let proof = first_effect_fixture_rejection_proof(
     partial_review, definition_cid, "reviewer", at, cp_limits,

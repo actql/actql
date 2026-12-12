@@ -137,14 +137,18 @@ type Opened = Readonly<{execution?: Physical; checkedHost?: unknown; cleanupOwne
   modelUnknown?: boolean}>;
 type CapturedFacts = Facts & Readonly<{
   assertUpdateSelectionCurrent?: Current; observePreEffectFailure?(): void;
+  observeCommitTimeout?(): void;
   publicationPlan?: unknown; contentOwner?: object;
   retainEffectResults?: import('./installed-row-effect-capture-entry.mjs').EffectResultRetention;
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
   retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
   completeDirectEffect?(stage: JournalEffectCapture,
+    bindDispatchThrough: NonNullable<JournalEffectCapture['bindDispatchThrough']>,
     admission: Extract<Awaited<ReturnType<typeof authorizeCapturedEffectSet>>, {kind: 'dispatch'}>,
-    continuationWire: string): Promise<Readonly<{status: 'published' | 'needs_reconciliation' | 'failed_effect_set'}>>;
+    continuationWire: string, retainPayloadReader: (owner: Cleanup) => void):
+    Promise<Readonly<{status: 'published' | 'needs_reconciliation' | 'failed_effect_set'}>>;
+  readPreparedTableSource?: import('./effect-source-holdings.mjs').ReadPreparedTableSource;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
 }>;
@@ -591,7 +595,7 @@ export type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | '
   assertRequestedStopCurrent?: Current;
 }>;
 
-export async function runRecoveredJournalEffect<Value>({
+export async function runRecoveredJournalEffect<Value extends Readonly<{status: string}>>({
   facts, prepare, authorize, complete, interrupted, retainExecution, beginPhysicalWork, release,
 }: Readonly<{
   facts: Facts;
@@ -631,10 +635,13 @@ export async function runRecoveredJournalEffect<Value>({
     let observed;
     try {observed = await interrupted(stage, cause);}
     catch (completion) {throw interruptedCompletionFailure(cause, completion);}
-    if (observed !== undefined) return observed;
-    throw cause;
+    if (observed === undefined) throw cause;
+    projectEffectApplication(facts.observation, facts.ref, observed);
+    return observed;
   }
-  return complete(stage, progress);
+  const result = await complete(stage, progress);
+  projectEffectApplication(facts.observation, facts.ref, result);
+  return result;
 }
 
 function recordUnknown(facts: Facts, result: Result, stage: OwnedStage) {
@@ -818,6 +825,7 @@ export function createInstalledEffectSite({environmentWire,
         const gate = await authorization(scopedFacts, stage, async () => {
           facts.assertUpdateSelectionCurrent?.();
           if ('captureWire' in stage) {
+            facts.assertUpdateSelectionCurrent?.();
             facts.retainEffectCapture!(stage.captureWire, stage.apply.members.flatMap(member => member.claims),
               stage.computation.capturedRun.identity);
             return;
@@ -854,7 +862,7 @@ export function createInstalledEffectSite({environmentWire,
                 claims.map(rows => rows.map(() => undefined)),
                 claims.map(rows => rows.map(() => false)),
                 members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
-            });
+            }, facts.observeCommitTimeout);
           } catch (error) {
             // Authorization and Preview refresh above have no dispatch port.
             // A denied request can finish through the existing physical-stop
@@ -870,11 +878,13 @@ export function createInstalledEffectSite({environmentWire,
           if (admission.kind === 'finished' && admission.result.status === 'waiting') {
             return Object.freeze({status: 'waiting_checkpoint', checkpoint: admission.result.checkpoint});
           }
-          // The combined sender requires a saved Checkpoint. An immediate
-          // permit here has not entered a dispatch or called the provider.
+          // A direct permit reaches the sender with its current continuation
+          // only for captures with a direct sender. Table commits require approval.
           if (admission.kind === 'dispatch') {
-            if (facts.completeDirectEffect !== undefined && directContinuation !== undefined) {
-              return await facts.completeDirectEffect(stage, admission, directContinuation);
+            if (facts.completeDirectEffect !== undefined && directContinuation !== undefined &&
+                stage.bindDispatchThrough !== undefined) {
+              return await facts.completeDirectEffect(stage, stage.bindDispatchThrough,
+                admission, directContinuation, custody.retainAuthorization);
             }
             return Object.freeze({status: 'failed_without_effect_dispatch'});
           }

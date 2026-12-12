@@ -101,13 +101,15 @@ type JournalProgress = Readonly<{
   targetGuards(work: number): unknown;
   recorded(entries: readonly unknown[]): void;
 }>;
+type JournalEffectObservation = Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
 export type RunJournalEffectRecovery = Readonly<{
   prepare(facts: Parameters<Ledger['recoverClaimFacts']>[0], keys: Keys): JournalProgress;
   dispatch(recorded: JournalProgress['recorded']): RunJournalRowDispatch;
   recover(facts: ReconcileFacts, recorded: JournalProgress['recorded'],
-    project: (memberIndex: number, rowIndex: number, observation: Readonly<{
-      useCid: string; statusCode: number; body: Uint8Array;
-    }>) => Promise<ReadProjection>): Promise<void>;
+    project: (memberIndex: number, rowIndex: number, observation: JournalEffectObservation) => Promise<ReadProjection>,
+    lookup?: (memberIndex: number, rowIndex: number) => Promise<Readonly<{
+      observation: JournalEffectObservation; projected: ReadProjection;
+    }> | undefined>): Promise<void>;
   confirmSources(): unknown;
 }>;
 type Facts<Member extends MemberRef> = Readonly<{

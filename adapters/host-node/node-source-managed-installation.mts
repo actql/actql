@@ -41,6 +41,20 @@ const originalOwner: object = explicitStartup ? require('./infer-trusted-node-pr
 // Fixed private startup receiver only. A shape, callback supplied by a Client,
 // scalar quota or initial-control scope cannot create a Source installation.
 const apply = Reflect.apply, descriptor = Object.getOwnPropertyDescriptor;
+const selectedCurrent = descriptor(originalOwner, 'assertSelectedHostCurrent')?.value as
+  ((originals: unknown) => void) | undefined;
+const usesSharedSourceOwner = !explicitStartup || typeof selectedCurrent === 'function';
+
+function sourceCurrent(originals: unknown) {
+  if (typeof selectedCurrent === 'function') apply(selectedCurrent, originalOwner, [originals]);
+  else assertSourceManagedHostPreparation(originals);
+}
+
+function retainedSourceCurrent(originals: unknown) {
+  assertRetainedSourceManagedHost(originals);
+  if (typeof selectedCurrent === 'function') apply(selectedCurrent, originalOwner, [originals]);
+}
+
 const hasOwn = Object.hasOwn, freeze = Object.freeze, isPromise = types.isPromise;
 const NativeError = Error, NativeWeakMap = WeakMap;
 const get = WeakMap.prototype.get, set = WeakMap.prototype.set;
@@ -126,12 +140,12 @@ function synchronousReceipt(state: State, index: 2 | 12, args: readonly unknown[
 // view early, issuing a child or treating a callback/Boolean as admission.
 // Its constructor keeps partial cleanup if this observation refuses.
 export function assertSourceManagedPreparationCurrent(originalInstallation: unknown, sameOriginals: unknown): void {
-  if (!explicitStartup) return assertOrdinarySourcePreparationCurrent(originalInstallation, sameOriginals, true);
+  if (usesSharedSourceOwner) return assertOrdinarySourcePreparationCurrent(originalInstallation, sameOriginals, true);
   if (invoke(1, [originalInstallation, sameOriginals]) !== undefined) unavailable();
 }
 
 export function assertManagedComputePreparationCurrent(originalInstallation: unknown, sameOriginals: unknown): void {
-  if (!explicitStartup) return assertOrdinarySourcePreparationCurrent(originalInstallation, sameOriginals, false);
+  if (usesSharedSourceOwner) return assertOrdinarySourcePreparationCurrent(originalInstallation, sameOriginals, false);
   if (invoke(1, [originalInstallation, sameOriginals], computeCallbacks) !== undefined) unavailable();
 }
 
@@ -147,8 +161,8 @@ function borrowSourceInitializationMaterial(originals: BorrowingHost): unknown {
 // Selection is private and fixed by these two exported consumer entries,
 // never a callback table or purpose Boolean supplied by an application.
 export function prepareSourceManagedInstallation(originals: unknown): Promise<SelectedInstallation | OrdinaryInstallation> {
-  if (!explicitStartup) return prepareOrdinarySourceManagedInstallation<OrdinaryOriginals>(originals as OrdinaryOriginals, {
-    validator: assertSourceManagedHostPreparation, retainedValidator: assertRetainedSourceManagedHost, borrowSourceInitializationMaterial, prepare: prepareInstalledMockSourcePreparation,
+  if (usesSharedSourceOwner) return prepareOrdinarySourceManagedInstallation<OrdinaryOriginals>(originals as OrdinaryOriginals, {
+    validator: sourceCurrent, retainedValidator: retainedSourceCurrent, borrowSourceInitializationMaterial, prepare: prepareInstalledMockSourcePreparation,
     read: readInstalledMockPreparation, request: originalSourceManagedHostRequest,
     intent: sourceManagedSubmittedIntentCid, requirements: readSourceManagedRunRequirements,
     effectRequirements: readSourceManagedEffectRunRequirements,
@@ -159,10 +173,10 @@ export function prepareSourceManagedInstallation(originals: unknown): Promise<Se
   return prepareInstallation(originals, callbacks);
 }
 export function prepareManagedComputeInstallation(originals: unknown): Promise<SelectedInstallation | OrdinaryInstallation> {
-  if (!explicitStartup) {
+  if (usesSharedSourceOwner) {
     prepareInstalledSequenceContractOriginal(originals);
     return prepareOrdinarySourceManagedInstallation<OrdinaryOriginals>(originals as OrdinaryOriginals, {
-    validator: assertSourceManagedHostPreparation, retainedValidator: assertRetainedSourceManagedHost, borrowSourceInitializationMaterial, request: originalSourceManagedHostRequest,
+    validator: sourceCurrent, retainedValidator: retainedSourceCurrent, borrowSourceInitializationMaterial, request: originalSourceManagedHostRequest,
     intent: managedComputeSubmittedIntentCid, requirements: readManagedComputeRunRequirements,
     effectRequirements: readSourceManagedEffectRunRequirements,
     preparationContext: readLocalPreparationContext,
@@ -275,14 +289,14 @@ async function prepareInstallation(originals: unknown, selectedCallbacks: Callba
 }
 
 export function assertSourceManagedInstallationCurrent(view: unknown, sameOriginals: unknown): void {
-  if (!explicitStartup) return assertOrdinarySourcePreparationCurrent(view, sameOriginals, true);
+  if (usesSharedSourceOwner) return assertOrdinarySourcePreparationCurrent(view, sameOriginals, true);
   const state = original(view, sameOriginals);
   if (state.callbacks !== callbacks) unavailable();
   current(state);
 }
 
 export function assertManagedComputeInstallationCurrent(view: unknown, sameOriginals: unknown): void {
-  if (!explicitStartup) return assertOrdinarySourcePreparationCurrent(view, sameOriginals, false);
+  if (usesSharedSourceOwner) return assertOrdinarySourcePreparationCurrent(view, sameOriginals, false);
   const state = original(view, sameOriginals);
   if (state.callbacks !== computeCallbacks) unavailable();
   current(state);

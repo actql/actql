@@ -7,6 +7,14 @@ priv enum ClientNodeValuesResultReplay {
 }
 
 ///|
+priv struct ClientNodeEffectSourcePayloadOriginal {
+  run : @publication.PublicationContract
+  source : @publication.CapturedEffectSourceArtifact
+  authority : String
+  max_record_bytes : Int32
+}
+
+///|
 struct ClientNodeValuesResultPayload {
   request : @payload.PublicationPayloadRequest
   record : @payload.PublicationPayloadRecord
@@ -19,6 +27,8 @@ struct ClientNodeValuesResultPayload {
     @publication.PublicationContract,
     ClientNodeValuesResultPayloadIssue,
   ])?
+  effect_source : ClientNodeEffectSourcePayloadOriginal?
+  effect_dependency_digest : String?
   mut allocation_owner : (Int32, Bytes)?
   mut replay : ClientNodeValuesResultReplay
 }
@@ -247,6 +257,8 @@ fn prepare_node_publication_payload(
     confirm_digest,
     start_replay,
     bind_result,
+    effect_source: None,
+    effect_dependency_digest: None,
     allocation_owner: None,
     replay: Pending,
   })
@@ -312,7 +324,149 @@ pub fn client_prepare_node_effect_source_payload(
         selected.custody.body,
       )
     },
+  ).map(value => {
+    let (run, _) = capture.effect_source_original()
+    {
+      ..value,
+      effect_source: Some({ run, source, authority, max_record_bytes, }),
+    }
+  })
+}
+
+///|
+/// Reuse only the exact sealed source and allocation of this live original.
+#export_name("clientSelectNodeSealedEffectSourcePayload")
+pub fn client_select_node_sealed_effect_source_payload(
+  value : ClientNodeValuesResultPayload,
+  revision : Int32,
+  body : Bytes,
+  allocation_revision : Int32,
+  allocation_body : Bytes,
+  custody_revision : Int32,
+  custody_body : Bytes,
+  reserved_bytes : Int32,
+) -> Result[
+  ClientNodeEffectPayloadGeneration,
+  ClientNodeValuesResultPayloadIssue,
+] {
+  guard value.effect_source is Some(original) &&
+    value.replay is Pending &&
+    revision == 4 &&
+    allocation_revision == 1 &&
+    custody_revision == 0 &&
+    reserved_bytes.to_int64() ==
+    @payload.publication_payload_request_max_bytes(value.request) else {
+    return Err(ForeignOriginal)
+  }
+  let payload = match
+    @client_local_run.observe_local_sdk_effect_source_payload(
+      original.run,
+      original.source,
+      original.authority,
+      original.max_record_bytes,
+      (namespace_name, key, bound) => {
+        let (revision, body) = match namespace_name {
+          "publication_payload" => (revision, body)
+          "publication_payload_allocation" =>
+            (allocation_revision, allocation_body)
+          "effect_source_custody" => (custody_revision, custody_body)
+          _ => return Err(())
+        }
+        if body.length() > bound {
+          return Err(())
+        }
+        Ok(Some({ key, revision: revision.to_int64(), body, }))
+      },
+    ) {
+    Ok(payload) => payload
+    Err(_) => return Err(ForeignOriginal)
+  }
+  guard matches_sealed_effect_payload_retry(value, payload, payload.binding) else {
+    return Err(ForeignOriginal)
+  }
+  Ok(node_effect_payload_generation(payload, payload.binding))
+}
+
+///|
+fn[Binding] matches_sealed_effect_payload_retry(
+  value : ClientNodeValuesResultPayload,
+  payload : @client_local_run.LocalSDKObservedPayload[Binding],
+  digest : String,
+) -> Bool {
+  let request = @payload.publication_payload_record_request(payload.record)
+  // The retry owns a fresh attempt. The caller has already checked the
+  // retained input against the admitted Source or the same Run's Result.
+  @payload.prepare_publication_payload_request(
+    @payload.publication_payload_request_store_authority(request),
+    @payload.publication_payload_request_attempt(value.request),
+    @payload.publication_payload_material_identity(request),
+    @payload.publication_payload_request_result_definition(request),
+    @payload.publication_payload_request_logical_relation(request),
+    @payload.publication_payload_request_schema(request),
+    @payload.publication_payload_request_ordering_evidence(request),
+    @payload.publication_payload_request_codec(request),
+    @payload.publication_payload_request_max_bytes(request),
+    @payload.publication_payload_request_row_count(request),
   )
+  is Ok(rebound) &&
+  @payload.publication_payload_request_identity(rebound) ==
+  @payload.publication_payload_request_identity(value.request) &&
+  payload.generation.size ==
+  @payload.publication_payload_request_max_bytes(value.request) &&
+  (value.confirm_digest)(digest) &&
+  @payload.validate_publication_payload_sealed_generation(
+    payload.record,
+    payload.generation,
+    digest,
+  )
+  is Ok(_)
+}
+
+///|
+#export_name("clientSelectNodeSealedEffectDependencyPayload")
+pub fn client_select_node_sealed_effect_dependency_payload(
+  value : ClientNodeValuesResultPayload,
+  revision : Int32,
+  body : Bytes,
+  allocation_revision : Int32,
+  allocation_body : Bytes,
+  reserved_bytes : Int32,
+) -> Result[
+  ClientNodeEffectPayloadGeneration,
+  ClientNodeValuesResultPayloadIssue,
+] {
+  let request = value.request
+  guard value.effect_dependency_digest is Some(digest) &&
+    value.replay is Pending &&
+    revision == 4 &&
+    allocation_revision == 1 &&
+    reserved_bytes.to_int64() ==
+    @payload.publication_payload_request_max_bytes(request) else {
+    return Err(ForeignOriginal)
+  }
+  guard @client_local_run.observe_local_sdk_effect_capture_payload(
+      @payload.publication_payload_material_identity(request),
+      digest,
+      reserved_bytes.to_int64(),
+      @payload.publication_payload_request_store_authority(request),
+      (namespace_name, key, bound) => {
+        let (revision, body) = match namespace_name {
+          "publication_payload" => (revision, body)
+          "publication_payload_allocation" =>
+            (allocation_revision, allocation_body)
+          _ => return Err(())
+        }
+        if body.length() > bound {
+          return Err(())
+        }
+        Ok(Some({ key, revision: revision.to_int64(), body, }))
+      },
+    )
+    is Ok(payload) &&
+    matches_sealed_effect_payload_retry(value, payload, digest) else {
+    return Err(ForeignOriginal)
+  }
+  Ok(node_effect_payload_generation(payload, digest))
 }
 
 ///|
@@ -360,7 +514,7 @@ pub fn client_prepare_node_effect_dependency_payload(
     () => replay().map_err(issue => Replay(issue)),
     None,
     accept,
-  )
+  ).map(value => { ..value, effect_dependency_digest: Some(digest), })
 }
 
 ///|

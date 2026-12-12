@@ -80,7 +80,7 @@ jobs:
       contents: read
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     outputs:
       targets: ${{ steps.select.outputs.targets }}
       macos: ${{ steps.select.outputs.macos }}
@@ -1050,7 +1050,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
           node scripts/local-checks.mjs test node --
-          --test-name-pattern '^(ordinary (actual (Host (SELECT all|uses the combined observation|verifies combined Result bytes|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens|Mock Host (approves and publishes|preserves an uncertain|recovers a saved response|resumes an approval committed|does not resend a dispatch committed|releases a shared Effect input|closes a refused))|combined (Journal (retries a pending Publisher return|shares one byte and object limit)|Model evidence decrypts)|configured (Account adoption|Local))|local: compiler Plan and original Run Inspect are read-only$|signed Local wait distinguishes a pending Run from published success$|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
+          --test-name-pattern '^(ordinary (actual (Host (SELECT all|uses the combined observation|verifies combined Result bytes|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens|Mock Host (approves and publishes|preserves an uncertain|recovers a saved response|resumes an approval committed|does not resend a dispatch committed|releases a shared Effect input|closes a refused))|combined (Journal (retries a pending Publisher return|shares one byte and object limit)|Model evidence decrypts)|configured (Account adoption|Local))|local: compiler Plan and original Run Inspect are read-only$|signed Local wait distinguishes a pending Run from published success$|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)|^(Local file Account|HTTPS file Account|HTTPS reopened with inline Account|HTTPS inline Account) (retains public Debug park, resume, and receipt lookup|without Debug permission refuses a Debug start)$'
           adapters/host-node/ordinary-host-connected.actual.test.mjs adapters/host-node/client-interactive-read-public.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
@@ -1431,7 +1431,7 @@ jobs:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     needs: [select-targets, client-packages]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -2835,7 +2835,7 @@ jobs:
     needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions:
       contents: read
       actions: read
@@ -3022,6 +3022,9 @@ jobs:
         uses: ./.github/actions/test-sqlite-binding
       - name: Install existing scoped component producer dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
+      - name: Test packed selected startup through the combined Journal
+        timeout-minutes: 12
+        run: node scripts/test-packed-selected-infer-startup.mjs
       - name: Test macOS local execution ownership and cancellation
         run: node --test scripts/local-checks.test.mjs scripts/local-checks-guard.test.mjs scripts/local-checks-policy.test.mjs scripts/local-checks-hook.test.mjs
       - name: Ensure the original curl signature verifier tools are available

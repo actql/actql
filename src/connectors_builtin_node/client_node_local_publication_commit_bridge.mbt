@@ -569,6 +569,37 @@ pub fn client_prepare_node_resumed_effect_publication(
 }
 
 ///|
+#export_name("clientPrepareNodeCatalogEffectPublication")
+pub fn client_prepare_node_catalog_effect_publication(
+  opened : ClientNodeCatalogEffectOriginal,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  capture : ClientNodeEffectPublicationCapture,
+  preview : @publication.EffectPreviewIdentity,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  now : Int64,
+  limits : @publication.CommittedPublicationLimits,
+  max_workspace : Int32,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+) -> Result[
+  ClientNodeRetainedEffectPublication,
+  ClientNodePublicationWriteIssue,
+] {
+  prepare_node_retained_effect_publication(
+    opened.original.definition,
+    receipts.outcomes,
+    capture,
+    preview,
+    request,
+    attempt,
+    now,
+    limits,
+    max_workspace,
+    sources,
+  )
+}
+
+///|
 #export_name("clientPrepareNodeDirectEffectPublication")
 pub fn client_prepare_node_direct_effect_publication(
   prepared : ClientNodeDirectEffectPrepared,
@@ -758,9 +789,74 @@ pub fn client_commit_node_resumed_effect_publication(
   access : ClientNodeEffectPublisherAccess,
 ) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
   let { intent_id, claim, resume_binding, .. } = opened.input
-  commit_node_retained_effect_publication(
+  commit_node_effect_publication(
     draft,
     opened.material.original.definition,
+    @publication_host.ResumedEffect(intent_id, claim, resume_binding),
+    receipts,
+    original_store,
+    schemas,
+    journal,
+    bind_payload,
+    clock,
+    limits,
+    store,
+    access,
+  )
+}
+
+///|
+#export_name("clientCommitNodeCatalogEffectPublication")
+pub fn client_commit_node_catalog_effect_publication(
+  draft : ClientNodeRetainedEffectPublication,
+  opened : ClientNodeCatalogEffectOriginal,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  journal : @node_journal.Journal,
+  bind_payload : (ClientNodeEffectResultGeneration) -> NodePublicationSeal,
+  clock : () -> Int64,
+  limits : @publication.CommittedPublicationLimits,
+  store : NodePublicationStore,
+  access : ClientNodeEffectPublisherAccess,
+) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
+  commit_node_effect_publication(
+    draft,
+    opened.original.definition,
+    @publication_host.CatalogEffectReconciliation(
+      opened.checkpoint_cid,
+      opened.run,
+    ),
+    receipts,
+    original_store,
+    schemas,
+    journal,
+    bind_payload,
+    clock,
+    limits,
+    store,
+    access,
+  )
+}
+
+///|
+fn commit_node_effect_publication(
+  draft : ClientNodeRetainedEffectPublication,
+  definition : @publication.PublicationContract,
+  owner : @publication_host.ClientEffectTerminalOwner,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  journal : @node_journal.Journal,
+  bind_payload : (ClientNodeEffectResultGeneration) -> NodePublicationSeal,
+  clock : () -> Int64,
+  limits : @publication.CommittedPublicationLimits,
+  store : NodePublicationStore,
+  access : ClientNodeEffectPublisherAccess,
+) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
+  commit_node_retained_effect_publication(
+    draft,
+    definition,
     original_store,
     schemas,
     journal,
@@ -785,10 +881,8 @@ pub fn client_commit_node_resumed_effect_publication(
       receipts.committed_publication_context(original_store, request, limits)
     },
     (evidence, preparation, view) => {
-      receipts.prepare_published_run(
-        intent_id,
-        claim,
-        resume_binding,
+      receipts.prepare_published_run_with_owner(
+        owner,
         evidence,
         preparation,
         view,

@@ -49,7 +49,6 @@ const keyMaterial = approval && existsSync(keyPath)
 if (approval && !existsSync(keyPath)) writeFileSync(keyPath,
   JSON.stringify(keyMaterial), {mode: 0o600});
 const authorization: {
-  leaseMs: number;
   reviewReaders: string[];
   hostKey: {keyId: string; privateKey: string};
   reviewers: {keyId: string; reviewerId: string; principalId: string; publicKey: string}[];
@@ -58,7 +57,6 @@ const authorization: {
   faultInjection?: (name: string) => Promise<void>;
   [name: string]: unknown;
 } = {
-  leaseMs: 1000,
   reviewReaders: [userInfo().username],
   hostKey: {keyId: 'packed-host', privateKey: keyMaterial.privateKey},
   reviewers: [{keyId: 'packed-reviewer', reviewerId: 'packed-reviewer',
@@ -256,9 +254,10 @@ try {
         await assert.rejects(run.result('answer').all());
         console.log(JSON.stringify({mode, transport, beforePhysicalStop: stopBeforeAcknowledgement, afterPhysicalStop: terminal.status, calls}));
       } else {
+      const signal = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
       let state;
       do {
-        state = await run.wait();
+        state = await run.wait({signal});
         if (state.status === (stopped ? 'cancelled' : 'succeeded')) break;
         assert.ok(['running', 'resuming', 'waiting_checkpoint'].includes(state.status), JSON.stringify(state));
         await new Promise(resolve => setTimeout(resolve, 20));
