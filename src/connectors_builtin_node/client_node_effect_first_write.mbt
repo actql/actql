@@ -291,11 +291,11 @@ pub fn client_commit_node_effect_waiting(
           (step.write_plan(), id, cid, state, [execution])
         }
         (None, Some(replacement), Some(access), Some(clock)) => {
-          guard prepare_node_target_checkpoint_replacement(
+          guard prepare_node_effect_checkpoint_replacement(
               rows.record_reader(),
-              replacement.opened,
-              replacement.capture,
+              replacement,
               checkpoint,
+              resume_binding,
               approval,
               capture.claims,
               at,
@@ -612,11 +612,11 @@ pub fn client_commit_node_effect_target_waiting(
           (plan, record, [execution])
         }
         (None, Some(replacement), Some(clock)) => {
-          guard prepare_node_target_checkpoint_replacement(
+          guard prepare_node_effect_checkpoint_replacement(
               rows.record_reader(),
-              replacement.opened,
-              replacement.capture,
+              replacement,
               checkpoint,
+              resume_binding,
               approval,
               [],
               at,

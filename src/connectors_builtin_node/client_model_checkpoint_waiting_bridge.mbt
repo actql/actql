@@ -531,6 +531,7 @@ pub struct ClientNodeApprovedModelPreparation {
   request : @publication_host.ClientRequestIdentity
   definition : @publication.PublicationContract
   materials_wire : String
+  effect : @publication_host.ClientEffectResumeSubmission?
   policy_cid : String
   policy_wire : String
   prepared_wire : String
@@ -558,6 +559,7 @@ pub fn client_describe_node_approved_model_preparation(
     request: approved.request,
     definition: preparation.definition,
     materials_wire: preparation.materials_wire,
+    effect: preparation.effect,
     policy_cid: @publication.captured_effect_dependency_body_cid(
       preparation.result_policy,
     ),
@@ -1256,4 +1258,58 @@ pub fn client_select_node_model_resume_publication(
       ),
     )
   })
+}
+
+///|
+pub(all) struct ClientNodeModelEffectReplacement {
+  target : ClientNodeCheckpointResumeTarget
+  lease : @publication_host.ClientModelResumeLease
+  binding : @checkpoint.ResumeBinding
+}
+
+///|
+#export_name("clientBindNodeModelEffectCapture")
+pub fn client_bind_node_model_effect_capture(
+  journal : @node_journal.Journal,
+  target : ClientNodeCheckpointResumeTarget,
+  lease : @publication_host.ClientModelResumeLease,
+  approved : ClientNodeApprovedModelInput,
+  restored : @publication_host.ClientEffectRunMaterials,
+  selected : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[
+  (
+    @publication_host.ClientEffectCaptureOriginal,
+    ClientNodeModelEffectReplacement,
+  ),
+  ClientNodeEffectResolutionIssue,
+] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    guard read_node_configured_checkpoint(
+        rows,
+        target.scope,
+        target.checkpoint_id,
+        access,
+      )
+      is Ok(Some(ClosedModelReview(original))) &&
+      original.checkpoint.artifact.checkpoint_cid == target.checkpoint_cid &&
+      original.effect_capture_original(
+        lease,
+        clock(),
+        approved.preparation,
+        restored,
+        selected,
+        policy,
+      )
+      is Some(capture) else {
+      return Err(Changed)
+    }
+    Ok((capture, { target, lease, binding: original.checkpoint.binding, }))
+  })
+  .map_err(cause => Loan(cause))
+  .bind(result => result)
 }

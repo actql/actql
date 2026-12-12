@@ -100,6 +100,8 @@ pub fn client_bind_node_effect_signing_records(@journal.Journal, ClientNodeEffec
 
 pub fn client_bind_node_generated_content_store(@journal.Journal, String, String, () -> ClientNodePublicationCapacity, Int64, () -> Unit) -> ClientNodeGeneratedContentStore
 
+pub fn client_bind_node_model_effect_capture(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, ClientNodeApprovedModelInput, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, ClientNodeEffectJournalAccess, () -> Int64) -> Result[(@run_publication_host.ClientEffectCaptureOriginal, ClientNodeModelEffectReplacement), ClientNodeEffectResolutionIssue]
+
 pub fn client_bind_node_model_entry_write(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (Int32) -> Bool, ClientNodeModelEntryResume?) -> (() -> Result[@model_execution.ModelCallEntryJournalWrite, @journal.HostError], () -> Result[Bool, @journal.HostError])
 
 pub fn client_bind_node_model_evidence_files(@journal.Journal, String, ClientNodePublicationCapacity) -> Result[ClientNodeModelEvidenceFiles, @journal.HostError]
@@ -8609,6 +8611,7 @@ pub struct ClientNodeApprovedModelPreparation {
   request : @run_publication_host.ClientRequestIdentity
   definition : @run_publication.PublicationContract
   materials_wire : String
+  effect : @run_publication_host.ClientEffectResumeSubmission?
   policy_cid : String
   policy_wire : String
   prepared_wire : String
@@ -8921,6 +8924,12 @@ pub struct ClientNodeModelCutSlotOriginals {
   retained_bytes : Int64
 }
 
+pub(all) struct ClientNodeModelEffectReplacement {
+  target : ClientNodeCheckpointResumeTarget
+  lease : @run_publication_host.ClientModelResumeLease
+  binding : @checkpoint_runtime.ResumeBinding
+}
+
 pub(all) struct ClientNodeModelEntryResume {
   lease : @run_publication_host.ClientModelResumeLease
   claim : @checkpoint_runtime.ResumeClaim
@@ -9205,7 +9214,8 @@ pub struct ClientNodeTargetApprovalView {
 }
 
 pub(all) struct ClientNodeTargetCheckpointReplacement {
-  opened : ClientNodeTargetReadResume
+  opened : ClientNodeTargetReadResume?
+  model : ClientNodeModelEffectReplacement?
   capture : @run_publication_host.ClientEffectCaptureOriginal
 }
 
