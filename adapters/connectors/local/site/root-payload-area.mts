@@ -132,7 +132,8 @@ export function prepareLocalPayloadArea(native: unknown, path: string, managed: 
           staged = true;
           return live;
         },
-        async finalize(name: string, digest: string) {
+        async finalize(name: string, digest: string, signal?: AbortSignal) {
+          signal?.throwIfAborted();
           if (!staged || stoppingFile) return fail();
           const complete = fileCurrent();
           if (complete.size !== BigInt(maxBytes)) return fail();
@@ -147,7 +148,7 @@ export function prepareLocalPayloadArea(native: unknown, path: string, managed: 
               verifiedRoot = openLocalFileRoot(options);
               return verifiedRoot;
             });
-          const reader = finalReader.start({assertCurrent: current, limits: {
+          const reader = finalReader.start({assertCurrent: current, signal, limits: {
             maxEntries: 1, maxDepth: 1, maxPathBytes: 256, maxFiles: 1,
             maxFileBytes: maxBytes, maxReadBytes: maxBytes,
           }});

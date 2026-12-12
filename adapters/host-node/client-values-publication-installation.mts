@@ -436,7 +436,7 @@ export function bindNodeValuesPublicationInstallation(
       signal?.throwIfAborted();
       assertCurrent();
       enteredOutputs.add(output);
-      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits));
+      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits, signal));
       signal?.throwIfAborted();
       assertCurrent();
       return sealed;
@@ -575,7 +575,9 @@ export function bindNodeValuesPublicationInstallation(
                   return true;
                 })) as object & Readonly<{then?: never}>));
           if (initial === undefined) throw new TypeError('InvalidClientNodeEffectDependencyPayload');
-          const sealed = await writePayload(bindStorage, original, initial, file => file.sealEffectSource());
+          const payload = bindStorage(original, initial);
+          const reuse = payload.saveIntent('effectDependency');
+          const sealed = reuse === undefined ? await finishNewPayload(payload, file => file.sealEffectSource()) : await reuse();
           signal?.throwIfAborted();
           assertCurrent();
           return sealed;
