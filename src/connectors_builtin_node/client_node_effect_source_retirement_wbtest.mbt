@@ -1051,6 +1051,7 @@ test "aborted result reclamation returns only an exact unpublished generation's 
       start_replay: () => panic(),
       bind_result: Some((_, _, _, _) => panic()),
       effect_source: None,
+      effect_dependency_digest: None,
       allocation_owner: Some((0, allocation)),
       replay: Finished,
     }

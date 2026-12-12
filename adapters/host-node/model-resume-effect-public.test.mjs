@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync, sign} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import {DatabaseSync} from 'node:sqlite';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -45,12 +46,16 @@ const programFor = mapping => ({version: 'actql/0.1', id: 'public-model-effect',
   results: {answer: {from: {stage: 'classify', result: 'rows'}}}});
 
 test('public Model approval leaves downstream Effect writes at zero until its own approval',
-  t => checkModelEffect(t, false));
+  t => checkModelEffect(t));
 
 test('public Model resume reuses a sealed Effect source after one authorization failure',
-  t => checkModelEffect(t, true));
+  t => checkModelEffect(t, {failFirstCommit: true}));
 
-async function checkModelEffect(t, failFirstCommit) {
+test('public Model approval publishes the same Run after renewal during Effect capture',
+  t => checkModelEffect(t, {renewAfterCapture: true}));
+
+async function checkModelEffect(t, {failFirstCommit = false, renewAfterCapture = false} = {}) {
+  if (renewAfterCapture) t.mock.timers.enable({apis: ['setInterval']});
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
   const sessions = new Set();
@@ -92,6 +97,26 @@ async function checkModelEffect(t, failFirstCommit) {
   const modelInputs = [];
   const observations = [];
   let failedEffectCommit = 0;
+  let captureRenewals = 0;
+  const expectedModelInputs = renewAfterCapture ? [200] : [100, 200];
+  const approvedProgram = mapping => {
+    const program = programFor(mapping);
+    if (renewAfterCapture) program.stages[0].steps[0].values.rows.shift();
+    return program;
+  };
+  const afterCapture = step => {
+    if (step !== 'effect_checkpoint_capture_persisted') return;
+    const db = new DatabaseSync(join(root, 'state', 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const observe = db.prepare("SELECT revision FROM actql_records WHERE namespace='client_runs'");
+      const {revision} = observe.get();
+      t.mock.timers.tick(1000);
+      assert.equal(observe.get().revision, revision + 1, 'the same claim renews exactly once before the Effect Write');
+      captureRenewals++;
+    } finally {
+      db.close();
+    }
+  };
   const writes = () => installed.org.seen.filter(item => ['PATCH', 'POST'].includes(item.method));
   let mapping;
   const runtimeSource = await readFile(new URL('./infer-operation.mjs', import.meta.url));
@@ -107,7 +132,8 @@ async function checkModelEffect(t, failFirstCommit) {
         score => modelInputs.push(score), {installation: model.installation,
           runtimeSource, publicationControl: runtimeCore(moon).publicationControl})},
       resultDataPolicy: graphResultDataPolicy,
-      authorization: {accountConfiguration: account, leaseMs: 1000,
+      authorization: {accountConfiguration: account, leaseMs: renewAfterCapture ? 60_000 : 1_000,
+        ...(renewAfterCapture ? {faultInjection: afterCapture} : {}),
         reviewers: [{keyId: signer.keyId, reviewerId: signer.reviewerId,
           principalId: owner, publicKey: pem(reviewer.publicKey)}], reviewReaders: [owner],
         hostKey: {keyId: 'host-key', privateKey: pem(hostKey.privateKey)},
@@ -150,7 +176,7 @@ async function checkModelEffect(t, failFirstCommit) {
   };
   let session = await open();
   const submissionRef = session.client.newSubmission({nonce: 'public-model-effect'});
-  let run = await session.client.start(programFor(mapping), {submissionRef});
+  let run = await session.client.start(approvedProgram(mapping), {submissionRef});
   const ref = run.ref;
   const modelCheckpoint = await waitFor(async () =>
     (await session.client.checkpoints()).items.find(item => item.kind === 'model_invocation'));
@@ -164,13 +190,14 @@ async function checkModelEffect(t, failFirstCommit) {
   const effectCheckpoint = await waitFor(async () =>
     (await session.client.checkpoints()).items.find(item => item.kind === 'effect_set'));
   assert.equal(failedEffectCommit, failFirstCommit ? 1 : 0);
+  assert.equal(captureRenewals, renewAfterCapture ? 1 : 0);
   assert.equal(effectCheckpoint.subject.runId, modelCheckpoint.subject.runId);
   assert.equal(effectCheckpoint.subject.runDefinitionCid, ref.runDefinitionCid);
   assert.notEqual(effectCheckpoint.checkpointCid, modelCheckpoint.checkpointCid);
   assert.notEqual(effectCheckpoint.requiredArtifact.cid, modelCheckpoint.requiredArtifact.cid);
   assert.equal(effectCheckpoint.requiredArtifact.type, 'effect_set_preview');
   assert.ok(effectCheckpoint.requirements.includes('effect_scope_approved'));
-  assert.deepEqual(modelInputs, [100, 200]);
+  assert.deepEqual(modelInputs, expectedModelInputs);
   assert.equal(writes().length, 0, 'Model approval does not approve Effect writes');
   await assert.rejects(run.result('answer').all());
   const duplicate = await session.client.resolveCheckpoints(modelAnswer.signed);
@@ -178,9 +205,9 @@ async function checkModelEffect(t, failFirstCommit) {
   assert.equal(writes().length, 0, 'A repeated Model resolution still grants no Effect authority');
   await session.close();
   session = await open();
-  run = await session.client.start(programFor(mapping), {submissionRef});
+  run = await session.client.start(approvedProgram(mapping), {submissionRef});
   assert.deepEqual(run.ref, ref);
-  assert.deepEqual(modelInputs, [100, 200], 'Effect waiting restart must not rerun Model calls');
+  assert.deepEqual(modelInputs, expectedModelInputs, 'Effect waiting restart must not rerun Model calls');
   assert.equal(writes().length, 0);
   const effectAnswer = await session.client.resolveCheckpoints([
     {checkpoint: effectCheckpoint, decision: 'approved'}],
@@ -194,7 +221,7 @@ async function checkModelEffect(t, failFirstCommit) {
   assert.equal(terminal.run_id, modelCheckpoint.subject.runId);
   assert.deepEqual(await run.result('answer').all(), expectedRows);
   assert.deepEqual(writes().map(item => ({path: item.path, body: JSON.parse(item.body)})), expectedWrites);
-  assert.deepEqual(modelInputs, [100, 200]);
+  assert.deepEqual(modelInputs, expectedModelInputs);
   const again = await session.client.resolveCheckpoints(effectAnswer.signed);
   assert.equal(again.results[0].status, 'duplicate');
   assert.equal(writes().length, 1);
