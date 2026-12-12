@@ -21,6 +21,7 @@ type LedgerOutcome = {dispatch_entry_cid: string; logical_item_locator_cid: stri
 type LedgerSnapshot = {effect_ledger_entries: LedgerEntry[]; effect_ledger_heads: LedgerHead[];
   effect_ledger_responses: LedgerResponse[]; effect_ledger_batch_responses: unknown[];
   effect_ledger_batch_members: unknown[]; effect_ledger_outcomes: LedgerOutcome[]};
+type ProjectStoreRecord = {key: string; revision: number; body: Buffer};
 type StoreReply = {action: string; bytes: number; path: string; request_cid: string};
 type StoreReceipt = {version: string; typed_outcome: {state: string}; dispatch_entry_cid: string;
   effect_preview_cid: string; effect_member_preview_cid: string; credential_use_cid: string;
@@ -73,7 +74,7 @@ function observeCombinedProjectStore(stateDir: string) {
   if (!existsSync(path)) return undefined;
   const db = new DatabaseSync(path, {readOnly: true});
   try {
-    const rows = (namespace: string) => db.prepare(
+    const rows = (namespace: string): ProjectStoreRecord[] => db.prepare(
       'SELECT record_key, revision, body FROM actql_records WHERE namespace = ? ORDER BY record_key',
     ).all(namespace).map(row => ({
       key: String(row.record_key), revision: Number(row.revision), body: Buffer.from(row.body as Uint8Array),
@@ -175,16 +176,18 @@ export async function observeProjectFileStoreLedger(stateDir: string, expectedFi
       assert.equal(entry.attempt_sequence, 1);
       assert.equal(previous.logical_item_locator_cid, entry.logical_item_locator_cid);
       assert.equal(previous.canonical_request_cid, entry.canonical_request_cid);
-      const receiptRow = combined.receipts.find(row => row.key === entry.outcome_receipt_cid);
-      const metadataRow = combined.metadata.find(row => row.key === previous.self_cid);
+      const receiptRow: ProjectStoreRecord | undefined =
+        combined.receipts.find(row => row.key === entry.outcome_receipt_cid);
+      const metadataRow: ProjectStoreRecord | undefined =
+        combined.metadata.find(row => row.key === previous.self_cid);
       assert(receiptRow && metadataRow);
       assert.equal(metadataRow.body.length, 140);
-      const [credentialUseCid, status, digest, ...extra] = metadataRow.body.toString('utf8').split('\n');
+      const [credentialUseCid, status, digest, ...extra]: string[] = metadataRow.body.toString('utf8').split('\n');
       assert.deepEqual(extra, []);
       assert.match(digest, /^[0-9a-f]{64}$/u);
       assert.equal(status, '200');
-      const bodyKey = combined.owners[0].key + '/' + digest;
-      const replacement: (typeof combined.replacements)[number] | undefined =
+      const bodyKey: string = combined.owners[0].key + '/' + digest;
+      const replacement: ProjectStoreRecord | undefined =
         combined.replacements.find(row => row.key === bodyKey);
       assert(replacement);
       const receipt: StoreReceipt = JSON.parse(receiptRow.body.toString('utf8'));
