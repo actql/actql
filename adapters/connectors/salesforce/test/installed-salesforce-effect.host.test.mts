@@ -34,6 +34,7 @@ import {releaseCompletedRunPreparedPayloads, isCompletedEffectfulPublicationClea
 import {completeInterruptedEffectRun} from '../../../host-node/effect-run-completion.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from
   '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
+import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type FixtureOptions = NonNullable<Parameters<typeof installedEffect>[1]>;
@@ -1150,16 +1151,23 @@ for (const failed of ['targetClose', 'commitClose', 'inputs', 'computeClose',
   });
 }
 
-for (const boundary of ['acquisition', 'effect_commit']) {
-  test(`integrated Run keeps a timed-out ${boundary} callback through shutdown retry`,
+for (const {boundary, combinedSite} of [
+  {boundary: 'acquisition', combinedSite: false},
+  {boundary: 'effect_commit', combinedSite: false},
+  {boundary: 'effect_commit', combinedSite: true},
+] as const) {
+  const journal = combinedSite ? ' on the combined journal' : '';
+  test(`integrated Run keeps a timed-out ${boundary} callback through shutdown retry${journal}`,
     {timeout: 20_000}, async t => {
     const x = await setup(t, {read: 'delegate'});
+    const root = join(x.directory, 'state');
+    if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
     exactValueProgram(x);
     let host: Awaited<ReturnType<typeof remoteHost>>, run: Execution | undefined;
     const requestId = 'integrated-timeout-' + boundary;
     if (boundary === 'effect_commit') {
       host = await remoteHost(t, x.installation, x.directory,
-        {configuration: x.configuration});
+        {configuration: x.configuration, combinedSite});
       const client = await host.as('owner-token');
       run = await client.startSource(x.program,
         {format: 'json', submissionRef: client.newSubmission({nonce: requestId})});
@@ -1167,7 +1175,7 @@ for (const boundary of ['acquisition', 'effect_commit']) {
       const [read] = (await (await host.as('reviewer-token')).checkpoints()).items;
       assert.equal(read.kind, 'read_access');
       await host.close();
-      await answer(t, x, read, 'approved', run.ref.authorityScopeCid);
+      await answer(t, x, read, 'approved', run.ref.authorityScopeCid, combinedSite);
     }
     const calls: DecisionCall[] = [];
     const decide: Decide = (view, {signal}) => new Promise<unknown>(settle => {
@@ -1177,10 +1185,10 @@ for (const boundary of ['acquisition', 'effect_commit']) {
       for (const call of calls) call.settle({decision: 'unavailable'});
       await new Promise(setImmediate);
     });
-    host = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration, decide,
-        decisionOptions: {decisionTimeoutMs: 40, maxInFlightDecisions: 1,
-          maxRetainedDecisions: 32}});
+    const options = {configuration: x.configuration, decide, combinedSite,
+      decisionOptions: {decisionTimeoutMs: 40, maxInFlightDecisions: 1, maxRetainedDecisions: 32,
+        ...(combinedSite ? {decide, answeringAuthorities: [signer.reviewerId]} : {})}};
+    host = await remoteHost(t, x.installation, x.directory, options);
     if (run === undefined) {
       const client = await host.as('owner-token');
       run = await client.startSource(x.program,
@@ -1215,7 +1223,7 @@ for (const boundary of ['acquisition', 'effect_commit']) {
           code: item.error?.code, message: item.error?.message,
           status: item.error?.cleanupHandle?.status?.()}))});
       t.diagnostic(JSON.stringify({callbackBoundary: boundary,
-        retained: await retained(x), failure: describe(error as ObservedFailure)}));
+        retained: combinedSite ? undefined : await retained(x), failure: describe(error as ObservedFailure)}));
       throw error;
     }
     assert.deepEqual(handle.status().pending, []);
@@ -1225,21 +1233,36 @@ for (const boundary of ['acquisition', 'effect_commit']) {
     assert.equal(x.installation.org.seen.length, io,
       'late permit cannot dispatch or reacquire the timed-out Run');
     assert.equal(writesOf(x.installation.org).length, 0);
-    if (boundary === 'effect_commit') {
+    const combinedCapture = combinedSite && boundary === 'effect_commit' ? observeEffectInput(root) : undefined;
+    if (combinedCapture !== undefined) {
+      assert.equal(combinedCapture.state, 'sealed');
+      assert.equal(combinedCapture.completed, false);
+      assert.equal(combinedCapture.generationPresent, true);
+      assert.equal(combinedCapture.allocationPresent, true);
+      assert.ok(combinedCapture.reservation);
+      assert.equal(combinedCapture.reservation.objects, 1);
+      assert.ok(combinedCapture.reservation.bytes > 0);
+    } else if (boundary === 'effect_commit') {
       const kept = await retained(x);
       assert.ok(kept.holdings.length > 0 && kept.objects.length > 0,
         'releasing process-local payloads cannot erase the durable capture');
-      const restarted = await remoteHost(t, x.installation, x.directory,
-        {configuration: x.configuration, decide});
-      const attached = await (await restarted.as('owner-token')).attach(run.ref);
-      assert.deepEqual(attached.ref, run.ref);
-      assert.ok(!['succeeded', 'cancelled'].includes((await attached.status()).status));
-      await restarted.close();
-      assert.equal(calls.length, 1, 'restart does not request a replacement judgment');
-      assert.equal(x.installation.org.seen.length, io, 'restart cannot resend the Run');
     }
+    const restarted = await remoteHost(t, x.installation, x.directory, options);
+    const attached = await (await restarted.as('owner-token')).attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
+    const cold = await attached.status();
+    const coldStatus = cold.status;
+    assert.equal(coldStatus, boundary === 'effect_commit' ? 'needs_reconciliation' : 'failed');
+    if (boundary === 'effect_commit') {
+      assert.equal(cold.next_action?.kind, 'reconcile_run');
+      assert.equal((await attached.wait({signal: AbortSignal.timeout(2_000)})).status, coldStatus);
+    }
+    await restarted.close();
+    assert.equal(calls.length, 1, 'restart does not request a replacement judgment');
+    assert.equal(x.installation.org.seen.length, io, 'restart cannot resend the Run');
+    if (combinedCapture !== undefined) assert.deepEqual(observeEffectInput(root), combinedCapture);
     t.diagnostic(JSON.stringify({boundary, configuredTimeoutMs: 40,
-      runDefinitionCid: run.ref.runDefinitionCid, callbacks: calls.length,
+      runDefinitionCid: run.ref.runDefinitionCid, coldStatus, callbacks: calls.length,
       latePermitWrites: writesOf(x.installation.org).length}));
   });
 }
