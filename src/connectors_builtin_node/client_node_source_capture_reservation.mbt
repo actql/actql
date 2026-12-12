@@ -1230,7 +1230,8 @@ pub fn client_select_node_source_capture_cleanup(
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
-  let terminal = saved.model_original_retirement_preimage() is Some(_) ||
+  let terminal = saved.model_original_retirement_preimage(source_capture=true)
+    is Some(_) ||
     saved.published_source_capture_retirement_preimage() is Some(_)
   let (snapshot, _, _) = saved.originals()
   guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
@@ -1508,7 +1509,7 @@ pub fn client_begin_node_source_capture_retirement(
   let selected = cleanup.selection
   let { journal, original, target, point: before, reservation, current, .. } = selected
   let (needs_publication, original) = match
-    saved.model_original_retirement_preimage() {
+    saved.model_original_retirement_preimage(source_capture=true) {
     Some(_) => (false, original)
     None if cold &&
       saved.published_source_capture_retirement_preimage() is Some(_) =>
