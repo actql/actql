@@ -98,7 +98,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export function clientNodeWaitRun<State extends import('@actql/client-wire').WireRunState>(
     request: Readonly<{until: unknown; since: unknown; signal?: AbortSignal}>,
     authorize: () => Promise<boolean>,
-    publication: () => Promise<unknown> | undefined,
+    notification: () => Promise<unknown> | undefined,
+    cleanup: () => Promise<void>,
     observe: () => Promise<State>,
   ): Promise<Readonly<{state: State}> | Readonly<{failure: unknown}>>;
   export const clientProgramRunWaitDecision: Parameters<typeof import(

@@ -83,6 +83,38 @@ pub fn[E] observe_local_sdk_exact_result_payload(
 }
 
 ///|
+/// Observe the exact allocation for a payload named by authenticated
+/// Effect capture evidence. The caller still verifies the physical bytes.
+pub fn[E] observe_local_sdk_effect_capture_payload(
+  material : String,
+  digest : String,
+  bytes : Int64,
+  authority : String,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
+) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]] {
+  observe_local_sdk_payload_original(
+    material,
+    @payload.publication_payload_record_transport_bytes,
+    read,
+    record => {
+      let request = @payload.publication_payload_record_request(record)
+      guard @payload.publication_payload_record_state(record) is Sealed &&
+        @payload.publication_payload_record_generation(record)
+        is Some(generation) &&
+        generation.size == bytes &&
+        @payload.publication_payload_record_actual_bytes(record) == bytes &&
+        @payload.publication_payload_record_digest(record) == digest &&
+        @payload.publication_payload_request_store_authority(request) ==
+        authority &&
+        @payload.publication_payload_material_identity(request) == material else {
+        return Err(InvalidOriginal)
+      }
+      Ok(())
+    },
+  )
+}
+
+///|
 /// Open the sealed payload of an admitted Effect Source. Its custody row
 /// binds the exact payload request and bytes to the original Run and Source.
 pub fn[E] observe_local_sdk_effect_source_payload(
