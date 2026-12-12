@@ -125,6 +125,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   moon: Core;
   prepareSubmit: Prepare & Readonly<{
     checkSubmissionJournalCapacity(prepared: object, reference: string, intent: unknown, restart: boolean): boolean;
+    kindOf?(prepared: object): 'effectful' | 'effect_free' | undefined;
   }>;
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
@@ -691,14 +692,17 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       releaseRequestTime = clock.release;
       let effectAdmission: string | undefined;
       let unadmittedFailure: {error: unknown} | undefined;
+      const program = submitted.preparedProgram;
+      const observePreparationFailure = checkSubmissionInput !== undefined ||
+        (typeof program === 'object' && program !== null && prepareSubmit.kindOf?.(program) === 'effectful');
       let reply;
       try {
         reply = await submit(submitted, Object.freeze({...original, journal: values.journal,
           request: submitted, intent: originalIntent,
-          observeUnadmittedPreparationFailure: checkSubmissionInput === undefined ? undefined : (error: unknown): never => {
+          observeUnadmittedPreparationFailure: observePreparationFailure ? (error: unknown): never => {
             unadmittedFailure = {error};
             throw error;
-          },
+          } : undefined,
           effectFirstWrite(input: ValuesEffectAdmission) {
             const committed = submission.effectFirstWrite({...input, ...original,
               intent: originalIntent, requestObservedAt: clock.observedAt});

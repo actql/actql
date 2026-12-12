@@ -5686,7 +5686,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
         const binding = await withCombinedCheckpointDecision(checkpointInstallation(config),
           checkpointSigning, local.principal, authority => authority.binding);
-        const offered = await prepareOrdinaryEffect(request, original, binding.authorizationContextCid);
+        let offered;
+        try {
+          offered = await prepareOrdinaryEffect(request, original, binding.authorizationContextCid);
+        } catch (cause) {
+          const refusal = (cause as ModelFault | undefined)?.code === 'InstalledEffectSetOwnerMismatch'
+            ? clientOperationError('ClientProgramUnsupported', cause)
+            : cause;
+          if (original.observeUnadmittedPreparationFailure !== undefined) {
+            return original.observeUnadmittedPreparationFailure(refusal);
+          }
+          throw refusal;
+        }
         const requestIdentity = {principalId: request.principalId, connection: request.connection};
         const {requestId, kind, input, parameters} = request;
         const originalSubmission = JSON.parse(canonicalValueJson({requestId, ...requestIdentity, kind, input, parameters,
