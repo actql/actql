@@ -18,6 +18,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {cancelPausedModelRun} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
@@ -416,6 +417,7 @@ if (acquired) {
 let capacityBatch: number | undefined;
 const sentDuringCapacityTest = new Set<string>();
 let run: Run | undefined;
+let savedResponseCancellation: Awaited<ReturnType<typeof cancelPausedModelRun>> | undefined;
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
@@ -606,7 +608,9 @@ const checkpointAuthorization = {checkpointTtlMs, leaseMs: options.leaseMs ?? 10
     if (phase === 'approve-crash-response' &&
         name === 'infer_model_response_stored' && detail.slot === 0) crash(name, detail);
     if (['approve-cancel-saved', 'immediate-cancel-saved'].includes(phase) && name === 'infer_model_settlement_committed' &&
-        detail.slot === 0) await run!.cancel();
+        detail.slot === 0) {
+      savedResponseCancellation = await cancelPausedModelRun(run!, deadline);
+    }
   }};
 const authorization = {...checkpointAuthorization, accountConfiguration};
 let diagnosticMoon: ModelRuntime | undefined;
@@ -1189,7 +1193,8 @@ const execute = async () => { try {
         await assertSeparateReviewDisclosure(read<CheckpointSummary>('model_invocation-summary.json'));
       const otherRows = options.secondModelScope && terminal.status === 'succeeded'
         ? await run!.result('other').all() : undefined;
-      output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution});
+      output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,
+        cancellation: savedResponseCancellation});
     }
   }
 } catch (error) {

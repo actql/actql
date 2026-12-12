@@ -868,6 +868,7 @@ for (const transport of ['local', 'https']) {
     const waiting = f.phase('wait');
     const cancelled = f.phase('approve-cancel-saved');
     assertSameRun(waiting, cancelled);
+    assert.equal(cancelled.cancellation?.kind, 'accepted');
     assert.equal(cancelled.status, 'cancelled');
     assertSends(f, ['alpha']);
     assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
@@ -1333,6 +1334,7 @@ test('public Model local: an unreadable stop recovery keeps cancellation fenced'
 test('public Model: immediate running cancellation waits for stop and retains the saved response across restart', async t => {
   const f = await fixture(t, {immediate: true, count: 3});
   const cancelled = f.phase('immediate-cancel-saved');
+  assert.equal(cancelled.cancellation?.kind, 'accepted');
   assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
   assertSends(f, ['alpha']);
   assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
