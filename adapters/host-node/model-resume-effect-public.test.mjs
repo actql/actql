@@ -177,7 +177,9 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
       if (value) return value;
       await new Promise(resolve => setTimeout(resolve, 25));
     } while (Date.now() < deadline);
-    throw new Error(`ModelEffectBoundaryTimeout (${boundary}): ${JSON.stringify(observations.slice(-12))}`);
+    // TAP may truncate long Error messages. Emit each event in order to keep the first failure.
+    for (const observation of observations) t.diagnostic(JSON.stringify(observation));
+    throw new Error(`ModelEffectBoundaryTimeout (${boundary}): ${observations.length} observations recorded`);
   };
   return {root, modelInputs, writes, open, waitFor, signer, sourceObserver, program() {
     if (!sourceBacked) return programFor(mapping);
