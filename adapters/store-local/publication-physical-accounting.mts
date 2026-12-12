@@ -3,11 +3,11 @@ import type {Stats} from 'node:fs';
 import {lstat, open, unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createPhysicalRetirementOwner} from './physical-retirement-owner.mjs';
-import {fail} from './publication-store-io.mjs';
+import {fail, quantity} from './publication-store-io.mjs';
 
 type CodedCause = Readonly<{code?: unknown}> | null | undefined;
 type AllocationIdentity = Readonly<{cid: string; device: string; inode: string}>;
-type PhysicalOriginal = AllocationIdentity & Readonly<{byte_count: number}>;
+export type PhysicalOriginal = AllocationIdentity & Readonly<{byte_count: number}>;
 type PhysicalUsage = Readonly<{bytes: number; objects: number}>;
 type Removal = Pick<ReturnType<typeof createPhysicalRetirementOwner<PhysicalOriginal>>,
   'original' | 'settled' | 'unlinkOriginal' | 'retireAfterDirectoryAck'>;
@@ -19,6 +19,44 @@ type Index = Readonly<{
   retainPhysicalRemoval(original: PhysicalOriginal): unknown;
   removePhysicalObjects(originals: readonly PhysicalOriginal[]): PhysicalUsage;
 }>;
+
+export type PhysicalRecoveryIndex = Readonly<{
+  physicalObjectUsage(): PhysicalUsage & Readonly<{complete: 0 | 1}>;
+  physicalObjectRecoveryRequired(): boolean;
+  migratePhysicalObjects(originals: readonly PhysicalOriginal[]): PhysicalUsage;
+  recoverPhysicalObjects(originals: readonly PhysicalOriginal[]): PhysicalUsage;
+}>;
+
+export async function recoverPublicationPhysicalUsage(
+  index: PhysicalRecoveryIndex,
+  configuration: Readonly<{maxObjects: number; maxObjectBytes: number; capacityBytes: number}>,
+  objectsDirectory: string,
+  readOpeningDirectory: (path: string) => Promise<readonly string[]>,
+  syncDirectory: (path: string) => unknown,
+  physicalOriginal: (cid: string, bytes: number, state: Stats) => PhysicalOriginal,
+): Promise<PhysicalUsage> {
+  const usage = index.physicalObjectUsage();
+  const migrate = usage.complete === 0;
+  const recover = index.physicalObjectRecoveryRequired();
+  if (migrate && recover) fail('DeliveryAttemptIndexUnavailable');
+  if (!migrate && !recover) return usage;
+
+  // Only first adoption or an unsealed prior lifetime scans the objects.
+  const originals: PhysicalOriginal[] = [];
+  let bytes = 0;
+  for (const name of await readOpeningDirectory(objectsDirectory)) {
+    if (!/^[0-9a-f]{64}$/u.test(name)) fail('InvalidPublicationStoreObject');
+    const state = await lstat(resolve(objectsDirectory, name));
+    if (!state.isFile() || !quantity(state.size) || state.size > configuration.maxObjectBytes ||
+        bytes + state.size > configuration.capacityBytes) fail('InvalidPublicationStoreObject');
+    if (originals.length === configuration.maxObjects) fail('PublicationStoreObjectLimit');
+    bytes += state.size;
+    originals.push(physicalOriginal(`sha256:${name}`, state.size, state));
+  }
+  if (migrate) return index.migratePhysicalObjects(originals);
+  await syncDirectory(objectsDirectory);
+  return index.recoverPhysicalObjects(originals);
+}
 
 export function createPublicationPhysicalAccounting(
   objectsDirectory: string,

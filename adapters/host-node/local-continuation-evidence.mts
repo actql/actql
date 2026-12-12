@@ -27,7 +27,8 @@ import {createPhysicalHoldingRecordReader} from '../store-local/physical-holding
 import {createPhysicalHoldingRecordWriter} from '../store-local/physical-holding-record-writer.mjs';
 import {syncDirectoryPath} from '../store-local/publication-store-io.mjs';
 import {publicationStoreContract} from '../store-local/publication-store-format.mjs';
-import {openLocalPublicationStore, readBoundedLocalMetadata,
+import {readBounded as readBoundedLocalMetadata} from '../store-local/publication-store-io.mjs';
+import {openLocalPublicationStore,
   assertOriginalPreparedLocalPublicationStoreOwnership,
   assertOriginalPreparedLocalPublicationStoreFirstInitialization} from '../store-local/publication-store.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';

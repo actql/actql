@@ -1,4 +1,5 @@
-import {observeOriginalLocalPublisherDatabase, type openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
+import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {RunCancellationFacts} from '../host-common/runtime-run-state-control.mjs';
 import {matchesSettledDispatchExecution, type settleOriginalDispatchExecution} from './client-dispatch-cleanup.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';

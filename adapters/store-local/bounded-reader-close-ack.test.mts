@@ -10,7 +10,8 @@ import type {TestContext} from 'node:test';
 import type {FileHandle} from 'node:fs/promises';
 import type {FixtureCleanupFailure, FixtureFailureFields, FixtureRead} from './fixtures/store-file-ports.d.mts';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {openLocalPublicationStore, readBoundedLocalMetadata} from './publication-store.mjs';
+import {openLocalPublicationStore} from './publication-store.mjs';
+import {readBounded as readBoundedLocalMetadata} from './publication-store-io.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 async function fixture(t: TestContext, {outcomes = ['false', 'false'], primary, openFailure}: {outcomes?: ('false' | 'reject')[]; primary?: unknown; openFailure?: unknown} = {}) {

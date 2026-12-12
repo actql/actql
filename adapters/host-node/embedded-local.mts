@@ -73,8 +73,8 @@ import {installOrdinaryValuesRunSubmission, type EffectCaptureLocator} from './o
 import {bindCombinedDebugJournal} from './client-combined-debug-journal.mjs';
 import {borrowNodeContentFirstWriteRetention} from './client-values-first-write.mjs';
 import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
-import {physicalContentReadWindowBytes, observeOriginalLocalPublisherDatabase}
-  from '../store-local/publication-store.mjs';
+import {physicalContentReadWindowBytes} from '../store-local/publication-store-io.mjs';
+import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
 import {installNodeClientRunStart} from './client-run-start.mjs';
 import {installNodeClientEffectRun, installNodeEffectCompiler} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';

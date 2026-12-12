@@ -1,5 +1,5 @@
 import {openRequestPreparation, cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
-import {physicalContentReadWindowBytes} from '../store-local/publication-store.mjs';
+import {physicalContentReadWindowBytes} from '../store-local/publication-store-io.mjs';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {ResultDeliveryError} from '../host-common/result-delivery.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';

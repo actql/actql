@@ -7,7 +7,7 @@ import {runtimeUnboxedReferenceOption} from '../../../host-common/compiler-bindi
 import {sourceJsonWireGeometry} from '../../../host-node/installed-source-construction-geometry.mjs';
 import {captureInstalledEffectPlanRecipe} from '../../../host-node/installed-effect-recipe.mjs';
 import {effectLedgerImplementationBounds} from '../../../host-node/effect-ledger-implementation-bounds.mjs';
-import {physicalContentReadWindowBytes} from '../../../store-local/publication-store.mjs';
+import {physicalContentReadWindowBytes} from '../../../store-local/publication-store-io.mjs';
 import {localFileWriteMaxComponents} from '../site/root-file-writer.mjs';
 import type {captureLocalFileWriteConstructionProfile} from '../site/root-file-writer-profile.mjs';
 import type {InstalledEffectPlanRecipe} from '../../../host-node/installed-effect-recipe.mjs';

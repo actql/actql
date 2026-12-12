@@ -7,6 +7,10 @@ type MetadataClose = () => unknown;
 type MetadataStatus = Readonly<{pending: boolean}>;
 export type MetadataOriginal = Readonly<Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mode' | 'mtimeNs' | 'ctimeNs'>>;
 
+// Existing bounded physical Content reader implementation DATA, not a caller
+// allowance or proof of the separate Store metadata/read preparation.
+export const physicalContentReadWindowBytes = 65536;
+
 const originalApply = Reflect.apply;
 
 export class PublicationStoreError extends Error {
@@ -45,6 +49,8 @@ export const exactKeys = <Key extends string>(value: unknown, keys: readonly Key
   typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
+// Callers fund the metadata/decode lifetime before I/O and retain any
+// failed-close cleanupHandle until physical close is confirmed.
 export async function readBounded(path: Parameters<typeof open>[0], maximum: unknown,
   closed?: () => void, signal?: AbortSignal, ownerOnly = false, readDemand?: (size: number) => undefined,
   observeOriginal?: (original: MetadataOriginal) => void) {

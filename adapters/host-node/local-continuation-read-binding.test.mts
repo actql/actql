@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
@@ -22,7 +23,7 @@ const firstRequest = `sha256:${'1'.repeat(64)}`;
 const secondRequest = `sha256:${'2'.repeat(64)}`;
 const keyId = `sha256:${'3'.repeat(64)}`;
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, payload = wire) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-original-binding-'));
   const configuration = {
     stateDirectory: directory, key: Buffer.alloc(32, 7), keyId,
@@ -37,9 +38,9 @@ async function fixture(t: TestContext) {
     await rm(directory, {recursive: true, force: true});
   });
   const [cid] = await evidence.hold('first-original', firstRequest,
-    [{name: 'captured_input', wire}]);
+    [{name: 'captured_input', wire: payload}]);
   const [secondCid] = await evidence.hold('second-original', secondRequest,
-    [{name: 'captured_input', wire}]);
+    [{name: 'captured_input', wire: payload}]);
   assert.equal(cid, secondCid, 'same payload may legitimately share backing');
   const path = join(directory, 'attempts', 'first-original.json');
   const secondPath = join(directory, 'attempts', 'second-original.json');
@@ -53,6 +54,53 @@ async function fixture(t: TestContext) {
       evidence = openContinuationEvidence(configuration);
       return evidence;
     }};
+}
+
+for (const outcome of ['reject', 'false'] as const) {
+  test(`the Evidence reader retries the same Store after a ${outcome} close`, async t => {
+    const payload = JSON.stringify({capture: 'x'.repeat(1024)});
+    const {directory, evidence, cid} = await fixture(t, payload);
+    const selected = await evidence.open('first-original');
+    const store = join(directory, 'private-store');
+    const originalClose = DatabaseSync.prototype.close;
+    const originalFailure = new Error('physical close failed');
+    const closeAttempts: DatabaseSync[] = [];
+    let blocked = true;
+    t.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+      const path = this.location('main');
+      if (path !== null && dirname(path) === store) {
+        closeAttempts.push(this);
+        if (blocked) {
+          if (outcome === 'reject') throw originalFailure;
+          return false as unknown as void;
+        }
+      }
+      return Reflect.apply(originalClose, this, []);
+    });
+    try {
+      if (outcome === 'reject') {
+        await assert.rejects(selected.bytes('captured_input', cid, {maxBytes: 1}),
+          {code: 'EvidenceReadLimitExceeded'});
+      } else {
+        await assert.rejects(selected.bytes('captured_input', cid));
+      }
+      assert.equal(closeAttempts.length, 1);
+      const retained = closeAttempts[0];
+      assert.equal(retained.isOpen, true);
+      await assert.rejects(evidence.close());
+      assert.equal(closeAttempts.length, 2);
+      assert.strictEqual(closeAttempts[1], retained);
+      assert.equal(retained.isOpen, true);
+      blocked = false;
+      await evidence.close();
+      assert.strictEqual(closeAttempts[2], retained);
+      assert.ok(closeAttempts.slice(3).every(connection => connection !== retained && !connection.isOpen));
+      assert.equal(retained.isOpen, false);
+      assert.equal((await selected.bytes('captured_input', cid)).toString('utf8'), payload);
+    } finally {
+      blocked = false;
+    }
+  });
 }
 
 async function withoutStoreRead(directory: string, work: () => Promise<void>) {
