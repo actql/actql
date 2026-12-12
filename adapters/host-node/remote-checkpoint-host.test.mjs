@@ -8,13 +8,14 @@ import {writeSyntheticHistoricalHeldValues} from '../../scripts/fixtures/synthet
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {nodeTestArguments} from '../../scripts/test-execution.mjs';
+import {observeEffectInput} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {assertPartialEffectSeedExit} from './fixtures/effect-crash-evidence.mjs';
 import {referenceEffectManagedFixture} from './fixtures/reference-effect-managed.fixture.mjs';
 import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.fixture.mjs';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
 import fsPromises, {access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from
   'node:fs/promises';
-import {constants as fsConstants, writeFileSync} from 'node:fs';
+import {constants as fsConstants, readFileSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:https';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
@@ -1143,31 +1144,54 @@ async function waitFor(check) {
   throw new Error('Timeout');
 }
 
-for (const terminalStatus of ['succeeded', 'failed']) {
-  const catalogTest = 'HTTPS reconciles the original Table Catalog reply without resending: ' + terminalStatus;
+function tableJournalPath(directory) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  return join(directory, 'state', stateDirectory, journalDatabaseFile);
+}
+
+function readTableJournal(directory, read) {
+  const database = new DatabaseSync(tableJournalPath(directory), {readOnly: true});
+  try {return read(database);}
+  finally {database.close();}
+}
+
+async function withTableCatalogHost(t, directory, fixture, resumeAfterAnswer, action, observe) {
+  const {accountConfiguration, connectorTable, effectProfilePath} = fixture;
+  const host = await remoteHost(t, protectedHost(undefined, {
+    accountConfiguration, resumeAfterAnswer, reviewReaders: ['reviewer-principal'], observe,
+  }), {directory, ...(fixture.installTable === false ? {} : {connectorTable, effectProfilePath})});
+  const clients = [];
+  try {
+    return await action(async token => {
+      const client = await host.as(token);
+      clients.push(client);
+      return client;
+    });
+  } finally {
+    try {await Promise.all(clients.map(client => client.close()));}
+    finally {await host.close();}
+  }
+}
+
+for (const [terminalStatus, sharedSource] of [['succeeded', false], ['failed', false], ['succeeded', true]]) {
+  const catalogTest = sharedSource
+    ? 'HTTPS cold approval writes the same TableInput to two destinations once'
+    : 'HTTPS reconciles the original Table Catalog reply without resending: ' + terminalStatus;
   test(catalogTest, async t => {
     const resumeDirectory = process.env.ACTQL_TEST_TABLE_CATALOG_RECOVERY;
     const directory = resumeDirectory ?? await mkdtemp(join(scratch, 'table-catalog-'));
     if (resumeDirectory === undefined) t.after(() => rm(directory, {recursive: true, force: true}));
     const assertCombinedJournal = observeConfiguredSourceJournal(t);
-    const {document, connectorTable, effectProfilePath, accountConfiguration, catalogReceipt, sentRequests, lookups} =
-      await tableCatalogFixture(directory, owner, terminalStatus);
-    async function withHost(resumeAfterAnswer, action, installTable = true) {
-      const host = await remoteHost(t, protectedHost(undefined, {
-        accountConfiguration, resumeAfterAnswer, reviewReaders: ['reviewer-principal'],
-      }), {directory, ...(installTable ? {connectorTable, effectProfilePath} : {})});
-      const clients = [];
-      try {
-        return await action(async token => {
-          const client = await host.as(token);
-          clients.push(client);
-          return client;
-        });
-      } finally {
-        try {await Promise.all(clients.map(client => client.close()));}
-        finally {await host.close();}
-      }
-    }
+    const fixture = await tableCatalogFixture(directory, owner, terminalStatus, {sharedSource});
+    const {document, catalogReceipt, sentRequests, lookups} = fixture;
+    const failures = [];
+    const withHost = (resumeAfterAnswer, action, installTable = true) =>
+      withTableCatalogHost(t, directory, {...fixture, installTable}, resumeAfterAnswer, action, (name, detail) => {
+        if (name === 'dispatch_failed' || name === 'effect_preflight_failed') {
+          const {code, issueTag, nestedIssueTag} = detail;
+          failures.push({name, code, issueTag, nestedIssueTag});
+        }
+      });
 
     const refPath = join(directory, 'table-run-ref.json');
     if (resumeDirectory !== undefined) {
@@ -1175,9 +1199,11 @@ for (const terminalStatus of ['succeeded', 'failed']) {
       await withHost(true, async as => {
         const run = await (await as('owner-token')).attach(ref);
         assert.deepEqual(run.ref, ref);
-        await waitFor(async () => (await run.status()).status === 'needs_reconciliation');
+        const expected = sharedSource ? 'succeeded' : 'needs_reconciliation';
+        await waitFor(async () => (await run.status()).status === expected);
+        if (sharedSource) assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
       });
-      assert.ok((await catalogReceipt()).result.request_cid);
+      if (!sharedSource) assert.ok((await catalogReceipt()).result.request_cid);
       assertCombinedJournal(join(directory, 'state'));
       assert.deepEqual(lookups, []);
       return;
@@ -1190,13 +1216,25 @@ for (const terminalStatus of ['succeeded', 'failed']) {
       const run = await client.startSource(document, {
         format: 'json', submissionRef: client.newSubmission({nonce: 'original-table-catalog'}),
       });
-      await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+      await waitFor(async () => {
+        const state = await run.status();
+        assert(!['failed', 'needs_reconciliation', 'cancelled'].includes(state.status),
+          JSON.stringify({status: state.status, failures}));
+        return state.status === 'waiting_checkpoint';
+      });
       const reviewer = await as('reviewer-token');
       const [checkpoint] = (await reviewer.checkpoints()).items;
       assert.equal(checkpoint.kind, 'effect_set');
       assert.ok((await reviewer.reviewCheckpoint(checkpoint)).bytes.byteLength);
       return {ref: run.ref, checkpoint};
     });
+    if (sharedSource) {
+      const holdings = readTableJournal(directory, database => database.prepare(
+        "SELECT record_key FROM actql_records WHERE namespace = 'effect_source_custody' ORDER BY record_key",
+      ).all().map(row => row.record_key));
+      assert.equal(holdings.filter(key => key.endsWith('/shared')).length, 1);
+      assert.equal(holdings.filter(key => !key.endsWith('/shared')).length, 2);
+    }
     await withHost(false, async as => {
       const reviewer = await as('reviewer-token');
       const answered = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
@@ -1214,6 +1252,19 @@ for (const terminalStatus of ['succeeded', 'failed']) {
     });
     assert.ifError(resumed.error);
     assert.equal(resumed.status, 0, resumed.stdout + resumed.stderr);
+    if (sharedSource) {
+      assert.deepEqual((await sentRequests()).sort(), ['archive', 'report']);
+      await withHost(true, async as => {
+        const run = await (await as('owner-token')).attach(ref);
+        assert.deepEqual(run.ref, ref);
+        assert.equal((await run.status()).status, 'succeeded');
+        assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
+      });
+      assert.deepEqual((await sentRequests()).sort(), ['archive', 'report']);
+      assert.deepEqual(lookups, []);
+      assertCombinedJournal(join(directory, 'state'));
+      return;
+    }
     const sent = await catalogReceipt();
     assert.deepEqual(lookups, []);
 
@@ -1241,6 +1292,94 @@ for (const terminalStatus of ['succeeded', 'failed']) {
       /(?:^|\/)(?:client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(name)), []);
   });
 }
+
+const tableCaptureCrashTest = 'HTTPS cold start retires a Table capture committed before its Checkpoint';
+test(tableCaptureCrashTest, async t => {
+  const crashDirectory = process.env.ACTQL_TEST_TABLE_CAPTURE_CRASH;
+  const directory = crashDirectory ?? await mkdtemp(join(scratch, 'table-capture-crash-'));
+  if (crashDirectory === undefined) t.after(() => rm(directory, {recursive: true, force: true}));
+  const assertCombinedJournal = observeConfiguredSourceJournal(t);
+  const fixture = await tableCatalogFixture(directory, owner, 'succeeded');
+  const holdings = join(directory, 'state', 'publication', 'physical-holdings');
+  const crashProof = join(directory, 'table-capture-crash.json');
+  const withHost = (action, installTable = true) =>
+    withTableCatalogHost(t, directory, {...fixture, installTable}, false, action);
+
+  if (crashDirectory !== undefined) {
+    const prepare = DatabaseSync.prototype.prepare;
+    t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+      const statement = prepare.call(this, sql);
+      if (!sql.startsWith('INSERT INTO main.actql_records(') || this.location() !== tableJournalPath(directory)) return statement;
+      const database = this;
+      const run = statement.run;
+      statement.run = function(...values) {
+        const namespace = typeof values[0] === 'object' ? values[0]['?1'] : values[0];
+        if (namespace === 'client_checkpoint_id_index') {
+          const captures = database.prepare("SELECT body FROM actql_records WHERE namespace = 'effect_capture_custody'").all();
+          assert.equal(captures.length, 1);
+          const name = Buffer.from(captures[0].body).subarray(0, 32).toString('hex') + '.json';
+          const physical = JSON.parse(readFileSync(join(holdings, name), 'utf8'));
+          assert.equal(physical.namespace, 'publication-private');
+          assert.equal(physical.objects.length, 1);
+          assertCombinedJournal(join(directory, 'state'));
+          const [object] = physical.objects;
+          writeFileSync(crashProof, JSON.stringify({name, byteCount: object.byte_count, ciphertext: object.cid}));
+          process.exit(77);
+        }
+        return Reflect.apply(run, this, values);
+      };
+      return statement;
+    });
+    await withHost(async as => {
+      const client = await as('owner-token');
+      const run = await client.startSource(fixture.document, {
+        format: 'json', submissionRef: client.newSubmission({nonce: 'table-capture-before-checkpoint'}),
+      });
+      await run.wait({signal: AbortSignal.timeout(15_000)});
+      assert.fail('the fixture must stop before the Checkpoint Write');
+    });
+    return;
+  }
+
+  await withHost(as => as('owner-token'), false);
+  const {NODE_TEST_CONTEXT: _outerContext, ...environment} = process.env;
+  const file = fileURLToPath(import.meta.url);
+  const crashed = spawnSync(process.execPath, nodeTestArguments(['--test-name-pattern', '^' + tableCaptureCrashTest + '$', file]), {
+    cwd: repository, encoding: 'utf8', timeout: 60_000,
+    env: {...environment, ACTQL_TEST_TABLE_CAPTURE_CRASH: directory},
+  });
+  assertPartialEffectSeedExit(crashed, file);
+  const {name, byteCount, ciphertext} = JSON.parse(await readFile(crashProof, 'utf8'));
+  assert(byteCount > 0);
+  await access(join(holdings, name));
+  const captureObject = join(directory, 'state', 'publication', 'objects', ciphertext.slice('sha256:'.length));
+  await access(captureObject);
+  const captureRevisions = () => readTableJournal(directory, database => database.prepare(
+    "SELECT revision FROM actql_records WHERE namespace = 'effect_capture_custody'",
+  ).all().map(row => row.revision));
+  assert.deepEqual(captureRevisions(), [0]);
+  const installation = join(directory, 'state');
+  const sourceBefore = observeEffectInput(installation);
+  assert.equal(sourceBefore.completed, false);
+  assert(sourceBefore.reservation.bytes > 0);
+  assert.equal(sourceBefore.generationPresent, true);
+  await withHost(async as => {
+    const reviewer = await as('reviewer-token');
+    await waitFor(() => captureRevisions().length === 0);
+    assert.deepEqual((await reviewer.checkpoints()).items, []);
+  });
+  assert.deepEqual(await readdir(holdings), []);
+  await assert.rejects(access(captureObject), {code: 'ENOENT'});
+  const sourceAfter = observeEffectInput(installation, sourceBefore.material);
+  assert.equal(sourceAfter.completed, true);
+  assert.equal(sourceAfter.state, 'reclaimed');
+  assert.equal(sourceAfter.reservation, null);
+  assert.equal(sourceAfter.generationPresent, false);
+  assert.equal(sourceAfter.allocationPresent, false);
+  t.diagnostic(JSON.stringify({sourceBytesReturned: sourceBefore.reservation.bytes, captureBytesReturned: byteCount}));
+  await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+  assertCombinedJournal(join(directory, 'state'));
+});
 
 async function assertPreparationRefused(client, text, submissionRef, code, options = {}) {
   let outcome;

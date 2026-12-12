@@ -6352,7 +6352,7 @@ pub fn client_read_node_catalog_effect_receipts(@journal.Journal, ClientNodeCata
 
 pub fn client_read_node_catalog_effect_responses(@journal.Journal, ClientNodeCatalogEffectOriginal, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeUnsettledEffectResponse], ClientNodeEffectResolutionIssue]
 
-pub fn client_read_node_catalog_effect_source_generations(@journal.Journal, ClientNodeCatalogEffectOriginal, FixedArray[@run_publication.CapturedEffectSourceArtifact], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectPayloadGeneration], ClientNodeEffectResolutionIssue]
+pub fn client_read_node_catalog_effect_source_generations(@journal.Journal, ClientNodeCatalogEffectOriginal, FixedArray[@run_publication.CapturedEffectSourceArtifact], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectSourceGeneration], ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_checkpoint_page(@journal.Journal, String, String, String, UInt64, UInt64, String, Int32, String?, String, ClientNodeEffectJournalAccess) -> Result[String, ClientNodeEffectResolutionIssue]
 
@@ -8894,7 +8894,7 @@ pub(all) struct ClientNodeEffectPublisherAccess {
 
 pub(all) struct ClientNodeEffectRecoveryGenerations {
   files : FixedArray[ClientNodeEffectPayloadGeneration]
-  sources : FixedArray[ClientNodeEffectPayloadGeneration]
+  sources : FixedArray[ClientNodeEffectSourceGeneration]
 }
 
 pub(all) struct ClientNodeEffectResolutionInput {
@@ -9010,6 +9010,11 @@ pub(all) struct ClientNodeEffectSigningOriginal {
 pub(all) struct ClientNodeEffectSigningRecords {
   read : () -> String?
   replace : (String?, String) -> String
+}
+
+pub(all) struct ClientNodeEffectSourceGeneration {
+  holding_cid : String
+  generation : ClientNodeEffectPayloadGeneration
 }
 
 pub(all) struct ClientNodeEffectSourceRetirementOriginals {

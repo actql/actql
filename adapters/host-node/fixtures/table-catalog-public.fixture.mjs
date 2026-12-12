@@ -11,7 +11,7 @@ const repository = new URL('../../../', import.meta.url);
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const contentCid = value => `sha256:${createHash('sha256').update(canonicalJson(value)).digest('hex')}`;
 
-export async function tableCatalogFixture(directory, principal, terminalStatus) {
+export async function tableCatalogFixture(directory, principal, terminalStatus, {sharedSource = false} = {}) {
   const effectProfilePath = join(directory, 'table.json');
   const profileVersion = 'actql-installed-example-table-effect/0.1';
   const targetRef = 'connector://table/catalog';
@@ -49,7 +49,9 @@ export async function tableCatalogFixture(directory, principal, terminalStatus) 
   const program = await readJson('packages/sdk/fixtures/values.json');
   const stage = program.stages[0];
   stage.table_inputs = {rows: {...stage.results.rows}};
-  stage.effects = {save: {store: {target: targetRef, mapping: mappingRef, from: {table_input: 'rows'}}}};
+  const destinations = sharedSource ? {save: 'report', archive: 'archive'} : {save: 'report'};
+  stage.effects = Object.fromEntries(Object.keys(destinations).map(effectId =>
+    [effectId, {store: {target: targetRef, mapping: mappingRef, from: {table_input: 'rows'}}}]));
 
   const lookups = [];
   const catalogReceiptPath = join(directory, 'catalog-receipt.json');
@@ -83,7 +85,7 @@ export async function tableCatalogFixture(directory, principal, terminalStatus) 
         held.get(prepared).stopped = true;
         return {ok: true, result: {pending: false}};
       },
-      async execute(prepared) {
+      async execute(prepared, {useCid}) {
         const material = held.get(prepared);
         const {operation, rows} = material;
         material.attempted = true;
@@ -92,12 +94,18 @@ export async function tableCatalogFixture(directory, principal, terminalStatus) 
           catalog_identity_cid: operation.catalog_identity_cid, schema_cid: operation.schema_cid,
           storage_mapping_cid: operation.storage_mapping_cid};
         const committed = terminalStatus === 'succeeded';
-        const facts = committed ? {...binding, table_uuid: '12345678-1234-1234-1234-123456789abc',
-          generation_cid: cid('4'), row_count: rows.length} :
+        const archive = operation.table_name === 'archive';
+        const facts = committed ? {...binding, table_uuid: archive
+          ? '12345678-1234-1234-1234-123456789abd' : '12345678-1234-1234-1234-123456789abc',
+          generation_cid: cid(archive ? '5' : '4'), row_count: rows.length} :
           {...binding, version: 'actql-table-noncommit-receipt/0.1', reason: 'CreateNameConflict'};
-        // The Catalog handles this physical send once, then loses its response.
         const receipt = {ok: committed, result: {...facts, receipt_cid: contentCid(facts)}};
-        await appendFile(sendsPath, operation.request_cid + '\n');
+        await appendFile(sendsPath, (sharedSource ? operation.table_name : operation.request_cid) + '\n');
+        if (sharedSource) {
+          return {observation: {useCid, statusCode: 200,
+            body: Buffer.from(canonicalJson(receipt))}};
+        }
+        // The Catalog handles this physical send once, then loses its response.
         await writeFile(catalogReceiptPath, JSON.stringify(receipt), {flag: 'wx'});
         throw new Error('FixtureCatalogReplyLost');
       },
@@ -116,13 +124,13 @@ export async function tableCatalogFixture(directory, principal, terminalStatus) 
       construction.preparePublishedEnvironment(canonicalJson(environment));
       return construction.createTableEffect({
         accountConfiguration, createBridge: makeBridge, ledgerRoot, connection: 'table',
-        bindingCid: cid('9'), catalogCid: cid('3'), targets: [{effectId: 'save',
+        bindingCid: cid('9'), catalogCid: cid('3'), targets: Object.entries(destinations).map(([effectId, tableName]) => ({effectId,
           resource: 'catalog', targetRef, mappingRef, mappingCid: mapping.mapping_contract_cid,
-          action: 'create', catalogCid: cid('3'), namespace: ['analytics'], tableName: 'report',
+          action: 'create', catalogCid: cid('3'), namespace: ['analytics'], tableName,
           expectedTable: null, permissions: ['scope:store'],
           footprint: {kind: 'collection', resource_identity_scheme_cid: cid('f'),
-            provider_namespace: 'table', provider_boundary_cid: cid('1'), resource_kind: 'Table',
-            provider_object_identity_cids: []}}],
+            provider_namespace: 'table', provider_boundary_cid: cid(tableName === 'archive' ? '2' : '1'), resource_kind: 'Table',
+            provider_object_identity_cids: []}})),
       });
     },
   };

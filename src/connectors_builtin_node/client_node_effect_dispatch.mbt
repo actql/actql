@@ -659,7 +659,10 @@ fn[Binding] node_effect_payload_generation(
 priv struct NodeEffectSourceReadSlot {
   source : @publication.CapturedEffectSourceArtifact
   mut custody : NodeEffectSourceCustodyOriginal?
-  mut payload : @client_local_run.LocalSDKObservedPayload[String]?
+  mut payload : (
+    @client_local_run.LocalSDKObservedPayload[String],
+    ClientNodeEffectPayloadGeneration,
+  )?
   mut share_marker_verified : Bool
 }
 
@@ -673,7 +676,13 @@ pub(all) struct ClientNodeEffectDependencyPayload {
 ///|
 pub(all) struct ClientNodeEffectRecoveryGenerations {
   files : FixedArray[ClientNodeEffectPayloadGeneration]
-  sources : FixedArray[ClientNodeEffectPayloadGeneration]
+  sources : FixedArray[ClientNodeEffectSourceGeneration]
+}
+
+///|
+pub(all) struct ClientNodeEffectSourceGeneration {
+  holding_cid : String
+  generation : ClientNodeEffectPayloadGeneration
 }
 
 ///|
@@ -717,7 +726,7 @@ pub fn client_read_node_catalog_effect_source_generations(
   max_record_bytes : Int32,
   access : ClientNodeEffectJournalAccess,
 ) -> Result[
-  FixedArray[ClientNodeEffectPayloadGeneration],
+  FixedArray[ClientNodeEffectSourceGeneration],
   ClientNodeEffectResolutionIssue,
 ] {
   read_node_effect_source_generations(
@@ -760,7 +769,7 @@ fn read_node_effect_source_generations(
     let generations : Array[ClientNodeEffectPayloadGeneration] = Array(
       capacity=sources.length(),
     )
-    let source_generations : Array[ClientNodeEffectPayloadGeneration] = []
+    let source_generations : Array[ClientNodeEffectSourceGeneration] = []
     let holdings : Map[String, NodeEffectSourceReadSlot] = Map([])
     for source in sources {
       let key = @publication.captured_effect_source_holding_cid(source)
@@ -813,8 +822,8 @@ fn read_node_effect_source_generations(
       guard holdings.get(material) is Some(original) else {
         return Err(Changed)
       }
-      let payload = match original.payload {
-        Some(payload) => payload
+      let (payload, generation) = match original.payload {
+        Some(selected) => selected
         None => {
           let original_custody = match read_custody(material, original) {
             Ok(custody) => custody
@@ -842,8 +851,12 @@ fn read_node_effect_source_generations(
               },
             ) {
             Ok(payload) => {
-              original.payload = Some(payload)
-              payload
+              let selected = (
+                payload,
+                node_effect_payload_generation(payload, payload.binding),
+              )
+              original.payload = Some(selected)
+              selected
             }
             Err(@client_local_run.PayloadObservation(issue)) =>
               return Err(Read(issue))
@@ -852,9 +865,7 @@ fn read_node_effect_source_generations(
         }
       }
       if material == key {
-        generations.push(
-          node_effect_payload_generation(payload, payload.binding),
-        )
+        generations.push(generation)
       } else {
         guard @client_local_run.local_sdk_effect_source_share_body(
             definition,
@@ -885,9 +896,7 @@ fn read_node_effect_source_generations(
       // A shared material yields one physical check, but the Table reader
       // needs the matched original for each authored Source occurrence.
       if include_sources {
-        source_generations.push(
-          node_effect_payload_generation(payload, payload.binding),
-        )
+        source_generations.push({ holding_cid: key, generation, })
       }
     }
     let digests : Map[String, Int64] = Map([])

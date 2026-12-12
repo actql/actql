@@ -7033,20 +7033,27 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {if (!retained) release();}
     }
+    type EffectSourceGeneration = Readonly<{holding_cid: string; generation: EffectGeneration}>;
     function restoreTableSources(
         retained: ReturnType<typeof admitCompletedEffectfulRecoveryRecord>,
-        readGenerations: () => readonly EffectGeneration[],
+        readGenerations: () => readonly EffectSourceGeneration[],
         openReader: () => ReturnType<typeof local.publisher.preparePayloadReader>,
         assertCurrent: () => undefined, signal?: AbortSignal,
     ): import('./table-capture-recovery.mjs').JournalTableRecovery {
       const {admitted, sources} = retained;
-      const sourceIndexes = new Map(sources.map(({source, artifact}, index) => [source, {artifact, index}]));
+      const sourceHoldings = new Map(sources.map(({source, artifact}) =>
+        [source, {artifact, holdingCid: control.capturedEffectSourceHoldingCid(source)}]));
+      let generations: ReadonlyMap<string, EffectGeneration> | undefined;
       return {
         admitted, sources, current: assertCurrent,
         async readSavedSource(source, artifact, maxBytes, accept) {
           assertCurrent();
-          const selected = sourceIndexes.get(source);
-          const original = selected?.artifact === artifact ? readGenerations()[selected.index] : undefined;
+          const selected = sourceHoldings.get(source);
+          if (selected === undefined || selected.artifact !== artifact) {
+            throw clientOperationError('HostEffectResultPublicationUnavailable');
+          }
+          generations ??= new Map(readGenerations().map(({holding_cid, generation}) => [holding_cid, generation]));
+          const original = generations.get(selected.holdingCid);
           if (original === undefined || original.file.size > BigInt(maxBytes)) {
             throw clientOperationError('HostEffectResultPublicationUnavailable');
           }
@@ -7116,11 +7123,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const catalogObservation = bindRunJournalCatalogEffect(moon, journal, opened, access);
         let reader: ReturnType<typeof local.publisher.preparePayloadReader> | undefined;
         const prepareReader = () => reader ??= local.publisher.preparePayloadReader(assertCurrent);
-        let generations: readonly EffectGeneration[] | undefined;
-        const tableRecovery = restoreTableSources(retained, () => generations ??=
+        const tableRecovery = restoreTableSources(retained, () =>
           control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source),
             (_preview, _capture, originals) => checked(runtime.clientReadNodeCatalogEffectSourceGenerations(
-              journal, opened, originals, authorityCid, localContractLimits.maxWireBytes, access)) as readonly EffectGeneration[]),
+              journal, opened, originals, authorityCid, localContractLimits.maxWireBytes, access)) as readonly EffectSourceGeneration[]),
           prepareReader, assertCurrent, signal);
         type Cleanup = Readonly<{release(): unknown; retry(): unknown; status(): Readonly<{pending: boolean}>}>;
         const cleanups: {prepared: Cleanup}[] = [];
@@ -7336,7 +7342,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               };
               const provider = injected === undefined ? recoveredInstalledEffect(recoverySelection) : undefined;
               const table = installedTableCatalogObservation(provider) !== undefined;
-              type Generations = Readonly<{files: readonly EffectGeneration[]; sources: readonly EffectGeneration[]}>;
+              type Generations = Readonly<{files: readonly EffectGeneration[]; sources: readonly EffectSourceGeneration[]}>;
               let generations: Generations | undefined;
               const readGenerations = () => generations ??= control.withNodeEffectRecoveryOriginals(admitted,
                 sources.map(value => value.source), (_preview, capture, sourceOriginals) => {
