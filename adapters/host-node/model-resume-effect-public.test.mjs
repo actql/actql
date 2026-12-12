@@ -50,7 +50,13 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
 test('public Model resume reuses a sealed Effect source after one authorization failure',
   t => checkModelEffect(t, true));
 
-async function checkModelEffect(t, failFirstCommit) {
+test('public Effect recovery uses the Site default with a short Host lease',
+  t => checkModelEffect(t, false, {advanceMs: 1100}));
+
+test('public Effect recovery keeps an explicit Site lease after reopening',
+  t => checkModelEffect(t, false, {siteLeaseMs: 120_000, advanceMs: 60_100}));
+
+async function checkModelEffect(t, failFirstCommit, coldLease) {
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
   const sessions = new Set();
@@ -95,11 +101,23 @@ async function checkModelEffect(t, failFirstCommit) {
   const writes = () => installed.org.seen.filter(item => ['PATCH', 'POST'].includes(item.method));
   let mapping;
   const runtimeSource = await readFile(new URL('./infer-operation.mjs', import.meta.url));
-  const open = async () => {
+  let advancedColdEffectClock = false;
+  const open = async (cold = false) => {
+    if (cold && coldLease !== undefined) t.mock.timers.enable({apis: ['Date'], now: Date.now()});
     const effect = await installed.load({accountConfigurationWire: account});
     mapping ??= effect.mappings[0];
-    const site = createInstalledEffectSite({...salesforceEffectSiteHooks(effect),
-      privateEvidenceKey: Buffer.alloc(32, 7)});
+    const hooks = salesforceEffectSiteHooks(effect);
+    const site = createInstalledEffectSite({...hooks, privateEvidenceKey: Buffer.alloc(32, 7),
+      ...(coldLease === undefined ? {} : {
+        leaseMs: coldLease.siteLeaseMs,
+        prepareJournalRecovery(facts) {
+          if (cold && !advancedColdEffectClock) {
+            t.mock.timers.tick(coldLease.advanceMs);
+            advancedColdEffectClock = true;
+          }
+          return hooks.prepareJournalRecovery(facts);
+        },
+      })});
     const host = await openInstalledRemoteHttpHost({directory: join(root, 'state'),
       authenticate: header => header === 'Bearer fixture-owner' ? owner : undefined,
       effectInstallation: site, modelInstallation: model.installation,
@@ -107,7 +125,7 @@ async function checkModelEffect(t, failFirstCommit) {
         score => modelInputs.push(score), {installation: model.installation,
           runtimeSource, publicationControl: runtimeCore(moon).publicationControl})},
       resultDataPolicy: graphResultDataPolicy,
-      authorization: {accountConfiguration: account, leaseMs: 1000,
+      authorization: {accountConfiguration: account, leaseMs: coldLease !== undefined && !cold ? 60_000 : 1000,
         reviewers: [{keyId: signer.keyId, reviewerId: signer.reviewerId,
           principalId: owner, publicKey: pem(reviewer.publicKey)}], reviewReaders: [owner],
         hostKey: {keyId: 'host-key', privateKey: pem(hostKey.privateKey)},
@@ -140,12 +158,12 @@ async function checkModelEffect(t, failFirstCommit) {
   };
   installed.onClose(async () => { for (const session of [...sessions]) await session.close(); });
   const waitFor = async check => {
-    const deadline = Date.now() + 20_000;
+    const deadline = performance.now() + 20_000;
     do {
       const value = await check();
       if (value) return value;
       await new Promise(resolve => setTimeout(resolve, 25));
-    } while (Date.now() < deadline);
+    } while (performance.now() < deadline);
     throw new Error(`ModelEffectBoundaryTimeout: ${JSON.stringify(observations.slice(-12))}`);
   };
   let session = await open();
@@ -177,7 +195,7 @@ async function checkModelEffect(t, failFirstCommit) {
   assert.equal(duplicate.results[0].status, 'duplicate');
   assert.equal(writes().length, 0, 'A repeated Model resolution still grants no Effect authority');
   await session.close();
-  session = await open();
+  session = await open(true);
   run = await session.client.start(programFor(mapping), {submissionRef});
   assert.deepEqual(run.ref, ref);
   assert.deepEqual(modelInputs, [100, 200], 'Effect waiting restart must not rerun Model calls');
@@ -191,6 +209,7 @@ async function checkModelEffect(t, failFirstCommit) {
     return ['running', 'resuming'].includes(state.status) ? undefined : state;
   });
   assert.equal(terminal.status, 'succeeded');
+  assert.equal(advancedColdEffectClock, coldLease !== undefined);
   assert.equal(terminal.run_id, modelCheckpoint.subject.runId);
   assert.deepEqual(await run.result('answer').all(), expectedRows);
   assert.deepEqual(writes().map(item => ({path: item.path, body: JSON.parse(item.body)})), expectedWrites);
