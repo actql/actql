@@ -417,8 +417,31 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
     [{ locator, key, basis, }],
   ]
-  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+  let selected : Result[_, ClientEffectDispatchWriteIssue[String]] = original.select_saved_response_reads(
     claims, read,
+  )
+  guard selected is Ok([selected_response]) else {
+    fail("missing response selection")
+  }
+  assert_eq(
+    selected_response.canonical_request_cid,
+    dispatch.canonical_request_cid,
+  )
+  assert_eq(raw_reads, 0)
+  let unauthorized : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+    claims,
+    read,
+    authorized=[],
+  )
+  assert_true(unauthorized is Err(DispatchOriginalChanged))
+  assert_eq(raw_reads, 0)
+  let authorized : FixedArray[ClientEffectSavedResponseRead] = [
+    selected_response,
+  ]
+  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+    claims,
+    read,
+    authorized~,
   )
   guard saved is Ok([recovered]) else {
     fail("the original response must be recoverable")
@@ -432,11 +455,27 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   assert_true(
     response.protocol is HttpOriginal(credential, 200) && credential == use_cid,
   )
+  let original_metadata = records[metadata_key]
+  let replaced = @effect.prepare_effect_response_record_metadata(
+      use_cid, 201, bytes, 1024L,
+    )
+    .unwrap()
+    .wire()
+  records[metadata_key] = { ..original_metadata, body: replaced, }
+  let replaced_after_authorization : Result[
+    _,
+    ClientEffectDispatchWriteIssue[String],
+  ] = original.read_unsettled_dispatches(claims, read, authorized~)
+  assert_true(replaced_after_authorization is Err(DispatchOriginalChanged))
+  assert_eq(raw_reads, 1)
+  records[metadata_key] = original_metadata
   let custody_key = { namespace_name: "client_effect_custody", key: run_key, }
   let custody = records[custody_key]
   records[custody_key] = { ..custody, body: @utf8.encode(base), }
   let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
-    claims, read,
+    claims,
+    read,
+    authorized~,
   )
   assert_true(missing_witness is Err(DispatchOriginalChanged))
   let bytes_key = {
@@ -449,7 +488,9 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   records.remove(bytes_key)
   records[custody_key] = { ..custody, revision: 1L, body: @utf8.encode(base), }
   let unanswered : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
-    claims, read,
+    claims,
+    read,
+    authorized=[],
   )
   guard unanswered is Ok([attempt]) else {
     fail(

@@ -151,6 +151,7 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
 
 function responseCode(error: ErrorCode | null | undefined) {
   if (error?.code === 'RunStateAccessDenied' ||
+      error?.code === 'EffectEvidenceAccessDenied' ||
       error?.code === 'RunObservationAccessDenied' ||
       error?.code === 'StaticExplanationAccessDenied' ||
       error?.code === 'ResultAccessDenied' ||

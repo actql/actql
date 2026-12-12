@@ -124,11 +124,15 @@ type SavedJournalHttpResponse = Readonly<{
 type JournalEffectProgress = ReturnType<RunJournalEffectRecovery['prepare']>;
 type JournalEffectSelection = Parameters<RunJournalEffectRecovery['prepare']>;
 type JournalEffectClaims = readonly (readonly EffectDispatchClaim[])[];
+type SavedResponseRead = Readonly<{member_index: number; canonical_request_cid: string}>;
 type JournalEffectOutcome = Readonly<{dispatch: unknown; locator: unknown; key: unknown;
   member_index: number; row_index: number; outcome_wire: string}>;
 type JournalDispatchRuntime = Readonly<{
+  clientSelectNodeUnsettledEffectResponseReads(journal: Journal, resume: object,
+    members: JournalEffectClaims, access: JournalDispatchAccess, includeUnanswered: boolean): unknown;
   clientReadNodeUnsettledEffectResponses(journal: Journal, resume: object,
-    members: readonly (readonly EffectDispatchClaim[])[], access: JournalDispatchAccess, includeUnanswered: boolean): unknown;
+    members: JournalEffectClaims, access: JournalDispatchAccess, includeUnanswered: boolean,
+    authorized: readonly SavedResponseRead[]): unknown;
   clientRecordNodeEffectDispatchBatchResponse(journal: Journal, resume: object, dispatches: readonly unknown[],
     credential: string, status: number, bytes: Uint8Array, access: JournalDispatchAccess): unknown;
   clientDriveNodeEffectDispatchBatch(journal: Journal, resume: object, claims: readonly EffectDispatchClaim[],
@@ -159,6 +163,36 @@ function recordJournalOutcome(runtime: JournalDispatchRuntime, journal: Journal,
     recorded?.(terminal);
     return true;
   };
+}
+
+class EffectJournalEvidenceAccessDenied extends Error {
+  readonly code = 'EffectEvidenceAccessDenied';
+}
+
+export function isEffectJournalEvidenceAccessDenied(cause: unknown): boolean {
+  return cause instanceof EffectJournalEvidenceAccessDenied;
+}
+
+async function readAuthorizedJournalResponses(
+    {members, signal}: Parameters<RunJournalEffectRecovery['recover']>[0],
+    authorizeEvidenceRead: Parameters<RunJournalEffectRecovery['recover']>[1],
+    select: (claims: JournalEffectClaims) => unknown,
+    read: (claims: JournalEffectClaims, authorized: readonly SavedResponseRead[]) => unknown) {
+  const claims = members.map(member => member.claims);
+  const selected = checked(select(claims)) as readonly SavedResponseRead[];
+  const current: (() => void)[] = [];
+  for (const {member_index: memberIndex, canonical_request_cid: canonicalRequestCid} of selected) {
+    signal?.throwIfAborted();
+    const admitted = await authorizeEvidenceRead({memberIndex, canonicalRequestCid});
+    if (typeof admitted !== 'function') {
+      throw new EffectJournalEvidenceAccessDenied('EffectEvidenceAccessDenied');
+    }
+    current.push(admitted);
+  }
+  signal?.throwIfAborted();
+  // Later application callbacks can invalidate an earlier admission.
+  for (const assertCurrent of current) assertCurrent();
+  return checked(read(claims, selected)) as readonly SavedJournalResponse[];
 }
 
 function journalEffectOutcome(runtime: JournalDispatchRuntime, work: JournalOutcomeWork, dispatch: unknown,
@@ -224,9 +258,14 @@ export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, op
     },
     dispatch: recorded => bindJournalEffectRowDispatch(moon, journal, opened.input,
       dispatchAccess, recordAccess, clock, mockSource, recorded),
-    async recover({members, preview, signal}, recorded, project, lookup) {
-      const responses = checked(runtime.clientReadNodeUnsettledEffectResponses(journal, opened.input,
-        members.map(member => member.claims), dispatchAccess, lookup !== undefined)) as readonly SavedJournalResponse[];
+    async recover(facts, authorizeEvidenceRead, recorded, project, lookup) {
+      const {members, preview, signal} = facts;
+      const includeUnanswered = lookup !== undefined;
+      const responses = await readAuthorizedJournalResponses(facts, authorizeEvidenceRead,
+        claims => runtime.clientSelectNodeUnsettledEffectResponseReads(journal, opened.input,
+          claims, dispatchAccess, includeUnanswered),
+        (claims, authorized) => runtime.clientReadNodeUnsettledEffectResponses(journal, opened.input,
+          claims, dispatchAccess, includeUnanswered, authorized));
       const record = recordJournalOutcome(runtime, journal, opened.input, recordAccess, recorded);
       for (const saved of responses) {
         signal?.throwIfAborted();
@@ -255,8 +294,10 @@ export function bindRunJournalCatalogEffect(moon: unknown, journal: Journal, ope
   const runtime = moon as JournalDispatchRuntime & Readonly<{
     clientRecoverNodeCatalogEffectProgress(original: object, preview: unknown, program: string, node: string,
       keys: JournalEffectSelection[1], maxRows: number, maxWork: number): unknown;
-    clientReadNodeCatalogEffectResponses(journal: Journal, original: object, members: JournalEffectClaims,
+    clientSelectNodeCatalogEffectResponseReads(journal: Journal, original: object, members: JournalEffectClaims,
       access: JournalDispatchAccess): unknown;
+    clientReadNodeCatalogEffectResponses(journal: Journal, original: object, members: JournalEffectClaims,
+      access: JournalDispatchAccess, authorized: readonly SavedResponseRead[]): unknown;
     clientSaveNodeCatalogEffectResponse(journal: Journal, original: object, dispatch: unknown,
       response: SavedJournalHttpResponse, access: JournalDispatchAccess): unknown;
     clientSaveNodeCatalogEffectOutcome(journal: Journal, original: object, preview: unknown, outcome: JournalEffectOutcome,
@@ -266,9 +307,11 @@ export function bindRunJournalCatalogEffect(moon: unknown, journal: Journal, ope
   const prepare: RunJournalEffectRecovery['prepare'] = ({preview, programId, nodeId, maxRows, maxWork}, keys) =>
     recoveredJournalEffectProgress(runtime.clientRecoverNodeCatalogEffectProgress(original, preview, programId, nodeId,
       keys, maxRows, maxWork));
-  const recover: RunJournalEffectRecovery['recover'] = async ({members, preview, signal}, recorded, project, lookup) => {
-    const responses = checked(runtime.clientReadNodeCatalogEffectResponses(journal, original,
-      members.map(member => member.claims), access)) as readonly SavedJournalResponse[];
+  const recover: RunJournalEffectRecovery['recover'] = async (facts, authorizeEvidenceRead, recorded, project, lookup) => {
+    const {members, preview, signal} = facts;
+    const responses = await readAuthorizedJournalResponses(facts, authorizeEvidenceRead,
+      claims => runtime.clientSelectNodeCatalogEffectResponseReads(journal, original, claims, access),
+      (claims, authorized) => runtime.clientReadNodeCatalogEffectResponses(journal, original, claims, access, authorized));
     for (const saved of responses) {
       signal?.throwIfAborted();
       const {member_index: memberIndex, row_index: rowIndex, dispatch} = saved;

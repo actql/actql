@@ -17,6 +17,14 @@ pub struct ClientEffectUnsettledDispatch {
 }
 
 ///|
+pub struct ClientEffectSavedResponseRead {
+  member_index : Int32
+  canonical_request_cid : String
+  metadata : Bytes
+  dispatches : Array[String]
+}
+
+///|
 fn client_effect_dispatch_heads(
   ledger : Array[@effect.EffectLedgerEntry],
 ) -> (
@@ -77,17 +85,14 @@ pub fn[E] ClientEffectClosedOriginal::has_unsettled_http_response(
 }
 
 ///|
-/// Select exact possibly sent attempts, including those without a witnessed
-/// reply. Table recovery can query the original Catalog operation for those.
-pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
+fn[E] ClientEffectClosedOriginal::unsettled_dispatch_targets(
   self : Self,
   members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
 ) -> Result[
-  FixedArray[ClientEffectUnsettledDispatch],
+  Array[(Int32, Int32, @effect.EffectLedgerEntry)],
   ClientEffectDispatchWriteIssue[E],
 ] {
-  guard self.current is Some((row, (run, _, _))) && self.companion else {
+  guard self.current is Some((_, (run, _, _))) && self.companion else {
     return Err(DispatchOriginalChanged)
   }
   let checkpoint = self.checkpoint
@@ -97,10 +102,7 @@ pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
   let targets = []
   let scope = client_request_scope_cid(run.request)
   let preview = checkpoint.artifact.checkpoint.required_artifact_cid
-  let selected : ClientEffectResponseSelection = {
-    dispatches: Map([]),
-    bodies: Map([]),
-  }
+  let selected : Set[String] = Set([])
   for member_index, claims in members {
     for row_index, claim in claims {
       guard claim.belongs_to(scope, preview) else {
@@ -114,33 +116,139 @@ pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
         @effect.Dispatching | @effect.Unknown => {
           guard dispatches.get(claim.locator.cid) is Some(dispatch) &&
             @effect.effect_ledger_entry_matches_basis(dispatch, claim.basis) &&
-            !selected.dispatches.contains(dispatch.cid) else {
+            !selected.contains(dispatch.cid) else {
             return Err(DispatchOriginalChanged)
           }
-          selected.dispatches[dispatch.cid] = None
+          selected.insert(dispatch.cid)
           targets.push((member_index, row_index, dispatch))
         }
         _ => ()
       }
     }
   }
-  if targets.is_empty() {
-    return Ok([])
+  Ok(targets)
+}
+
+///|
+/// Select stored provider observations without borrowing their bodies. One
+/// physical response may be shared by several members under the same request.
+pub fn[E] ClientEffectClosedOriginal::select_saved_response_reads(
+  self : Self,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+) -> Result[
+  FixedArray[ClientEffectSavedResponseRead],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  guard self.current is Some((_, (run, _, _))) else {
+    return Err(DispatchOriginalChanged)
   }
-  read_effect_dispatch_witness(
-    run,
-    checkpoint,
-    row.key,
-    read,
-    responses=Some(selected),
-  ).map(_ => {
-    FixedArray::from_array(
-      targets.map(target => {
-        let (member_index, row_index, dispatch) = target
-        let response = selected.dispatches.get(dispatch.cid).unwrap_or(None)
-        { member_index, row_index, dispatch, response, }
-      }),
-    )
+  self
+  .unsettled_dispatch_targets(members)
+  .bind(targets => {
+    let scope = client_request_scope_cid(run.request)
+    let selected : Array[ClientEffectSavedResponseRead] = []
+    let groups : Map[(String, String), Int32] = Map([])
+    for target in targets {
+      let (member_index, _, dispatch) = target
+      let original = read_client_effect_response_original(
+        scope,
+        dispatch.cid,
+        CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
+        client_effect_receipt_wire_limits(),
+        (table, key, bound) => {
+          read(table, key, bound).map_err(cause => DispatchRead(cause))
+        },
+        DispatchOriginalChanged,
+        check_orphan=false,
+      )
+      match original {
+        Err(cause) => return Err(cause)
+        Ok(Some({ metadata, selection: EffectHttpResponseBody(_, response), })) => {
+          let key = (
+            dispatch.canonical_request_cid,
+            response.credential_use_cid,
+          )
+          if groups.get(key) is Some(index) {
+            let prior = selected[index]
+            guard prior.metadata == metadata else {
+              return Err(DispatchOriginalChanged)
+            }
+            prior.dispatches.push(dispatch.cid)
+          } else {
+            groups[key] = selected.length()
+            selected.push({
+              member_index,
+              canonical_request_cid: dispatch.canonical_request_cid,
+              metadata,
+              dispatches: [dispatch.cid],
+            })
+          }
+        }
+        Ok(_) => ()
+      }
+    }
+    Ok(FixedArray::from_array(selected))
+  })
+}
+
+///|
+/// Read the admitted attempts and their exact authorized response bodies.
+pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
+  self : Self,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  authorized~ : FixedArray[ClientEffectSavedResponseRead],
+) -> Result[
+  FixedArray[ClientEffectUnsettledDispatch],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  guard self.current is Some((row, (run, _, _))) else {
+    return Err(DispatchOriginalChanged)
+  }
+  self
+  .unsettled_dispatch_targets(members)
+  .bind(targets => {
+    if targets.is_empty() {
+      return Ok([])
+    }
+    let allowed : Map[String, Bytes] = Map([])
+    for original in authorized {
+      for dispatch in original.dispatches {
+        allowed[dispatch] = original.metadata
+      }
+    }
+    let selected : ClientEffectResponseSelection = {
+      dispatches: Map([]),
+      bodies: Map([]),
+      allowed,
+    }
+    for target in targets {
+      let (_, _, dispatch) = target
+      selected.dispatches[dispatch.cid] = None
+    }
+    read_effect_dispatch_witness(
+      run,
+      self.checkpoint,
+      row.key,
+      read,
+      responses=Some(selected),
+    ).bind(_ => {
+      for dispatch, _ in allowed {
+        guard selected.dispatches.get(dispatch) is Some(Some(_)) else {
+          return Err(DispatchOriginalChanged)
+        }
+      }
+      Ok(
+        FixedArray::from_array(
+          targets.map(target => {
+            let (member_index, row_index, dispatch) = target
+            let response = selected.dispatches.get(dispatch.cid).unwrap_or(None)
+            { member_index, row_index, dispatch, response, }
+          }),
+        ),
+      )
+    })
   })
 }
 

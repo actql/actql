@@ -4978,8 +4978,9 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_revalidation_refusal(Self, Str
 pub fn[E] ClientEffectClosedOriginal::read_catalog_dispatch_receipt_set(Self, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[ClientEffectDispatchClaim]], ClientCatalogEffectFinalOutcome?, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchReceiptSet, ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(Self, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchReceiptSet, ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientEffectClosedOriginal::read_resume_submission(Self, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, fund_material_read? : ((Int64) -> Result[Unit, E])?) -> Result[ClientEffectResumeSubmission, E]
-pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(Self, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[FixedArray[ClientEffectUnsettledDispatch], ClientEffectDispatchWriteIssue[E]]
+pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(Self, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], authorized~ : FixedArray[ClientEffectSavedResponseRead]) -> Result[FixedArray[ClientEffectUnsettledDispatch], ClientEffectDispatchWriteIssue[E]]
 pub fn ClientEffectClosedOriginal::renew_source_read(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
+pub fn[E] ClientEffectClosedOriginal::select_saved_response_reads(Self, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[FixedArray[ClientEffectSavedResponseRead], ClientEffectDispatchWriteIssue[E]]
 pub fn ClientEffectClosedOriginal::target_capture_original(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64, ClientEffectResumeSubmission, ClientEffectRunMaterials, ClientLocalNodeValuesPublicationBinding, ClientLocalNodeValuesInstalledPolicy) -> ClientEffectCaptureOriginal?
 
 type ClientEffectCombinedSourceUnit
@@ -5662,6 +5663,13 @@ pub struct ClientEffectSavedFileTerminal {
 }
 pub fn ClientEffectSavedFileTerminal::receipt_cid(Self) -> String
 pub fn ClientEffectSavedFileTerminal::rows(Self) -> Array[ClientEffectFileJournalWrite]
+
+pub struct ClientEffectSavedResponseRead {
+  member_index : Int32
+  canonical_request_cid : String
+  metadata : Bytes
+  dispatches : Array[String]
+}
 
 pub struct ClientEffectSavedReviewConfirmation {
   reference : ClientEffectSavedReviewReference

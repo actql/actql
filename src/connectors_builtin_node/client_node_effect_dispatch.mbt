@@ -270,10 +270,58 @@ pub fn client_read_node_unsettled_effect_responses(
   members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
   access : ClientNodeEffectJournalAccess,
   include_unanswered : Bool,
+  authorized : FixedArray[@publication_host.ClientEffectSavedResponseRead],
 ) -> Result[
   FixedArray[ClientNodeUnsettledEffectResponse],
   ClientNodeEffectResolutionIssue,
 ] {
+  with_node_resume_response_original(
+    journal,
+    input,
+    access,
+    include_unanswered,
+    (original, loan) => {
+      read_node_effect_observed_responses(
+        original, loan, members, access, include_unanswered, authorized,
+      )
+    },
+  )
+}
+
+///|
+#export_name("clientSelectNodeUnsettledEffectResponseReads")
+pub fn client_select_node_unsettled_effect_response_reads(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+  include_unanswered : Bool,
+) -> Result[
+  FixedArray[@publication_host.ClientEffectSavedResponseRead],
+  ClientNodeEffectResolutionIssue,
+] {
+  with_node_resume_response_original(
+    journal,
+    input,
+    access,
+    include_unanswered,
+    (original, loan) => {
+      select_node_effect_response_reads(original, loan, members, access)
+    },
+  )
+}
+
+///|
+fn[A] with_node_resume_response_original(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  access : ClientNodeEffectJournalAccess,
+  include_unanswered : Bool,
+  visit : (
+    @publication_host.ClientEffectClosedOriginal,
+    @node_sqlite.SqliteRecordLoan,
+  ) -> Result[A, ClientNodeEffectResolutionIssue],
+) -> Result[A, ClientNodeEffectResolutionIssue] {
   journal
   .read_snapshot(rows => {
     access.assert_current()
@@ -283,13 +331,29 @@ pub fn client_read_node_unsettled_effect_responses(
         original.owns_resume_claim(input.intent_id, input.claim) else {
         return Err(ResumeAdmission(@publication_host.ResumeClaimStale))
       }
-      read_node_effect_observed_responses(
-        original, loan, members, access, include_unanswered,
-      )
+      visit(original, loan)
     })
   })
   .map_err(cause => Loan(cause))
   .bind(value => value)
+}
+
+///|
+fn select_node_effect_response_reads(
+  original : @publication_host.ClientEffectClosedOriginal,
+  loan : @node_sqlite.SqliteRecordLoan,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[@publication_host.ClientEffectSavedResponseRead],
+  ClientNodeEffectResolutionIssue,
+] {
+  let records = client_bind_node_publication_read(loan, access.fund_body, None)
+  original
+  .select_saved_response_reads(members, (table, key, bound) => {
+    records.point(table, key, bound)
+  })
+  .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
 }
 
 ///|
@@ -299,15 +363,18 @@ fn read_node_effect_observed_responses(
   members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
   access : ClientNodeEffectJournalAccess,
   include_unanswered : Bool,
+  authorized : FixedArray[@publication_host.ClientEffectSavedResponseRead],
 ) -> Result[
   FixedArray[ClientNodeUnsettledEffectResponse],
   ClientNodeEffectResolutionIssue,
 ] {
   let records = client_bind_node_publication_read(loan, access.fund_body, None)
   original
-  .read_unsettled_dispatches(members, (table, key, bound) => {
-    records.point(table, key, bound)
-  })
+  .read_unsettled_dispatches(
+    members,
+    (table, key, bound) => records.point(table, key, bound),
+    authorized~,
+  )
   .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
   .map(entries => {
     FixedArray::from_array(
@@ -345,22 +412,55 @@ pub fn client_read_node_catalog_effect_responses(
   opened : ClientNodeCatalogEffectOriginal,
   members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
   access : ClientNodeEffectJournalAccess,
+  authorized : FixedArray[@publication_host.ClientEffectSavedResponseRead],
 ) -> Result[
   FixedArray[ClientNodeUnsettledEffectResponse],
   ClientNodeEffectResolutionIssue,
 ] {
+  with_node_catalog_response_original(journal, opened, access, (original, loan) => {
+    read_node_effect_observed_responses(
+      original,
+      loan,
+      members,
+      access,
+      opened.table_catalog,
+      authorized,
+    )
+  })
+}
+
+///|
+#export_name("clientSelectNodeCatalogEffectResponseReads")
+pub fn client_select_node_catalog_effect_response_reads(
+  journal : @node_journal.Journal,
+  opened : ClientNodeCatalogEffectOriginal,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[@publication_host.ClientEffectSavedResponseRead],
+  ClientNodeEffectResolutionIssue,
+] {
+  with_node_catalog_response_original(journal, opened, access, (original, loan) => {
+    select_node_effect_response_reads(original, loan, members, access)
+  })
+}
+
+///|
+fn[A] with_node_catalog_response_original(
+  journal : @node_journal.Journal,
+  opened : ClientNodeCatalogEffectOriginal,
+  access : ClientNodeEffectJournalAccess,
+  visit : (
+    @publication_host.ClientEffectClosedOriginal,
+    @node_sqlite.SqliteRecordLoan,
+  ) -> Result[A, ClientNodeEffectResolutionIssue],
+) -> Result[A, ClientNodeEffectResolutionIssue] {
   journal
   .read_snapshot(rows => {
     access.assert_current()
     let loan = rows.record_reader()
     read_node_catalog_effect_original(loan, opened, access).bind(original => {
-      read_node_effect_observed_responses(
-        original,
-        loan,
-        members,
-        access,
-        opened.table_catalog,
-      )
+      visit(original, loan)
     })
   })
   .map_err(cause => Loan(cause))

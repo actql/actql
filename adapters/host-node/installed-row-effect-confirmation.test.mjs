@@ -9,14 +9,16 @@ import {createInstalledRowEffectReadDecision} from './installed-row-effect-autho
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {clientCredentialHttpObserveResponseHeaders, clientStartEffectResponseConfirmation,
-  clientRecoverEffectResponseProjection, clientContinueEffectResponseRecovery, clientReadEffectTargetMembers}
+  clientRecoverEffectResponseProjection, clientContinueEffectResponseRecovery, clientReadEffectTargetMembers,
+  clientNodeEffectProjectionIsTerminal}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {deriveInstalledRowWrite} from './installed-row-effect-standard-write.mjs';
 import {fixtureHttpCredential, fixtureHttpRuntime, fixtureHttpValidation} from '../host-common/fixtures/credential-http.fixture.mjs';
-import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
+import {bindRunJournalCatalogEffect, bindRunJournalEffectRecovery, createInstalledRowEffectPhysicalRoute}
+  from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 
 function parsed(source) {
@@ -492,3 +494,45 @@ test('failed original confirmation request retains its same control workspace an
   assert.equal(bodyCalls, 1, 'same failed control cannot repeat the constructor');
   assert.equal(h.readCalls.length, 0);
 });
+
+for (const kind of ['resume', 'catalog']) {
+  test(`combined ${kind} authorizes the original shared response once before reading it`, async () => {
+    const events = [];
+    const requestCid = 'sha256:' + 'a'.repeat(64);
+    const selection = Object.freeze([{member_index: 0, canonical_request_cid: requestCid}]);
+    const rows = [0, 1].map(member_index => ({member_index, row_index: 0, dispatch: {},
+      response: {credential_use_cid: tag, status_code: 200, body: Buffer.from('{}')}}));
+    const ok = value => ({$tag: 1, _0: value});
+    const select = () => {
+      events.push('select');
+      return ok(selection);
+    };
+    const read = authorized => {
+      assert.strictEqual(authorized, selection);
+      events.push('read');
+      return ok(rows);
+    };
+    const moon = {
+      clientNodeEffectProjectionIsTerminal,
+      clientSelectNodeUnsettledEffectResponseReads: select,
+      clientSelectNodeCatalogEffectResponseReads: select,
+      clientReadNodeUnsettledEffectResponses: (...args) => read(args.at(-1)),
+      clientReadNodeCatalogEffectResponses: (...args) => read(args.at(-1)),
+    };
+    const access = {};
+    const recovered = kind === 'resume'
+      ? bindRunJournalEffectRecovery(moon, {}, {input: {}}, access, access, () => 0n, false, () => {})
+      : bindRunJournalCatalogEffect(moon, {}, {}, access);
+    const members = [{claims: [{}]}, {claims: [{}]}];
+    const recover = allowed => recovered.recover({members, preview: {}},
+      async binding => {
+        assert.deepEqual(binding, {memberIndex: 0, canonicalRequestCid: requestCid});
+        events.push('authorize');
+        return allowed ? () => {events.push('current');} : false;
+      }, () => {}, async index => {events.push(`project ${index}`);});
+    await assert.rejects(recover(false), {code: 'EffectEvidenceAccessDenied'});
+    assert.deepEqual(events.splice(0), ['select', 'authorize']);
+    await recover(true);
+    assert.deepEqual(events, ['select', 'authorize', 'current', 'read', 'project 0', 'project 1']);
+  });
+}

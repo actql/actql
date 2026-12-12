@@ -27,6 +27,26 @@ type RecoveryStage = Awaited<ReturnType<PrepareJournalRecovery>>;
 export function combinedRowFixtureKeys() {
   return {host: generateKeyPairSync('ed25519'), reviewer: generateKeyPairSync('ed25519')};
 }
+
+export function combinedRowFixtureAccount(connection: string, resource: string,
+  {resultNames = [], effectOutcome = 'delegate'}: Pick<Options<unknown>, 'resultNames' | 'effectOutcome'> = {}) {
+  const owner = userInfo().username;
+  return JSON.stringify({version: 'actql-execution-account-config/0.1', account_id: 'row-effect-fixture',
+    entries: [
+      {entry_id: 'fixture-effect', outcome: effectOutcome, principal: {any_of: [owner]},
+        connection: {any_of: [connection]}, resource: {any_of: [resource]},
+        operation: {any_of: ['effect']}, exclusions: []},
+      {entry_id: 'fixture-read', outcome: 'allow', principal: {any_of: [owner]},
+        connection: {any_of: [connection]}, resource: {any_of: [resource]},
+        operation: {any_of: ['read']}, exclusions: []},
+      {entry_id: 'host-observe', outcome: 'allow', principal: {all: true},
+        connection: {any_of: ['actql-remote-host']}, resource: {any_of: [...resultNames.map(name => `result/${name}`), 'run'].sort()},
+        operation: {any_of: ['read']}, exclusions: []},
+      {entry_id: 'host-submit', outcome: 'allow', principal: {all: true},
+        connection: {all: true}, resource: {all: true},
+        operation: {any_of: ['write']}, exclusions: []},
+    ]});
+}
 type CaptureMoon = Parameters<typeof installedRowEffectUnit>[0] & Readonly<{
   strategyPublicationAdmit(kind: 'compiled_plan', wire: string, maxBytes: number, maxNodes: number,
     maxDepth: number): unknown;
@@ -45,6 +65,7 @@ type Options<Reads> = Readonly<{
   countReads(): Reads;
   inspectCapture?(capture: JournalEffectCapture): Promise<void> | void;
   observeRecovery?(previewWire: string, requestCids: readonly string[]): void;
+  authorizeEvidenceRead?(binding: Readonly<{canonicalRequestCid: string}>): boolean;
   keys?: ReturnType<typeof combinedRowFixtureKeys>;
   resumeAfterAnswer?: boolean;
   onClose(close: () => Promise<void>): void;
@@ -62,6 +83,7 @@ export function fixtureRowWriteRecipe(moon: Parameters<typeof prepareInstalledPh
 
 export async function openCombinedRowEffectFixture<Reads>(
   {directory, effect, resource, resultNames = [], effectOutcome = 'delegate', observe, countReads, inspectCapture, observeRecovery,
+    authorizeEvidenceRead,
     keys = combinedRowFixtureKeys(), resumeAfterAnswer, onClose}: Options<Reads>) {
   const owner = userInfo().username;
   const reviewer = 'row-fixture-reviewer';
@@ -71,7 +93,21 @@ export async function openCombinedRowEffectFixture<Reads>(
   const prepareRecovered = () => assert.fail('Only the combined Journal can resume this fixture');
   const prepareJournalRecovery: PrepareJournalRecovery = async facts => {
     assert.ok(observeRecovery, 'This fixture does not expect a resumed Effect');
+    const originalRecovery = facts.journalRecovery;
+    // Probe whether the combined response reader can honor the same
+    // authorization callback as the standalone response reader.
+    const journalRecovery: typeof originalRecovery = authorizeEvidenceRead === undefined ? originalRecovery : {
+      ...originalRecovery!,
+      recover(input, authorize, recorded, project, lookup) {
+        assert.ok(originalRecovery);
+        return originalRecovery.recover(input, async binding => {
+          if (!authorizeEvidenceRead(binding)) return false;
+          return authorize(binding);
+        }, recorded, project, lookup);
+      },
+    };
     const recovered = await effect.prepareRecovered({...facts,
+      journalRecovery,
       updateTargetSelections: facts.recovered.updateTargetSelections,
       assertUpdateSelectionCurrent: facts.recovered.assertUpdateSelectionCurrent});
     observeRecovery(facts.control.effectComputationPreviewWire(facts.recovered.computation.preview),
@@ -112,21 +148,7 @@ export async function openCombinedRowEffectFixture<Reads>(
     prepareRecovered,
     prepareJournalRecovery,
   });
-  const account = {version: 'actql-execution-account-config/0.1', account_id: 'row-effect-fixture',
-    entries: [
-      {entry_id: 'fixture-effect', outcome: effectOutcome, principal: {any_of: [owner]},
-        connection: {any_of: [effect.connection]}, resource: {any_of: [resource]},
-        operation: {any_of: ['effect']}, exclusions: []},
-      {entry_id: 'fixture-read', outcome: 'allow', principal: {any_of: [owner]},
-        connection: {any_of: [effect.connection]}, resource: {any_of: [resource]},
-        operation: {any_of: ['read']}, exclusions: []},
-      {entry_id: 'host-observe', outcome: 'allow', principal: {all: true},
-        connection: {any_of: ['actql-remote-host']}, resource: {any_of: [...resultNames.map(name => `result/${name}`), 'run'].sort()},
-        operation: {any_of: ['read']}, exclusions: []},
-      {entry_id: 'host-submit', outcome: 'allow', principal: {all: true},
-        connection: {all: true}, resource: {all: true},
-        operation: {any_of: ['write']}, exclusions: []},
-    ]};
+  const accountConfiguration = combinedRowFixtureAccount(effect.connection, resource, {resultNames, effectOutcome});
   let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
   let server: ReturnType<typeof createServer> | undefined;
   let client: Client | undefined;
@@ -159,7 +181,7 @@ export async function openCombinedRowEffectFixture<Reads>(
       if (header === 'Bearer fixture-owner') return owner;
       if (header === 'Bearer fixture-reviewer') return reviewer;
     },
-    authorization: {accountConfiguration: JSON.stringify(account), resumeAfterAnswer, observe, reviewReaders: [reviewer],
+    authorization: {accountConfiguration, resumeAfterAnswer, observe, reviewReaders: [reviewer],
       reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer', principalId: reviewer,
         publicKey: pem(keys.reviewer.publicKey)}],
       hostKey: {keyId: 'host-key', privateKey: pem(keys.host.privateKey)}}});

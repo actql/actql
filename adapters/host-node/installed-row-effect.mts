@@ -572,7 +572,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
 
   const prepareRecovered = createInstalledRowEffectRecovery<RowMember, Owner>({
-    moon, localContractLimits, ROUTING_VERSION, singular, owners, ownerOf, text, selectionChanged, runLimits,
+    moon, localContractLimits, ROUTING_VERSION, singular, owners, ownerOf, text, selectionChanged, runLimits, readDecision,
     recoveredMembers, bindRunResources, selectionFence, memberDispatch, effect, openLedger, prepareCredentialOperation,
     prepareRecoveredEntries, admitCapability, orderedSourceIndexes, physicalRoute, admitRow, projectOwnedResponse,
     recoverProjectedEffectResponse, settle, basePreflight, scopes, resourceFields, fail,
