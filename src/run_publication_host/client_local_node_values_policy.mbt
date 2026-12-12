@@ -329,7 +329,6 @@ pub(all) enum ClientNodeAccountlessHttpsMetadata {
 pub fn select_client_local_node_accountless_https_metadata(
   database : Bool,
   has_host_signing : () -> Bool,
-  observation : Bool,
   settings : () -> String,
   has_decider : () -> Bool,
   has_old_marker : () -> Bool,
@@ -340,8 +339,6 @@ pub fn select_client_local_node_accountless_https_metadata(
     } else {
       NoAccountlessMetadata
     }
-  } else if observation {
-    NoAccountlessMetadata
   } else {
     match settings() {
       "none" | "signed" if !has_decider() && !has_old_marker() =>

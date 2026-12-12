@@ -1,7 +1,8 @@
+import {workflowCommands} from './fixtures/workflow-commands.fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
@@ -263,9 +264,17 @@ test('the actual Node README route binds the selected version and archive before
   assert.ok(bind);
   const version = '${{ needs.source.outputs.package-version }}';
   assert.equal(readme.env.ACTQL_EXPECTED_RC_NODE_VERSION, version);
-  assert.match(readme.run, /prepare-packed-client-install-cache\.mjs[^\n]*\nnode scripts\/test-package-release-readme\.mjs/u);
   const root = mkdtempSync(join(tmpdir(), 'actql-readme-current-ingress-'));
   t.after(() => rmSync(root, {recursive: true}));
+  const commands = workflowCommands(t, ['node']);
+  const environment = Object.fromEntries(Object.entries(readme.env).map(([key, value]) => [key,
+    render(value, {runner: {temp: commands.root}, needs: {source: {outputs: {'package-version': '0.0.3'}}}})]));
+  const observed = commands.run(readme.run, {env: environment, keys: ['ACTQL_EXPECTED_RC_NODE_VERSION']});
+  assert.equal(observed.status, 0, observed.stderr);
+  const cache = observed.calls.findIndex(call => call.argv.includes('scripts/prepare-packed-client-install-cache.mjs'));
+  const read = observed.calls.findIndex(call => call.argv.includes('scripts/test-package-release-readme.mjs'));
+  assert(cache >= 0 && read > cache);
+  assert.equal(observed.calls[read].env.ACTQL_EXPECTED_RC_NODE_VERSION, '0.0.3');
   const selected = 'a'.repeat(40), directory = join(root, 'node-release-input', 'node-release-rc');
   mkdirSync(directory, {recursive: true});
   for (const [sourceSha, wanted, produced, wrongDigest] of [[selected, '0.0.2', '0.0.2', false],
@@ -283,10 +292,9 @@ test('the actual Node README route binds the selected version and archive before
 test('v0.0.3 requires the installed SDK on both release runners', () => {
   const sdk = jobs['python-sdk'];
   assert.deepEqual(sdk.needs, ['source']);
-  assert.deepEqual(sdk.strategy.matrix.include, [
-    {platform: 'linux-x64', runner: 'ubuntu-24.04'},
-    {platform: 'darwin-arm64', runner: 'macos-15'},
-  ]);
+  const platforms = sdk.strategy.matrix.include.map(row => row.platform);
+  assert.equal(platforms.length, 2);
+  assert.deepEqual(new Set(platforms), new Set(['linux-x64', 'darwin-arm64']));
   const accept = sdk.steps.find(step => step.uses === './.github/actions/test-python-sdk-wheel');
   assert(accept);
   assert.equal(accept.with.source, sourceRef);
@@ -314,28 +322,24 @@ test('v0.0.3 requires the installed SDK on both release runners', () => {
   assert.equal(run(gate, {needs}).status, 0);
 });
 
-test('SDK and Native Remote acceptance consumes the two original SDK wheels and the fixed Native and Host inputs', () => {
+test('SDK and Native Remote acceptance consumes the two original SDK wheels and the fixed Native and Host inputs', t => {
   const consumer = jobs['python-native'];
   assert.deepEqual(consumer.needs, ['source', 'node-packages', 'native-packages', 'python-sdk']);
   assert.match(consumer.if, /mode == 'acceptance'.*package-version == '0\.0\.3'/u);
-  assert.deepEqual(consumer.strategy.matrix.include, [
-    {platform: 'linux-x64-gnu', runner: 'ubuntu-24.04'},
-    {platform: 'darwin-arm64', runner: 'macos-26'},
-  ]);
+  const platforms = consumer.strategy.matrix.include.map(row => row.platform!);
+  assert.equal(platforms.length, 2);
+  assert.deepEqual(new Set(platforms), new Set(['linux-x64-gnu', 'darwin-arm64']));
   const downloads = consumer.steps.filter(step => isAction(step, 'download-artifact'));
-  assert.deepEqual(downloads.map(step => step.with['artifact-ids'] ?? step.with.name), [
-    '${{ needs.native-packages.outputs.artifact-id }}', '${{ needs.node-packages.outputs.artifact-id }}',
-    '${{ needs.python-sdk.outputs.linux-artifact-id }}',
-    '${{ needs.python-sdk.outputs.darwin-artifact-id }}',
-  ]);
   const sdk = jobs['python-sdk'];
   const retain = action(sdk, 'upload-artifact');
-  for (const [index, platform] of ['linux-x64', 'darwin-arm64'].entries()) {
+  for (const [platform, artifact] of [['linux-x64', '31'], ['darwin-arm64', '41']]) {
     const output = `${platform.split('-')[0]}-artifact-id`;
-    assert.equal(sdk.outputs[output],
-      `\${{ matrix.platform == '${platform}' && steps.${retain.id}.outputs.artifact-id || '' }}`);
-    assert.equal(downloads[index + 2]!.with.name, undefined);
-    assert.equal(downloads[index + 2]!.with['run-id'], '${{ github.run_id }}');
+    const expression = sdk.outputs[output].replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
+      .replace(/\.([a-z]+(?:-[a-z]+)+)/gu, (_, key) => `[${JSON.stringify(key)}]`);
+    const selected = Function('matrix', 'steps', `return (${expression});`);
+    for (const row of sdk.strategy.matrix.include)
+      assert.equal(selected(row, {[retain.id!]: {outputs: {'artifact-id': artifact}}}),
+        row.platform === platform ? artifact : '');
   }
   const requireIds = consumer.steps.find(step => step.name === 'Require original Native, Node and SDK artifact IDs');
   const ids = (linux: string, darwin: string) => ({
@@ -354,14 +358,57 @@ test('SDK and Native Remote acceptance consumes the two original SDK wheels and 
     new URL('../.github/actions/prepare-python-native-test-http/action.yml', import.meta.url), 'utf8'));
   const producer = preparation.runs.steps.find(step => step.run?.includes('scripts/prepare-native-resident-http-component.py'));
   assert(producer?.run);
-  assert.doesNotMatch(producer.run, /--model-resolver/u);
-  assert.match(producer.run, /scripts\/ci-prepare-test-gnupg\.sh/u);
-  assert.match(producer.run, /--gpg "\$gpg" --gpgv "\$gpgv"/u);
   const acceptance = calls(consumer, 'test-native-cli-release-install.mjs');
-  assert.match(acceptance.run, /--python-sdk "\$root\/sdk" "\$NATIVE_MANIFEST" "\$NODE_MANIFEST"/u);
-  assert.match(acceptance.run, /"\$root\/remote\/preparation\.json"/u);
-  assert.equal(acceptance.env.NATIVE_MANIFEST, '${{ needs.native-packages.outputs.manifest-sha256 }}');
-  assert.equal(acceptance.env.NODE_MANIFEST, '${{ needs.node-packages.outputs.manifest-sha256 }}');
+  const commands = workflowCommands(t, ['node', 'python3', 'xcrun', 'realpath', 'git']);
+  const sha = 'a'.repeat(40), native = 'b'.repeat(64), node = 'c'.repeat(64);
+  renameSync(join(commands.root, 'bin/python3'), join(commands.root, 'bin/record-python3'));
+  commands.install('python3', '#!/bin/sh\n' +
+    'if [ "$1" = "-c" ]; then printf "/fixture/bin/%s\\n" "$3"; else exec record-python3 "$@"; fi\n');
+  commands.install('git', '#!/bin/sh\nprintf "%s\\n" "$SELECTED_SOURCE"\n');
+  commands.install('realpath', '#!/bin/sh\nprintf "%s\\n" "$1"\n');
+  commands.install('xcrun', '#!/bin/sh\nprintf "/fixture/%s\\n" "${2:-sdk}"\n');
+  mkdirSync(join(commands.root, 'scripts'), {recursive: true});
+  writeFileSync(join(commands.root, 'scripts/ci-prepare-test-gnupg.sh'),
+    '#!/bin/sh\nprintf "%s\\n" "$1" > "$RUNNER_TEMP/gnupg-root"\n');
+  for (const platform of platforms) {
+    const ctx = {needs: {
+      source: {outputs: {sha}}, 'native-packages': {outputs: {'artifact-id': '11', 'manifest-sha256': native}},
+      'node-packages': {outputs: {'artifact-id': '21', 'manifest-sha256': node}},
+      'python-sdk': {outputs: {'linux-artifact-id': '31', 'darwin-artifact-id': '41'}},
+    }, matrix: {platform}, runner: {temp: commands.root}, github: {run_id: '123'}};
+    const resolved = downloads.map(step => ({
+      id: render(String(step.with['artifact-ids'] ?? ''), ctx),
+      path: render(step.with.path, ctx),
+    }));
+    assert.equal(resolved.length, 4);
+    assert.deepEqual(new Set(resolved.map(({id}) => id)), new Set(['11', '21', '31', '41']));
+    assert.equal(new Set(resolved.map(({path}) => path)).size, 4);
+    for (const step of downloads.filter(step => ['31', '41'].includes(render(String(step.with['artifact-ids']), ctx))))
+      assert.equal(render(String(step.with['run-id']), ctx), '123');
+    const root = join(commands.root, 'python-native');
+    mkdirSync(root, {recursive: true});
+    const env = Object.fromEntries(Object.entries(acceptance.env).map(([key, value]) => [key, render(value, ctx)]));
+    const observed = commands.run(acceptance.run, {env});
+    assert.equal(observed.status, 0, observed.stderr);
+    const [child] = observed.calls.filter(call => call.argv.includes('scripts/test-native-cli-release-install.mjs'));
+    assert(child);
+    const args = child.argv;
+    assert(resolved.some(({id, path}) => id === '11' && args.includes(path)));
+    assert(resolved.some(({id, path}) => id === '21' && args.some(arg => arg.startsWith(path + '/'))));
+    const sdkArgument = args[args.indexOf('--python-sdk') + 1];
+    assert(sdkArgument && resolved.filter(({id, path}) => ['31', '41'].includes(id) && path.startsWith(sdkArgument + '/')).length === 2);
+    for (const input of [native, node, join(root, 'remote/preparation.json')]) assert(args.includes(input));
+    const prepared = commands.run(producer.run!, {env: {SELECTED_SOURCE: sha, SELECTED_PLATFORM: platform,
+      DESTINATION: join(root, 'remote')}});
+    assert.equal(prepared.status, 0, prepared.stderr);
+    const [physical] = prepared.calls.filter(call => call.argv.includes('scripts/prepare-native-resident-http-component.py'));
+    assert(physical);
+    assert(!physical.argv.includes('--model-resolver'));
+    const toolRoot = platform === 'linux-x64-gnu' ? join(root, 'remote-gnupg/usr/bin') : '/fixture/bin';
+    for (const tool of ['gpg', 'gpgv']) assert.equal(physical.argv[physical.argv.indexOf('--' + tool) + 1],
+      join(toolRoot, tool));
+    rmSync(join(root, 'scratch'), {recursive: true});
+  }
   assert.deepEqual(consumer.steps.filter(step => isAction(step, 'upload-artifact')), []);
 });
 

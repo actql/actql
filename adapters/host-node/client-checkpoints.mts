@@ -138,7 +138,7 @@ type EffectAuthorization = RunUnit & Readonly<{
   targetReads?: Readonly<{authorize(scope: AuthorizationArguments[1], options?: AuthorizationArguments[2]): Decision | PromiseLike<Decision>}>;
   requestedStop?: unknown; assertRequestedStopCurrent?(): unknown;
   projectReview?: (policy: Readonly<{authorityScopeCid: string; approvalClaims: readonly string[]; redactionPolicyCid: string}>,
-    limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>) => Readonly<{wire: string; identity: string}>;
+    limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>) => ReturnType<ContractControl['admitRunEvidence']>;
   journalPort?: EffectJournalPort;
 }>;
 type TargetAuthorization = RunUnit & Readonly<{
@@ -183,10 +183,10 @@ export function installedCheckpointServices(authorization: Authorization, config
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {configuredSourceOnly, configuredEffectProfile, standardLocal, requiresOriginalPreparation}: Readonly<{
-      configuredSourceOnly: boolean; configuredEffectProfile: boolean;
+    {configuredSourceOnly, configuredEffectProfile, sourceFree, standardLocal, requiresOriginalPreparation}: Readonly<{
+      configuredSourceOnly: boolean; configuredEffectProfile: boolean; sourceFree: boolean;
       standardLocal: boolean;
-      requiresOriginalPreparation(wire: string): Promise<boolean>;
+      requiresOriginalPreparation(wire?: string): Promise<boolean>;
     }>) {
   const services = installedCheckpointServices(authorization, configuredEffectProfile);
   if (services === 'none') return 'combined';
@@ -202,10 +202,13 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   if (authorization.hostKey === undefined) return configuredEffectProfile ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
   if (configuredEffectProfile) return 'combined';
-  // A configured decider owns immediate preparation on the combined Host.
-  // Other file-backed configurations keep their existing selection here.
   const {accountConfig, accountConfiguration} = authorization;
-  if (accountConfig != null) return hasInstalledHostDecider(authorization) ? 'combined-signed' : 'legacy';
+  if (accountConfig != null) {
+    if (hasInstalledHostDecider(authorization)) return 'combined-signed';
+    // The source-free installation can use the combined Debug owner when the
+    // current Account needs no original preparation service.
+    return sourceFree && !await requiresOriginalPreparation() ? 'combined-file-signed' : 'legacy';
+  }
   return typeof accountConfiguration !== 'string' ||
     await requiresOriginalPreparation(accountConfiguration) ? 'legacy' : 'combined-signed';
 }
@@ -294,14 +297,13 @@ export async function openInstalledEffectCheckpointAuthorization({
     'actql-remote-review-redaction/0.1', redacted: []});
   const originalReview = (subjectCid: string | undefined, claims: readonly string[]) => {
     if (typeof projectReview !== 'function') fail('OriginalEffectReviewUnavailable');
-    const {wire, identity} = projectReview(Object.freeze({authorityScopeCid,
+    const review = projectReview(Object.freeze({authorityScopeCid,
       approvalClaims: Object.freeze([...claims]),
       redactionPolicyCid: reviewPolicyCid}), reviewLimits);
-    const review = contractControl.admitRunEvidence('review_projection',
-      wire, reviewLimits);
-    if (review.identity !== identity || review.wire !== wire ||
-        !contractControl.effectCheckpointReviewMatches(review, subjectCid,
-          authorityScopeCid, claims, reviewPolicyCid)) {
+    // Only the same runtime's already sealed value carries an evidence token.
+    // Keep the policy comparison while borrowing its admitted original.
+    if (!contractControl.effectCheckpointReviewMatches(review, subjectCid,
+          authorityScopeCid, claims, reviewPolicyCid, reviewLimits)) {
       fail('EffectReviewProjectionMismatch');
     }
     return review;

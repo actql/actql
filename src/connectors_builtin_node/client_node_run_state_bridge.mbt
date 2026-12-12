@@ -22,6 +22,11 @@ extern "js" fn NodeStatusServices::fund_decode(
 ) -> ClientNodeJournalDecodeFunding = "(services) => services.fundDecode"
 
 ///|
+extern "js" fn NodeStatusServices::fund_submission(
+  self : Self,
+) -> ClientNodeJournalDecodeFunding = "(services) => services.fundSubmission"
+
+///|
 extern "js" fn NodeStatusServices::fund_encode(
   self : Self,
 ) -> (Int32, Int32, Int32) -> Bool = "(services) => services.fundEncode"
@@ -48,8 +53,10 @@ fn read_node_saved_status_original(
         current: () => true,
         fund_body: services.fund_body(),
         fund_run: services.fund_decode(),
+        fund_submission: Some(services.fund_submission()),
         fund_nested: services.fund_encode(),
         fund_construction: None,
+        with_dispatch_original: None,
       }
       match
         read_node_effect_resume_original(rows.record_reader(), input, access) {

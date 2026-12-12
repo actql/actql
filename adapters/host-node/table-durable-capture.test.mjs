@@ -37,7 +37,8 @@ import * as moon from './_build/js/release/build/connectors_builtin_node/connect
 import {runtimeCore} from './adapters/host-common/runtime-core.mjs';
 import {openLocalPublicationStore} from './adapters/store-local/publication-store.mjs';
 import {recoverCompletedEffectfulComputation, prepareCompletedEffectfulPublication,
-  confirmCompletedEffectfulApplySources, suspendCompletedEffectfulComputation} from './adapters/host-common/completed-run-publication.mjs';
+  admitPhysicalCompletedEffectfulRecoveryRecord, confirmCompletedEffectfulApplySources,
+  suspendCompletedEffectfulComputation} from './adapters/host-common/completed-run-publication.mjs';
 import {prepareRecoveredTableInput, readRecoveredTableInput}
   from './adapters/host-node/table-capture-recovery.mjs';
 import {admitFixtureTableMapping, projectFixtureTableResponse}
@@ -60,8 +61,26 @@ const store = Object.freeze({...physicalStore,
     return physicalStore.consumePhysicalHolding(...args);
   }});
 const runDefinition = control.admit('run_definition', input.runWire, input.limits);
+const openings = [];
+let decrypted = 0;
+const exactCapture = await admitPhysicalCompletedEffectfulRecoveryRecord(Object.freeze({...store,
+  inspectPhysicalHolding(holdingCid) {
+    openings.push(holdingCid);
+    return store.inspectPhysicalHolding(holdingCid);
+  },
+  readPrivateEvidence(...args) {
+    decrypted++;
+    return physicalStore.readPrivateEvidence(...args);
+  },
+}), runDefinition, control, input.limits);
+assert.deepEqual(openings, [control.effectComputationRecordHoldingCid(runDefinition, store.storeAuthorityCid)]);
+assert.equal(decrypted, 1);
 const recovered = await recoverCompletedEffectfulComputation({store, control,
   runDefinition, contractLimits: input.limits});
+assert.equal(exactCapture.admitted.capturedRun.identity, recovered.computation.capturedRun.identity);
+assert.equal(control.effectComputationPreviewWire(exactCapture.admitted.preview),
+  control.effectComputationPreviewWire(recovered.preview));
+assert.deepEqual(exactCapture.connectorRecovery, recovered.connectorRecovery);
 const inventory = prepareCompletedEffectfulPublication({execution: null, store, control,
   storedResults: recovered.storedResults, computation: recovered.computation,
   preview: recovered.preview});
