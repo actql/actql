@@ -6047,8 +6047,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return undefined;
         };
         return submit.effect(request, original, () => ({...offered,
-          observePublication: ref => publication.withStoredPublicationObservation(ref, original.current,
-            requireSubmissionWork(request).fund, () => true, local.publisher.authorityInScope).stored.kind === 'found',
+          observePublication(ref) {
+            // Dispatch cleanup may retry after the submission's workspace has closed.
+            const work = Object.freeze({...requestIdentity, ref});
+            workspace.begin(work);
+            let failure: unknown;
+            try {
+              const fund = bindNodeJournalReadFunding(workspace, work);
+              return publication.withStoredPublicationObservation(ref, original.current, fund,
+                () => true, local.publisher.authorityInScope).stored.kind === 'found';
+            } catch (cause) {failure = cause; throw cause;}
+            finally {workspace.close(work, failure);}
+          },
           observeBeforeStart: () => undefined,
           run: flight => withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning,
             local.principal, authority => {

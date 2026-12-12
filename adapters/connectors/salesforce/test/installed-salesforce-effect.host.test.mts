@@ -659,11 +659,13 @@ test('the credential Site independently refuses a foreign target binding before 
   assert.equal(installation.org.seen.length, before);
 });
 
-test('a lost target approval response retries the exact signed answer after restart without provider I/O', async t => {
+async function cancelAfterLostTargetAnswer(t: TestContext, combinedSite: boolean) {
   const x = await setup(t, {targets: resources, read: 'delegate'});
   const before = x.installation.org.seen.length;
+  const root = join(x.directory, 'state');
+  if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
   let host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, resumeAfterAnswer: false, loseResolveReply: true});
+    {configuration: x.configuration, resumeAfterAnswer: false, loseResolveReply: true, combinedSite});
   const client = await host.as('owner-token');
   const execution = await client.startSource(x.program,
     {format: 'json', submissionRef: client.newSubmission({nonce: 'target-answer-response-loss'})});
@@ -680,7 +682,7 @@ test('a lost target approval response retries the exact signed answer after rest
   assert.equal(lost!.signed.length, 1);
   assert.equal(x.installation.org.seen.length, before);
   await host.close();
-  host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration});
+  host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration, combinedSite});
   const attached = await (await host.as('owner-token')).attach(execution.ref);
   await waitFor(async () => (await attached.status()).status === 'waiting_checkpoint');
   reviewer = await host.as('reviewer-token');
@@ -696,7 +698,22 @@ test('a lost target approval response retries the exact signed answer after rest
   await waitFor(async () => (await attached.status()).status === 'cancelled');
   assert.equal(x.installation.org.seen.length, before);
   await host.close();
-});
+  if (combinedSite) {
+    host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration, combinedSite});
+    const reopened = await (await host.as('owner-token')).attach(execution.ref);
+    assert.deepEqual(reopened.ref, execution.ref);
+    assert.equal((await reopened.status()).status, 'cancelled');
+    assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
+    assert.equal(x.installation.org.seen.length, before);
+    await host.close();
+    await assertNoLegacyModelDatabases(root);
+  }
+}
+
+test('a lost target approval response retries the exact signed answer after restart without provider I/O',
+  t => cancelAfterLostTargetAnswer(t, false));
+test('a combined target approval can be replayed and the next read cancelled after restart',
+  t => cancelAfterLostTargetAnswer(t, true));
 
 // Approved, then changed before the restarted Host resumes: nothing is sent.
 for (const [label, change] of [
@@ -1159,16 +1176,23 @@ for (const failed of ['targetClose', 'commitClose', 'inputs', 'computeClose',
   });
 }
 
-for (const boundary of ['acquisition', 'effect_commit']) {
-  test(`integrated Run keeps a timed-out ${boundary} callback through shutdown retry`,
+for (const {boundary, combinedSite} of [
+  {boundary: 'acquisition', combinedSite: false},
+  {boundary: 'effect_commit', combinedSite: false},
+  {boundary: 'acquisition', combinedSite: true},
+] as const) {
+  const journal = combinedSite ? ' on the combined journal' : '';
+  test(`integrated Run keeps a timed-out ${boundary} callback through shutdown retry${journal}`,
     {timeout: 20_000}, async t => {
     const x = await setup(t, {read: 'delegate'});
+    const root = join(x.directory, 'state');
+    if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
     exactValueProgram(x);
     let host: Awaited<ReturnType<typeof remoteHost>>, run: Execution | undefined;
     const requestId = 'integrated-timeout-' + boundary;
     if (boundary === 'effect_commit') {
       host = await remoteHost(t, x.installation, x.directory,
-        {configuration: x.configuration});
+        {configuration: x.configuration, combinedSite});
       const client = await host.as('owner-token');
       run = await client.startSource(x.program,
         {format: 'json', submissionRef: client.newSubmission({nonce: requestId})});
@@ -1176,7 +1200,7 @@ for (const boundary of ['acquisition', 'effect_commit']) {
       const [read] = (await (await host.as('reviewer-token')).checkpoints()).items;
       assert.equal(read.kind, 'read_access');
       await host.close();
-      await answer(t, x, read, 'approved', run.ref.authorityScopeCid);
+      await answer(t, x, read, 'approved', run.ref.authorityScopeCid, combinedSite);
     }
     const calls: DecisionCall[] = [];
     const decide: Decide = (view, {signal}) => new Promise<unknown>(settle => {
@@ -1186,10 +1210,10 @@ for (const boundary of ['acquisition', 'effect_commit']) {
       for (const call of calls) call.settle({decision: 'unavailable'});
       await new Promise(setImmediate);
     });
-    host = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration, decide,
-        decisionOptions: {decisionTimeoutMs: 40, maxInFlightDecisions: 1,
-          maxRetainedDecisions: 32}});
+    const options = {configuration: x.configuration, decide, combinedSite,
+      decisionOptions: {decisionTimeoutMs: 40, maxInFlightDecisions: 1, maxRetainedDecisions: 32,
+        ...(combinedSite ? {decide, answeringAuthorities: [signer.reviewerId]} : {})}};
+    host = await remoteHost(t, x.installation, x.directory, options);
     if (run === undefined) {
       const client = await host.as('owner-token');
       run = await client.startSource(x.program,
@@ -1224,7 +1248,7 @@ for (const boundary of ['acquisition', 'effect_commit']) {
           code: item.error?.code, message: item.error?.message,
           status: item.error?.cleanupHandle?.status?.()}))});
       t.diagnostic(JSON.stringify({callbackBoundary: boundary,
-        retained: await retained(x), failure: describe(error as ObservedFailure)}));
+        retained: combinedSite ? undefined : await retained(x), failure: describe(error as ObservedFailure)}));
       throw error;
     }
     assert.deepEqual(handle.status().pending, []);
@@ -1238,17 +1262,18 @@ for (const boundary of ['acquisition', 'effect_commit']) {
       const kept = await retained(x);
       assert.ok(kept.holdings.length > 0 && kept.objects.length > 0,
         'releasing process-local payloads cannot erase the durable capture');
-      const restarted = await remoteHost(t, x.installation, x.directory,
-        {configuration: x.configuration, decide});
-      const attached = await (await restarted.as('owner-token')).attach(run.ref);
-      assert.deepEqual(attached.ref, run.ref);
-      assert.ok(!['succeeded', 'cancelled'].includes((await attached.status()).status));
-      await restarted.close();
-      assert.equal(calls.length, 1, 'restart does not request a replacement judgment');
-      assert.equal(x.installation.org.seen.length, io, 'restart cannot resend the Run');
     }
+    const restarted = await remoteHost(t, x.installation, x.directory, options);
+    const attached = await (await restarted.as('owner-token')).attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
+    const coldStatus = (await attached.status()).status;
+    if (boundary === 'acquisition') assert.equal(coldStatus, 'failed');
+    else assert.ok(!['succeeded', 'cancelled'].includes(coldStatus));
+    await restarted.close();
+    assert.equal(calls.length, 1, 'restart does not request a replacement judgment');
+    assert.equal(x.installation.org.seen.length, io, 'restart cannot resend the Run');
     t.diagnostic(JSON.stringify({boundary, configuredTimeoutMs: 40,
-      runDefinitionCid: run.ref.runDefinitionCid, callbacks: calls.length,
+      runDefinitionCid: run.ref.runDefinitionCid, coldStatus, callbacks: calls.length,
       latePermitWrites: writesOf(x.installation.org).length}));
   });
 }

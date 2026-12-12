@@ -3584,7 +3584,7 @@ test('coinstalled historical read and current commit approvals survive the same 
     const sourceProfilePath = await installedReadFixture(directory,
       'delegate');
     const fixture = await effectFixture();
-    const sends = [];
+    const sends = [], diagnostics = [];
     const hooks = {directory, mappingCids: fixture.mappingCids, sends};
     const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
       'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
@@ -3602,7 +3602,13 @@ test('coinstalled historical read and current commit approvals survive the same 
       configuration.entries[1].connection = {all: true};
       configuration.entries[1].resource = {all: true};
       return protectedHost(undefined, {...extra,
-        accountConfiguration: canonicalJson(configuration)});
+        accountConfiguration: canonicalJson(configuration),
+        observe(event, detail) {
+          const cause = detail?.cause;
+          diagnostics.push({event, code: cause?.code ?? detail?.code,
+            frames: cause?.stack?.split('\n').slice(0, 5)});
+        },
+      });
     };
     const first = await remoteHost(t, account({resumeAfterAnswer: false}),
       options);
@@ -3649,8 +3655,18 @@ test('coinstalled historical read and current commit approvals survive the same 
     assert.deepEqual((await read.result('b').all()).map(row => row.id)
       .sort(), [2, 3, 3]);
     const applied = await resumedClient.attach(effect.ref);
-    await waitFor(async () => (await applied.status()).status ===
-      'succeeded');
+    let status;
+    try {
+      await waitFor(async () => {
+        status = await applied.status();
+        assert.ok(!['failed', 'cancelled', 'needs_reconciliation'].includes(status.status),
+          'the approved Effect must successfully publish after restart');
+        return status.status === 'succeeded';
+      });
+    } catch (error) {
+      t.diagnostic(JSON.stringify({status, sends, diagnostics}));
+      throw error;
+    }
     assert.deepEqual(await applied.result('answer').all(),
       [{id: 1}, {id: 2}]);
     assert.deepEqual(sends, [[0, 0], [0, 1]]);

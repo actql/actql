@@ -186,6 +186,28 @@ export async function openOrdinaryValuesPublisher(
         }
       };
     }
+    function preparePayloadReader(requireCurrent: () => undefined, transaction?: true) {
+      assertOwnerCurrent();
+      const child = state.preparePayloadReader(() => {
+        requireCurrent();
+        assertOwnerCurrent();
+        return undefined;
+      }, transaction);
+      let closed = false;
+      let closingReader: Promise<boolean> | undefined;
+      const close = () => {
+        if (closed) return Promise.resolve(true);
+        return closingReader ??= child.close().then(observed => {
+          if (observed.pending) return false;
+          closed = true;
+          payloadChildren.delete(close);
+          return true;
+        }).finally(() => { closingReader = undefined; });
+      };
+      payloadChildren.add(close);
+      return Object.freeze({start: child.start, observeGeneration: child.observeGeneration,
+        withReclamation: child.withReclamation, close, status: () => Object.freeze({pending: !closed})});
+    }
     prepared.phase = 'adopted';
     prepared.recoveryReady = true;
     return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage, withCheckpointEvidenceKey,
@@ -217,28 +239,7 @@ export async function openOrdinaryValuesPublisher(
         assertOwnerCurrent();
         return authorityCid;
       },
-      preparePayloadReader(requireCurrent: () => undefined, transaction?: true) {
-        assertOwnerCurrent();
-        const child = state.preparePayloadReader(() => {
-          requireCurrent();
-          assertOwnerCurrent();
-          return undefined;
-        }, transaction);
-        let closed = false;
-        let closingReader: Promise<boolean> | undefined;
-        const close = () => {
-          if (closed) return Promise.resolve(true);
-          return closingReader ??= child.close().then(observed => {
-            if (observed.pending) return false;
-            closed = true;
-            payloadChildren.delete(close);
-            return true;
-          }).finally(() => { closingReader = undefined; });
-        };
-        payloadChildren.add(close);
-        return Object.freeze({start: child.start, observeGeneration: child.observeGeneration,
-          withReclamation: child.withReclamation, close, status: () => Object.freeze({pending: !closed})});
-      },
+      preparePayloadReader,
       bindPayloadStorage(moon: unknown, requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean) {
         assertOwnerCurrent();
         const publisherCurrent = (): undefined => {
@@ -256,7 +257,7 @@ export async function openOrdinaryValuesPublisher(
           });
           payloadChildren.add(child.close);
           return child;
-        });
+        }, preparePayloadReader);
       },
     });
   } catch (primary) {
