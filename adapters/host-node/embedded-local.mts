@@ -1170,6 +1170,13 @@ export function readHostJournalPreparation(originals: unknown) {
     originals.generation) as JournalPreparationOriginal;
 }
 
+// Captured only by the selected startup owner after the original Host is known.
+export function prepareSelectedHostJournal(originals: unknown, assertStartupCurrent: () => void) {
+  assertInitialControlHostPreparation(originals);
+  readHostJournalPreparation(originals).assertCurrent();
+  return prepareOrdinaryHostJournal(originals, assertStartupCurrent);
+}
+
 function installedResultEvidenceKey({effectInstallation, mockAccount}:
     Pick<HostStartupInstallation, 'mockAccount'> &
     Readonly<{effectInstallation?: Readonly<{privateEvidenceKey?: Uint8Array}>}>) {

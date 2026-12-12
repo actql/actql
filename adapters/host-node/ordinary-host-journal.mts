@@ -118,7 +118,7 @@ export function ordinaryHostJournalInstallation(originals: HostJournalOriginals)
 // The existing Host/Journal owner acquires ordinary platform resources here.
 // No preload, process-once slot or closure/allocator ancestry is required.
 // Limits restrict controlled SQL, records and work; they are not an RSS lease.
-export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): OrdinaryJournalView {
+export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, assertStartupCurrent?: () => void): OrdinaryJournalView {
   if (installations.has(originals.host)) throw new TypeError('InstalledHostJournalAlreadyPrepared');
   const installation = originals.installation;
   const suppliedRoot = installation.root;
@@ -152,6 +152,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     if (closing || closed || originals.installation !== installation || installation.root !== root) {
       throw Object.assign(new Error('HostJournalPreparationUnavailable'), {code: 'HostJournalPreparationUnavailable'});
     }
+    assertStartupCurrent?.();
   };
   function nativePending() {
     if (valuesJournal !== undefined) return !valuesClosed;
