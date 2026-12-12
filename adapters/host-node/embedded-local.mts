@@ -7717,77 +7717,80 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       effectRetirementCurrent();
       const {holdings, next} = initialPage ?? readEffectRetirementPage(after);
       if (holdings.length === 0) return next;
-      const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
-      try {
-        const eligible: string[] = [];
-        effectRetirementRuntime.clientRunNodeEffectSourceRetirementPage(holdings, (holding: string) => {
-          eligible.push(holding);
-        }, reportEffectRetirementFailure);
-        for (const holding of eligible) {
-          const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid: ''},
-            principalId: local.principal, connection: recoveryConnection,
-            since: null, until: null};
-          workspace.begin(work);
-          let failure: unknown;
-          try {
-            const funding = bindNodeJournalReadFunding(workspace, work);
-            const access = {current: () => {effectRetirementCurrent(); return true;},
-              fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
-              fund_construction: funding.construction, fund_submission: funding.submission};
-            const storeAuthority = local.publisher.authorityInScope();
-            const decisionScope = (installed: {original: object}) => ({
-              namespace_id: scope.namespaceId, authority_scope_cid: scope.authorityScopeCid,
-              store_authority_cid: storeAuthority, installed: installed.original,
-              max_record_bytes: localContractLimits.maxWireBytes,
-            });
-            let selected: Readonly<{definition: object; request: object; locator: EffectCaptureLocator}> | undefined;
-            let capture: Awaited<ReturnType<typeof recoverEffectCaptureOriginal>> | undefined;
-            const originals = {
-              features: installedEffectFeatures,
-              fund_submission: funding.submission,
-              with_captured_sources(locator: EffectCaptureLocator, original: unknown,
-                apply: (sources: readonly unknown[]) => void) {
-                if (capture === undefined || selected === undefined ||
-                    !effectRetirementRuntime.clientMatchNodeEffectCaptureLocator(selected.locator, locator)) {
-                  throw clientOperationError('EffectCaptureCleanupPending');
-                }
-                const definition = control.describeNodeAdmittedRunDefinition(original);
-                if (capture.admitted.chain.runDefinition.wire !== definition.wire) {
-                  throw clientOperationError('EffectCaptureCleanupPending');
-                }
-                return control.withNodeEffectRecoveryOriginals(capture.admitted, capture.sources.map(({source}) => source),
-                  (_preview, _capture, sourceOriginals) => apply(sourceOriginals));
-              },
-              fund_capture: funding.construction,
-              live: (runDefinitionCid: string) => dispatch.operation({...scope, runDefinitionCid}) !== undefined,
-              stopped: ({token, anchor_identity}: EffectRetirementOwner) =>
-                publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
-                  {token, identity: anchor_identity}),
-              drained_owner: drainedOwner,
-            };
-            selected = local.journal.withPublisherInstallation(moon, (_, installed) => {
-              if (installed === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
-              return runtimeUnboxedReferenceOption(checked(effectRetirementRuntime.clientReadNodeEffectRetirementCapture(
-                local.journal.scopedFacts, holding, decisionScope(installed), access, originals))) as typeof selected;
-            });
-            const reclaim = () => reader.withReclamation((files, fileRoot) =>
-              local.journal.withPublisherInstallation(moon, (_, installed) => {
-                if (installed === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
-                checked(effectRetirementRuntime.clientRetireNodeEffectSourceHolding(local.journal.scopedFacts,
-                  holding, decisionScope(installed), access, originals, files, fileRoot));
-              }));
-            if (selected === undefined) reclaim();
-            else await withRetainedEffectCapture(selected, effectRetirementCurrent, original => {
-              capture = original;
-              return reclaim();
-            }, true);
-          } catch (cause) {
-            failure = cause;
-            reportEffectRetirementFailure(cause);
-          } finally {workspace.close(work, failure);}
-        }
-      } finally {
-        if (!await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
+      const eligible: string[] = [];
+      effectRetirementRuntime.clientRunNodeEffectSourceRetirementPage(holdings, (holding: string) => {
+        eligible.push(holding);
+      }, reportEffectRetirementFailure);
+      for (const holding of eligible) {
+        const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid: ''},
+          principalId: local.principal, connection: recoveryConnection,
+          since: null, until: null};
+        workspace.begin(work);
+        let failure: unknown;
+        try {
+          const funding = bindNodeJournalReadFunding(workspace, work);
+          const access = {current: () => {effectRetirementCurrent(); return true;},
+            fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
+            fund_construction: funding.construction, fund_submission: funding.submission};
+          const storeAuthority = local.publisher.authorityInScope();
+          const decisionScope = (installed: {original: object}) => ({
+            namespace_id: scope.namespaceId, authority_scope_cid: scope.authorityScopeCid,
+            store_authority_cid: storeAuthority, installed: installed.original,
+            max_record_bytes: localContractLimits.maxWireBytes,
+          });
+          let selected: Readonly<{definition: object; request: object; locator: EffectCaptureLocator}> | undefined;
+          let capture: Awaited<ReturnType<typeof recoverEffectCaptureOriginal>> | undefined;
+          const originals = {
+            features: installedEffectFeatures,
+            fund_submission: funding.submission,
+            with_captured_sources(locator: EffectCaptureLocator, original: unknown,
+              apply: (sources: readonly unknown[]) => void) {
+              if (capture === undefined || selected === undefined ||
+                  !effectRetirementRuntime.clientMatchNodeEffectCaptureLocator(selected.locator, locator)) {
+                throw clientOperationError('EffectCaptureCleanupPending');
+              }
+              const definition = control.describeNodeAdmittedRunDefinition(original);
+              if (capture.admitted.chain.runDefinition.wire !== definition.wire) {
+                throw clientOperationError('EffectCaptureCleanupPending');
+              }
+              return control.withNodeEffectRecoveryOriginals(capture.admitted, capture.sources.map(({source}) => source),
+                (_preview, _capture, sourceOriginals) => apply(sourceOriginals));
+            },
+            fund_capture: funding.construction,
+            live: (runDefinitionCid: string) => dispatch.operation({...scope, runDefinitionCid}) !== undefined,
+            stopped: ({token, anchor_identity}: EffectRetirementOwner) =>
+              publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
+                {token, identity: anchor_identity}),
+            drained_owner: drainedOwner,
+          };
+          selected = local.journal.withPublisherInstallation(moon, (_, installed) => {
+            if (installed === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+            return runtimeUnboxedReferenceOption(checked(effectRetirementRuntime.clientReadNodeEffectRetirementCapture(
+              local.journal.scopedFacts, holding, decisionScope(installed), access, originals))) as typeof selected;
+          });
+          const reclaim = async () => {
+            // Each reclamation uses a single-use physical reader.
+            const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
+            try {
+              reader.withReclamation((files, fileRoot) =>
+                local.journal.withPublisherInstallation(moon, (_, installed) => {
+                  if (installed === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+                  checked(effectRetirementRuntime.clientRetireNodeEffectSourceHolding(local.journal.scopedFacts,
+                    holding, decisionScope(installed), access, originals, files, fileRoot));
+                }));
+            } finally {
+              if (!await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
+            }
+          };
+          if (selected === undefined) await reclaim();
+          else await withRetainedEffectCapture(selected, effectRetirementCurrent, original => {
+            capture = original;
+            return reclaim();
+          }, true);
+        } catch (cause) {
+          failure = cause;
+          reportEffectRetirementFailure(cause);
+        } finally {workspace.close(work, failure);}
       }
       return next;
     }
