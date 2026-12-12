@@ -96,9 +96,11 @@ async function sample(config: ChildConfig) {
       row.cleanup.wallNs = Number(process.hrtime.bigint() - closeStart);
       if (row.publicTiming) row.publicTiming.closeEndNs = Number(process.hrtime.bigint());
     }
-    const cpu = process.cpuUsage(), operationCpu = process.cpuUsage(cpuStart);
+    // Both measurements end at the same process CPU snapshot.
+    const cpu = process.cpuUsage();
     row.cpuUserUs = cpu.user; row.cpuSystemUs = cpu.system;
-    row.operationCpuUserUs = operationCpu.user; row.operationCpuSystemUs = operationCpu.system;
+    row.operationCpuUserUs = cpu.user - cpuStart.user;
+    row.operationCpuSystemUs = cpu.system - cpuStart.system;
     row.operationWallNs = Number(process.hrtime.bigint() - started);
     row.peakRssBytes = process.resourceUsage().maxRSS * 1024;
     row.rssScope = 'actual child process high-water RSS; not allocation or other-process memory';
