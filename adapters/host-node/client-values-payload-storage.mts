@@ -1,5 +1,6 @@
 import {decodeJournalWord64, encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-area.mjs';
 import type {NodeValuesPublicationDatabase} from './ordinary-values-journal-adoption.mjs';
 
@@ -12,6 +13,10 @@ type Area = ReturnType<typeof prepareLocalPayloadArea>;
 export class PayloadAreaStartRefused extends Error {}
 type File = ReturnType<Area['openFile']>;
 type SealedFile = Awaited<ReturnType<File['finalize']>>;
+type Reader = Pick<ReturnType<typeof prepareLocalPayloadReader>, 'start' | 'observeGeneration'> &
+  Readonly<{close(): Promise<boolean>}>;
+type SealedGeneration = Readonly<{directory_name: string; directory: {device: bigint; inode: bigint};
+  file_name: string; file: {device: bigint; inode: bigint; size: bigint}; digest: string}>;
 type PayloadReleaseStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
 type RetainedPayload = Readonly<{cid: string; release(): Promise<boolean>;
   retry(): Promise<PayloadReleaseStatus>; status(): PayloadReleaseStatus}>;
@@ -43,6 +48,9 @@ type Runtime = Readonly<{
     size: number, digest: string, maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientConfirmNodeEffectSourcePayload(original: object, body: Uint8Array, revision: number, words: number[],
     size: number, digest: string): unknown;
+  clientSelectNodeSealedEffectSourcePayload(original: object, revision: number, body: Uint8Array,
+    allocationRevision: number, allocation: Uint8Array, custodyRevision: number, custody: Uint8Array,
+    reservedBytes: number): unknown;
 }>;
 
 function fail(): never {
@@ -60,7 +68,8 @@ function physicalRevision(value: bigint) {
 // writes the exact physical row on the admitted AQLP connection.
 export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, capacity: Capacity,
   requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean,
-  rawUsage: () => Readonly<{bytes: bigint; objects: bigint}>, prepareArea: (name: string) => Area) {
+  rawUsage: () => Readonly<{bytes: bigint; objects: bigint}>, prepareArea: (name: string) => Area,
+  prepareReader: (assertCurrent: () => undefined) => Reader) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientVisitNodeValuesPayloadReservation !== 'function' ||
       typeof runtime.clientPrepareNodeValuesPayloadRecordWrite !== 'function' ||
@@ -91,10 +100,10 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       key: {namespace: sourceCustody.namespace, key: material}, body: sourceCustody.body,
     };
     const attempted = new Set<Phase>();
-    function read(rows: ReadRows, point: Key): Row {
+    function read(rows: ReadRows, point: Key, bound = bodyLimit): Row {
       const target = {kind: 'key' as const, key: point};
       const header = rows.observe(target);
-      if (header === undefined || header.bodyBytes > BigInt(bodyLimit) ||
+      if (header === undefined || header.bodyBytes > BigInt(bound) ||
           fundBody(header.bodyBytes) !== true) return fail();
       return {revision: header.revision, body: rows.copyExact(target, header)};
     }
@@ -292,6 +301,44 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         },
       });
     }
+    async function retainSealed(saved: SealedGeneration, row: Row,
+        originals: readonly (Row & Readonly<{key: Key}>)[]) {
+      const generation = prepareReader(current);
+      const content = prepareReader(current);
+      let pending = true;
+      const release = async () => {
+        if (pending) {
+          const results = await Promise.all([generation.close(), content.close()]);
+          pending = results.some(closed => !closed);
+        }
+        return !pending;
+      };
+      try {
+        const file = {name: saved.file_name, bytes: saved.file.size, ...saved.file};
+        const pin = generation.observeGeneration({directory: {name: saved.directory_name, ...saved.directory}, file}, bytes);
+        const verified = await content.start({...file, sha256: saved.digest.slice(7)},
+          {maxFileBytes: bytes, maxReadBytes: bytes, windowBytes: 65536}, undefined);
+        const assertCurrent = () => {
+          pin.assertCurrent();
+          return verified.assertCurrent();
+        };
+        store.read(rows => {
+          if (!rows.matchExact(originals)) return fail();
+          assertCurrent();
+          return undefined;
+        });
+        const status = (): PayloadReleaseStatus => ({pending, errors: []});
+        const prepared = Object.freeze({cid: digest, release, status, async retry() {
+          await release();
+          return status();
+        }});
+        return Object.freeze({material, point: key, name: file.name, row,
+          physical: {...verified, assertCurrent}, binding: undefined, prepared});
+      } catch (primary) {
+        await Promise.allSettled([generation.close(), content.close()]);
+        throw primary;
+      }
+    }
     return Object.freeze({
       async allocate() {
         const {name} = saveAllocation('allocation-intent');
@@ -308,13 +355,28 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         return Object.freeze({name, identity: area.confirmed(), acquireFile: () => acquireFile(area, acquired.row)});
       },
       saveIntent() {
-        commit('intent', rows => {
+        const saved = commit('intent', rows => {
+          if (source !== undefined && rows.observe({kind: 'key', key}) !== undefined) {
+            const row = read(rows, key);
+            const area = read(rows, allocation);
+            const custody = read(rows, source.key, source.body.byteLength);
+            const reservation = rows.reservation(key);
+            if (reservation?.bytes !== BigInt(bytes) || reservation.objects !== 1n) return fail();
+            const generation = checked(runtime.clientSelectNodeSealedEffectSourcePayload(original,
+              physicalRevision(row.revision), row.body, physicalRevision(area.revision), area.body,
+              physicalRevision(custody.revision), custody.body, bytes)) as SealedGeneration;
+            return {generation, row,
+              originals: [{key, ...row}, {key: allocation, ...area}, {key: source.key, ...custody}]};
+          }
           const payload = {key, revision: rows.insert(key, initialRecord), body: initialRecord};
-          return source === undefined
-            ? [payload] : [payload, {...source, revision: rows.insert(source.key, source.body)}];
+          const originals = source === undefined ? [payload]
+            : [payload, {...source, revision: rows.insert(source.key, source.body)}];
+          return {generation: undefined, row: payload, originals};
         }, (rows, staged) => {
-          if (!rows.matchExact(staged)) return fail();
+          if (!rows.matchExact(staged.originals)) return fail();
         });
+        const {generation, row, originals} = saved;
+        return generation === undefined ? undefined : () => retainSealed(generation, row, originals);
       },
       reserveCapacity() {
         commit('capacity', rows => {
