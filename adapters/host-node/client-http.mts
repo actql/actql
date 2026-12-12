@@ -1,7 +1,6 @@
 // Client-Host HTTP ingress. Authentication and connection consent are installed
 // by the Host; Run meaning and read admission stay with the existing services.
 import {observeClientRunState} from './client-run-state.mjs';
-import {performClientSubmit} from './client-submit.mjs';
 import {projectClientCheckUnavailable} from './client-check.mjs';
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
@@ -52,7 +51,7 @@ type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'negotiate' | 'm
     RequestLifetime | null | undefined | PromiseLike<RequestLifetime | null | undefined>;
 }>;
 
-const operations = new Set(clientHostOperations);
+const operations = new Set<ClientHostOperation>(clientHostOperations.filter(operation => operation !== 'submit'));
 
 function invalid(code: string): never {
   const error = new Error(code) as Error & {code: string};
@@ -199,7 +198,6 @@ function responseCode(error: ErrorCode | null | undefined) {
       error?.code === 'ClientParametersTooLarge') return 413;
   if (error?.code === 'InvalidClientRequest' ||
       error?.code === 'ClientRunDebugEntryInvalidCommand' ||
-      error?.code === 'ClientSubmissionReferenceRequired' ||
       error?.code === 'InvalidClientCancellationOperation' ||
       error?.code === 'InvalidClientCancellationLookup' ||
       error?.code === 'ClientProgramInvalidInput' ||
@@ -296,8 +294,8 @@ function observationAttempt(response: ServerResponse) {
 export function createClientHttpHandler({
   authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, describeResult, deliverResult,
   captureResultObservation,
-  negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
-  reconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
+  negotiate, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
+  reconcile, deliveryAttempt, checkpoints, checkpointReview,
   resolve, cancelRequest, discovery,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
   maxRequestBytes = 65536, observe, loopbackHttp = false,
@@ -423,14 +421,6 @@ export function createClientHttpHandler({
           invalid('InvalidClientHostProfile');
         }
         sendJson(profile);
-      } else if (operation === 'submit') {
-        const admission = await performClientSubmit({connection,
-          requestId: body.requestId,
-          executionProfile: body.executionProfile,
-          prepare: prepareSubmit === undefined ? undefined :
-            () => invoke(prepareSubmit),
-          submit: prepared => invoke(submit, undefined, prepared)});
-        sendJson(admission);
       } else if (operation === 'submit-named-intent') {
         const answer = await invoke(submitNamedIntent);
         if (!validNamedSubmissionAttempt(answer, connection, body.requestName,

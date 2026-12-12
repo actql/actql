@@ -45,7 +45,7 @@ test('TLS Run.plan preserves the original ref and rejects foreign envelopes with
     attach:value=>({ref:value.ref,durability:'volatile',revision:0}),
     runPlan(value){reads++;assert.deepEqual(value.ref,ref);return {version:'actql-run-plan-view/0.1',
       run_ref:foreign?{...ref,runDefinitionCid:cid('0')}:{...ref},plan_view:JSON.parse(planOriginal.planViewWire)};},
-    submit(){starts++;throw Error('unexpected submit');}}));
+    submitIntent(){starts++;throw Error('unexpected submit');}}));
   const listening = server;
   await new Promise<void>(resolve=>listening.listen(0,'127.0.0.1',resolve));
   const address = listening.address();

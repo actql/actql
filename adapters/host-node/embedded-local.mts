@@ -1110,9 +1110,6 @@ const plus = (date: string, milliseconds: number) => new Date(Date.parse(date) +
   milliseconds).toISOString();
 const clientOperationError = (code: string, cause?: unknown) => Object.assign(
   new Error(code, cause === undefined ? undefined : {cause}), {code});
-async function refuseSubmissionWithoutReference(): Promise<never> {
-  throw clientOperationError('ClientSubmissionReferenceRequired');
-}
 // The installed source-free Debug policy is canonical configuration. Common
 // admits it again alongside the original Run's compiled map and intent.
 const sourceFreeDebugProfile = '{"execution":{"breakpoints":[],"default_until":"terminal","guards":null,' +
@@ -8589,7 +8586,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ...connectionPorts,
       captureResultObservation: resultObservation.captureResultObservation,
       check: combinedCheck, plan, staticEffectExplanation,
-      submit: refuseSubmissionWithoutReference,
       discovery: sourceProfile?.discovery,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
       submitNamedIntent: request => withSubmissionWork(request, submission.submitNamedAttempt),
@@ -12135,11 +12131,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       authorizesSubmissionOperation(request.operation) && authorizeRetainedConnection(request),
     // Inspect and Explanation check the Account on their own selected reads,
     // before even the scalar Journal probe. Other read entry rules stay intact.
-    negotiate, prepareSubmit, check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation,
+    negotiate, check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation,
     runExplanationContext, runSample, ...controlOperations, attach,
     // New execution requires the authenticated original intent. Historical
     // request/Run observation remains available without relabeling its identity.
-    submit: refuseSubmissionWithoutReference,
     submitIntent: submissionService.submitAttempt,
     submitNamedIntent: submissionService.submitNamedAttempt,
     lookupSubmission: submissionService.lookupSubmission,

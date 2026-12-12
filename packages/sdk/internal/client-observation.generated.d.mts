@@ -27,7 +27,3 @@ type RunObservation = Record<'status' | 'reconcile', (signal?: AbortSignal) => P
 
 export function createRunObservation(ref: RunReference, transport: RunObservationTransport,
   projection: Projection): RunObservation;
-
-export function checkLegacySubmitProfile(profile: string | undefined): void;
-export function checkLegacySubmitPreparation(required: boolean, prepared: unknown): void;
-export function acceptLegacySubmitReply<Reply>(reply: unknown, validate: (value: unknown) => value is Reply): Reply;
