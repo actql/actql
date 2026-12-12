@@ -5546,7 +5546,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (installedDecider !== undefined) return authorizedScope(request);
       // Source diagnostics use the original authenticated preparation scope.
       // The Account write still runs before Run admission and physical start.
-      if (originalSourceAdmission) return authorizedScope(request);
+      if (configuredSourceOnly || ordinaryProjectSource) return authorizedScope(request);
       if (checkpointRoute !== 'combined-model' && checkpointRoute !== 'combined-signed') {
         return currentSubmission(request) ? scope : undefined;
       }
