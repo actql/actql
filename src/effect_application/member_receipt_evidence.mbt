@@ -134,6 +134,32 @@ pub fn issue_effect_member_receipt_from_row_partition(
 }
 
 ///|
+/// Derive the member receipt from the admitted Preview when the caller's
+/// settlement Write independently proves every row is still Prepared.
+pub fn issue_unattempted_effect_member_receipt(
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@publication.PublicationContract, EffectMemberReceiptEvidenceIssue] {
+  guard @publication.effect_preview_row_count(preview, member_index)
+    is Some(rows) else {
+    return Err(InvalidInventory)
+  }
+  issue_effect_member_receipt_from_inventory(
+    preview,
+    member_index,
+    Array::make(rows, None),
+    Array::make(rows, None),
+    rows,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
 // Single writer for a checked live row partition or recovered terminal rows.
 fn issue_effect_member_receipt_from_inventory(
   preview : @publication.EffectPreviewIdentity,

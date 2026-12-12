@@ -173,6 +173,8 @@ pub fn issue_next_effect_ledger_entry(EffectLedgerEntry, String, String?, Int32,
 
 pub fn issue_prepared_effect_ledger_entry(EffectLedgerBasis, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectLedgerIssue]
 
+pub fn issue_unattempted_effect_member_receipt(@run_publication.EffectPreviewIdentity, Int32, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
+
 pub fn logical_item_locator_cid(LogicalItemLocator) -> String
 
 pub fn logical_request_scope_authority(@logical_request_scope.LogicalRequestScope) -> String

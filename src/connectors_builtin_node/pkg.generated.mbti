@@ -208,6 +208,8 @@ pub fn client_close_node_catalog_effect_unpublished(@journal.Journal, ClientNode
 
 pub fn client_close_node_effect_unpublished_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
 
+pub fn client_close_node_unsent_effect_revalidation(@journal.Journal, ClientNodeUnsentEffectRevalidation, @run_publication.EffectPreviewIdentity, String, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientUnsentEffectRevalidationReceipt?, ClientNodeEffectResolutionIssue]
+
 pub fn client_close_node_waiting_checkpoint(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Bool, ClientNodeEffectJournalAccess) -> Result[(Bool, Bool), ClientNodeEffectResolutionIssue]
 
 pub fn client_commit_node_catalog_effect_publication(ClientNodeResumedEffectPublication, ClientNodeCatalogEffectOriginal, @run_publication_host.ClientEffectDispatchReceiptSet, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], @journal.Journal, (ClientNodeEffectResultGeneration) -> NodePublicationSeal, () -> Int64, @run_publication.CommittedPublicationLimits, NodePublicationStore, ClientNodeEffectPublisherAccess) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue]
@@ -672,7 +674,7 @@ pub fn client_observe_node_values_run_availability(@run_publication_host.ClientL
 
 pub fn client_open_node_catalog_effect_original(@journal.Journal, ClientNodeCatalogEffectSelection, String, String, String, UInt64, UInt64, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage) -> Result[ClientNodeCatalogEffectOriginal?, ClientNodeEffectResolutionIssue]
 
-pub fn client_open_node_effect_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectOpenedResume?, ClientNodeEffectResolutionIssue]
+pub fn client_open_node_effect_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectResumeSelection?, ClientNodeEffectResolutionIssue]
 
 pub fn client_open_node_source_capture_roster(ClientNodeSourceCaptureRead, FixedArray[SourceCaptureHolding]) -> Result[ClientNodeSourceCaptureRoster, @journal.HostError]
 
@@ -9003,6 +9005,11 @@ pub(all) struct ClientNodeEffectResumeMaterials {
   ledger : FixedArray[@effect_application.EffectLedgerEntry]
 }
 
+pub struct ClientNodeEffectResumeSelection {
+  opened : ClientNodeEffectOpenedResume?
+  revoked : ClientNodeUnsentEffectRevalidation?
+}
+
 pub(all) struct ClientNodeEffectRetirementCapture {
   definition : @run_publication.PublicationContract
   locator : ClientNodeEffectCaptureLocator
@@ -9414,6 +9421,13 @@ pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
   prework_cancellation : Bool
+}
+
+pub struct ClientNodeUnsentEffectRevalidation {
+  definition : @run_publication.PublicationContract
+  request : @run_publication_host.ClientRequestIdentity
+  locator : ClientNodeEffectCaptureLocator
+  // private fields
 }
 
 pub(all) struct ClientNodeUnsettledEffectResponse {

@@ -832,6 +832,50 @@ for (const order of [resources, [...resources].reverse()]) {
   }
 }
 
+for (const boundary of ['read', 'commit'] as const) {
+  test(`a cold HTTPS Effect fails without provider I/O when ${boundary} is revoked before any send`,
+    async t => {
+      const x = await setup(t);
+      const combinedSite = true;
+      const {execution, checkpoint} = await heldSet(t, x, 'prepared-effect-refused', combinedSite);
+      await answer(t, x, checkpoint, 'approved', execution.ref.authorityScopeCid, combinedSite);
+      const ledger = () => {
+        const db = new DatabaseSync(join(x.directory, 'state', 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const read = db.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+          const states = read.all('client_effect_ledger_entries').map(({body}) =>
+            JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')).state);
+          return {states, rowReceipts: read.all('client_effect_row_receipt').length};
+        } finally {db.close();}
+      };
+      assert.deepEqual(ledger(), {states: ['prepared', 'prepared'], rowReceipts: 0});
+      assert.equal(writesOf(x.installation.org).length, 0);
+      const before = x.installation.org.seen.length;
+      const configuration = hostConfiguration({[boundary]: 'deny'});
+      const host = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
+      const attached = await (await host.as('owner-token')).attach(execution.ref);
+      assert.deepEqual(attached.ref, execution.ref);
+      const state = await attached.wait({signal: AbortSignal.timeout(20_000)});
+      assert.deepEqual((await attached.status()).terminal_error, state.terminal_error);
+      assert.equal(state.status, 'failed', JSON.stringify(diagnostics.slice(-4)));
+      assert.equal(state.run_id, (checkpoint.subject as RunCheckpointSubject).runId);
+      assert.deepEqual(state.terminal_error, {
+        code: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
+        message: 'Resume revalidation failed; the continuation was not dispatched.',
+      });
+      assert.equal(state.result_available, false);
+      assert.equal((await host.close())?.storeCleanupPending, false);
+      assert.deepEqual(ledger(), {states: ['prepared', 'prepared'], rowReceipts: 0});
+      const reopened = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
+      const saved = await (await (await reopened.as('owner-token')).attach(execution.ref)).status();
+      assert.deepEqual([saved.run_id, saved.status, saved.terminal_error],
+        [state.run_id, state.status, state.terminal_error]);
+      await reopened.close();
+      assert.equal(x.installation.org.seen.length, before);
+      await assertNoLegacyModelDatabases(join(x.directory, 'state'));
+    });
+}
+
 // The write reply to the first row is lost after it was sent. The outcome
 // is unknown: the Run keeps reconciliation responsibility, and neither the
 // resuming Host nor a later restart sends that row, or anything, again.

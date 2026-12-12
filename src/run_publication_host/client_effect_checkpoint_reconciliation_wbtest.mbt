@@ -219,12 +219,114 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     artifact: fixture.checkpoint,
     effect_ledger: [prepared],
   }
+  let refused_at = 1791514800000L
+  let claim : @checkpoint.ResumeClaim = {
+    claimant: "test-owner",
+    generation: 2L,
+  }
+  let revoked_checkpoint = {
+    ..checkpoint,
+    state: @checkpoint.admit_run_state_wire(
+      @checkpoint.issue_lifecycle_run_state(
+        checkpoint.state.run_id,
+        @publication.Resuming,
+        "2026-10-09T03:00:00.000Z",
+        checkpoint.declared_results,
+        limits,
+      ).unwrap(),
+      limits,
+    ).unwrap(),
+    resume_intent_id: Some("effect-resume"),
+    resume_intent: Some({
+      state: @checkpoint.ResumeClaimed,
+      claimant: claim.claimant,
+      generation: claim.generation,
+      lease_expires_ms: refused_at + 1L,
+    }),
+    settlement_only: true,
+    effect_authorization: Some({
+      authorities: [],
+      decision_subject_cid: preview_cid,
+      requested_claims: [EffectScopeApproved],
+      configuration_cid: None,
+    }),
+  }
+  let revoked_run = {
+    ..run,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    checkpoint: Some(
+      client_checkpoint_journal_companion_row_body(revoked_checkpoint).unwrap(),
+    ),
+  }
+  let revoked_row = inventory_row(
+    client_request_scope_cid(run.request),
+    client_run_journal_row_body(revoked_run, checkpoint_companion=true).unwrap(),
+    revision=7L,
+  )
+  let revoked : ClientEffectClosedOriginal = {
+    request: run.request,
+    current: Some((revoked_row, (revoked_run, None, None))),
+    checkpoint: revoked_checkpoint,
+    companion: true,
+    approval: None,
+  }
+  let binding = { ..checkpoint.binding, authorization_context_cid: cid("a"), }
+  fn close_revoked(selected : ClientEffectClosedOriginal, now) {
+    selected.prepare_unsent_revalidation_refusal(
+      @publication.publication_contract_identity(run.definition),
+      "effect-resume",
+      claim,
+      binding,
+      preview,
+      now,
+      (_, _, _) => Ok(()),
+    )
+  }
+  guard close_revoked(revoked, refused_at) is Ok(Some((receipt, refusal))) else {
+    fail(
+      "the exact prepared original must issue a failed Set and terminal Write",
+    )
+  }
+  let set : Json = @json.parse(
+    @publication.publication_contract_json(receipt.set),
+  )
+  let row : Json = @json.parse(
+    @publication.publication_contract_json(receipt.members[0]),
+  )
+  assert_true(set is { "status": String("failed"), .. })
+  assert_true(
+    row is { "rows": Array([{ "state": String("unattempted"), .. }]), .. },
+  )
+  assert_eq(refusal.guards.length(), 2)
+  assert_eq(refusal.mutations.length(), 1)
+  assert_true(close_revoked(revoked, refused_at + 1L) is Err(ResumeFenceStale))
+  assert_true(
+    close_revoked(
+      { ..revoked, checkpoint: { ..revoked_checkpoint, effect_ledger: [], }, },
+      refused_at,
+    )
+    is Err(_),
+  )
   guard plan_prepared_effect_dispatch_batch(run.request, checkpoint, [
       { locator, key, basis, },
     ])
     is Ok(AppendEffectDispatchBatch(_, [dispatch], _)) else {
     fail("original dispatch must be reserved")
   }
+  assert_true(
+    close_revoked(
+      {
+        ..revoked,
+        checkpoint: {
+          ..revoked_checkpoint,
+          effect_ledger: [prepared, dispatch],
+        },
+      },
+      refused_at,
+    )
+    is Ok(None),
+  )
   let checkpoint = { ..checkpoint, effect_ledger: [prepared, dispatch], }
   let run = {
     ..run,
