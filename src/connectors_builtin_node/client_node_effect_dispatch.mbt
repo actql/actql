@@ -21,14 +21,14 @@ pub fn client_commit_node_effect_dispatch_batch(
     input,
     access,
     IssueDispatch(clock),
-    (original, records) => {
+    (original, records, fund_output) => {
       original
       .prepare_dispatch_batch_write(
         claims,
         (namespace_name, key, bound) => {
           records.point(namespace_name, key, bound)
         },
-        (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+        fund_output,
       )
       .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
       .map(decision => {
@@ -59,6 +59,7 @@ pub fn client_record_node_effect_dispatch_batch_response(
   commit_node_effect_write_original(journal, input, access, SaveResponse, (
     original,
     records,
+    fund_output,
   ) => {
     original
     .prepare_dispatch_batch_response(
@@ -67,7 +68,7 @@ pub fn client_record_node_effect_dispatch_batch_response(
       status_code,
       body,
       (namespace_name, key, bound) => records.point(namespace_name, key, bound),
-      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+      fund_output,
     )
     .map(plan => ((), plan))
     .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
@@ -85,12 +86,13 @@ pub fn client_record_node_effect_dispatch_batch_unknown(
   commit_node_effect_write_original(journal, input, access, SaveUnknown, (
     original,
     records,
+    fund_output,
   ) => {
     original
     .prepare_dispatch_batch_unknown(
       dispatches,
       (namespace_name, key, bound) => records.point(namespace_name, key, bound),
-      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+      fund_output,
     )
     .map(plan => ((), plan))
     .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
@@ -115,6 +117,7 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
   commit_node_effect_write_original(journal, input, access, SaveOutcome, (
     original,
     records,
+    fund_output,
   ) => {
     original
     .prepare_dispatch_batch_outcomes(
@@ -124,7 +127,7 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
       status_code,
       body,
       (namespace_name, key, bound) => records.point(namespace_name, key, bound),
-      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+      fund_output,
     )
     .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
   })
@@ -690,6 +693,10 @@ fn[Reply] commit_node_effect_write_original(
   prepare : (
     @publication_host.ClientEffectClosedOriginal,
     ClientNodePublicationRead,
+    (Int32, Int32, Int32) -> Result[
+      Unit,
+      @publication_host.ClientJournalEncodingIssue,
+    ],
   ) -> Result[
     (Reply, @publication_host.ClientJournalPhysicalWritePlan?),
     ClientNodeEffectResolutionIssue,
@@ -749,16 +756,26 @@ fn[Reply] commit_node_effect_write_original(
                   )
                 }
             }
+            // A response-only Write gives no owned output back to the
+            // caller. Its encoder and transaction buffers end with the Write.
+            let output = match write {
+              SaveResponse | SaveUnknown => funding
+              IssueDispatch(_) | SaveOutcome => access
+            }
             prepare(
               original,
               client_bind_node_publication_read(loan, funding.fund_body, None),
+              (bytes, nodes, depth) => output.fund_output(bytes, nodes, depth),
             )
           },
         )
-        proposal = Some(result)
         match result {
-          Ok((_, plan)) => plan
-          Err(_) => {
+          Ok((reply, plan)) => {
+            proposal = Some(Ok((reply, plan is Some(_))))
+            plan
+          }
+          Err(issue) => {
+            proposal = Some(Err(issue))
             @node_journal.abort_write(node_effect_journal_error(refusal))
             None
           }
@@ -780,7 +797,7 @@ fn[Reply] commit_node_effect_write_original(
     return Err(issue)
   }
   if write is IssueDispatch(_) &&
-    proposal is Some(Ok((_, Some(_)))) &&
+    proposal is Some(Ok((_, true))) &&
     outcome is @publication_host.Committed(None) {
     return Err(Commit(node_effect_journal_error(unknown)))
   }
