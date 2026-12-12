@@ -12,6 +12,13 @@ import {ClientError, RequestHeld} from '@actql/sdk/_internal/client-errors';
 
 // Remote connections need no Local provider or process-wide bootstrap.
 const requireSdk = createRequire(import.meta.url);
+type StartupDispatch = Readonly<{selectedInitialControlHostPreparation?:
+  (kind: 'open' | 'connect', options: unknown) => Promise<Public.LocalSession> | undefined}>;
+const startupDispatch = process.execArgv.includes('@actql/local-node/selected-infer-startup')
+  ? '@actql/local-node/_internal/initial-control-public-dispatch'
+  : process.execArgv.includes('@actql/node/selected-infer-startup') ? './initial-control-public-dispatch.cjs' : undefined;
+const selectedStartup = startupDispatch === undefined ? undefined :
+  (requireSdk(startupDispatch) as StartupDispatch).selectedInitialControlHostPreparation;
 let sdk:SDKPort|undefined;
 function connectHost(...args:[unknown,unknown?]) {
   sdk ??= requireSdk('@actql/sdk') as SDKPort;
@@ -86,6 +93,10 @@ export function connect(options:Public.NodeConnectionOptions):Promise<Client>;
 export function connect(connectionString:string,options?:ConnectionStringOptions):Promise<Client>;
 export async function connect(options:unknown, stringOptions?:unknown):Promise<Client> {
   if (typeof options === 'string') return connectHost(options, stringOptions);
+  if (stringOptions === undefined) {
+    const prepared = selectedStartup?.('connect', options);
+    if (prepared !== undefined) return prepared;
+  }
   const hint = "For embedded Local, use open() without a Host or token. For Remote, use connect({mode: 'remote', endpoint: 'https://host.example/', token: getAccessToken}).";
   if (stringOptions !== undefined) throw new ClientError('InvalidConnectionOptions', {hint});
   let embeddedLocal, mode, owner, endpoint;
@@ -147,6 +158,8 @@ export async function connect(options:unknown, stringOptions?:unknown):Promise<C
 // The new short Local entry chooses a project-local state directory explicitly.
 // Existing connect() retains its environment/home-directory defaults.
 export async function open(options?:Public.OpenOptions):Promise<Public.LocalSession> {
+  const prepared = selectedStartup?.('open', options);
+  if (prepared !== undefined) return prepared;
   if (options === undefined) options = {};
   if (options === null || typeof options !== 'object' || Array.isArray(options)) {
     throw new ClientError('InvalidOpenOptions');
