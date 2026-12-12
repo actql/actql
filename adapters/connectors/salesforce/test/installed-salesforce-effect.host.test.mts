@@ -651,11 +651,13 @@ test('the credential Site independently refuses a foreign target binding before 
   assert.equal(installation.org.seen.length, before);
 });
 
-test('a lost target approval response retries the exact signed answer after restart without provider I/O', async t => {
+async function cancelAfterLostTargetAnswer(t: TestContext, combinedSite: boolean) {
   const x = await setup(t, {targets: resources, read: 'delegate'});
   const before = x.installation.org.seen.length;
+  const root = join(x.directory, 'state');
+  if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
   let host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, resumeAfterAnswer: false, loseResolveReply: true});
+    {configuration: x.configuration, resumeAfterAnswer: false, loseResolveReply: true, combinedSite});
   const client = await host.as('owner-token');
   const execution = await client.startSource(x.program,
     {format: 'json', submissionRef: client.newSubmission({nonce: 'target-answer-response-loss'})});
@@ -672,7 +674,7 @@ test('a lost target approval response retries the exact signed answer after rest
   assert.equal(lost!.signed.length, 1);
   assert.equal(x.installation.org.seen.length, before);
   await host.close();
-  host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration});
+  host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration, combinedSite});
   const attached = await (await host.as('owner-token')).attach(execution.ref);
   await waitFor(async () => (await attached.status()).status === 'waiting_checkpoint');
   reviewer = await host.as('reviewer-token');
@@ -688,7 +690,22 @@ test('a lost target approval response retries the exact signed answer after rest
   await waitFor(async () => (await attached.status()).status === 'cancelled');
   assert.equal(x.installation.org.seen.length, before);
   await host.close();
-});
+  if (combinedSite) {
+    host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration, combinedSite});
+    const reopened = await (await host.as('owner-token')).attach(execution.ref);
+    assert.deepEqual(reopened.ref, execution.ref);
+    assert.equal((await reopened.status()).status, 'cancelled');
+    assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
+    assert.equal(x.installation.org.seen.length, before);
+    await host.close();
+    await assertNoLegacyModelDatabases(root);
+  }
+}
+
+test('a lost target approval response retries the exact signed answer after restart without provider I/O',
+  t => cancelAfterLostTargetAnswer(t, false));
+test('a combined target approval can be replayed and the next read cancelled after restart',
+  t => cancelAfterLostTargetAnswer(t, true));
 
 // Approved, then changed before the restarted Host resumes: nothing is sent.
 for (const [label, change] of [
@@ -1154,6 +1171,7 @@ for (const failed of ['targetClose', 'commitClose', 'inputs', 'computeClose',
 for (const {boundary, combinedSite} of [
   {boundary: 'acquisition', combinedSite: false},
   {boundary: 'effect_commit', combinedSite: false},
+  {boundary: 'acquisition', combinedSite: true},
   {boundary: 'effect_commit', combinedSite: true},
 ] as const) {
   const journal = combinedSite ? ' on the combined journal' : '';

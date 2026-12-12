@@ -156,6 +156,35 @@ async function installedFixture(t, entrance, {loseSubmissionReply = false, outco
     loseNextReply() {loseReply = true;}, close, open, storedAdmissionCounts, retire};
 }
 
+test('Local and HTTPS admit a timed SQL Run while the wall clock advances', async t => {
+  const WallDate = globalThis.Date;
+  // Start below real wall time so a sampler captured during module loading
+  // also disagrees with the advancing clock used by the public Host.
+  let time = WallDate.now() - 60_000;
+  const readClock = () => ++time;
+  globalThis.Date = new Proxy(WallDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [readClock()] : args, newTarget);
+    },
+    get(target, key, receiver) {
+      return key === 'now' ? readClock : Reflect.get(target, key, receiver);
+    },
+  });
+  try {
+    for (const entrance of ['local', 'https']) {
+      await t.test(entrance, async t => {
+        const f = await installedFixture(t, entrance, {combinedRetirement: true});
+        const run = await f.client.startSource('SELECT CURRENT_DATE = CURRENT_DATE() AS same_day', {format: 'sql'});
+        assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+        assert.deepEqual(await run.result('main').all(), [{same_day: true}]);
+        assert.equal(f.storedAdmissionCounts().requests, 1);
+      });
+    }
+  } finally {
+    globalThis.Date = WallDate;
+  }
+});
+
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: combined control history reads the selected Run after reconnect`, async t => {
     const f = await installedFixture(t, entrance, {observeAdmission: true});
