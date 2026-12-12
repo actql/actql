@@ -1013,10 +1013,11 @@ import {installUpdateTargetOriginals} from './installed-update-originals.mjs';
 import {runUpdateSelectionCid, createUpdateTargetOriginalShapeControl}
   from './update-target-original-shape.mjs';
 import {assertInstalledConnectorTable} from './installed-connectors.mjs';
-import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
+import {isEffectPreparationRefusal, refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {createInstalledEffectSite, installedEffectRecovery, isEffectPreSendRefusal, runRecoveredJournalEffect,
   type JournalRecoveredStage} from './installed-effect-site.mjs';
-import {bindDirectJournalEffectRowDispatch, bindRunJournalCatalogEffect, bindRunJournalEffectRecovery} from './installed-row-effect-physical-route.mjs';
+import {bindDirectJournalEffectRowDispatch, bindRunJournalCatalogEffect, bindRunJournalEffectRecovery,
+  type RunJournalRowDispatch} from './installed-row-effect-physical-route.mjs';
 import {installedTableCatalogObservation} from './installed-table-effect.mjs';
 import {checkpointView} from './checkpoint-runtime.mjs';
 import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
@@ -1030,7 +1031,7 @@ import {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation, observationTraceParent,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
-import {applyAuthorizedDirectEffectSet, effectApplyPreflightFailureObservation} from './effect-run-apply.mjs';
+import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet} from './effect-run-apply.mjs';
 import {installLocalHostStore, installNodeClientDispatchOwner, installNodeValuesClientDispatchOwner, installNodeRelationSampleStart, installNodeRelationSampleDebugEntry,
   observeNodeRunCancellation, cancelNodeRunContinuation,
   observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
@@ -6236,8 +6237,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           source_shares: sourceShares, source_record_bytes: localContractLimits.maxWireBytes};
       };
       const completeDirectEffect: Parameters<InstalledEffectSite['execute']>[0]['completeDirectEffect'] =
-        direct === undefined ? undefined : async (stage, bindDispatchThrough, admitted, continuationWire, retainPayloadReader) => {
+        direct === undefined ? undefined : async (stage, prepareDirectDispatch, admitted, continuationWire, retainPayloadReader) => {
           assertCurrent();
+          let applyDirect: ReturnType<typeof prepareAuthorizedDirectEffectSet<RunJournalRowDispatch>>;
+          try {
+            applyDirect = prepareAuthorizedDirectEffectSet<RunJournalRowDispatch>(
+              admitted, prepareDirectDispatch, stage.apply.maxFrontierWork, signal);
+          } catch (error) {
+            if (!isEffectPreparationRefusal(error)) throw error;
+            observePreEffectFailure?.();
+            return {status: 'failed_without_effect_dispatch'};
+          }
           retainEffectCapture(stage.captureWire, admitted.ownedMembers.flatMap(member => member.claims),
             stage.computation.capturedRun.identity, false);
           if (waitingCapture === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
@@ -6297,7 +6307,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const physical = bindDirectJournalEffectRowDispatch(moon, prepared, access, record, mockSourceInstallation, entries => {
             for (const entry of entries) heads.set(application.ledgerEntryLocatorCid(entry), entry);
           });
-          await applyAuthorizedDirectEffectSet(admitted, bindDispatchThrough(physical),
+          await applyDirect(physical,
             (members, work) => {
               const claims = members.map(member => member.claims);
               return application.setFrontierFromLedger(stage.ledgerPreview,
@@ -6308,7 +6318,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 claims.map(rows => rows.map(row => heads.get(application.logicalItemLocatorCid(row.locator)))),
                 claims.map(rows => rows.map(() => false)),
                 members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
-            }, stage.apply.maxFrontierWork, signal);
+            });
           const receipts = checked(runtime.clientReadNodeDirectEffectReceipts(prepared, stage.ledgerPreview,
             admitted.ownedMembers.map(member => member.claims), record)) as object;
           const disposition = runtime.clientDirectEffectReceiptDisposition(receipts);

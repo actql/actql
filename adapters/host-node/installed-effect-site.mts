@@ -144,10 +144,11 @@ type CapturedFacts = Facts & Readonly<{
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
   retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
   completeDirectEffect?(stage: JournalEffectCapture,
-    bindDispatchThrough: NonNullable<JournalEffectCapture['bindDispatchThrough']>,
+    prepareDirectDispatch: NonNullable<JournalEffectCapture['prepareDirectDispatch']>,
     admission: Extract<Awaited<ReturnType<typeof authorizeCapturedEffectSet>>, {kind: 'dispatch'}>,
     continuationWire: string, retainPayloadReader: (owner: Cleanup) => void):
-    Promise<Readonly<{status: 'published' | 'needs_reconciliation' | 'failed_effect_set'}>>;
+    Promise<Readonly<{status: 'published' | 'needs_reconciliation' | 'failed_effect_set' |
+      'failed_without_effect_dispatch'}>>;
   readPreparedTableSource?: import('./effect-source-holdings.mjs').ReadPreparedTableSource;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
@@ -882,8 +883,8 @@ export function createInstalledEffectSite({environmentWire,
           // only for captures with a direct sender. Table commits require approval.
           if (admission.kind === 'dispatch') {
             if (facts.completeDirectEffect !== undefined && directContinuation !== undefined &&
-                stage.bindDispatchThrough !== undefined) {
-              return await facts.completeDirectEffect(stage, stage.bindDispatchThrough,
+                stage.prepareDirectDispatch !== undefined) {
+              return await facts.completeDirectEffect(stage, stage.prepareDirectDispatch,
                 admission, directContinuation, custody.retainAuthorization);
             }
             return Object.freeze({status: 'failed_without_effect_dispatch'});
