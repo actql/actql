@@ -37,6 +37,7 @@ if (packedInputs === undefined) {
 
 const processFixture = fileURLToPath(new URL('../../scripts/fixtures/model-resume-public-process.mjs', import.meta.url));
 const modelResumeLeaseMs = 8_000;
+const crashedResumeLeaseMs = 1000;
 const expectedRows = (count = 1, acquired = false) => [
   {id: acquired ? 1 : '1', outcome: 'ok', value: {reason: null, risk: 'high'}},
   {id: acquired ? 2 : '2', outcome: 'ok', value: {reason: null, risk: 'low'}},
@@ -586,7 +587,7 @@ for (const transport of ['local', 'https']) {
   }
 
   test(`public Model ${transport}: saved partial process crash resumes only unsent calls`, async t => {
-    const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
+    const f = await fixture(t, {transport, count: 3, leaseMs: crashedResumeLeaseMs, assertModelInputReleased: true});
     const waiting = f.phase('wait');
     assertInputReleased(waiting, 0);
     const crash = f.phase('approve-crash-saved', {}, 77);
@@ -604,7 +605,7 @@ for (const transport of ['local', 'https']) {
   });
 
   test(`public Model ${transport}: committed response before execution acknowledgement is observed without resend`, async t => {
-    const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
+    const f = await fixture(t, {transport, count: 3, leaseMs: crashedResumeLeaseMs, assertModelInputReleased: true});
     const waiting = f.phase('wait');
     assertInputReleased(waiting, 0);
     const lost = f.phase('approve-crash-response', {}, 77);
@@ -624,7 +625,7 @@ for (const transport of ['local', 'https']) {
 for (const transport of ['local', 'https']) {
   for (const onNonSuccess of ['outcomes', 'fail']) {
     test(`public Model ${transport}: saved/unknown/unsent crash preserves uncertainty under ${onNonSuccess}`, async t => {
-      const f = await fixture(t, {transport, count: 3, onNonSuccess});
+      const f = await fixture(t, {transport, count: 3, onNonSuccess, leaseMs: crashedResumeLeaseMs});
       const waiting = f.phase('wait');
       f.phase('approve-crash-unknown', {}, 77);
       assertSends(f, ['alpha', 'bravo']);
@@ -934,7 +935,7 @@ for (const transport of ['local', 'https']) {
 
 for (const corruption of ['additional capacity row', 'missing Entry', 'settlement without Entry']) {
   test(`public Model local: rejects a resumed predecessor with ${corruption}`, async t => {
-    const f = await fixture(t, {count: 3, onNonSuccess: 'outcomes'});
+    const f = await fixture(t, {count: 3, onNonSuccess: 'outcomes', leaseMs: crashedResumeLeaseMs});
     const waiting = f.phase('wait');
     f.phase('approve-crash-unknown', {}, 77);
     assertSends(f, ['alpha', 'bravo']);
