@@ -5694,6 +5694,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (effectInstallation === undefined) throw clientOperationError('ClientProgramUnsupported');
         const config = authorization;
         if (config == null || checkpointSigning === undefined || checkpointLimits === undefined) {
+          if (request.stopBefore === 'commit' && original.observeUnadmittedPreparationFailure !== undefined) {
+            return original.observeUnadmittedPreparationFailure(clientOperationError('ClientProgramUnsupported'));
+          }
           throw clientOperationError('InstalledEffectAuthorizationRequired');
         }
         const binding = await withCombinedCheckpointDecision(checkpointInstallation(config),
