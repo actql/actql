@@ -184,7 +184,10 @@ fn read_node_effect_capture_locator(
 fn read_confirmed_node_effect_capture_locator(
   read : ClientNodePublicationRead,
   key : @publication_host.ClientJournalPhysicalKey,
-) -> (@publication_host.ClientJournalPhysicalRow, ClientNodeEffectCaptureLocator)? {
+) -> (
+  @publication_host.ClientJournalPhysicalRow,
+  ClientNodeEffectCaptureLocator,
+)? {
   guard read.point(key.namespace_name, key.key, 72L) is Ok(Some(row)) &&
     row.revision == 1L else {
     return None
