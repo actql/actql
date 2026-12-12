@@ -170,6 +170,8 @@ fn Store::verify_recovered_payload_digest_in_scope(
   self : Store,
   info : NativePublicationPayloadInfo,
   current : () -> Bool,
+  frames? : @publication.DurableResultRowFrames,
+  observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue],
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let reader = match
     self.root.open_reader_with_custody(info.object_name, info.generation) {
@@ -200,6 +202,20 @@ fn Store::verify_recovered_payload_digest_in_scope(
     @sha.update(hash, chunk.bytes) catch {
       _ => return self.fail_payload_verification(Reader(reader), StateCollision)
     }
+    if frames is Some(frames) &&
+      @publication.feed_durable_result_row_frames_into(
+        frames,
+        chunk.bytes,
+        () => (),
+        (_, _) => (),
+      )
+      is Err(_) {
+      return self.fail_payload_verification(Reader(reader), DigestMismatch)
+    }
+    if observe_bytes is Some(observe) &&
+      observe(chunk.bytes.length()) is Err(issue) {
+      return self.fail_payload_verification(Reader(reader), issue)
+    }
     if chunk.eof {
       break
     }
@@ -213,6 +229,13 @@ fn Store::verify_recovered_payload_digest_in_scope(
   if consumed != info.generation.size ||
     info.physical_digest != "sha256:" + digest {
     return Err(DigestMismatch)
+  }
+  if frames is Some(frames) {
+    guard @publication.finish_durable_result_row_frames(frames) is Ok(summary) &&
+      summary.rows == info.row_count &&
+      summary.bytes == info.generation.size else {
+      return Err(DigestMismatch)
+    }
   }
   Ok(())
 }

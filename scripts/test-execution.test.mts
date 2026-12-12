@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {nodeTestArguments, parseTestExecution, testExecutionResult}
+import {countRegisteredNodeTests, nodeTestArguments, parseTestExecution, testExecutionResult}
   from './test-execution.mjs';
 
 const childEnv = {...process.env};
@@ -183,7 +183,6 @@ test('pinned MoonBit real pass, unmatched, skip-only and failure selections', t 
   }
 });
 
-import {readFileSync, readdirSync} from 'node:fs';
 
 function runRecorded(root: string, file: string, extra: Record<string, unknown> = {}) {
   const helper = new URL('./test-execution.mjs', import.meta.url).href;
@@ -226,6 +225,26 @@ test('whole-file execution requires every discovered case without a historical c
   check("test('pass', () => {}); test.skip('missing regression', () => {});", 1);
   check("test('pass', () => {}); test.todo('unfinished regression');", 1);
   check("test('failed regression', () => { throw new Error('original failure'); });", 1);
+});
+
+test('filtered coverage follows newly registered tests without running their bodies', t => {
+  const cwd = fixture(t), file = join(cwd, 'selected.mjs');
+  const fixtureSource = `
+    import test, {after} from 'node:test';
+    import {writeFileSync} from 'node:fs';
+    const mustNotRun = () => { throw new Error('test body ran during discovery'); };
+    after(() => writeFileSync('cleaned', 'ok'));
+    test.after(() => writeFileSync('also-cleaned', 'ok'));
+    for (const name of ['keep Local', 'keep HTTPS', 'other suite']) test(name, mustNotRun);
+  `;
+  writeFileSync(file, fixtureSource);
+  assert.equal(countRegisteredNodeTests([file], /^keep /u, {cwd, env: childEnv}), 2);
+  assert.equal(readFileSync(join(cwd, 'cleaned'), 'utf8'), 'ok');
+  assert.equal(readFileSync(join(cwd, 'also-cleaned'), 'utf8'), 'ok');
+  writeFileSync(file, fixtureSource + "test('keep restart', mustNotRun);");
+  assert.equal(countRegisteredNodeTests([file], /^keep /u, {cwd, env: childEnv}), 3);
+  assert.throws(() => countRegisteredNodeTests([file], /^missing/u, {cwd, env: childEnv}),
+    /No registered Node test matches/u);
 });
 
 test('focused assertion failure survives an explicitly requested successful rerun', t => {

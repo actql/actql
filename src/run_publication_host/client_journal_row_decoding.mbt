@@ -302,7 +302,7 @@ fn decode_client_run_journal_row_originals(
   let keys = [
     "version", "request", "run_definition", "dispatch_reserved", "physical_start_claimed",
     "cancellation_head", "checkpoint", "publication_binding", "publication_policy_originals",
-    "effect_material_originals", "task_materials_cid",
+    "effect_material_originals", "task_materials_cid", "debug_park",
   ]
   if legacy_cancellation is Some(_) {
     keys.push("cancellation_requested")
@@ -529,6 +529,14 @@ fn decode_client_run_journal_row_originals(
         }
     },
     checkpoint,
+    debug_park: match @decode.lookup(object, "debug_park") {
+      None => None
+      Some(value) =>
+        match decode_client_debug_park(value) {
+          Some(park) => Some(park)
+          None => return Err(CustodyLost)
+        }
+    },
   }
   match
     client_run_journal_row_body_from_wires(

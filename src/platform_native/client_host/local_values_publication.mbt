@@ -147,6 +147,7 @@ pub fn NativeClientValuesWork::install_publication_service(
     @publication.PublicationRequestContext,
     @native_publication.NativeRunPublicationAuthorization,
   ) -> Bool)? = None,
+  terminal~ : NativeAtomicValuesTerminal? = None,
 ) -> Result[
   @native_publication.NativeRunPublicationService,
   NativeClientValuesPublicationIssue,
@@ -167,6 +168,7 @@ pub fn NativeClientValuesWork::install_publication_service(
           independent,
           borrowed,
           atomic_publication=store.uses_combined_publication(),
+          terminal~,
         )
       })
   }

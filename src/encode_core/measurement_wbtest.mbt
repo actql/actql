@@ -81,6 +81,29 @@ test "measurement shares exact emitted byte node depth admission" {
 }
 
 ///|
+test "measured small integers use the emitted decimal length and byte limit" {
+  for
+    value in [
+      -1000000.0, -999999.0, -100000.0, -10000.0, -1000.0, -100.0, -10.0, -9.0, -1.25,
+      -0.25, 0.0, 9.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0, 999999.0, 1000000.0,
+    ] {
+    let emitted = writer(32, 1, 0)
+    number_value(emitted, value)
+    let bytes = finish(emitted).length()
+    let exact = measuring_writer(bytes, 1, 0)
+    number_value(exact, value)
+    assert_eq(finish_measurement_usage(exact), (bytes, 1, 0))
+    let short = measuring_writer(bytes - 1, 1, 0)
+    try number_value(short, value) catch {
+      OutputLimit => assert_true(short.is_closed())
+      _ => abort("unexpected measurement error")
+    } noraise {
+      _ => abort("measured value exceeded its byte limit")
+    }
+  }
+}
+
+///|
 test "measurement cannot forge encoded text and is single-use" {
   let measured = measuring_writer(16, 10, 4)
   null_value(measured)

@@ -40,3 +40,22 @@ test "charged writer prefix remains observable after original typed refusal with
   assert_true(refused)
   assert_true(observed_writer_byte_refusal(bounded_nodes) is None)
 }
+
+///|
+test "integer measurement retains the refused byte request and available budget" {
+  let out = measuring_writer(3, 8, 4)
+  begin_array(out)
+  let refused = try {
+    number_value(out, -999999.0)
+    false
+  } catch {
+    OutputLimit => true
+    _ => false
+  }
+  assert_true(refused)
+  assert_eq(observed_writer_usage(out), (1, 2, 1))
+  assert_eq(
+    observed_writer_byte_refusal(out),
+    Some({ requested: 7, available: 2, limit: 3, }),
+  )
+}

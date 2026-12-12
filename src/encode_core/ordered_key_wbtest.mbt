@@ -109,6 +109,45 @@ test "ordered keys reject duplicate reversed and prefix keys across resumes" {
 }
 
 ///|
+test "short ordered keys preserve resumable bytes and strict UTF-16 order" {
+  for
+    (first, second) in [
+      ("a", "a"),
+      ("ab", "a"),
+      ("a", "ab"),
+      ("aa", "b"),
+      ("😀", "\u{e000}"),
+      ("\u{e000}", "😀"),
+      ("\u0000", "\"\\"),
+    ] {
+    for limit in [7, 16, 40] {
+      let write_keys = (resumable : Bool) => {
+        let w = writer(limit, 3, 1)
+        try {
+          begin_ordered_object(w)
+          for key in [first, second] {
+            if resumable {
+              let cursor = start_ordered_key(w, key)
+              while !advance_ordered_key(cursor) {
+                ()
+              }
+            } else {
+              ordered_key(w, key)
+            }
+            null_value(w)
+          }
+          end_object(w)
+          Ok(finish(w))
+        } catch {
+          error => Err(error)
+        }
+      }
+      assert_eq(write_keys(false), write_keys(true))
+    }
+  }
+}
+
+///|
 test "unfinished ordered key forbids interleaving and cancels the writer" {
   for misuse in 0..<5 {
     let w = writer(1000, 10, 3)

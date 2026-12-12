@@ -19,7 +19,8 @@ import {initializeCheckpointJournal, prepareCheckpointJournalStatements} from '.
 import {createModelResumeState} from './model-resume-state.mjs';
 import {checkpointJournalClose} from './sqlite-checkpoint-journal-close.mjs';
 
-import {admissionIdentity, authoritiesJson, bindingJson, checkpointView, cid, configurationBinding,
+import {checkpointView, type CheckpointArtifact} from './checkpoint-runtime.mjs';
+import {admissionIdentity, authoritiesJson, bindingJson, cid, configurationBinding,
   core, declaredJson, effectsJson, fail, iso, preparationView, priorAdmissionView, requestedClaimsJson,
   subjectBinding, text} from './sqlite-checkpoint-journal-wire.mjs';
 
@@ -29,7 +30,7 @@ import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {CheckpointRuntime} from './checkpoint-runtime.mjs';
 import type {AttemptRow, ScopeRow, SlotRow} from './model-resume-sqlite.mjs';
 import type {CheckpointRow, IntentRow, RunRow} from './sqlite-checkpoint-journal-storage.mjs';
-import type {CheckpointArtifact, ResumeBinding} from './sqlite-checkpoint-journal-wire.mjs';
+import type {ResumeBinding} from './sqlite-checkpoint-journal-wire.mjs';
 
 type ModelCalls = ReturnType<typeof createModelResumeState>;
 type ModelOptions = Parameters<typeof createModelResumeState>[1];

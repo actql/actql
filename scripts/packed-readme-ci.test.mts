@@ -345,7 +345,7 @@ test('record ordinary runner binds the exact selected fixture variant before the
       mockConnector: 'hubspot', mockVariant, authoredCasePath, env});
     assert.deepEqual(files, ['scripts/fixtures/packed-record-approval-mock.mjs']);
     assert.equal(options.cwd, application);
-    assert.equal(options.expectedTests, 1);
+    assert.equal(options.requireAllPassed, true);
     assert.deepEqual(options.env, {...env, ACTQL_RECORD_APPROVAL_MOCK_CONNECTOR: 'hubspot',
       ACTQL_RECORD_APPROVAL_MOCK_VARIANT: mockVariant,
       ...(mockVariant ? {ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS: '1'} : {}),
@@ -360,7 +360,7 @@ test('record ordinary runner binds the staged HTTP case and preserves the indepe
   const {files, options} = packedRecordApprovalInvocation({application, approvalConnector: 'kintone',
     authoredCasePath, reject: true, env});
   assert.deepEqual(files, ['scripts/fixtures/packed-kintone-approval.mjs']);
-  assert.equal(options.expectedTests, 1);
+  assert.equal(options.requireAllPassed, true);
   assert.deepEqual(options.env, {...env, ACTQL_RECORD_APPROVAL_HTTP_CASE: authoredCasePath,
     ACTQL_RECORD_APPROVAL_DECISION: 'rejected'});
   assert.equal(env.ACTQL_RECORD_APPROVAL_HTTP_CASE, '/author/case.json');
@@ -1373,7 +1373,6 @@ test('required Native counter stays case-scoped and nonzero through the original
   }
   const command = source.slice(node.start, node.end);
   assert(command.includes("runFocusedTests('moon'"));
-  assert(command.includes('expectedTests: 1'));
   const originalArgs = ['--target', 'native', '--release', file, '--index', String(selectedTest.index),
     '--target-dir', '/original/target'];
   const inline = node.arguments[1].elements[2];
@@ -1383,9 +1382,9 @@ test('required Native counter stays case-scoped and nonzero through the original
   const prefix = "import {runFocusedTests} from './scripts/test-execution.mjs'; ";
   assert(childCode.startsWith(prefix));
   const execution: {exitCode?: number} = {};
-  runInNewContext(childCode.slice(prefix.length), {process: execution, runFocusedTests(kind: string, args: string[], options: {cwd?: string; env?: NodeJS.ProcessEnv; expectedTests?: number; timeout?: number; evidenceScratch?: string}) {
+  runInNewContext(childCode.slice(prefix.length), {process: execution, runFocusedTests(kind: string, args: string[], options: {cwd?: string; env?: NodeJS.ProcessEnv; requireAllPassed?: boolean; timeout?: number; evidenceScratch?: string}) {
     assert.equal(kind, 'moon'); assert.deepEqual(Array.from(args), originalArgs);
-    assert.equal(options.expectedTests, 1); assert.equal(options.timeout, 1234);
+    assert.equal(options.requireAllPassed, true); assert.equal(options.timeout, 1234);
     assert.equal(options.evidenceScratch, '/original/evidence');
     return 7;
   }});

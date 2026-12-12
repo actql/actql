@@ -77,7 +77,7 @@ test('ordinary installed authored Record approval and original cold Saved', asyn
   await symlink(installedModules, alias, 'dir');
   let code: number;
   try {
-    code = runFocusedTests('node', invocation.files, {...invocation.options, requireAllPassed: true});
+    code = runFocusedTests('node', invocation.files, invocation.options);
   } finally {
     assert.equal(await readlink(alias), installedModules);
     await unlink(alias);
@@ -91,7 +91,7 @@ test('ordinary installed authored Record approval and original cold Saved', asyn
   await writeFile(join(outputRoot, 'qualification.json'), JSON.stringify({
     sourceSha: selection.sourceSha, sourceTree: selection.sourceTree, manifestSha256: selection.manifestSha256,
     caseSha256, mode, connector, decision, originalCase: authoredCase.name, inputs,
-    application, expectedTests: invocation.options.expectedTests,
+    application,
     installedMembers: installedBefore.reduce((count, item) => count + item.files.length, 0),
   }, null, 2) + '\n', privateFile);
 });

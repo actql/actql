@@ -1258,6 +1258,7 @@ pub fn prepare_client_run_journal_initial_append(
     effect_material_originals,
     task_materials_cid,
     checkpoint: None,
+    debug_park: None,
   }
   let body = match
     client_run_journal_row_body(

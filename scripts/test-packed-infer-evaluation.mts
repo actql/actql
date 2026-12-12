@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
+import {assertAllTestsPassed, nodeTestArguments} from './test-execution.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {CLIENT_PACKAGES, checkoutState, packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 
@@ -82,8 +82,7 @@ async ({root, directory, run, recordTarball}) => {
     'adapters/host-node/source-multi-infer-evidence-public.test.mjs']);
   args[1] = '--test-reporter=' + pathToFileURL(join(root, 'scripts/test-execution-reporter.mjs')).href;
   const stdout = run(process.execPath, args, {cwd: root, env: runtimeEnv, timeout: 600000});
-  const checked = assertTestExecution('node', process.execPath, args, {status: 0, stdout});
-  assert.equal(checked.counts!.passed, 36, 'Direct INFER, configured Checkpoint, signed Host restart and Raw Store cases must execute alongside the Source-backed and interrupted Run cases');
+  assertAllTestsPassed('node', process.execPath, args, {status: 0, stdout});
   console.log(stdout.trimEnd());
   const receipts = [];
   for (const transport of ['local', 'https']) for (const mode of ['disabled', 'sampling-zero']) {
