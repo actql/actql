@@ -58,6 +58,7 @@ type PreparePorts = Readonly<{
 type CapturedInput = PreparePorts & Readonly<{
   control: CapturedControl; store: Parameters<typeof prepareRecoveredTableInput>[0]['store'];
   holding: Parameters<typeof readPinnedEffectTableInput>[0]['holding'];
+  readPreparedSource?: Parameters<typeof readPinnedEffectTableInput>[0]['readPreparedSource'];
   tableInput: Readonly<{wire: string}>; identity: object;
   tablePreview: TablePreview; limits: Settlement['limits'];
 }>;
@@ -119,7 +120,7 @@ export async function cleanupCapturedTableCommit({prepared, signal}: OwnedInput)
 }
 
 export async function prepareCapturedTableCommit({control, store, holding,
-  tableInput, identity, tablePreview, bridge, reservation, maxBytes, limits,
+  tableInput, identity, tablePreview, bridge, reservation, maxBytes, limits, readPreparedSource,
   signal}: CapturedInput) {
   const binding = control.tablePreviewLedgerBinding(tablePreview);
   if (tableInput.wire !== binding.operationWire ||
@@ -127,7 +128,7 @@ export async function prepareCapturedTableCommit({control, store, holding,
     fail('ForeignTableCommitInput');
   }
   const rows = await readPinnedEffectTableInput({holding, store, control,
-    tableInput, identity, maxBytes, signal});
+    tableInput, identity, maxBytes, signal, readPreparedSource});
   signal?.throwIfAborted();
   if (control.tablePreviewInputAvailable(tablePreview) !== true) {
     fail('UnavailableTableCommitInput');

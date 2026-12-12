@@ -10,9 +10,9 @@ import {mkdir} from 'node:fs/promises';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
-import {issueCompletedEffectfulComputationEvidence,
+import {captureCompletedEffectfulComputationEvidence, issueCompletedEffectfulComputationEvidence,
   releaseCompletedRunPreparedPayloads, releasePreparedResults, storeCompletedRunResultSet,
-  prepareCompletedEffectfulPublication}
+  prepareCompletedEffectfulPublication, returnCompletedEffectCaptureLoans}
   from '../host-common/completed-run-publication.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {installedRowEffectUnit} from './installed-row-effect.mjs';
@@ -24,6 +24,7 @@ import {preparePinnedEffectSourceSet, preparePinnedEffectSourceHoldings,
 import {authorTableOperationPreview} from './table-operation-preview.mjs';
 import {capturedTableRecoveryRecord, prepareRecoveredTableInput}
   from './table-capture-recovery.mjs';
+import type {JournalTableRecovery} from './table-capture-recovery.mjs';
 import {prepareCapturedTableCommit, prepareRecoveredTableCommit,
   bindApprovedTableCommitDispatch, bindJournalTableCommitDispatch, projectJournalTableCommitResponse,
   refreshCapturedTableTargets,
@@ -38,6 +39,8 @@ import type {createNodeAuthorizationGate} from './authorization.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {applyCapturedEffectSet} from './effect-run-apply.mjs';
 import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
+import type {EffectResultRetention} from './installed-row-effect-capture-entry.mjs';
+import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
 
 type PreviewOptions = Parameters<typeof authorTableOperationPreview>[0];
 type PreviewContext = Omit<PreviewOptions['context'], 'storeAuthorityCid'>;
@@ -129,12 +132,19 @@ type Plan = Pick<CaptureResult, 'runDefinition' | 'invocation' | 'results' | 'co
   }>;
 type TableStore = CaptureResult['store'] & Parameters<typeof prepareRecoveredTableInput>[0]['store'] &
   SourceInputs['store'] & SourceHolding['store'];
+export type RetainPhysicalTableCapture = (definition: IssueCapture['runDefinition'],
+  computation: Awaited<ReturnType<typeof issueCompletedEffectfulComputationEvidence>>, wire: string) => Promise<void>;
 type CapturedFacts = Readonly<{
   moon: Runtime; control: Control; store: TableStore; execution: CaptureResult['execution'] & SourceInputs['execution'];
   checkedHost: unknown; prepared: unknown; identity: unknown; compilation: unknown; unit?: Unit;
   definition?: unknown; publicationPlan?: Plan; plan?: Plan; previewContext?: PreviewContext;
   managedEffect?: Parameters<typeof prepareInstalledEffectResultProgress>[0] &
     Readonly<{controlConstruction?: SourceInputs['dependencyConstruction']}>;
+  retainEffectResults?: EffectResultRetention;
+  retainEffectSource?: SourceInputs['retainEffectSource'];
+  retainEffectDependency?: SourceInputs['retainEffectDependency'];
+  retainPhysicalTableCapture?: RetainPhysicalTableCapture;
+  readPreparedTableSource?: PhysicalOptions['readPreparedSource'];
   signal?: AbortSignal;
 }>;
 type StoredProvider = Readonly<{
@@ -142,14 +152,17 @@ type StoredProvider = Readonly<{
   members: readonly Readonly<{effect_id: string; mapping_cid: string}>[];
   request: Publication['request']; attempt: Publication['attempt'];
 }>;
+type RecoveryMaterial<Computation> = Readonly<{requestIdentity: unknown; requestScope: unknown;
+  computation: Computation; recoveryResources?: DurableOptions['recoveryResources']}>;
 type RecoveryFacts = Readonly<{
   moon: Runtime; control: Control; store: TableStore;
-  recovered: Readonly<{requestIdentity: unknown; requestScope: unknown; computation: DurableOptions['recovered'];
-    recoveryResources?: DurableOptions['recoveryResources']}>;
   continuation: (Partial<StoredProvider> & Readonly<{provider?: StoredProvider}>) | undefined;
   retainRecoveryOwner?: (owner: CleanupOwner) => unknown; signal?: AbortSignal;
-  journalRecovery?: RunJournalEffectRecovery;
-}>;
+}> & (Readonly<{journalRecovery?: undefined; tableRecovery?: undefined;
+  recovered: RecoveryMaterial<LegacyRecoveredTable>}> |
+  Readonly<{journalRecovery: RunJournalEffectRecovery; tableRecovery: JournalTableRecovery;
+    recovered: RecoveryMaterial<Omit<LegacyRecoveredTable, 'storedResults'>>}>);
+type LegacyRecoveredTable = Extract<DurableOptions, {journal?: undefined}>['recovered'];
 type Operation = Readonly<{request_cid: string; catalog_identity_cid: string; action: string;
   table_name: string; namespace: readonly string[]; expected_table: unknown; schema_cid: string}>;
 type PreviewBody = Readonly<{
@@ -170,7 +183,7 @@ type CleanupOwner = Readonly<{
 type StagedResults = Parameters<typeof prepareCompletedEffectfulPublication>[0]['storedResults'];
 type Stage<Results extends StagedResults> = Pick<Publication, 'request' | 'attempt' | 'now' | 'contractLimits'> & Readonly<{
   control: Control; store: TableStore; execution: CaptureResult['execution'] | null;
-  storedResults: Results; computation: DurableOptions['recovered']['computation'];
+  storedResults: Results; computation: LegacyRecoveredTable['computation'];
   preview: IssueCapture['preview']; applyPreview: unknown; ledger: Ledger; body: PreviewBody;
   members: readonly Member[]; scopes: DispatchOwner['scopes']; owner: CleanupOwner; continuationWire: string;
 }>;
@@ -464,12 +477,19 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
 
   async function prepareCaptured(facts: CapturedFacts) {
     const {moon: runMoon, control, store, execution, checkedHost, prepared,
-      identity, compilation, signal} = facts ?? {};
+      identity, compilation, signal, retainEffectResults, retainEffectSource,
+      retainEffectDependency, retainPhysicalTableCapture, readPreparedTableSource} = facts ?? {};
     const plan = facts?.publicationPlan ?? facts?.plan;
     if (runMoon !== moon || !plan || !execution || !checkedHost || !prepared || !identity) {
       fail('InvalidInstalledTableCapture');
     }
     signal?.throwIfAborted();
+    const combined = retainPhysicalTableCapture !== undefined;
+    if (combined !== (retainEffectResults !== undefined) ||
+        combined !== (retainEffectSource !== undefined) ||
+        combined !== (readPreparedTableSource !== undefined)) {
+      fail('InvalidInstalledTableCapture');
+    }
     // This initial source-free authoring profile does not invent Model barrier
     // provenance. A Model-derived Table needs that existing owner's connection.
     if (plan.receiptEvidence?.modelEvidence?.length || plan.captureEvidence?.modelEvidence?.length) {
@@ -518,10 +538,13 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         plan.contractLimits.maxWireBytes, plan.contractLimits.maxNodes, plan.contractLimits.maxDepth))};
     const resultProgress = managedEffect === undefined ? undefined
       : prepareInstalledEffectResultProgress(managedEffect, checkedHost);
-    const storedResults = (await storeCompletedRunResultSet({execution, store, control,
+    const resultInputs = {execution, store, control,
       runDefinition: plan.runDefinition, invocation: plan.invocation, results: plan.results,
       outputLimits: plan.outputLimits, contractLimits: plan.contractLimits,
-      signal, resultProgress}))!;
+      signal, resultProgress};
+    const storedResults = retainEffectResults === undefined
+      ? (await storeCompletedRunResultSet(resultInputs))!
+      : await retainEffectResults(resultInputs, plan);
     const owner = cleanupOwner();
     let inputs: unknown, sources: SourceInventory | undefined, releasedInputs = false;
     const releaseInputs = () => {
@@ -545,6 +568,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         store, control, maxBytes: limits.maxInputBytes, invocation: plan.invocation,
         retention: plan.effectInputRetention, contractLimits: plan.contractLimits,
         localEvidenceContext: plan.localEvidenceContext,
+        retainEffectSource, retainEffectDependency,
         sourceBindingCid: hash({version: 'actql-installed-table-source-binding/0.1',
           run_invocation_cid: plan.invocation.identity, store_authority_cid: store.storeAuthorityCid}), signal});
       if (sources.dependencies !== undefined) retainPinnedEffectDependencyPayloads({sources,
@@ -562,7 +586,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         invocation: plan.invocation,
         resultArtifacts: sources.members.map(member => member.payload.localResultArtifact)});
       await retained.commit();
-      const computation = await issueCompletedEffectfulComputationEvidence({execution,
+      const captureInput: IssueCapture = {execution,
         store, storedResults, control, admission: plan.admission,
         runDefinition: plan.runDefinition, invocation: plan.invocation,
         observation: plan.observation, normalizationJournal: plan.normalizationJournal,
@@ -570,23 +594,28 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         captureEvidence: plan.captureEvidence, preview, plans: [], effectSourceHoldings: retained.holdings,
         connectorRecovery: authored.tableInputs.map((tableInput,index) =>
           capturedTableRecoveryRecord({control, tableInput, tablePreview: authored.tablePreviews[index]})),
-        contractLimits: plan.contractLimits, signal});
+        contractLimits: plan.contractLimits, signal};
+      const captured = combined
+        ? await captureCompletedEffectfulComputationEvidence(captureInput)
+        : {computation: await issueCompletedEffectfulComputationEvidence(captureInput)};
+      const {computation} = captured;
       for (const [index,holding] of retained.holdings.entries()) {
         // A private input schema differs from the public Result projection.
         // Keep its exact checked bytes under the existing Store schema lease;
         // public publication adopts it, or the same cleanup owner releases it.
-        const schema = await store.putPreparedResultSchema(
-          control.tableInputSchemaWire(authored.tableInputs[index]),
-          authored.operations[index].schema_cid, plan.runDefinition.identity);
-        owner.schemas.push(schema.prepared);
+        if (!combined) {
+          const schema = await store.putPreparedResultSchema(
+            control.tableInputSchemaWire(authored.tableInputs[index]),
+            authored.operations[index].schema_cid, plan.runDefinition.identity);
+          owner.schemas.push(schema.prepared);
+        }
         owner.materials.push(await prepareCapturedTableCommit({control, store, holding,
           tableInput: authored.tableInputs[index], identity: authored.identities[index],
           tablePreview: authored.tablePreviews[index], bridge, reservation: limits.reservation,
-          maxBytes: limits.maxInputBytes, limits: limits.material, signal}));
+          maxBytes: limits.maxInputBytes, limits: limits.material, signal,
+          readPreparedSource: readPreparedTableSource}));
       }
       for (const payload of sources.payloads) if (payload.prepared.status().pending) await payload.prepared.release();
-      const ledger = openLedger(identity);
-      owner.setLedger(ledger);
       const applyPreview = effect.admitPreviewIdentity(authored.wire, body.run_identity_cid,
         authored.authoringCid, requestScope, authored.keys, limits.preview.maxWireBytes,
         limits.preview.maxNodes, limits.preview.maxDepth);
@@ -597,15 +626,27 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         request: plan.request, attempt: plan.attempt,
         members: body.effects.map(member => ({effect_id: member.effect_id,
           mapping_cid: member.resolved_mapping_contract_cid}))});
+      const apply = {moon, capturedInputs: authored.capturedInputs,
+        preflight: preflightOf(body, targets, requestScope, authored.keys), members,
+        maxFrontierWork: limits.maxFrontierWork,
+        refreshPreflight: ({preflight, signal}: Parameters<NonNullable<Apply['refreshPreflight']>>[0]) =>
+          refreshCapturedTableTargets({prepared: owner.materials, preflight, signal})};
+      if ('wire' in captured && retainPhysicalTableCapture !== undefined) {
+        const stage = {preview, computation, storedResults, scopes, continuationWire,
+          captureWire: '', ledgerPreview: applyPreview, async releaseInputs() { releaseInputs(); },
+          retainPhysicalCapture: () => retainPhysicalTableCapture(plan.runDefinition, computation, captured.wire),
+          cleanupOwner: owner, dispose: dispose(owner),
+          publication: {contractLimits: plan.contractLimits}, apply,
+        } satisfies JournalEffectCapture & Readonly<{cleanupOwner: CleanupOwner; dispose(): Promise<void>}>;
+        return Object.freeze(stage);
+      }
+      const ledger = openLedger(identity);
+      owner.setLedger(ledger);
       return Object.freeze({...commonStage({control, store, execution, storedResults,
         computation, preview, applyPreview, ledger, body, members, scopes, owner,
         request: plan.request, attempt: plan.attempt, contractLimits: plan.contractLimits,
         now: plan.now, continuationWire}), releaseInputs,
-        apply: {moon, capturedInputs: authored.capturedInputs,
-          preflight: preflightOf(body, targets, requestScope, authored.keys), ledger, members,
-          maxFrontierWork: limits.maxFrontierWork,
-          refreshPreflight: ({preflight,signal}: Parameters<NonNullable<Apply['refreshPreflight']>>[0]) => refreshCapturedTableTargets(
-            {prepared: owner.materials, preflight, signal}),
+        apply: {...apply, ledger,
           bindDispatch: dispatchBinder(control, ledger, owner, body, scopes)}});
     } catch (error) {
       // No physical send is possible during capture preparation. Still retain
@@ -618,7 +659,8 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
           if (payload.prepared.status().pending) await payload.prepared.release();
         }
         releaseInputs();
-        await releaseCompletedRunPreparedPayloads(storedResults, control);
+        if (combined) await returnCompletedEffectCaptureLoans(storedResults, control);
+        else await releaseCompletedRunPreparedPayloads(storedResults, control);
         cleaned = true;
         return true;
       };
@@ -633,7 +675,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
 
   async function prepareRecovered(facts: RecoveryFacts) {
     const {moon: runMoon, control, store, recovered, continuation,
-      retainRecoveryOwner, signal, journalRecovery} = facts ?? {};
+      retainRecoveryOwner, signal, journalRecovery, tableRecovery} = facts ?? {};
     if (runMoon !== moon || !recovered?.computation) fail('InvalidInstalledTableRecovery');
     const provider = (continuation?.provider ?? continuation) as StoredProvider | undefined;
     if (provider?.version !== 'actql-installed-table-continuation/0.1' ||
@@ -641,7 +683,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       !Array.isArray(provider.members)) fail('InstalledTableContinuationMismatch');
     if (provider.binding_cid !== bindingCid) fail('InstalledTableInstallationChanged');
     const {requestIdentity, requestScope, computation: durable} = recovered;
-    const {preview, computation, storedResults} = durable;
+    const {preview, computation} = durable;
     const previewWire = control.effectComputationPreviewWire(preview);
     const body = JSON.parse(previewWire) as PreviewBody;
     if (body.effects.length !== provider.members.length || body.effects.length > limits.maxMembers) {
@@ -678,17 +720,22 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       const progress = journalRecovery?.prepare(original, keys);
       const recorded = progress ?? ledger!.recoverClaimFacts(original);
       const recoveredInputs: Awaited<ReturnType<typeof prepareRecoveredTableInput>>[] = [];
-      const inventory = prepareCompletedEffectfulPublication({execution: null,
-        store, control, storedResults, computation, preview});
+      const storedResults = 'storedResults' in durable ? durable.storedResults : undefined;
+      const inventory = storedResults === undefined ? undefined :
+        prepareCompletedEffectfulPublication({execution: null, store, control, storedResults, computation, preview});
       for (let index=0; index<targets.length; index++) {
-        const input = await prepareRecoveredTableInput({recovered: durable, store,
-          control, memberIndex: index, requestScope, contractLimits: localContractLimits,
-          tableLimits: limits.material, bridge, signal,
-          recoveryResources: recovered.recoveryResources});
+        const options = {store, control, memberIndex: index, requestScope, contractLimits: localContractLimits,
+          tableLimits: limits.material, bridge, signal, recoveryResources: recovered.recoveryResources};
+        if (tableRecovery === undefined && storedResults === undefined) fail('InvalidInstalledTableRecovery');
+        const input = await prepareRecoveredTableInput(tableRecovery === undefined
+          ? {...options, recovered: {...durable, storedResults: storedResults!}}
+          : {...options, recovered: durable, journal: tableRecovery});
         recoveredInputs.push(input);
-        const schema = await store.putPreparedResultSchema(input.schemaWire,
-          (JSON.parse(input.operationWire) as Operation).schema_cid, inventory.chain.runDefinition.identity);
-        owner.schemas.push(schema.prepared);
+        if (inventory !== undefined) {
+          const schema = await store.putPreparedResultSchema(input.schemaWire,
+            (JSON.parse(input.operationWire) as Operation).schema_cid, inventory.chain.runDefinition.identity);
+          owner.schemas.push(schema.prepared);
+        }
       }
       const scopes = scopesOf(targets);
       // Read evidence under the installation's current gate before any lookup
@@ -738,7 +785,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
           recoveredTargetGuards: (_preview: unknown, _members: readonly Member[], maxWork: number) =>
             progress.targetGuards(maxWork),
         };
-        return Object.freeze({preview, computation, storedResults, scopes,
+        return Object.freeze({preview, computation, scopes,
           continuationWire: wire(provider), cleanupOwner: owner, dispose: dispose(owner),
           apply: {moon, store, publicationControl: control, computation, preview, ledger: resumeLedger,
             requestScope, programId: provider.program_id, nodeId: provider.stage_id,
@@ -778,7 +825,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
               binding, applyPreview, journalRecovery.dispatch(progress.recorded)),
           }});
       }
-      if (ledger === undefined) fail('InvalidInstalledTableRecovery');
+      if (ledger === undefined || storedResults === undefined) fail('InvalidInstalledTableRecovery');
       return Object.freeze({...commonStage({control, store, execution: null, storedResults,
         computation, preview, applyPreview, ledger, body, members: recorded.members, scopes,
         owner, request: provider.request,

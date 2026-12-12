@@ -1,9 +1,10 @@
 // Table-specific projections under the existing capture, Store and Effect
 // owners. This module neither recreates Compute nor grants approval/send rights.
 import {prepareCompletedEffectfulPublication, prepareCompletedEffectSourceMembers,
-  confirmCompletedEffectfulApplySources, type recoverCompletedEffectfulComputation}
+  confirmCompletedEffectfulApplySources, type recoverCompletedEffectfulComputation,
+  type admitCompletedEffectfulRecoveryRecord}
   from '../host-common/completed-run-publication.mjs';
-import {readRecoveredEffectTableInput} from './effect-source-holdings.mjs';
+import {readRecoveredEffectTableInput, type ReadSavedTableSource} from './effect-source-holdings.mjs';
 import {constructEffectfulPublication} from '../host-common/run-publication.mjs';
 
 
@@ -32,13 +33,18 @@ type RecoveryControl = PublicationOptions['control'] &
     recoveredTablePreviewMatchesSource(preview: RecoveredPreview, source: PublicationInventory['effectSources'][number]): boolean;
 }>;
 type RecoveredTableStore = PublicationOptions['store'] & Parameters<typeof readRecoveredEffectTableInput>[0]['store'];
-type RecoveryOwner = Readonly<{recovered: Recovered; store: RecoveredTableStore;
-  control: RecoveryControl; source: ReturnType<typeof prepareCompletedEffectSourceMembers>[number]}>;
+type Source = ReturnType<typeof prepareCompletedEffectSourceMembers>[number];
+type RecoveryOwner = Readonly<{store: RecoveredTableStore; control: RecoveryControl; source: Source;
+  assertAvailable(): void; confirmSources?(): Promise<unknown>; readSavedSource?: ReadSavedTableSource}>;
+type CheckedCapture = ReturnType<typeof admitCompletedEffectfulRecoveryRecord>;
+export type JournalTableRecovery = Readonly<{admitted: Pick<CheckedCapture['admitted'], 'invocation' | 'capturedRun'>;
+  sources: CheckedCapture['sources']; current(): void; readSavedSource: ReadSavedTableSource}>;
 type PreparedInput = Readonly<{tablePreview: RecoveredPreview; operationWire: string; mappingWire: string; schemaWire: string}>;
-type RecoveryOptions = Omit<RecoveryOwner, 'source'> & Readonly<{
+type RecoveryOptions = Pick<RecoveryOwner, 'store' | 'control'> & Readonly<{
   memberIndex: number; requestScope: unknown; contractLimits: ContractLimits; tableLimits: MaterialLimits;
   bridge: Bridge; signal?: AbortSignal; recoveryResources?: Parameters<typeof constructEffectfulPublication>[0];
-}>;
+}> & (Readonly<{recovered: Recovered; journal?: undefined}> |
+  Readonly<{recovered: Pick<Recovered, 'preview' | 'connectorRecovery'>; journal: JournalTableRecovery}>);
 
 const owners = new WeakMap<PreparedInput, RecoveryOwner>();
 const fail: (code: string) => never = code => { throw Object.assign(new Error(code), {code}); };
@@ -57,16 +63,26 @@ export function capturedTableRecoveryRecord({control, tableInput, tablePreview}:
       schema_wire: control.tableInputSchemaWire(tableInput)})});
 }
 
-export async function prepareRecoveredTableInput({recovered, store, control,
-  memberIndex, requestScope, contractLimits, tableLimits, bridge, signal, recoveryResources}: RecoveryOptions) {
+export async function prepareRecoveredTableInput(options: RecoveryOptions) {
+  const {recovered, journal, store, control, memberIndex, requestScope,
+    contractLimits, tableLimits, bridge, signal, recoveryResources} = options;
   signal?.throwIfAborted();
   if (typeof bridge?.admitStorageMapping !== 'function') fail('MissingTableMappingValidator');
-  const publicationOptions: PublicationOptions = {execution: null,
-    store, control, storedResults: recovered.storedResults,
-    computation: recovered.computation, preview: recovered.preview};
-  const inventory = prepareCompletedEffectfulPublication(publicationOptions);
-  const source = prepareCompletedEffectSourceMembers(publicationOptions)
-    .find(value => value.memberIndex === memberIndex);
+  let invocation, capturedRun, source, assertAvailable, confirmSources;
+  if (options.journal === undefined) {
+    const {computation, storedResults, preview} = options.recovered;
+    const publicationOptions: PublicationOptions = {execution: null, store, control, storedResults, computation, preview};
+    const inventory = prepareCompletedEffectfulPublication(publicationOptions);
+    ({invocation, capturedRun} = inventory.chain);
+    source = prepareCompletedEffectSourceMembers(publicationOptions).find(value => value.memberIndex === memberIndex);
+    assertAvailable = () => {prepareCompletedEffectfulPublication(publicationOptions);};
+    confirmSources = () => confirmCompletedEffectfulApplySources({store, control, computation, preview});
+  } else {
+    options.journal.current();
+    ({invocation, capturedRun} = options.journal.admitted);
+    source = options.journal.sources.find(value => value.memberIndex === memberIndex);
+    assertAvailable = options.journal.current;
+  }
   const records = recovered.connectorRecovery.filter(value => value.memberIndex === memberIndex);
   if (source === undefined || records.length !== 1 || records[0].kind !== 'table_commit') {
     fail('MissingTableRecoveryMaterial');
@@ -84,12 +100,12 @@ export async function prepareRecoveredTableInput({recovered, store, control,
   // its SAME retained Read before the whole captured-context inverse; its
   // typed original and current/cleanup fences are not a replacement budget.
   const tablePreview = recoveryResources === undefined
-    ? control.bindRecoveredTablePreview(inventory.preview, memberIndex,
-      inventory.chain.invocation, source.source, inventory.chain.capturedRun,
+    ? control.bindRecoveredTablePreview(recovered.preview, memberIndex,
+      invocation, source.source, capturedRun,
       requestScope, mapping.wire, store.storeAuthorityCid, contractLimits, tableLimits)
-    : constructEffectfulPublication(recoveryResources, inventory.chain.capturedRun,
-      control, control.bindRecoveredTablePreview, [inventory.preview, memberIndex,
-        inventory.chain.invocation, source.source, inventory.chain.capturedRun,
+    : constructEffectfulPublication(recoveryResources, capturedRun,
+      control, control.bindRecoveredTablePreview, [recovered.preview, memberIndex,
+        invocation, source.source, capturedRun,
         requestScope, mapping.wire, store.storeAuthorityCid, contractLimits, tableLimits]);
   if (tablePreview.operationWire !== saved.operation_wire ||
       records[0].observationCid !== JSON.parse(tablePreview.operationWire).request_cid) {
@@ -97,16 +113,13 @@ export async function prepareRecoveredTableInput({recovered, store, control,
   }
   const schemaWire = control.checkRecoveredTableSchemaWire(tablePreview,
     saved.schema_wire, tableLimits);
-  await confirmCompletedEffectfulApplySources({store, control,
-    computation: recovered.computation, preview: recovered.preview});
-  prepareCompletedEffectfulPublication({execution: null, store, control,
-    storedResults: recovered.storedResults, computation: recovered.computation,
-    preview: recovered.preview});
+  if (confirmSources !== undefined) await confirmSources();
+  assertAvailable();
   signal?.throwIfAborted();
   const prepared = Object.freeze({tablePreview,
     operationWire: tablePreview.operationWire, mappingWire: tablePreview.mappingWire,
     schemaWire});
-  owners.set(prepared, {recovered, store, control, source});
+  owners.set(prepared, {store, control, source, assertAvailable, confirmSources, readSavedSource: journal?.readSavedSource});
   return prepared;
 }
 
@@ -116,10 +129,7 @@ export async function prepareRecoveredTableInput({recovered, store, control,
 export function assertRecoveredTableInputAvailable(prepared: PreparedInput) {
   const owner = owners.get(prepared);
   if (owner === undefined) fail('ForeignRecoveredTableInput');
-  const {recovered, store, control} = owner;
-  prepareCompletedEffectfulPublication({execution: null, store, control,
-    storedResults: recovered.storedResults, computation: recovered.computation,
-    preview: recovered.preview});
+  owner.assertAvailable();
 }
 
 export async function readRecoveredTableInput({prepared, maxBytes, signal}: Readonly<{
@@ -127,14 +137,13 @@ export async function readRecoveredTableInput({prepared, maxBytes, signal}: Read
 }>): Promise<readonly unknown[]> {
   const owner = owners.get(prepared);
   if (owner === undefined) fail('ForeignRecoveredTableInput');
-  const {recovered, store, control, source} = owner;
+  const {store, control, source, confirmSources, readSavedSource} = owner;
   // Recheck current owners and custody after awaits and before physical read.
   assertRecoveredTableInputAvailable(prepared);
-  await confirmCompletedEffectfulApplySources({store, control,
-    computation: recovered.computation, preview: recovered.preview});
+  if (confirmSources !== undefined) await confirmSources();
   const assertAvailable = () => assertRecoveredTableInputAvailable(prepared);
   assertAvailable();
   return readRecoveredEffectTableInput({store, control, source: source.source,
     artifact: source.artifact, tablePreview: prepared.tablePreview, maxBytes, signal,
-    assertAvailable});
+    assertAvailable, readSavedSource});
 }

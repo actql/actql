@@ -1019,7 +1019,7 @@ export async function captureCompletedEffectfulComputationEvidence(
 
 // The capture wire and its semantic CID come from the original computation.
 // Physical custody uses the same Run-and-Store derived holding on both routes.
-function prepareEffectfulCaptureHolding(store: Pick<CaptureStore, 'storeAuthorityCid'> & HoldingStore,
+export function prepareEffectfulCaptureHolding(store: Pick<CaptureStore, 'storeAuthorityCid'> & HoldingStore,
   control: Pick<CaptureControl, 'effectComputationRecordHoldingCid'>, runDefinition: Contract,
   computation: Computation, wire: string) {
   return preparePrivatePublicationHolding(store, Object.freeze({

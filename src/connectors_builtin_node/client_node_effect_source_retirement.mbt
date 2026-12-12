@@ -471,6 +471,11 @@ pub(all) struct ClientNodeEffectSourceRetirementOriginals {
     @publication.PublicationContract,
     (FixedArray[@publication.CapturedEffectSourceArtifact]) -> Unit,
   ) -> Unit
+  // True defers reclamation until the scoped file reader supplies sources.
+  with_physical_captured_sources : (
+    @publication.PublicationContract,
+    (FixedArray[@publication.CapturedEffectSourceArtifact]) -> Unit,
+  ) -> Bool
   storage : ClientNodeModelEvidenceStorage
   live : (String) -> Bool
   stopped : (@publication_host.ClientLocalExecutionOwnerOriginal) -> Bool
@@ -561,7 +566,7 @@ fn node_effect_source_retirement_group(
   run : NodeEffectSourceRetirementRun,
   scope : ClientNodeEffectSourceRetirementScope,
   originals : ClientNodeEffectSourceRetirementOriginals,
-) -> Result[EffectSourceRetirementGroup, @node_journal.HostError] {
+) -> Result[EffectSourceRetirementGroup?, @node_journal.HostError] {
   let pending = node_publication_coded_error("EffectCaptureCleanupPending")
   let material = @payload.publication_payload_material_identity(
     candidate.request,
@@ -597,7 +602,7 @@ fn node_effect_source_retirement_group(
         ) else {
         return Err(pending)
       }
-      Ok({ peers: [], last: true, })
+      Ok(Some({ peers: [], last: true, }))
     }
     @publication_host.TerminalEffectInput(checkpoint) => {
       let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
@@ -617,7 +622,7 @@ fn node_effect_source_retirement_group(
           originals.storage.fund,
           selected=Some(run.selection),
         )
-        is Ok(Some(capture)) &&
+        is Ok(capture) &&
         @publication.admit_publication_contract(
           "effect_source_artifact",
           custody.source_wire,
@@ -702,11 +707,48 @@ fn node_effect_source_retirement_group(
         Ok({ peers: FixedArray::from_array(peers), last: remaining == 1, })
       }
       let group : Ref[
-        Result[EffectSourceRetirementGroup, @node_journal.HostError],
+        Result[EffectSourceRetirementGroup?, @node_journal.HostError],
       ] = Ref(Err(pending))
-      (originals.with_captured_sources)(capture, admitted_run.definition, sources => {
-        group.val = select(sources)
-      })
+      fn selected(
+        sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+      ) {
+        group.val = select(sources).map(value => Some(value))
+      }
+      match capture {
+        Some(bytes) =>
+          (originals.with_captured_sources)(
+            bytes,
+            admitted_run.definition,
+            selected,
+          )
+        None => {
+          // Only the authenticated Table continuation can request a file
+          // read. An absent inline capture remains a custody error.
+          guard read_node_effect_checkpoint_continuation(
+              rows,
+              checkpoint,
+              originals.storage,
+              selected=Some(run.selection),
+            )
+            is Ok(continuation) else {
+            return Err(pending)
+          }
+          let wire = @utf8.decode(continuation) catch {
+            _ => return Err(pending)
+          }
+          guard node_effect_has_physical_capture(wire) else {
+            return Err(pending)
+          }
+          // The Host may obtain the scoped file loan outside this Read.
+          // A subsequent call repeats admission before any change to custody.
+          if (originals.with_physical_captured_sources)(
+              admitted_run.definition,
+              selected,
+            ) {
+            return Ok(None)
+          }
+        }
+      }
       group.val
     }
   }
@@ -854,6 +896,7 @@ pub fn client_retire_node_effect_source_holding(
         node_effect_source_retirement_group(
           rows, read, candidate, run, scope, originals,
         ).bind(group => {
+          guard group is Some(group) else { return Ok(None) }
           prepare_node_effect_source_reclamation(
             read,
             candidate,

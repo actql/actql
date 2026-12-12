@@ -213,7 +213,7 @@ export async function openOrdinaryValuesPublisher(
         if (privateEvidence !== undefined) fail('PublicationStoreOwnershipLost');
         return privateEvidence = openPrivateEvidence(key);
       },
-      async withTableEffectEvidence<Value>(use: (evidence: TableEvidence) => Value) {
+      async withTableEffectEvidence<Value>(use: (evidence: TableEvidence) => Value): Promise<Awaited<Value>> {
         assertOwnerCurrent();
         const owner = privateEvidence ??= openPrivateEvidence(undefined);
         const key = await selectCheckpointEvidenceKey();

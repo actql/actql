@@ -8860,6 +8860,7 @@ pub(all) struct ClientNodeEffectSourceRetirementOriginals {
   features : FixedArray[Bool]
   fund_submission : (String, Int32, Double, Double, Int32, Int32) -> Bool
   with_captured_sources : (Bytes, @run_publication.PublicationContract, (FixedArray[@run_publication.CapturedEffectSourceArtifact]) -> Unit) -> Unit
+  with_physical_captured_sources : (@run_publication.PublicationContract, (FixedArray[@run_publication.CapturedEffectSourceArtifact]) -> Unit) -> Bool
   storage : ClientNodeModelEvidenceStorage
   live : (String) -> Bool
   stopped : (@run_publication_host.ClientLocalExecutionOwnerOriginal) -> Bool

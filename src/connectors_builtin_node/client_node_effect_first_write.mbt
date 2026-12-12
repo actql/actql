@@ -1629,11 +1629,12 @@ pub(all) struct ClientNodeEffectResumeMaterials {
 }
 
 ///|
-fn read_node_effect_captured_material(
+fn read_node_effect_checkpoint_continuation(
   rows : @node_journal.ReadRows,
   checkpoint : @checkpoint.SealedCheckpoint,
   storage : ClientNodeModelEvidenceStorage,
-) -> Result[(Bytes, Bytes), ClientNodeEffectResolutionIssue] {
+  selected~ : @publication_host.ClientJournalPointSelection? = None,
+) -> Result[Bytes, ClientNodeEffectResolutionIssue] {
   let cid = checkpoint.checkpoint_cid
   guard @publication.private_evidence_aad(
       "continuation_record",
@@ -1647,10 +1648,24 @@ fn read_node_effect_captured_material(
       aad,
       storage,
       storage.fund,
+      selected~,
     )
     is Ok(Some(continuation)) &&
     "sha256:" + @sha.hex(continuation) ==
     checkpoint.checkpoint.continuation_state_cid else {
+    return Err(Changed)
+  }
+  Ok(continuation)
+}
+
+///|
+fn read_node_effect_captured_material(
+  rows : @node_journal.ReadRows,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  storage : ClientNodeModelEvidenceStorage,
+) -> Result[(Bytes, Bytes), ClientNodeEffectResolutionIssue] {
+  guard read_node_effect_checkpoint_continuation(rows, checkpoint, storage)
+    is Ok(continuation) else {
     return Err(Changed)
   }
   let continuation_wire = @utf8.decode(continuation) catch {
@@ -1659,6 +1674,7 @@ fn read_node_effect_captured_material(
   if node_effect_has_physical_capture(continuation_wire) {
     return Ok((continuation, b""))
   }
+  let cid = checkpoint.checkpoint_cid
   let (capture_key, capture_reservation) = effect_checkpoint_capture_point(cid)
   guard @publication.private_evidence_aad("effect_capture", cid)
     is Some(capture_aad) &&

@@ -224,6 +224,9 @@ test "the Effect holding entry skips published and fenced originals before loadi
     with_captured_sources: (_, _, _) => {
       abort("Published input attempted to restore shared evidence")
     },
+    with_physical_captured_sources: (_, _) => {
+      abort("Published input attempted to restore a physical capture")
+    },
     storage: {
       key: b"",
       files,
