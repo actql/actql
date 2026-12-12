@@ -155,16 +155,7 @@ fn node_wait_stopped(
 }
 
 ///|
-/// Settlement of the execution notification wakes the wait. Credential
-/// cleanup still owns its acknowledgement and any refusal it returns.
-extern "js" fn node_wait_publication_action(
-  notification : () -> @js_async.Promise[Unit],
-  cleanup : () -> @js_async.Promise[Unit],
-) -> () -> @js_async.Promise[Unit] =
-  #|(notification, cleanup) => async () => {
-  #|  try { await notification(); } catch {}
-  #|  await cleanup();
-  #|}
+extern "js" fn node_wait_status(state : NodeWaitState) -> String = "(state) => state.status"
 
 ///|
 #export_name("clientNodeWaitRun")
@@ -175,7 +166,7 @@ pub fn client_node_wait_run(
   cleanup : () -> @js_async.Promise[Unit],
   observe : () -> @js_async.Promise[NodeWaitState],
 ) -> @js_async.Promise[NodeWaitOutcome] {
-  let publication = node_wait_publication_action(notification, cleanup)
+  let rejected : Ref[@node_journal.HostError?] = Ref(None)
   @js_async.Promise::from_async(() => {
     let ports : @publication_host.ClientWaitPorts[
       NodeWaitState,
@@ -192,8 +183,18 @@ pub fn client_node_wait_run(
         })
       },
       await_publication: () => {
+        // A rejected execution can have committed a failed Run. Keep the
+        // original error until the authorized observation proves that outcome.
+        match
+          wait_for_node_action(request, (boundary, done, refused) => {
+            await_node_wait_step(boundary, Some(notification), 0, done, refused)
+          }) {
+          Err(WaitHostFailure(cause)) => rejected.val = Some(cause)
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
         wait_for_node_action(request, (boundary, done, refused) => {
-          await_node_wait_step(boundary, Some(publication), 0, done, refused)
+          await_node_wait_step(boundary, Some(cleanup), 0, done, refused)
         })
       },
       await_change: () => {
@@ -210,6 +211,12 @@ pub fn client_node_wait_run(
       observe_status: () => {
         wait_for_node_action(request, (boundary, done, refused) => {
           await_node_wait_status(boundary, observe, done, refused)
+        }).bind(state => {
+          if rejected.val is Some(cause) && node_wait_status(state) != "failed" {
+            Err(WaitHostFailure(cause))
+          } else {
+            Ok(state)
+          }
         })
       },
       state_wire: state => {

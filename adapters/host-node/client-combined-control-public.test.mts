@@ -297,6 +297,12 @@ test('combined wait observes the authorized failed Run after a rejected executio
   assert.deepEqual(result, {state});
   assert.deepEqual(actions.splice(0), ['authorize', 'notification', 'cleanup', 'observe']);
 
+  const invalid = new Error('MissingEntry');
+  const unresolved = await moon.clientNodeWaitRun(request, authorize(true),
+    async () => {throw invalid;}, cleanup, async () => ({...state, status: 'needs_reconciliation'}));
+  assert.deepEqual(unresolved, {failure: invalid});
+  assert.deepEqual(actions.splice(0), ['authorize', 'cleanup']);
+
   const problem = new Error('CredentialCleanupFailed');
   const refused = await moon.clientNodeWaitRun(request, authorize(true), notification, async () => {
     actions.push('cleanup');
