@@ -21,7 +21,7 @@ pub fn client_commit_node_effect_dispatch_batch(
     input,
     access,
     IssueDispatch(clock),
-    (original, records, fund_output) => {
+    (original, records, fund_output, _) => {
       original
       .prepare_dispatch_batch_write(
         claims,
@@ -60,6 +60,7 @@ pub fn client_record_node_effect_dispatch_batch_response(
     original,
     records,
     fund_output,
+    _,
   ) => {
     original
     .prepare_dispatch_batch_response(
@@ -87,6 +88,7 @@ pub fn client_record_node_effect_dispatch_batch_unknown(
     original,
     records,
     fund_output,
+    _,
   ) => {
     original
     .prepare_dispatch_batch_unknown(
@@ -118,6 +120,7 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
     original,
     records,
     fund_output,
+    scratch,
   ) => {
     original
     .prepare_dispatch_batch_outcomes(
@@ -128,6 +131,9 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
       body,
       (namespace_name, key, bound) => records.point(namespace_name, key, bound),
       fund_output,
+      before_receipt_encode=(bytes, nodes, depth) => {
+        scratch.fund_output(bytes, nodes, depth)
+      },
     )
     .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
   })
@@ -844,6 +850,7 @@ fn[Reply] commit_node_effect_write_original(
       Unit,
       @publication_host.ClientJournalEncodingIssue,
     ],
+    ClientNodeEffectJournalAccess,
   ) -> Result[
     (Reply, @publication_host.ClientJournalPhysicalWritePlan?),
     ClientNodeEffectResolutionIssue,
@@ -913,6 +920,7 @@ fn[Reply] commit_node_effect_write_original(
               original,
               client_bind_node_publication_read(loan, funding.fund_body, None),
               (bytes, nodes, depth) => output.fund_output(bytes, nodes, depth),
+              funding,
             )
           },
         )
