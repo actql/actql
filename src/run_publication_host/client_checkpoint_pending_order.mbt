@@ -127,14 +127,21 @@ pub fn[E] read_client_pending_run_checkpoint(
       fund,
       ConfiguredMetadata,
       kind=effect_run_checkpoint_kind(run, location),
-    ).map(original => {
+    ).bind(original => {
       match original {
         Some(PendingEffect(waiting)) =>
-          match observed_at {
-            Some(at) => waiting.pending_page_original(at)
-            None => waiting.pending_index_original()
+          if !is_source_read_checkpoint_id(location.checkpoint_id) ||
+            source_read_identity_matches(waiting.checkpoint.artifact) {
+            Ok(
+              match observed_at {
+                Some(at) => waiting.pending_page_original(at)
+                None => waiting.pending_index_original()
+              },
+            )
+          } else {
+            Err(custody_lost)
           }
-        _ => None
+        _ => Ok(None)
       }
     })
   }
@@ -166,6 +173,7 @@ pub fn[E] read_client_pending_run_checkpoint(
 pub(all) enum ClientCheckpointReviewOriginal {
   EffectReview(ClientEffectCheckpointOriginal)
   TargetReadReview(ClientEffectCheckpointOriginal)
+  SourceReadReview(ClientEffectCheckpointOriginal)
   ModelReview(ClientModelWaitingOriginal)
   ClosedModelReview(ClientClosedModelCheckpointOriginal)
 }
@@ -209,14 +217,22 @@ pub fn[E] read_client_checkpoint_review_original(
         fund,
         effect_binding,
         kind~,
-      ).map(original => {
-        original.map(value => {
-          if kind == @checkpoint.ReadAccess {
-            TargetReadReview(value)
-          } else {
-            EffectReview(value)
-          }
-        })
+      ).bind(original => {
+        guard original is Some(value) else { return Ok(None) }
+        if kind != @checkpoint.ReadAccess {
+          return Ok(Some(EffectReview(value)))
+        }
+        if !is_source_read_checkpoint_id(location.checkpoint_id) {
+          return Ok(Some(TargetReadReview(value)))
+        }
+        let artifact = match value {
+          PendingEffect(waiting) => waiting.checkpoint.artifact
+          ClosedEffect(closed) => closed.checkpoint.artifact
+        }
+        guard source_read_identity_matches(artifact) else {
+          return Err(custody_lost)
+        }
+        Ok(Some(SourceReadReview(value)))
       })
     }
     if location.state is ActiveCheckpointLocator &&
@@ -304,12 +320,39 @@ fn effect_run_checkpoint_kind(
   run : ClientRunJournalEncoding,
   locator : ClientCheckpointLocator,
 ) -> @checkpoint.CheckpointKind {
-  if @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
-    locator.checkpoint_id.has_prefix(run_id + "-target-") {
+  // The ID only selects a decoder. A Source review must also re-derive the
+  // ID from the checkpoint's admitted Run and required artifact.
+  if is_source_read_checkpoint_id(locator.checkpoint_id) ||
+    (
+      @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
+      locator.checkpoint_id.has_prefix(run_id + "-target-")
+    ) {
     @checkpoint.ReadAccess
   } else {
     @checkpoint.EffectSet
   }
+}
+
+///|
+fn is_source_read_checkpoint_id(value : String) -> Bool {
+  value.has_prefix("source-") &&
+  valid_client_request_cid("sha256:" + value[7:].to_owned())
+}
+
+///|
+fn source_read_identity_matches(
+  artifact : @checkpoint.SealedCheckpoint,
+) -> Bool {
+  let checkpoint = artifact.checkpoint
+  guard checkpoint.kind == @checkpoint.ReadAccess &&
+    checkpoint.subject is @checkpoint.RunUnit(run_id~, ..) else {
+    return false
+  }
+  @checkpoint.effect_source_read_checkpoint_id(
+    run_id,
+    checkpoint.required_artifact_cid,
+  ) ==
+  Some(checkpoint.checkpoint_id)
 }
 
 ///|

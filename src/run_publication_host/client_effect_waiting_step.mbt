@@ -245,9 +245,9 @@ fn encode_claimed_waiting_run(
 }
 
 ///|
-/// Select the Target wait before computing the Effect. Its Write contains
-/// only the original Run and the two existing Checkpoint indexes.
-pub fn ClientLocalNodeValuesStartStep::prepare_effect_target_waiting(
+/// Select the read wait before computing the Effect. Its Write contains only
+/// the original Run and the two existing Checkpoint indexes.
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_read_waiting(
   self : Self,
   artifact : @checkpoint.SealedCheckpoint,
   authorization : ClientEffectCheckpointAuthorization,
@@ -261,6 +261,7 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_target_waiting(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  review? : String,
 ) -> Result[
   (ClientJournalPhysicalWritePlan, ClientCheckpointJournalRecord),
   ClientEffectWaitingStepIssue,
@@ -286,14 +287,29 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_target_waiting(
     artifact.checkpoint.phase == @checkpoint.Preflight else {
     return Err(Checkpoint(UnsupportedReview))
   }
-  match
-    validate_client_effect_checkpoint_subject(
-      materials.allowed,
-      definition,
-      artifact,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Checkpoint(issue))
+  if is_source_read_checkpoint_id(artifact.checkpoint.checkpoint_id) {
+    let limits = client_checkpoint_journal_limits()
+    guard review is Some(review) &&
+      @scalar.admit_utf8_length(review, limits.max_wire_bytes) is Ok(bytes) &&
+      before_encode(0, bytes.min(limits.max_nodes), limits.max_depth, 4 * bytes)
+      is Ok(_) else {
+      return Err(Encoding(CapacityExceeded))
+    }
+    guard matches_client_effect_source_read_review(
+      request, materials, artifact, authorization, review,
+    ) else {
+      return Err(Checkpoint(ForeignSubject))
+    }
+  } else {
+    match
+      validate_client_effect_checkpoint_subject(
+        materials.allowed,
+        definition,
+        artifact,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(Checkpoint(issue))
+    }
   }
   match
     validate_client_effect_checkpoint_lifetime(
@@ -362,6 +378,62 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_target_waiting(
       checkpoint,
     ),
   )
+}
+
+///|
+/// A Source review retains the Source's scope and occurrence. The Effect
+/// compilation supplies the parent unit, and no Target unit grants access.
+fn matches_client_effect_source_read_review(
+  request : ClientRequestIdentity,
+  materials : ClientEffectRunMaterials,
+  artifact : @checkpoint.SealedCheckpoint,
+  authorization : ClientEffectCheckpointAuthorization,
+  wire : String,
+) -> Bool {
+  let checkpoint = artifact.checkpoint
+  let definition = materials.run_definition
+  let limits = client_checkpoint_journal_limits()
+  guard source_read_identity_matches(artifact) &&
+    checkpoint.subject
+    is @checkpoint.RunUnit(run_id~, unit_id~, run_definition_cid~) &&
+    @publication.run_definition_run_id(definition) is Ok(actual_run_id) &&
+    run_id == actual_run_id &&
+    run_definition_cid == @publication.publication_contract_identity(definition) &&
+    requested_effect_stop_value(wire, limits) is Ok(review) &&
+    @canonical.object_field(review, "configuration_cid")
+    is Some(String(configuration)) &&
+    authorization.configuration_cid == Some(configuration) &&
+    @canonical.object_field(review, "scope") is Some(scope) &&
+    @canonical.object_field(scope, "version")
+    is Some(String("actql-effect-source-read-scope/0.1")) &&
+    @canonical.object_field(scope, "run_definition_cid")
+    is Some(String(scope_definition)) &&
+    scope_definition == run_definition_cid &&
+    @canonical.object_field(scope, "authority_scope_cid")
+    is Some(String(authority_scope)) &&
+    authority_scope == client_request_authority_scope_cid(request) &&
+    @canonical.object_field(scope, "unit_id") is Some(String(scope_unit)) &&
+    scope_unit == unit_id &&
+    @canonical.object_field(scope, "occurrence") is Some(occurrence) &&
+    @canonical.object_field(occurrence, "task") is Some(Number(task)) &&
+    task >= 0.0 &&
+    task <= 2147483647.0 &&
+    task == task.to_int().to_double() &&
+    unit_id ==
+    client_effect_compilation_unit_id(materials.compilation) +
+    "-source-" +
+    task.to_int().to_string() else {
+    return false
+  }
+  (@canonical.cid_value(
+    scope,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ) ==
+  checkpoint.required_artifact_cid) catch {
+    _ => false
+  }
 }
 
 ///|

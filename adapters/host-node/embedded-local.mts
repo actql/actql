@@ -6014,6 +6014,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const acquisitions = moon.clientProgramEffectAcquisitionCount(prepared);
       const acquiredComputation = selection !== undefined || acquisitions !== 0 ||
         moon.clientProgramEffectSerializationOccurrences(prepared).length !== 0;
+      const {validUntil} = control.runDefinitionLifetime(facts.runDefinition, ref.runDefinitionCid);
       const resultDataPolicy = selection !== undefined && acquisitions === 0
         ? control.admitSourceFreeResultPolicy(facts.resultPolicyOriginal!, localContractLimits)
         : undefined;
@@ -6029,6 +6030,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       let captured: Capture | undefined;
       let waitingCapture: WaitingCapture | undefined;
       let waiting: Awaited<ReturnType<typeof persistCheckpoint>> | undefined;
+      function readCheckpointPort() {
+        let original: Readonly<{review: string; continuation: string}> | undefined;
+        return {
+          journal: {submitResolution: resolveCheckpoints,
+            async persistCheckpoint(gate: Parameters<typeof persistTargetCheckpoint>[0]) {
+              if (original === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
+              const {review, continuation} = original;
+              original = undefined;
+              waiting = await persistTargetCheckpoint(gate, continuation, review);
+              return waiting;
+            }},
+          async hold(_id: string, runDefinitionCid: string, review: string, continuation: string) {
+            if (runDefinitionCid !== ref.runDefinitionCid) throw clientOperationError('EffectContinuationRunMismatch');
+            original = {review, continuation};
+            return [bytesCid(review), bytesCid(continuation)];
+          },
+        };
+      }
       const sourcePayloads = new Map<object, Readonly<{payload: CapturePayload; source: object}>>();
       const originals: WaitingCapture['originals'][number][] = [];
       const sourceShares: WaitingCapture['source_shares'][number][] = [];
@@ -6172,6 +6191,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             declaredResults: moon.clientProgramEffectCompilationResultNames(compilation),
             unitId: moon.clientProgramEffectCompilationUnitId(compilation),
             principalId: local.principal, signal, assertContinuationCurrent: assertCurrent,
+            authorizeSource(input) {
+              const {journal, hold} = readCheckpointPort();
+              return authority.openSourceRead(input, journal, hold, validUntil);
+            },
             ...(fixed === undefined || saved === undefined ? {} : {restore: {
               view: {kind: 'model_invocation', prepareAttemptId: null,
                 runId: fixed.receipt.runId, runDefinitionCid: fixed.receipt.runDefinitionCid},
@@ -6211,24 +6234,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         },
       });
       const target = selectCombinedEffectTarget(facts);
-      const {validUntil} = control.runDefinitionLifetime(facts.runDefinition, ref.runDefinitionCid);
       const targetReads = await combinedEffectTargetReads(target, facts, ref, originalSubmission, signal, assertCurrent,
         input => {
-          let held: Readonly<{review: string; continuation: string}> | undefined;
-          return authority.openTargetRead(input, {
-            submitResolution: resolveCheckpoints,
-            async persistCheckpoint(gate) {
-              if (held === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
-              const {review, continuation} = held;
-              held = undefined;
-              waiting = await persistTargetCheckpoint(gate, continuation, review);
-              return waiting;
-            },
-          }, async (_id, runDefinitionCid, review, continuation) => {
-            if (runDefinitionCid !== ref.runDefinitionCid) throw clientOperationError('EffectContinuationRunMismatch');
-            held = {review, continuation};
-            return [bytesCid(review), bytesCid(continuation)];
-          }, validUntil);
+          const {journal, hold} = readCheckpointPort();
+          return authority.openTargetRead(input, journal, hold, validUntil);
         }, true, retainedApprovals);
       const result = await execute(targetReads);
       if (result?.status === 'waiting_checkpoint') {

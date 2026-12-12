@@ -33,11 +33,13 @@ import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from
 import {EFFECT_TARGET_CONTINUATION, effectTargetReadScope} from
   './effect-target-read-inventory.mjs';
 import {acquisitionsOf, captureEffectTargets, capturedValueCid, capturedValueWire, checkpointRoles, coded,
-  computationSourceCheckpointId, fail, hex, IDENTIFIER, installedEffectApprovalClaims, occurrenceIdentity, occurrenceKey,
+  fail, hex, IDENTIFIER, installedEffectApprovalClaims, occurrenceIdentity, occurrenceKey,
   pluralCapture, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {authorizeLocalCheckpointSigning, createCheckpointReview} from './client-checkpoint-review.mjs';
-import {createCheckpointComputationSource, createCheckpointSourceSelection, createCheckpointAcquisitionAccess}
+import {createCheckpointComputationSource, createCheckpointSourceSelection, createCheckpointAcquisitionAccess,
+  openComputationSourceAuthorization}
   from './client-checkpoint-computation-source.mjs';
+import type {ComputationSourceAuthorization} from './client-checkpoint-computation-source.mjs';
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -126,7 +128,7 @@ type EffectCheckpointInput = Readonly<{
 type EffectCheckpointReply = Readonly<{
   checkpointCid: string; checkpointId: string; runId: string | null; runState?: unknown;
 }>;
-type EffectAuthorizationJournal = Partial<Pick<EffectJournalPort, 'admitResume' | 'inspect' |
+export type EffectAuthorizationJournal = Partial<Pick<EffectJournalPort, 'admitResume' | 'inspect' |
   'enterResumedDispatch' | 'enterResumedReconciliation'>> & Pick<Deferral['journal'], 'submitResolution'> & Readonly<{
     persistCheckpoint(input: EffectCheckpointInput): EffectCheckpointReply | PromiseLike<EffectCheckpointReply>;
   }>;
@@ -855,6 +857,8 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       authorizeLocalSigning(resource: string, subjectCid: string, signal?: AbortSignal): Promise<() => void>;
       openTargetRead(input: TargetAuthorization, journalPort: EffectAuthorizationJournal,
         hold: EffectTargetAuthorizationOwner['hold'], runValidUntil: string): ReturnType<typeof openEffectTargetAuthorization>;
+      openSourceRead(input: ComputationSourceAuthorization, journalPort: EffectAuthorizationJournal,
+        hold: EffectTargetAuthorizationOwner['hold'], runValidUntil: string): ReturnType<typeof openComputationSourceAuthorization>;
     }> & ReturnType<typeof signedCheckpointProofs>) => Value | PromiseLike<Value>): Promise<Value> {
   const {decisionTimeoutMs = 30_000, maxInFlightDecisions, maxRetainedDecisions,
     accountConfig, accountConfiguration, accountConstruction} = options.authorization;
@@ -871,10 +875,23 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       accountConfig, accountConfiguration, accountConstruction,
       decisionOptions: {decisionBudget, decisionTimeoutMs}, installedSources, installedEffectTargets});
     const {gate, binding, effectTargetGate, target} = authority;
+    const installedSource = createCheckpointSourceSelection({sources: options.sources,
+      installedSources: installedSources as (SourceSlot & {gate: Gate})[]});
     return await use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent,
       ...signedCheckpointProofs(signing, principal, gate.configurationCid),
       authorizeLocalSigning: (resource, subjectCid, signal) =>
         authorizeLocalCheckpointSigning(gate, options.siteKey, resource, subjectCid, signal),
+      openSourceRead(input, journalPort, hold, runValidUntil) {
+        const {decide, answeringAuthorities} = options.authorization;
+        const {checkpointTtlMs, maxReviewBytes} = installedCheckpointLimits(options.authorization);
+        const authorities = [...trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
+        return openComputationSourceAuthorization({installedSource, createLocalAuthorizationGate,
+          journalPort, hold, runValidUntil, authorityScopeCid: options.authorityScopeCid,
+          ownerPrincipal: options.ownerPrincipal, accountConstruction,
+          decisionOptions: {decisionBudget, decisionTimeoutMs}, decide: options.decider?.decide ?? decide,
+          answeringAuthorities: options.decider?.answeringAuthorities ?? answeringAuthorities,
+          authorities, binding, checkpointTtlMs, maxReviewBytes, now: Date.now}, input);
+      },
       openTargetRead(input, journalPort, hold, runValidUntil) {
         const selected = options.effectTargets === undefined
           ? input.effectTargetAuthority === undefined && target !== undefined && effectTargetGate !== undefined
@@ -1674,7 +1691,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
       return view?.kind === 'read_access' && view.runId === runId &&
         view.runDefinitionCid === runDefinitionCid &&
         view.requiredArtifact.type === 'read_scope' &&
-        (view.checkpointId === computationSourceCheckpointId(runId,
+        (view.checkpointId === checkpointRuntime.effectSourceReadCheckpointId(runId,
           view.requiredArtifact.cid) ||
           // Already sealed legacy Checkpoints retain their original identity.
           view.checkpointId.startsWith(`${runId}-source-`)) &&

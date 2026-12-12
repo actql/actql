@@ -170,6 +170,7 @@ type Runtime = Readonly<{
 type Definition = Readonly<{identity: string; wire: string}>;
 type Options = Readonly<{
   checkpoints?: Checkpoints; sourceCaptures?: SourceCaptureStore; moon: Runtime;
+  authorizeSource?: Checkpoints['computationSourceAuthorization'];
   acquired: Readonly<{
     kind?: string; prepared: unknown; requestIdentity: unknown; runDefinition: Definition;
     control: Readonly<{runDefinitionRunId(definition: Definition): string}>;
@@ -205,7 +206,8 @@ const bindingFor = (runDefinitionCid: string, scope: SourceScope, acquisition: u
 
 export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkpoints, moon, acquired,
   submission, declaredResults, principalId, unitId, resume, restore,
-  signal, currentRun = () => true, assertUpdateSelectionCurrent, assertContinuationCurrent}: Options) {
+  signal, currentRun = () => true, assertUpdateSelectionCurrent, assertContinuationCurrent,
+  authorizeSource = checkpoints?.computationSourceAuthorization.bind(checkpoints)}: Options) {
   if (sourceCaptures === undefined) return undefined;
   if (resume !== undefined && restore !== undefined) fail('ConflictingSourceContinuation');
   if (resume !== undefined && checkpoints === undefined) fail('SourceCurrentAuthorityUnavailable');
@@ -293,8 +295,8 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
   const ensureGate = async (state: PreparedState) => {
     current();
     if (state.gate !== undefined) return state.gate;
-    const authorization = checkpoints ?? fail('SourceCurrentAuthorityUnavailable');
-    state.gate = await authorization.computationSourceAuthorization({runId,
+    if (authorizeSource === undefined) fail('SourceCurrentAuthorityUnavailable');
+    state.gate = await authorizeSource({runId,
       runDefinitionCid, unitId: `${unitId}-source-${state.scope.task}`,
       occurrence: state.scope, declaredResults,
       beforeDefer: async () => {
@@ -476,7 +478,7 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
     async beforeRead(source: Source) {
       current();
       const state = sourceState(source);
-      const gate = checkpoints === undefined ? undefined : await ensureGate(state);
+      const gate = authorizeSource === undefined ? undefined : await ensureGate(state);
       sourceCurrent(state);
       if (state.record !== undefined) {
         // Source authority is revalidated before consuming retained data,

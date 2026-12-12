@@ -44,13 +44,6 @@ const MULTI_SOURCE_SUBMISSION = 'actql-remote-multi-source-submission/0.1';
 const KEYED_SOURCE_SUBMISSION = 'actql-remote-keyed-source-submission/0.1';
 export const pluralCapture = (captured: SourceCapture) => [MULTI_SOURCE_SUBMISSION, KEYED_SOURCE_SUBMISSION, BOUND_SOURCE_SUBMISSION]
   .includes(captured.version);
-// The existing read-scope CID binds the full checked occurrence. Include the
-// original Run separately and keep the identifier bounded even for a maximal
-// Run ID; neither a Source slot nor a Unit index is a global Checkpoint ID.
-export function computationSourceCheckpointId(runId: string, scopeCid: string) {
-  return `source-${contentCid({run_id: runId, read_scope_cid: scopeCid}).slice(7)}`;
-}
-
 export function coded(code: string, detail?: unknown) {
   return Object.assign(new Error(code, detail === undefined ? undefined
     : {cause: detail}), {code});

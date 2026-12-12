@@ -701,7 +701,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     configuration_cid: Some("sha256:" + "5".repeat(64)),
   }
   let (target_plan, target_waiting) = node_claim
-    .prepare_effect_target_waiting(
+    .prepare_effect_read_waiting(
       target,
       target_approval,
       resume_binding,
@@ -766,7 +766,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     is Err(Checkpoint(UnsupportedReview)),
   )
   assert_true(
-    node_dispatch.prepare_effect_target_waiting(
+    node_dispatch.prepare_effect_read_waiting(
       target,
       target_approval,
       resume_binding,

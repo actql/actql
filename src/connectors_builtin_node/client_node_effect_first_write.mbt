@@ -586,7 +586,7 @@ pub fn client_commit_node_effect_target_waiting(
       }
       let (plan, record, execution) = match (claim, resumed, clock) {
         (Some(claim), None, _) => {
-          guard claim.step.prepare_effect_target_waiting(
+          guard claim.step.prepare_effect_read_waiting(
               checkpoint,
               approval,
               resume_binding,
@@ -597,6 +597,7 @@ pub fn client_commit_node_effect_target_waiting(
               (bytes, nodes, depth, held) => {
                 access.fund_output(bytes + held, nodes, depth)
               },
+              review=review_wire,
             )
             is Ok((plan, record)) else {
             @node_journal.abort_write(invalid)
@@ -1214,7 +1215,7 @@ pub fn client_read_node_checkpoint_review(
         }
         artifact
       }
-      TargetReadReview(selected) => {
+      TargetReadReview(selected) | SourceReadReview(selected) => {
         let checkpoint = match selected {
           PendingEffect(waiting) => waiting.checkpoint
           ClosedEffect(closed) if closed.checkpoint.resolution_cid is Some(_) =>
@@ -1367,6 +1368,7 @@ fn read_node_configured_checkpoint_resolution(
         Ok(@publication_host.EffectResolutionOriginal(effect))
       Some(TargetReadReview(target)) =>
         Ok(@publication_host.TargetReadResolutionOriginal(target))
+      Some(SourceReadReview(_)) => Err(Changed)
       Some(ClosedModelReview(closed)) =>
         if storage is Some(_) {
           Ok(
