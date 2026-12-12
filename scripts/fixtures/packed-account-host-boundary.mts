@@ -39,17 +39,13 @@ const authorizationSettings = [
 
 const none = {runs: 0, dispatchReservations: 0, physicalReservations: 0};
 const once = {runs: 1, dispatchReservations: 1, physicalReservations: 1};
-const combined = {combined: 1, legacy: []};
-const legacy = {combined: 0, legacy: ['client-requests.sqlite3', 'delivery-attempts.sqlite3']};
-const legacySigned = {combined: 0, legacy: ['checkpoint-journal.sqlite3', ...legacy.legacy]};
 const options = {format: 'json'} as const;
 
-function assertObservation(directory: string, work: typeof none,
-    databases: ReturnType<typeof journal.databaseFiles>) {
+function assertAcceptedRun(directory: string, legacy: readonly string[]) {
   const observedWork = journal.counts(directory);
   const observedDatabases = journal.databaseFiles(directory);
-  assert.deepEqual(observedWork, work);
-  assert.deepEqual(observedDatabases, databases);
+  assert.deepEqual(observedWork, once);
+  assert.deepEqual(observedDatabases.legacy, legacy);
   console.log(JSON.stringify({setting: basename(directory), ...observedWork, ...observedDatabases}));
 }
 
@@ -75,7 +71,7 @@ for (const [setting, authorization] of authorizationSettings) {
       ...(authorization === undefined ? {} : {installation: {authorization}})});
     try {
       await completeOneRun(client);
-      assertObservation(stateDir, once, combined);
+      assertAcceptedRun(stateDir, []);
     } finally {await client.close();}
   });
 
@@ -121,8 +117,15 @@ for (const [setting, authorization] of authorizationSettings) {
       }
       const allowed = setting === 'allow';
       assert.equal(dispatches, allowed ? 1 : 0);
-      assertObservation(directory, allowed ? once : none,
-        allowed ? combined : setting === 'signing-only' ? legacySigned : legacy);
+      if (allowed) {
+        assertAcceptedRun(directory, []);
+      } else {
+        journal.assertNoJournal(directory);
+        assert.equal(journal.transactionCount(directory), 0);
+        const observedDatabases = journal.databaseFiles(directory);
+        assert.deepEqual(observedDatabases, {combined: 0, legacy: []});
+        console.log(JSON.stringify({setting: basename(directory), ...none, ...observedDatabases}));
+      }
     } finally {
       try {await client?.close();}
       finally {

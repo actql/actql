@@ -223,10 +223,11 @@ type ObservedRun = {
   physical_close_confirmed: number;
   observed_terminal_outcome: string | null;
   run_admission_evidence_json?: string;
+  publication_policy_originals?: string | null;
   source_acquisition_original?: string;
 };
 
-export function readTwoSourceJournal(directory: string): ObservedRun[] {
+export function readTwoSourceJournal(directory: string, {includeResultPolicy = false} = {}): ObservedRun[] {
   const combinedPath = resolve(directory, 'state/client.sqlite3');
   if (existsSync(combinedPath)) {
     const journal = new DatabaseSync(combinedPath, {readOnly: true});
@@ -252,6 +253,7 @@ export function readTwoSourceJournal(directory: string): ObservedRun[] {
             physical_start_reserved: Number(run.physical_start_claimed),
             physical_close_confirmed: Number(state?.control?.physical_stop === 'confirmed'),
             observed_terminal_outcome: ['succeeded', 'failed', 'cancelled'].includes(state?.status) ? state.status : null,
+            ...(includeResultPolicy ? {publication_policy_originals: run.publication_policy_originals ?? null} : {}),
             ...(original === undefined ? {} : {source_acquisition_original: original}),
           };
         }).sort((left, right) => left.caller_request_id.localeCompare(right.caller_request_id));

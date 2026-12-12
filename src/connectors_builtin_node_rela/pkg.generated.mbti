@@ -3519,11 +3519,15 @@ pub fn client_submit_attempt_rejected(String) -> Bool
 
 pub fn client_submit_retained_attempt_kind(NodeValuesSubmitData, String, Bool) -> String
 
+pub fn client_values_first_model_refusal_is_definite(Int32, () -> Bool, () -> Bool, () -> Bool) -> Bool
+
 pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
 
 pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, String) -> Bool
 
 pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 
 pub fn client_values_submit_observed(String, String) -> String?
 

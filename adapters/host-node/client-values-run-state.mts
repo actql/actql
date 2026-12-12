@@ -18,6 +18,8 @@ type SavedStatusSource = Readonly<{
   authorize(): Promise<boolean>;
   refusal<T>(cause: unknown, cancelled: () => T, denied: () => T, changed: () => T, failed: () => T): T;
   claim(): ReturnType<typeof borrowNodeValuesSettledStop> | undefined;
+  effectStop?: object;
+  waitingStop?: NodeValuesSettledStop['waitingStop'];
   read(rows: Rows, stamp: DataStamp | undefined, sameStamp: (before: DataStamp, after: DataStamp) => boolean,
     acknowledged?: DataStamp): object;
   observe(snapshot: object, at: bigint): Promise<AvailableObservation>;
@@ -26,6 +28,7 @@ type SavedStatusSource = Readonly<{
   rollback(): void;
   fundBody: Funding['body'];
   fundDecode: Funding['run'];
+  fundSubmission: Funding['submission'];
   fundEncode: Funding['nested'];
 }>;
 type StatusResult = Readonly<{wire: string}> | Readonly<{kind: 'refused' | 'cancelled' | 'state'; code: string; cause: unknown}>;
@@ -48,6 +51,7 @@ type Operation = Readonly<{
   observeSelectedRows?(returned: number): void;
   fund: Funding;
   settled?: NodeValuesSettledStop;
+  effectStop?: object;
   readOnly?: true;
   commonStatus: Readonly<{signal?: AbortSignal; release(): Promise<void>; settle(issued: boolean): void;
     confirm(): void; fund(retained: bigint, working: bigint): boolean}>;
@@ -73,7 +77,7 @@ export function bindNodeValuesRunState(moon: unknown,
     const wire = runtimeUnboxedReferenceOption(checked(restored)) as string | undefined;
     return wire === undefined ? undefined : Object.freeze({kind: 'retained', wire});
   }
-  return async ({ref: originalRef, current, authorize, observe, observeSelectedRows, fund, settled, readOnly,
+  return async ({ref: originalRef, current, authorize, observe, observeSelectedRows, fund, settled, effectStop, readOnly,
     commonStatus}: Operation): Promise<WireRunState> => {
     if (policy === undefined) throw fail('RunStateObservationUnavailable');
     const ref = Object.freeze({...originalRef});
@@ -99,6 +103,8 @@ export function bindNodeValuesRunState(moon: unknown,
         return cause instanceof RunObservationRefusal ? {denied, changed}[cause.kind]() : failed();
       },
       claim,
+      effectStop,
+      waitingStop: settled?.waitingStop,
       read: (rows, stamp, sameStamp, acknowledged) => {
         if (saved !== undefined && stamp !== undefined) {
           // Common confirms this known COMMIT from the successor's stamp.
@@ -148,6 +154,7 @@ export function bindNodeValuesRunState(moon: unknown,
       },
       fundBody: fund.body,
       fundDecode: fund.run,
+      fundSubmission: fund.submission,
       fundEncode: fund.nested,
     }, fundStatus, async () => {
       try {await release();}

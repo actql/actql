@@ -117,7 +117,8 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     run.physical_start_claimed &&
     !run.cancellation_requested() &&
     run.checkpoint is None &&
-    run.effect_material_originals is None else {
+    (compiled.compilation is Effects(_)) ==
+    (run.effect_material_originals is Some(_)) else {
     return Err(ForeignOriginal)
   }
   // The same compiled identity must also be present in the exact physical Run
@@ -375,13 +376,6 @@ pub struct ClientModelWaitingOriginal {
 }
 
 ///|
-pub fn ClientModelWaitingOriginal::expiry_milliseconds(self : Self) -> Int64? {
-  @values.timestamp_epoch_milliseconds(
-    self.checkpoint.artifact.checkpoint.expires_at,
-  )
-}
-
-///|
 /// Validate the retained Model locator and its Run/Submission on the caller's
 /// current Journal Read. The physical caller supplies the adopted scope,
 /// current authorization, actual Publisher binding, and funded row bodies.
@@ -455,7 +449,6 @@ fn[E] read_active_model_waiting(
     run.dispatch_reserved &&
     run.physical_start_claimed &&
     run.cancellation_requested() == cancelled &&
-    run.effect_material_originals is None &&
     run.checkpoint is Some(wire) &&
     !wire.is_empty() &&
     wire.length() <= 262144 else {
@@ -522,7 +515,8 @@ fn[E] read_active_model_waiting(
   read_model_checkpoint_submission(
     namespace_id, authority_scope_cid, run_row, run, checkpoint, read, current, custody_lost,
     fund_task_read,
-  ).bind(value => {
+  ).bind(tuple => {
+    let (value, _) = tuple
     if current() {
       Ok({
         submission: value,
@@ -551,7 +545,10 @@ fn[E] read_model_checkpoint_submission(
   current : () -> Bool,
   custody_lost : E,
   fund_task_read : ((Int64) -> Result[Unit, E])?,
-) -> Result[ClientSavedSubmissionSnapshot, E] {
+) -> Result[
+  (ClientSavedSubmissionSnapshot, ClientEffectMaterialJournalPacket?),
+  E,
+] {
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
@@ -603,10 +600,58 @@ fn[E] read_model_checkpoint_submission(
     before_construction~,
   )
   if refusal is Some(issue) {
-    Err(issue)
-  } else {
-    original
+    return Err(issue)
   }
+  original.bind(saved => {
+    read_model_effect_material(
+      run_row,
+      run,
+      saved,
+      (table, key) => {
+        guard current() else { return Err(custody_lost) }
+        read(table, key)
+      },
+      custody_lost,
+      fund_task_read,
+    ).map(material => (saved, material))
+  })
+}
+
+///|
+fn[E] read_model_effect_material(
+  row : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  saved : ClientSavedSubmissionSnapshot,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+  fund : ((Int64) -> Result[Unit, E])?,
+) -> Result[ClientEffectMaterialJournalPacket?, E] {
+  guard run.effect_material_originals is Some(wire) else { return Ok(None) }
+  guard run.task_materials_cid is None &&
+    !wire.is_empty() &&
+    wire.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES &&
+    fund is Some(reserve) else {
+    return Err(custody_lost)
+  }
+  match reserve(6L * wire.length().to_int64()) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  read_client_effect_material_journal_packet(
+    wire,
+    read,
+    custody_lost,
+    fund_workspace=Some(reserve),
+  ).bind(material => {
+    guard material.matches_run(
+        row.key,
+        @publication.publication_contract_identity(run.definition),
+      ) &&
+      material.matches_submission(saved.record) else {
+      return Err(custody_lost)
+    }
+    Ok(Some(material))
+  })
 }
 
 ///|

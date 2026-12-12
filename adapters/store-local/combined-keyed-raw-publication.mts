@@ -121,9 +121,9 @@ export function bindCombinedKeyedRawPublication(
     });
   const readPhysicalSemantic = createPhysicalPublicationSemanticReader(configuration, activeSemanticReaders,
     physicalContentReadWindowBytes, {contractPath, objectPath});
-  const {prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
-    confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor,
-    preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence} = createPrivatePublicationEvidence(configuration, [], {
+  const {preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence,
+    prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
+    confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} = createPrivatePublicationEvidence(configuration, [], {
     active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, ...holdingReaders, ...holding,
     materialRetentionCurrent, retainMaterialOperation, ...prepared, exactUtf8WireMatches,
   });
@@ -164,7 +164,8 @@ export function bindCombinedKeyedRawPublication(
       await initialize();
       return {createPreparedObjectWriter: prepared.createPreparedObjectWriter,
         inspectPhysicalHolding: holdingReaders.inspectPhysicalHolding, consumePhysicalHolding: holdingReaders.consumePhysicalHolding,
-        commitPhysicalHolding: holding.commitPhysicalHolding};
+        commitPhysicalHolding: holding.commitPhysicalHolding, retirePhysicalHolding: holding.retirePhysicalHolding,
+        preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence};
     },
     async effectCapture() {
       await initialize();

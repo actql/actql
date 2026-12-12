@@ -36,6 +36,7 @@ import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs'
 import type {ControlWork} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffect} from './installed-row-effect.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
+import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -159,6 +160,8 @@ type SiteOptions = Readonly<{
     retainConstructionOwner(owner: Construction): void}>): Awaitable<CapturedStage | JournalEffectCapture>;
   prepareRecovered(facts: RecoverySelection & Readonly<{retainRecoveryOwner(owner: Physical): void;
     retainConstructionOwner(owner: Construction): void}>): Awaitable<RecoveredStage>;
+  // A connector which owns a private ledger cannot recover a Journal claim.
+  prepareJournalRecovery?: InstalledEffectRecovery['prepare'];
   prepareManagedPlan?: Awaited<ReturnType<typeof createInstalledRowEffect>>['prepareManagedPlan'];
   validateRecoveredInstallation?(facts: RecoverySelection): unknown;
   queryTableBindings?: unknown; queryTableWriteAccesses?: unknown;
@@ -166,6 +169,17 @@ type SiteOptions = Readonly<{
   targetReadAuthorization?: EffectTarget['authorization'];
   claimant?: string; leaseMs?: number;
 }>;
+
+type InstalledEffectRecovery = Readonly<{
+  validate(facts: RecoverySelection): unknown;
+  prepare(facts: Parameters<SiteOptions['prepareRecovered']>[0] &
+    Readonly<{journalRecovery: RunJournalEffectRecovery}>): Awaitable<RecoveredStage>;
+}>;
+const installedEffectRecoveries = new WeakMap<object, InstalledEffectRecovery>();
+
+export function installedEffectRecovery(site: object | undefined) {
+  return site === undefined ? undefined : installedEffectRecoveries.get(site);
+}
 
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
@@ -639,7 +653,7 @@ async function currentRunState(facts: Facts, result: Result, stage: OwnedStage) 
 // owners; neither hook may decide that an unknown send succeeded or restart
 // Compute. The recovered hook receives the exact durable capture only.
 export function createInstalledEffectSite({environmentWire,
-  prepareCaptured, prepareRecovered, prepareManagedPlan, validateRecoveredInstallation, privateEvidenceKey,
+  prepareCaptured, prepareRecovered, prepareJournalRecovery, prepareManagedPlan, validateRecoveredInstallation, privateEvidenceKey,
   queryTableBindings,
   queryTableWriteAccesses,
   targetReadInventory, targetReadAuthorization,
@@ -647,6 +661,7 @@ export function createInstalledEffectSite({environmentWire,
   if (typeof environmentWire !== 'string' || !environmentWire ||
       typeof prepareCaptured !== 'function' ||
       typeof prepareRecovered !== 'function' ||
+      (prepareJournalRecovery !== undefined && typeof prepareJournalRecovery !== 'function') ||
       (prepareManagedPlan !== undefined && typeof prepareManagedPlan !== 'function') ||
       (validateRecoveredInstallation !== undefined && typeof validateRecoveredInstallation !== 'function') ||
       targetReadInventory !== undefined && typeof targetReadInventory !== 'function' ||
@@ -658,7 +673,7 @@ export function createInstalledEffectSite({environmentWire,
       !Number.isSafeInteger(leaseMs) || leaseMs < 1) {
     fail('InvalidInstalledEffectSiteFactory');
   }
-  return Object.freeze({
+  const site = Object.freeze({
     environmentWire,
     // Retain the SAME installed implementation callback. Selection and its
     // nominal Plan/current/capacity checks stay with the original Run owner.
@@ -830,6 +845,11 @@ export function createInstalledEffectSite({environmentWire,
           });
           if (admission.kind === 'finished' && admission.result.status === 'waiting') {
             return Object.freeze({status: 'waiting_checkpoint', checkpoint: admission.result.checkpoint});
+          }
+          // The combined sender requires a saved Checkpoint. An immediate
+          // permit here has not entered a dispatch or called the provider.
+          if (admission.kind === 'dispatch') {
+            return Object.freeze({status: 'failed_without_effect_dispatch'});
           }
           fail('ClientNodeValuesEffectSettlementUnavailable');
         }
@@ -1112,4 +1132,9 @@ export function createInstalledEffectSite({environmentWire,
       }
     },
   });
+  if (prepareJournalRecovery !== undefined) installedEffectRecoveries.set(site, Object.freeze({
+    validate: facts => validateRecoveredInstallation?.(facts),
+    prepare: prepareJournalRecovery,
+  }));
+  return site;
 }

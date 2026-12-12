@@ -18,7 +18,7 @@ type StoredReader = {pending: boolean; cleanup: CleanupHandle | undefined};
 type CleanupFailure = Readonly<{cleanupHandle?: CleanupHandle}> | null | undefined;
 type ContentProvenance = 'GeneratedContent' | 'CapturedContent';
 type ContentStore = Pick<Store, 'storeAuthorityCid' | 'inspectPhysicalHolding' | 'commitPhysicalHolding'> &
-  Readonly<{status(): Readonly<{closed: boolean}>}>;
+  Readonly<{status(): Pick<ReturnType<Store['status']>, 'closed'>}>;
 type Holding = Pick<SelectedPhysicalHoldingRecord, 'namespace' | 'holding_cid' | 'objects'>;
 type StoredContentOriginal = Readonly<{
   candidate: Candidate;

@@ -282,6 +282,8 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     authority_scope_cid: scope,
     local_source_scope: None,
     account: OriginalConfiguration,
+    accountless_checkpoints: false,
+    retained_https_read_only: false,
     published_result_required: false,
   }
   let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
@@ -1063,6 +1065,56 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_false(active.owns_resume_claim("original-intent", previous))
   assert_false(active.owns_resume_claim("another-intent", current))
   assert_true(active.owns_resume_claim("original-intent", current))
+  let snapshot = { ..hosted_waiting.submission, run: Some(waiting), }
+  let stop_binding = active.checkpoint.binding
+  assert_true(
+    prepare_client_resumed_effect_stop(
+      active, snapshot, "original-intent", current, stop_binding,
+    )
+    is Ok(None),
+  )
+  let failed = @checkpoint.issue_lifecycle_run_state(
+      resumed.run_id,
+      @publication.Failed,
+      at,
+      active.checkpoint.declared_results,
+      cp_limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, cp_limits))
+    .unwrap()
+  let completed : ClientEffectClosedOriginal = {
+    ..active,
+    checkpoint: {
+      ..active.checkpoint,
+      state: failed,
+      resume_intent: active.checkpoint.resume_intent.map(intent => {
+        ..intent,
+        state: @checkpoint.ResumeCompleted,
+      }),
+    },
+  }
+  assert_true(
+    prepare_client_resumed_effect_stop(
+      completed, snapshot, "original-intent", previous, stop_binding,
+    )
+    is Err(OriginalUnavailable),
+  )
+  assert_true(
+    prepare_client_resumed_effect_stop(
+      completed,
+      { ..snapshot, run: Some({ ..waiting, key: "foreign", }), },
+      "original-intent",
+      current,
+      stop_binding,
+    )
+    is Err(OriginalUnavailable),
+  )
+  assert_true(
+    prepare_client_resumed_effect_stop(
+      completed, snapshot, "original-intent", current, stop_binding,
+    )
+    is Ok(Some({ advance: true, .. })),
+  )
   let mut reserved = 0
   for (claim, now) in [(previous, 1999L), (current, 2000L)] {
     assert_true(
@@ -1080,6 +1132,51 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     )
   }
   assert_eq(reserved, 0)
+  let settlement : ClientEffectClosedOriginal = {
+    ..active,
+    checkpoint: { ..active.checkpoint, settlement_only: true, },
+  }
+  let changed_binding = {
+    ..stop_binding,
+    authorization_context_cid: "sha256:" + "f".repeat(64),
+  }
+  assert_true(
+    settlement.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      current,
+      1999L,
+      (_, _, _) => Ok(()),
+      revoked_binding=Some(stop_binding),
+    )
+    is Ok((EffectNoLongerResuming, None)),
+  )
+  let uncertain : ClientEffectClosedOriginal = {
+    ..settlement,
+    checkpoint: { ..settlement.checkpoint, unknown_effects: ["append"], },
+  }
+  assert_true(
+    uncertain.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      current,
+      1999L,
+      (_, _, _) => Ok(()),
+      revoked_binding=Some(changed_binding),
+    )
+    is Ok((EffectAlreadyEntered, None)),
+  )
+  assert_true(
+    settlement.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      previous,
+      1999L,
+      (_, _, _) => Ok(()),
+      revoked_binding=Some(changed_binding),
+    )
+    is Err(ResumeFenceStale),
+  )
   let proof = first_effect_fixture_rejection_proof(
     partial_review, definition_cid, "reviewer", at, cp_limits,
   )

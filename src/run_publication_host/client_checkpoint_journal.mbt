@@ -45,6 +45,15 @@ fn ClientCheckpointJournalRecord::is_unapproved_cancellation(
 }
 
 ///|
+fn ClientCheckpointJournalRecord::is_pending_target_resume(self : Self) -> Bool {
+  self.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+  self.effect_authorization is Some(_) &&
+  self.state.status == @publication.Resuming &&
+  self.resume_intent.map(intent => intent.state) ==
+  Some(@checkpoint.ResumePending)
+}
+
+///|
 fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
   { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 64, }
 }

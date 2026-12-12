@@ -397,9 +397,41 @@ pub fn AdmittedAccountConfiguration::may_delegate_preparation(
       Finite(["write"]),
     ],
   }
+  self.can_reach_outcome(preparation, Delegate)
+}
+
+///|
+/// Select the owner before opening a journal. This is not authorization:
+/// the operation still checks the concrete tuple and current Account.
+pub fn AdmittedAccountConfiguration::may_allow_effect(
+  self : Self,
+  principal : String?,
+) -> Bool {
+  self.can_reach_outcome(
+    {
+      dims: [
+        match principal {
+          Some(value) => Finite([value])
+          None => Cofinite([])
+        },
+        Cofinite([]),
+        Cofinite([]),
+        Finite(["effect"]),
+      ],
+    },
+    Allow,
+  )
+}
+
+///|
+fn AdmittedAccountConfiguration::can_reach_outcome(
+  self : Self,
+  preparation : Region,
+  outcome : ConfiguredOutcome,
+) -> Bool {
   let budget = Ref(MAX_OVERLAP_WORK)
   for entry in self.entries {
-    guard entry.outcome is Delegate else { continue }
+    guard entry.outcome == outcome else { continue }
     let work = entry.scope.work(preparation)
     if work > budget.val.to_int64() {
       return true

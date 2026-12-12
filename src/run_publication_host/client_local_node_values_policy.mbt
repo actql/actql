@@ -8,6 +8,8 @@ struct ClientLocalNodeValuesInstalledPolicy {
   authority_scope_cid : String
   local_source_scope : String?
   account : ClientLocalNodePolicyAccount
+  accountless_checkpoints : Bool
+  retained_https_read_only : Bool
   published_result_required : Bool
 }
 
@@ -57,9 +59,11 @@ pub fn select_client_local_node_values_installed_policy(
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
   https_scope~ : String? = None,
+  retained_other_transport_scope~ : String? = None,
   local_source_scope~ : String? = None,
   source_submission~ : Bool = false,
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
+  accountless_checkpoints~ : Bool = false,
 ) -> Result[
   (ClientLocalNodeValuesInstalledPolicy, String),
   ClientLocalRunPolicyProfileIssue,
@@ -78,6 +82,28 @@ pub fn select_client_local_node_values_installed_policy(
   }
   let read_text = @utf8.decode(sdk_read_wire) catch {
     _ => return Err(InvalidOriginal)
+  }
+  guard !accountless_checkpoints ||
+    (
+      bootstrap is ConfiguredHttpsHost &&
+      expected_connection is Some(_) &&
+      current_account is None &&
+      !source_submission
+    ) else {
+    return Err(InvalidOriginal)
+  }
+  // Choose one retained profile before admission. The window identifies its
+  // family only; the exact body and the installed Account are checked below.
+  let allow_retained_transport = retained_other_transport_scope is Some(_)
+  let retained_https = allow_retained_transport &&
+    retained_run_profile_is_https(profile_text)
+  let retained_https_read_only = bootstrap is ConfiguredHost && retained_https
+  let (bootstrap, https_scope) = match bootstrap {
+    ConfiguredHost if retained_https_read_only =>
+      (ConfiguredHttpsHost, retained_other_transport_scope)
+    ConfiguredHttpsHost if allow_retained_transport && !retained_https =>
+      (ConfiguredHost, None)
+    _ => (bootstrap, https_scope)
   }
   let (profile, result_policy) = match
     admit_client_local_run_policy_profile_with_result(
@@ -112,7 +138,13 @@ pub fn select_client_local_node_values_installed_policy(
           observed_principal,
           bootstrap,
           expected_connection,
-          current_account,
+          if accountless_checkpoints {
+            // Only compare the configured installation's retained subject.
+            // This Account is never the live authority for a request.
+            Some(installation.account)
+          } else {
+            current_account
+          },
         )
         is Ok((principal, connection)) else {
         return Err(InvalidOriginal)
@@ -182,6 +214,8 @@ pub fn select_client_local_node_values_installed_policy(
         authority_scope_cid,
         local_source_scope,
         account,
+        accountless_checkpoints,
+        retained_https_read_only,
         published_result_required: false,
       },
       profile.result_policy_cid,
@@ -275,6 +309,128 @@ pub fn ClientNodeReferenceScope::submission_action(
 }
 
 ///|
+pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(
+  self : Self,
+  scope : String,
+) -> Bool {
+  self.accountless_checkpoints && scope == self.authority_scope_cid
+}
+
+///|
+pub(all) enum ClientNodeAccountlessHttpsMetadata {
+  NoAccountlessMetadata
+  EmptyAccountlessMetadata
+  RetainedAccountlessCheckpoints
+}
+
+///|
+/// Choose the metadata available to an HTTPS installation without an Account.
+/// The old marker is observed only for a root eligible for fresh admission.
+pub fn select_client_local_node_accountless_https_metadata(
+  database : Bool,
+  has_host_signing : () -> Bool,
+  observation : Bool,
+  settings : () -> String,
+  has_decider : () -> Bool,
+  has_old_marker : () -> Bool,
+) -> ClientNodeAccountlessHttpsMetadata {
+  if database {
+    if has_host_signing() {
+      RetainedAccountlessCheckpoints
+    } else {
+      NoAccountlessMetadata
+    }
+  } else if observation {
+    NoAccountlessMetadata
+  } else {
+    match settings() {
+      "none" | "signed" if !has_decider() && !has_old_marker() =>
+        EmptyAccountlessMetadata
+      _ => NoAccountlessMetadata
+    }
+  }
+}
+
+///|
+/// An HTTPS installation without a current Account can still serve its
+/// Checkpoints and static operations.
+pub fn ClientLocalNodeValuesInstalledPolicy::retained_https_read_only(
+  self : Self,
+) -> Bool {
+  self.retained_https_read_only
+}
+
+///|
+/// The Local connection can reconcile by observing the saved HTTPS Run.
+/// Submission, recovery and other control operations require their own authority.
+pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(
+  self : Self,
+  operation : String,
+) -> Bool {
+  if self.accountless_checkpoints {
+    return client_local_node_accountless_https_operation(operation)
+  }
+  if !self.retained_https_read_only {
+    return true
+  }
+  match operation {
+    "connect"
+    | "attach"
+    | "status"
+    | "wait"
+    | "reconcile"
+    | "result-describe"
+    | "delivery-attempt"
+    | "read" => true
+    _ => false
+  }
+}
+
+///|
+pub fn client_local_node_accountless_https_operation(
+  operation : String,
+) -> Bool {
+  match operation {
+    "connect"
+    | "check"
+    | "plan"
+    | "static-explanation"
+    | "resources"
+    | "resource-inspect"
+    | "resource-peek"
+    | "checkpoints"
+    | "checkpoint-review"
+    | "resolve" => true
+    _ => false
+  }
+}
+
+///|
+/// Namespace diagnostics and validation-only providers keep the original
+/// preparation order on the combined Journal.
+pub fn client_local_node_model_prepares_before_write(
+  combined_model : Bool,
+  retained_effect_root : Bool,
+  mock_installation : Bool,
+  configured_source_model : Bool,
+  explicit_source_namespace : Bool,
+  providers_exist : Bool,
+  has_validation_only_provider : () -> Bool,
+) -> Bool {
+  combined_model &&
+  (
+    (
+      !retained_effect_root &&
+      !mock_installation &&
+      !configured_source_model &&
+      explicit_source_namespace
+    ) ||
+    !providers_exist ||
+    has_validation_only_provider()
+  )
+}
+
+///|
 /// The named Result gate evaluates the live Account. The Run scope uses the
 /// adopted Account original, so editing grants cannot change the saved scope.
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
@@ -344,6 +500,9 @@ pub fn client_local_node_values_submission_decision(
   current_account : @authorization.AdmittedAccountConfiguration,
   named_realization : String,
 ) -> @authorization.AccountOutcome? {
+  if selected.accountless_checkpoints || selected.retained_https_read_only {
+    return None
+  }
   if selected.account is ConfiguredAccount(expected) &&
     current_account.account_id() != expected.account_id() {
     return None

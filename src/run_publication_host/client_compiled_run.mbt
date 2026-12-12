@@ -39,6 +39,7 @@ struct ClientCompiledRunDefinitionFacts {
 priv enum ClientCompiledRunDefinitionBinding {
   ValuesDefinition(ClientValuesRunBinding)
   TaskDefinition(ClientTaskRunBinding)
+  EffectDefinition(PreparedClientEffectRun)
 }
 
 ///|
@@ -610,6 +611,15 @@ fn client_compiled_run_definition_facts_match(
       physical_equal(before, after) &&
       client_task_run_binding_definition_cid(binding) ==
       @publication.publication_contract_identity(definition)
+    (Effects(before), Effects(after), EffectDefinition(binding)) =>
+      physical_equal(before, after) &&
+      client_effect_publication_originals_match(
+        binding,
+        before.compilation.owner,
+        before.compilation,
+        value.admission,
+        definition,
+      )
     _ => false
   }
 }
@@ -644,7 +654,7 @@ fn bind_client_compiled_run_definition(
         allowed,
         definition,
       )
-      .map(_ => None)
+      .map(binding => Some(EffectDefinition(binding)))
       .map_err(issue => EffectBinding(issue))
   }
 }
