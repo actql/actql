@@ -4992,6 +4992,7 @@ pub struct ClientEffectClosedOriginal {
 }
 pub fn ClientEffectClosedOriginal::admit_resume(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientEffectResumeAdmission, ClientEffectResumeAdmissionIssue]
 pub fn ClientEffectClosedOriginal::direct_effect_predecessor(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientDirectEffectPredecessor, ClientEffectResumeAdmissionIssue]
+pub fn[E] ClientEffectClosedOriginal::has_unsettled_http_response(Self, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[Bool, ClientEffectDispatchWriteIssue[E]]
 pub fn ClientEffectClosedOriginal::hold_final_catalog_outcome(Self, FixedArray[@effect_application.EffectLedgerEntry], ClientJournalPhysicalWritePlan?) -> ClientCatalogEffectFinalOutcome?
 pub fn ClientEffectClosedOriginal::matches_catalog_reconciliation(Self, String, ClientJournalPhysicalRow) -> Bool
 pub fn ClientEffectClosedOriginal::owns_resume_claim(Self, String, @checkpoint_runtime.ResumeClaim) -> Bool

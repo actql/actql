@@ -36,7 +36,7 @@ import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs'
 import type {ControlWork} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffect} from './installed-row-effect.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
-import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
+import type {RecordedJournalEffectRecovery, RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -181,7 +181,7 @@ type SiteOptions = Readonly<{
 type InstalledEffectRecovery = Readonly<{
   validate(facts: RecoverySelection): unknown;
   prepare(facts: Parameters<SiteOptions['prepareRecovered']>[0] &
-    Readonly<{journalRecovery: RunJournalEffectRecovery}>): Awaitable<RecoveredStage>;
+    Readonly<{journalRecovery: RunJournalEffectRecovery | RecordedJournalEffectRecovery}>): Awaitable<RecoveredStage>;
 }>;
 const installedEffectRecoveries = new WeakMap<object, InstalledEffectRecovery>();
 

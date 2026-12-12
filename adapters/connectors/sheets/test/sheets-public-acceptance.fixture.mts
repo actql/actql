@@ -556,7 +556,7 @@ test('Sheets partial success retains the successful prefix and stops after an un
   assert.equal(setup.state.appended.length, 2);
   const sends = () => setup.api.seen().filter(item => item.pathname.endsWith(':batchUpdate')).length;
   assert.equal(sends(), 2);
-  await attached.reconcile();
+  assert.equal((await attached.reconcile()).status, 'needs_reconciliation');
   assert.equal(sends(), 2);
   await resumed.close();
   await setup.replayInNewProcess(execution.ref, 'needs_reconciliation', undefined, true);
@@ -621,13 +621,13 @@ for (const [name, faults, cancel, applied] of [
     assert.equal(setup.state.appended.length, applied);
     const sends = () => setup.api.seen().filter(item => item.pathname.endsWith(':batchUpdate')).length;
     assert.equal(sends(), 1, 'unknown first row prevents the unsent second row');
-    await attached.reconcile();
+    assert.equal((await attached.reconcile()).status, 'needs_reconciliation');
     assert.equal(sends(), 1);
     await resumed.close();
     const reopened = await setup.open(true);
     const replay = await (await reopened.as('owner-token')).attach(execution.ref);
     assert.equal((await replay.status()).status, 'needs_reconciliation');
-    await replay.reconcile();
+    assert.equal((await replay.reconcile()).status, 'needs_reconciliation');
     assert.equal(sends(), 1);
     assert.equal(setup.state.appended.length, applied);
     if (cancel) assert.equal((await replay.status()).control!.cancellation_requested, true);
