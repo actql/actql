@@ -5,7 +5,9 @@ import {syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import fields from './host-journal-facility-fields.cjs';
-import {assertOriginalClientRequestJournalFacilityCurrent as current} from './client-request-journal.mjs';
+import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
+
+const {assertOriginalClientRequestJournalFacilityCurrent: current} = originalClientRequestJournalFacility;
 
 export function nativeBindings() {
   const iterator = Object.getOwnPropertyDescriptor(globalThis, 'Iterator');

@@ -546,7 +546,7 @@ test "Effect Values original policy and packet roll back together at terminal cu
     run_definition_cid: @publication.publication_contract_identity(definition),
     submission_reference: reference.wire,
   }
-  let wire = effect_material_original_packet_wire(packet).unwrap()
+  let (wire, material_chunks) = prepare_effect_material_original_packet(packet).unwrap()
   let (policy, _) = host
     .select_effect_values_policy_originals(
       reference, request, definition, "selected.run",
@@ -562,6 +562,7 @@ test "Effect Values original policy and packet roll back together at terminal cu
     @host.client_request_authority_scope_cid(request),
     true,
     effect_material_originals=Some(wire),
+    effect_material_chunks=material_chunks,
     publication_policy_originals=Some(policy),
     current_fence=Some(() => {
       calls.val += 1
