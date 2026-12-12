@@ -22,10 +22,16 @@ import {createPublicationContractControlFixture} from
 import {openLocalPublicationStore} from
   '../store-local/publication-store.mjs';
 
-// This supported installation still owns the separate Checkpoint and request
-// Journals. Keep testing faults at those actual durable lifecycle boundaries
-// after fresh accountless HTTPS stops opening those Journals.
-const checkpointJournalSettings = Object.freeze({sweepPage: 100});
+// Exercise the signed Account whose original preparation is delegated. This
+// installation still owns the separate writers where these faults occur.
+const checkpointJournalSettings = Object.freeze({sweepPage: 100,
+  accountConfiguration: JSON.stringify({
+    version: 'actql-execution-account-config/0.1', account_id: 'cleanup-fixture',
+    entries: [{entry_id: 'original-preparation', outcome: 'delegate',
+      principal: {all: true}, connection: {all: true}, resource: {all: true},
+      operation: {any_of: ['write']}, exclusions: []}],
+  }),
+});
 const requestJournalKeys = generateKeyPairSync('ed25519');
 const requestJournalSettings = Object.freeze({...checkpointJournalSettings,
   reviewers: [{keyId: 'request-journal-reviewer', reviewerId: 'reviewer', principalId: 'reviewer',
