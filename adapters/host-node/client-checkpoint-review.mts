@@ -61,6 +61,7 @@ type CheckpointReadAccess = Readonly<{
   fund_run: CheckpointReadFunding['run'];
   fund_nested: CheckpointReadFunding['nested'];
   fund_construction: CheckpointReadFunding['construction'];
+  fund_submission: CheckpointReadFunding['submission'];
 }>;
 type CombinedPublisher = Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>;
 type CheckpointStorage = Parameters<Parameters<CombinedPublisher['withCheckpointEvidenceKey']>[0]>[0] &
@@ -88,9 +89,9 @@ export function installCombinedCheckpointReads({moon, journal, publisher, worksp
   const {namespaceId, authorityScopeCid} = scope;
   function accessFor(request: CheckpointReadRequest<'checkpoints' | 'checkpoint-review'>,
       authorize: () => boolean): CheckpointReadAccess {
-    const {body, run, nested, construction} = bindNodeJournalReadFunding(workspace, request);
+    const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, request);
     return {current: authorize, fund_body: body, fund_run: run,
-      fund_nested: nested, fund_construction: construction};
+      fund_nested: nested, fund_construction: construction, fund_submission: submission};
   }
   return Object.freeze({
     checkpoints(request: CheckpointReadRequest<'checkpoints'>): WireCheckpointPage {

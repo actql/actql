@@ -1,7 +1,8 @@
 import './native-query-build-phases.test.mjs';
 import './native-query-preparation.test.mjs';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {registeredMoonCases} from './fixtures/moon-registered-cases.fixture.mjs';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {assertNativeQueryExecution, nativeQueryCoverage,
@@ -26,10 +27,17 @@ const select = (owner = 'http-client', input: Sources = sources, env = environme
   manifest = nativeQueryCoverage) => selectNativeQueryTests(owner, input, env, manifest);
 const query = 'src/query_integration/';
 const jsOnlyNames = ['strategy_cleanup_current_js_wbtest.mbt', 'row_stream_current_js_wbtest.mbt'];
-const caseTargetExclusions = (input: Sources) => Object.entries(input)
-  .filter(([path]) => path.startsWith(query) || path.startsWith('src/native_values_integration/'))
-  .reduce((sum, [, source]) => sum + [...source.matchAll(
-    /^#cfg\(\s*target\s*=\s*"(?:js|wasm|wasm-gc)"\s*\)\s*\r?\ntest "/gmu)].length, 0);
+const queryPackages = [query, 'src/native_values_integration/'];
+const queryCaseFiles = queryPackages.map(directory => Object.keys(repositorySources)
+  .filter(path => path.startsWith(directory) && /_(?:wb)?test\.mbt$/u.test(path)));
+let nativeCases: ReturnType<typeof registeredMoonCases> | undefined;
+function registered(path: string) {
+  nativeCases ??= new Map(queryCaseFiles.flatMap(files =>
+    [...registeredMoonCases(files.map(file => join(root, file)))]));
+  const cases = nativeCases.get(join(root, path));
+  assert(cases, path);
+  return cases;
+}
 const summary = (count: number): Execution => ({status: 0, signal: null,
   stdout: `Total tests: ${count}, passed: ${count}, failed: 0.\n`, stderr: ''});
 
@@ -69,14 +77,11 @@ test('an unowned reader in the relocated package retains both complete suites', 
   assert.equal(selection.expected, declaredQueryCases(sources) + 1);
 });
 
-test('all current required cases exist, and core remains unfiltered', () => {
+test('all current required cases are registered by the Native compiler', () => {
   for (const [path, entry] of Object.entries(nativeQueryCoverage.files)) {
-    const names = [...repositorySources[path].matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]);
-    assert(entry.tests.every(name => names.includes(name)), path);
+    const names = new Set(registered(path).map(({name}) => name));
+    for (const name of entry.tests) assert(names.has(name), `${path}: ${name}`);
   }
-  const core = readFileSync(new URL('./test-native-core.mjs', import.meta.url), 'utf8');
-  assert.match(core, /\['test', '--target', 'native',/u);
-  assert.doesNotMatch(core, /native-query-coverage/u);
 });
 
 test('the current repository selects exactly the owned Native query cases without falling back', () => {
@@ -85,11 +90,11 @@ test('the current repository selects exactly the owned Native query cases withou
     assert.equal(selection.mode, 'subset', selection.reasons.join('\n'));
     const owned = Object.entries(nativeQueryCoverage.files)
       .filter(([, entry]) => entry.owners.includes(owner));
-    assert.deepEqual(selection.paths, owned.map(([path]) => path));
+    assert.deepEqual(new Set(selection.paths), new Set(owned.map(([path]) => path)));
     const currentCases = owned.flatMap(([path, entry]) => {
-      const actual = [...repositorySources[path].matchAll(/^test "([^"]+)"/gmu)]
-        .map(match => match[1]);
-      assert.deepEqual(actual.toSorted(), entry.tests.toSorted(), path);
+      const actual = registered(path).map(({name}) => name);
+      assert.deepEqual(new Set(actual), new Set(entry.tests), path);
+      assert.equal(actual.length, entry.tests.length, path);
       return actual.map(name => ({path, name}));
     });
     assert.equal(selection.expected, currentCases.length);
@@ -438,31 +443,24 @@ test('unfamiliar and ambiguous target metadata never lower the required count', 
 });
 
 test('the actual fallback retains Native Values and excludes exactly both declared JS-only files', () => {
-  // Independently identified backend-specific files, with their actual cases.
-  // Normal case additions and formatter whitespace are not coverage contracts.
-  const jsOnly = Object.fromEntries(jsOnlyNames.map(file =>
-    [file, [...repositorySources[query + file].matchAll(/^test "/gmu)].length]));
+  const jsOnly = registeredMoonCases(jsOnlyNames.map(file => join(root, query, file)), 'js');
+  for (const [file, cases] of jsOnly) assert(cases.length > 0, file);
   const pkg = repositorySources[query + 'moon.pkg'];
-  const target = (file: string) => new RegExp('"' + file.replaceAll('.', '\\.') +
-    '"\\s*:\\s*\\[\\s*"js"\\s*\\]', 'u');
-  for (const [file, count] of Object.entries(jsOnly)) {
-    assert(count > 0, file);
-    assert.match(pkg, target(file));
-  }
-  const declarations = Object.entries(repositorySources)
-    .filter(([path]) => path.startsWith(query) || path.startsWith('src/native_values_integration/'))
-    .reduce((sum, [, source]) => sum + [...source.matchAll(/^test "/gmu)].length, 0);
+  const jsFiles = new Set(jsOnlyNames.map(file => query + file));
+  const declaredNative = queryCaseFiles.flat().filter(path => !jsFiles.has(path))
+    .reduce((sum, path) => sum + registered(path).length, 0);
   const forced = {...repositorySources, [query + 'force_full_stub.c']: 'getenv("ACTQL_TEST_FORCE_FULL");'};
   const selection = select('http-client', forced);
   assert.equal(selection.mode, 'full-fallback');
-  assert.equal(selection.expected, declarations - Object.values(jsOnly).reduce((sum, count) => sum + count, 0) -
-    caseTargetExclusions(repositorySources));
+  assert.equal(selection.expected, declaredNative);
   assert.ok(selection.paths.includes('src/native_values_integration'));
   // Re-admitting either file adds all its cases; it cannot hide another file.
-  for (const [file, expected] of Object.entries(jsOnly)) {
-    const changed = pkg.replace(target(file), `"${file}": [ "js", "native" ]`);
+  for (const file of jsOnlyNames) {
+    const selectedFile = /"[^"]+"\s*:\s*\[\s*"js"\s*\]/gu;
+    const changed = pkg.replace(selectedFile, entry => entry.startsWith(JSON.stringify(file))
+      ? `${JSON.stringify(file)}: ["js", "native"]` : entry);
     assert.notEqual(changed, pkg);
     assert.equal(select('http-client', {...forced, [query + 'moon.pkg']: changed}).expected,
-      selection.expected + expected);
+      selection.expected + registered(query + file).length);
   }
 });

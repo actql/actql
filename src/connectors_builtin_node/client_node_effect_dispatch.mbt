@@ -21,14 +21,14 @@ pub fn client_commit_node_effect_dispatch_batch(
     input,
     access,
     IssueDispatch(clock),
-    (original, records) => {
+    (original, records, fund_output, _) => {
       original
       .prepare_dispatch_batch_write(
         claims,
         (namespace_name, key, bound) => {
           records.point(namespace_name, key, bound)
         },
-        (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+        fund_output,
       )
       .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
       .map(decision => {
@@ -59,6 +59,8 @@ pub fn client_record_node_effect_dispatch_batch_response(
   commit_node_effect_write_original(journal, input, access, SaveResponse, (
     original,
     records,
+    fund_output,
+    _,
   ) => {
     original
     .prepare_dispatch_batch_response(
@@ -67,7 +69,7 @@ pub fn client_record_node_effect_dispatch_batch_response(
       status_code,
       body,
       (namespace_name, key, bound) => records.point(namespace_name, key, bound),
-      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+      fund_output,
     )
     .map(plan => ((), plan))
     .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
@@ -85,12 +87,14 @@ pub fn client_record_node_effect_dispatch_batch_unknown(
   commit_node_effect_write_original(journal, input, access, SaveUnknown, (
     original,
     records,
+    fund_output,
+    _,
   ) => {
     original
     .prepare_dispatch_batch_unknown(
       dispatches,
       (namespace_name, key, bound) => records.point(namespace_name, key, bound),
-      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+      fund_output,
     )
     .map(plan => ((), plan))
     .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
@@ -115,6 +119,8 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
   commit_node_effect_write_original(journal, input, access, SaveOutcome, (
     original,
     records,
+    fund_output,
+    scratch,
   ) => {
     original
     .prepare_dispatch_batch_outcomes(
@@ -124,10 +130,118 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
       status_code,
       body,
       (namespace_name, key, bound) => records.point(namespace_name, key, bound),
-      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+      fund_output,
+      before_receipt_encode=(bytes, nodes, depth) => {
+        scratch.fund_output(bytes, nodes, depth)
+      },
     )
     .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
   })
+}
+
+///|
+pub(all) struct ClientNodeEffectResponseObservation {
+  credential_use_cid : String
+  status_code : Int32
+  body : Bytes
+}
+
+///|
+fn ClientNodeCatalogEffectOriginal::advance(
+  self : Self,
+  plan : @publication_host.ClientJournalPhysicalWritePlan?,
+) -> ClientNodeCatalogEffectOriginal {
+  guard plan is Some(plan) else { return self }
+  for mutation in plan.mutations {
+    if mutation.target.namespace_name == "client_runs" &&
+      mutation.target.key == self.run.key &&
+      mutation.expected_revision == Some(self.run.revision) {
+      return {
+        ..self,
+        run: {
+          key: self.run.key,
+          body: mutation.body,
+          revision: mutation.successor_revision(),
+        },
+      }
+    }
+  }
+  self
+}
+
+///|
+#export_name("clientSaveNodeCatalogEffectResponse")
+pub fn client_save_node_catalog_effect_response(
+  journal : @node_journal.Journal,
+  opened : ClientNodeCatalogEffectOriginal,
+  dispatch : @effect.EffectLedgerEntry,
+  response : ClientNodeEffectResponseObservation,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[ClientNodeCatalogEffectOriginal, ClientNodeEffectResolutionIssue] {
+  commit_node_effect_write(
+    journal,
+    access,
+    SaveResponse,
+    (loan, funding) => read_node_catalog_effect_original(loan, opened, funding),
+    (original, records, fund_output, _) => {
+      original
+      .prepare_dispatch_batch_response(
+        [dispatch],
+        response.credential_use_cid,
+        response.status_code,
+        response.body,
+        (table, key, bound) => records.point(table, key, bound),
+        fund_output,
+      )
+      .map(plan => (opened.advance(plan), plan))
+      .map_err(issue => Dispatch(issue))
+    },
+  )
+}
+
+///|
+#export_name("clientSaveNodeCatalogEffectOutcome")
+pub fn client_save_node_catalog_effect_outcome(
+  journal : @node_journal.Journal,
+  opened : ClientNodeCatalogEffectOriginal,
+  preview : @publication.EffectPreviewIdentity,
+  outcome : @publication_host.ClientEffectDispatchOutcome,
+  response : ClientNodeEffectResponseObservation,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  (ClientNodeCatalogEffectOriginal, FixedArray[@effect.EffectLedgerEntry]),
+  ClientNodeEffectResolutionIssue,
+] {
+  commit_node_effect_write(
+    journal,
+    access,
+    SaveOutcome,
+    (loan, funding) => read_node_catalog_effect_original(loan, opened, funding),
+    (original, records, fund_output, scratch) => {
+      original
+      .prepare_dispatch_batch_outcomes(
+        preview,
+        [outcome],
+        response.credential_use_cid,
+        response.status_code,
+        response.body,
+        (table, key, bound) => records.point(table, key, bound),
+        fund_output,
+        before_receipt_encode=(bytes, nodes, depth) => {
+          scratch.fund_output(bytes, nodes, depth)
+        },
+      )
+      .map(result => {
+        let (entries, plan) = result
+        match original.hold_final_catalog_outcome(entries, plan) {
+          Some(outcome) =>
+            (({ ..opened, final_outcome: Some(outcome), }, entries), None)
+          None => ((opened.advance(plan), entries), plan)
+        }
+      })
+      .map_err(issue => Dispatch(issue))
+    },
+  )
 }
 
 ///|
@@ -135,16 +249,92 @@ pub(all) struct ClientNodeUnsettledEffectResponse {
   member_index : Int32
   row_index : Int32
   dispatch : @effect.EffectLedgerEntry
-  credential_use_cid : String
-  status_code : Int32
-  body : Bytes
+  response : ClientNodeEffectResponseObservation?
 }
 
 ///|
+/// Return pending responses once. Only a current continuation that has a
+/// Catalog lookup may also borrow already dispatched attempts without a reply.
 #export_name("clientReadNodeUnsettledEffectResponses")
 pub fn client_read_node_unsettled_effect_responses(
   journal : @node_journal.Journal,
   input : ClientNodeEffectResumeAdmissionInput,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+  include_unanswered : Bool,
+) -> Result[
+  FixedArray[ClientNodeUnsettledEffectResponse],
+  ClientNodeEffectResolutionIssue,
+] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let loan = rows.record_reader()
+    read_node_effect_resume_original(loan, input, access).bind(original => {
+      guard !include_unanswered ||
+        original.owns_resume_claim(input.intent_id, input.claim) else {
+        return Err(ResumeAdmission(@publication_host.ResumeClaimStale))
+      }
+      read_node_effect_observed_responses(
+        original, loan, members, access, include_unanswered,
+      )
+    })
+  })
+  .map_err(cause => Loan(cause))
+  .bind(value => value)
+}
+
+///|
+fn read_node_effect_observed_responses(
+  original : @publication_host.ClientEffectClosedOriginal,
+  loan : @node_sqlite.SqliteRecordLoan,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+  include_unanswered : Bool,
+) -> Result[
+  FixedArray[ClientNodeUnsettledEffectResponse],
+  ClientNodeEffectResolutionIssue,
+] {
+  let records = client_bind_node_publication_read(loan, access.fund_body, None)
+  original
+  .read_unsettled_dispatches(members, (table, key, bound) => {
+    records.point(table, key, bound)
+  })
+  .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
+  .map(entries => {
+    FixedArray::from_array(
+      entries
+      .iter()
+      .filter_map(entry => {
+        let response = match entry.response {
+          Some(original) =>
+            match original.protocol {
+              @publication_host.HttpOriginal(credential_use_cid, status_code) =>
+                Some({ credential_use_cid, status_code, body: original.body, })
+              _ => return None
+            }
+          None => {
+            guard include_unanswered else { return None }
+            None
+          }
+        }
+        Some({
+          member_index: entry.member_index,
+          row_index: entry.row_index,
+          dispatch: entry.dispatch,
+          response,
+        })
+      })
+      .collect(),
+    )
+  })
+}
+
+///|
+#export_name("clientReadNodeCatalogEffectResponses")
+pub fn client_read_node_catalog_effect_responses(
+  journal : @node_journal.Journal,
+  opened : ClientNodeCatalogEffectOriginal,
   members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
   access : ClientNodeEffectJournalAccess,
 ) -> Result[
@@ -155,38 +345,8 @@ pub fn client_read_node_unsettled_effect_responses(
   .read_snapshot(rows => {
     access.assert_current()
     let loan = rows.record_reader()
-    read_node_effect_resume_original(loan, input, access).bind(original => {
-      let records = client_bind_node_publication_read(
-        loan,
-        access.fund_body,
-        None,
-      )
-      original
-      .read_unsettled_responses(members, (table, key, bound) => {
-        records.point(table, key, bound)
-      })
-      .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
-      .map(saved => {
-        FixedArray::from_array(
-          saved
-          .iter()
-          .filter_map(entry => {
-            guard entry.response.protocol
-              is @publication_host.HttpOriginal(credential_use_cid, status_code) else {
-              return None
-            }
-            Some({
-              member_index: entry.member_index,
-              row_index: entry.row_index,
-              dispatch: entry.dispatch,
-              credential_use_cid,
-              status_code,
-              body: entry.response.body,
-            })
-          })
-          .collect(),
-        )
-      })
+    read_node_catalog_effect_original(loan, opened, access).bind(original => {
+      read_node_effect_observed_responses(original, loan, members, access, true)
     })
   })
   .map_err(cause => Loan(cause))
@@ -205,20 +365,63 @@ pub fn client_read_node_effect_dispatch_receipt_set(
   @publication_host.ClientEffectDispatchReceiptSet,
   ClientNodeEffectResolutionIssue,
 ] {
+  read_node_effect_dispatch_receipt_set(journal, preview, members, access, loan => {
+    read_node_effect_resume_original(loan, input, access)
+  })
+}
+
+///|
+#export_name("clientReadNodeCatalogEffectReceipts")
+pub fn client_read_node_catalog_effect_receipts(
+  journal : @node_journal.Journal,
+  opened : ClientNodeCatalogEffectOriginal,
+  preview : @publication.EffectPreviewIdentity,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  @publication_host.ClientEffectDispatchReceiptSet,
+  ClientNodeEffectResolutionIssue,
+] {
+  read_node_effect_dispatch_receipt_set(
+    journal,
+    preview,
+    members,
+    access,
+    loan => read_node_catalog_effect_original(loan, opened, access),
+    staged=opened.final_outcome,
+  )
+}
+
+///|
+fn read_node_effect_dispatch_receipt_set(
+  journal : @node_journal.Journal,
+  preview : @publication.EffectPreviewIdentity,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+  select : (@node_sqlite.SqliteRecordLoan) -> Result[
+    @publication_host.ClientEffectClosedOriginal,
+    ClientNodeEffectResolutionIssue,
+  ],
+  staged~ : @publication_host.ClientCatalogEffectFinalOutcome? = None,
+) -> Result[
+  @publication_host.ClientEffectDispatchReceiptSet,
+  ClientNodeEffectResolutionIssue,
+] {
   journal
   .read_snapshot(rows => {
     access.assert_current()
     let loan = rows.record_reader()
-    read_node_effect_resume_original(loan, input, access).bind(original => {
+    select(loan).bind(original => {
       let records = client_bind_node_publication_read(
         loan,
         access.fund_body,
         None,
       )
       original
-      .read_dispatch_receipt_set(
+      .read_catalog_dispatch_receipt_set(
         preview,
         members,
+        staged,
         (namespace_name, key, bound) => {
           records.point(namespace_name, key, bound)
         },
@@ -278,11 +481,65 @@ pub fn client_recover_node_effect_progress(
   @effect.EffectRecoveredClaimIssue,
 ] {
   let { admission, original, ledger, .. } = opened.material
-  guard @publication.effect_preview_semantic_identity(preview) ==
-    admission.checkpoint.checkpoint.required_artifact_cid else {
+  recover_node_effect_progress(
+    original.request,
+    ledger,
+    admission.checkpoint.checkpoint.required_artifact_cid,
+    preview,
+    program_id,
+    node_id,
+    keys,
+    max_rows,
+    max_work,
+  )
+}
+
+///|
+#export_name("clientRecoverNodeCatalogEffectProgress")
+pub fn client_recover_node_catalog_effect_progress(
+  opened : ClientNodeCatalogEffectOriginal,
+  preview : @publication.EffectPreviewIdentity,
+  program_id : String,
+  node_id : String,
+  keys : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  max_rows : Int32,
+  max_work : Int32,
+) -> Result[
+  ClientNodeRecoveredEffectProgress,
+  @effect.EffectRecoveredClaimIssue,
+] {
+  recover_node_effect_progress(
+    opened.original.request,
+    opened.ledger,
+    opened.preview_cid,
+    preview,
+    program_id,
+    node_id,
+    keys,
+    max_rows,
+    max_work,
+  )
+}
+
+///|
+fn recover_node_effect_progress(
+  request : @publication_host.ClientRequestIdentity,
+  ledger : FixedArray[@effect.EffectLedgerEntry],
+  preview_cid : String,
+  preview : @publication.EffectPreviewIdentity,
+  program_id : String,
+  node_id : String,
+  keys : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  max_rows : Int32,
+  max_work : Int32,
+) -> Result[
+  ClientNodeRecoveredEffectProgress,
+  @effect.EffectRecoveredClaimIssue,
+] {
+  guard @publication.effect_preview_semantic_identity(preview) == preview_cid else {
     return Err(@effect.InvalidLimits)
   }
-  let scope = @publication_host.client_request_logical_scope(original.request)
+  let scope = @publication_host.client_request_logical_scope(request)
   @effect.prepare_effect_recovery_bindings_from_keys(
     preview,
     scope,
@@ -408,10 +665,33 @@ fn[Binding] node_effect_payload_generation(
 }
 
 ///|
+priv struct NodeEffectSourceReadSlot {
+  source : @publication.CapturedEffectSourceArtifact
+  mut custody : NodeEffectSourceCustodyOriginal?
+  mut payload : (
+    @client_local_run.LocalSDKObservedPayload[String],
+    ClientNodeEffectPayloadGeneration,
+  )?
+  mut share_marker_verified : Bool
+}
+
+///|
 pub(all) struct ClientNodeEffectDependencyPayload {
   artifact_cid : String
   physical_cid : String
   byte_count : Int64
+}
+
+///|
+pub(all) struct ClientNodeEffectRecoveryGenerations {
+  files : FixedArray[ClientNodeEffectPayloadGeneration]
+  sources : FixedArray[ClientNodeEffectSourceGeneration]
+}
+
+///|
+pub(all) struct ClientNodeEffectSourceGeneration {
+  holding_cid : String
+  generation : ClientNodeEffectPayloadGeneration
 }
 
 ///|
@@ -427,8 +707,61 @@ pub fn client_read_node_effect_capture_generations(
   authority : String,
   max_record_bytes : Int32,
   access : ClientNodeEffectJournalAccess,
+  include_sources : Bool,
 ) -> Result[
-  FixedArray[ClientNodeEffectPayloadGeneration],
+  ClientNodeEffectRecoveryGenerations,
+  ClientNodeEffectResolutionIssue,
+] {
+  read_node_effect_source_generations(
+    journal,
+    opened.material.original.definition,
+    sources,
+    authority,
+    max_record_bytes,
+    access,
+    include_sources,
+    capture~,
+    dependencies~,
+  )
+}
+
+///|
+#export_name("clientReadNodeCatalogEffectSourceGenerations")
+pub fn client_read_node_catalog_effect_source_generations(
+  journal : @node_journal.Journal,
+  opened : ClientNodeCatalogEffectOriginal,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  authority : String,
+  max_record_bytes : Int32,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[ClientNodeEffectSourceGeneration],
+  ClientNodeEffectResolutionIssue,
+] {
+  read_node_effect_source_generations(
+    journal,
+    opened.original.definition,
+    sources,
+    authority,
+    max_record_bytes,
+    access,
+    true,
+  ).map(original => original.sources)
+}
+
+///|
+fn read_node_effect_source_generations(
+  journal : @node_journal.Journal,
+  definition : @publication.PublicationContract,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  authority : String,
+  max_record_bytes : Int32,
+  access : ClientNodeEffectJournalAccess,
+  include_sources : Bool,
+  capture? : ClientNodeEffectPublicationCapture,
+  dependencies~ : FixedArray[ClientNodeEffectDependencyPayload] = [],
+) -> Result[
+  ClientNodeEffectRecoveryGenerations,
   ClientNodeEffectResolutionIssue,
 ] {
   journal
@@ -445,56 +778,134 @@ pub fn client_read_node_effect_capture_generations(
     let generations : Array[ClientNodeEffectPayloadGeneration] = Array(
       capacity=sources.length(),
     )
-    let definition = opened.material.original.definition
-    let originals : Map[
-      String,
-      (
-        @publication.CapturedEffectSourceArtifact,
-        @client_local_run.LocalSDKObservedPayload[String],
-      ),
-    ] = Map([])
+    let source_generations : Array[ClientNodeEffectSourceGeneration] = []
+    let holdings : Map[String, NodeEffectSourceReadSlot] = Map([])
     for source in sources {
-      let artifact = @publication.captured_effect_source_artifact_cid(source)
-      if originals.get(artifact) is Some((original, payload)) {
-        // The stored member row must explicitly name this physical request.
-        // An identical Artifact alone never substitutes for missing custody.
-        let key = @publication.captured_effect_source_holding_cid(source)
+      let key = @publication.captured_effect_source_holding_cid(source)
+      if holdings.contains(key) {
+        return Err(Changed)
+      }
+      holdings[key] = {
+        source,
+        custody: None,
+        payload: None,
+        share_marker_verified: false,
+      }
+    }
+    fn read_custody(
+      key : String,
+      slot : NodeEffectSourceReadSlot,
+    ) -> Result[
+      NodeEffectSourceCustodyOriginal,
+      ClientNodeEffectResolutionIssue,
+    ] {
+      if slot.custody is Some(custody) {
+        return Ok(custody)
+      }
+      let row = match
+        read(NODE_EFFECT_CUSTODY_NAMESPACE, key, max_record_bytes) {
+        Ok(Some(row)) if row.key == key => row
+        Ok(_) => return Err(Changed)
+        Err(issue) => return Err(Read(issue))
+      }
+      guard admit_node_effect_source_custody_original(
+          row, key, authority, max_record_bytes,
+        )
+        is Ok(custody) else {
+        return Err(Changed)
+      }
+      slot.custody = Some(custody)
+      Ok(custody)
+    }
+    for source in sources {
+      let key = @publication.captured_effect_source_holding_cid(source)
+      guard holdings.get(key) is Some(slot) else { return Err(Changed) }
+      let custody = match read_custody(key, slot) {
+        Ok(custody) => custody
+        Err(issue) => return Err(issue)
+      }
+      // Equal Artifact CIDs can have independently retained payloads.
+      let material = @payload.publication_payload_material_identity(
+        custody.request,
+      )
+      guard holdings.get(material) is Some(original) else {
+        return Err(Changed)
+      }
+      let (payload, generation) = match original.payload {
+        Some(selected) => selected
+        None => {
+          let original_custody = match read_custody(material, original) {
+            Ok(custody) => custody
+            Err(issue) => return Err(issue)
+          }
+          guard @payload.publication_payload_material_identity(
+              original_custody.request,
+            ) ==
+            material else {
+            return Err(Changed)
+          }
+          match
+            @client_local_run.observe_local_sdk_effect_source_payload(
+              definition,
+              original.source,
+              authority,
+              max_record_bytes,
+              (namespace_name, requested_key, bound) => {
+                if namespace_name == NODE_EFFECT_CUSTODY_NAMESPACE &&
+                  requested_key == material {
+                  Ok(Some(original_custody.row))
+                } else {
+                  read(namespace_name, requested_key, bound)
+                }
+              },
+            ) {
+            Ok(payload) => {
+              let selected = (
+                payload,
+                node_effect_payload_generation(payload, payload.binding),
+              )
+              original.payload = Some(selected)
+              selected
+            }
+            Err(@client_local_run.PayloadObservation(issue)) =>
+              return Err(Read(issue))
+            Err(_) => return Err(Changed)
+          }
+        }
+      }
+      if material == key {
+        generations.push(generation)
+      } else {
         guard @client_local_run.local_sdk_effect_source_share_body(
-            definition, original, source, payload, authority, max_record_bytes,
+            definition,
+            original.source,
+            source,
+            payload,
+            authority,
+            max_record_bytes,
           )
-          is Some(body) else {
+          is Some(body) &&
+          custody.row.body == body else {
           return Err(Changed)
         }
-        match read("effect_source_custody", key, max_record_bytes) {
-          Ok(Some(row)) if row.key == key && row.body == body => ()
-          Ok(_) => return Err(Changed)
-          Err(issue) => return Err(Read(issue))
-        }
-        let material = @publication.captured_effect_source_holding_cid(original)
-        let shared = @publication.effect_source_custody_share_index_key(
-          material,
-        )
-        let marker_body = @utf8.encode(material)
-        match read("effect_source_custody", shared, marker_body.length()) {
-          Ok(Some(row)) if row.key == shared && row.body == marker_body => ()
-          Ok(_) => return Err(Changed)
-          Err(issue) => return Err(Read(issue))
-        }
-      } else {
-        match
-          @client_local_run.observe_local_sdk_effect_source_payload(
-            definition, source, authority, max_record_bytes, read,
-          ) {
-          Ok(payload) => {
-            originals[artifact] = (source, payload)
-            generations.push(
-              node_effect_payload_generation(payload, payload.binding),
-            )
+        if !original.share_marker_verified {
+          let shared = @publication.effect_source_custody_share_index_key(
+            material,
+          )
+          let marker_body = @utf8.encode(material)
+          match
+            read(NODE_EFFECT_CUSTODY_NAMESPACE, shared, marker_body.length()) {
+            Ok(Some(row)) if row.key == shared && row.body == marker_body =>
+              original.share_marker_verified = true
+            Ok(_) => return Err(Changed)
+            Err(issue) => return Err(Read(issue))
           }
-          Err(@client_local_run.PayloadObservation(issue)) =>
-            return Err(Read(issue))
-          Err(_) => return Err(Changed)
         }
+      }
+      // A shared material yields one physical check, but the Table reader
+      // needs the matched original for each authored Source occurrence.
+      if include_sources {
+        source_generations.push({ holding_cid: key, generation, })
       }
     }
     let digests : Map[String, Int64] = Map([])
@@ -535,18 +946,23 @@ pub fn client_read_node_effect_capture_generations(
         return Err(issue)
       }
     }
-    for binding in capture.durable_bindings {
-      guard @publication.durable_result_binding_capture_payload(
-          binding, definition, authority,
-        )
-        is Ok((material, digest, bytes)) else {
-        return Err(Changed)
-      }
-      if select_capture_payload(material, digest, bytes) is Err(issue) {
-        return Err(issue)
+    if capture is Some(original) {
+      for binding in original.durable_bindings {
+        guard @publication.durable_result_binding_capture_payload(
+            binding, definition, authority,
+          )
+          is Ok((material, digest, bytes)) else {
+          return Err(Changed)
+        }
+        if select_capture_payload(material, digest, bytes) is Err(issue) {
+          return Err(issue)
+        }
       }
     }
-    Ok(FixedArray::from_array(generations))
+    Ok({
+      files: FixedArray::from_array(generations),
+      sources: FixedArray::from_array(source_generations),
+    })
   })
   .map_err(cause => Loan(cause))
   .bind(value => value)
@@ -705,16 +1121,64 @@ pub fn client_close_node_effect_unpublished_resume(
   record : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> Result[String?, ClientNodeEffectResolutionIssue] {
+  close_node_effect_unpublished(
+    journal,
+    @publication_host.ResumedEffect(
+      input.intent_id,
+      input.claim,
+      input.resume_binding,
+    ),
+    receipts,
+    record,
+    clock,
+  )
+}
+
+///|
+#export_name("clientCloseNodeCatalogEffectUnpublished")
+pub fn client_close_node_catalog_effect_unpublished(
+  journal : @node_journal.Journal,
+  opened : ClientNodeCatalogEffectOriginal,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  record : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[String?, ClientNodeEffectResolutionIssue] {
+  close_node_effect_unpublished(
+    journal,
+    @publication_host.CatalogEffectReconciliation(
+      opened.checkpoint_cid,
+      opened.run,
+    ),
+    receipts,
+    record,
+    clock,
+  )
+}
+
+///|
+#export_name("clientNodeCatalogEffectCanPublish")
+pub fn client_node_catalog_effect_can_publish(
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+) -> Bool {
+  @publication.effect_set_apply_receipt_disposition(receipts.outcomes) == 0
+}
+
+///|
+fn close_node_effect_unpublished(
+  journal : @node_journal.Journal,
+  owner : @publication_host.ClientEffectTerminalOwner,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  record : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[String?, ClientNodeEffectResolutionIssue] {
   let mut proposal = None
   let outcome = journal.commit_run_write(
     _ => {
-      let result = receipts.prepare_unpublished_run(
-        input.intent_id,
-        input.claim,
-        input.resume_binding,
-        clock(),
-        (bytes, nodes, depth) => record.fund_output(bytes, nodes, depth),
-      )
+      let result = receipts.prepare_unpublished_run_with_owner(owner, clock(), (
+        bytes,
+        nodes,
+        depth,
+      ) => record.fund_output(bytes, nodes, depth))
       proposal = Some(result)
       match result {
         Ok(plan) => plan
@@ -758,26 +1222,22 @@ fn[Reply] commit_node_effect_write_original(
   prepare : (
     @publication_host.ClientEffectClosedOriginal,
     ClientNodePublicationRead,
+    (Int32, Int32, Int32) -> Result[
+      Unit,
+      @publication_host.ClientJournalEncodingIssue,
+    ],
+    ClientNodeEffectJournalAccess,
   ) -> Result[
     (Reply, @publication_host.ClientJournalPhysicalWritePlan?),
     ClientNodeEffectResolutionIssue,
   ],
 ) -> Result[Reply, ClientNodeEffectResolutionIssue] {
-  let (refusal, unknown) = match write {
-    IssueDispatch(_) =>
-      ("EffectDispatchOriginalUnavailable", "EffectDispatchCommitUnknown")
-    SaveResponse =>
-      ("EffectResponseOriginalUnavailable", "EffectResponseCommitUnknown")
-    SaveUnknown =>
-      ("EffectUnknownOriginalUnavailable", "EffectUnknownCommitUnknown")
-    SaveOutcome =>
-      ("EffectOutcomeOriginalUnavailable", "EffectOutcomeCommitUnknown")
-  }
-  let mut proposal = None
-  let outcome = journal.commit_run_write(
-    rows => {
-      let loan = rows.record_reader()
-      let result = read_node_effect_resume_original(loan, input, access).bind(original => {
+  commit_node_effect_write(
+    journal,
+    access,
+    write,
+    (loan, funding) => {
+      read_node_effect_resume_original(loan, input, funding).bind(original => {
         match write {
           IssueDispatch(clock) =>
             if original.admit_resume(
@@ -794,27 +1254,113 @@ fn[Reply] commit_node_effect_write_original(
               return Err(ResumeAdmission(@publication_host.ResumeClaimStale))
             }
         }
-        prepare(
-          original,
-          client_bind_node_publication_read(loan, access.fund_body, None),
-        )
+        Ok(original)
       })
-      proposal = Some(result)
-      match result {
-        Ok((_, plan)) => plan
-        Err(_) => {
-          @node_journal.abort_write(node_effect_journal_error(refusal))
-          None
-        }
-      }
     },
-    () => access.assert_current(),
+    prepare,
   )
+}
+
+///|
+fn[Reply] commit_node_effect_write(
+  journal : @node_journal.Journal,
+  access : ClientNodeEffectJournalAccess,
+  write : ClientNodeEffectJournalWrite,
+  select : (@node_sqlite.SqliteRecordLoan, ClientNodeEffectJournalAccess) -> Result[
+    @publication_host.ClientEffectClosedOriginal,
+    ClientNodeEffectResolutionIssue,
+  ],
+  prepare : (
+    @publication_host.ClientEffectClosedOriginal,
+    ClientNodePublicationRead,
+    (Int32, Int32, Int32) -> Result[
+      Unit,
+      @publication_host.ClientJournalEncodingIssue,
+    ],
+    ClientNodeEffectJournalAccess,
+  ) -> Result[
+    (Reply, @publication_host.ClientJournalPhysicalWritePlan?),
+    ClientNodeEffectResolutionIssue,
+  ],
+) -> Result[Reply, ClientNodeEffectResolutionIssue] {
+  let (refusal, unknown) = match write {
+    IssueDispatch(_) =>
+      ("EffectDispatchOriginalUnavailable", "EffectDispatchCommitUnknown")
+    SaveResponse =>
+      ("EffectResponseOriginalUnavailable", "EffectResponseCommitUnknown")
+    SaveUnknown =>
+      ("EffectUnknownOriginalUnavailable", "EffectUnknownCommitUnknown")
+    SaveOutcome =>
+      ("EffectOutcomeOriginalUnavailable", "EffectOutcomeCommitUnknown")
+  }
+  let mut proposal = None
+  let commit = (fund_original : (() -> Bool) -> Bool) => {
+    journal.commit_run_write(
+      rows => {
+        let loan = rows.record_reader()
+        let funding = {
+          ..access,
+          fund_body: bytes => fund_original(() => (access.fund_body)(bytes)),
+          fund_construction: access.fund_construction.map(fund => {
+            bytes => fund_original(() => fund(bytes))
+          }),
+          fund_run: (phase, bytes, low, high, nodes, depth) => {
+            fund_original(() => {
+              (access.fund_run)(phase, bytes, low, high, nodes, depth)
+            })
+          },
+          fund_submission: access.fund_submission.map(fund => {
+            (phase, bytes, low, high, nodes, depth) => {
+              fund_original(() => fund(phase, bytes, low, high, nodes, depth))
+            }
+          }),
+          fund_nested: (bytes, nodes, depth) => {
+            fund_original(() => (access.fund_nested)(bytes, nodes, depth))
+          },
+        }
+        let result = select(loan, funding).bind(original => {
+          // A response-only Write gives no owned output back to the
+          // caller. Its encoder and transaction buffers end with the Write.
+          let output = match write {
+            SaveResponse | SaveUnknown => funding
+            IssueDispatch(_) | SaveOutcome => access
+          }
+          prepare(
+            original,
+            client_bind_node_publication_read(loan, funding.fund_body, None),
+            (bytes, nodes, depth) => output.fund_output(bytes, nodes, depth),
+            funding,
+          )
+        })
+        match result {
+          Ok((reply, plan)) => {
+            proposal = Some(Ok((reply, plan is Some(_))))
+            plan
+          }
+          Err(issue) => {
+            proposal = Some(Err(issue))
+            @node_journal.abort_write(node_effect_journal_error(refusal))
+            None
+          }
+        }
+      },
+      () => access.assert_current(),
+    )
+  }
+  let outcome = match access.with_dispatch_original {
+    None => commit(reserve => reserve())
+    Some(with_original) => {
+      let mut completed = None
+      with_original(fund_original => completed = Some(commit(fund_original)))
+      guard completed is Some(outcome) else { return Err(Changed) }
+      outcome
+    }
+  }
   if proposal is Some(Err(issue)) {
     return Err(issue)
   }
   if write is IssueDispatch(_) &&
-    proposal is Some(Ok((_, Some(_)))) &&
+    proposal is Some(Ok((_, true))) &&
     outcome is @publication_host.Committed(None) {
     return Err(Commit(node_effect_journal_error(unknown)))
   }

@@ -64,6 +64,7 @@ const root = await mkdtemp(join(externalScratch, 'actql-packed-salesforce-'));
 // do not construct another product route or weaken their prerequisites.
 const admissionHttpsOnly = process.argv.includes('--admission-https-only');
 const admissionOnly = admissionHttpsOnly || process.argv.includes('--admission-only');
+const effectCommitRefusalOnly = process.argv.includes('--effect-commit-refusal-only');
 const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
 const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
@@ -74,10 +75,10 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
-const targetReadApprovalEnabled = !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
+const targetReadApprovalEnabled = !effectCommitRefusalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
-const optionalCases = admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
-const compositionCases = admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
+const optionalCases = effectCommitRefusalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
+const compositionCases = effectCommitRefusalOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
   : process.argv.includes('--optional-effect-only') ? []
   : process.argv.includes('--composed-graph-node') ? ['infer-graph-node']
@@ -200,7 +201,7 @@ const server = await (async () => {
 })();
 
 let passed = false;
-try {
+acceptance: try {
   const sourceRevision = run('git', ['rev-parse', 'HEAD'], repository).trim();
   assert.match(sourceRevision, /^[0-9a-f]{40}$/u);
   console.log('packed source revision ' + sourceRevision);
@@ -694,9 +695,10 @@ const {classified:expectedClassified,classifiedColumns,updates:expectedUpdates,
 import {optionalEffectSubmission, optionalEffectExpectations} from './two-source-optional-effect.mjs';
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
-const authorization = JSON.parse(readFileSync(process.env.PACKED_TARGET_READ_APPROVAL === '1'
-  ? 'target-read-authorization.json' : modelApproval
-  ? 'model-approval-authorization.json' : 'authorization.json', 'utf8'));
+const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
+  (process.env.PACKED_TARGET_READ_APPROVAL === '1'
+    ? 'target-read-authorization.json' : modelApproval
+    ? 'model-approval-authorization.json' : 'authorization.json'), 'utf8'));
 const foreignAdmissionActor = process.argv[2] === 'admission-foreign-actor';
 if (foreignAdmissionActor || targetReadCombined) {
   // A recognized review reader can negotiate the real Host connection but
@@ -904,10 +906,10 @@ try {
       {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
     }
     console.log('identity-refused');
-  } else if (step === 'submit') {
-    const generation = JSON.parse(readFileSync('effect-publication.json',
-      'utf8'));
-    // One member per installed Resource: an Effect Set over two Resources.
+  } else if (step === 'submit' || step === 'commit-refusal-submit') {
+    const denied = step === 'commit-refusal-submit';
+    const generation = JSON.parse(readFileSync(process.env.PACKED_EFFECT_PUBLICATION ??
+      'effect-publication.json', 'utf8'));
     const effects = Object.fromEntries(generation.mappings.map(
       (entry, index) => ['save_' + index, {update: {
         target: 'connector://crm-main/' + entry.write.resource,
@@ -925,19 +927,31 @@ try {
     writeFileSync('effect-submission.json', JSON.stringify(submissionRef));
     const execution = await client.startSource(JSON.stringify(program), {
       format: 'json', submissionRef});
-    await waitFor(async () => {
-      const status = await execution.status();
-      const terminal = effectCheckpointTerminalData(status);
-      if (terminal !== undefined) {
-        const report = {...terminal, firstEffectFailure};
-        const failure = new Error('PackedEffectFailed: ' + JSON.stringify(report));
-        try {console.error('packed Effect capture terminal ' + JSON.stringify(report));} catch {}
-        throw failure;
-      }
-      return status.status === 'waiting_checkpoint';
-    });
-    writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
-    console.log('held');
+    if (denied) {
+      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+      const state = await execution.wait();
+      console.log(JSON.stringify({id: state.run_id, status: state.status,
+        error: state.terminal_error?.code}));
+    } else {
+      await waitFor(async () => {
+        const status = await execution.status();
+        const terminal = effectCheckpointTerminalData(status);
+        if (terminal !== undefined) {
+          const report = {...terminal, firstEffectFailure};
+          const failure = new Error('PackedEffectFailed: ' + JSON.stringify(report));
+          try {console.error('packed Effect capture terminal ' + JSON.stringify(report));} catch {}
+          throw failure;
+        }
+        return status.status === 'waiting_checkpoint';
+      });
+      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+      console.log('held');
+    }
+  } else if (step === 'commit-refusal-reopen') {
+    const execution = await client.attach(JSON.parse(readFileSync('effect-ref.json', 'utf8')));
+    const state = await execution.status();
+    console.log(JSON.stringify({id: state.run_id, status: state.status,
+      error: state.terminal_error?.code}));
   } else if (step === 'target-source-read') {
     const program = readFileSync('source-program.json', 'utf8');
     const execution = await client.startSource(program, {format: 'json',
@@ -1588,6 +1602,57 @@ try {
 
   // Independent Values→Effect target-read acceptance. Reuse this installation
   // and its packed public driver, but every phase owns a fresh Host process.
+  async function checkEffectCommitRefusal() {
+    const account = JSON.parse(effectAccount);
+    const denied = canonicalJson({...account, entries: account.entries.map(
+      (entry: {entry_id: string; outcome: string}) => entry.entry_id === 'effect-commit'
+        ? {...entry, outcome: 'deny'} : entry)});
+    const originalProfile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
+    const signed = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
+    const authorization = join(root, 'commit-refusal-authorization.json');
+    await writeFile(authorization, JSON.stringify({...signed, accountConfiguration: denied}));
+    for (const transport of ['local', 'https']) {
+      childBoundary = {source: 'effect-commit-refusal', protocol: transport};
+      const directory = join(root, 'commit-refusal-' + transport);
+      const publication = join(root, 'commit-refusal-' + transport + '-publication.json');
+      const profile = join(root, 'commit-refusal-' + transport + '-effect.json');
+      const writes = originalProfile.writes.filter((write: {resource: string}) =>
+        write.resource === 'Test_Record__c');
+      assert.equal(writes.length, 1);
+      await writeFile(profile, canonicalJson({...originalProfile, writes,
+        accountConfigurationWire: denied, publicationPath: publication}));
+      const environment: ProfileEnvironment = {...effectEnvironment, ACTQL_LOCAL_STATE_DIR: directory,
+        ACTQL_LOCAL_EFFECT_PROFILE: profile, PACKED_EFFECT_AUTHORIZATION: authorization,
+        PACKED_EFFECT_PUBLICATION: publication, PACKED_RCE_TRANSPORT: transport,
+        NODE_EXTRA_CA_CERTS: join(root, 'org.crt')};
+      delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
+      await runChild('publish-effect.mjs', environment);
+      server.target.name = 'prior-name';
+      const before = server.seen.length;
+      const live = JSON.parse((await runChild('effect-run.mjs', environment, ['commit-refusal-submit'])).trim());
+      const preflight = server.seen.slice(before);
+      assert.deepEqual(preflight.map(request => request.method), Array(6).fill('GET'),
+        'Commit denial happens after Target Read and Preview refresh and before dispatch');
+      assert.equal(live.status, 'failed');
+      assert.equal(live.error, 'ACTQL_E_UNPUBLISHED_RUN');
+      const after = server.seen.length;
+      const cold = JSON.parse((await runChild('effect-run.mjs', environment, ['commit-refusal-reopen'])).trim());
+      assert.deepEqual(cold, live, 'cold attach reads the same failed Run');
+      assert.equal(server.seen.length - after, 0, 'observing the failed Run makes no provider request');
+      console.log(`packed Effect Commit refusal survives cold attach (${transport}): failed, GET 6, PATCH 0, cold requests 0`);
+    }
+  }
+  if (effectCommitRefusalOnly || process.argv.length === 2) {
+    await checkEffectCommitRefusal();
+    if (effectCommitRefusalOnly) {
+      if (normalRelease !== undefined) {
+        await normalRelease.verifyUnchanged();
+        auditPackedPackages(root, normalRelease.manifest.cohort.packages);
+      }
+      passed = true;
+      break acceptance;
+    }
+  }
   const targetReadCases = targetReadModes.flatMap(mode =>
     ['local', 'https'].map(transport => ({mode, transport})));
   if (targetReadFreshOnly) {
