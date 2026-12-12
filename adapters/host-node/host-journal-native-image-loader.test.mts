@@ -39,13 +39,14 @@ const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 // native Files/Store operations registered by initialize_local_files.
 const directoryImageExports = Object.freeze([
   'open', 'next', 'current', 'close',
-  'openFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
+  'openFileRoot', 'openLockedFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
   'fileRootStat', 'fileRootNext', 'fileRootRead', 'fileRootClose',
   'fileRootEntryKind', 'openRootFileWriter', 'fileRootWrite', 'fileRootPublish',
   'localFileWriteConstructionProfile',
   'openLockedFileDirectory', 'createPayloadArea', 'syncPayloadArea', 'openPayloadAreaFile',
   'syncPayloadAreaFile', 'stagePayloadAreaFile', 'preparePayloadFileStop', 'publishStoppedPayloadFile',
-  'openStateSourceFileWriter',
+  'openStateSourceFileWriter', 'reclaimFileGeneration', 'removeEmptyDirectory',
+  'inspectFileGeneration', 'inspectFileDirectory', 'syncFileRoot',
 ].sort());
 
 test('private native image entry exposes frozen selectors without loading a native image', () => {

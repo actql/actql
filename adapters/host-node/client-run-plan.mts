@@ -1,11 +1,11 @@
 // Read the original compiler evidence of an admitted Run. Authorization is
 // current; the stored map never creates an inspection or control permission.
-import {resumeControlOperationRef, validClientBody, snapshotClientRequest, validWireRunPlanViewShape, validWireRunSampleShape,
+import {resumeControlOperationRef, validClientBody, snapshotClientRequest, validWireRunSampleShape,
   withinResultDescriptionLimits} from
   '../../packages/client-wire/index.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import type {WireClientBodyByOperation, WireRunRef} from '../../packages/client-wire/index.js';
-import type {SavedRunPlanOriginal} from '../host-common/runtime-run-plan-control.mjs';
+import type {ReadRunPlan, RunPlanJournalOriginal, SavedRunPlanOriginal} from '../host-common/runtime-run-plan-control.mjs';
 import type {WireControlOperationLookup, WireControlOperationRef, WireLogicalMap, WirePlanView,
   WireRunSample, WireSampleCapture, WireSampleSelector, WireSampleSource} from
   '../../packages/client-wire/interactive-control.generated.js';
@@ -17,21 +17,13 @@ type PlanRequest = WireClientBodyByOperation['run-plan'] & Readonly<{
 type PlanOriginal = Readonly<{compiledPlanWire: string; planViewWire: string}>;
 type PlanInstallation<Definition> = Readonly<{
   authorize(request: PlanRequest): boolean | PromiseLike<boolean>;
-  lookupOriginal(ref: WireRunRef): Readonly<{
-    runDefinition: Definition;
-    programDefinitionCid: string;
-    runAdmissionEvidence?: Readonly<{logicalPlanOriginal?: PlanOriginal}>;
-  }> | undefined;
-  control: Readonly<{
-    readStoredRunPlanOriginal(original: PlanOriginal, definition: Definition,
-      programDefinitionCid: string, limits: PlanRequest): string;
-  }>;
+  lookupOriginal(ref: WireRunRef): RunPlanJournalOriginal<Definition> | undefined;
+  control: Readonly<{readRunPlan: ReadRunPlan}>;
 }>;
 
 const failure = (code: string) => Object.assign(new Error(code), {code});
 export function installClientRunPlan<Definition>({authorize, lookupOriginal, control}: PlanInstallation<Definition>) {
-  if (typeof authorize !== 'function' || typeof lookupOriginal !== 'function' ||
-      typeof control?.readStoredRunPlanOriginal !== 'function') {
+  if (![authorize, lookupOriginal, control?.readRunPlan].every(method => typeof method === 'function')) {
     throw new TypeError('InvalidClientRunPlanInstallation');
   }
   return async (request: PlanRequest) => {
@@ -42,28 +34,10 @@ export function installClientRunPlan<Definition>({authorize, lookupOriginal, con
     if (!validClientBody('run-plan', {connection, ref, maxWireBytes, maxNodes, maxDepth})) {
       throw new TypeError('InvalidRunPlanRequest');
     }
-    if (await authorize(selected) !== true) throw failure('RunObservationAccessDenied');
-    signal?.throwIfAborted();
-    const original = lookupOriginal(ref);
-    if (original === undefined) throw failure('RunObservationAccessDenied');
-    const saved = original.runAdmissionEvidence?.logicalPlanOriginal;
-    if (saved === undefined) throw failure('ClientOperationUnavailable');
-    const wire = control.readStoredRunPlanOriginal(saved, original.runDefinition,
-      original.programDefinitionCid, selected);
-    if (wire !== saved.planViewWire) throw failure('InvalidClientHostRunPlanView');
-    const view = {version: 'actql-run-plan-view/0.1', run_ref: {...ref},
-      plan_view: JSON.parse(wire) as unknown};
-    if (!validWireRunPlanViewShape(view) ||
-        Buffer.byteLength(JSON.stringify(view)) > maxWireBytes) {
-      throw failure('InvalidClientHostRunPlanView');
-    }
-    if (await authorize(selected) !== true) throw failure('RunObservationAccessDenied');
-    signal?.throwIfAborted();
-    // Recheck the exact original after the awaited current-authority callback.
-    const current = lookupOriginal(ref)?.runAdmissionEvidence?.logicalPlanOriginal;
-    if (current?.compiledPlanWire !== saved.compiledPlanWire ||
-        current?.planViewWire !== saved.planViewWire) throw failure('InvalidClientHostRunPlanView');
-    return view;
+    return control.readRunPlan(ref, selected, () => authorize(selected), () => {
+      signal?.throwIfAborted();
+      return undefined;
+    }, () => lookupOriginal(ref));
   };
 }
 
@@ -121,10 +95,8 @@ type SampleNextSelection = SampleScope & Readonly<{revision: number; nextStepId:
 type SampleReserve = (bytes: number) => undefined;
 type SampleReadInstallation<Definition extends Readonly<{identity: string}>, Extent extends Readonly<{storedBytes: number}>> = Readonly<{
   authorize(request: SampleRequest): boolean | PromiseLike<boolean>;
-  probeOriginal(ref: WireRunRef): Extent | undefined;
-  lookupOriginal(ref: WireRunRef, extent: Extent): SavedRunPlanOriginal | undefined;
   readRetained(ref: WireRunRef, selected: SampleScope & SampleProducer,
-    custody: Readonly<{current: () => boolean; reserve: SampleReserve}>): SampleRetained;
+    custody: Readonly<{current: () => boolean; reserve: SampleReserve}>, request: SampleRequest): SampleRetained;
   readNextRetained?(request: SampleRequest, selected: SampleNextSelection, current: () => boolean,
     reserve: SampleReserve, bindProducer: (producer: SampleProducer) => boolean): SampleRetained;
   observeNext?(request: SampleRequest, current: () => boolean): {revision: number; nextStepId?: string} | undefined;
@@ -134,7 +106,12 @@ type SampleReadInstallation<Definition extends Readonly<{identity: string}>, Ext
     close(request: SampleRequest, failure: unknown): unknown;
   }>;
   control: SampleReadControl<Definition>;
-}>;
+}> & (Readonly<{
+  probeOriginal(ref: WireRunRef): Extent | undefined;
+  lookupOriginal(ref: WireRunRef, extent: Extent): SavedRunPlanOriginal | undefined;
+}> | Readonly<{
+  selectOriginal(request: SampleRequest, current: () => boolean): () => SavedRunPlanOriginal | undefined;
+}>);
 type SampleReadControl<Definition> = Readonly<{
   admit(kind: 'run_definition', wire: string, limits: SampleRequest): Definition;
   sameStoredRunPlanOriginal(original: SavedRunPlanOriginal, current: SavedRunPlanOriginal): boolean;
@@ -144,9 +121,18 @@ type SampleReadControl<Definition> = Readonly<{
 type SampleSink<Value> = (view: WireRunSample) => Value | PromiseLike<Value>;
 
 export function installClientRunSample<Definition extends Readonly<{identity: string}>,
-  Extent extends Readonly<{storedBytes: number}>>({authorize, probeOriginal, lookupOriginal,
-  readRetained, readNextRetained, observeNext, readWorkspace, control}: SampleReadInstallation<Definition, Extent>) {
-  if (![authorize, probeOriginal, lookupOriginal, readRetained, readWorkspace?.begin,
+  Extent extends Readonly<{storedBytes: number}>>(installation: SampleReadInstallation<Definition, Extent>) {
+  const {authorize, readRetained, readNextRetained, observeNext, readWorkspace, control} = installation;
+  const lookup = (request: SampleRequest, current: () => boolean) => {
+    if ('selectOriginal' in installation) return installation.selectOriginal(request, current);
+    const extent = installation.probeOriginal(request.ref);
+    if (extent === undefined || !current()) return undefined;
+    readWorkspace.metadata(request, 2 * extent.storedBytes);
+    if (!current()) return undefined;
+    return () => installation.lookupOriginal(request.ref, extent);
+  };
+  if (![authorize, ...('selectOriginal' in installation ? [installation.selectOriginal]
+    : [installation.probeOriginal, installation.lookupOriginal]), readRetained, readWorkspace?.begin,
     readWorkspace?.metadata, readWorkspace?.close, control?.admit, control?.readStoredRunPlanOriginal,
     control?.sameStoredRunPlanOriginal].every(method => typeof method === 'function')) {
     throw new TypeError('InvalidClientRunSampleInstallation');
@@ -179,12 +165,9 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
     // The Journal charges variable Sample material from its actual extent.
     readWorkspace.metadata(request, 1024);
     if (!current()) return await consume(forbidden);
-    const extent = probeOriginal(ref);
+    const readOriginal = lookup(request, current);
     if (!current()) return await consume(forbidden);
-    if (extent === undefined) return await reply(unavailable('not_retained'));
-    readWorkspace.metadata(request, 2 * extent.storedBytes);
-    if (!current()) return await consume(forbidden);
-    const original = lookupOriginal(ref, extent);
+    const original = readOriginal?.();
     if (original === undefined) return await reply(unavailable('not_retained'));
     const inline = original.admissionEvidenceWire === undefined ? undefined :
       (JSON.parse(original.admissionEvidenceWire) as {logicalPlanOriginal?: PlanOriginal}).logicalPlanOriginal;
@@ -229,7 +212,7 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
       } else {
         if (producerStep === undefined || producerPort === undefined) throw failure('ForeignClientRunSampleOutput');
         stored = readRetained(ref, {...scope, stepId: producerStep.step_id, outputPortId: producerPort.port_id,
-          carrierContractCid: producerPort.carrier_contract_cid}, {current, reserve});
+          carrierContractCid: producerPort.carrier_contract_cid}, {current, reserve}, request);
       }
     } catch (issue) {
       const error = issue as {code?: string; outcome?: string} | undefined;
@@ -244,7 +227,7 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
     if (!current()) return await consume(forbidden);
     // A final current read of the same bounded Plan owner joins egress. An
     // unrelated Run or same-sized metadata replacement cannot redirect it.
-    const retained = lookupOriginal(ref, extent);
+    const retained = readOriginal?.();
     if (retained === undefined || control.sameStoredRunPlanOriginal(original, retained) !== true) {
       throw failure('ForeignClientRunSampleOutput');
     }

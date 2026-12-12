@@ -53,7 +53,7 @@ test "original captured preparation completes full issued chain beyond prior sna
     assert_eq(facts.5, 1)
     assert_eq(facts.6, 1)
     assert_eq(facts.7, 0)
-    assert_true(facts.3 < facts.1)
+    assert_eq(facts.3, facts.1)
     let cancelled = @run_publication.prepare_original_effect_free_capture_plan(
       chain.run,
       chain.invocation,
@@ -77,7 +77,7 @@ test "original captured preparation completes full issued chain beyond prior sna
     )
     assert_true(@run_publication.start_planned_captured_run(plan) is None)
     let extent = @run_publication.captured_run_preparation_limits(owner).unwrap()
-    assert_true(extent.0 > wire.length() && extent.1 > 1 + 2 * count)
+    assert_true(extent.0 < wire.length() && extent.1 < 1 + 2 * count)
     let mut done = false
     for _ in 0..<200000 {
       match owner.advance(256) {
@@ -91,6 +91,20 @@ test "original captured preparation completes full issued chain beyond prior sna
     }
     assert_true(done)
     let captured = owner.finish_retained().unwrap()
+    let context = @json.object_field(
+      captured_test_value(@run_publication.publication_contract_json(captured)),
+      "effect_context",
+    ).unwrap()
+    let payloads = @json.object_field(context, "result_payloads").unwrap()
+    let reference = @json.object_field(payloads, "answer").unwrap()
+    assert_true(
+      @json.object_field(reference, "byte_length") is Some(@json.Number(n)) &&
+      n == wire.length().to_double(),
+    )
+    assert_true(
+      @json.object_field(reference, "row_count") is Some(@json.Number(n)) &&
+      n == count.to_double(),
+    )
     assert_true(
       @run_publication.publication_contract_check_limits(
         captured,

@@ -75,7 +75,7 @@ fn manifest_material_root_work(
       ..inputs,
       manifest: admit_publication_contract(
         "result_manifest",
-        inputs.manifest.wire,
+        publication_contract_json(inputs.manifest),
         65536,
         4096,
         32,
@@ -307,7 +307,7 @@ test "Manifest original child reuse keeps cold unmeasured and changed-child full
   }
   assert_true(rejected)
   root.cancel()
-  let tampered = inputs.manifest.wire.replace(
+  let tampered = publication_contract_json(inputs.manifest).replace(
     old=inputs.artifacts[0].identity,
     new=inventory_fixture_cid("f"),
   )

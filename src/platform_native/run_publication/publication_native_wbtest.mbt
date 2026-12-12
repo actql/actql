@@ -51,6 +51,7 @@ fn publication_test_fixture(
   store : @store.Store,
   authority : String,
   token : String,
+  replay_capture~ : Bool = false,
 ) -> (
   NativeEffectFreePublicationEvidence,
   NativeRunPublicationIntent,
@@ -262,7 +263,11 @@ fn publication_test_fixture(
     4096,
     32,
   ).unwrap()
-  let codec_cid = publication_test_cid(token + "-codec")
+  let codec_cid = if replay_capture {
+    @execution.ordered_rows_canonical_contract_cid()
+  } else {
+    publication_test_cid(token + "-codec")
+  }
   let payload_request = @payload.prepare_publication_payload_request(
     authority,
     publication_test_cid(token + "-payload-attempt"),
@@ -278,6 +283,46 @@ fn publication_test_fixture(
   let writer = store.begin_payload(payload_request).unwrap()
   writer.append(@utf8.encode(rows_wire)).unwrap()
   let payload = writer.seal().unwrap()
+  let captured_run = if replay_capture {
+    let (bytes, nodes, depth) = @publication.captured_result_snapshot_payload_extent(
+      snapshot,
+    )
+    let replayed = @publication.prepare_captured_result_replay_snapshot(
+      definition,
+      artifact,
+      ["value"],
+      (bytes, nodes, 1, depth),
+      @publication.captured_result_replay(
+        () => (),
+        stream_wire=store.supports_capture_wire_replay(),
+      ),
+      physical_sha256=Some(payload.physical_digest[7:].to_owned()),
+    ).unwrap()
+    let streamed = @publication.issue_effect_free_captured_run(
+      run_definition,
+      invocation,
+      [definition],
+      [artifact],
+      manifest,
+      receipt,
+      [replayed],
+      [],
+      authoring,
+      [],
+      65536,
+      4096,
+      32,
+    ).unwrap()
+    guard @publication.publication_contract_json(streamed) ==
+      @publication.publication_contract_json(captured_run) &&
+      @publication.publication_contract_identity(streamed) ==
+      @publication.publication_contract_identity(captured_run) else {
+      abort("bounded capture changed the original bytes or identity")
+    }
+    streamed
+  } else {
+    captured_run
+  }
   let binding = @publication.issue_durable_result_binding(
     run_definition,
     definition,
@@ -327,6 +372,65 @@ fn publication_test_fixture(
       committed_at: "2026-09-20T00:00:02.000Z",
     },
   )
+}
+
+///|
+test "Native publication commits and reopens the exact bounded Captured Run wire" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(library) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(parent) else {
+    return
+  }
+  let token = "sealed-capture-store-" + @env.now().to_string()
+  let authority = publication_test_cid(token + "-authority")
+  let store = @store.open_store(
+    @sqlite.load_library(library).unwrap(),
+    sealed_replay_test_store_path(parent, token),
+    authority,
+    262144L,
+    8L,
+    65536L,
+  ).unwrap()
+  assert_true(store.supports_capture_wire_replay())
+  let (evidence, intent, occurrence) = publication_test_fixture(
+    store,
+    authority,
+    token,
+    replay_capture=true,
+  )
+  let streamed = @publication.start_publication_contract_wire_replay(
+    evidence.captured_run,
+  ).unwrap()
+  streamed.cancel()
+  let expected = @publication.publication_contract_json(evidence.captured_run)
+  let service = install_native_run_publication_service(
+    store,
+    install_native_run_publication_authority(_ => true),
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let preparation = prepare_effect_free_run_publication_native(
+    service,
+    evidence.run_definition,
+    evidence.definitions,
+    intent,
+    occurrence,
+  ).unwrap()
+  let commit = () => {
+    commit_prepared_effect_free_run_publication_native(
+      service, evidence, intent, occurrence, preparation,
+    )
+  }
+  assert_true(commit().unwrap().committed)
+  assert_true(commit().unwrap().idempotent)
+  let saved = store
+    .read_publication_contract(
+      "captured_run",
+      @publication.publication_contract_identity(evidence.captured_run),
+    )
+    .unwrap()
+  assert_eq(@publication.publication_contract_json(saved), expected)
+  assert_true(store.close().unwrap())
 }
 
 ///|

@@ -126,6 +126,99 @@ test('pending Content uses the combined catalog index and ignores sealed records
   assert.deepEqual(store.snapshot(), original);
 });
 
+test('pending Effect recovery indexes only unretired holdings and rejects a missing catalog index', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  const {database} = store;
+  const body = Buffer.from('opaque');
+  const insert = database.prepare(combined.insertRecord);
+  const namespace = 'effect_source_custody';
+  const completed = 'sha256:' + '1'.repeat(64);
+  const holding = 'sha256:' + '2'.repeat(64);
+  insert.run(namespace, completed, body);
+  database.prepare(combined.replaceRecord).run(namespace, completed, 0n, body);
+  insert.run(namespace, holding, body);
+  insert.run(namespace, holding + '/shared', body);
+  insert.run('unrelated', holding, body);
+
+  const next = database.prepare(combined.readPendingEffectHoldings);
+  assert.deepEqual(next.all('', 16).map(row => row.record_key), [holding]);
+  assert.deepEqual(next.all(holding, 16), []);
+  assert.match(String(database.prepare('EXPLAIN QUERY PLAN ' + combined.readPendingEffectHoldings)
+    .get('', 16)?.detail), /\bUSING INDEX actql_effect_source_holding_pending\b/u);
+  store.inspectCombined();
+  database.exec('DROP INDEX actql_effect_source_holding_pending');
+  const original = store.snapshot();
+  assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(store.snapshot(), original);
+});
+
+test('Relation Sample uses the Journal ordinal index and refuses a catalog without it', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  const {database} = store;
+  const namespace = 'client_relation_sample_adoptions';
+  const index = 'actql_relation_sample_adoption_ordinal';
+  const insert = database.prepare(combined.insertRecord);
+  const ordinals = database.prepare(combined.readRelationSampleOrdinals);
+  function body(journal: bigint, run: bigint) {
+    const bytes = Buffer.alloc(379);
+    bytes.writeBigUInt64BE(journal, 363);
+    bytes.writeBigUInt64BE(run, 371);
+    return bytes;
+  }
+  function readOrdinals() {
+    const row = ordinals.get('a/', 'a0');
+    assert(row?.journal instanceof Uint8Array);
+    assert(row.run instanceof Uint8Array);
+    return [Buffer.from(row.journal).readBigUInt64BE(), Buffer.from(row.run).readBigUInt64BE()];
+  }
+
+  assert.deepEqual(readOrdinals(), [0n, 0n]);
+  insert.run(namespace, 'a/first', body(255n, 1n));
+  insert.run(namespace, 'a/second', body(256n, 2n));
+  insert.run(namespace, 'b/first', body(257n, 1n));
+  insert.run('unrelated', 'b/duplicate-ordinal', body(257n, 3n));
+  insert.run('unrelated', 'b/larger-ordinal', body(260n, 4n));
+  assert.throws(() => insert.run(namespace, 'b/duplicate-ordinal', body(257n, 2n)), /UNIQUE constraint failed/u);
+  assert.deepEqual(readOrdinals(), [257n, 2n]);
+
+  const plan = database.prepare('EXPLAIN QUERY PLAN ' + combined.readRelationSampleOrdinals)
+    .all('a/', 'a0').map(row => row.detail).join('\n');
+  assert.match(plan, /\bUSING INDEX actql_relation_sample_adoption_ordinal\b/u);
+  assert.match(plan, /\brecord_key>\? AND record_key<\?/u);
+  assert.doesNotMatch(plan, /TEMP B-TREE/u);
+  store.inspectCombined();
+  database.exec(`DROP INDEX ${index}`);
+  const original = store.snapshot();
+  assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(store.snapshot(), original);
+});
+
+test('private Effect Result recovery seeks the partial index and rejects a catalog without it', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  const {database} = store;
+  const namespace = 'effect_result_payload_owner';
+  const run = 'sha256:' + '1'.repeat(64);
+  const owner = Buffer.from(JSON.stringify(['actql-native-effect-result-payload-owner/0.1', run, run, run, run]));
+  const retired = Buffer.from('retired');
+  const insert = database.prepare(combined.insertRecord);
+  insert.run(namespace, 'archived', owner);
+  database.prepare(combined.replaceRecord).run(namespace, 'archived', 0n, retired);
+  insert.run(namespace, 'live', owner);
+  insert.run('unrelated', 'earlier', owner);
+
+  const query = combined.readPrivateEffectResultRecovery;
+  assert.equal(database.prepare(query).get(namespace, '')?.record_key, 'live');
+  const plan = database.prepare('EXPLAIN QUERY PLAN ' + query)
+    .all(namespace, '').map(row => row.detail).join('\n');
+  assert.match(plan, /\bSEARCH\b.*\bUSING INDEX actql_private_effect_result_recovery \(record_key>\?\)/u);
+  assert.doesNotMatch(plan, /TEMP B-TREE/u);
+  store.inspectCombined();
+  database.exec('DROP INDEX actql_private_effect_result_recovery');
+  const original = store.snapshot();
+  assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(store.snapshot(), original);
+});
+
 test('inspect a retained WAL with no changes to original DB, WAL or SHM', t => {
   const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0');
   const current = snapshot();

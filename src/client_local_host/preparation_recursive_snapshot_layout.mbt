@@ -8,6 +8,7 @@ fn recursive_snapshot_layout(
   logical_depth : Int32,
   fields : Int32,
   name_bytes : Int32,
+  sealed_replay~ : Bool = false,
 ) -> ScalarSnapshotLayout? {
   // The logical {sort:"relation",value:ROWS} adds two value nodes and one
   // open container to the bare rows Array. Keys are not value nodes. Byte
@@ -71,13 +72,17 @@ fn recursive_snapshot_layout(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
-  guard @execution.compose_preparation_representation([
+  let retention = if sealed_replay {
+    sealed_snapshot_descriptor_layout(f)
+  } else {
+    @execution.compose_preparation_representation([
       canonical.tree,
       strings,
       snapshot,
       closed_values_program_arrays(1L, f, false),
     ])
-    is Some(retained) &&
+  }
+  guard retention is Some(retained) &&
     closed_values_units_subtract(source.source_retained, strings)
     is Some(private_source) else {
     return None
@@ -133,29 +138,38 @@ fn recursive_snapshot_layout(
     owned_utf16_units: logical_bytes.to_int64(),
     owned_wire_bytes: 0L,
   }
-  guard @execution.compose_preparation_representation([
+  let whole_source = if sealed_replay {
+    []
+  } else {
+    [
       private_source,
       source.source_growth_peak,
       source.indexed_additional,
       source.key_admission_peak,
-      source.parser_ancestry_peak,
-      source.decoder_ancestry_peak,
-      source.parser_controls_peak,
-      source.decoder_controls_peak,
-      admission,
-      keys,
-      maps,
-      frames,
-      canonical.temporary,
-      emitter,
-      emitter,
-      emitter,
-      emit_frames,
-      writers,
-      normalization,
-      controls,
-      closed_values_program_arrays(2L + f, 2L * f, true),
-    ])
+    ]
+  }
+  guard @execution.compose_preparation_representation(
+      [
+        ..whole_source,
+        source.parser_ancestry_peak,
+        source.decoder_ancestry_peak,
+        source.parser_controls_peak,
+        source.decoder_controls_peak,
+        admission,
+        keys,
+        maps,
+        frames,
+        canonical.temporary,
+        emitter,
+        emitter,
+        emitter,
+        emit_frames,
+        writers,
+        normalization,
+        controls,
+        closed_values_program_arrays(2L + f, 2L * f, true),
+      ],
+    )
     is Some(temporary) &&
     @execution.preparation_representation_cost(retained) is Some(_) &&
     @execution.preparation_representation_cost(temporary) is Some(_) else {
@@ -212,6 +226,7 @@ fn completed_scalar_snapshot_layout(
   nodes : Int32,
   rows : Int32,
   depth : Int32,
+  sealed_replay~ : Bool = false,
 ) -> ScalarSnapshotLayout? {
   if bytes < 1 || rows < 0 || depth != (if rows == 0 { 2 } else { 3 }) {
     return None
@@ -255,7 +270,7 @@ fn completed_scalar_snapshot_layout(
     longest_atom_utf16: 25,
     depth_upper: 2,
   }
-  scalar_snapshot_layout_from_facts(fields, name_bytes, facts)
+  scalar_snapshot_layout_from_facts(fields, name_bytes, facts, sealed_replay~)
 }
 
 ///|
@@ -265,6 +280,7 @@ fn completed_snapshot_capacity_estimate(
   nodes : Int32,
   rows : Int32,
   depth : Int32,
+  sealed_replay~ : Bool = false,
 ) -> @counts.CapacityEstimate[(Int64, Int64)]? {
   guard recursive_snapshot_layout(
       bytes,
@@ -272,17 +288,103 @@ fn completed_snapshot_capacity_estimate(
       depth,
       @schema.field_count(schema),
       @schema.field_reference_name_bytes(schema),
+      sealed_replay~,
     ).bind(snapshot_layout_capacity)
     is Some(upper_bound) else {
     return None
   }
   let estimate = match
-    completed_scalar_snapshot_layout(schema, bytes, nodes, rows, depth).bind(
-      snapshot_layout_capacity,
-    ) {
+    completed_scalar_snapshot_layout(
+      schema,
+      bytes,
+      nodes,
+      rows,
+      depth,
+      sealed_replay~,
+    ).bind(snapshot_layout_capacity) {
     Some((retained, temporary)) if retained <= upper_bound.0 &&
       temporary <= upper_bound.1 => Some((retained, temporary))
     _ => None
   }
   Some({ upper_bound, estimate, })
+}
+
+///|
+/// The sealed snapshot retains its descriptor, reopen closures and the copied
+/// field array. Result contracts, field strings and the Store remain with
+/// their original owners. Reader backings and row material belong to replay.
+fn sealed_snapshot_descriptor_layout(
+  fields : Int64,
+) -> @execution.PreparationRepresentationUnits? {
+  let descriptor : @execution.PreparationRepresentationUnits = {
+    // Snapshot, seal ref, replay source, reader and replay records, three
+    // callbacks, and the accompanying result, option and field carriers.
+    record_headers: 16L,
+    reference_slots: 32L,
+    scalar_words: 20L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+  @execution.compose_preparation_representation([
+    descriptor,
+    closed_values_program_arrays(1L, fields, false),
+  ])
+}
+
+///|
+/// One sealed reader can own a chunk, a partial row backing and the Strings
+/// completed in that chunk. Its consumer materializes only the current row.
+/// The existing recursive inventory bounds that row even for Array/Struct.
+fn sealed_snapshot_replay_workspace(
+  schema : @schema.Schema,
+  bytes : Int32,
+  nodes : Int32,
+  rows : Int32,
+  depth : Int32,
+  row_bytes : Int32,
+  chunk_bytes : Int32,
+) -> Int64? {
+  guard bytes >= 2 &&
+    nodes >= 3 &&
+    rows >= 0 &&
+    depth >= 2 &&
+    row_bytes > 0 &&
+    chunk_bytes > 0 else {
+    return None
+  }
+  let row = Int32::min(row_bytes, bytes)
+  let chunk = Int32::min(chunk_bytes, bytes)
+  // A complete row needs at least "{}" and a separator, except for a row
+  // crossing the chunk boundary. That row is also covered by the partial
+  // backing. Count both old/new pending Array backing during append growth.
+  let pending = Int32::min(rows, chunk / 3 + 2).to_int64()
+  let frame : @execution.PreparationRepresentationUnits = {
+    record_headers: 24L + pending,
+    reference_slots: 64L + 3L * pending,
+    scalar_words: 64L,
+    owned_utf16_units: chunk.to_int64() + 3L * row.to_int64(),
+    owned_wire_bytes: 2L * chunk.to_int64() + row.to_int64(),
+  }
+  guard @execution.preparation_representation_cost(frame) is Some(frame_cost) else {
+    return None
+  }
+  if rows == 0 {
+    return Some(frame_cost)
+  }
+  // Each value consumes at least one encoded byte. Allow the three outer
+  // logical wrapper nodes in addition to the largest row's payload bound.
+  let row_nodes = Int64::min(nodes.to_int64(), row.to_int64() + 3L).to_int()
+  guard recursive_snapshot_layout(
+      row,
+      row_nodes,
+      Int32::min(depth, row_nodes - 1),
+      @schema.field_count(schema),
+      @schema.field_reference_name_bytes(schema),
+    ).bind(snapshot_layout_capacity)
+    is Some((material, scratch)) &&
+    @execution.checked_preparation_add_product(frame_cost, material, 1L)
+    is Some(window) else {
+    return None
+  }
+  @execution.checked_preparation_add_product(window, scratch, 1L)
 }

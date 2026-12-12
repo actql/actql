@@ -47,8 +47,9 @@ type NodeStoreOwnerLease = Readonly<{
   priorStopped(identity: string, token: string): boolean;
   close(): boolean;
 }>;
+type LockStoreDirectory = (root: string) => () => boolean;
 type NodeSqliteRuntime = Readonly<{
-  clientOpenNodeStoreOwnerLease(root: string): NodeStoreOwnerLease;
+  clientOpenNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDirectory): NodeStoreOwnerLease;
   clientIsNodeStoreOwnerArtifact(name: string): boolean;
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{
     run(write: boolean, action: () => void, observeRollback: () => void): void;
@@ -75,9 +76,9 @@ const runtimePath = fileURLToPath(new URL(
 const unchanged = () => undefined;
 let ownerRuntime: NodeSqliteRuntime | undefined;
 
-export function openNodeStoreOwnerLease(root: string) {
+export function openNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDirectory) {
   ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
-  return ownerRuntime.clientOpenNodeStoreOwnerLease(root);
+  return ownerRuntime.clientOpenNodeStoreOwnerLease(root, lockDirectory);
 }
 
 export function isNodeStoreOwnerArtifact(name: string) {

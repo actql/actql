@@ -263,6 +263,14 @@ pub fn run_definition_namespace(definition : PublicationContract) -> String? {
 }
 
 ///|
+pub fn run_definition_compiled_plan_cid(
+  definition : PublicationContract,
+) -> String? {
+  guard definition.name == "run_definition" else { return None }
+  contract_string(definition, "compiled_plan_cid")
+}
+
+///|
 /// The original admitted Run lifetime, not a renewal or a current-time check.
 pub fn run_definition_lifetime(
   definition : PublicationContract,

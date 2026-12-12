@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile, stat} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -66,7 +66,11 @@ const admissionHttpsOnly = process.argv.includes('--admission-https-only');
 const admissionOnly = admissionHttpsOnly || process.argv.includes('--admission-only');
 const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
-const targetReadOnly = process.argv.includes('--target-read-approval');
+const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
+const targetReadLegacyOnly = process.argv.includes('--target-read-approval');
+const targetReadOnly = targetReadCombinedOnly || targetReadLegacyOnly;
+const targetReadModes = targetReadCombinedOnly ? ['combined']
+  : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
 const targetReadApprovalEnabled = !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
@@ -525,6 +529,7 @@ try {
   for (const name of ['composed-infer-effect-input.mjs',
     'composed-infer-effect.program.template.json', 'composed-infer-effect.expected.json',
     'two-source-read-approval.expected.json', 'effect-target-read-approval.expected.json',
+    'model-resource-cut.fixture.mjs',
     'composed-infer-effect.aql.template',
     'composed-infer-effect-null-assert.aql.template',
     'graph-infer-effect-input.mjs',
@@ -631,17 +636,27 @@ try {
     }
   }
 
+  await writeFile(join(root, 'packed-query-journal.mjs'), await readFile(join(repository,
+    'scripts/fixtures/packed-query-journal.mjs')));
+  await writeFile(join(root, 'signed-source-journal.mjs'), `
+import {observePackedQueryJournal} from './packed-query-journal.mjs';
+export const journal = observePackedQueryJournal();
+`);
+
   // Every step runs in a fresh process with only the installed tarballs.
   // The same public @actql/node connect() path handles submission, review,
   // recovery and the Named Result without a MoonBit toolchain.
   await writeFile(join(root, 'effect-run.mjs'), `
 import assert from 'node:assert/strict';
-import {createHash, createPrivateKey, sign} from 'node:crypto';
+import {createHash, createPrivateKey, generateKeyPairSync, sign} from 'node:crypto';
 import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
+import {DatabaseSync} from 'node:sqlite';
+import {mock} from 'node:test';
 import {observeTwoSourceProvider} from './two-source-public-query.mjs';
+import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {createInferFailureObserver, waitForPackedCompositionCheckpoint, effectBoundaryFailureData,
   effectCheckpointTerminalData} from './packed-infer-preparation-diagnostic.mjs';
 import {userInfo} from 'node:os';
@@ -657,6 +672,14 @@ const composed = process.env.PACKED_COMPOSED_INFER === '1';
 const twoSourceEffect = process.env.PACKED_TWO_SOURCE_EFFECT === '1';
 const sourceReadApproval = process.env.PACKED_SOURCE_READ_APPROVAL === '1';
 const targetReadApproval = process.env.PACKED_TARGET_READ_APPROVAL === '1';
+const targetReadCombined = process.env.PACKED_TARGET_READ_COMBINED === '1';
+const expiredTargetRecovery = process.argv[2] === 'target-resume-expired';
+const tamperedTargetRecovery = process.argv[2] === 'target-resume-tampered';
+if (expiredTargetRecovery) {
+  const expiry = Number(readFileSync('target-approval-expiry', 'utf8'));
+  assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
+  mock.timers.enable({apis: ['Date'], now: expiry});
+}
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const targetReadApprovalExpected = JSON.parse(readFileSync(
   'effect-target-read-approval.expected.json', 'utf8'));
@@ -673,7 +696,7 @@ const authorization = JSON.parse(readFileSync(process.env.PACKED_TARGET_READ_APP
   ? 'target-read-authorization.json' : modelApproval
   ? 'model-approval-authorization.json' : 'authorization.json', 'utf8'));
 const foreignAdmissionActor = process.argv[2] === 'admission-foreign-actor';
-if (foreignAdmissionActor) {
+if (foreignAdmissionActor || targetReadCombined) {
   // A recognized review reader can negotiate the real Host connection but
   // has no access to the owner's Run. This is not an invalid transport token.
   authorization.reviewReaders = [...authorization.reviewReaders, 'admission-review-reader'];
@@ -694,9 +717,11 @@ const pendingScratch = process.argv[2] === 'rce-submit-pending';
 let scratchReleased = !pendingScratch;
 let temporaryReleaseConfirmed = false;
 const resumeFailures = [];
+let targetRecoveryRefused = false;
 const inferFailureObserver = createInferFailureObserver({emit:value=>console.error(JSON.stringify(value))});
 let firstEffectFailure;
 authorization.observe = (name, detail) => {
+  if (tamperedTargetRecovery && name === 'dispatch_failed') targetRecoveryRefused = true;
   // The packed command uploader retains stderr, not arbitrary scratch files.
   // Keep the same bounded Model DATA projection as the standalone consumer;
   // no Error, Run reference, input or current/acceptance decision is exported.
@@ -781,6 +806,24 @@ if (composed) {
 }
 let remoteHost;
 let remoteServer;
+const assertCombinedJournal = targetReadCombined
+  ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3'))
+  : undefined;
+const watchedJournal = process.env.PACKED_CHECK_EFFECT_HOLDINGS === '1'
+  ? resolve(installation.directory, 'state', 'client.sqlite3') : undefined;
+const originalExec = DatabaseSync.prototype.exec;
+if (watchedJournal) DatabaseSync.prototype.exec = function(sql) {
+  if (sql === 'COMMIT' && this.location() === watchedJournal) {
+    const revisions = this.prepare(
+      "SELECT revision FROM actql_records WHERE namespace = 'effect_source_custody' " +
+      "AND instr(record_key, '/') = 0 ORDER BY record_key",
+    ).all().map(row => row.revision);
+    originalExec.call(this, sql);
+    appendFileSync('effect-holding-commits.jsonl', JSON.stringify(revisions) + '\\n');
+    return;
+  }
+  originalExec.call(this, sql);
+};
 let connection = {mode: 'local', owner: 'local',
   durability: 'durable', installation};
 if (process.env.PACKED_RCE_TRANSPORT === 'https') {
@@ -801,6 +844,15 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     token: foreignAdmissionActor ? 'admission-review-token' : 'fixture-token'};
 }
 const client = await connect(connection);
+const signedSourceJournal = process.env.PACKED_SIGNED_SOURCE_JOURNAL === '1'
+  ? (await import('./signed-source-journal.mjs')).journal : undefined;
+function recordSignedSource() {
+  if (signedSourceJournal === undefined) return;
+  writeFileSync('signed-source-observation.json', JSON.stringify({
+    work: signedSourceJournal.counts(installation.directory),
+    databases: signedSourceJournal.databaseFiles(installation.directory),
+  }));
+}
 async function terminate(boundary, ref) {
   if (graphFamily && boundary === 'capture-waiting') {
     await waitFor(() => temporaryReleaseConfirmed);
@@ -826,7 +878,12 @@ async function waitFor(check) {
 }
 try {
   const step = process.argv[2];
-  if (step === 'identity') {
+  if (step === 'target-seed-root') {
+    assert.ok(targetReadApproval);
+    assert.equal(installation.sourceProfilePath, undefined);
+    assert.equal(installation.effectProfilePath, undefined);
+    console.log('combined-root-ready');
+  } else if (step === 'identity') {
     const installation = {
       directory: process.env.ACTQL_LOCAL_STATE_DIR,
       sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
@@ -879,6 +936,13 @@ try {
     });
     writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
     console.log('held');
+  } else if (expiredTargetRecovery || tamperedTargetRecovery) {
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const execution = await client.attach(ref);
+    if (tamperedTargetRecovery) await waitFor(() => targetRecoveryRefused);
+    assert.equal((await execution.status()).status, 'resuming');
+    assert.deepEqual((await client.checkpoints()).items, []);
+    console.log(expiredTargetRecovery ? 'expired-approval-refused' : 'changed-continuation-refused');
   } else if (step === 'target-answer' || step === 'target-resume') {
     assert.ok(targetReadApproval);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -903,16 +967,59 @@ try {
     if (index < 2) {
       assert.equal(checkpoint.requiredArtifact.type, 'read_scope');
       assert.ok(checkpoint.checkpointId.endsWith('-target-' + index));
+      if (targetReadCombined) {
+        const review = await client.reviewCheckpoint(checkpoint);
+        assert.equal('sha256:' + createHash('sha256').update(review.bytes).digest('hex'), checkpoint.reviewProjectionCid);
+      }
     }
     if (step === 'target-answer') {
       assert.ok(index < 2);
       const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
-      const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
-        signer: {keyId: 'reviewer-key', reviewerId: 'reviewer',
-          authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)}});
+      const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
+        authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)};
+      if (targetReadCombined && index === 0) {
+        const foreign = JSON.parse(readFileSync('ordinary-effect-answer.json', 'utf8'));
+        assert.deepEqual((await client.resolveCheckpoints(foreign)).results.map(item => item.status), ['invalid']);
+        const wrongActor = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+          signer: {...signer, reviewerId: 'foreign-reviewer'}});
+        assert.deepEqual(wrongActor.results.map(item => item.status), ['invalid']);
+        const wrongScope = {...checkpoint, requiredArtifact: {...checkpoint.requiredArtifact,
+          cid: 'sha256:' + 'f'.repeat(64)}};
+        const scoped = await client.resolveCheckpoints([{checkpoint: wrongScope, decision: 'approved'}], {signer});
+        assert.deepEqual(scoped.results.map(item => item.status), ['invalid']);
+        const foreignKey = generateKeyPairSync('ed25519').privateKey;
+        const untrusted = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+          signer: {...signer, sign: bytes => sign(null, bytes, foreignKey)}});
+        assert.deepEqual(untrusted.results.map(item => item.status), ['invalid']);
+        assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+      }
+      const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
       assert.deepEqual(answered.results.map(item => item.status), ['committed']);
+      if (targetReadCombined) {
+        assert.equal((await execution.status()).status, 'resuming');
+        writeFileSync('target-answer-' + index + '.json', JSON.stringify(answered.signed));
+        if (index === 0) writeFileSync('target-approval-expiry', String(Date.parse(checkpoint.expiresAt)));
+        const repeated = await client.resolveCheckpoints(answered.signed);
+        assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
+        if (index === 0 && connection.mode === 'remote') {
+          const foreign = await connect({...connection, token: 'admission-review-token'});
+          try {
+            await assert.rejects(foreign.resolveCheckpoints(answered.signed), {code: 'CheckpointAnswerDenied'});
+          } finally {await foreign.close();}
+        }
+      }
       console.log('approved');
-    } else console.log('held');
+    } else {
+      if (targetReadCombined && index === 2) {
+        for (const approved of [0, 1]) {
+          const signed = JSON.parse(readFileSync('target-answer-' + approved + '.json', 'utf8'));
+          const repeated = await client.resolveCheckpoints(signed);
+          assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
+        }
+        assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+      }
+      console.log('held');
+    }
   } else if (step === 'source-answer' || step === 'source-resume') {
     assert.ok(sourceReadApproval);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -1020,6 +1127,9 @@ try {
     const answer = await client.resolveCheckpoints([
       {checkpoint, decision: 'approved'}], {signer});
     assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+    if (!targetReadApproval && !composed) {
+      writeFileSync('ordinary-effect-answer.json', JSON.stringify(answer.signed));
+    }
     if (composed) await terminate('approval-committed', ref);
     console.log('approved');
   } else if (step === 'rce-empty') {
@@ -1076,6 +1186,7 @@ try {
     assert.deepEqual(lookup.admission.ref, execution.ref);
     writeFileSync('admission-original.json', JSON.stringify({document, submissionRef,
       ref: execution.ref, lookup}));
+    recordSignedSource();
     console.log('accepted');
   } else if (['admission-replay', 'admission-without-source',
     'admission-conflict', 'admission-unknown', 'admission-foreign-actor'].includes(step)) {
@@ -1089,11 +1200,12 @@ try {
       await assert.rejects(client.attach(original.ref), {code: 'ClientConnectionDenied'});
       await assert.rejects(client.attach({...original.ref,
         runDefinitionCid: 'sha256:' + '0'.repeat(64)}), {code: 'ClientConnectionDenied'});
+      assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
       await assert.rejects(client.startSource(original.document, {format: 'json',
         submissionRef: original.submissionRef}), error => {
         assert.equal(getSubmissionOutcome(error), undefined);
-        assert.equal(error.code, 'SubmissionUnknown');
-        assert.equal(error.cause?.code, 'ClientConnectionDenied');
+        assert.equal(error.code, 'SubmissionEpochUnavailable');
+        assert.equal(error.cause, undefined);
         assert.equal(getSubmissionAttempt(error), undefined);
         return true;
       });
@@ -1111,6 +1223,15 @@ try {
       assert.deepEqual(replay.ref, original.ref);
       assert.equal(getSubmissionAttempt(replay).kind, 'already_satisfied');
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original.lookup);
+      if (signedSourceJournal !== undefined) {
+        await assert.rejects(client.attach({...original.ref, authorityScopeCid: 'sha256:' + '0'.repeat(64)}),
+          {code: 'ClientConnectionDenied'});
+        const attached = await client.attach(original.ref);
+        assert.deepEqual(attached.ref, original.ref);
+        assert.equal((await attached.status()).status, 'succeeded');
+        assert.deepEqual((await attached.result('answer').all()).map(row =>
+          [row.External_Key__c, row.Name]).sort(), [['key-1', 'record-1'], ['key-3', 'record-3']]);
+      }
     } else {
       const attemptId = step + '-invocation';
       await assert.rejects(client.startSource(unsupported.document, {
@@ -1134,6 +1255,7 @@ try {
         assert.deepEqual(lookup.submissionRef, original.submissionRef);
       }
     }
+    recordSignedSource();
     console.log(step);
   } else if (step === 'policy-refusal') {
     assert.ok(graphFamily);
@@ -1366,11 +1488,16 @@ try {
     await new Promise(resolve => remoteServer.close(resolve));
     await remoteHost.close();
   }
+  if (assertCombinedJournal) {
+    assertCombinedJournal();
+    await assertNoLegacyModelDatabases(installation.directory);
+  }
   if (sourceObservation) {
     appendFileSync('source-calls.jsonl', JSON.stringify(
       sourceObservation.snapshot()) + '\\n');
     sourceObservation.restore();
   }
+  if (expiredTargetRecovery) mock.timers.reset();
 }
 `);
   const beforeIdentity = server.seen.length;
@@ -1385,12 +1512,13 @@ try {
   const sourceCustody = new DatabaseSync(join(effectDirectory, 'state', 'client.sqlite3'), {readOnly: true});
   try {
     const members = sourceCustody.prepare(
-      "SELECT record_key, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'effect_source_custody' AND instr(record_key, '/') = 0",
+      "SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'effect_source_custody' AND instr(record_key, '/') = 0",
     ).all().map(row => {
       assert.equal(typeof row.wire, 'string');
       assert.doesNotMatch(row.wire as string, /record-[13]|key-[13]/u);
       const body = JSON.parse(row.wire as string);
       assert.equal(row.record_key, body.holding_cid);
+      assert.equal(row.revision, 0, 'both original holdings are pending before publication');
       return body;
     });
     assert.equal(members.length, 2);
@@ -1426,8 +1554,15 @@ try {
   assert.equal((await runChild('effect-run.mjs', effectEnvironment,
     ['answer'])).trim(), 'approved');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
-  assert.equal((await runChild('effect-run.mjs', effectEnvironment,
+  assert.equal((await runChild('effect-run.mjs', {...effectEnvironment, PACKED_CHECK_EFFECT_HOLDINGS: '1'},
     ['resume'])).trim(), 'published');
+  const publicationCommits = (await readFile(join(root, 'effect-holding-commits.jsonl'), 'utf8'))
+    .trim().split('\n').map(line => JSON.parse(line) as number[]);
+  const firstPublished = publicationCommits.findIndex(revisions => revisions.includes(2));
+  assert.ok(firstPublished >= 0, 'observe the original publication COMMIT');
+  assert.deepEqual(publicationCommits[firstPublished], [2, 2],
+    'both original holdings leave the pending index in that same COMMIT');
+  console.log('packed Effect publication retires both holdings in one COMMIT');
   // Each row of each Resource once.
   assert.deepEqual(server.seen.filter(item => item.method === 'PATCH')
     .map(item => item.path.split('/').slice(-2).join('/')).sort(),
@@ -1441,14 +1576,26 @@ try {
 
   // Independent Values→Effect target-read acceptance. Reuse this installation
   // and its packed public driver, but every phase owns a fresh Host process.
-  if (targetReadApprovalEnabled) for (const transport of ['local', 'https']) {
+  const targetReadCases = targetReadModes.flatMap(mode =>
+    ['local', 'https'].map(transport => ({mode, transport})));
+  if (targetReadApprovalEnabled) for (const {mode, transport} of targetReadCases) {
+    const targetReadCombined = mode === 'combined';
     childBoundary = {source: 'target-read', protocol: transport};
     server.target.name = 'prior-name';
     const environment: ProfileEnvironment = {...effectEnvironment, PACKED_RCE_TRANSPORT: transport,
-      PACKED_TARGET_READ_APPROVAL: '1', NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
+      PACKED_TARGET_READ_APPROVAL: '1', PACKED_TARGET_READ_COMBINED: targetReadCombined ? '1' : '0',
+      NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_EFFECT_PROFILE: join(root, 'target-read-effect.json'),
-      ACTQL_LOCAL_STATE_DIR: join(root, 'target-read-' + transport)};
+      ACTQL_LOCAL_STATE_DIR: join(root, 'target-read-' + mode + '-' + transport)};
     delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
+    if (targetReadCombined) {
+      const seed = {...environment};
+      delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
+      const beforeSeed = server.seen.length;
+      assert.equal((await runChild('effect-run.mjs', seed, ['target-seed-root'])).trim(), 'combined-root-ready');
+      assert.equal(server.seen.length, beforeSeed, 'opening without an Effect performs no provider I/O');
+      assert.equal((await stat(join(environment.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'))).isFile(), true);
+    }
     const before = server.seen.length;
     const phases = [
       ['submit', [], 'held'], ['target-answer', ['0'], 'approved'],
@@ -1458,6 +1605,7 @@ try {
     ] as const;
     const targetReads = [];
     const effectWrites = [];
+    const ledgerAtDispatch = [];
     for (const [index, [step, args, expected]] of phases.entries()) {
       assert.equal((await runChild('effect-run.mjs', environment, [step, ...args])).trim(), expected);
       const calls = server.seen.slice(before);
@@ -1468,13 +1616,64 @@ try {
         'every target tuple must be approved before any provider I/O');
       assert.equal(targetReads[index], targetReadApprovalExpected.targetReadCounts[index]);
       assert.equal(effectWrites[index], targetReadApprovalExpected.effectWriteCounts[index]);
+      if (targetReadCombined && ['answer', 'resume', 'recheck'].includes(step)) {
+        const journal = new DatabaseSync(join(environment.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'),
+          {readOnly: true});
+        try {
+          ledgerAtDispatch.push(journal.prepare(
+            "SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_effect_ledger_entries'"
+          ).get()!.count);
+        } finally {journal.close();}
+      }
     }
     assert.deepEqual(server.seen.slice(before).filter(item => item.method === 'PATCH')
       .map(item => ({target: item.path.split('/').slice(-2).join('/'), body: JSON.parse(item.body!)}))
       .sort((a, b) => a.target.localeCompare(b.target)), targetReadApprovalExpected.writes);
+    if (targetReadCombined) assert.deepEqual(ledgerAtDispatch, [4, 12, 12],
+      'dispatch writes its ledger entries and cold Result delivery adds none');
     console.log('packed Effect target-read approval acceptance ' + JSON.stringify({
-      transport, phases: phases.map(([step]) => step), targetReads, effectWrites,
+      transport, rootKind: targetReadCombined ? 'retained-combined' : 'fresh',
+      phases: phases.map(([step]) => step), targetReads, effectWrites,
+      ...(targetReadCombined ? {legacyDatabaseOpens: 0, ledgerAtDispatch} : {}),
       expected: 'effect-target-read-approval.expected.json'}));
+    if (targetReadCombined && transport === 'local') {
+      for (const refusal of ['expired', 'tampered'] as const) {
+        const isolated: ProfileEnvironment = {...environment, PACKED_CHECKPOINT_TTL_MS: '30000',
+          ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-' + refusal};
+        const seed = {...isolated};
+        delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
+        const start = server.seen.length;
+        assert.equal((await runChild('effect-run.mjs', seed, ['target-seed-root'])).trim(), 'combined-root-ready');
+        assert.equal((await runChild('effect-run.mjs', isolated, ['submit'])).trim(), 'held');
+        assert.equal((await runChild('effect-run.mjs', isolated, ['target-answer', '0'])).trim(), 'approved');
+        const databasePath = join(isolated.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3');
+        function countRunRevisions() {
+          const reader = new DatabaseSync(databasePath, {readOnly: true});
+          try { return reader.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_runs' ORDER BY record_key").all(); }
+          finally { reader.close(); }
+        }
+        const approved = countRunRevisions();
+        assert.ok(approved.length > 0);
+        if (refusal === 'tampered') {
+          const database = new DatabaseSync(databasePath);
+          try {
+            const continuation = database.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'effect_continuation_custody'").all();
+            assert.equal(continuation.length, 1);
+            const [row] = continuation;
+            assert.ok(row.body instanceof Uint8Array);
+            row.body[row.body.length - 1] ^= 1;
+            const result = database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'effect_continuation_custody' AND record_key = ? AND revision = 0").run(row.body, row.record_key as string);
+            assert.equal(result.changes, 1);
+          } finally { database.close(); }
+        }
+        assert.equal((await runChild('effect-run.mjs', isolated, ['target-resume-' + refusal])).trim(),
+          refusal === 'expired' ? 'expired-approval-refused' : 'changed-continuation-refused');
+        if (refusal === 'expired') assert.deepEqual(countRunRevisions(), approved,
+          'an expired approval cannot reserve a resume claim');
+        assert.equal(server.seen.length, start, 'a refused cold resume performs no provider I/O');
+      }
+      console.log('packed cold Target read refuses expiry, a changed continuation, a different signed scope and a foreign signing key');
+    }
   }
 
   // Read→Compute→Effect from the installed tarballs: acquire, compute and
@@ -1892,27 +2091,48 @@ try {
         profile: 'installed Salesforce Source; no Effect declaration or execution profile',
         positive: 'same bytes completed Read→Compute→Effect with independent rows',
         ...refusal, providerRequests: 0, journalBefore, journalAfter}));
-      assert.equal((await runChild('effect-run.mjs', unsupportedEnvironment,
+      const signedSource: ProfileEnvironment = {...unsupportedEnvironment,
+        NODE_OPTIONS: [unsupportedEnvironment.NODE_OPTIONS, '--import=./signed-source-journal.mjs'].filter(Boolean).join(' '),
+        PACKED_SIGNED_SOURCE_JOURNAL: '1'};
+      const signedSourceObservation = async (step: string) => {
+        const observed = JSON.parse(await readFile(join(root, 'signed-source-observation.json'), 'utf8'));
+        assert.deepEqual(observed.work, {runs: 1, dispatchReservations: 1, physicalReservations: 1});
+        assert.deepEqual(observed.databases, {combined: 1, legacy: []});
+        console.log('packed signed Source ' + JSON.stringify({transport, step, ...observed}));
+      };
+      const acquisitionBefore = server.seen.length;
+      assert.equal((await runChild('effect-run.mjs', signedSource,
         ['admission-original'])).trim(), 'accepted');
-      await assert.rejects(access(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
-        'state/client.sqlite3')), {code: 'ENOENT'},
-      'a configured Source with custom signed Checkpoint settings keeps its original Journal');
+      assert.deepEqual(server.seen.slice(acquisitionBefore).map(item => item.path), [
+        '/services/data/v62.0/sobjects/Test_Record__c/describe',
+        '/services/data/v62.0/sobjects/Test_Record__c/describe',
+        '/services/data/v62.0/query',
+      ]);
+      await signedSourceObservation('acquisition');
+      const state = unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR;
+      const signedSourceDatabase = join(state, 'state/client.sqlite3');
+      for (const file of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
+        'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3',
+        'checkpoints/private-store/delivery-attempts.sqlite3']) {
+        await assert.rejects(access(join(state, file)), {code: 'ENOENT'});
+      }
       const readCustody = () => {
-        const database = new DatabaseSync(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
-          'requests/client-requests.sqlite3'), {readOnly: true});
+        const database = new DatabaseSync(signedSourceDatabase, {readOnly: true});
         try {
-          return {requests: database.prepare('SELECT * FROM client_requests ORDER BY caller_request_id').all(),
-            intents: database.prepare('SELECT * FROM client_submitted_intents ORDER BY submission_id').all(),
-            issued: database.prepare('SELECT * FROM client_submitted_intent_custody').all()};
+          const read = database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS wire
+            FROM actql_records WHERE namespace = ? ORDER BY record_key`);
+          return {requests: read.all('client_runs'), intents: read.all('client_submitted_intents'),
+            issued: read.all('client_submitted_intent_custody')};
         } finally { database.close(); }
       };
       const originalCustody = readCustody();
       const providerAtAcceptance = server.seen.slice();
-      const observeOriginal = async (step: string, environment = unsupportedEnvironment) => {
+      const observeOriginal = async (step: string, environment = signedSource) => {
         assert.equal((await runChild('effect-run.mjs', environment,
           [step, programSha256])).trim(), step);
         assert.deepEqual(server.seen, providerAtAcceptance,
           step + ' cannot reacquire Source rows, refresh targets or dispatch an Effect');
+        await signedSourceObservation(step);
         await appendFile(join(root, 'admission-precedence-' + transport + '.jsonl'),
           JSON.stringify({step, transport, sourceRevision, programSha256,
             providerRequests: server.seen.length - providerAtAcceptance.length,
@@ -1926,26 +2146,39 @@ try {
       // Corrupt exactly one test-owned retained intent after the Host process
       // has exited. Preserve the original before mutation and restore it even
       // if the public assertion fails. Do not replace the journal Owner.
-      const originalIntent = originalCustody.intents.find(row => row.nonce === 'admission-original');
+      const originalIntent = originalCustody.intents.find(row =>
+        JSON.parse(JSON.parse(String(row.wire)).reference).nonce === 'admission-original');
       assert.ok(originalIntent);
       const evidence = join(root, 'admission-custody-' + transport + '.json');
       await writeFile(evidence, JSON.stringify(originalCustody), {mode: 0o600});
-      const replaceIntentCid = (value: string) => {
-        const database = new DatabaseSync(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
-          'requests/client-requests.sqlite3'));
+      const replaceIntent = (wire: string) => {
+        const database = new DatabaseSync(signedSourceDatabase);
         try {
-          assert.equal(Number(database.prepare('UPDATE client_submitted_intents SET intent_cid = ? WHERE submission_id = ?')
-            .run(value, originalIntent.submission_id).changes), 1);
+          assert.equal(Number(database.prepare(`UPDATE actql_records SET body = ?
+            WHERE namespace = 'client_submitted_intents' AND record_key = ?`)
+            .run(Buffer.from(wire, 'utf8'), originalIntent.record_key).changes), 1);
         } finally { database.close(); }
       };
-      assert.notEqual(originalIntent.intent_cid, 'sha256:' + '0'.repeat(64));
-      replaceIntentCid('sha256:' + '0'.repeat(64));
+      const originalWire = String(originalIntent.wire);
+      const originalRecord = JSON.parse(originalWire);
+      const admission = JSON.parse(originalRecord.run_admission);
+      const request = JSON.parse(admission.request);
+      const originalCid = request.intent_fingerprint_cid;
+      const wrongCid = 'sha256:' + '0'.repeat(64);
+      assert.match(originalCid, /^sha256:[0-9a-f]{64}$/);
+      assert.notEqual(originalCid, wrongCid);
+      request.intent_fingerprint_cid = wrongCid;
+      const damagedWire = JSON.stringify({...originalRecord, run_admission: JSON.stringify({
+        ...admission, request: JSON.stringify(request),
+      })});
+      assert.notEqual(damagedWire, originalWire);
+      replaceIntent(damagedWire);
       try {
         const damagedCustody = readCustody();
         await observeOriginal('admission-unknown');
         assert.deepEqual(readCustody(), damagedCustody,
           'unknown custody cannot be repaired or recorded as a fresh unsupported rejection');
-      } finally { replaceIntentCid(originalIntent.intent_cid as string); }
+      } finally { replaceIntent(originalWire); }
       assert.deepEqual(readCustody(), originalCustody);
       await observeOriginal('admission-replay');
       assert.deepEqual(readCustody(), originalCustody);
@@ -1956,7 +2189,7 @@ try {
       }
       // The earlier Host has exited; this is a fresh ordinary installation,
       // not a second client bypassing the open-root configuration guard.
-      const withoutSource = {...unsupportedEnvironment};
+      const withoutSource = {...signedSource};
       delete withoutSource.ACTQL_LOCAL_SOURCE_PROFILE;
       await observeOriginal('admission-without-source', withoutSource);
       assert.deepEqual(readCustody(), originalCustody,
@@ -1968,7 +2201,7 @@ try {
           'restored original replay', ...(transport === 'https' ? ['current recognized principal refusal'] : []),
           'same intent without current Source execution profile'],
         providerRequests: 0, originalRuns: originalCustody.requests.length,
-        preservedIntent: originalIntent.submission_id}));
+        preservedIntent: originalIntent.record_key}));
     }
     await rce(async () => {
       server.target.name = 'changed-after-preview';

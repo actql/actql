@@ -10,7 +10,7 @@ pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransacti
 
 pub fn client_is_node_store_owner_artifact(String) -> Bool
 
-pub fn client_open_node_store_owner_lease(String) -> NodeStoreOwnerLease
+pub fn client_open_node_store_owner_lease(String, (String) -> () -> Bool) -> NodeStoreOwnerLease
 
 // Errors
 
@@ -66,8 +66,13 @@ pub fn SqliteRecordLoan::keys_after_except_initial_shape(Self, String, String, I
 pub fn SqliteRecordLoan::keys_between(Self, String, String, String, Int32, Int32) -> FixedArray[String]
 pub fn SqliteRecordLoan::matches(Self, String, String, SqliteRecordPoint?) -> Bool
 pub fn SqliteRecordLoan::observe(Self, String, String) -> Result[SqliteRecordHeader?, SqlitePointIssue]
+pub fn SqliteRecordLoan::pending_effect_holding_keys(Self, String, Int32) -> FixedArray[String]
 pub fn SqliteRecordLoan::read(Self, String, String, Int64, (Int64) -> Bool) -> Result[SqliteRecordPoint?, SqlitePointIssue]
 pub fn SqliteRecordLoan::read_linked_page(Self, String, String, Int32, (Int64, Int32) -> Bool) -> Result[FixedArray[SqliteLinkedPageRow], SqlitePointIssue]
+pub fn SqliteRecordLoan::read_slice(Self, String, String, SqliteRecordHeader, Int32, Int32, (Int64) -> Bool) -> Result[Bytes, SqlitePointIssue]
+pub fn SqliteRecordLoan::relation_sample_generation_exists(Self, String, String) -> Bool
+pub fn SqliteRecordLoan::relation_sample_keys_for_port(Self, String, String) -> FixedArray[String]
+pub fn SqliteRecordLoan::relation_sample_ordinals(Self, String) -> Result[SqliteRelationSampleOrdinals, SqlitePointIssue]
 
 pub(all) struct SqliteRecordPoint {
   revision : Int64
@@ -81,6 +86,11 @@ pub fn SqliteRecordWriteLoan::remove_exact(Self, String, String, SqliteRecordPoi
 pub fn SqliteRecordWriteLoan::replace_exact_at(Self, String, String, SqliteRecordPoint, Int64, Bytes) -> Bool
 pub fn SqliteRecordWriteLoan::scan_pending_content(Self, Int32) -> (String) -> Result[(String, Bytes)?, SqlitePointIssue]
 pub fn SqliteRecordWriteLoan::stage(Self, String, String, Int64?, Bytes) -> Bool
+
+pub struct SqliteRelationSampleOrdinals {
+  journal : Int64
+  run : Int64
+}
 
 #external
 pub type SqliteTransaction

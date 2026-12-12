@@ -43,7 +43,7 @@ type BodyLifetime = Readonly<{
   finish(terminal: Terminal): unknown;
 }>;
 type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'negotiate' | 'maxRowBytes' |
-  'bindOwnedRequest' | 'captureResultObservation' | 'captureResultOperation'> & Readonly<{
+  'bindOwnedRequest' | 'captureResultOperation'> & Readonly<{
   authenticate(authorization: string | undefined): unknown;
   negotiate?: Handler<'connect'>;
   maxRequestBytes?: number;
@@ -295,6 +295,7 @@ function observationAttempt(response: ServerResponse) {
 
 export function createClientHttpHandler({
   authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, describeResult, deliverResult,
+  captureResultObservation,
   negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
   reconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
   resolve, cancelRequest, discovery,
@@ -699,6 +700,9 @@ export function createClientHttpHandler({
             finish: () => { begin(); return finish(response, body.format as DeliveryFormat); },
           };
           if (deliverResult === undefined) invalid('ClientOperationUnavailable');
+          let observeConsumed;
+          try {observeConsumed = captureResultObservation?.(resultRequest.indexKey);}
+          catch { /* An unavailable observation is not a Result permission or failure. */ }
           await deliverResult(resultRequest, sink, observer.signal);
           // The shared owner confirms sink completion before issuing and
           // persisting its receipt and succeeded record. Only their successful
@@ -707,6 +711,8 @@ export function createClientHttpHandler({
           // A closed response cannot acknowledge the original native end.
           // Settle its transport failure so the same Request can finish.
           await acknowledgeResponse(response, ack => { response.end(ack); });
+          try {observeConsumed?.();}
+          catch { /* Observation cannot change an acknowledged delivery. */ }
         } finally { observer.release(); }
       }
       terminal = 'returned';

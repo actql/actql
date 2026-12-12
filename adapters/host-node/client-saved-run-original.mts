@@ -24,7 +24,7 @@ export type PublicationRead = Readonly<{[publicationRead]: true}>;
 
 type ReadOriginal = (namespace: string, scope: string, definition: string, policy: object,
     read: PublicationRead, fundSubmission: FundDecode, fundRun: FundDecode, fundTaskMaterials: (bytes: bigint) => boolean,
-    fundNested: Funding['nested'], current: () => boolean) => unknown;
+    fundNested: Funding['nested'], current: () => boolean, observeRunRows?: (returned: number) => void) => unknown;
 export type JournalPointRuntime = Readonly<{
   clientNewNodeJournalPointSelection(): SavedReadSelection;
   clientBindNodePublicationRead(loan: NodeSqliteRecordLoan, fund: Funding['body'],
@@ -41,7 +41,8 @@ type Runtime = Readonly<{
 }> & JournalPointRuntime;
 
 function readOriginal(runtime: Runtime, ref: Reference, rows: ReadRows,
-  current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection) {
+  current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection,
+  observeRunRows?: (returned: number) => void) {
   let taskMaterialsPeak = 0n;
   return runtime.clientReadJournalSavedRunOriginal(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
     installedPolicy.original, runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, evidence),
@@ -55,7 +56,7 @@ function readOriginal(runtime: Runtime, ref: Reference, rows: ReadRows,
     }, fund.nested, () => {
       rows.matchExact([]);
       return current() === true;
-    });
+    }, observeRunRows);
 }
 
 function journalRuntime(moon: unknown) {
@@ -71,8 +72,9 @@ export function bindJournalSavedRunRead(moon: unknown, failure?: Runtime['client
   const runtime = journalRuntime(moon);
   const explainFailure = failure ?? runtime.clientNodeSavedRunReadError;
   return (ref: Reference, rows: ReadRows, current: () => boolean, fund: Funding,
-    installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection) => {
-    const read = readOriginal(runtime, ref, rows, current, fund, installedPolicy, evidence);
+    installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection,
+    observeRunRows?: (returned: number) => void) => {
+    const read = readOriginal(runtime, ref, rows, current, fund, installedPolicy, evidence, observeRunRows);
     if (runtimeIsError(read)) throw explainFailure(runtimeField(read, 0));
     const answer = checked(read);
     const original = runtimeField(answer, 0) as object;

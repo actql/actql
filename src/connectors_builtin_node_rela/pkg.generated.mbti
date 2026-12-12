@@ -3127,6 +3127,8 @@ pub fn client_program_salesforce_initialization_construction_capacity(Array[Int3
 
 pub fn client_program_salesforce_initialization_construction_capacity__js(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_program_salesforce_mock_observation_matches(@actql/actql/connectors/salesforce/catalog.CatalogObservation, String) -> Bool
+
 pub fn client_program_salesforce_observation_construction_capacity(Array[String?], Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_salesforce_observation_construction_capacity__js(FixedArray[String?], Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -3455,6 +3457,8 @@ pub fn client_project_model_registry_task_file(@run_publication_host.ClientProje
 
 pub fn client_project_model_registry_task_name(@run_publication_host.ClientProjectModelRegistry, Int32) -> String?
 
+pub fn client_project_new_salesforce_mock_aliases(@run_publication_host.ClientProjectConnections) -> Result[@run_publication_host.ClientProjectSalesforceMockAliases, Unit]
+
 pub fn client_project_profile_matches(@run_publication_host.ClientProjectProfileSelection, @run_publication_host.ClientProjectConfiguration?, String?) -> Bool
 
 pub fn client_project_profile_mock_answer_count(@run_publication_host.ClientProjectProfileSelection) -> Result[Int32, @run_publication_host.ClientProjectProfileIssue]
@@ -3474,6 +3478,10 @@ pub fn client_project_profile_select(@run_publication_host.ClientProjectConfigur
 pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectProfileSelection) -> Result[String?, @run_publication_host.ClientProjectProfileIssue]
 
 pub fn client_project_request_lookup(String, String, String, () -> NodeRequestLookupRow) -> NodeRequestLookupReply
+
+pub fn client_project_salesforce_mock_input(@run_publication_host.ClientProjectConnections, Int32) -> Result[ClientNodeSalesforceMockInput, Unit]
+
+pub fn client_project_salesforce_mock_query_aliases(@run_publication_host.ClientProjectSalesforceMockAliases, @run_publication_host.ClientProjectSalesforceMockEntry, @client_row_source_host.RowDeclaration) -> Result[FixedArray[ClientNodeSalesforceMockQueryAlias], Unit]
 
 pub fn client_project_submission_lookup_miss(NodeSubmissionLookupData, String?) -> NodeSubmissionLookupData
 
@@ -4266,6 +4274,8 @@ pub fn strategy_publication_setup_action(Bool, Bool, Bool, Bool, Bool, Bool, Boo
 pub fn strategy_publication_snapshot_state(@run_publication.PublicationContract?, @run_publication.PublicationContract) -> String raise NodeHostFailure
 
 pub fn strategy_publication_unknown_retry_action(Bool, Bool, Bool, Bool) -> Int32
+
+pub fn strategy_publication_work_quantum() -> Int32
 
 pub fn strategy_record_result_access_grant(@run_publication.ResultAccessProgress, Bool) -> Bool
 
@@ -5427,6 +5437,12 @@ type ClientLocalEffectHost
 type ClientLocalPreparationInputOriginal
 
 pub struct ClientNodeReply[T, E](Result[T, E])
+
+#external
+pub type ClientNodeSalesforceMockInput
+
+#external
+pub type ClientNodeSalesforceMockQueryAlias
 
 pub(all) enum ClientProgramBridgeIssue {
   InvalidFormat

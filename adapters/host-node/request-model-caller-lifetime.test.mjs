@@ -527,10 +527,10 @@ test('Mock Effect reader consumes the same planned original and retires physical
       itemsPath: [], keyPath: ['id'], primaryIdentity: 'id', writableFields: []};
   const run = {preparationKind: 'effect-plan', prepared, request, value: parent};
   const originalReads = new WeakMap(), effectReads = new Set();
-  const nodeBudget = moduleBody.flatMap(node => node.declarations ?? [])
-    .find(node => node.id.name === 'mockSourceMaxNodes')?.init;
-  assert.equal(nodeBudget?.type, 'Literal');
-  assert(Number.isSafeInteger(nodeBudget.value) && nodeBudget.value > 0);
+  const limits = moduleBody.filter(node => node.type === 'VariableDeclaration' &&
+    node.declarations.some(({id}) => ['mockSourcePageLimits', 'mockSourceDocumentLimits'].includes(id.name)));
+  assert.equal(limits.length, 2);
+  const limitDeclarations = limits.map(node => source.slice(node.start, node.end)).join('\n');
   let reads = 0, closes = 0, retires = 0, pending = true;
   raw.readOriginalBytes = () => {reads++; return bytes;};
   raw.close = () => {closes++; return {pending};};
@@ -538,7 +538,7 @@ test('Mock Effect reader consumes the same planned original and retires physical
     clientProgramInstalledManagedRunSourceRead() {assert.fail('no second Source original');},
     clientProgramInstalledSourceReadRetire(value) {assert.strictEqual(value, nativeRead); retires++;},
     clientProgramRelationAdmitDocument(actualBytes, wire, nodes, depth, rows, retained) {
-      same([actualBytes, wire, nodes, depth, retained], [bytes, 1048576, nodeBudget.value, 32, 16777216]);
+      same([actualBytes, wire, nodes, depth, retained], [bytes, 1048576, 4096, 32, 16777216]);
       assert.equal(rows, nodes, 'Document row allowance follows the admitted node budget');
       return document;
     },
@@ -560,14 +560,14 @@ test('Mock Effect reader consumes the same planned original and retires physical
   const closeFunctions = outer.body.body.filter(node => node.type === 'FunctionDeclaration' &&
     ['closeRead', 'closePhysicalRead', 'releaseEffectSourceAliases'].includes(node.id.name)).map(node => source.slice(node.start, node.end)).join('\n');
   const same = (actual, expected) => actual.forEach((value, i) => assert.strictEqual(value, expected[i]));
-  const ports = {moon, mockSourceMaxNodes: nodeBudget.value, sourceManaged, originalReads, effectReads,
+  const ports = {moon, sourceManaged, originalReads, effectReads,
     effectRuns: new WeakMap([[prepared, new WeakRef(run)]]), declaration, index: 0,
     original: {fileBindings: [], physical: [physical]},
     bundle: {sources: [{declaration, physical: [physical]}, {declaration, physical: []}]},
     current() {sourceManaged.assertCurrent();}, checked: value => value, fail,
     sameRun(p) {assert.strictEqual(p, prepared); return run;}};
   const code = [...properties.values()].map(node => source.slice(node.start, node.end)).join(',');
-  const api = Function(...Object.keys(ports), closeFunctions + '\n' + readFunctions.join('\n') +
+  const api = Function(...Object.keys(ports), limitDeclarations + '\n' + closeFunctions + '\n' + readFunctions.join('\n') +
     ';return {callbacks:{' + code + '},closeRead};')(...Object.values(ports));
   assert.strictEqual(api.callbacks.prepareSourceRead({checkedOwner: prepared, effectful: true, declaration,
     occurrence: {stage: 0, input: 0, task: 0}, managedRun: parent, originalRead: nativeRead}), nativeRead);

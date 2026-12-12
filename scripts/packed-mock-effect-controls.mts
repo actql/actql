@@ -26,6 +26,8 @@ type ChildObservation = {
   workObservation?: Work; refusal?: unknown; runStatus?: unknown; cancellationKind?: unknown;
   physicalStop?: unknown; resultAvailable?: unknown; currentChanged?: unknown; staleApprovalRefused?: unknown;
   step?: unknown; phase?: unknown; firstFailedStep?: unknown; event?: unknown; originalImportFailed?: unknown;
+  effectInputRetirement?: {bytes: number; objects: number; firstClose: boolean};
+  effectInputReopened?: {close: string; open: string};
 };
 type Failure = ReturnType<typeof nodeBenchmarkFailure>;
 type CommandResult = {pid: number; code: number | null; signal?: NodeJS.Signals | null; stdout: string};
@@ -84,12 +86,14 @@ export function assertMockEffectControlOutcome(actual: ChildObservation, mode: M
     assert.equal(actual.cancellationKind, 'accepted');
     assert.equal(actual.runStatus, 'cancelled');
     assert.equal(actual.physicalStop, 'confirmed'); assert.equal(actual.resultAvailable, false);
+    assert.deepEqual(actual.effectInputReopened, {close: 'reclaiming', open: 'reclaimed'});
   } else {
     assert.equal(actual.currentChanged, true);
     assert.equal(actual.runStatus, 'failed');
     assert.deepEqual(actual.refusal, {available: true, code: 'EffectTargetVersionMismatch',
       kind: 'target_version_mismatch', phase: 'effect_apply_preflight'});
     assert.equal(actual.staleApprovalRefused, true);
+    assert.deepEqual(actual.effectInputRetirement, {bytes: 742, objects: 1, firstClose: true});
   }
 }
 
@@ -108,6 +112,9 @@ async function runControl({prepared, root, repository, command, record}: Executi
     ['adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs', 'mock-project-effect-protocol.fixture.mjs'],
     ['scripts/fixtures/mock-project-effect-control-capture.mjs', 'capture.mjs'],
     ['scripts/fixtures/mock-project-effect-cancel-public.mjs', 'control.mjs'],
+    ['scripts/fixtures/observe-effect-input-retirement.mjs', 'observe-effect-input-retirement.mjs'],
+    ['scripts/fixtures/combined-effect-input-retirement-public.mjs', 'combined-effect-input-retirement-public.mjs'],
+    ['adapters/host-node/fixtures/sqlite-open-record.fixture.mjs', 'sqlite-open-record.fixture.mjs'],
     ['scripts/fixtures/record-approval/scoped-fds.fixture.mjs', 'record-approval/scoped-fds.fixture.mjs'],
     ...(mode === 'publication-io-failure'
       ? [['scripts/fixtures/mock-project-publication-io-failure.mjs', 'publication-failure.mjs']] : []),

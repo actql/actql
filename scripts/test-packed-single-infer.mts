@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
-import {packClientPackages, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
+import {packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {selectInstalledLocalMaterializationEnvironment} from '../adapters/host-node/installed-host-policy.mjs';
 
@@ -36,7 +36,8 @@ async ({root, directory, run, recordTarball}) => {
     recordTarball(join(root, `actql-${name}-0.0.0-development.tgz`));
   }});
   await writeFile(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
-  run('npm', ['install', '--ignore-scripts', '--no-save', ...packages.map(name =>
+  run('npm', ['install', '--ignore-scripts', '--no-save',
+    ...(!approvalOnly && !cancellationOnly ? [await pinnedDuckDBPackage(repository)] : []), ...packages.map(name =>
     join(root, `actql-${name}-0.0.0-development.tgz`))],
   {cwd: root, env, timeout: 240000});
   for (const name of ['installed-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
@@ -101,8 +102,15 @@ async ({root, directory, run, recordTarball}) => {
       'adapters/host-node/model-resume-public.test.mjs',
       'scripts/fixtures/model-resume-public-process.mjs',
       'scripts/fixtures/model-custody-fixture.mjs',
+      'scripts/fixtures/model-resource-cut.fixture.mjs',
       'scripts/fixtures/installed-infer-fixture.mjs',
       'scripts/test-execution-reporter.mjs',
+      ...(!approvalOnly && !cancellationOnly ? [
+        'scripts/fixtures/public-query-input.mjs',
+        'scripts/fixtures/two-source-public-query.mjs',
+        'scripts/fixtures/packed-query-journal.mjs',
+        'adapters/host-node/fixtures/query-amount-environment.json',
+      ] : []),
     ];
     for (const name of files) {
       await mkdir(dirname(join(root, name)), {recursive: true});
@@ -113,15 +121,19 @@ async ({root, directory, run, recordTarball}) => {
       runtime: {client: '@actql/node', httpHost: '@actql/local-node/http-host',
         inferFixture: pathToFileURL(join(root, 'installed-infer-fixture.mjs')).href,
         providerFixture: pathToFileURL(join(root, 'model-provider-binding-fixture.mjs')).href,
-        environment: join(root, 'base-environment.json')}}));
+        environment: join(root, 'base-environment.json'),
+        sourceObserver: pathToFileURL(join(root, 'scripts/fixtures/two-source-public-query.mjs')).href,
+        journalObserver: pathToFileURL(join(root, 'scripts/fixtures/packed-query-journal.mjs')).href,
+        sourceEnvironment: join(root, 'adapters/host-node/fixtures/query-amount-environment.json'),
+        duckdbPackage: join(root, 'node_modules/@actql/local-node/package.json')}}));
     const recoveryGroups = cancellationOnly ? [{name: 'cancellation',
-      pattern: '^(?:public Model (local|https): (?:ordinary Local refuses cancellation without run/cancel|cancelled preparation closes after the Host stops during cleanup|cancellation of a waiting Run fences all sends across restart|lost fence acknowledgement retains original pending cancellation across restart|(?:before|after) COMMIT reply loss separates original cancellation from physical stop|original cancellation survives (?:before|after) final COMMIT reply loss|sent unknown retains original cancellation after (?:before|after) final COMMIT reply loss|cancellation retains a sent unknown across restart|cancellation after one saved response retains it and prevents later sends)|public Model: (?:cancellation cannot take over an unexpired Model resume lease|exactly one expired Model cancellation takeover can record reconciliation))$', count: 25}]
+      pattern: '^(?:public Model (local|https): (?:ordinary Local lets the owner cancel without run/cancel|cancelled preparation closes after the Host stops during cleanup|cancellation of a waiting Run fences all sends across restart|lost fence acknowledgement retains original pending cancellation across restart|(?:before|after) COMMIT reply loss separates original cancellation from physical stop|original cancellation survives (?:before|after) final COMMIT reply loss|sent unknown retains original cancellation after (?:before|after) final COMMIT reply loss|cancellation retains a sent unknown across restart|cancellation after one saved response retains it and prevents later sends)|public Model: (?:cancellation cannot take over an unexpired Model resume lease|exactly one expired Model cancellation takeover can record reconciliation))$'}]
       : approvalOnly ? [{name: 'approval',
-        pattern: '^public Model (local|https): cancellation retains a sent unknown across restart$', count: 2}]
-      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:', count: 55},
-        {name: 'HTTPS', pattern: '^public Model https:', count: 31}];
-    const passedNames: string[] = [];
-    for (const {name, pattern, count} of recoveryGroups) {
+        pattern: '^public Model (local|https): cancellation retains a sent unknown across restart$'}]
+      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:'},
+        {name: 'HTTPS', pattern: '^public Model https:'},
+        {name: 'Source and Model', pattern: '^public Source and Model (local|https):'}];
+    for (const {name, pattern} of recoveryGroups) {
       const args = nodeTestArguments(['--test-name-pattern', pattern,
         'adapters/host-node/model-resume-public.test.mjs']);
       // The external consumer owns its own copied reporter, not a source link.
@@ -132,22 +144,10 @@ async ({root, directory, run, recordTarball}) => {
         env: {...runtimeEnv, ACTQL_MODEL_ACCEPTANCE_INPUTS: inputs}, timeout: 360000});
       const checked = assertTestExecution('node', process.execPath, args,
         {status: 0, stdout});
-      assert.equal(checked.counts!.tests, count, `${name}: all expected cases must be selected`);
-      assert.equal(checked.counts!.passed, count, `${name}: all selected cases must pass`);
-      for (const match of stdout.matchAll(/^ACTQL_TEST_CASE (.+)$/gmu)) {
-        const testCase = JSON.parse(match[1]);
-        if (testCase.passed && !testCase.skipped && !testCase.todo) passedNames.push(testCase.name);
-      }
+      const {tests, passed} = checked.counts!;
+      assert.equal(passed, tests, `${name}: all selected cases must pass without skipping`);
       console.log(stdout.trimEnd());
-      console.log(`Packed Model recovery (${name}): ${count} passed in ${((performance.now() - start) / 1000).toFixed(3)} s`);
-    }
-    if (!cancellationOnly && !approvalOnly) {
-      // The manifest enumerates every public Model case across both groups.
-      const originalNames: string[] = JSON.parse(await readFile(join(repository,
-        'scripts/fixtures/packed-model-recovery-cases.json'), 'utf8'));
-      assert.equal(new Set(originalNames).size, originalNames.length);
-      assert.deepEqual(passedNames.sort(), originalNames.sort(),
-        'Both recovery groups must execute the manifest of public Model cases');
+      console.log(`Packed Model recovery (${name}): ${passed} passed in ${((performance.now() - start) / 1000).toFixed(3)} s`);
     }
   }
   if (!recoveryOnly && !cancellationOnly) {

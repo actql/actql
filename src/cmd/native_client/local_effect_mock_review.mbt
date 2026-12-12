@@ -43,6 +43,7 @@ fn LocalCommandBusinessPreparation::persist_mock_effect_review(
       native_mock_effect_record_bytes(installation),
       policy.effects.max_admission_nodes,
       policy.effects.max_admission_depth,
+      snapshots=computation.snapshots,
     )
   } else {
     guard business.model_work.is_empty() &&
@@ -87,6 +88,7 @@ fn LocalCommandBusinessPreparation::persist_mock_effect_review(
       native_mock_effect_record_bytes(installation),
       policy.effects.max_admission_nodes,
       policy.effects.max_admission_depth,
+      snapshots=computation.snapshots,
     )
   }
   match persisted {

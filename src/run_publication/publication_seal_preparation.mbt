@@ -20,6 +20,7 @@ priv struct PublicationSealPreparation {
   max_nodes : Int32
   max_depth : Int32
   max_workspace : Int32
+  stream_wire : Bool
   mut phase : PublicationSealPhase
   mut value : @json.CanonicalValue?
   mut writer : @encode.Writer?
@@ -28,6 +29,8 @@ priv struct PublicationSealPreparation {
   mut live : Int32
   mut peak : Int32
   mut closed : Bool
+  mut wire_utf16_units : Int32
+  mut drained_bytes : Int32
 }
 
 ///|
@@ -66,6 +69,7 @@ fn start_publication_seal_preparation(
     max_nodes,
     max_depth,
     max_workspace,
+    stream_wire: false,
     phase: Parse(parser),
     value: None,
     writer: None,
@@ -74,6 +78,8 @@ fn start_publication_seal_preparation(
     live: 8,
     peak: 8,
     closed: false,
+    wire_utf16_units: 0,
+    drained_bytes: 0,
   })
 }
 
@@ -88,6 +94,7 @@ fn start_issued_publication_seal_preparation(
   max_nodes : Int32,
   max_depth : Int32,
   max_workspace : Int32,
+  stream_wire~ : Bool = false,
 ) -> Result[PublicationSealPreparation, PublicationContractIssue] {
   guard contract_spec(name) is Some(spec) else { return Err(UnknownContract) }
   if max_wire_bytes < 1 || max_nodes < 2 || max_depth < 1 {
@@ -115,6 +122,7 @@ fn start_issued_publication_seal_preparation(
     max_nodes,
     max_depth,
     max_workspace,
+    stream_wire,
     phase: Issued,
     value: Some(value),
     writer: None,
@@ -123,6 +131,8 @@ fn start_issued_publication_seal_preparation(
     live: 8,
     peak: 8,
     closed: false,
+    wire_utf16_units: 0,
+    drained_bytes: 0,
   })
 }
 
@@ -185,6 +195,13 @@ fn PublicationSealPreparation::emitter(
         self.max_wire_bytes,
         self.max_nodes - 1,
         self.max_depth,
+      )
+    } else if self.stream_wire {
+      @encode.buffered_hashing_writer(
+        self.max_wire_bytes,
+        self.max_nodes,
+        self.max_depth,
+        65536,
       )
     } else {
       @encode.writer(self.max_wire_bytes, self.max_nodes, self.max_depth)
@@ -282,10 +299,17 @@ fn PublicationSealPreparation::step(
       try {
         let done = @json.advance_emit(cursor)
         self.live += @json.emit_pending_frames(cursor) - before - 1
+        let writer = self.writer.unwrap()
+        if !hash && self.stream_wire {
+          let (bytes, _, _) = @encode.writer_progress(writer)
+          if done || bytes - self.drained_bytes >= 32768 {
+            self.wire_utf16_units += @encode.drain_hash_output(writer).length()
+            self.drained_bytes = bytes
+          }
+        }
         if !done {
           return Ok(())
         }
-        let writer = self.writer.unwrap()
         if hash {
           let (digest, _, _) = @encode.finish_hash_usage(writer)
           self.writer = None
@@ -302,15 +326,25 @@ fn PublicationSealPreparation::step(
           self.identity = Some(identity)
           self.shape(true)
         } else {
-          let (wire, bytes, nodes, depth) = @encode.finish_text_usage(writer)
+          let (wire, digest, usage) = if self.stream_wire {
+            let (digest, bytes, nodes, depth) = @encode.finish_hash_metrics(
+              writer,
+            )
+            (None, Some(digest), (bytes, nodes, depth))
+          } else {
+            let (wire, bytes, nodes, depth) = @encode.finish_text_usage(writer)
+            self.wire_utf16_units = wire.length()
+            (Some(wire), None, (bytes, nodes, depth))
+          }
           self.writer = None
           self.contract = Some({
             name: self.spec.name,
             identity_field: self.spec.identity,
             identity: self.identity.unwrap(),
             wire,
+            replay_wire_digest: digest,
             value: self.value.unwrap(),
-            wire_usage: Some((bytes, nodes, depth)),
+            wire_usage: Some(usage),
           })
           self.value = None
           self.phase = Done

@@ -39,12 +39,7 @@ pub fn captured_result_snapshot_payload_identity(
     snapshot.definition.identity,
     contract_string(snapshot.artifact, "logical_result_cid").unwrap(),
     contract_string(snapshot.artifact, "result_schema_cid").unwrap(),
-    @json.array_count(
-      match snapshot.rows {
-        @json.Array(rows) => rows
-        _ => abort("invalid original rows")
-      },
-    ),
+    snapshot.row_count,
     snapshot.row_wire_bytes,
   )
 }
@@ -54,6 +49,7 @@ pub fn start_captured_result_snapshot_payload(
   snapshot : CapturedResultSnapshot,
   buffer_bytes : Int32,
 ) -> Result[CapturedSnapshotPayload, CapturedRunIssuanceIssue] {
+  guard snapshot.rows is Some(rows) else { return Err(CaptureIssuanceEncoding) }
   try {
     let writer = @encode.buffered_writer(
       snapshot.row_wire_bytes,
@@ -64,7 +60,7 @@ pub fn start_captured_result_snapshot_payload(
     Ok({
       snapshot,
       writer,
-      emit: @json.start_emit(snapshot.rows, writer),
+      emit: @json.start_emit(rows, writer),
       done: false,
       closed: false,
     })
