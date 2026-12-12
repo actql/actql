@@ -86,7 +86,7 @@ pub fn client_advance_node_original_model_retirement(ClientNodeOriginalModelReti
 
 pub fn client_authorize_node_local_submission(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, AuthorizationAccount, String) -> Bool
 
-pub fn client_authorize_node_source_capture_read(@journal.Journal, ClientNodeModelJournalRun, String, String) -> Result[ClientNodeSourceCaptureRead, @journal.HostError]
+pub fn client_authorize_node_source_capture_read(@journal.Journal, ClientNodeModelJournalRun, String, String, ClientNodeSourceCaptureResume?) -> Result[ClientNodeSourceCaptureRead, @journal.HostError]
 
 pub fn client_begin_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalPhysicalReadStamp) -> Result[@run_publication_host.ClientJournalStampedWrite, Unit]
 
@@ -9360,6 +9360,12 @@ pub struct ClientNodeSourceCaptureRead {
 pub struct ClientNodeSourceCaptureRecoveryPage {
   run_ids : FixedArray[String]
   next : String?
+}
+
+pub(all) struct ClientNodeSourceCaptureResume {
+  lease : @run_publication_host.ClientModelResumeLease
+  scope_cid : String
+  clock : () -> Int64
 }
 
 pub struct ClientNodeSourceCaptureRetirement {

@@ -167,14 +167,19 @@ test('logical read decline precedes capture and queued authority loss releases w
 
 test('logical fused absence is distinct from an original projection failure', async () => {
   const unprojected = fixture({projected: false}); unprojected.attach();
-  await unprojected.consumer.project('settled', 3); await unprojected.observer.close();
+  unprojected.consumer.project('settled', 3);
+  // Let the queued observation run before starting the shutdown deadline.
+  await turn();
+  await unprojected.observer.close();
   assert.equal(unprojected.records.length, 1);
   assert.equal(unprojected.records[0].event, 'logical_boundary_unavailable');
   assert.equal(unprojected.records[0].attributes['actql.logical_boundary.reason'], 'not_projected');
   assert.equal(unprojected.records[0].attributes['actql.logical_step.key'], undefined);
   unprojected.consumer.close();
   const failed = fixture({captureFailure: {originalCurrentLost: true}}); failed.attach();
-  await failed.consumer.project('settled', 3); await failed.observer.close();
+  failed.consumer.project('settled', 3);
+  await turn();
+  await failed.observer.close();
   assert.equal(failed.records.length, 0, 'a failure is never fabricated NotProjected');
   assert.equal(failed.loans.size, 0); failed.consumer.close();
 });
