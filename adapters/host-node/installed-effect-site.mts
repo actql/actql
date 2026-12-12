@@ -160,6 +160,8 @@ type SiteOptions = Readonly<{
     retainConstructionOwner(owner: Construction): void}>): Awaitable<CapturedStage | JournalEffectCapture>;
   prepareRecovered(facts: RecoverySelection & Readonly<{retainRecoveryOwner(owner: Physical): void;
     retainConstructionOwner(owner: Construction): void}>): Awaitable<RecoveredStage>;
+  // A connector which owns a private ledger cannot recover a Journal claim.
+  prepareJournalRecovery?: InstalledEffectRecovery['prepare'];
   prepareManagedPlan?: Awaited<ReturnType<typeof createInstalledRowEffect>>['prepareManagedPlan'];
   validateRecoveredInstallation?(facts: RecoverySelection): unknown;
   queryTableBindings?: unknown; queryTableWriteAccesses?: unknown;
@@ -649,7 +651,7 @@ async function currentRunState(facts: Facts, result: Result, stage: OwnedStage) 
 // owners; neither hook may decide that an unknown send succeeded or restart
 // Compute. The recovered hook receives the exact durable capture only.
 export function createInstalledEffectSite({environmentWire,
-  prepareCaptured, prepareRecovered, prepareManagedPlan, validateRecoveredInstallation, privateEvidenceKey,
+  prepareCaptured, prepareRecovered, prepareJournalRecovery, prepareManagedPlan, validateRecoveredInstallation, privateEvidenceKey,
   queryTableBindings,
   queryTableWriteAccesses,
   targetReadInventory, targetReadAuthorization,
@@ -657,6 +659,7 @@ export function createInstalledEffectSite({environmentWire,
   if (typeof environmentWire !== 'string' || !environmentWire ||
       typeof prepareCaptured !== 'function' ||
       typeof prepareRecovered !== 'function' ||
+      (prepareJournalRecovery !== undefined && typeof prepareJournalRecovery !== 'function') ||
       (prepareManagedPlan !== undefined && typeof prepareManagedPlan !== 'function') ||
       (validateRecoveredInstallation !== undefined && typeof validateRecoveredInstallation !== 'function') ||
       targetReadInventory !== undefined && typeof targetReadInventory !== 'function' ||
@@ -1126,9 +1129,9 @@ export function createInstalledEffectSite({environmentWire,
       }
     },
   });
-  installedEffectRecoveries.set(site, Object.freeze({
+  if (prepareJournalRecovery !== undefined) installedEffectRecoveries.set(site, Object.freeze({
     validate: facts => validateRecoveredInstallation?.(facts),
-    prepare: prepareRecovered,
+    prepare: prepareJournalRecovery,
   }));
   return site;
 }

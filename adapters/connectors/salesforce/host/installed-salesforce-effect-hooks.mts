@@ -40,6 +40,19 @@ export function salesforceEffectSiteHooks(effect: Effect) {
     throw Object.assign(new Error('InvalidInstalledEffectHooks'),
       {code: 'InvalidInstalledEffectHooks'});
   }
+  const prepareRecovered = (facts: RecoveryFacts) => {
+    const current = facts.assertContinuationCurrent;
+    return effect.prepareRecovered({moon: facts.moon,
+      control: facts.control, store: facts.store, recovered: facts.recovered,
+      managedEffect: facts.managedEffect,
+      continuation: facts.continuation, contractLimits: localContractLimits,
+      signal: facts.signal, retainRecoveryOwner: facts.retainRecoveryOwner, journalRecovery: facts.journalRecovery,
+      targetReads: facts.targetReads,
+      assertContinuationCurrent: current === undefined ? undefined
+        : () => Reflect.apply(current, facts, []),
+      updateTargetSelections: facts.recovered.updateTargetSelections,
+      assertUpdateSelectionCurrent: facts.recovered.assertUpdateSelectionCurrent});
+  };
   return Object.freeze({
     environmentWire: effect.environmentWire,
     prepareManagedPlan: effect.prepareManagedPlan,
@@ -76,18 +89,7 @@ export function salesforceEffectSiteHooks(effect: Effect) {
       return facts.retainEffectCapture === undefined ? effect.prepareCaptured(capture)
         : effect.prepareCaptured({...capture, retainEffectCapture: facts.retainEffectCapture});
     },
-    prepareRecovered: (facts: RecoveryFacts) => {
-      const current = facts.assertContinuationCurrent;
-      return effect.prepareRecovered({moon: facts.moon,
-      control: facts.control, store: facts.store, recovered: facts.recovered,
-      managedEffect: facts.managedEffect,
-      continuation: facts.continuation, contractLimits: localContractLimits,
-      signal: facts.signal, retainRecoveryOwner: facts.retainRecoveryOwner, journalRecovery: facts.journalRecovery,
-      targetReads: facts.targetReads,
-      assertContinuationCurrent: current === undefined ? undefined
-        : () => Reflect.apply(current, facts, []),
-      updateTargetSelections: facts.recovered.updateTargetSelections,
-      assertUpdateSelectionCurrent: facts.recovered.assertUpdateSelectionCurrent});
-    },
+    prepareRecovered,
+    prepareJournalRecovery: prepareRecovered,
   });
 }
