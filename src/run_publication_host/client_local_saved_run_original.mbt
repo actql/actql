@@ -217,6 +217,16 @@ pub fn[E] inspect_client_local_saved_run_reference(
     None
   }
   let cancellable_checkpoint = checkpoint.bind(value => {
+    if value.is_pending_target_resume() ||
+      (
+        value.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+        value.state.status == @publication.Cancelled &&
+        value.resume_intent.map(intent => intent.state) ==
+        Some(@checkpoint.ResumeCompleted) &&
+        run.cancellation_requested()
+      ) {
+      return Some(value)
+    }
     let cancellable_kind = match value.artifact.checkpoint.kind {
       @checkpoint.EffectSet => companion
       @checkpoint.ModelInvocation => !companion

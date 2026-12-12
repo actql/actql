@@ -299,7 +299,7 @@ pub fn client_prepare_node_values_cancellation(
             before: row,
             issued_before,
             writes,
-            retire: paused.map(pair => pair.1),
+            retire: paused.bind(pair => pair.1),
           }),
           original.action == @publication_host.AcceptCancellation,
         ),
