@@ -410,13 +410,17 @@ export function buildNodeDirectoryNative({root = repository,
       }
     } else {
       mkdirSync(directory, {recursive: true});
-      for (const [path, output] of outputs) {
-        const staged = join(scratch, path.endsWith('.node') ? 'staged.node' : 'staged.json');
-        writeFileSync(staged, output);
-        // Never overwrite the inode of an already loaded generated module.
-        // Incomplete pair replacement is detectable, not a fresh admission.
-        renameSync(staged, join(destination, path));
-      }
+      // Core and the composed Host may be on separate filesystems.
+      const stagedDirectory = mkdtempSync(join(directory, '.native-build-'));
+      try {
+        for (const [path, output] of outputs) {
+          const staged = join(stagedDirectory, path.split('/').at(-1)!);
+          writeFileSync(staged, output);
+          // Never overwrite the inode of an already loaded generated module.
+          // Incomplete pair replacement is detectable, not a fresh admission.
+          renameSync(staged, join(destination, path));
+        }
+      } finally {rmSync(stagedDirectory, {recursive: true});}
     }
     passed = true;
     return outputs;

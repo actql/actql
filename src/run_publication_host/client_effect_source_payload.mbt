@@ -121,12 +121,13 @@ pub(all) struct ClientEffectSourcePayload {
   digest : String
   custody : ClientJournalPhysicalMutation
   replay : () -> Result[PublicationOutputReplay, ClientEffectSourcePayloadIssue]
+  replay_current : () -> Bool
 }
 
 ///|
 /// Select the checked Effect input of the same claimed Run. Its replay and
 /// custody use the original ordered rows and the Store's payload records.
-pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(
+pub fn ClientEffectCaptureOriginal::prepare_effect_source_payload(
   self : Self,
   inputs : @strategy.CapturedEffectInputs,
   member_index : Int32,
@@ -139,17 +140,26 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(
   max_payload_bytes : Int32,
   max_record_bytes : Int32,
 ) -> Result[ClientEffectSourcePayload, ClientEffectSourcePayloadIssue] {
-  guard self.physical && self.pending.companion is Effect(materials) else {
-    return Err(MissingPhysicalClaim)
-  }
   let facts = match
     client_effect_source_payload_facts(
-      materials, inputs, member_index, artifact, source,
+      self.materials,
+      inputs,
+      member_index,
+      artifact,
+      source,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Source(issue))
   }
-  let authority = self.pending.publication.authority_cid
+  let authority = self.publication.authority_cid
+  // Acquired units can already supply a fresh, independently checked
+  // physical export of the same semantic artifact. Only its original
+  // transferred receipt can use the replay held with Content custody.
+  let content_references = if physical_equal(artifact.export_receipt, receipt) {
+    artifact.content_references
+  } else {
+    None
+  }
   let (digest, bytes, _, _) = @execution.output_stream_identity(
     @execution.completed_relation_export_content(receipt),
   )
@@ -184,7 +194,7 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(
   }
   let custody = match
     @publication.native_effect_source_custody_record_json(
-      materials.run_definition,
+      self.materials.run_definition,
       source,
       request_wire,
       authority,
@@ -211,25 +221,30 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(
         limits.values,
         limits.payload_wire,
         limits.max_batch_bytes,
+        content_references?,
       ).map_err(issue => Replay(issue))
+    },
+    replay_current: () => {
+      match content_references {
+        None => @execution.completed_relation_export_receipt_live(receipt)
+        Some(content) =>
+          @execution.completed_content_replay_current(content, receipt)
+      }
     },
   })
 }
 
 ///|
 /// The admitted physical Effect's own Run and publication authority.
-pub fn ClientLocalNodeValuesStartStep::effect_source_original(
+pub fn ClientEffectCaptureOriginal::effect_source_original(
   self : Self,
-) -> (@publication.PublicationContract, String)? {
-  guard self.physical && self.pending.companion is Effect(materials) else {
-    return None
-  }
-  Some((materials.run_definition, self.pending.publication.authority_cid))
+) -> (@publication.PublicationContract, String) {
+  (self.materials.run_definition, self.publication.authority_cid)
 }
 
 ///|
 /// Retain a private upstream Result from this Run without publishing it.
-pub fn ClientLocalNodeValuesStartStep::prepare_effect_dependency_payload(
+pub fn ClientEffectCaptureOriginal::prepare_effect_dependency_payload(
   self : Self,
   inputs : @strategy.CapturedEffectInputs,
   local_result : Int32,
@@ -247,11 +262,11 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_dependency_payload(
   ),
   ClientEffectSourcePayloadIssue,
 ] {
-  guard self.physical && self.pending.companion is Effect(materials) else {
-    return Err(MissingPhysicalClaim)
-  }
   guard client_effect_dependency_capture_matches(
-      materials, inputs, artifact, local_result,
+      self.materials,
+      inputs,
+      artifact,
+      local_result,
     ) &&
     @execution.completed_relation_export_receipt_live(receipt) else {
     return Err(Source(ForeignInput))
@@ -281,7 +296,7 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_dependency_payload(
   }
   let request = match
     @payload.prepare_publication_payload_request(
-      self.pending.publication.authority_cid,
+      self.publication.authority_cid,
       attempt,
       client_effect_local_result_artifact_cid(artifact),
       client_effect_local_artifact_definition_cid(artifact),

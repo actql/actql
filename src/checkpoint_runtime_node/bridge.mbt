@@ -212,6 +212,15 @@ fn checkpoint_fields(
 }
 
 ///|
+#export_name("effectTargetReadCheckpointId")
+pub fn effect_target_read_checkpoint_id(
+  run_id : String,
+  index : Int32,
+) -> String {
+  @checkpoint.effect_target_read_checkpoint_id(run_id, index)
+}
+
+///|
 #export_name("checkpointSealBody")
 pub fn checkpoint_seal_body(body_wire : String) -> String {
   match @checkpoint.seal_checkpoint_body(body_wire, limits()) {

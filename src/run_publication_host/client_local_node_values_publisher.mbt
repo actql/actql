@@ -91,8 +91,10 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
   let (_, run) = self.run()
   let definition = selected.definition
   let retention = self.policy.retention
+  let source_backed = client_request_input_cid(run.request) !=
+    source_free_caller_input_intent_cid()
   guard self.can_recover_direct_model() is Ok(true) &&
-    !prepared_client_has_checked_sources(compiled.owner) &&
+    prepared_client_has_checked_sources(compiled.owner) == source_backed &&
     installed.authority_scope_cid ==
     client_request_authority_scope_cid(run.request) &&
     run.publication_binding == Some(selected.body) &&
@@ -129,7 +131,11 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
         binding: selected.body,
         account: installed.account,
         policy_digest: @sha.hex_bytes(self.policy.body_digest),
-        retained_source: None,
+        retained_source: if source_backed {
+          Some(compiled.owner)
+        } else {
+          None
+        },
         model_compiled: Some(compiled),
       },
       retention,
@@ -173,6 +179,128 @@ pub fn install_client_local_node_values_publisher(
 }
 
 ///|
+/// The Run, compiled inputs, and publication Store used to stage private
+/// Effect payloads. This value never grants permission to send an Effect.
+pub struct ClientEffectCaptureOriginal {
+  priv request : ClientRequestIdentity
+  priv materials : ClientEffectRunMaterials
+  priv publication : ClientLocalNodeValuesPublicationBinding
+  priv account : ClientLocalNodePolicyAccount
+  priv model_effect_packet_wire : String?
+}
+
+///|
+pub fn ClientLocalNodeValuesStartStep::effect_capture_original(
+  self : Self,
+) -> ClientEffectCaptureOriginal? {
+  let { request, companion, publication, account, .. } = self.pending
+  guard self.physical && companion is Effect(materials) else { return None }
+  Some({
+    request,
+    materials,
+    publication,
+    account,
+    model_effect_packet_wire: None,
+  })
+}
+
+///|
+pub fn ClientEffectClosedOriginal::target_capture_original(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  clock : Int64,
+  retained : ClientEffectResumeSubmission,
+  restored : ClientEffectRunMaterials,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+) -> ClientEffectCaptureOriginal? {
+  guard self.checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    self.admit_resume(intent_id, claim, binding, clock) is Ok(_) &&
+    self.current is Some((_, (run, _, _))) else {
+    return None
+  }
+  bind_resumed_effect_capture(
+    run,
+    retained,
+    restored,
+    selected,
+    installed,
+    None,
+  )
+}
+
+///|
+/// Select the Effect capture owner from a live Model claim. The approved
+/// Model scope permits Model calls only. The next Effect uses its own gate.
+pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(
+  self : Self,
+  lease : ClientModelResumeLease,
+  clock : Int64,
+  preparation : ClientModelResumePreparationOriginal,
+  restored : ClientEffectRunMaterials,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+) -> ClientEffectCaptureOriginal? {
+  guard self.current is Some((_, (run, _, _))) &&
+    self.approval is Some(approval) &&
+    lease.matches_current_claim(
+      self.checkpoint,
+      approval,
+      lease.scope_cid,
+      clock,
+    ) &&
+    run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    !run.cancellation_requested() &&
+    preparation.effect is Some(retained) &&
+    preparation.effect_packet_wire is Some(_) &&
+    run.effect_material_originals == preparation.effect_packet_wire else {
+    return None
+  }
+  bind_resumed_effect_capture(
+    run,
+    retained,
+    restored,
+    selected,
+    installed,
+    preparation.effect_packet_wire,
+  )
+}
+
+///|
+fn bind_resumed_effect_capture(
+  run : ClientRunJournalEncoding,
+  retained : ClientEffectResumeSubmission,
+  restored : ClientEffectRunMaterials,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  model_effect_packet_wire : String?,
+) -> ClientEffectCaptureOriginal? {
+  guard run.publication_binding == Some(selected.body) &&
+    installed.authority_scope_cid ==
+    client_request_authority_scope_cid(run.request) &&
+    client_request_identity_relation(run.request, retained.request) ==
+    SameRequest &&
+    restored.original_materials_cid == Some(retained.materials.materials_cid) &&
+    restored.request is Some(request) &&
+    client_request_identity_relation(request, run.request) == SameRequest &&
+    physical_equal(restored.run_definition, selected.definition) &&
+    @publication.publication_contract_identity(selected.definition) ==
+    @publication.publication_contract_identity(run.definition) else {
+    return None
+  }
+  Some({
+    request: run.request,
+    materials: restored,
+    publication: selected,
+    account: installed.account,
+    model_effect_packet_wire,
+  })
+}
+
+///|
 /// Begin retaining an Effect Result for review under the original physical
 /// claim. The published index still requires the later Effect outcome.
 pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(
@@ -189,15 +317,34 @@ pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(
   @publication.PublicationPublisherPort,
   @publication.PublicationPublisherIssue,
 ] {
-  let pending = self.pending
-  guard self.physical && pending.companion is Effect(_) else {
+  guard self.effect_capture_original() is Some(capture) else {
     return Err(@publication.ForeignRequest)
   }
+  capture.install_publisher(
+    store, request, attempt, principal, connection, read_account, current, authorize,
+  )
+}
+
+///|
+pub fn ClientEffectCaptureOriginal::install_publisher(
+  self : Self,
+  store : ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  principal : String,
+  connection : String,
+  read_account : () -> @authorization.AdmittedAccountConfiguration?,
+  current : () -> Bool,
+  authorize : (@publication.PublicationPublisherAuthorization) -> Bool,
+) -> Result[
+  @publication.PublicationPublisherPort,
+  @publication.PublicationPublisherIssue,
+] {
   install_client_local_node_publisher(
-    pending.request,
-    pending.definition,
-    pending.publication.body,
-    pending.account,
+    self.request,
+    self.materials.run_definition,
+    self.publication.body,
+    self.account,
     store,
     request,
     attempt,

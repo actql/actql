@@ -14,7 +14,9 @@ type CapturePorts = Parameters<typeof createCapturedPublicationControls>[1];
 const identity = <Value,>(value: Value) => value;
 
 function liveSnapshot(moon: SnapshotPorts): Snapshot {
-    const {snapshotControls} = createCapturedPublicationControls(moon as CaptureBindings, {
+    const {snapshotControls} = createCapturedPublicationControls({
+        ...moon, strategyPublicationWorkQuantum: () => 4096,
+    } as CaptureBindings, {
         capturedComputationPreparations: new WeakMap(), computationPreviewTokens: new WeakMap(),
         token: identity, evidenceToken: identity, snapshotToken: identity, sourceAdvanceToken: identity,
         contentCaptures: () => [],
@@ -31,7 +33,7 @@ function liveSnapshot(moon: SnapshotPorts): Snapshot {
 const policy = () => ({ maxWireBytes: 101, maxWireNodes: 103, maxWireDepth: 107, maxNodes: 109, maxDepth: 113, maxLogicalWireBytes: 2000003, maxLogicalWireNodes: 300007, maxLogicalWireDepth: 73 });
 test('snapshot writer uses distinct original logical byte/node/depth fields, not payload or contract bounds', async () => {
     const handle = {}, prep = {}, result = {}, calls: unknown[][] = [];
-    const run = liveSnapshot({ strategyHostOutputSnapshotBegin(...args) { calls.push(args); return ok(prep); }, strategyHostOutputSnapshotAdvance(value, q) { assert.equal(value, prep); assert.equal(q, 256); return ok(true); }, strategyHostOutputSnapshotFinish(value) { assert.equal(value, prep); return ok(result); }, strategyHostOutputSnapshotCancel() { assert.fail('unexpected cancel'); } });
+    const run = liveSnapshot({ strategyHostOutputSnapshotBegin(...args) { calls.push(args); return ok(prep); }, strategyHostOutputSnapshotAdvance(value, q) { assert.equal(value, prep); assert.equal(q, 4096); return ok(true); }, strategyHostOutputSnapshotFinish(value) { assert.equal(value, prep); return ok(result); }, strategyHostOutputSnapshotCancel() { assert.fail('unexpected cancel'); } });
     assert.equal(await run(handle, policy()), result);
     assert.deepEqual(calls, [[handle, 2000003, 300007, 73]]);
 });

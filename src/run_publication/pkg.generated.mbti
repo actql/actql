@@ -36,6 +36,8 @@ pub const PUBLICATION_STORE_SCHEMA_NAMESPACE : String = "result_schema"
 
 pub const PUBLICATION_STORE_WINDOW_TARGET_BYTES : Int32 = 65536
 
+pub const PUBLICATION_WORK_QUANTUM : Int32 = 4096
+
 pub fn admit_captured_effect_dependency_body(String, String?, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
 pub fn admit_captured_effect_dependency_inventory(String, Array[CapturedEffectDependencyBody], CapturedEffectDependencyLimits, Int32, Int32) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue]
@@ -501,6 +503,8 @@ pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, ()
 pub async fn[Selected, Started, Prepared, Receipt, Issue] drive_result_delivery_publication(async () -> Result[ResultDeliveryEntry[Selected, Receipt], Issue], async (Selected) -> Result[ResultDeliveryEntry[Started, Receipt], Issue], async (Started) -> Result[Int64, Issue], async (Started, Int64) -> Result[Unit, Issue], async (Started, Int64) -> Result[Prepared, Issue], async (Started, Issue) -> Issue, async (Started, Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
 
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
+
+pub fn durable_result_binding_capture_payload(PublicationContract, PublicationContract, String) -> Result[(String, String, Int64), DeliveryIssuanceIssue]
 
 pub fn durable_result_row_frame_growth(DurableResultRowFrames, Int32) -> Result[Int32, DurableResultRowFrameIssue]
 
@@ -1528,6 +1532,8 @@ pub fn retained_effectful_computation_result_count(RetainedEffectfulComputation)
 
 pub fn retained_effectful_final_issuance_inventory(RetainedEffectfulComputation, String, Array[String], Int32, Int32, Int32) -> EffectPreviewIdentityConstructionInventory?
 
+pub fn run_definition_compiled_plan_cid(PublicationContract) -> String?
+
 pub fn run_definition_has_empty_initial_input_artifact_set(PublicationContract) -> Bool
 
 pub fn run_definition_lifetime(PublicationContract) -> (String, String)?
@@ -1608,7 +1614,13 @@ pub fn select_committed_result_read(PublicationContract, PublicationContract, St
 
 pub fn[Original] select_delivery_start(DeliveryStartObservation[Original], (Original) -> Bool raise?) -> DeliveryStartSelection raise?
 
+pub fn select_run_reconciliation_observation(RunStateWire, PublicationContract, Int64) -> Result[RunReconciliationObservation, RunStateWireIssue]
+
 pub fn[E] select_stored_committed_result(CommittedPublicationHead, PublicationRequestContext, String, String, Bytes, (String, String) -> Result[Bytes?, E], (String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E) -> Result[CommittedResultSelection, E]
+
+pub fn source_capture_evidence_aad(String) -> Bytes?
+
+pub fn source_capture_holding_cid(String, String) -> String?
 
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
 
@@ -1904,6 +1916,8 @@ pub(all) enum CommittedPublicationAcknowledgement {
 
 type CommittedPublicationConfirmation
 pub fn[E] CommittedPublicationConfirmation::compare(Self, (CommittedPublicationIssue) -> E, (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
+pub fn CommittedPublicationConfirmation::prepare_run_state(Self, String) -> Result[(PublicationContract, PublicationContract, String), ObservedPublicationRunStateIssue]
+pub fn CommittedPublicationConfirmation::publication_request(Self) -> PublicationContract
 
 #derive(Eq)
 type CommittedPublicationHead
@@ -2880,6 +2894,7 @@ pub(all) enum PrivateEvidenceExtent {
   EvidenceLeaf
   ModelInput
   OriginalModelState
+  SourceCapture
 }
 pub fn PrivateEvidenceExtent::limit(Self) -> Int32
 
@@ -3471,6 +3486,7 @@ pub(all) enum ResultOrderingEvidenceIssue {
 }
 
 type RetainedEffectfulComputation
+pub fn RetainedEffectfulComputation::matches_source_holdings(Self, FixedArray[CapturedEffectSourceArtifact]) -> Bool
 pub fn RetainedEffectfulComputation::with_result_payloads(Self, Array[CapturedResultSnapshot]) -> Result[Self, RunEvidenceChainIssue]
 
 pub(all) struct RunControlFacts {
@@ -3624,6 +3640,13 @@ pub(all) enum RunReceiptIssuanceIssue {
   ReceiptIssuanceEncoding
   ReceiptIssuanceContract(PublicationContractIssue)
   ReceiptIssuanceChain(RunPublicationChainIssue)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunReconciliationObservation {
+  NoReconciliationObservation
+  ObserveOriginalPhysicalStop
+  ObserveRecordedEffectOutcome
 }
 
 #derive(Eq)

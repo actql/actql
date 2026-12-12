@@ -38,7 +38,7 @@ type TestRecipes = Record<'create' | 'update' | 'upsert', TestRecipe>;
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
-test('Salesforce Site hooks forward the same managed Effect owner through capture and recovery', () => {
+test('Salesforce Site hooks forward the same managed Effect owner through capture and recovery', async () => {
   const managedEffect = Object.freeze({original: 'managed Effect'});
   const compilation = Object.freeze({original: 'compilation'});
   const updateTargetSelections = Object.freeze([Object.freeze({original: 'target selection'})]);
@@ -67,7 +67,7 @@ test('Salesforce Site hooks forward the same managed Effect owner through captur
   const recoveryFacts = {moon, managedEffect,
     recovered: {updateTargetSelections, assertUpdateSelectionCurrent},
     assertContinuationCurrent() {assert.strictEqual(this, recoveryFacts);observations++;}};
-  assert.equal(hooks.prepareCaptured(captureFacts as unknown as Parameters<typeof hooks.prepareCaptured>[0]), 'captured');
+  assert.equal(await hooks.prepareCaptured(captureFacts as unknown as Parameters<typeof hooks.prepareCaptured>[0]), 'captured');
   assert.equal(hooks.prepareRecovered(recoveryFacts as unknown as Parameters<typeof hooks.prepareRecovered>[0]), 'recovered');
   assert.equal(observations, 0, 'projection must not observe current early');
   captureFacts.assertContinuationCurrent = recoveryFacts.assertContinuationCurrent =

@@ -47,6 +47,7 @@ type PrepareOptions = ContractInputs & Readonly<{
   managedRun?: unknown;
   preparedSource?: Prepared;
   occurrence?: Occurrence;
+  requireSourceReadBeforeAdmission?: boolean;
 }>;
 type SourceReadInput = Readonly<{
   checkedOwner: unknown;
@@ -180,6 +181,7 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
   async function prepare({preparedProgram, preparedEffect, registry, values,
     fragment, ordered, sourceAccess: access = sourceAccess,
     queryTimePreparation, requestIdentity, managedRun, preparedSource,
+    requireSourceReadBeforeAdmission = false,
     occurrence = {stage: 0, input: 0, task: 0}}: PrepareOptions) {
     if (immutableTargets !== undefined && currentPhysicalTargetGeneration() === undefined) {
       fail('InstalledSourceInitializationClosed');
@@ -297,7 +299,8 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
       const physicalBindingCid = valueCid(prepared.physicalBinding);
       const authorizePreparation = async () => {
         const decision = await decideRead(prepared, access);
-        const refused = decision?.action === 'deny'
+        const refused = decision?.action === 'deny' ||
+          requireSourceReadBeforeAdmission && decision?.action === 'unsupported'
           ? authorizationRuntimeCode(decision) : undefined;
         if (refused !== undefined) {
           throw Object.assign(new Error(refused), {code: refused,

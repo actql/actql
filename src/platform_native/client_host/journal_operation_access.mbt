@@ -375,10 +375,10 @@ fn submitted_encode_construction(
 }
 
 ///|
-type NativeJournalPublicationConfirmation = () -> Result[
-  Unit,
-  @publication_store.NativePublicationStoreIssue,
-]
+priv struct NativeJournalPublicationConfirmation {
+  expected : @publication.CommittedPublicationConfirmation
+  verify : () -> Result[Unit, @publication_store.NativePublicationStoreIssue]
+}
 
 ///|
 priv struct NativeClientBorrowedJournalWrite {

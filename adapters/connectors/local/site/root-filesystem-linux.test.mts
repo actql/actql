@@ -60,7 +60,7 @@ test('Linux ambiguous rename error remains pending without replay or destination
   // This child exits with retained uncertain custody. Exit is not a close ACK.
 `));
 test('Linux create refuses dangling symlink and namespace contains only shared Files and Store-owner primitives',()=>isolated('symlink',`
-  assert.deepEqual(Object.keys(native).sort(),['openFileRoot','openFileDirectory','openRootFile',
+  assert.deepEqual(Object.keys(native).sort(),['openFileRoot','openLockedFileRoot','openFileDirectory','openRootFile',
     'fileRootCurrent','fileRootStat','fileRootNext','fileRootRead','fileRootClose','fileRootEntryKind',
     'openRootFileWriter','fileRootWrite','fileRootPublish',
     'localFileWriteConstructionProfile','openLockedFileDirectory','createPayloadArea','syncPayloadArea',

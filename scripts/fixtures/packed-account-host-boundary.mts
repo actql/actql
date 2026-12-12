@@ -39,31 +39,20 @@ const authorizationSettings = [
 
 const none = {runs: 0, dispatchReservations: 0, physicalReservations: 0};
 const once = {runs: 1, dispatchReservations: 1, physicalReservations: 1};
-const combined = {combined: 1, legacy: []};
-const legacy = {combined: 0, legacy: ['client-requests.sqlite3', 'delivery-attempts.sqlite3']};
-const legacySigned = {combined: 0, legacy: ['checkpoint-journal.sqlite3', ...legacy.legacy]};
 const options = {format: 'json'} as const;
 
-function assertObservation(directory: string, work: typeof none,
-    databases: ReturnType<typeof journal.databaseFiles>) {
+function assertAcceptedRun(directory: string, legacy: readonly string[]) {
   const observedWork = journal.counts(directory);
   const observedDatabases = journal.databaseFiles(directory);
-  assert.deepEqual(observedWork, work);
-  assert.deepEqual(observedDatabases, databases);
+  assert.deepEqual(observedWork, once);
+  assert.deepEqual(observedDatabases.legacy, legacy);
   console.log(JSON.stringify({setting: basename(directory), ...observedWork, ...observedDatabases}));
 }
 
 async function rejectMissingAccount(client: Client) {
-  const submissionRef = client.newSubmission();
-  await assert.rejects(client.startSource(program, {...options, submissionRef}), error => {
-    assert(error instanceof Error && 'code' in error);
-    assert.equal(error.code, 'SubmissionPreparationFailed');
-    const outcome = getSubmissionOutcome(error);
-    assert.equal(outcome?.kind, 'preparation_failed');
-    assert.equal(outcome.problem.code, 'ACTQL_E_ACCOUNT_CONFIG_INVALID');
-    return true;
-  });
-  await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
+  assert.equal(client.profile.submissionEpoch, undefined);
+  assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+  await assert.rejects(client.startSource(program, options), {code: 'SubmissionEpochUnavailable'});
 }
 
 async function completeOneRun(client: Client) {
@@ -76,14 +65,13 @@ async function completeOneRun(client: Client) {
 }
 
 for (const [setting, authorization] of authorizationSettings) {
-  const databases = setting === 'empty' ? legacy : setting === 'signing-only' ? legacySigned : combined;
   test(`packed Account boundary Local: ${setting}`, async () => {
     const stateDir = resolve(`account-boundary-local-${setting}`);
     const client = await open({stateDir, durability: 'durable',
       ...(authorization === undefined ? {} : {installation: {authorization}})});
     try {
       await completeOneRun(client);
-      assertObservation(stateDir, once, setting === 'allow' ? legacySigned : databases);
+      assertAcceptedRun(stateDir, []);
     } finally {await client.close();}
   });
 
@@ -99,15 +87,15 @@ for (const [setting, authorization] of authorizationSettings) {
     let client: Client | undefined;
     try {
       await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+      const beforeConnection = journal.transactionCount(directory);
       client = await connect({mode: 'remote', durability: 'durable', token: 'account-boundary',
         endpoint: 'https://127.0.0.1:' + (server.address() as AddressInfo).port});
-      if (setting === 'omitted') {
-        const submissionRef = client.newSubmission();
-        const run = await client.startSource(program, {...options, submissionRef});
-        await assert.rejects(run.wait(), {code: 'ClientConnectionDenied'});
-        await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
-      } else if (setting !== 'allow') {
+      if (setting !== 'allow') {
         await rejectMissingAccount(client);
+        assert.equal(journal.transactionCount(directory) - beforeConnection, 0);
+        const plan = await client.plan('SELECT 17 AS id', {format: 'sql'});
+        assert(plan.version === 'actql-plan-view/0.1');
+        assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
       } else {
         await completeOneRun(client);
         for (const [identity, expected] of [
@@ -127,9 +115,17 @@ for (const [setting, authorization] of authorizationSettings) {
           assert.equal(journal.transactionCount(directory) - before, 0);
         }
       }
-      const physicallyStarted = setting === 'omitted' || setting === 'allow';
-      assert.equal(dispatches, physicallyStarted ? 1 : 0);
-      assertObservation(directory, physicallyStarted ? once : none, setting === 'omitted' ? legacy : databases);
+      const allowed = setting === 'allow';
+      assert.equal(dispatches, allowed ? 1 : 0);
+      if (allowed) {
+        assertAcceptedRun(directory, []);
+      } else {
+        journal.assertNoJournal(directory);
+        assert.equal(journal.transactionCount(directory), 0);
+        const observedDatabases = journal.databaseFiles(directory);
+        assert.deepEqual(observedDatabases, {combined: 0, legacy: []});
+        console.log(JSON.stringify({setting: basename(directory), ...none, ...observedDatabases}));
+      }
     } finally {
       try {await client?.close();}
       finally {

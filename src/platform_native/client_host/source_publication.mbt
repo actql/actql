@@ -262,6 +262,10 @@ fn NativeClientRunJournal::fence_publication_outcome(
   ],
   operations : NativeClientJournalOperationAccess,
   atomic_publication~ : Bool = false,
+  save_terminal~ : ((NativeClientRunRecord) -> Result[
+    Unit,
+    NativeClientRunJournalIssue,
+  ])? = None,
 ) -> Result[
   Result[
     @native_publication.NativeRunPublicationResult,
@@ -305,9 +309,22 @@ fn NativeClientRunJournal::fence_publication_outcome(
       if atomic_publication {
         self.operation_record = Some(run)
       }
-      self.publication_read_locked = true
-      let outcome = commit()
-      self.publication_read_locked = false
+      let outcome = {
+        self.publication_read_locked = true
+        defer {
+          self.publication_read_locked = false
+        }
+        let outcome = commit()
+        if outcome is Ok(result) &&
+          result.committed &&
+          save_terminal is Some(save) {
+          match save(run) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
+        }
+        outcome
+      }
       if atomic_publication {
         match outcome {
           Err(issue) => {

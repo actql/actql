@@ -24,6 +24,7 @@ fn sdk_state_snapshot(
       effect_material_originals: None,
       task_materials_cid: None,
       checkpoint: None,
+      debug_park: None,
     }).unwrap(),
   }
   let submitted : @host.ClientJournalPhysicalRow = {

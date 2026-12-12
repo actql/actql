@@ -34,6 +34,7 @@ type FirstNodeJournalAdoption = Readonly<{[firstAdoption]: true}>;
 export type NodeValuesInstalledPolicy = Readonly<{
   original: object; dataPolicyCid: string; authorityScopeCid: string; principal: string; connection: string;
   namedResultAuthority: boolean; accountFile: string | undefined; then?: never;
+  retainedHttpsReadOnly: boolean;
 }>;
 type AccountSubject = Readonly<{[accountSubject]: true}>;
 export type NodeValuesAccountSubject = Readonly<{original: AccountSubject; fileByteLimit(name: string): number}>;
@@ -182,13 +183,16 @@ export function projectNodeLocalSettings(moon: unknown,
 
 export function selectNodeValuesAccountSubject(moon: unknown, principal: string,
   configured?: Readonly<{connection: string; account: object; httpsScope: string | undefined}>,
-  configuredSourceScope?: string): NodeValuesAccountSubject {
+  localSource?: Readonly<{scope: string; sourceSubmission: boolean}>,
+  retainedOtherTransportScope?: string): NodeValuesAccountSubject {
   const runtime = moon as Readonly<{
     clientSelectNodeLocalAccountSubject(principal: string, connection: string | undefined, account: object | undefined,
-      httpsScope: string | undefined, configuredSourceScope: string | undefined): unknown;
+      httpsScope: string | undefined, localSourceScope: string | undefined, sourceSubmission: boolean,
+      retainedOtherTransportScope: string | undefined): unknown;
   }>;
   const selected = checked(runtime.clientSelectNodeLocalAccountSubject(principal, configured?.connection,
-    configured?.account, configured?.httpsScope, configuredSourceScope));
+    configured?.account, configured?.httpsScope, localSource?.scope, localSource?.sourceSubmission ?? false,
+    retainedOtherTransportScope));
   return Object.freeze({original: runtimeField(selected, 0) as AccountSubject,
     fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit']});
 }
@@ -204,6 +208,16 @@ export function selectNodeRetainedStandardSourceSubject(moon: unknown, account: 
     original: runtimeField(selected, 0) as AccountSubject,
     fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit'],
   });
+}
+
+export function selectNodeRetainedHttpsCheckpointSubject(moon: unknown, principal: string, connection: string,
+  authorityScopeCid: string): NodeValuesAccountSubject {
+  const runtime = moon as Readonly<{
+    clientSelectNodeRetainedHttpsCheckpointSubject(principal: string, connection: string, scope: string): unknown;
+  }>;
+  const selected = runtime.clientSelectNodeRetainedHttpsCheckpointSubject(principal, connection, authorityScopeCid);
+  return Object.freeze({original: runtimeField(selected, 0) as AccountSubject,
+    fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit']});
 }
 
 export function selectNodeValuesInstalledPolicy(moon: unknown, installation: SelectedNodeJournalInstallation,
@@ -222,9 +236,11 @@ export function selectNodeValuesInstalledPolicy(moon: unknown, installation: Sel
   const connection = runtimeField(selected, 4);
   const namedResultAuthority = runtimeField(selected, 5);
   const accountFile = runtimeUnboxedReferenceOption(runtimeField(selected, 6));
+  const retainedHttpsReadOnly = runtimeField(selected, 7);
   if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') ||
       typeof dataPolicyCid !== 'string' || typeof authorityScopeCid !== 'string' ||
       typeof principal !== 'string' || typeof connection !== 'string' || typeof namedResultAuthority !== 'boolean' ||
-      (accountFile !== undefined && typeof accountFile !== 'string')) return fail();
-  return Object.freeze({original, dataPolicyCid, authorityScopeCid, principal, connection, namedResultAuthority, accountFile});
+      (accountFile !== undefined && typeof accountFile !== 'string') || typeof retainedHttpsReadOnly !== 'boolean') return fail();
+  return Object.freeze({original, dataPolicyCid, authorityScopeCid, principal, connection, namedResultAuthority,
+    accountFile, retainedHttpsReadOnly});
 }

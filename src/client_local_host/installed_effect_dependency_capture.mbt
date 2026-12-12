@@ -421,7 +421,9 @@ pub fn advance_installed_effect_dependency_capture(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if !physical_equal(plan, expected_plan) || quantum < 1 || quantum > 256 {
+  if !physical_equal(plan, expected_plan) ||
+    quantum < 1 ||
+    quantum > @publication.PUBLICATION_WORK_QUANTUM {
     return Err(ForeignOriginal)
   }
   if issuer.next_step_requires_reference_callback() {
