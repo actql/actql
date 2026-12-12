@@ -747,6 +747,7 @@ pub fn client_prepare_node_source_capture(
           run_id,
           definition_cid,
           None,
+          None,
         )
         .bind(admitted => {
           read_node_source_capture_holding(
@@ -965,12 +966,22 @@ pub struct ClientNodeSourceCaptureRead {
   priv run_id : String
   priv reservation : @node_sqlite.SqliteRecordPoint?
   priv resumption : ClientNodeSourceCaptureResume?
+  priv source_resumption : (
+    ClientNodeSourceCaptureReadResume,
+    ClientNodeTargetReadResume,
+  )?
 }
 
 ///|
 pub(all) struct ClientNodeSourceCaptureResume {
   lease : @publication_host.ClientModelResumeLease
   scope_cid : String
+  clock : () -> Int64
+}
+
+///|
+pub(all) struct ClientNodeSourceCaptureReadResume {
+  opened : () -> ClientNodeTargetReadResume
   clock : () -> Int64
 }
 
@@ -999,6 +1010,7 @@ pub fn client_authorize_node_source_capture_read(
   run_id : String,
   definition_cid : String,
   resumption : ClientNodeSourceCaptureResume?,
+  source_resume : ClientNodeSourceCaptureReadResume?,
 ) -> Result[ClientNodeSourceCaptureRead, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
@@ -1009,6 +1021,27 @@ pub fn client_authorize_node_source_capture_read(
       is Some((original, _)) else {
       return Err(unavailable)
     }
+    let source_resumption = match source_resume {
+      None => None
+      Some(source) => {
+        let opened = (source.opened)()
+        guard opened.kind == "source" &&
+          @publication_host.client_request_scope_cid(opened.original.request) ==
+          original.key &&
+          @publication.publication_contract_identity(opened.original.definition) ==
+          definition_cid &&
+          node_target_read_resume_current_issue(
+            rows.record_reader(),
+            opened,
+            run.current,
+            (source.clock)(),
+          )
+          is None else {
+          return Err(unavailable)
+        }
+        Some((source, opened))
+      }
+    }
     read_source_capture_point(rows, run_id, run.fund_body).map(reservation => {
       journal,
       run,
@@ -1016,6 +1049,7 @@ pub fn client_authorize_node_source_capture_read(
       run_id,
       reservation,
       resumption,
+      source_resumption,
     })
   })
   .bind(result => result)
@@ -1035,6 +1069,30 @@ fn source_capture_read_is_current(
       admitted.reservation,
     ) else {
     return false
+  }
+  if admitted.source_resumption is Some((source, initial)) {
+    let opened = (source.opened)()
+    let claim = opened.input.claim
+    let initial_claim = initial.input.claim
+    return opened.kind == "source" &&
+      opened.input.checkpoint_cid == initial.input.checkpoint_cid &&
+      opened.input.intent_id == initial.input.intent_id &&
+      claim.claimant == initial_claim.claimant &&
+      claim.generation == initial_claim.generation &&
+      opened.input.resume_binding == initial.input.resume_binding &&
+      opened.admission.approval.verified_resolution_cid ==
+      initial.admission.approval.verified_resolution_cid &&
+      @publication_host.client_request_scope_cid(opened.original.request) ==
+      admitted.original.key &&
+      @publication.publication_contract_identity(opened.original.definition) ==
+      @publication.publication_contract_identity(admitted.run.definition) &&
+      node_target_read_resume_current_issue(
+        rows.record_reader(),
+        opened,
+        admitted.run.current,
+        (source.clock)(),
+      )
+      is None
   }
   if rows.matches_exact(
       "client_runs",
