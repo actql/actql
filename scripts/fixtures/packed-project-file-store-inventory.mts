@@ -308,15 +308,21 @@ try {
       const completionTimeoutMs = caseId === 'rows101' ? 60_000 : 15_000;
       report.approvalCompletionTimeoutMs = completionTimeoutMs;
       const signal = AbortSignal.timeout(completionTimeoutMs);
-      let resumedState;
-      do {
-        resumedState = await run.status({signal});
-        if (timing.instrumented) timing.poll();
-        if (!['waiting_checkpoint', 'resuming', 'running'].includes(resumedState.status)) break;
-        await delay(20, undefined, {signal});
-      } while (true);
+      let resumedState: RunState;
+      if (timing.instrumented) {
+        do {
+          resumedState = await run.status({signal});
+          timing.poll();
+          if (!['waiting_checkpoint', 'resuming', 'running'].includes(resumedState.status)) break;
+          await delay(20, undefined, {signal});
+        } while (true);
+      } else {
+        resumedState = await run.wait({until: 'terminal', signal});
+      }
       timing.stamp('terminal-or-abort');
       assert.equal(resumedState.status, 'succeeded'); assert.equal(resumedState.run_id, original.runId);
+      const persisted = await run.status({signal});
+      assert.equal(persisted.status, 'succeeded'); assert.equal(persisted.run_id, original.runId);
     } else {timing.stamp('terminal-or-abort'); assert.equal(state.status, 'succeeded');}
   }
   if (phase !== 'capture') {
