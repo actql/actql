@@ -5795,7 +5795,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           try {
             const {device, inode, size, digest} = retained.physical;
             const read = await reader.start({device, inode, name: retained.name, bytes: size, sha256: digest.slice(7)},
-              {maxFileBytes: maxBytes, maxReadBytes: 2 * Number(size), windowBytes: 16384}, accept, signal);
+              {maxFileBytes: Number(size), maxReadBytes: 2 * Number(size), windowBytes: 16384}, accept, signal);
             retained.physical.assertCurrent();
             return {cid: read.digest, bytes: Number(read.size)};
           } finally {
@@ -6695,9 +6695,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     if (original === undefined || original.file.size > BigInt(maxBytes)) {
                       throw clientOperationError('HostEffectResultPublicationUnavailable');
                     }
+                    const size = Number(original.file.size);
                     const read = await openReader!().start({...original.file, name: original.file_name,
                       bytes: original.file.size, sha256: original.digest.slice(7)},
-                    {maxFileBytes: maxBytes, maxReadBytes: 2 * Number(original.file.size), windowBytes: 16384}, accept, signal);
+                      {maxFileBytes: size, maxReadBytes: 2 * size, windowBytes: 16384}, accept, signal);
                     assertResumeCurrent();
                     return {cid: read.digest, bytes: Number(read.size)};
                   },
@@ -7422,13 +7423,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       effectRetirementCurrent();
       const {holdings, next} = initialPage ?? readEffectRetirementPage(after);
       if (holdings.length === 0) return next;
-      const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
       type PhysicalDefinition = Parameters<typeof readPhysicalEffectCapture>[0];
       type PhysicalOriginal = Awaited<ReturnType<typeof readPhysicalEffectCapture>>;
       const physicalCaptures = new Map<string, {definition: PhysicalDefinition; holdings: string[]}>();
-      try {
-        const reclaim = (selected: readonly string[], physical?: {definition: PhysicalDefinition; original: PhysicalOriginal}) =>
-          withCheckpointEvidenceKey(evidence => reader.withReclamation((files, fileRoot) => {
+      async function reclaim(selected: readonly string[],
+          physical?: {definition: PhysicalDefinition; original: PhysicalOriginal}) {
+        const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
+        try {
+          await withCheckpointEvidenceKey(evidence => reader.withReclamation((files, fileRoot) => {
             effectRetirementRuntime.clientRunNodeEffectSourceRetirementPage(selected, (holding: string) => {
               withModelRetirementWork('', work => {
                 const funding = bindNodeJournalReadFunding(workspace, work);
@@ -7484,23 +7486,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               });
             }, reportEffectRetirementFailure);
           }));
-        await reclaim(holdings);
-        for (const {definition, holdings} of physicalCaptures.values()) {
-          const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid: definition.identity},
-            principalId: local.principal, connection: recoveryConnection, since: null, until: null};
-          try {
-            workspace.begin(work);
-            let failure: unknown;
-            try {
-              const fund = bindNodeJournalReadFunding(workspace, work).construction;
-              const original = await readPhysicalEffectCapture(definition, fund, effectRetirementCurrent);
-              await reclaim(holdings, {definition, original});
-            } catch (cause) {failure = cause; throw cause;}
-            finally {workspace.close(work, failure);}
-          } catch (cause) {reportEffectRetirementFailure(cause);}
+        } finally {
+          if (!await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
         }
-      } finally {
-        if (!await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
+      }
+      await reclaim(holdings);
+      for (const {definition, holdings} of physicalCaptures.values()) {
+        const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid: definition.identity},
+          principalId: local.principal, connection: recoveryConnection, since: null, until: null};
+        try {
+          workspace.begin(work);
+          let failure: unknown;
+          try {
+            const fund = bindNodeJournalReadFunding(workspace, work).construction;
+            const original = await readPhysicalEffectCapture(definition, fund, effectRetirementCurrent);
+            await reclaim(holdings, {definition, original});
+          } catch (cause) {failure = cause; throw cause;}
+          finally {workspace.close(work, failure);}
+        } catch (cause) {reportEffectRetirementFailure(cause);}
       }
       return next;
     }
