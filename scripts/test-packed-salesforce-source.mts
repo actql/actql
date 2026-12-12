@@ -393,7 +393,6 @@ try {
     reviewReaders: [userInfo().username],
     hostKey: {keyId: 'host-key', privateKey: host.privateKey.export({
       type: 'pkcs8', format: 'pem'})},
-    leaseMs: 10000,
     resumeAfterAnswer: false,
   }));
   await writeFile(join(root, 'effect.json'), JSON.stringify({
