@@ -11,6 +11,7 @@ pub(all) struct ClientCheckpointJournalRecord {
   verified_wire : String?
   resume_intent_id : String?
   resume_intent : @checkpoint.ResumeIntentView?
+  source_read_entered_generation : Int64?
   settlement_only : Bool
   effect_ledger : Array[@effect.EffectLedgerEntry]
   binding : @checkpoint.ResumeBinding
@@ -379,7 +380,12 @@ fn client_checkpoint_journal_row_body_in_format(
   if record.declared_results.length() > 128 ||
     record.unknown_effects.length() > 128 ||
     record.effect_ledger.length() > maximum ||
-    (companion && record.effect_ledger.is_empty()) {
+    (companion && record.effect_ledger.is_empty()) ||
+    !source_read_entry_matches(
+      record.artifact,
+      record.resume_intent,
+      record.source_read_entered_generation,
+    ) {
     return Err(InvalidMaterial)
   }
   try {
@@ -447,7 +453,13 @@ fn write_client_checkpoint_journal(
   @encode.key(writer, "resume_intent")
   match record.resume_intent {
     Some(intent) =>
-      @encode.string_value(writer, client_checkpoint_resume_row_body(intent))
+      @encode.string_value(
+        writer,
+        encode_client_checkpoint_resume_row(
+          intent,
+          record.source_read_entered_generation,
+        ),
+      )
     None => @encode.null_value(writer)
   }
   @encode.key(writer, "settlement_only")
@@ -646,7 +658,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     Ok(value) => value
     Err(_) => return Err(invalid)
   }
-  let resume_intent = match
+  let (resume_intent, source_read_entered_generation) = match
     client_checkpoint_optional_text(object, "resume_intent") {
     Ok(Some(wire)) =>
       match
@@ -675,11 +687,16 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             )
           ),
         ) {
-        Some(intent) => Some(intent)
+        Some((intent, entered)) => (Some(intent), entered)
         None => return Err(invalid)
       }
-    Ok(None) => None
+    Ok(None) => (None, None)
     Err(_) => return Err(invalid)
+  }
+  guard source_read_entry_matches(
+    artifact, resume_intent, source_read_entered_generation,
+  ) else {
+    return Err(invalid)
   }
   guard @decode.lookup(object, "settlement_only") is Some(settlement) &&
     @decode.boolean(settlement) is Ok(settlement_only) else {
@@ -928,6 +945,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     verified_wire,
     resume_intent_id,
     resume_intent,
+    source_read_entered_generation,
     settlement_only,
     effect_ledger,
     binding: { authorization_context_cid, environment_binding_cid, },
@@ -974,6 +992,14 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
 pub fn client_checkpoint_resume_row_body(
   intent : @checkpoint.ResumeIntentView,
 ) -> String raise @encode.EncodeFailure {
+  encode_client_checkpoint_resume_row(intent, None)
+}
+
+///|
+fn encode_client_checkpoint_resume_row(
+  intent : @checkpoint.ResumeIntentView,
+  entered : Int64?,
+) -> String raise @encode.EncodeFailure {
   let writer = @encode.writer(4096, 16, 2)
   @encode.begin_object(writer)
   for
@@ -981,18 +1007,23 @@ pub fn client_checkpoint_resume_row_body(
       ("claimant", intent.claimant),
       ("generation", intent.generation.to_string()),
       ("lease_expires_ms", intent.lease_expires_ms.to_string()),
-      (
-        "state",
-        match intent.state {
-          ResumePending => "pending"
-          ResumeClaimed => "claimed"
-          ResumeCompleted => "completed"
-        },
-      ),
     ] {
     @encode.key(writer, key)
     @encode.string_value(writer, value)
   }
+  if entered is Some(generation) {
+    @encode.key(writer, "source_read_entered_generation")
+    @encode.string_value(writer, generation.to_string())
+  }
+  @encode.key(writer, "state")
+  @encode.string_value(
+    writer,
+    match intent.state {
+      ResumePending => "pending"
+      ResumeClaimed => "claimed"
+      ResumeCompleted => "completed"
+    },
+  )
   @encode.end_object(writer)
   @encode.finish(writer)
 }
@@ -1002,7 +1033,10 @@ pub fn decode_client_checkpoint_resume_row(
   wire : String,
   binding : @checkpoint.ResumeBinding,
 ) -> @checkpoint.ResumeIntentView? {
-  decode_client_checkpoint_resume_row_for_state(wire, binding, false)
+  match decode_client_checkpoint_resume_row_for_state(wire, binding, false) {
+    Some((intent, None)) => Some(intent)
+    _ => None
+  }
 }
 
 ///|
@@ -1010,12 +1044,9 @@ fn decode_client_checkpoint_resume_row_for_state(
   wire : String,
   binding : @checkpoint.ResumeBinding,
   completed : Bool,
-) -> @checkpoint.ResumeIntentView? {
+) -> (@checkpoint.ResumeIntentView, Int64?)? {
   guard client_checkpoint_cursor(wire) is Some(cursor) &&
-    @decode.closed_object(cursor, [
-      "claimant", "generation", "lease_expires_ms", "state",
-    ])
-    is Ok(object) &&
+    @decode.open_object(cursor) is Ok(object) &&
     client_checkpoint_text(object, "claimant") is Some(claimant) &&
     client_checkpoint_text(object, "generation") is Some(generation_text) &&
     client_checkpoint_text(object, "lease_expires_ms") is Some(expires_text) &&
@@ -1071,13 +1102,41 @@ fn decode_client_checkpoint_resume_row_for_state(
       claimant,
       lease_expires_ms,
     }
-    if client_checkpoint_resume_row_body(view) != wire {
+    let entered = match
+      @decode.lookup(object, "source_read_entered_generation") {
+      None => None
+      Some(value) => {
+        guard @decode.text(value) is Ok(text) &&
+          @string.parse_int64(text) == generation &&
+          generation > 0L &&
+          state != @checkpoint.ResumePending else {
+          return None
+        }
+        Some(generation)
+      }
+    }
+    // Canonical replay also rejects unknown fields and trailing material.
+    if encode_client_checkpoint_resume_row(view, entered) != wire {
       return None
     }
-    Some(view)
+    Some((view, entered))
   } catch {
     _ => None
   }
+}
+
+///|
+fn source_read_entry_matches(
+  artifact : @checkpoint.SealedCheckpoint,
+  intent : @checkpoint.ResumeIntentView?,
+  entered : Int64?,
+) -> Bool {
+  guard entered is Some(generation) else { return true }
+  source_read_identity_matches(artifact) &&
+  intent is Some(intent) &&
+  intent.state != @checkpoint.ResumePending &&
+  generation > 0L &&
+  generation == intent.generation
 }
 
 ///|

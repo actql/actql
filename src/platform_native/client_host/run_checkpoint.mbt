@@ -273,6 +273,7 @@ fn NativeClientRunJournal::wait_original_checkpoint(
         verified_wire: None,
         resume_intent_id: None,
         resume_intent: None,
+        source_read_entered_generation: None,
         settlement_only: false,
         effect_ledger: [],
         effect_authorization: None,

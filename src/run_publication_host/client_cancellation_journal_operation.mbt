@@ -330,7 +330,9 @@ pub fn client_cancel_paused_checkpoint(
     guard client_checkpoint_journal_row_body(exited) is Ok(body) else {
       return Err(Encoding)
     }
-    return Ok(Some((body, None, false)))
+    return Ok(
+      Some((body, None, source_read_identity_matches(checkpoint.artifact))),
+    )
   }
   guard client_waiting_checkpoint_indexes(
       run.request,
@@ -362,7 +364,8 @@ pub fn client_cancel_paused_checkpoint(
           },
         }),
         checkpoint.artifact.checkpoint.kind
-        is (@checkpoint.ModelInvocation | @checkpoint.EffectSet),
+        is (@checkpoint.ModelInvocation | @checkpoint.EffectSet) ||
+        source_read_identity_matches(checkpoint.artifact),
       ),
     ),
   )

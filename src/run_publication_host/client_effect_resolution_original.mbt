@@ -23,8 +23,8 @@ priv enum ClientEffectResolutionSource {
   LocalReview(ClientEffectSavedReviewConfirmation)
   ConfiguredWaiting(ClientEffectWaitingOriginal)
   ConfiguredClosed(ClientEffectClosedOriginal)
-  ConfiguredTargetWaiting(ClientEffectWaitingOriginal)
-  ConfiguredTargetClosed(ClientEffectClosedOriginal)
+  ConfiguredReadWaiting(ClientEffectWaitingOriginal)
+  ConfiguredReadClosed(ClientEffectClosedOriginal)
   ConfiguredClosedModel(ClientRequestIdentity, ClientCheckpointJournalRecord)
   ConfiguredModel(
     ClientModelWaitingOriginal,
@@ -40,8 +40,8 @@ fn ClientEffectResolutionSource::waiting(
     LocalReview(review) => Some(review.reference.waiting)
     ConfiguredWaiting(waiting) => Some(waiting)
     ConfiguredClosed(_)
-    | ConfiguredTargetWaiting(_)
-    | ConfiguredTargetClosed(_)
+    | ConfiguredReadWaiting(_)
+    | ConfiguredReadClosed(_)
     | ConfiguredClosedModel(_, _)
     | ConfiguredModel(_, _) => None
   }
@@ -58,12 +58,12 @@ fn ClientEffectResolutionSource::active(
   match self {
     LocalReview({ reference: { waiting, .. }, .. })
     | ConfiguredWaiting(waiting)
-    | ConfiguredTargetWaiting(waiting) =>
+    | ConfiguredReadWaiting(waiting) =>
       Some((waiting.run, waiting.checkpoint, waiting.submission))
     ConfiguredModel(waiting, _) =>
       Some((waiting.run, waiting.checkpoint, waiting.submission))
     ConfiguredClosed(_)
-    | ConfiguredTargetClosed(_)
+    | ConfiguredReadClosed(_)
     | ConfiguredClosedModel(_, _) => None
   }
 }
@@ -75,9 +75,9 @@ fn ClientEffectResolutionSource::subject(
   match self {
     LocalReview({ reference: { waiting, .. }, .. })
     | ConfiguredWaiting(waiting)
-    | ConfiguredTargetWaiting(waiting) =>
+    | ConfiguredReadWaiting(waiting) =>
       (waiting.run.request, waiting.checkpoint)
-    ConfiguredClosed(closed) | ConfiguredTargetClosed(closed) =>
+    ConfiguredClosed(closed) | ConfiguredReadClosed(closed) =>
       (closed.request, closed.checkpoint)
     ConfiguredClosedModel(request, checkpoint) => (request, checkpoint)
     ConfiguredModel(model, _) => (model.run.request, model.checkpoint)
@@ -198,7 +198,7 @@ pub fn prepare_client_effect_resolution_proof_challenge(
 ///|
 pub(all) enum ClientConfiguredResolutionOriginal {
   EffectResolutionOriginal(ClientEffectCheckpointOriginal)
-  TargetReadResolutionOriginal(ClientEffectCheckpointOriginal)
+  ReadAccessResolutionOriginal(ClientEffectCheckpointOriginal)
   ClosedModelResolutionOriginal(
     ClientRequestIdentity,
     ClientCheckpointJournalRecord,
@@ -268,10 +268,10 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
       EffectResolutionOriginal(PendingEffect(waiting)) =>
         ConfiguredWaiting(waiting)
       EffectResolutionOriginal(ClosedEffect(closed)) => ConfiguredClosed(closed)
-      TargetReadResolutionOriginal(PendingEffect(waiting)) =>
-        ConfiguredTargetWaiting(waiting)
-      TargetReadResolutionOriginal(ClosedEffect(closed)) =>
-        ConfiguredTargetClosed(closed)
+      ReadAccessResolutionOriginal(PendingEffect(waiting)) =>
+        ConfiguredReadWaiting(waiting)
+      ReadAccessResolutionOriginal(ClosedEffect(closed)) =>
+        ConfiguredReadClosed(closed)
       ClosedModelResolutionOriginal(request, checkpoint) =>
         ConfiguredClosedModel(request, checkpoint)
       ModelResolutionOriginal(waiting, binding) =>
@@ -466,7 +466,7 @@ pub fn ClientEffectResolutionAttestationOriginal::closed_answer(
     (_, AnswerToClosedModel(answer)) => Some(answer)
     (
       ConfiguredClosed(closed)
-      | ConfiguredTargetClosed(closed),
+      | ConfiguredReadClosed(closed),
       AdmittedAnswer(answer),
     ) =>
       Some(
@@ -527,16 +527,16 @@ pub fn ClientEffectResolutionAttestationOriginal::pending_approved_resume(
 }
 
 ///|
-pub fn ClientEffectResolutionAttestationOriginal::pending_target_resume(
+pub fn ClientEffectResolutionAttestationOriginal::pending_read_resume(
   self : Self,
 ) -> (String, String)? {
-  guard self.original is ConfiguredTargetClosed(closed) &&
+  guard self.original is ConfiguredReadClosed(closed) &&
     self.candidate is AdmittedAnswer(answer) &&
     answer.decision == @checkpoint.Approved &&
     closed.checkpoint.resolution_cid == Some(answer.resolution_cid) else {
     return None
   }
-  closed.pending_approved_target_run().map(value => (value.0, value.2))
+  closed.pending_approved_read_run().map(value => (value.0, value.2))
 }
 
 ///|
@@ -550,12 +550,13 @@ pub fn ClientEffectClosedOriginal::pending_approved_run(
 
 ///|
 /// Discovery cannot authorize a Target read or reserve an Effect send.
-pub fn ClientEffectClosedOriginal::pending_approved_target_run(
+pub fn ClientEffectClosedOriginal::pending_approved_read_run(
   self : Self,
 ) -> (String, String, String)? {
   guard self.current is Some((_, (run, _, _))) &&
     !run.cancellation_requested() &&
-    !self.checkpoint.settlement_only else {
+    !self.checkpoint.settlement_only &&
+    self.checkpoint.source_read_entered_generation is None else {
     return None
   }
   self.pending_approved_checkpoint_run(@checkpoint.ReadAccess)
@@ -879,7 +880,8 @@ pub fn ClientCheckpointReviewOriginal::waiting_original(
   match self {
     ModelReview(waiting) =>
       Some((waiting.run, waiting.checkpoint, waiting.submission))
-    EffectReview(PendingEffect(waiting)) =>
+    EffectReview(PendingEffect(waiting))
+    | SourceReadReview(PendingEffect(waiting)) =>
       Some((waiting.run, waiting.checkpoint, waiting.submission))
     _ => None
   }
@@ -934,6 +936,17 @@ pub fn ClientCheckpointReviewOriginal::prepare_exit(
       let guards = match self {
         EffectReview(PendingEffect(waiting)) =>
           effect_waiting_guards(waiting, before)
+        SourceReadReview(PendingEffect(waiting)) =>
+          checkpoint_waiting_guards(
+            run,
+            checkpoint,
+            submission,
+            before,
+            waiting_revision=client_saved_submission_run_row(waiting.submission).map(row => {
+                row.revision
+              },
+            ),
+          )
         ModelReview(waiting) =>
           checkpoint_waiting_guards(
             run,
@@ -1004,7 +1017,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
     let (answer, before, body) = next
     let guards = match self.original {
       ConfiguredWaiting(waiting) => effect_waiting_guards(waiting, before)
-      ConfiguredTargetWaiting(waiting) =>
+      ConfiguredReadWaiting(waiting) =>
         checkpoint_waiting_guards(
           waiting.run,
           waiting.checkpoint,
@@ -1274,6 +1287,9 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
   ClientEffectResolutionOriginalIssue,
 ] {
   let checkpoint = self.checkpoint
+  if checkpoint.source_read_entered_generation is Some(_) {
+    return Ok(EffectResumeBusy)
+  }
   guard self.current is Some((row, decoded)) else {
     return Ok(EffectResumeCompleted)
   }
@@ -1328,6 +1344,75 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
       ]),
     })
   })
+}
+
+///|
+/// Confirm the current Source Read approval before writing the single entry
+/// that fences retries, including after another process acquires the Store.
+pub fn ClientEffectClosedOriginal::prepare_source_read_entry(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  now_ms : Int64,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard self.current is Some((before, (run, policy, observation))) &&
+    source_read_identity_matches(self.checkpoint.artifact) &&
+    self.checkpoint.source_read_entered_generation is None &&
+    self.admit_resume(intent_id, claim, binding, now_ms) is Ok(_) else {
+    return Err(ResumeFenceStale)
+  }
+  let entered = {
+    ..self.checkpoint,
+    source_read_entered_generation: Some(claim.generation),
+  }
+  encode_effect_checkpoint_on_run(
+    run,
+    policy,
+    observation,
+    entered,
+    Some(before_encode),
+  ).map(body => {
+    effect_run_checkpoint_plan(before, body, [
+      { namespace_name: "client_runs", row: before, },
+    ])
+  })
+}
+
+///|
+/// Keep the same live Source claim while it owns the admitted physical read.
+/// The recorded generation remains fixed across renewals.
+pub fn ClientEffectClosedOriginal::renew_source_read(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  now_ms : Int64,
+  lease_ms : Int64,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard self.current is Some((before, (run, policy, observation))) &&
+    source_read_identity_matches(self.checkpoint.artifact) &&
+    self.admit_resume(intent_id, claim, binding, now_ms) is Ok(_) &&
+    @checkpoint.resume_lease_deadline(now_ms, lease_ms) is Ok(expires) else {
+    return Err(ResumeFenceStale)
+  }
+  let next = effect_resume_claimed_checkpoint(
+    self.checkpoint,
+    claim,
+    expires,
+    false,
+  )
+  encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
+      effect_run_checkpoint_plan(before, body, [
+        { namespace_name: "client_runs", row: before, },
+      ])
+    },
+  )
 }
 
 ///|

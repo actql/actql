@@ -68,6 +68,7 @@ type Resume = Restoration & Readonly<{
   active: boolean; claim: Claim; assertCurrent(): void;
 }>;
 type Gate = Readonly<{
+  scopeCid?: string;
   authorize(options?: AuthorizationOptions): Awaitable<Decision>;
   resume(options?: ResumeOptions): Awaitable<Decision>;
   assertCurrent(): SynchronousRuntimeData;
@@ -171,6 +172,7 @@ type Definition = Readonly<{identity: string; wire: string}>;
 type Options = Readonly<{
   checkpoints?: Checkpoints; sourceCaptures?: SourceCaptureStore; moon: Runtime;
   authorizeSource?: Checkpoints['computationSourceAuthorization'];
+  sourceApprovalCurrent?(checkpointCid: string, scopeCid: string): boolean;
   acquired: Readonly<{
     kind?: string; prepared: unknown; requestIdentity: unknown; runDefinition: Definition;
     control: Readonly<{runDefinitionRunId(definition: Definition): string}>;
@@ -207,10 +209,10 @@ const bindingFor = (runDefinitionCid: string, scope: SourceScope, acquisition: u
 export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkpoints, moon, acquired,
   submission, declaredResults, principalId, unitId, resume, restore,
   signal, currentRun = () => true, assertUpdateSelectionCurrent, assertContinuationCurrent,
-  authorizeSource = checkpoints?.computationSourceAuthorization.bind(checkpoints)}: Options) {
+  authorizeSource = checkpoints?.computationSourceAuthorization.bind(checkpoints), sourceApprovalCurrent}: Options) {
   if (sourceCaptures === undefined) return undefined;
   if (resume !== undefined && restore !== undefined) fail('ConflictingSourceContinuation');
-  if (resume !== undefined && checkpoints === undefined) fail('SourceCurrentAuthorityUnavailable');
+  if (resume !== undefined && authorizeSource === undefined) fail('SourceCurrentAuthorityUnavailable');
   const captures = sourceCaptures;
   const runDefinitionCid = acquired.runDefinition.identity;
   const runId = acquired.control.runDefinitionRunId(acquired.runDefinition);
@@ -245,19 +247,25 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
     resume?.assertCurrent();
     assertContinuationCurrent?.();
   };
-  const currentApproval = (checkpointCid: string | undefined) => {
+  const currentApproval = (checkpointCid: string | undefined, scopeCid?: string) => {
     if (checkpointCid === undefined) return true;
+    if (sourceApprovalCurrent !== undefined) {
+      return scopeCid !== undefined && sourceApprovalCurrent(checkpointCid, scopeCid);
+    }
     try { return checkpoints?.journal.committedApprovalAt(checkpointCid).current === true; }
     catch { return false; }
   };
+  const earlierApprovalCurrent = (checkpointCid: string) => currentApproval(checkpointCid,
+    sourceApprovalCurrent === undefined ? undefined
+      : [...states.values()].find(prior => prior.checkpointCid === checkpointCid)?.gate?.scopeCid);
   const sourceOriginalCurrent = (state: State) => {
     originalCurrent();
-    if (assertUpdateSelectionCurrent !== undefined && state.gate !== undefined) {
+    if ((assertUpdateSelectionCurrent !== undefined || sourceApprovalCurrent !== undefined) && state.gate !== undefined) {
       if (typeof state.gate.assertCurrent !== 'function') fail('SourceCurrentAuthorityUnavailable');
       state.gate.assertCurrent();
     }
-    if (!currentApproval(state.checkpointCid) ||
-        state.earlierCheckpointCids?.some(cid=>!currentApproval(cid))) fail('ApprovalExpired');
+    if (!currentApproval(state.checkpointCid, state.gate?.scopeCid) ||
+        state.earlierCheckpointCids?.some(cid => !earlierApprovalCurrent(cid))) fail('ApprovalExpired');
     originalCurrent();
   };
   const sourceCurrent = (state: State) => {
@@ -312,7 +320,6 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
       continuation: async () => continuationWire(),
       ...(nextJournal === undefined ? {} : {journalPort: nextJournal}),
     });
-    sourceCurrent(state);
     return state.gate;
   };
   const approvedAccess = <Access extends SourceAccess>(state: State<Access>): CurrentSourceAccess<Access> => {
@@ -329,7 +336,7 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
         if (decision.action === 'dispatch' || decision.action === 'deny' ||
             boundary !== 'acquisition' || state.decision?.action !== 'dispatch' ||
             !live || !same(scope, state.scope?.readTuple) ||
-            !currentApproval(state.checkpointCid)) return decision;
+            !currentApproval(state.checkpointCid, state.gate?.scopeCid)) return decision;
         const approved = state.decision;
         const enter = state.enter;
         return recordCheckpointApproval(Object.freeze({...approved,
@@ -455,9 +462,8 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
             state === undefined || !same(record.scope, state.scope) ||
             state.record !== undefined ||
             state.captureCid !== undefined && state.captureCid !== captureCid ||
-            !currentApproval(record.checkpoint_cid) ||
             record.earlier_checkpoint_cids !== undefined && (!Array.isArray(record.earlier_checkpoint_cids) ||
-              record.earlier_checkpoint_cids.some(cid=>typeof cid!=='string'||!currentApproval(cid)))) fail('HeldAcquisitionChanged');
+              record.earlier_checkpoint_cids.some(cid => typeof cid !== 'string'))) fail('HeldAcquisitionChanged');
         state.earlierCheckpointCids = record.earlier_checkpoint_cids;
         state.captureCid = captureCid;
         state.record = record;
@@ -473,6 +479,13 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
         if ((restore !== undefined || state.captureCid !== undefined) && state.record === undefined) {
           fail('SourceCaptureCustodyUnavailable');
         }
+        if (sourceApprovalCurrent !== undefined && state.checkpointCid !== undefined) {
+          await ensureGate(state as PreparedState);
+        }
+      }
+      for (const state of states.values()) {
+        if (!currentApproval(state.checkpointCid, state.gate?.scopeCid) ||
+            state.earlierCheckpointCids?.some(cid => !earlierApprovalCurrent(cid))) fail('HeldAcquisitionChanged');
       }
     },
     async beforeRead(source: Source) {
@@ -487,7 +500,7 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
         sourceCurrent(state);
         if (decision.action !== 'dispatch' &&
             (decision.action === 'deny' || state.checkpointCid === undefined ||
-              !currentApproval(state.checkpointCid))) throw new ExecutionAuthorizationError(decision);
+              !currentApproval(state.checkpointCid, state.gate?.scopeCid))) throw new ExecutionAuthorizationError(decision);
         return {retained: state.record};
       }
       if (restore !== undefined) fail('SourceCaptureCustodyUnavailable');

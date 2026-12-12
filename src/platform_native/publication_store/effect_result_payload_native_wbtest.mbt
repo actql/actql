@@ -264,6 +264,7 @@ fn private_result_test_run_wire(
       verified_wire: None,
       resume_intent_id: None,
       resume_intent: None,
+      source_read_entered_generation: None,
       settlement_only: false,
       effect_ledger: [],
       effect_authorization: Some({

@@ -145,6 +145,7 @@ type Runtime = Readonly<{
   clientNodeModelJournalOriginal(first: object): unknown;
   clientNodeResumedModelJournalOriginal(resumed: object, publication: object): unknown;
   clientNodeEffectModelJournalOriginal(claim: object, compiled: object): unknown;
+  clientNodeEffectCaptureModelJournalOriginal(capture: object, compiled: object): unknown;
   clientReadNodeModelScopes(journal: Journal['scopedFacts'], definitionCid: string, fund: Run['fundBody']): object;
   clientProgramInferCaptureExportIdentity(exporter: object): string | undefined;
   clientProgramReleaseInferCaptureBundle(bundle: object): void;
@@ -175,8 +176,9 @@ type SourceCaptureRuntime = Readonly<{
     runId: string, definitionCid: string): unknown;
   clientSelectNodeSourceCaptureRetainedPrefix(admitted: object,
     logical: Readonly<SourceCaptureRetirement['logical']>, writing: boolean): unknown;
-  clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun, claim: object,
-    retained: readonly SourceCaptureFileHolding[], directory: string, key: Uint8Array, wire: string): unknown;
+  clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun, claim: object | undefined,
+    retained: readonly SourceCaptureFileHolding[], directory: string, key: Uint8Array, wire: string,
+    resumed: object | undefined, clock: (() => bigint) | undefined): unknown;
   clientNodeSourceCaptureCiphertext(prepared: object): unknown;
   clientConfirmNodeSourceCaptureRoster(prepared: object, synced: readonly SourceCaptureFileHolding[]): unknown;
   clientConfirmNodeSourceCapture(prepared: object, retained: readonly SourceCaptureFileHolding[], directory: string): unknown;
@@ -207,7 +209,8 @@ function sourceCaptureUnavailable() {
 
 export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
   run: SourceCaptureRun, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
-  assertOwnerCurrent: () => void, physicalClaim?: object): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
+  assertOwnerCurrent: () => void, physicalClaim?: object,
+  resumption?: Readonly<{current(): object; clock(): bigint}>): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
     openComputationSources(view: Readonly<{runId: string; runDefinitionCid: string}>): Promise<OpenedSourceCaptures>;
   }> {
   const runtime = moon as SourceCaptureRuntime;
@@ -231,13 +234,13 @@ export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal
 
   return Object.freeze({
     async retainComputationSource(runId, definitionCid, wire) {
-      if (physicalClaim === undefined) throw sourceCaptureUnavailable();
+      if (physicalClaim === undefined && resumption === undefined) throw sourceCaptureUnavailable();
       const {keyId, ledger, retained} = await read(runId, definitionCid, true);
       const selectedCapture = await withKey(({key}) => {
         current();
         if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
         return receive<object>(runtime.clientPrepareNodeSourceCapture(scopedFacts, original, physicalClaim,
-          retained, files.privateStore, key, wire));
+          retained, files.privateStore, key, wire, resumption?.current(), resumption?.clock));
       });
       const prepared = runtimeUnboxedReferenceOption(runtimeField(selectedCapture, 0)) as object | undefined;
       if (prepared === undefined) return runtimeField(selectedCapture, 1) as string;
@@ -332,6 +335,13 @@ export function nodeEffectModelJournalOriginal(moon: unknown,
   claim: object, compiled: unknown): NodeModelJournalOriginal {
   return control.withNodeEffectCompiledRun(compiled, original =>
     modelJournalOriginal((moon as Runtime).clientNodeEffectModelJournalOriginal(claim, original)));
+}
+
+export function nodeEffectCaptureModelJournalOriginal(moon: unknown,
+  control: Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'withNodeEffectCompiledRun'>,
+  capture: object, compiled: unknown): NodeModelJournalOriginal {
+  return control.withNodeEffectCompiledRun(compiled, original =>
+    modelJournalOriginal((moon as Runtime).clientNodeEffectCaptureModelJournalOriginal(capture, original)));
 }
 
 export function readNodeModelScopes(moon: unknown, {scopedFacts}: Journal, definitionCid: string, fund: Run['fundBody']) {

@@ -60,6 +60,50 @@ test "portable resume row refuses noncanonical overflow and incomplete completio
 }
 
 ///|
+test "Source read entry preserves the old bytes until the current generation enters" {
+  let binding = checkpoint_journal_test_binding()
+  let claim : @checkpoint.ResumeIntentView = {
+    state: ResumeClaimed,
+    generation: 2L,
+    claimant: "original-host",
+    lease_expires_ms: 100L,
+  }
+  let old = "{\"claimant\":\"original-host\",\"generation\":\"2\",\"lease_expires_ms\":\"100\",\"state\":\"claimed\"}"
+  let entered = "{\"claimant\":\"original-host\",\"generation\":\"2\",\"lease_expires_ms\":\"100\",\"source_read_entered_generation\":\"2\",\"state\":\"claimed\"}"
+  assert_eq(encode_client_checkpoint_resume_row(claim, None), old)
+  assert_eq(encode_client_checkpoint_resume_row(claim, Some(2L)), entered)
+  assert_eq(
+    decode_client_checkpoint_resume_row_for_state(old, binding, false),
+    Some((claim, None)),
+  )
+  assert_eq(
+    decode_client_checkpoint_resume_row_for_state(entered, binding, false),
+    Some((claim, Some(2L))),
+  )
+  assert_eq(decode_client_checkpoint_resume_row(entered, binding), None)
+  for
+    wire in [
+      entered.replace_all(
+        old="entered_generation\":\"2",
+        new="entered_generation\":\"1",
+      ),
+      entered.replace_all(
+        old="entered_generation\":\"2",
+        new="entered_generation\":\"02",
+      ),
+      entered.replace_all(
+        old="\"state\":\"claimed\"",
+        new="\"state\":\"pending\"",
+      ),
+    ] {
+    assert_eq(
+      decode_client_checkpoint_resume_row_for_state(wire, binding, false),
+      None,
+    )
+  }
+}
+
+///|
 fn checkpoint_journal_test_original() -> (
   ClientCheckpointJournalRecord,
   @publication.PublicationContract,
@@ -114,6 +158,7 @@ fn checkpoint_journal_test_original() -> (
       verified_wire: None,
       resume_intent_id: None,
       resume_intent: None,
+      source_read_entered_generation: None,
       settlement_only: false,
       effect_ledger: [],
       binding: checkpoint_journal_test_binding(),

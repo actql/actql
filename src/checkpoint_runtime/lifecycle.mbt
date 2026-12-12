@@ -121,11 +121,9 @@ pub fn decide_resume_claim(
   if !canonical_text(claimant) {
     return Err(InvalidClaimant)
   }
-  if lease_ms <= 0L || lease_ms > 86_400_000L {
-    return Err(InvalidLease)
-  }
-  if now_ms < 0L || now_ms > 9_007_199_254_740_991L - lease_ms {
-    return Err(InvalidClock)
+  let expires = match resume_lease_deadline(now_ms, lease_ms) {
+    Ok(expires) => expires
+    Err(issue) => return Err(issue)
   }
   if !valid_binding(bound) || !valid_binding(current) {
     return Err(InvalidBinding)
@@ -145,7 +143,21 @@ pub fn decide_resume_claim(
   if bound != current {
     return Ok(ClaimInvalidated(generation))
   }
-  Ok(ClaimIntent(generation, now_ms + lease_ms))
+  Ok(ClaimIntent(generation, expires))
+}
+
+///|
+pub fn resume_lease_deadline(
+  now_ms : Int64,
+  lease_ms : Int64,
+) -> Result[Int64, ResumeIssue] {
+  if lease_ms <= 0L || lease_ms > 86_400_000L {
+    return Err(InvalidLease)
+  }
+  if now_ms < 0L || now_ms > 9_007_199_254_740_991L - lease_ms {
+    return Err(InvalidClock)
+  }
+  Ok(now_ms + lease_ms)
 }
 
 ///|

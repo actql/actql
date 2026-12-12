@@ -623,6 +623,7 @@ pub fn client_commit_node_effect_target_waiting(
               at,
               access,
               clock,
+              source_review=review_wire,
             )
             is Ok((plan, record)) else {
             @node_journal.abort_write(invalid)
@@ -1366,9 +1367,8 @@ fn read_node_configured_checkpoint_resolution(
     match original {
       Some(EffectReview(effect)) =>
         Ok(@publication_host.EffectResolutionOriginal(effect))
-      Some(TargetReadReview(target)) =>
-        Ok(@publication_host.TargetReadResolutionOriginal(target))
-      Some(SourceReadReview(_)) => Err(Changed)
+      Some(TargetReadReview(read)) | Some(SourceReadReview(read)) =>
+        Ok(@publication_host.ReadAccessResolutionOriginal(read))
       Some(ClosedModelReview(closed)) =>
         if storage is Some(_) {
           Ok(
@@ -2223,7 +2223,7 @@ fn client_submit_node_checkpoint_resolution(
             resolution,
             original.pending_approved_resume().map(resume_target),
             original.pending_model_resume().map(resume_target),
-            original.pending_target_resume().map(resume_target),
+            original.pending_read_resume().map(resume_target),
           ),
         )
       }
@@ -2463,8 +2463,9 @@ pub fn client_read_node_checkpoint_resume_page(
               run_definition_cid,
             })
           }
-        Ok(Some(@publication_host.TargetReadReview(ClosedEffect(closed)))) =>
-          if closed.pending_approved_target_run()
+        Ok(Some(@publication_host.TargetReadReview(ClosedEffect(closed))))
+        | Ok(Some(@publication_host.SourceReadReview(ClosedEffect(closed)))) =>
+          if closed.pending_approved_read_run()
             is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) {
             targets.push({
               scope,

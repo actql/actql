@@ -125,7 +125,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     selectedAccount = original;
   }
   const publisher = Object.freeze({...fields,
-    sourceCaptureDirectory: evidenceDirectory === checkpointDirectory ? checkpointDirectory : undefined,
+    sourceCaptureDirectory: evidenceDirectory,
     prepareContentEvidenceKey(runtime: unknown, authorityCid: string, mode = kind): Promise<Uint8Array> {
       if (journal === undefined) return fail();
       const {installation} = journal.publisherInstallation(runtime);

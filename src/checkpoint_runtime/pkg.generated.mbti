@@ -124,6 +124,8 @@ pub fn resume_completion_allowed(@run_publication.RunOutcomeStatus) -> Bool
 
 pub fn resume_intent_id(String, String, WireLimits) -> String?
 
+pub fn resume_lease_deadline(Int64, Int64) -> Result[Int64, ResumeIssue]
+
 pub fn resumed_approval(String, WireLimits) -> Result[ResumedApproval, ResolutionIssue]
 
 pub fn resumed_approval_current(ResumedApproval, String) -> Bool

@@ -107,6 +107,7 @@ fn stage_client_waiting_checkpoint_record(
     verified_wire: None,
     resume_intent_id: None,
     resume_intent: None,
+    source_read_entered_generation: None,
     settlement_only: false,
     effect_ledger,
   }
