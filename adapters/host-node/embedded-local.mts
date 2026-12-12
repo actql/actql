@@ -2721,12 +2721,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const injectedEffectRecovery = installedEffectRecovery(effectInstallation);
   const configuredEffectProfile = selectedEffectPaths.length !== 0;
   const retainedEffectRoot = configuredEffectProfile && hasCanonicalHostDatabase(root);
-  // A Model approval must retain every Source input before crossing the
-  // process boundary. Keep the original capture owner for new installations
-  // with all three profiles until the Effect claim can bind those inputs.
-  const requiresSourceModelCapture = configuredEffectProfile && !retainedEffectRoot &&
-    selectedSourcePaths.length > 0 && configuredModel;
-  const usesCombinedEffectSite = (configuredEffectProfile && !requiresSourceModelCapture) ||
+  // A later Source or Model can require approval after an earlier Source
+  // has been read. Keep the capture owner until the combined Effect claim
+  // can retain and restore those inputs without opening the providers again.
+  const requiresSourceCapture = selectedSourcePaths.length > 1 ||
+    (selectedSourcePaths.length === 1 && configuredModel);
+  const usesCombinedEffectSite = retainedEffectRoot || (configuredEffectProfile && !requiresSourceCapture) ||
     injectedEffectRecovery !== undefined;
   let checkpointRoute = checkpointAuthorization == null ? undefined :
     await selectInstalledCheckpointRoute(checkpointAuthorization, checkpointModel, {
