@@ -146,6 +146,7 @@ fn planned_effect_retirement_generation(
   name : String,
   record : @payload.PublicationPayloadRecord,
   committed : Bool,
+  strict_identity : Bool,
 ) -> @payload.PublicationPayloadGeneration? {
   guard observed_effect_retirement_generation(
       files.inspect_file(directory, name),
@@ -158,7 +159,7 @@ fn planned_effect_retirement_generation(
   }
   let expected = @payload.publication_payload_record_generation(record)
   if actual.device != owner.device || actual.inode != owner.inode {
-    if committed && expected is Some(_) {
+    if strict_identity || (committed && expected is Some(_)) {
       effect_retirement_files_pending()
     }
     return None
@@ -176,15 +177,16 @@ fn remove_effect_retirement_files(
   root : NodeEffectRetirementDirectory,
   record : @payload.PublicationPayloadRecord,
   allocation : @payload.PublicationPayloadAllocation?,
+  strict_identity~ : Bool = false,
 ) -> Unit {
   let request = @payload.publication_payload_record_request(record)
   let stage_name = @payload.publication_payload_staging_name(request)
   let committed_name = @payload.publication_payload_object_name(request)
   let stage = planned_effect_retirement_generation(
-    files, root, stage_name, record, false,
+    files, root, stage_name, record, false, strict_identity,
   )
   let committed = planned_effect_retirement_generation(
-    files, root, committed_name, record, true,
+    files, root, committed_name, record, true, strict_identity,
   )
   if allocation is Some(value) {
     let name = @payload.publication_payload_allocation_name(value)
