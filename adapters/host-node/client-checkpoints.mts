@@ -175,7 +175,7 @@ export function hasInstalledCheckpointOptions(authorization: Authorization) {
   return checkpointServiceFields.some(name => name in authorization);
 }
 
-function installedCheckpointServices(authorization: Authorization) {
+export function installedCheckpointServices(authorization: Authorization) {
   if (legacyCheckpointFields.some(name => name in authorization)) return 'legacy';
   return hasInstalledCheckpointOptions(authorization) ? 'signed' : 'none';
 }
@@ -818,9 +818,27 @@ export function checkpointSigner(hostKey: Authorization['hostKey']) {
 }
 
 type TrustedReviewers = ReturnType<typeof trustedReviewers>;
+type CheckpointSigning = Readonly<{trusted: TrustedReviewers; attest: ReturnType<typeof checkpointSigner>}>;
 type ReviewerKey = NonNullable<ReturnType<TrustedReviewers['get']>>['publicKey'];
 function verifyCheckpointSignature(key: ReviewerKey, preimage: string, signature: string) {
   return verify(null, Buffer.from(preimage, 'utf8'), key, Buffer.from(signature, 'base64'));
+}
+
+export function signedCheckpointProofs({trusted, attest}: CheckpointSigning, principal: string,
+    configurationCid?: Gate['configurationCid']) {
+  const policy_cid = configurationCid ?? contentCid({configuration: 'missing'});
+  return {
+    attest,
+    selectReviewer(keyId: string) {
+      const reviewer = trusted.get(keyId);
+      if (reviewer?.principalId !== principal) return undefined;
+      return {registration: {key_id: keyId, reviewer_id: reviewer.reviewerId}, policy_cid};
+    },
+    verify(keyId: string, preimage: string, signature: string) {
+      const reviewer = trusted.get(keyId);
+      return reviewer !== undefined && verifyCheckpointSignature(reviewer.publicKey, preimage, signature);
+    },
+  };
 }
 
 // Use the installed authority and physical keys to answer a Checkpoint in the
@@ -828,7 +846,7 @@ function verifyCheckpointSignature(key: ReviewerKey, preimage: string, signature
 export async function withCombinedCheckpointDecision<Value extends SynchronousRuntimeData>(
     options: CheckpointSubject & CheckpointSourceOptions & Readonly<{authorization: Authorization;
       decider?: ReturnType<typeof installedHostDeciderOptions>}>,
-    signing: Readonly<{trusted: TrustedReviewers; attest: ReturnType<typeof checkpointSigner>}>, principal: string,
+    signing: CheckpointSigning, principal: string,
     use: (authority: Readonly<{
       binding: EffectCheckpointBinding;
       configurationCid: Gate['configurationCid'];
@@ -836,15 +854,10 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       authorizeLocalSigning(resource: string, subjectCid: string, signal?: AbortSignal): Promise<() => void>;
       openTargetRead(input: TargetAuthorization, journalPort: EffectAuthorizationJournal,
         hold: EffectTargetAuthorizationOwner['hold'], runValidUntil: string): ReturnType<typeof openEffectTargetAuthorization>;
-      selectReviewer(keyId: string): Readonly<{
-        registration: Readonly<{key_id: string; reviewer_id: string}>; policy_cid: string;
-      }> | undefined;
-      verify(keyId: string, preimage: string, signature: string): boolean;
-      attest: ReturnType<typeof checkpointSigner>;
-    }>) => Value | PromiseLike<Value>): Promise<Value> {
+    }> & ReturnType<typeof signedCheckpointProofs>) => Value | PromiseLike<Value>): Promise<Value> {
   const {decisionTimeoutMs = 30_000, maxInFlightDecisions, maxRetainedDecisions,
     accountConfig, accountConfiguration, accountConstruction} = options.authorization;
-  const {trusted, attest} = signing;
+  const {trusted} = signing;
   const installedEffectTargets = admitCheckpointSourceOptions(options);
   const installedSources: SourceSlot[] = [];
   // Keep the adopted Source custody untouched. An answer only needs the
@@ -857,8 +870,8 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       accountConfig, accountConfiguration, accountConstruction,
       decisionOptions: {decisionBudget, decisionTimeoutMs}, installedSources, installedEffectTargets});
     const {gate, binding, effectTargetGate, target} = authority;
-    const policy_cid = gate.configurationCid ?? contentCid({configuration: 'missing'});
-    return await use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent, attest,
+    return await use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent,
+      ...signedCheckpointProofs(signing, principal, gate.configurationCid),
       authorizeLocalSigning: (resource, subjectCid, signal) =>
         authorizeLocalCheckpointSigning(gate, options.siteKey, resource, subjectCid, signal),
       openTargetRead(input, journalPort, hold, runValidUntil) {
@@ -877,15 +890,6 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
           answeringAuthorities: options.decider?.answeringAuthorities ?? answeringAuthorities,
           authorities, binding, journalPort,
           checkpointTtlMs, maxReviewBytes, now: Date.now, runValidUntil, hold}, input);
-      },
-      selectReviewer(keyId) {
-        const reviewer = trusted.get(keyId);
-        if (reviewer?.principalId !== principal) return undefined;
-        return {registration: {key_id: keyId, reviewer_id: reviewer.reviewerId}, policy_cid};
-      },
-      verify(keyId, preimage, signature) {
-        const reviewer = trusted.get(keyId);
-        return reviewer !== undefined && verifyCheckpointSignature(reviewer.publicKey, preimage, signature);
       }});
   } finally {
     authority?.gate.close();

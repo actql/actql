@@ -11,6 +11,7 @@ struct ClientLocalSavedRunOriginal {
   checkpoint_outcome : (
     @publication.RunOutcomeStatus,
     @checkpoint.ResumeIntentState?,
+    @checkpoint.CheckpointKind,
   )?
   cancellable_checkpoint : ClientCheckpointJournalRecord?
   effect_reconciliation_checkpoint : @checkpoint.SealedCheckpoint?
@@ -334,6 +335,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
             (
               value.state.status,
               value.resume_intent.map(intent => intent.state),
+              value.artifact.checkpoint.kind,
             )
           }),
           cancellable_checkpoint,
@@ -439,18 +441,28 @@ pub fn ClientOriginalModelRetirementPreimage::deletion_due(
 /// observation. The caller separately checks the approved deletion deadline.
 pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(
   self : Self,
+  source_capture~ : Bool = false,
 ) -> ClientOriginalModelRetirementPreimage? {
   let outcome = match self.checkpoint_outcome {
-    Some((status, None | Some(@checkpoint.ResumeCompleted))) => {
+    Some(
+      (status, None | Some(@checkpoint.ResumeCompleted) as intent_state, kind),
+    ) => {
       // A still-pending Checkpoint takes priority over an earlier RunState
       // that belonged to a previous phase of the same Run.
       if self.snapshot.state_original is Some(state) &&
-        state.original.status != status {
+        state.original.status != status &&
+        // Closing a waiting Model updates the Checkpoint and leaves the
+        // earlier execution observation in the submission. Its exact
+        // cancelled original authorizes retirement of the Source capture.
+        !(source_capture &&
+        (status, intent_state, kind)
+        is (Cancelled, None, @checkpoint.ModelInvocation) &&
+        state.original.status is Running) {
         return None
       }
       status
     }
-    Some((_, Some(@checkpoint.ResumePending | @checkpoint.ResumeClaimed))) =>
+    Some((_, Some(@checkpoint.ResumePending | @checkpoint.ResumeClaimed), _)) =>
       return None
     None => {
       guard self.snapshot.state_original is Some(state) &&

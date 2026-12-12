@@ -278,7 +278,7 @@ pub fn client_cancel_paused_checkpoint(
   at : String,
   model_stop_confirmed : Bool,
 ) -> Result[
-  (String, ClientJournalPhysicalExactRow)?,
+  (String, ClientJournalPhysicalExactRow, Bool)?,
   ClientJournalEncodingIssue,
 ] {
   let saved = plan.run
@@ -331,6 +331,7 @@ pub fn client_cancel_paused_checkpoint(
             body: pending.body,
           },
         },
+        checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation,
       ),
     ),
   )
@@ -353,7 +354,7 @@ fn[R] cancellation_append_physical_mutations(
   if client_cancellation_append_accepted_head(plan) is Some(head) {
     let body = match
       client_run_journal_row_body(
-        { ..record, cancellation_head: Some(head), },
+        { ..record, cancellation_head: Some(head), debug_park: None, },
         local_run_policy_originals=policy,
         run_observation_originals=observation,
         checkpoint_companion=companion,

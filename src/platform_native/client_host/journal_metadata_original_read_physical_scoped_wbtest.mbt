@@ -194,6 +194,7 @@ fn journal_metadata_original_row(ordinal : Int32) -> (String, Bytes) {
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    debug_park: None,
     local_run_policy_originals: None,
     run_observation_originals: Some(
       native_run_observation_originals_wire(

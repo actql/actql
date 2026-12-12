@@ -292,6 +292,7 @@ fn private_result_test_run_wire(
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    debug_park: None,
     checkpoint,
   }).unwrap()
 }

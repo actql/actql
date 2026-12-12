@@ -268,6 +268,7 @@ struct ClientNodeLocalAccountSubject {
   https_scope : String?
   local_source_scope : String?
   source_submission : Bool
+  checkpoint_connection : String?
 }
 
 ///|
@@ -309,9 +310,34 @@ pub fn client_select_node_local_account_subject(
         https_scope,
         local_source_scope,
         source_submission,
+        checkpoint_connection: None,
       },
       bootstrap.source_file_byte_limit(),
     ),
+  )
+}
+
+///|
+/// Accountless HTTPS can use the retained installation's Checkpoints without
+/// adopting its saved Account as a current dispatch authority.
+#export_name("clientSelectNodeRetainedHttpsCheckpointSubject")
+pub fn client_select_node_retained_https_checkpoint_subject(
+  principal : String,
+  connection : String,
+  scope : String,
+) -> (ClientNodeLocalAccountSubject, (String) -> Int32) {
+  let bootstrap = @publication_host.ConfiguredHttpsHost
+  (
+    {
+      principal,
+      configured: None,
+      bootstrap,
+      https_scope: Some(scope),
+      local_source_scope: None,
+      source_submission: false,
+      checkpoint_connection: Some(connection),
+    },
+    bootstrap.source_file_byte_limit(),
   )
 }
 
@@ -420,7 +446,7 @@ pub fn client_select_node_values_installed_policy(
 ) -> ClientNodeValuesPolicySelection {
   guard originals.length() == 7 else { return Err(InvalidOriginal) }
   let (connection, current_account) = match subject.configured {
-    None => (None, None)
+    None => (subject.checkpoint_connection, None)
     Some((connection, current)) => (Some(connection), Some(current))
   }
   @publication_host.select_client_local_node_values_installed_policy(
@@ -442,6 +468,7 @@ pub fn client_select_node_values_installed_policy(
     local_source_scope=subject.local_source_scope,
     source_submission=subject.source_submission,
     current_account~,
+    accountless_checkpoints=subject.checkpoint_connection is Some(_),
   ).map(value => {
     let (policy, data_policy) = value
     let (principal, connection, named_result) = @publication_host.client_local_node_values_installed_control(
@@ -457,6 +484,58 @@ pub fn client_select_node_values_installed_policy(
       policy.account_file(),
     )
   })
+}
+
+///|
+#export_name("clientNodeValuesPolicyAllowsOperation")
+pub fn client_node_values_policy_allows_operation(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  operation : String,
+) -> Bool {
+  policy.allows_operation(operation)
+}
+
+///|
+#export_name("clientNodeAccountlessHttpsMetadata")
+pub fn client_node_accountless_https_metadata(
+  database : Bool,
+  has_host_signing : () -> Bool,
+  observation : Bool,
+  settings : () -> String,
+  has_decider : () -> Bool,
+  has_old_marker : () -> Bool,
+) -> String {
+  match
+    @publication_host.select_client_local_node_accountless_https_metadata(
+      database, has_host_signing, observation, settings, has_decider, has_old_marker,
+    ) {
+    @publication_host.NoAccountlessMetadata => "none"
+    @publication_host.EmptyAccountlessMetadata => "empty"
+    @publication_host.RetainedAccountlessCheckpoints => "retained"
+  }
+}
+
+///|
+#export_name("clientNodeAccountlessHttpsOperation")
+pub fn client_node_accountless_https_operation(operation : String) -> Bool {
+  @publication_host.client_local_node_accountless_https_operation(operation)
+}
+
+///|
+#export_name("clientNodeModelPreparesBeforeWrite")
+pub fn client_node_model_prepares_before_write(
+  combined_model : Bool,
+  retained_effect_root : Bool,
+  mock_installation : Bool,
+  configured_source_model : Bool,
+  explicit_source_namespace : Bool,
+  providers_exist : Bool,
+  has_validation_only_provider : () -> Bool,
+) -> Bool {
+  @publication_host.client_local_node_model_prepares_before_write(
+    combined_model, retained_effect_root, mock_installation, configured_source_model,
+    explicit_source_namespace, providers_exist, has_validation_only_provider,
+  )
 }
 
 ///|
@@ -534,9 +613,8 @@ pub fn client_require_node_published_result(
 }
 
 ///|
-/// Keep pre-Run holds and installed Local Debug on their original service
-/// until the combined Journal owns them. The actual operation still admits
-/// the Account and checks Current at each original boundary.
+/// Select the original pre-Run service only for an installation that can
+/// delegate preparation and has no combined decider.
 #export_name("clientNodeAccountRequiresOriginalPreparation")
 pub fn client_node_account_requires_original_preparation(
   account : AuthorizationAccount,
@@ -546,25 +624,8 @@ pub fn client_node_account_requires_original_preparation(
   combined_decider : Bool,
 ) -> Bool {
   guard account.state is Admitted(configuration) else { return true }
-  if !combined_decider &&
-    configuration.may_delegate_preparation(principal, connection, resource) {
-    return true
-  }
-  guard principal is Some(principal) else { return false }
-  @authorization.evaluate_account(configuration, {
-    principal,
-    connection,
-    resource: "run",
-    operation: "pause",
-  })
-  is Allow(_) &&
-  @authorization.evaluate_account(configuration, {
-    principal,
-    connection,
-    resource,
-    operation: "write",
-  })
-  is Allow(_)
+  !combined_decider &&
+  configuration.may_delegate_preparation(principal, connection, resource)
 }
 
 ///|

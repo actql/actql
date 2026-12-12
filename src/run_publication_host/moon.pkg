@@ -20,6 +20,7 @@ import {
   "actql/actql/encode_core" @encode,
   "actql/actql/sha256" @sha,
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/buffer",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
   "actql/actql/run_publication" @publication,

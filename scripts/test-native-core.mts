@@ -347,7 +347,7 @@ if (full) {
               const child = spawn(process.execPath, ['--input-type=module', '-e',
               "import {runFocusedTests} from './scripts/test-execution.mjs'; " +
               "process.exitCode = runFocusedTests('moon', " + JSON.stringify(scopedArgs) +
-              ", {timeout: " + timeout + ", expectedTests: 1, evidenceScratch: " +
+              ", {timeout: " + timeout + ", requireAllPassed: true, evidenceScratch: " +
               JSON.stringify(scopedScratch.path) + "});"],
             {cwd: root, stdio: 'inherit', env: nativeCoreScopedChildEnvironment(test, {
               fixtureEnvironment, profileEnvironment: scoped!.environment, physical, content,

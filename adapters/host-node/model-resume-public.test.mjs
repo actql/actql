@@ -112,6 +112,21 @@ const assertSends = (f, expected) => {
   assert.deepEqual(f.lines('provider-calls.jsonl').map(value => value.text), expected);
 };
 
+for (const decision of ['approved', 'rejected']) {
+  test(`public Model https: a signed ${decision} answer commits after reopening without an Account`, async t => {
+    const f = await fixture(t, {transport: 'https', accountlessAnswer: decision});
+    const waiting = f.phase('wait');
+    const reopened = f.phase('missing-account-review');
+    assert.equal(reopened.checkpointCid, waiting.summary.checkpointCid);
+    assert.ok(reopened.reviewBytes > 0);
+    assert.deepEqual(reopened.resolution.results.map(({checkpointCid, status, decision}) =>
+      ({checkpointCid, status, decision})), [
+      {checkpointCid: waiting.summary.checkpointCid, status: 'committed', decision},
+    ]);
+    assertSends(f, []);
+  });
+}
+
 function cancellationCustody(f) {
   const database = new DatabaseSync(join(f.root, 'host', 'requests',
     'client-requests.sqlite3'), {readOnly: true});
@@ -998,12 +1013,16 @@ for (const transport of ['local', 'https']) {
       assert.equal(refusal.calls, 0);
       assert.equal(refusal.source.sourceReadSessions, 0);
     }
-    const approved = f.phase('approve', {changeSource: true});
+    const approved = f.phase('approve', {changeSource: true, countSourceRestoreReads: true});
     assertSameRun(waiting, approved);
     assert.equal(approved.status, 'succeeded');
     assert.deepEqual(approved.rows, expectedRows(1, true));
     assert.equal(approved.source.sourceReadSessions, 0);
     assertSends(f, ['alpha']);
+    const reads = approved.sourceRestoreReads;
+    assert.equal(reads.sources, 1);
+    assert.deepEqual(reads, {sources: reads.sources, roster: 1, holdings: reads.sources, decryptions: reads.sources});
+    t.diagnostic(JSON.stringify({transport, sourceRestoreReads: reads}));
     assert.deepEqual(approved.databases, combined);
     assert.deepEqual(approved.journal, once);
     const cold = f.phase('resume');
@@ -1127,6 +1146,18 @@ for (const transport of ['local', 'https']) {
       assert.equal(cold.source.sourceReadSessions, 0);
       assert.deepEqual(cold.databases, {combined: 1, legacy: []});
     }
+  });
+}
+
+for (const finishWaitingModel of ['cancel', 'expire']) {
+  test(`public Source and Model local: ${finishWaitingModel} releases the waiting Source capture without restart`, async t => {
+    const f = await fixture(t, {transport: 'local', acquired: true, permitCancellation: true,
+      observeSourceModelBoundary: true, checkpointTtlMs: 6000, finishWaitingModel});
+    const closed = f.phase('wait');
+    assert.equal(closed.status, 'cancelled');
+    assert.equal(closed.sourceCaptureReleased, true);
+    assert.equal(closed.source.sourceReadSessions, 1);
+    assertSends(f, []);
   });
 }
 

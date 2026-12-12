@@ -152,6 +152,47 @@ test('pending Effect recovery indexes only unretired holdings and rejects a miss
   assert.deepEqual(store.snapshot(), original);
 });
 
+test('Relation Sample uses the Journal ordinal index and refuses a catalog without it', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  const {database} = store;
+  const namespace = 'client_relation_sample_adoptions';
+  const index = 'actql_relation_sample_adoption_ordinal';
+  const insert = database.prepare(combined.insertRecord);
+  const ordinals = database.prepare(combined.readRelationSampleOrdinals);
+  function body(journal: bigint, run: bigint) {
+    const bytes = Buffer.alloc(379);
+    bytes.writeBigUInt64BE(journal, 363);
+    bytes.writeBigUInt64BE(run, 371);
+    return bytes;
+  }
+  function readOrdinals() {
+    const row = ordinals.get('a/', 'a0');
+    assert(row?.journal instanceof Uint8Array);
+    assert(row.run instanceof Uint8Array);
+    return [Buffer.from(row.journal).readBigUInt64BE(), Buffer.from(row.run).readBigUInt64BE()];
+  }
+
+  assert.deepEqual(readOrdinals(), [0n, 0n]);
+  insert.run(namespace, 'a/first', body(255n, 1n));
+  insert.run(namespace, 'a/second', body(256n, 2n));
+  insert.run(namespace, 'b/first', body(257n, 1n));
+  insert.run('unrelated', 'b/duplicate-ordinal', body(257n, 3n));
+  insert.run('unrelated', 'b/larger-ordinal', body(260n, 4n));
+  assert.throws(() => insert.run(namespace, 'b/duplicate-ordinal', body(257n, 2n)), /UNIQUE constraint failed/u);
+  assert.deepEqual(readOrdinals(), [257n, 2n]);
+
+  const plan = database.prepare('EXPLAIN QUERY PLAN ' + combined.readRelationSampleOrdinals)
+    .all('a/', 'a0').map(row => row.detail).join('\n');
+  assert.match(plan, /\bUSING INDEX actql_relation_sample_adoption_ordinal\b/u);
+  assert.match(plan, /\brecord_key>\? AND record_key<\?/u);
+  assert.doesNotMatch(plan, /TEMP B-TREE/u);
+  store.inspectCombined();
+  database.exec(`DROP INDEX ${index}`);
+  const original = store.snapshot();
+  assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(store.snapshot(), original);
+});
+
 test('private Effect Result recovery seeks the partial index and rejects a catalog without it', t => {
   const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
   const {database} = store;

@@ -38,7 +38,7 @@ type ContentRuntime = Readonly<{
 
 export async function openOrdinaryValuesPublisher(
   state: State, owner: object, supplied: unknown, authorityCid: string,
-  assertHostCurrent: () => undefined, moon: unknown, journal: ScopedFacts,
+  assertHostCurrent: () => undefined, moon: unknown, journal: ScopedFacts, skipGeneratedContentRecovery: boolean,
 ) {
   const configuration = validateConfiguration(supplied);
   const directory = join(state.root, 'publication');
@@ -62,7 +62,9 @@ export async function openOrdinaryValuesPublisher(
     physical = original;
     prepared.ownership!.assertCurrent();
     current();
-    if (state.kind === 'retained') checked(runtime.clientRecoverNodeGeneratedContent(journal, results));
+    if (state.kind === 'retained' && !skipGeneratedContentRecovery) {
+      checked(runtime.clientRecoverNodeGeneratedContent(journal, results));
+    }
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
     const rawObjects = original.store.bindPhysicalObjects!(configuration.maxObjects, configuration.maxObjectBytes);

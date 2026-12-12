@@ -34,7 +34,7 @@ export function packedRecordApprovalInvocation({application, approvalConnector, 
     : {...env,
       ...(authoredCasePath === undefined ? {} : {ACTQL_RECORD_APPROVAL_HTTP_CASE: authoredCasePath}),
       ...(reject ? {ACTQL_RECORD_APPROVAL_DECISION: 'rejected'} : {})};
-  return {files: [file], options: {cwd: application, expectedTests: approval ? 1 : 2,
+  return {files: [file], options: {cwd: application, requireAllPassed: true,
     timeout: approval ? 110000 : 50000, killSignal: 'SIGTERM' as const, env: childEnv}};
 }
 

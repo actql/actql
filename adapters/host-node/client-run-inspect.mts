@@ -33,6 +33,7 @@ type Observations<RunState> = Readonly<{
 type InspectOriginal<Definition> = Readonly<{
   runDefinition: Definition;
   runAdmissionEvidence?: Readonly<{prepared?: string; authorization?: string}>;
+  inspectPark?(): string | undefined;
 }>;
 export type NodeInspectRun = <Original, State>(scopeCid: string, runDefinitionCid: string,
   authorize: () => boolean | PromiseLike<boolean>, current: () => void,
@@ -125,7 +126,9 @@ export function installClientRunInspect<Definition, Prepared, Authorization, Run
     const current = () => {requireCurrent(); return true;};
     const pause = observeDebugPause?.(selected, current, undefined, original);
     if (!inspectHasPark(pause)) {
-      const view = project('');
+      const retainedPark = original.inspectPark?.();
+      const view = project(retainedPark ?? '');
+      if (retainedPark !== undefined && original.inspectPark?.() !== retainedPark) throw unavailable();
       requireCurrent();
       return await consume(view);
     }

@@ -19,6 +19,7 @@ struct SqliteRecordLoan {
   header : SqliteStatement
   body : SqliteStatement
   exact : SqliteStatement
+  body_slice : Ref[SqliteStatement?]
   linked_page : Ref[(SqliteStatement, SqliteStatement)?]
   key_scan : Ref[SqliteStatement?]
   bounded_key_scan : Ref[SqliteStatement?]
@@ -132,6 +133,67 @@ pub fn SqliteRecordLoan::read(
   guard sqlite_value_is_bytes(body) else { return Err(PointChanged) }
   Ok(Some({ revision, body: sqlite_bytes_value(body), }))
 }
+
+///|
+/// Copy a funded slice of an observed row without materializing its suffix.
+pub fn SqliteRecordLoan::read_slice(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  observed : SqliteRecordHeader,
+  offset : Int32,
+  length : Int32,
+  fund : (Int64) -> Bool,
+) -> Result[Bytes, SqlitePointIssue] {
+  guard offset >= 0 &&
+    length > 0 &&
+    offset.to_int64() + length.to_int64() <= observed.body_bytes &&
+    fund(length.to_int64()) else {
+    return Err(PointUnfunded)
+  }
+  self.require_current()
+  let statement = match self.body_slice.val {
+    Some(statement) => statement
+    None => {
+      let statement = sqlite_prepare_record(
+        self.database,
+        (
+          #|SELECT substr(body, ?5, ?6) AS body FROM main.actql_records
+          #|WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4
+        ),
+      )
+      self.body_slice.val = Some(statement)
+      statement
+    }
+  }
+  let row = sqlite_point_body_slice(
+    statement,
+    namespace_name,
+    key,
+    observed,
+    offset.to_int64() + 1L,
+    length,
+  )
+  guard !sqlite_row_missing(row) else { return Err(PointChanged) }
+  let body = sqlite_body_value(row)
+  guard sqlite_value_is_bytes(body) else { return Err(PointChanged) }
+  let bytes = sqlite_bytes_value(body)
+  if bytes.length() == length {
+    Ok(bytes)
+  } else {
+    Err(PointChanged)
+  }
+}
+
+///|
+extern "js" fn sqlite_point_body_slice(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  observed : SqliteRecordHeader,
+  start : Int64,
+  length : Int32,
+) -> SqliteRow = "(statement, namespaceName, key, observed, start, length) => statement.get(namespaceName, key, observed.revision, observed.body_bytes, start, length)"
 
 ///|
 /// Select the next bounded set of keys from one borrowed Read. The caller
@@ -355,6 +417,7 @@ pub fn client_bind_node_sqlite_record_points(
   sqlite_read_integer_columns(header)
   let body = sqlite_prepare_record(database, body_sql)
   let exact = sqlite_prepare_record(database, exact_sql)
+  let body_slice = Ref(None)
   let linked_page = Ref(None)
   // The connection owns these statements. Each loan still checks its own
   // lifetime before using them.
@@ -368,6 +431,7 @@ pub fn client_bind_node_sqlite_record_points(
     header,
     body,
     exact,
+    body_slice,
     linked_page,
     key_scan,
     bounded_key_scan,

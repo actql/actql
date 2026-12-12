@@ -1,7 +1,7 @@
 // Real installed Host acceptance process. Only provider I/O is a deterministic
 // local fixture; authorization, Model/Core issuance, journal and Store are real.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
+import crypto, {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import fs, {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
@@ -34,12 +34,15 @@ type FixtureArguments = {
     'ciphertext-linked' | 'ciphertext' | 'retained' | 'terminal';
   sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
   expectCaptureReleased?: boolean;
+  countSourceRestoreReads?: boolean;
+  finishWaitingModel?: 'cancel' | 'expire';
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   permitCancellation?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after'; legacyFence?: boolean;
+  accountlessAnswer?: 'approved' | 'rejected';
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
 };
 type Run = Awaited<ReturnType<Client['attach']>>;
@@ -92,7 +95,7 @@ if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined) {
   }
   syncBuiltinESMExports();
 }
-const assertJournalOpens = options.resumeAfterAnswer === false
+const assertJournalOpens = options.resumeAfterAnswer === false || options.accountlessAnswer !== undefined
   ? observeLegacyModelDatabaseOpens(join(options.root, 'host', 'state', 'client.sqlite3')) : undefined;
 // Source and packed acceptance supply ordinary public entry points explicitly.
 // A missing installation is an error, never a fallback to checkout internals.
@@ -100,6 +103,46 @@ const {runtime} = options;
 assert.ok(runtime && typeof runtime.client === 'string' &&
   typeof runtime.httpHost === 'string' && typeof runtime.environment === 'string');
 const captureStage = options.sourceCaptureStop;
+function observeSourceRestoreReads() {
+  if (options.countSourceRestoreReads !== true) return undefined;
+  const summary = JSON.parse(readFileSync(join(options.root, 'model_invocation-summary.json'), 'utf8')) as CheckpointSummary;
+  const directory = join(options.root, 'host', 'checkpoints');
+  const rosterPath = join(directory, 'attempts', `effect-${(summary.subject as RunSubject).runId}.json`);
+  const roster = JSON.parse(readFileSync(rosterPath, 'utf8')) as {holdings: {holding_cid: string}[]};
+  const store = join(directory, 'private-store');
+  const holdings = new Set<string>(), objects = new Set<string>();
+  for (const entry of roster.holdings) {
+    const metadata = join(store, 'physical-holdings', `${entry.holding_cid.slice(7)}.json`);
+    holdings.add(metadata);
+    const record = JSON.parse(readFileSync(metadata, 'utf8')) as {objects: {cid: string}[]};
+    objects.add(join(store, 'objects', record.objects[0].cid.slice(7)));
+  }
+  const counts = {sources: holdings.size, roster: 0, holdings: 0, decryptions: 0};
+  let active = true, sourceCiphertext = false;
+  const open = fs.promises.open, openSync = fs.openSync, decipher = crypto.createDecipheriv;
+  fs.promises.open = (...args) => {
+    const [file] = args;
+    if (active && typeof file === 'string') {
+      if (file === rosterPath) counts.roster++;
+      if (holdings.has(file)) counts.holdings++;
+    }
+    return open(...args);
+  };
+  fs.openSync = (...args) => {
+    const [file] = args;
+    sourceCiphertext = active && typeof file === 'string' && objects.has(file);
+    return openSync(...args);
+  };
+  crypto.createDecipheriv = ((...args: Parameters<typeof decipher>) => {
+    if (sourceCiphertext) counts.decryptions++;
+    sourceCiphertext = false;
+    return decipher(...args);
+  }) as typeof decipher;
+  syncBuiltinESMExports();
+  // Stop counting before the original Provider send or any post-send retirement.
+  return {counts, finish() {active = false;}};
+}
+const sourceRestoreReads = observeSourceRestoreReads();
 function stopSourceCapture(runId: string, revision: number, ledgerExists: boolean) {
   const boundary = {runId, revision, ledgerExists, boundary: captureStage};
   writeFileSync(join(options.root, 'source-capture-stopped.json'), JSON.stringify(boundary));
@@ -380,6 +423,7 @@ let server: Server | undefined;
 const observations: Observation[] = [];
 const output = (value: object) => save(`${phase}-result.json`, {...value, calls: calls().length,
   observations, source: sourceObservation?.snapshot(),
+  sourceRestoreReads: sourceRestoreReads?.counts,
   ...(journal === undefined ? {} : {databases: journal.databaseFiles(path('host')),
     ...(probeLegacySourceRead ? {} : {journal: journal.counts(path('host'))}),
     ...(probeLegacySourceRead || options.sourceCaptureReadAs !== undefined ? {sourceCaptureFilesOpened} : {})}),
@@ -600,6 +644,7 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
             assert.ok(!sentDuringCapacityTest.has(sent), `Duplicate physical send: ${sent}`);
             sentDuringCapacityTest.add(sent);
           }
+          sourceRestoreReads?.finish();
           log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
           if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
           if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
@@ -789,7 +834,9 @@ const execute = async () => { try {
       {code: 'SubmissionEpochUnavailable'});
     assert.deepEqual(observations.filter(event => event.name === 'submission_epoch_unavailable')
       .map(event => event.detail), [{reason: 'account_missing'}]);
-    output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength});
+    const resolution = options.accountlessAnswer === undefined ? undefined :
+      await client!.resolveCheckpoints([{checkpoint: summary, decision: options.accountlessAnswer}], {signer});
+    output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength, resolution});
     return;
   }
   if (phase === 'evidence-capacity') {
@@ -923,7 +970,7 @@ const execute = async () => { try {
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
     if (options.signBeforeExpiry) save('expired-model-signed.json', [await signCheckpointAnswer(summary, 'approved', signer)]);
     const reviewWire = new TextDecoder().decode((await client!.reviewCheckpoint(summary)).bytes);
-    if (options.legacyFence && transport === 'https') {
+    if (transport === 'https' && (options.legacyFence || options.accountlessAnswer !== undefined)) {
       save('original-model-review.json', reviewWire);
     }
     const review = JSON.parse(reviewWire);
@@ -943,6 +990,24 @@ const execute = async () => { try {
     }
     const state = await run!.status();
     assert.equal(state.run_id, (summary.subject as RunSubject).runId);
+    if (options.finishWaitingModel !== undefined) {
+      assert.equal(state.status, 'waiting_checkpoint');
+      const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+      try {
+        const reservation = audit.prepare(`SELECT 1 FROM actql_records
+          WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`);
+        assert.ok(reservation.get(state.run_id));
+        if (options.finishWaitingModel === 'cancel') await run!.cancel();
+        const closed = await until(async () => {
+          const observed = await run!.status();
+          return observed.status === 'cancelled' ? observed : undefined;
+        });
+        assert.equal(closed.run_id, state.run_id);
+        await until(() => reservation.get(state.run_id) === undefined);
+        output({runId: closed.run_id, status: closed.status, sourceCaptureReleased: true});
+        return;
+      } finally {audit.close();}
+    }
     output({summary, review, runId: state.run_id, status: state.status});
   } else {
     let resolution: Awaited<ReturnType<Client['resolveCheckpoints']>> | undefined;
