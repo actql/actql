@@ -17,6 +17,8 @@ import type {NodeModelEvidenceLoan, NodeModelResourceCutEvidenceLoan, NodeRemain
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
+type TableEvidenceLoan = ReturnType<typeof bindCombinedKeyedRawPublication>['withTableEffectEvidence'];
+type TableEvidence = Parameters<Parameters<TableEvidenceLoan>[1]>[0];
 type ContentRuntime = Readonly<{
   clientNodeModelEvidenceWireLimit(maximum: number): number;
   clientBindNodeModelEvidenceFiles(journal: ScopedFacts, root: string,
@@ -65,6 +67,16 @@ export async function openOrdinaryValuesPublisher(
     const payloadChildren = new Set<() => Promise<boolean>>();
     const rawObjects = original.store.bindPhysicalObjects!(configuration.maxObjects, configuration.maxObjectBytes);
     let privateEvidence: ReturnType<typeof bindCombinedKeyedRawPublication> | undefined;
+    function openPrivateEvidence(key: Uint8Array | undefined) {
+      const selected = validateConfiguration({...supplied as object, storeAuthorityCid: authorityCid, privateEvidenceKey: key});
+      const {maxObjects, maxObjectBytes} = selected;
+      const child = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
+        privateEvidenceKey: selected.privateEvidenceKey, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
+      rawObjects, assertOwnerCurrent, prepared.directoryBootstrap?.readDirectory,
+      () => original.store.read(rows => rows.namespaceUsage('publication_payload') ?? {bytes: 0n, objects: 0n}));
+      payloadChildren.add(child.close);
+      return child;
+    }
     function rawUsage() {
       if (rawObjects.recoveryRequired) fail('PublicationStoreCleanupPending');
       if (privateEvidence !== undefined) return privateEvidence.usage();
@@ -199,14 +211,16 @@ export async function openOrdinaryValuesPublisher(
       bindPrivateEvidence(key: Uint8Array | undefined) {
         assertOwnerCurrent();
         if (privateEvidence !== undefined) fail('PublicationStoreOwnershipLost');
-        const selected = validateConfiguration({...supplied as object, storeAuthorityCid: authorityCid, privateEvidenceKey: key});
-        const {maxObjects, maxObjectBytes} = selected;
-        privateEvidence = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
-          privateEvidenceKey: selected.privateEvidenceKey, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
-        rawObjects, assertOwnerCurrent, prepared.directoryBootstrap?.readDirectory,
-        () => original.store.read(rows => rows.namespaceUsage('publication_payload') ?? {bytes: 0n, objects: 0n}));
-        payloadChildren.add(privateEvidence.close);
-        return privateEvidence;
+        return privateEvidence = openPrivateEvidence(key);
+      },
+      async withTableEffectEvidence<Value>(use: (evidence: TableEvidence) => Value) {
+        assertOwnerCurrent();
+        const owner = privateEvidence ??= openPrivateEvidence(undefined);
+        const key = await selectCheckpointEvidenceKey();
+        try {
+          assertOwnerCurrent();
+          return await owner.withTableEffectEvidence<Value>(key, use);
+        } finally { key.fill(0); }
       },
       authorityInScope() {
         assertOwnerCurrent();

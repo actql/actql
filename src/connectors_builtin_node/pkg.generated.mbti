@@ -6336,7 +6336,7 @@ pub fn client_read_node_submission_name(String, String, String, String, @run_pub
 
 pub fn client_read_node_target_approval(@journal.Journal, ClientNodeEffectCheckpointScope, String, String, Int32, @checkpoint_runtime.ResumeBinding, String, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> Result[ClientNodeTargetReadApproval?, ClientNodeEffectResolutionIssue]
 
-pub fn client_read_node_unsettled_effect_responses(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeUnsettledEffectResponse], ClientNodeEffectResolutionIssue]
+pub fn client_read_node_unsettled_effect_responses(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess, Bool) -> Result[FixedArray[ClientNodeUnsettledEffectResponse], ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_values_lookup(String, String, String, Double, Double, ((@run_publication_host.ClientSubmissionEpochCustody, Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[(@run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String]) -> Result[(@run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, ClientNodeValuesRetainedRead) -> Result[(@run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String]
 
@@ -8788,6 +8788,12 @@ pub(all) struct ClientNodeEffectResolutionServices {
   clock : () -> String
 }
 
+pub(all) struct ClientNodeEffectResponseObservation {
+  credential_use_cid : String
+  status_code : Int32
+  body : Bytes
+}
+
 pub(all) struct ClientNodeEffectResultGeneration {
   binding : @run_publication.PublicationContract
   row : @run_publication_host.ClientJournalPhysicalRow
@@ -9228,9 +9234,7 @@ pub(all) struct ClientNodeUnsettledEffectResponse {
   member_index : Int32
   row_index : Int32
   dispatch : @effect_application.EffectLedgerEntry
-  credential_use_cid : String
-  status_code : Int32
-  body : Bytes
+  response : ClientNodeEffectResponseObservation?
 }
 
 type ClientNodeValuesCancellationWrite

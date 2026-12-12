@@ -4865,7 +4865,7 @@ pub fn ClientEffectClosedOriginal::prepare_resume(Self, String, Int64, Int64, @c
 pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(Self, String, String, @checkpoint_runtime.ResumeClaim, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientEffectUnsentRefusal, ClientJournalPhysicalWritePlan?), ClientEffectResolutionOriginalIssue]
 pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(Self, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchReceiptSet, ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientEffectClosedOriginal::read_resume_submission(Self, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[ClientEffectResumeSubmission, E]
-pub fn[E] ClientEffectClosedOriginal::read_unsettled_responses(Self, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[FixedArray[ClientEffectUnsettledResponse], ClientEffectDispatchWriteIssue[E]]
+pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(Self, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[FixedArray[ClientEffectUnsettledDispatch], ClientEffectDispatchWriteIssue[E]]
 pub fn ClientEffectClosedOriginal::target_capture_original(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64, ClientEffectResumeSubmission, ClientEffectRunMaterials, ClientLocalNodeValuesPublicationBinding, ClientLocalNodeValuesInstalledPolicy) -> ClientEffectCaptureOriginal?
 
 type ClientEffectCombinedSourceUnit
@@ -5677,11 +5677,11 @@ pub(all) enum ClientEffectUnsentRefusal {
   EffectNoLongerResuming
 }
 
-pub struct ClientEffectUnsettledResponse {
+pub struct ClientEffectUnsettledDispatch {
   member_index : Int32
   row_index : Int32
   dispatch : @effect_application.EffectLedgerEntry
-  response : ClientEffectJournalResponse
+  response : ClientEffectJournalResponse?
 }
 
 pub(all) enum ClientEffectUpdateTargetIssue {

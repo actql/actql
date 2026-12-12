@@ -1,6 +1,7 @@
 import {invokeDeclaredRowUpdate} from '../host-common/owned-invocation-context.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 
@@ -115,11 +116,16 @@ type ObservedEffectResponse = Physical & Readonly<{
 type JournalOutcomeWork = Pick<RowDispatchWork, 'claim' | 'memberIndex' | 'rowIndex' | 'preview'>;
 type SavedJournalResponse = Readonly<{
   member_index: number; row_index: number; dispatch: unknown;
+  response: unknown;
+}>;
+type SavedJournalHttpResponse = Readonly<{
   credential_use_cid: string; status_code: number; body: Uint8Array;
 }>;
 type JournalDispatchRuntime = Readonly<{
   clientReadNodeUnsettledEffectResponses(journal: Journal, resume: object,
-    members: readonly (readonly EffectDispatchClaim[])[], access: JournalDispatchAccess): unknown;
+    members: readonly (readonly EffectDispatchClaim[])[], access: JournalDispatchAccess, includeUnanswered: boolean): unknown;
+  clientRecordNodeEffectDispatchBatchResponse(journal: Journal, resume: object, dispatches: readonly unknown[],
+    credential: string, status: number, bytes: Uint8Array, access: JournalDispatchAccess): unknown;
   clientDriveNodeEffectDispatchBatch(journal: Journal, resume: object, claims: readonly EffectDispatchClaim[],
     dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
     send: RowDispatchWork['send']): Promise<unknown>;
@@ -187,17 +193,27 @@ export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, op
     },
     dispatch: recorded => bindJournalEffectRowDispatch(moon, journal, opened.input,
       dispatchAccess, recordAccess, clock, recorded),
-    async recover({members, preview, signal}, recorded, project) {
+    async recover({members, preview, signal}, recorded, project, lookup) {
       const responses = checked(runtime.clientReadNodeUnsettledEffectResponses(journal, opened.input,
-        members.map(member => member.claims), dispatchAccess)) as readonly SavedJournalResponse[];
+        members.map(member => member.claims), dispatchAccess, lookup !== undefined)) as readonly SavedJournalResponse[];
       const record = recordJournalOutcome(runtime, journal, opened.input, recordAccess, recorded);
       for (const saved of responses) {
         signal?.throwIfAborted();
         const {member_index: memberIndex, row_index: rowIndex, dispatch} = saved;
-        const observation = {useCid: saved.credential_use_cid, statusCode: saved.status_code, body: saved.body};
-        const result = await project(memberIndex, rowIndex, observation);
-        record({claim: members[memberIndex].claims[rowIndex], memberIndex, rowIndex, preview},
-          dispatch, observation, result);
+        const work = {claim: members[memberIndex].claims[rowIndex], memberIndex, rowIndex, preview};
+        const stored = runtimeUnboxedReferenceOption(saved.response) as SavedJournalHttpResponse | undefined;
+        if (stored !== undefined) {
+          const observation = {useCid: stored.credential_use_cid, statusCode: stored.status_code, body: stored.body};
+          record(work, dispatch, observation, await project(memberIndex, rowIndex, observation));
+        } else if (lookup !== undefined) {
+          const resolved = await lookup(memberIndex, rowIndex);
+          if (resolved === undefined) continue;
+          signal?.throwIfAborted();
+          const {observation, projected} = resolved;
+          checked(runtime.clientRecordNodeEffectDispatchBatchResponse(journal, opened.input, [dispatch],
+            observation.useCid, observation.statusCode, observation.body, recordAccess));
+          record(work, dispatch, observation, projected);
+        }
       }
     },
     confirmSources,

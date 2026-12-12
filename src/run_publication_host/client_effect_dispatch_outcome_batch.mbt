@@ -9,22 +9,22 @@ pub(all) struct ClientEffectDispatchOutcome {
 }
 
 ///|
-pub struct ClientEffectUnsettledResponse {
+pub struct ClientEffectUnsettledDispatch {
   member_index : Int32
   row_index : Int32
   dispatch : @effect.EffectLedgerEntry
-  response : ClientEffectJournalResponse
+  response : ClientEffectJournalResponse?
 }
 
 ///|
-/// Return only witnessed responses whose original dispatch still lacks a
-/// terminal receipt. The caller may project and record them without sending.
-pub fn[E] ClientEffectClosedOriginal::read_unsettled_responses(
+/// Select exact possibly sent attempts, including those without a witnessed
+/// reply. Table recovery can query the original Catalog operation for those.
+pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
   self : Self,
   members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
 ) -> Result[
-  FixedArray[ClientEffectUnsettledResponse],
+  FixedArray[ClientEffectUnsettledDispatch],
   ClientEffectDispatchWriteIssue[E],
 ] {
   guard self.current is Some((row, (run, _, _))) && self.companion else {
@@ -80,13 +80,10 @@ pub fn[E] ClientEffectClosedOriginal::read_unsettled_responses(
     responses=Some(selected),
   ).map(_ => {
     FixedArray::from_array(
-      targets.filter_map(target => {
+      targets.map(target => {
         let (member_index, row_index, dispatch) = target
-        match selected.dispatches.get(dispatch.cid) {
-          Some(Some(response)) =>
-            Some({ member_index, row_index, dispatch, response, })
-          _ => None
-        }
+        let response = selected.dispatches.get(dispatch.cid).unwrap_or(None)
+        { member_index, row_index, dispatch, response, }
       }),
     )
   })

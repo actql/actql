@@ -121,11 +121,39 @@ export function bindCombinedKeyedRawPublication(
     });
   const readPhysicalSemantic = createPhysicalPublicationSemanticReader(configuration, activeSemanticReaders,
     physicalContentReadWindowBytes, {contractPath, objectPath});
-  const {prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
-    confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} = createPrivatePublicationEvidence(configuration, [], {
+  const evidencePorts = {
     active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, ...holdingReaders, ...holding,
     materialRetentionCurrent, retainMaterialOperation, ...prepared, exactUtf8WireMatches,
-  });
+  };
+  const {prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
+    confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} =
+    createPrivatePublicationEvidence(configuration, [], evidencePorts);
+  function tableEffectEvidence(key: Uint8Array) {
+    const {preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence} =
+      createPrivatePublicationEvidence({...configuration, privateEvidenceKey: key}, [], evidencePorts);
+    type ReadPorts = Parameters<typeof readPrivateEvidence>;
+    const readTableEffectEvidence = <Value,>(name: 'effect_capture', semanticCid: string, holdingCid: string,
+        consume?: (plaintext: Buffer, read: Parameters<ReadPorts[3]>[1]) => Value, beforeRead?: ReadPorts[4]) => {
+      if (name !== 'effect_capture') return fail('InvalidPublicationPrivateEvidence');
+      if (consume === undefined) return readPrivateEvidence(name, semanticCid, holdingCid);
+      return readPrivateEvidence(name, semanticCid, holdingCid, consume, beforeRead);
+    };
+    return Object.freeze({
+      preparePrivateEvidence(name: 'effect_capture', wire: string, semanticCid: string) {
+        if (name !== 'effect_capture') return fail('InvalidPublicationPrivateEvidence');
+        return preparePrivateEvidence(name, wire, semanticCid);
+      },
+      confirmPrivateEvidence(binding: Parameters<typeof confirmPrivateEvidence>[0]) {
+        if ((binding as Readonly<{name?: unknown}> | null)?.name !== 'effect_capture') {
+          return fail('InvalidPublicationPrivateEvidence');
+        }
+        return confirmPrivateEvidence(binding);
+      },
+      readPrivateEvidence: readTableEffectEvidence as typeof readPrivateEvidence,
+      inspectPhysicalHolding: holdingReaders.inspectPhysicalHolding,
+      commitPhysicalHolding: holding.commitPhysicalHolding,
+    });
+  }
   function initialize() {
     active();
     return opening ??= (async () => {
@@ -164,6 +192,11 @@ export function bindCombinedKeyedRawPublication(
       return {createPreparedObjectWriter: prepared.createPreparedObjectWriter,
         inspectPhysicalHolding: holdingReaders.inspectPhysicalHolding, consumePhysicalHolding: holdingReaders.consumePhysicalHolding,
         commitPhysicalHolding: holding.commitPhysicalHolding};
+    },
+    async withTableEffectEvidence<Value>(key: Uint8Array,
+        use: (evidence: ReturnType<typeof tableEffectEvidence>) => Value): Promise<Awaited<Value>> {
+      await initialize();
+      return await use(tableEffectEvidence(key));
     },
     async putSemantic(...args: Parameters<typeof putSemantic>) {
       await initialize();

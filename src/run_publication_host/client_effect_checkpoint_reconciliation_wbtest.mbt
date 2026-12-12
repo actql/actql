@@ -315,7 +315,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
     [{ locator, key, basis, }],
   ]
-  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
     claims, read,
   )
   guard saved is Ok([recovered]) else {
@@ -325,19 +325,40 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   assert_eq(recovered.dispatch.cid, dispatch.cid)
   assert_eq(recovered.member_index, 0)
   assert_eq(recovered.row_index, 0)
-  assert_eq(recovered.response.body, bytes)
+  guard recovered.response is Some(response) else { fail("missing response") }
+  assert_eq(response.body, bytes)
   assert_true(
-    recovered.response.protocol is HttpOriginal(credential, 200) &&
-    credential == use_cid,
+    response.protocol is HttpOriginal(credential, 200) && credential == use_cid,
   )
   let custody_key = { namespace_name: "client_effect_custody", key: run_key, }
   let custody = records[custody_key]
   records[custody_key] = { ..custody, body: @utf8.encode(base), }
-  let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+  let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
     claims, read,
   )
   assert_true(missing_witness is Err(DispatchOriginalChanged))
+  let bytes_key = {
+    namespace_name: "client_effect_response_bytes",
+    key: raw_key,
+  }
+  let metadata_original = records[metadata_key]
+  let bytes_original = records[bytes_key]
+  records.remove(metadata_key)
+  records.remove(bytes_key)
+  records[custody_key] = { ..custody, revision: 1L, body: @utf8.encode(base), }
+  let unanswered : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+    claims, read,
+  )
+  guard unanswered is Ok([attempt]) else {
+    fail(
+      "the acknowledged dispatch must be recoverable after its reply is lost",
+    )
+  }
+  assert_eq(attempt.dispatch.cid, dispatch.cid)
+  assert_true(attempt.response is None)
   records[custody_key] = custody
+  records[metadata_key] = metadata_original
+  records[bytes_key] = bytes_original
   fn prepare(selected : ClientEffectClosedOriginal, use_id, body, outcome) {
     let result : Result[_, ClientEffectDispatchWriteIssue[String]] = selected.prepare_dispatch_batch_outcomes(
       preview,

@@ -131,22 +131,30 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
 }
 
 ///|
-pub(all) struct ClientNodeUnsettledEffectResponse {
-  member_index : Int32
-  row_index : Int32
-  dispatch : @effect.EffectLedgerEntry
+pub(all) struct ClientNodeEffectResponseObservation {
   credential_use_cid : String
   status_code : Int32
   body : Bytes
 }
 
 ///|
+pub(all) struct ClientNodeUnsettledEffectResponse {
+  member_index : Int32
+  row_index : Int32
+  dispatch : @effect.EffectLedgerEntry
+  response : ClientNodeEffectResponseObservation?
+}
+
+///|
+/// Return pending responses once. Only a current continuation that has a
+/// Catalog lookup may also borrow already dispatched attempts without a reply.
 #export_name("clientReadNodeUnsettledEffectResponses")
 pub fn client_read_node_unsettled_effect_responses(
   journal : @node_journal.Journal,
   input : ClientNodeEffectResumeAdmissionInput,
   members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
   access : ClientNodeEffectJournalAccess,
+  include_unanswered : Bool,
 ) -> Result[
   FixedArray[ClientNodeUnsettledEffectResponse],
   ClientNodeEffectResolutionIssue,
@@ -156,32 +164,49 @@ pub fn client_read_node_unsettled_effect_responses(
     access.assert_current()
     let loan = rows.record_reader()
     read_node_effect_resume_original(loan, input, access).bind(original => {
+      guard !include_unanswered ||
+        original.owns_resume_claim(input.intent_id, input.claim) else {
+        return Err(ResumeAdmission(@publication_host.ResumeClaimStale))
+      }
       let records = client_bind_node_publication_read(
         loan,
         access.fund_body,
         None,
       )
       original
-      .read_unsettled_responses(members, (table, key, bound) => {
+      .read_unsettled_dispatches(members, (table, key, bound) => {
         records.point(table, key, bound)
       })
       .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
-      .map(saved => {
+      .map(entries => {
         FixedArray::from_array(
-          saved
+          entries
           .iter()
           .filter_map(entry => {
-            guard entry.response.protocol
-              is @publication_host.HttpOriginal(credential_use_cid, status_code) else {
-              return None
+            let response = match entry.response {
+              Some(original) =>
+                match original.protocol {
+                  @publication_host.HttpOriginal(
+                    credential_use_cid,
+                    status_code,
+                  ) =>
+                    Some({
+                      credential_use_cid,
+                      status_code,
+                      body: original.body,
+                    })
+                  _ => return None
+                }
+              None => {
+                guard include_unanswered else { return None }
+                None
+              }
             }
             Some({
               member_index: entry.member_index,
               row_index: entry.row_index,
               dispatch: entry.dispatch,
-              credential_use_cid,
-              status_code,
-              body: entry.response.body,
+              response,
             })
           })
           .collect(),

@@ -536,6 +536,44 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
   assert.equal(supports(remaining + 1), false);
   assert.equal(supports(remaining, 2), false);
 
+  await t.test('Table Effect uses the existing Checkpoint key and the same physical Store capacity', async () => {
+    const capture = {name: 'effect_capture' as const, wire: '{"original":"table capture"}',
+      semanticCid: digest('table manifest'), holdingCid: digest('table physical holding')};
+    const sqliteFiles = async () => (await readdir(rawFirst.root, {recursive: true}))
+      .filter(name => name.endsWith('.sqlite3')).sort();
+    const before = await sqliteFiles();
+    const retained = await rawFirst.publisher.withTableEffectEvidence(evidence =>
+      preparePrivatePublicationHolding(evidence, capture).commit());
+    assert.equal(retained.namespace, 'publication-private');
+    assert.equal(retained.manifest_cid, capture.semanticCid);
+    assert.equal(retained.objects.length, 1);
+    const [object] = retained.objects;
+    assert.deepEqual(await evidenceCapacity(), {bytes: BigInt(remaining - object.byte_count), objects: 0n});
+    assert.deepEqual(await rawFirst.publisher.withTableEffectEvidence(evidence =>
+      evidence.readPrivateEvidence(capture.name, capture.semanticCid, capture.holdingCid)),
+    Buffer.from(capture.wire));
+    const envelope = JSON.parse(await readFile(join(rawFirst.root, 'publication', 'objects', object.cid.slice(7)), 'utf8'));
+    const checkpointKey = await readFile(join(rawFirst.root, 'checkpoints', 'private-evidence.key'));
+    const rawKey = Buffer.alloc(32, 42);
+    function openEnvelope(key: Buffer) {
+      const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
+      decipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0effect_capture\0${capture.semanticCid}`));
+      decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+      return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
+    }
+    try {
+      assert.deepEqual(openEnvelope(checkpointKey), Buffer.from(capture.wire));
+      assert.throws(() => openEnvelope(rawKey));
+    } finally {
+      checkpointKey.fill(0);
+      rawKey.fill(0);
+    }
+    const after = await sqliteFiles();
+    assert.deepEqual(after, before);
+    assert.equal(after.some(name => /(?:^|\/)(?:client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(name)),
+      false);
+  });
+
   const valuesFirst = await open('values-first');
   const usage = {bytes: BigInt(remaining + 1), objects: 1n, reservations: 1n};
   valuesFirst.publisher.database.store.write(rows => rows.insertNamespaceUsage('publication_payload', usage));

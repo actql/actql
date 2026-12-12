@@ -6,11 +6,13 @@ import {readPinnedEffectTableInput} from './effect-input-export.mjs';
 import {readRecoveredTableInput, assertRecoveredTableInputAvailable}
   from './table-capture-recovery.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
-import {settleSavedTableCommit} from './table-commit-outcome.mjs';
+import {effectLedgerImplementationBounds} from './effect-ledger-implementation-bounds.mjs';
+import {projectOriginalTableCommitResponse, settleSavedTableCommit} from './table-commit-outcome.mjs';
 
 import type {assertAuthorizationAccountCurrent} from '../host-common/authorization-gate.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {RunJournalRowDispatch} from './installed-row-effect-physical-route.mjs';
 import type {prepareRecoveredTableInput} from './table-capture-recovery.mjs';
 
 type Receipt = ReturnType<ReturnType<typeof effectApplicationControl>['admitRowOutcomeReceiptFromResponse']>;
@@ -73,9 +75,11 @@ declare const tableCommitPreparation: unique symbol;
 type Prepared = Readonly<{[tableCommitPreparation]: true}>;
 type OwnedInput = Readonly<{prepared: Prepared; signal?: AbortSignal}>;
 type DispatchOwner = Readonly<{
-  control: DispatchControl; ledger: CaptureLedger & Settlement['ledger']; prepared: readonly (Prepared | undefined)[];
+  control: DispatchControl; prepared: readonly (Prepared | undefined)[];
   scopes: readonly Scope[]; credentialUseCid: string; limits: Settlement['limits'];
 }>;
+type DispatchInput = Readonly<{memberIndex: number; rowIndex: number; claim: EffectDispatchClaim}>;
+type ObservedResponse = Readonly<{statusCode: number; body: Uint8Array}>;
 type DispatchFacts = Readonly<{
   members: readonly Readonly<{claims: readonly EffectDispatchClaim[]}>[];
   subjectCid: string; decisions: readonly Decision[]; signal?: AbortSignal;
@@ -207,8 +211,8 @@ export async function refreshCapturedTableTargets<Preflight extends object>({pre
 // Called synchronously by the live/recovered apply owner's bindDispatch after its
 // current-use checks and journal-authoritative approval. An account allow, a
 // copied decision or an approval of another sealed Set cannot send a Table.
-export function bindApprovedTableCommitDispatch({control, ledger, prepared,
-  scopes, credentialUseCid, limits}: DispatchOwner, {members, subjectCid, decisions, signal}: DispatchFacts) {
+function bindApprovedTableCommit({control, prepared,
+  scopes, credentialUseCid}: DispatchOwner, {members, subjectCid, decisions, signal}: DispatchFacts) {
   if (!Array.isArray(prepared) || prepared.length !== members.length ||
       !Array.isArray(scopes) || scopes.length !== members.length ||
       !cid(credentialUseCid)) fail('InvalidTableCommitDispatch');
@@ -234,22 +238,62 @@ export function bindApprovedTableCommitDispatch({control, ledger, prepared,
     control.admitTablePreviewClaim(material.tablePreview, members[index].claims[0]);
     return material;
   });
-  return async ({memberIndex, rowIndex, claim}: Readonly<{
-    memberIndex: number; rowIndex: number; claim: EffectDispatchClaim;
-  }>) => {
+  return ({memberIndex, rowIndex, claim}: DispatchInput) => {
     const material = owned[memberIndex];
     if (rowIndex !== 0 || claim !== members[memberIndex]?.claims[0] ||
         material === undefined) fail('ForeignTableCommitDispatch');
     signal?.throwIfAborted();
     material.assertAvailable();
     control.admitTablePreviewClaim(material.tablePreview, claim);
+    return {material, send: () => material.bridge.execute(material.physical,
+      {useCid: credentialUseCid, signal})};
+  };
+}
+
+export function bindApprovedTableCommitDispatch(
+  owner: DispatchOwner & Readonly<{ledger: CaptureLedger & Settlement['ledger']}>, facts: DispatchFacts,
+) {
+  const {control, ledger, limits} = owner;
+  const prepare = bindApprovedTableCommit(owner, facts);
+  return async (input: DispatchInput) => {
+    const {claim} = input;
+    const {material, send} = prepare(input);
     await captureClaimedEffectResponse({ledger, claim,
-      requestCid: material.requestCid,
-      execute: () => material.bridge.execute(material.physical,
-        {useCid: credentialUseCid, signal})});
+      requestCid: material.requestCid, execute: send});
     // Only the durably saved, fully matched original Catalog receipt settles
     // the common Ledger. Unknown/error replies preserve reconciliation duty.
     return settleSavedTableCommit({control, ledger, bridge: material.bridge,
       tablePreview: material.tablePreview, claim, limits});
+  };
+}
+
+export function projectJournalTableCommitResponse(
+  control: SettlementControl, bridge: Settlement['bridge'], tablePreview: object,
+  limits: Settlement['limits'], observation: ObservedResponse,
+) {
+  const wire = projectOriginalTableCommitResponse({control, tablePreview, bridge, limits},
+    {responseBytes: observation.body, statusCode: observation.statusCode});
+  return {kind: 'typed-response', outcome: JSON.parse(wire) as Readonly<{state?: string}>};
+}
+
+export function bindJournalTableCommitDispatch(
+  owner: DispatchOwner, facts: DispatchFacts, preview: unknown, dispatch: RunJournalRowDispatch,
+) {
+  const {control, limits} = owner;
+  const prepare = bindApprovedTableCommit(owner, facts);
+  return (input: DispatchInput) => {
+    const {material, send} = prepare(input);
+    return dispatch({...input, requestCid: material.requestCid, preview, async send() {
+      const result = await send();
+      if (result.observation.body.byteLength > effectLedgerImplementationBounds.maxResponseBytes) {
+        fail('InvalidEffectPhysicalResponse');
+      }
+      return result;
+    },
+      project({observation}) {
+        const projected = projectJournalTableCommitResponse(control, material.bridge, material.tablePreview,
+          limits, observation as ObservedResponse);
+        return {projected, confirmation: undefined};
+      }});
   };
 }

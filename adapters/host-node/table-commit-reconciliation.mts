@@ -38,6 +38,19 @@ const cid = (value: unknown): value is string => typeof value === 'string' && /^
 type UnknownOutcome = Extract<ReturnType<typeof settleSavedTableCommit>, {status: 'unknown'}>;
 const unknown = (): UnknownOutcome => Object.freeze({status: 'unknown'});
 
+export async function observeOriginalTableOperation(
+  operation: Operation, bridge: Bridge, limits: Settlement['limits'], signal?: AbortSignal,
+) {
+  const result = await bridge.reconcileOperation(operation, signal);
+  signal?.throwIfAborted();
+  const responseBytes = Buffer.from(JSON.stringify(result));
+  if (responseBytes.byteLength > limits.maxWireBytes) fail('TableCommitResponseLimit');
+  const observed = JSON.parse(responseBytes.toString('utf8')) as LookupReply | null;
+  if (typeof observed?.ok !== 'boolean' || observed.result === null ||
+      observed.result === undefined) return undefined;
+  return {statusCode: observed.ok ? 200 : 409, responseBytes};
+}
+
 export async function reconcileOriginalTableCommit({control, commonMoon, ledger,
   tablePreview, claim, bridge, authorizeEvidenceRead, credentialUseCid,
   maxRevisions, entryLimits, limits, signal}: ReconciliationOptions) {
@@ -90,21 +103,16 @@ export async function reconcileOriginalTableCommit({control, commonMoon, ledger,
   }
   if (dispatching === undefined) return unknown();
 
-  const result = await bridge.reconcileOperation(operation, signal);
-  signal?.throwIfAborted();
   // Snapshot before the next authorization await. This is a Catalog lookup
   // observation, not an invented reconstruction of the lost transport reply.
-  const responseBytes = Buffer.from(JSON.stringify(result));
-  if (responseBytes.byteLength > limits.maxWireBytes) fail('TableCommitResponseLimit');
+  const observed = await observeOriginalTableOperation(operation, bridge, limits, signal);
   // Recheck current evidence access and consume a concurrent observer's saved
   // response rather than replacing its bytes, credential use or revision.
   const afterLookup = await read();
   signal?.throwIfAborted();
   if (afterLookup.stored !== undefined) return settle();
-  const observed = JSON.parse(responseBytes.toString('utf8')) as LookupReply | null;
-  if (typeof observed?.ok !== 'boolean' || observed.result === null ||
-      observed.result === undefined) return unknown();
-  const statusCode = observed.ok ? 200 : 409;
+  if (observed === undefined) return unknown();
+  const {statusCode, responseBytes} = observed;
   // Validate the original request, schema/mapping, expected UUID and immutable
   // row count before adding evidence. No current-head success inference.
   projectOriginalTableCommitResponse({control, tablePreview, bridge, limits}, {responseBytes, statusCode});
