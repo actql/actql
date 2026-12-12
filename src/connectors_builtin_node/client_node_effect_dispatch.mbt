@@ -8,6 +8,14 @@ pub(all) enum ClientNodeEffectDispatchBatch {
 }
 
 ///|
+#export_name("clientNodeEffectDispatchResumeClaimStale")
+pub fn client_node_effect_dispatch_resume_claim_stale(
+  issue : ClientNodeEffectResolutionIssue,
+) -> Bool {
+  issue is ResumeAdmission(@publication_host.ResumeClaimStale)
+}
+
+///|
 #export_name("clientCommitNodeEffectDispatchBatch")
 pub fn client_commit_node_effect_dispatch_batch(
   journal : @node_journal.Journal,

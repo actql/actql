@@ -532,6 +532,8 @@ pub fn client_node_effect_capture_retirement_needs_original(ClientNodeEffectCapt
 
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
+pub fn client_node_effect_dispatch_resume_claim_stale(ClientNodeEffectResolutionIssue) -> Bool
+
 pub fn client_node_effect_live_materials(@run_publication_host.ClientEffectJournalMaterials) -> ClientNodeEffectLiveMaterials
 
 pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCompiledRun) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
