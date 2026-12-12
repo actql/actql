@@ -355,6 +355,10 @@ pub fn NativePreparedCapturedRunPublication::commit(
           capture=self.capture,
         ) {
         Ok(value) => {
+          self.service.store.note_result_publication_acknowledgement(
+            self.material_generation_cids,
+            value.publication_attempt_cid,
+          )
           self.committed = Some(value)
           Ok(value)
         }

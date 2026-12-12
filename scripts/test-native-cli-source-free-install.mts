@@ -1430,6 +1430,61 @@ async function unchangedDirectory(path: string) {
     (['dev', 'ino', 'mode', 'mtimeNs', 'ctimeNs'] as const).map(key => [key, String(state[key])]))};
 }
 
+export async function observeNativeResultByteRefusal({project, cli}: ProjectCli) {
+  const file = 'relation-equality-capacity.json';
+  const programPath = join(project, file);
+  const resultDirectory = join(project, '.actql', 'results');
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const databasePath = join(project, '.actql', stateDirectory, journalDatabaseFile);
+  const snapshot = async () => {
+    const directory = await lstat(resultDirectory, {bigint: true});
+    assert(directory.isDirectory());
+    const entries = (await readdir(resultDirectory, {recursive: true})).sort();
+    const contents = await Promise.all(entries.map(async entry => {
+      const path = join(resultDirectory, entry);
+      const state = await lstat(path);
+      if (state.isDirectory()) return [entry, null];
+      assert(state.isFile());
+      return [entry, createHash('sha256').update(await readFile(path)).digest('hex')];
+    }));
+    const journal = new DatabaseSync(databasePath, {readOnly: true});
+    try {
+      const records = journal.prepare(`
+        SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
+        WHERE namespace IN ('public_index', 'committed_result', 'publication_payload',
+          'publication_payload_allocation', 'publication_result_staging')
+        ORDER BY namespace, record_key
+      `).all();
+      const capacity = journal.prepare(`
+        SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+        WHERE namespace = 'publication_payload' ORDER BY reservation_key
+      `).all();
+      assert(!records.some(row => row.namespace === 'publication_result_staging'));
+      assert(!capacity.some(row => String(row.reservation_key).startsWith('stage-')));
+      return {dev: directory.dev, ino: directory.ino, mode: directory.mode, contents, records, capacity};
+    } finally {
+      journal.close();
+    }
+  };
+  await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(10000)));
+  const before = await snapshot();
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
+    assert.equal(refused.stdout, '');
+    const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
+    assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
+    const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit 65536 bytes\)/u
+      .exec(message);
+    assert(limit, refused.stderr);
+    assert(Number(limit[1]) > Number(limit[2]));
+    assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
+    assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
+    assert.doesNotMatch(message, /reconcile with lookup-request|do not resend/u);
+    assert.deepEqual(await snapshot(), before, `Result byte-limit refusal ${attempt} must release private staging`);
+  }
+  await unlink(programPath);
+}
+
 async function requireAbsent(path: string) {
   try { await lstat(path); assert.fail(`Unexpected initialized target: ${path}`); }
   catch (error) {if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;}
@@ -1801,25 +1856,8 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       }
       await unlink(programPath);
     });
-    await phase('Native Local equal-key JOIN reports the default Result byte limit and leaves no partial payload', async () => {
-      const programPath = join(project, 'relation-equality-capacity.json');
-      await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(10000)));
-      const store = join(project, '.actql', 'results');
-      const before = await unchangedDirectory(store);
-      const refused = await cli(['run', 'relation-equality-capacity.json', '--format', 'json', '--json'], project, 1);
-      assert.equal(refused.stdout, '');
-      const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
-      assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
-      const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit 65536 bytes\)/u
-        .exec(message);
-      assert(limit, refused.stderr);
-      assert(Number(limit[1]) > Number(limit[2]));
-      assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
-      assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
-      assert.doesNotMatch(message, /reconcile with lookup-request|do not resend/u);
-      assert.deepEqual(await unchangedDirectory(store), before);
-      await unlink(programPath);
-    });
+    await phase('Native Local equal-key JOIN reports the default Result byte limit and leaves no partial payload',
+      () => observeNativeResultByteRefusal({project, cli}));
     const state = JSON.parse((await sourceFreeCli(['run', 'query.sql', '--format', 'sql', '--json'])).stdout) as NativeRunState;
     assert.equal(state.version, 'actql-run-state/0.1');
     assert.equal(state.status, 'succeeded');
