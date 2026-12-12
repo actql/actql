@@ -3,7 +3,7 @@
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {readAuthorizedEffectResponse} from './effect-response-recovery.mjs';
 import {snapshotEffectDispatchClaim} from './effect-physical-dispatch.mjs';
-import {settleSavedTableCommit} from './table-commit-outcome.mjs';
+import {projectOriginalTableCommitResponse, settleSavedTableCommit} from './table-commit-outcome.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {captureClaimedEffectResponse, EffectDispatchClaim} from './effect-physical-dispatch.mjs';
@@ -107,12 +107,7 @@ export async function reconcileOriginalTableCommit({control, commonMoon, ledger,
   const statusCode = observed.ok ? 200 : 409;
   // Validate the original request, schema/mapping, expected UUID and immutable
   // row count before adding evidence. No current-head success inference.
-  if (typeof bridge.projectCommitResponse !== 'function') {
-    fail('MissingTableCommitProjector');
-  }
-  const logicalWire = bridge.projectCommitResponse({control,
-    responseWire: responseBytes.toString('utf8'), statusCode, limits});
-  control.tablePreviewCommitOutcome(tablePreview, logicalWire, statusCode, limits);
+  projectOriginalTableCommitResponse({control, tablePreview, bridge, limits}, {responseBytes, statusCode});
   try {
     ledger.recordResponse({dispatching, scope: ownedClaim.scope,
       locator: ownedClaim.locator, key: ownedClaim.key,
