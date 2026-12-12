@@ -5531,6 +5531,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       liveEffectMaterials.set(prepared, {...runtime.clientNodeEffectLiveMaterials(materials), publicationCapacity});
       const {fund} = requireSubmissionWork(submission);
       return Object.freeze({requested: identity as object, definition, facts, managed, publicationCapacity, modelCompiled,
+        startCurrent: (at: string) => moon.clientProgramEffectRunStartCurrent(allowed, definition, at),
         firstWrite: {
           managedRun: managed.value!, materials, startedAt, maxRecords: original.maxRecords,
           fundCandidate: (held: bigint, scratch: bigint) => fund.construction(held + scratch),
@@ -5746,7 +5747,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return {cancellationRequested: false, modelFenceRequired: false, modelFenced: false,
           unresolvedModelCalls: false, unresolvedEffects: false, reconciliationRequired: false, failureObserved};
       },
-      failPreDispatch(submission, {ref, dispatch: reserved}, current, policy) {
+      failPreDispatch(submission, {ref, dispatch: reserved}, current, policy, at = now()) {
         const {principalId, connection} = requireSubmissionWork(submission).request;
         const work = Object.freeze({principalId, connection, ref});
         workspace.begin(work);
@@ -5754,7 +5755,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         try {
           const {body, run, submission: fundSubmission, construction, nested} = bindNodeJournalReadFunding(workspace, work);
           checked(moon.clientRecordNodeRunPreDispatchRefusal(local.journal.scopedFacts, reserved,
-            ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, policy.original, now(), current,
+            ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, policy.original, at, current,
             body, fundSubmission, run, construction, nested));
         } catch (cause) {failure = cause; throw cause;}
         finally {workspace.close(work, failure);}
@@ -6028,6 +6029,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         let offered;
         try {
           offered = await prepareOrdinaryEffect(request, original, binding.authorizationContextCid);
+          if (!offered.startCurrent(now())) throw clientOperationError('ClientEffectRunExpired');
         } catch (cause) {
           const refusal = (cause as ModelFault | undefined)?.code === 'InstalledEffectSetOwnerMismatch'
             ? clientOperationError('ClientProgramUnsupported', cause)

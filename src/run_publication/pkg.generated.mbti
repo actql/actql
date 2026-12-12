@@ -882,7 +882,7 @@ pub fn issue_native_file_lookup_batch_plan(String, PublicationContract, Publicat
 
 pub fn issue_native_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
 
-pub fn issue_pre_checkpoint_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool) -> Result[String, RunStateIssue]
+pub fn issue_pre_checkpoint_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool, effect_authorization_expired? : Bool) -> Result[String, RunStateIssue]
 
 pub fn issue_prepared_captured_effect_dependency_inventory(PreparedCapturedEffectDependencyInventory, (Int32) -> Bool) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue]
 

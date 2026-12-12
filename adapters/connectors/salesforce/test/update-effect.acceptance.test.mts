@@ -65,6 +65,88 @@ const nameProgram = (setup: Setup, ids: readonly string[]) => JSON.stringify(eff
     mapping: setup.mappingRef, from: {result: 'rows'}, id: 'id',
     set: {Name: {field: 'id'}}}}}, ids.map(id => ({id}))));
 
+for (const transport of ['Local', 'HTTPS'] as const) {
+  for (const boundary of ['before admission', 'before first dispatch'] as const) {
+    test(`${transport}: an expired Effect authorization refuses work ${boundary}`,
+      {timeout: 20_000}, async t => {
+        const setup = await readComputeEffectInstallation(t);
+        const diagnostics: {name: string; detail: unknown}[] = [];
+        const journalPath = join(setup.root, 'state', 'state', 'client.sqlite3');
+        let issued = false, committed = false, expiresAt: number;
+        if (boundary === 'before first dispatch') {
+          const exec = DatabaseSync.prototype.exec;
+          // Install before opening the Host, which captures its SQLite methods.
+          t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+            const admittingRun = issued && !committed && sql === 'COMMIT' &&
+              this.location('main') === journalPath &&
+              this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get();
+            const result = exec.call(this, sql);
+            if (admittingRun) {
+              committed = true;
+              t.mock.timers.setTime(expiresAt);
+            }
+            return result;
+          });
+        }
+        const client = transport === 'Local' ? await setup.openLocal()
+          : await (await setup.openHost({diagnostics})).as('owner-token');
+        assert.equal(existsSync(journalPath), true, 'the installed Host selected its combined Journal');
+        const submissionRef = client.newSubmission({nonce: 'effect-authorization-expiry'});
+        const program = nameProgram(setup, ['a00000000000001']);
+        const signal = AbortSignal.timeout(10_000);
+        const providerBefore = setup.org.seen.length;
+        const issuedAt = Date.now();
+        expiresAt = issuedAt + 24 * 60 * 60 * 1000;
+        assert.ok(submissionRef.epoch.notBefore <= issuedAt &&
+          expiresAt < submissionRef.epoch.expiresAt, 'the submission epoch stays current when the Effect grant expires');
+        t.mock.timers.enable({apis: ['Date'], now: issuedAt});
+        const iso = Date.prototype.toISOString;
+        t.mock.method(Date.prototype, 'toISOString', function(this: Date) {
+          const timestamp = iso.call(this);
+          // Only the original grant's deadline advances the clock here.
+          // The submission reference was issued before the clock was armed.
+          if (!issued && this.getTime() === expiresAt) {
+            issued = true;
+            if (boundary === 'before admission') t.mock.timers.setTime(expiresAt);
+          }
+          return timestamp;
+        });
+        const submission = await client.startSource(program, {format: 'json', submissionRef, signal})
+          .then(run => ({run, error: undefined}), error => ({run: undefined, error}));
+        const final = submission.run === undefined ? undefined : await submission.run.wait({signal})
+          .catch(error => ({error: {code: error.code, message: error.message}}));
+        const providerRequests = setup.org.seen.slice(providerBefore);
+        t.diagnostic(JSON.stringify({issued, committed, issuedAt, expiresAt, now: Date.now(),
+          submission: submission.error === undefined ? 'accepted' : {
+            code: submission.error.code, outcome: getSubmissionOutcome(submission.error)?.kind,
+            message: submission.error.message},
+          final, provider: providerRequests.map(({method, path}) => ({method, path})),
+          dispatchFailures: diagnostics.filter(event => event.name === 'dispatch_failed')}));
+        assert.equal(issued, true, 'the original Effect grant was issued');
+        assert.equal(Date.now(), expiresAt);
+        assert.deepEqual(providerRequests, [], 'an expired grant must start no provider work');
+        if (boundary === 'before admission') {
+          const database = new DatabaseSync(journalPath, {readOnly: true});
+          try {
+            assert.equal(database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'")
+              .get()?.n, 0, 'an expired grant must not admit a Run');
+          } finally {database.close();}
+          assert.equal(submission.error?.code, 'SubmissionPreparationFailed');
+          const outcome = getSubmissionOutcome(submission.error);
+          assert.equal(outcome?.kind, 'preparation_failed');
+          assert.equal(outcome.problem.code, 'ClientEffectRunExpired');
+        } else {
+          assert.equal(committed, true, 'the original Run committed before expiry');
+          assert.ok(submission.run, 'the original Run remains identifiable after expiry');
+          assert.ok(final && 'status' in final, 'the admitted Run must report its terminal refusal');
+          assert.equal(final.status, 'failed');
+          assert.equal(final.control?.physical_stop, 'confirmed');
+          assert.equal(final.terminal_error?.code, 'ACTQL_E_EFFECT_RUN_EXPIRED');
+        }
+      });
+  }
+}
+
 async function submit(setup: Setup, host: Host, program: string, requestId: string) {
   const client = await host.as('owner-token');
   const execution = await client.startSource(program, {format: 'json',

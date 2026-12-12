@@ -23,6 +23,7 @@ import * as commonMoon from
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, RequestHeld} from '../../../../packages/sdk/index.mjs';
+import {connect as connectLocal} from '../../../../packages/node/index.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from
   '../../../host-node/embedded-local.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -299,15 +300,23 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
   const published = await publishInstalledEffect({effectProfilePath,
     directory: hostRoot, resolveEffectSecret: secret}) as {mappings: readonly {mappingRef: string}[]};
   const mappingRef = published.mappings[0].mappingRef;
+  const installation = {directory: hostRoot, sourceProfilePath, resolveSourceSecret: secret,
+    effectProfilePath, resolveEffectSecret: secret};
+
+  const openLocal = async () => {
+    const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {...installation,
+        authorization: checkpointAuthorization(hostAccountConfiguration(org.orgId, {effect}))}});
+    closers.push(() => client.close());
+    return client;
+  };
 
   // Open the Remote HTTP Host over this installation.
   const openHost = async ({accountConfiguration =
     hostAccountConfiguration(org.orgId, {effect}), authorization: extra,
   diagnostics = []}: OpenOptions = {}) => {
-    const host = await openInstalledRemoteHttpHost({directory: hostRoot,
+    const host = await openInstalledRemoteHttpHost({...installation,
       authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')!),
-      sourceProfilePath, resolveSourceSecret: secret,
-      effectProfilePath, resolveEffectSecret: secret,
       authorization: checkpointAuthorization(accountConfiguration, {
         observe: (name: string, detail: ErrorCode | undefined) => {
           diagnostics.push({name, detail});
@@ -475,7 +484,7 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
       await writeFile(path, bytes);
     }
   };
-  return {org, root, mappingRef, openHost, writeEffectProfile, embedded, persistSubmission,
+  return {org, root, mappingRef, openHost, openLocal, writeEffectProfile, embedded, persistSubmission,
     heldObjects, damageHeld,
     program: (options?: ProgramOptions) => readComputeEffectProgram(mappingRef, options),
     // Source acquisitions (queries), target check reads, and writes are
