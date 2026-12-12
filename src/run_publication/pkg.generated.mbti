@@ -1912,6 +1912,8 @@ pub(all) enum CommittedPublicationAcknowledgement {
 
 type CommittedPublicationConfirmation
 pub fn[E] CommittedPublicationConfirmation::compare(Self, (CommittedPublicationIssue) -> E, (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
+pub fn CommittedPublicationConfirmation::prepare_run_state(Self, String) -> Result[(PublicationContract, PublicationContract, String), ObservedPublicationRunStateIssue]
+pub fn CommittedPublicationConfirmation::publication_request(Self) -> PublicationContract
 
 #derive(Eq)
 type CommittedPublicationHead

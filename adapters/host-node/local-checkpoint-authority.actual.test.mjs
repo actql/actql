@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mkdtemp, readFile, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {basename, dirname, join} from 'node:path';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
+import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 
 // Real source-checkout Host/Common/SQLite/Store/Reviewer. Each case owns a new
 // project; no retained failed Run, private signing port or native-sign double.
@@ -14,6 +14,8 @@ async function originalCheckpoint(t, operation) {
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
   const cwd = process.cwd();
   let client, primary;
+  const readJournal = observeHostSqlite(t, value =>
+    basename(value) === 'client.sqlite3' && basename(dirname(value)) === 'state');
   process.chdir(project.directory);
   t.diagnostic(JSON.stringify({project: project.directory}));
   const connect = async () => client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
@@ -27,14 +29,9 @@ async function originalCheckpoint(t, operation) {
   };
   const signingRecords = () => {
     assert.equal(client, undefined, 'Inspect original DB only after actual Host close');
-    const database = new DatabaseSync('.actql/checkpoints/journal/checkpoint-journal.sqlite3',
-      {open: false, readOnly: true});
-    const closeDatabase = database.close;
-    try {
-      database.open();
-      return database.prepare("SELECT value FROM journal_metadata WHERE key LIKE 'local-signing/%'")
-        .all().map(row => JSON.parse(row.value));
-    } finally {if (database.isOpen) Reflect.apply(closeDatabase, database, []);}
+    return readJournal(prepare => prepare(
+      "SELECT body FROM actql_records WHERE namespace = 'client_local_signing' ORDER BY record_key",
+    ).all().map(row => JSON.parse(Buffer.from(row.body).toString('utf8'))));
   };
   try {
     await connect();

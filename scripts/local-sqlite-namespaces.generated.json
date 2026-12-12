@@ -66,6 +66,7 @@
   {"name":"captured_content","role":"ArtifactIndex","key":"Content holding CID","owner":"Captured Content Store","formatBinding":"CapturedContent"},
   {"name":"publication_payload","role":"ArtifactIndex","key":"Material or holding identity, also used for capacity reservations","owner":"Publication payload Store"},
   {"name":"publication_payload_allocation","role":"ArtifactIndex","key":"Same material identity as publication_payload","owner":"Node payload allocation writer"},
+  {"name":"publication_result_staging","role":"ArtifactIndex","key":"Result material generation CID","owner":"Native Result staging and publication recovery"},
   {"name":"metadata_deletion_fences","role":"Run","key":"Scoped publication key","owner":"Publication deletion writer"},
   {"name":"prepared_publication_index","role":"Run","key":"Scoped publication key","owner":"Native prepared publication writer"},
   {"name":"delivery_attempt","role":"Run","key":"SHA-256 hex of the caller's UTF-8 Delivery attempt ID","owner":"Delivery attempt writer"},
