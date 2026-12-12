@@ -426,8 +426,10 @@ async function openOriginalLocalPublicationStore(
     configuration, objectPath, cidHex, active, activeSemanticReaders, physicalContentReadWindowBytes,
   );
 
+  const materialRetentionCurrent = () => materialRetentionBusy;
+  const retainMaterialOperation = (operation: Promise<unknown>) => { materialRetentionBusy = operation; };
   const trustedClock = createPublicationTrustedClock(configuration, clocksDirectory, contractControl,
-    activePhysicalRecordWriters, active, cidHex, syncDirectory);
+    activePhysicalRecordWriters, active, cidHex, syncDirectory, {materialRetentionCurrent, retainMaterialOperation});
 
   const writeState = {
     get storedBytes() {return capacityUsage.storedBytes;},
@@ -609,9 +611,6 @@ async function openOriginalLocalPublicationStore(
     retainPhysicalHoldingReader, consumeSelectedPhysicalHolding, consumePhysicalHolding} =
     createPhysicalHoldingReaders(active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion,
       verifyPhysicalHoldingObjects, activePhysicalHoldingReaders, consumeObject);
-
-  const materialRetentionCurrent = () => materialRetentionBusy;
-  const retainMaterialOperation = (operation: Promise<unknown>) => { materialRetentionBusy = operation; };
 
   const {commitPhysicalHolding, sharePhysicalHolding, confirmPhysicalHoldingDirectory,
     retirePhysicalHolding, recoverPhysicalHoldingDeletions} =

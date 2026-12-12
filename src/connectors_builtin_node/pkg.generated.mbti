@@ -6584,6 +6584,8 @@ pub fn client_select_node_retained_https_checkpoint_subject(String, String, Stri
 
 pub fn client_select_node_retained_standard_source_subject(AuthorizationAccount, String, String) -> (ClientNodeLocalAccountSubject, (String) -> Int32)?
 
+pub fn client_select_node_sealed_effect_source_payload(ClientNodeValuesResultPayload, Int32, Bytes, Int32, Bytes, Int32, Bytes, Int32) -> Result[ClientNodeEffectPayloadGeneration, ClientNodeValuesResultPayloadIssue]
+
 pub fn client_select_node_source_approval(@journal.Journal, ClientNodeEffectCheckpointScope, String, String, String, String, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, () -> Int64) -> ClientNodeRetainedSourceApproval?
 
 pub fn client_select_node_source_capture_cleanup(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, (Int64) -> Bool, () -> Bool, (String, String) -> Bool, @run_publication_host.ClientLocalExecutionOwnerOriginal?) -> Result[(ClientNodeSourceCaptureCleanup, String, String)?, @journal.HostError]

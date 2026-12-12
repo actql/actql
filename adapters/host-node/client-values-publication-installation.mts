@@ -380,16 +380,21 @@ export function bindNodeValuesPublicationInstallation(
     }};
   }
 
-  async function writePayload<Sealed>(bindStorage: BindPayloadStorage, original: object,
-    initial: Parameters<BindPayloadStorage>[1], seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
-    const payload = bindStorage(original, initial);
-    payload.saveIntent();
+  async function finishNewPayload<Sealed>(payload: ReturnType<BindPayloadStorage>,
+      seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
     payload.reserveCapacity();
     payload.saveReserved();
     payload.startWriting();
     const file = (await payload.allocate()).acquireFile();
     while (!file.copyNext()) { /* The same synchronous file and export loan. */ }
     return seal(file);
+  }
+
+  async function writePayload<Sealed>(bindStorage: BindPayloadStorage, original: object,
+      initial: Parameters<BindPayloadStorage>[1], seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
+    const payload = bindStorage(original, initial);
+    if (payload.saveIntent() !== undefined) throw new TypeError('InvalidClientNodeValuesResultPayload');
+    return finishNewPayload(payload, seal);
   }
 
   function sealResultPayload({request, attempt, control}: PublisherContext, port: object,
@@ -592,7 +597,9 @@ export function bindNodeValuesPublicationInstallation(
                   return true;
                 })) as object & Readonly<{then?: never}>));
           if (initial === undefined) throw new TypeError('InvalidClientNodeEffectSourcePayload');
-          const sealed = await writePayload(bindStorage, original, initial, file => file.sealEffectSource());
+          const payload = bindStorage(original, initial);
+          const reuse = payload.saveIntent();
+          const sealed = reuse === undefined ? await finishNewPayload(payload, file => file.sealEffectSource()) : await reuse();
           signal?.throwIfAborted();
           assertCurrent();
           return sealed;

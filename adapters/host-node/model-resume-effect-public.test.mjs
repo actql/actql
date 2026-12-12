@@ -51,7 +51,7 @@ const programFor = mapping => ({version: 'actql/0.1', id: 'public-model-effect',
   results: {answer: {from: {stage: 'classify', result: 'rows'}}}});
 
 async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [],
-  configuredEffect = false, includeModel = true} = {}) {
+  configuredEffect = false, includeModel = true, failFirstCommit = false, leaseMs} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
   const sessions = new Set();
@@ -128,6 +128,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
     sign: bytes => sign(null, bytes, reviewer.privateKey)};
   const modelInputs = [];
   const observations = [];
+  let failedEffectCommit = 0;
   const writes = () => installed.org.seen.filter(item => ['PATCH', 'POST'].includes(item.method));
   const runtimeSource = await readFile(new URL('./infer-operation.mjs', import.meta.url));
   const open = async () => {
@@ -146,10 +147,18 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
         score => modelInputs.push(score), {installation: model.installation,
           runtimeSource, publicationControl: runtimeCore(moon).publicationControl})}} : {}),
       resultDataPolicy: graphResultDataPolicy,
-      authorization: {accountConfiguration: account, ...(delegatedSources.length === 0 ? {leaseMs: 1000} : {}),
+      authorization: {accountConfiguration: account, ...(leaseMs === undefined ? {} : {leaseMs}),
         reviewers: [{keyId: signer.keyId, reviewerId: signer.reviewerId,
           principalId: owner, publicKey: pem(reviewer.publicKey)}], reviewReaders: [owner],
         hostKey: {keyId: 'host-key', privateKey: pem(hostKey.privateKey)},
+        ...(failFirstCommit ? {answeringAuthorities: [signer.reviewerId], decide(view) {
+          if (view.boundary === 'effect_commit' && failedEffectCommit === 0) {
+            failedEffectCommit++;
+            assert.equal(writes().length, 0);
+            throw new Error('InjectedEffectCommitDecisionFailure');
+          }
+          return {decision: 'defer', subject: view.subject};
+        }} : {}),
         observe: (name, detail) => observations.push({name, detail})}});
     const server = createServer({key, cert}, host.handler);
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -181,7 +190,8 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
     for (const observation of observations) t.diagnostic(JSON.stringify(observation));
     throw new Error(`ModelEffectBoundaryTimeout (${boundary}): ${observations.length} observations recorded`);
   };
-  return {root, modelInputs, writes, open, waitFor, signer, sourceObserver, program() {
+  return {root, modelInputs, writes, open, waitFor, signer, sourceObserver,
+    failedEffectCommits: () => failedEffectCommit, providerRequests: () => installed.org.seen.length, program() {
     if (!sourceBacked) return programFor(mapping);
     const program = compositionProgram(mapping.mappingRef);
     if (!includeModel) {
@@ -195,8 +205,15 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
   }};
 }
 
-test('public Model approval leaves downstream Effect writes at zero until its own approval', async t => {
-  const {modelInputs, writes, open, waitFor, signer, program} = await modelEffectFixture(t);
+test('public Model approval leaves downstream Effect writes at zero until its own approval',
+  t => checkModelEffect(t, false));
+
+test('public Model resume reuses a sealed Effect source after one authorization failure',
+  t => checkModelEffect(t, true));
+
+async function checkModelEffect(t, failFirstCommit) {
+  const {modelInputs, writes, open, waitFor, signer, program, failedEffectCommits, providerRequests} =
+    await modelEffectFixture(t, {failFirstCommit, leaseMs: failFirstCommit ? 1_000 : undefined});
   let session = await open();
   const submissionRef = session.client.newSubmission({nonce: 'public-model-effect'});
   let run = await session.client.start(program(), {submissionRef});
@@ -212,6 +229,7 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
   assert.equal(modelAnswer.results[0].status, 'committed');
   const effectCheckpoint = await waitFor(async () =>
     (await session.client.checkpoints()).items.find(item => item.kind === 'effect_set'));
+  assert.equal(failedEffectCommits(), failFirstCommit ? 1 : 0);
   assert.equal(effectCheckpoint.subject.runId, modelCheckpoint.subject.runId);
   assert.equal(effectCheckpoint.subject.runDefinitionCid, ref.runDefinitionCid);
   assert.notEqual(effectCheckpoint.checkpointCid, modelCheckpoint.checkpointCid);
@@ -247,7 +265,17 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
   assert.equal(again.results[0].status, 'duplicate');
   assert.equal(writes().length, 1);
   await session.close();
-});
+  if (failFirstCommit) {
+    const requests = providerRequests();
+    session = await open();
+    run = await session.client.attach(ref);
+    assert.equal((await run.status()).run_id, terminal.run_id);
+    assert.deepEqual(await run.result('answer').all(), expectedRows);
+    assert.equal(providerRequests(), requests);
+    assert.equal(writes().length, 1);
+    await session.close();
+  }
+}
 
 function sourceCustody(root, runId) {
   const db = new DatabaseSync(join(root, 'state', 'state', 'client.sqlite3'), {readOnly: true});
@@ -264,7 +292,7 @@ function sourceCustody(root, runId) {
 for (const outcome of ['succeeded', 'cancelled']) {
   test(`public Source and Model: Effect ${outcome} releases captured input before Host close`, async t => {
     const {root, modelInputs, writes, open, waitFor, signer, program, sourceObserver} =
-      await modelEffectFixture(t, {sourceBacked: true});
+      await modelEffectFixture(t, {sourceBacked: true, leaseMs: outcome === 'cancelled' ? 1_000 : undefined});
     const {client} = await open();
     const run = await client.start(program(), {submissionRef: client.newSubmission({nonce: `source-model-effect-${outcome}`})});
     const checkpoint = kind => waitFor(async () => (await client.checkpoints()).items.find(item => item.kind === kind));

@@ -39,7 +39,10 @@ function selectedReader(directory: string, ports: ClockReadPorts, allocations: n
   const path = resolve(directory, `${clock.slice(7)}.json`);
   const owner = createPublicationTrustedClock(configuration, directory, contractControl,
     new Set(), () => {}, cid => { assert.equal(cid, clock); return cid.slice(7); },
-    () => assert.fail('A read must not acknowledge a write'));
+    () => assert.fail('A read must not acknowledge a write'), {
+      materialRetentionCurrent: () => assert.fail('A clock snapshot must not enter the write queue'),
+      retainMaterialOperation: () => assert.fail('A clock snapshot must not enter the write queue'),
+    });
   return async (cid: string) => {
     const fsPorts = fs as unknown as ClockReadPorts;
     const originals = {lstat: fsPorts.lstat, open: fsPorts.open, readFile: fsPorts.readFile};
