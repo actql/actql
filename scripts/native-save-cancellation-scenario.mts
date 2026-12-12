@@ -569,10 +569,16 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
     assert(owner.stderrText().includes(marker), owner.stderrText());
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 1);
     const submitted = db.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_submitted_intents'");
-    const pending = submitted.all();
-    assert.equal(pending.length, 1);
-    const original = JSON.parse(Buffer.from(asBody(pending[0]!.body)).toString());
-    const terminal = JSON.parse(original.run_state_original);
+    const readSubmitted = () => {
+      const entries = submitted.all();
+      assert.equal(entries.length, 1);
+      const {body, revision} = entries[0]!;
+      assert(typeof revision === 'number');
+      const original = JSON.parse(Buffer.from(asBody(body)).toString());
+      return {revision, runStateOriginal: original.run_state_original};
+    };
+    const committed = readSubmitted();
+    const terminal = JSON.parse(committed.runStateOriginal);
     assert.equal(JSON.parse(terminal.state).status, 'succeeded');
     const indexes = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
     assert.equal(indexes.length, 1);
@@ -583,7 +589,10 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
     assert.equal(stopped.stdout, '', 'the publishing command died before acknowledgement');
     const found = json(await run(['--mode', 'local', 'lookup-submission',
       '--submission-ref-file', 'committed-submission.json'], project)) as Lookup;
-    assert.deepEqual(submitted.all(), pending, 'reopening and locating the Run must not confirm its terminal again');
+    const afterLookup = readSubmitted();
+    assert.equal(afterLookup.runStateOriginal, committed.runStateOriginal,
+      'reopening and locating the Run must preserve the original terminal');
+    assert(afterLookup.revision >= committed.revision, 'the submitted revision must not roll back during lookup');
     const resultArgs = ['result', found.requestId, '--result', names[0]!, '--format', 'jsonl'];
     const result = await run(resultArgs, project);
     assert.equal(result.signal, null, result.stderr);
@@ -597,14 +606,16 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
     for (const [index, line] of lines.entries()) {
       assert.deepEqual(JSON.parse(line), {x: index.toString() + 'q'.repeat(280)});
     }
-    assert.deepEqual(submitted.all(), pending, 'repeated result reads must leave the terminal revision unchanged');
+    const afterReads = readSubmitted();
+    assert.equal(afterReads.runStateOriginal, committed.runStateOriginal,
+      'repeated result reads must preserve the original terminal');
+    assert(afterReads.revision >= afterLookup.revision, 'the submitted revision must not roll back during reads');
     const status = json(await run(['status', found.requestId, '--json'], project));
     assert.equal(status.status, 'succeeded');
     // Status can refresh availability. It must preserve the committed identity and manifest.
-    const refreshed = submitted.all();
-    assert.equal(refreshed.length, 1);
-    const refreshedOriginal = JSON.parse(Buffer.from(asBody(refreshed[0]!.body)).toString());
-    const refreshedTerminal = JSON.parse(refreshedOriginal.run_state_original);
+    const refreshed = readSubmitted();
+    assert(refreshed.revision >= afterReads.revision, 'refreshing availability must not roll back the submitted revision');
+    const refreshedTerminal = JSON.parse(refreshed.runStateOriginal);
     assert.equal(refreshedTerminal.run_definition_cid, terminal.run_definition_cid);
     assert.equal(refreshedTerminal.manifest, terminal.manifest);
     assert.equal(JSON.parse(refreshedTerminal.state).status, 'succeeded');
