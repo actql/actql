@@ -167,9 +167,11 @@ function modelRunOriginal(run: Omit<Run, 'fundEntry'>): OriginalRun {
     max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
 }
 
+type SourceCaptureResume = ModelEntryClock & Readonly<{scope_cid: string}>;
+
 type SourceCaptureRuntime = Readonly<{
   clientAuthorizeNodeSourceCaptureRead(journal: Journal['scopedFacts'], run: OriginalRun,
-    runId: string, definitionCid: string): unknown;
+    runId: string, definitionCid: string, resume: SourceCaptureResume | undefined): unknown;
   clientSelectNodeSourceCaptureRetainedPrefix(admitted: object,
     logical: Readonly<SourceCaptureRetirement['logical']>, writing: boolean): unknown;
   clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: OriginalRun, claim: object,
@@ -204,7 +206,7 @@ function sourceCaptureUnavailable() {
 
 export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
   run: Omit<Run, 'fundEntry'>, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
-  assertOwnerCurrent: () => void, physicalClaim?: object): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
+  assertOwnerCurrent: () => void, physicalClaim?: object, resume?: SourceCaptureResume): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
     openComputationSources(view: Readonly<{runId: string; runDefinitionCid: string}>): Promise<OpenedSourceCaptures>;
   }> {
   const runtime = moon as SourceCaptureRuntime;
@@ -214,7 +216,8 @@ export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Jo
   }
   async function read(runId: string, definitionCid: string, writing = false) {
     current();
-    const admitted = receive<object>(runtime.clientAuthorizeNodeSourceCaptureRead(scopedFacts, original, runId, definitionCid));
+    const admitted = receive<object>(runtime.clientAuthorizeNodeSourceCaptureRead(
+      scopedFacts, original, runId, definitionCid, resume));
     const keyId = await withKey(({key}) => files.keyId(key));
     const retained = await files.read(runId, keyId, definitionCid, current, logical =>
       receive<number>(runtime.clientSelectNodeSourceCaptureRetainedPrefix(admitted, logical, writing)));

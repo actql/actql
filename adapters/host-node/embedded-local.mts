@@ -7666,7 +7666,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               }
               const input = {...original, current: currentRun, fundBody: body, fundRun: run, maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)};
               return {...bindNodeModelSourceCaptureFiles(moon, local.journal, input, captureFiles,
-                captureStorage.withKey, assertCurrent), retireComputationSources: () => queueSourceCaptureRetirement(ref)};
+                captureStorage.withKey, assertCurrent, undefined, {lease: heldLease, scope_cid: fixed.scopeCid, clock}),
+                retireComputationSources: () => queueSourceCaptureRetirement(ref)};
             })();
             const resume = bindNodeModelResumeAuthorization(moon, local.journal, target, heldLease, fixed.scopeCid, clock, access);
             const runEvidence = bindNodeModelRunEvidence(moon, local.journal, original, {current: currentRun, fundBody: body, fundRun: run},

@@ -1034,6 +1034,25 @@ test('public Source and Model local: Project files survive approval and cold reo
   }
 });
 
+test('public Source and Model local: renewal during Source capture restore keeps the same Run', async t => {
+  const f = await fixture(t, {transport: 'local', acquired: true, leaseMs: 60_000});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.equal(waiting.source.sourceReadSessions, 1);
+  assertSends(f, []);
+
+  const approved = f.phase('approve', {changeSource: true, countSourceRestoreReads: true,
+    renewDuringSourceRestore: true});
+  assert.deepEqual(f.lines('source-restore-renewal.jsonl'), [{rosterRead: 1}]);
+  assertSameRun(waiting, approved);
+  assert.equal(approved.status, 'succeeded');
+  assert.deepEqual(approved.rows, expectedRows(1, true));
+  assert.equal(approved.source.sourceReadSessions, 0);
+  assert.equal(approved.calls, 1);
+  assertSends(f, ['alpha']);
+  assert.deepEqual(approved.sourceRestoreReads, {sources: 1, roster: 1, holdings: 1, decryptions: 1});
+});
+
 for (const transport of ['local', 'https']) {
   test(`public Source and Model ${transport}: independent approval retains one Run across restart`, async t => {
     const f = await fixture(t, {transport, acquired: true, observeSourceModelBoundary: true});
