@@ -5453,7 +5453,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }));
     }
     async function restoreApprovedEffect(original: EffectResumeOriginal, assertCurrent: () => undefined,
-        signal: AbortSignal | undefined, modelResume?: 'restore-fixed-input') {
+        signal: AbortSignal | undefined, restoration?: 'restore-fixed-input' | 'restore-recorded-response') {
       const identity = original.request;
       const retainedDefinition = control.describeNodeAdmittedRunDefinition(original.definition);
       const runDefinition = retainedDefinition as typeof retainedDefinition &
@@ -5470,7 +5470,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
       // An installed Model input is a one-use operation. Its resume borrows
       // the saved immutable material through a fresh computation owner.
-      const live = modelResume === undefined
+      // Recorded-response reconciliation also restores the durable original.
+      // A live preparation can still own the attempt that left the reply.
+      const live = restoration === undefined
         ? preparation.retainedEffectManagedPlan(moon, identity, runDefinition) : undefined;
       if (live !== undefined) {
         const {allowed, definition, compilation} = live.definitionOriginal!;
@@ -7167,7 +7169,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           authorityCid, device, inode, access, fund.submission,
           {...evidence, fund: fund.construction}, catalogProviderInstalled, rowRecoveryInstalled))) as Original | undefined);
       if (opened === undefined) return;
-      const restored = await restoreApprovedEffect(opened.original, assertCurrent, signal);
+      const restored = await restoreApprovedEffect(opened.original, assertCurrent, signal,
+        opened.table_catalog ? undefined : 'restore-recorded-response');
       return withRetainedEffectCapture({
         definition: opened.original.definition, request: opened.original.request, locator: opened.capture,
       }, assertCurrent, async retained => {

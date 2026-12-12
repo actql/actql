@@ -1886,6 +1886,21 @@ pub fn client_open_node_catalog_effect_original(
             ) else {
             return Ok(None)
           }
+          if !table_catalog {
+            let records = client_bind_node_publication_read(
+              reader,
+              access.fund_body,
+              None,
+            )
+            match
+              selected.has_unsettled_http_response((table, key, bound) => {
+                records.point(table, key, bound)
+              }) {
+              Ok(true) => ()
+              Ok(false) => return Ok(None)
+              Err(issue) => return Err(Dispatch(issue))
+            }
+          }
           guard read_node_effect_capture_locator(rows, artifact, storage.fund)
             is Some(capture) else {
             return Err(Changed)
