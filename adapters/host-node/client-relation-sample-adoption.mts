@@ -2,6 +2,9 @@
 // grants neither a live Sample writer nor authority to disclose stored data.
 import {createHash} from 'node:crypto';
 import {validWireSampleRelationShape} from '../../packages/client-wire/index.mjs';
+import {runtimeField, runtimeIsError, runtimeTupleFromFields, runtimeUnboxedReferenceOption}
+  from '../host-common/compiler-binding.generated.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
 
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {WireSampleCapture, WireSampleSource} from '../../packages/client-wire/interactive-control.generated.js';
@@ -207,6 +210,224 @@ function retainedReceipt(control: SampleEvidenceControl, ref: WireRunRef, sample
     expiresAt: row.expires_at});
 }
 
+function retainedSample(control: SampleEvidenceControl, ref: WireRunRef, start: SampleOwnerStart,
+  selected: SampleReadSelection, sampleRefCid: string, limits: SampleLimits, row: SampleOwnerStart,
+  relationBytes: unknown, receipt: ReturnType<typeof retainedReceipt>, expectedProducer?: SampleProducerOccurrence) {
+  const {source, capture, emission, reference} = checkSampleEvidence(control, ref, start, limits, {
+    generation: row.source_generation_wire, capture: row.capture_wire, emission: row.emission_wire,
+    reference: row.reference_wire,
+  });
+  if (reference.self_cid !== sampleRefCid || source.self_cid !== row.source_generation_cid ||
+      source.logical_map_cid !== selected.logicalMapCid || source.step_id !== selected.stepId ||
+      source.output_port_id !== selected.outputPortId || source.carrier_contract_cid !== selected.carrierContractCid) {
+    fail('ClientRelationSampleOriginalChanged');
+  }
+  if (expectedProducer !== undefined && (source.committed_generation !== expectedProducer.generation ||
+      source.producer_occurrence.attempt_sequence !== expectedProducer.attemptSequence)) {
+    return Object.freeze({kind: 'unobserved'});
+  }
+  const rawRelation = row.relation_wire;
+  if (typeof rawRelation !== 'string' || typeof relationBytes !== 'number') {
+    fail('ClientRelationSampleInvalidOriginal');
+  }
+  checkSamplePrefix(capture, emission, rawRelation, relationBytes);
+  let relation: unknown;
+  try {relation = JSON.parse(rawRelation);}
+  catch (error) {fail('ClientRelationSampleInvalidOriginal', error);}
+  if (!validWireSampleRelationShape(relation) || String(relation.rows.length) !== emission.sampled_items ||
+      relation.ordering_evidence_cid !== emission.ordering_evidence_cid) {
+    fail('ClientRelationSampleInvalidOriginal');
+  }
+  return Object.freeze({kind: 'available', source, capture, emission, reference, receipt, relation});
+}
+
+type CombinedSampleRuntime = Readonly<{
+  clientReadNodeCombinedRelationSampleStart(rows: object, saved: object, includeLookupExpiry: boolean,
+    current: () => boolean, fund: (bytes: bigint) => boolean): unknown;
+  clientObserveNodeCombinedRelationSamplesForPort(rows: object, saved: object, port: string,
+    current: () => boolean, fund: (bytes: bigint) => boolean): unknown;
+  clientObserveNodeCombinedRelationSample(rows: object, saved: object, reference: string,
+    current: () => boolean, fund: (bytes: bigint) => boolean): unknown;
+  clientNodeCombinedRelationSampleMetadata(original: object): unknown;
+  clientNodeCombinedRelationSampleStartSelection(start: object): unknown;
+  clientNodeCombinedRelationSampleAdoptionWindow(start: object): unknown;
+  clientReadNodeCombinedRelationSampleWires(rows: object, original: object, at: bigint, maxProofBytes: number,
+    maxRelationBytes: number, current: () => boolean, fund: (bytes: bigint) => boolean): unknown;
+  clientInsertNodeCombinedRelationSample(rows: object, saved: object, selection: object, wires: object,
+    maxRecords: bigint, maxArtifacts: number, current: () => boolean, fund: (bytes: bigint) => boolean): unknown;
+}>;
+
+function combinedSampleResult<Value>(result: unknown): Value {
+  if (runtimeIsError(result)) fail(String(runtimeField(result, 0)));
+  return checked(result) as Value;
+}
+
+function combinedSampleStart(runtime: CombinedSampleRuntime, rows: object, saved: object, includeLookupExpiry: boolean,
+  current: () => boolean, fund: (bytes: bigint) => boolean) {
+  const start = combinedSampleResult<object>(runtime.clientReadNodeCombinedRelationSampleStart(
+    rows, saved, includeLookupExpiry, current, fund));
+  const facts = runtime.clientNodeCombinedRelationSampleStartSelection(start);
+  return {start, original: {start_revision: runtimeField(facts, 0) as number,
+    control_admission_cid: runtimeField(facts, 1) as string, resolved_profile_cid: runtimeField(facts, 2) as string,
+    plan_cid: runtimeField(facts, 3) as string}};
+}
+
+function combinedSamplePoint(runtime: CombinedSampleRuntime, rows: object, saved: object, sampleRefCid: string,
+  current: () => boolean, fund: (bytes: bigint) => boolean) {
+  return runtimeUnboxedReferenceOption(combinedSampleResult<unknown>(
+    runtime.clientObserveNodeCombinedRelationSample(rows, saved, sampleRefCid, current, fund))) as object | undefined;
+}
+
+// The caller owns the authorized Saved Run and the same borrowed Read used
+// for all original Sample points and the Journal's monotonic clock.
+export function readCombinedRelationSample(moon: unknown, rows: object, saved: object, ref: WireRunRef,
+  selected: SampleReadSelection, control: SampleEvidenceControl, custody: SampleCustody,
+  now: () => bigint, availableWireBytes: number, expectedProducer?: SampleProducerOccurrence) {
+  const runtime = moon as CombinedSampleRuntime;
+  const current = () => {requireAuthority(custody.current); return true;};
+  const fund = (bytes: bigint) => {
+    reserveOriginal(custody.reserve, Number(bytes));
+    return true;
+  };
+  const {compiledPlanCid, logicalMapCid, stepId, outputPortId, carrierContractCid, maxBytes} = selected;
+  const {sampleRefCid} = selected;
+  requireAuthority(custody.current);
+  if (sampleRefCid !== undefined && !cid(sampleRefCid) ||
+      ![compiledPlanCid, logicalMapCid, stepId, outputPortId, carrierContractCid].every(cid) ||
+      !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > availableWireBytes) {
+    fail('ClientRelationSampleInvalidOriginal');
+  }
+  const limits = {maxWireBytes: 1024 + 6 * ref.namespaceId.length, maxNodes: 32, maxDepth: 4};
+  let candidates: readonly object[];
+  if (sampleRefCid === undefined) {
+    reserveOriginal(custody.reserve, 2 * (3 * 72 + limits.maxWireBytes));
+    candidates = combinedSampleResult<readonly object[]>(runtime.clientObserveNodeCombinedRelationSamplesForPort(
+      rows, saved, outputPortId, current, bytes => bytes <= BigInt(3 * 72 + limits.maxWireBytes)));
+  } else {
+    const original = combinedSamplePoint(runtime, rows, saved, sampleRefCid, current, fund);
+    candidates = original === undefined ? [] : [original];
+  }
+  const matches = candidates.map(original => {
+    const fields = runtime.clientNodeCombinedRelationSampleMetadata(original);
+    const sampleRefCid = runtimeField(fields, 0) as string;
+    const sourceGenerationCid = runtimeField(fields, 1) as string;
+    if (selected.sampleRefCid === undefined) {
+      verifySampleReferenceCandidate(ref, outputPortId, control, limits, sampleRefCid,
+        runtimeField(fields, 2), runtimeField(fields, 3));
+    }
+    return {original, sampleRefCid, sourceGenerationCid, expiresAt: runtimeField(fields, 4) as bigint,
+      relationBytes: runtimeField(fields, 5) as number};
+  });
+  if (matches.length === 0) return Object.freeze({kind: 'unobserved'});
+  if (matches.length !== 1) return Object.freeze({kind: 'ambiguous'});
+  const match = matches[0]!;
+  const {original} = combinedSampleStart(runtime, rows, saved, false, current, fund);
+  if (original.plan_cid !== compiledPlanCid ||
+      expectedProducer !== undefined && original.start_revision !== expectedProducer.startRevision) {
+    fail('ClientRelationSampleOriginalChanged');
+  }
+  const checkedAt = now();
+  const [receiptWire, generation, capture, emission, reference, relation] = combinedSampleResult<readonly string[]>(
+    runtime.clientReadNodeCombinedRelationSampleWires(rows, match.original, checkedAt, limits.maxWireBytes,
+      maxBytes, current, fund));
+  const receipt = retainedReceipt(control, ref, match.sampleRefCid, limits,
+    {expires_at: Number(match.expiresAt), receipt_wire: receiptWire});
+  requireAuthority(custody.current);
+  if (match.expiresAt <= checkedAt) return expectedProducer === undefined
+    ? Object.freeze({kind: 'expired', sampleRefCid: match.sampleRefCid}) : Object.freeze({kind: 'unobserved'});
+  const value = retainedSample(control, ref, original, selected, match.sampleRefCid, limits, {
+    source_generation_cid: match.sourceGenerationCid, source_generation_wire: generation ?? null,
+    capture_wire: capture ?? null, emission_wire: emission ?? null, reference_wire: reference ?? null,
+    relation_wire: relation ?? null,
+  }, match.relationBytes, receipt, expectedProducer);
+  requireAuthority(custody.current);
+  if (value.kind === 'available' && match.expiresAt <= now()) {
+    return Object.freeze({kind: 'expired', sampleRefCid: match.sampleRefCid});
+  }
+  return value;
+}
+
+// Called inside the original Journal Write entered by the checked Sample
+// visitor. Only the Write owner can confirm the returned receipt.
+export function writeCombinedRelationSample(moon: unknown, rows: object, saved: object, ref: WireRunRef,
+  original: SampleAdoptionOriginal, control: SampleEvidenceControl, loan: SampleLoan, now: () => bigint,
+  maxRecords: number, maxWireBytes: number, fund: (bytes: bigint) => boolean) {
+  const runtime = moon as CombinedSampleRuntime;
+  const {generation, capture, emission, reference, relation, fundedBytes} = loan;
+  const current = () => {requireAuthority(loan.current); return true;};
+  current();
+  const limits = {maxWireBytes: 1024 + 6 * ref.namespaceId.length, maxNodes: 32, maxDepth: 4};
+  const relationBytes = wireBytes(relation, maxWireBytes);
+  const extent = wireBytes(generation, limits.maxWireBytes) + wireBytes(capture, limits.maxWireBytes) +
+    wireBytes(emission, limits.maxWireBytes) + wireBytes(reference, limits.maxWireBytes) + relationBytes;
+  if (extent + limits.maxWireBytes !== fundedBytes) fail('ClientRelationSampleCapacity');
+  const {start, original: retained} = combinedSampleStart(runtime, rows, saved, true, current, fund);
+  if (retained.start_revision !== original.revision || retained.control_admission_cid !== original.controlAdmissionCid ||
+      retained.resolved_profile_cid !== original.resolvedProfileCid) fail('ClientRelationSampleOriginalChanged');
+  const evidence = checkSampleEvidence(control, ref, retained, limits, {generation, capture, emission, reference});
+  if (original.matchesAdoption(evidence.source, evidence.capture) !== true) fail('ClientRelationSampleOriginalChanged');
+  checkSamplePrefix(evidence.capture, evidence.emission, relation, relationBytes);
+  const sampleRefCid = evidence.reference.self_cid;
+  const prior = combinedSamplePoint(runtime, rows, saved, sampleRefCid, current, fund);
+  if (prior !== undefined) {
+    const fields = runtime.clientNodeCombinedRelationSampleMetadata(prior);
+    const expiresAt = runtimeField(fields, 4) as bigint;
+    if (runtimeField(fields, 1) !== evidence.source.self_cid) fail('ClientRelationSampleOriginalChanged');
+    const hasPayload = (runtimeField(fields, 5) as number) > 0;
+    // An idempotent writer checks the old retained payload until retirement.
+    const [receipt, ...payload] = combinedSampleResult<readonly string[]>(runtime.clientReadNodeCombinedRelationSampleWires(
+      rows, prior, hasPayload ? 0n : expiresAt, limits.maxWireBytes, maxWireBytes, current, fund));
+    if (hasPayload && [generation, capture, emission, reference, relation].some((wire, index) => wire !== payload[index])) {
+      fail('ClientRelationSampleOriginalChanged');
+    }
+    const result = retainedReceipt(control, ref, sampleRefCid, limits,
+      {expires_at: Number(expiresAt), receipt_wire: receipt});
+    current();
+    return result;
+  }
+  const window = runtime.clientNodeCombinedRelationSampleAdoptionWindow(start);
+  if (runtimeField(window, 0) !== true) fail('ClientRelationSampleOriginalChanged');
+  const lookupExpiresAt = runtimeUnboxedReferenceOption(runtimeField(window, 1));
+  const validUntil = runtimeField(window, 2);
+  if (typeof lookupExpiresAt !== 'string' || typeof validUntil !== 'string') fail('ClientRelationSampleExpired');
+  const adoptedAt = Number(now());
+  const expiresAt = Math.min(adoptedAt + evidence.capture.ttl_seconds * 1000,
+    Date.parse(lookupExpiresAt), Date.parse(validUntil));
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= adoptedAt) fail('ClientRelationSampleExpired');
+  const issued = control.sealRunEvidence('sample_adoption_receipt', JSON.stringify({
+    version: 'actql-sample-adoption-receipt/0.1', run_ref: ref,
+    sample_ref_cid: sampleRefCid, adoption: 'retained_relation_prefix',
+    expires_at_epoch_ms: String(expiresAt),
+  }), limits);
+  const result = retainedReceipt(control, ref, sampleRefCid, limits,
+    {expires_at: expiresAt, receipt_wire: issued.wire});
+  const selection = runtimeTupleFromFields({0: sampleRefCid, 1: evidence.source.self_cid,
+    2: evidence.reference.original_capture_cid, 3: evidence.reference.emission_provenance_cid,
+    4: evidence.reference.output_port_id, 5: BigInt(expiresAt)});
+  const wires = runtimeTupleFromFields({0: issued.wire, 1: generation, 2: capture, 3: emission, 4: reference, 5: relation});
+  combinedSampleResult<undefined>(runtime.clientInsertNodeCombinedRelationSample(rows, saved, selection, wires,
+    BigInt(maxRecords), evidence.capture.max_artifacts, current, fund));
+  current();
+  return result;
+}
+
+function verifySampleReferenceCandidate(ref: WireRunRef, outputPortId: string,
+  control: SampleEvidenceControl, limits: SampleLimits, sampleRefCid: unknown,
+  originalCaptureCid: unknown, emissionProvenanceCid: unknown) {
+  if (!cid(sampleRefCid) || !cid(originalCaptureCid) || !cid(emissionProvenanceCid)) {
+    fail('ClientRelationSampleInvalidOriginal');
+  }
+  const reference = control.sealRunEvidence('sample_reference', JSON.stringify({
+    version: 'actql-sample-reference/0.1',
+    run_ref: {namespaceId: ref.namespaceId, authorityScopeCid: ref.authorityScopeCid,
+      runDefinitionCid: ref.runDefinitionCid}, output_port_id: outputPortId,
+    original_capture_cid: originalCaptureCid, emission_provenance_cid: emissionProvenanceCid,
+  }), limits);
+  if (reference.name !== 'sample_reference' || reference.identity !== sampleRefCid) {
+    fail('ClientRelationSampleOriginalChanged');
+  }
+}
+
 export function clientRelationSampleAdoptionStorage(database: JournalSqlConnection, {
   ensureOpen, transact, now, maxRecords, maxWireBytes, createSupported,
 }: SampleStorage) {
@@ -370,20 +591,8 @@ export function clientRelationSampleAdoptionStorage(database: JournalSqlConnecti
       ORDER BY a.sample_ref_cid LIMIT 2`);
     const rows = referenceCandidates.all(ref.runDefinitionCid, outputPortId, ref.namespaceId, ref.authorityScopeCid);
     for (const row of rows) {
-      if (!cid(row.sample_ref_cid) || !cid(row.original_capture_cid) || !cid(row.emission_provenance_cid)) {
-        fail('ClientRelationSampleInvalidOriginal');
-      }
-      const reference = control.sealRunEvidence('sample_reference', JSON.stringify({
-        version: 'actql-sample-reference/0.1',
-        run_ref: {namespaceId: ref.namespaceId, authorityScopeCid: ref.authorityScopeCid,
-          runDefinitionCid: ref.runDefinitionCid},
-        output_port_id: outputPortId,
-        original_capture_cid: row.original_capture_cid,
-        emission_provenance_cid: row.emission_provenance_cid,
-      }), limits);
-      if (reference.name !== 'sample_reference' || reference.identity !== row.sample_ref_cid) {
-        fail('ClientRelationSampleOriginalChanged');
-      }
+      verifySampleReferenceCandidate(ref, outputPortId, control, limits, row.sample_ref_cid,
+        row.original_capture_cid, row.emission_provenance_cid);
     }
     if (rows.length === 0) return Object.freeze({kind: 'unobserved'});
     if (rows.length !== 1) return Object.freeze({kind: 'ambiguous'});
@@ -499,32 +708,8 @@ export function clientRelationSampleAdoptionStorage(database: JournalSqlConnecti
         return expectedProducer === undefined ? Object.freeze({kind: 'expired', sampleRefCid})
           : Object.freeze({kind: 'unobserved'});
       }
-      const {source, capture, emission, reference} = checkSampleEvidence(control, ref, start, limits, {
-        generation: row.source_generation_wire, capture: row.capture_wire, emission: row.emission_wire,
-        reference: row.reference_wire,
-      });
-      if (reference.self_cid !== sampleRefCid || source.self_cid !== row.source_generation_cid ||
-          source.logical_map_cid !== logicalMapCid || source.step_id !== stepId ||
-          source.output_port_id !== outputPortId || source.carrier_contract_cid !== carrierContractCid) {
-        fail('ClientRelationSampleOriginalChanged');
-      }
-      if (expectedProducer !== undefined && (source.committed_generation !== expectedProducer.generation ||
-          source.producer_occurrence.attempt_sequence !== expectedProducer.attemptSequence)) {
-        return Object.freeze({kind: 'unobserved'});
-      }
-      const rawRelation = row.relation_wire, relationBytes = extent.relation_wire;
-      if (typeof rawRelation !== 'string' || typeof relationBytes !== 'number') {
-        fail('ClientRelationSampleInvalidOriginal');
-      }
-      checkSamplePrefix(capture, emission, rawRelation, relationBytes);
-      let relation: unknown;
-      try {relation = JSON.parse(rawRelation);}
-      catch (error) {fail('ClientRelationSampleInvalidOriginal', error);}
-      if (!validWireSampleRelationShape(relation) || String(relation.rows.length) !== emission.sampled_items ||
-          relation.ordering_evidence_cid !== emission.ordering_evidence_cid) {
-        fail('ClientRelationSampleInvalidOriginal');
-      }
-      return Object.freeze({kind: 'available', source, capture, emission, reference, receipt: receiptOriginal, relation});
+      return retainedSample(control, ref, start, selected, sampleRefCid, limits, row,
+        extent.relation_wire, receiptOriginal, expectedProducer);
     }, {readOnly: true});
     requireAuthority(current);
     if (observation.kind === 'available' && observation.receipt.expiresAt <= now()) {
