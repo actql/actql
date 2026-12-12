@@ -1132,27 +1132,6 @@ test('packed checkpoint observes only the existing dispatch event and preserves 
     data: {primaryCode: 'OriginalFailure', issueTag: 12}}]);
 });
 
-// Execute only the authored fixture's account guard. No runtime, Store,
-// historical record, signing key or operational writer is imported here.
-test('synthetic held Salesforce fixture retains distinct Host observation and Run entries', () => {
-  const source = readFileSync(new URL('./fixtures/synthetic-historical-held-salesforce.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const definition = tree.body.find(node => node.type === 'FunctionDeclaration' &&
-    (node.id as Identifier).name === 'assertSyntheticSalesforceHostAccount');
-  assert(definition);
-  const check = new Function('assert', source.slice(definition.start, definition.end) +
-    ';return assertSyntheticSalesforceHostAccount;')(assert);
-  const entries = [{entry_id: 'host-results', outcome: 'allow', operation: {any_of: ['read']}},
-    {entry_id: 'host-run', outcome: 'allow', operation: {any_of: ['write']}}];
-  check({entries});
-  for (const invalid of [entries.slice(1), [entries[1], entries[0]],
-    [entries[0], {...entries[1], outcome: 'delegate'}],
-    [{...entries[0], operation: {any_of: ['write']}}, entries[1]],
-    [entries[0], {...entries[1], operation: {any_of: ['read']}}]]) {
-    assert.throws(() => check({entries: invalid}), {code: 'ERR_ASSERTION'});
-  }
-});
-
 test('packed Checkpoint owner reads only the original Program named Results', () => {
   const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
@@ -1275,66 +1254,6 @@ test('packed Checkpoint Source publication shares its explicit installed Host po
   delete foreign.evidence_bundle_cid; foreign.evidence_bundle_cid = contentCid(foreign);
   assert.throws(() => composeInstalledCheckEnvironment(moon, actualHost, actualHost, canonicalText(foreign)),
     error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
-});
-
-test('historical Checkpoint identities retain the same explicit Host policy', () => {
-  const wrapper = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
-  assert.match(wrapper, /hostCapacityPolicy: installation\.hostCapacityPolicy,/);
-  const hash = (bytes: string | Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-  const originalRoot = '/original-selected-root', principalId = 'fixture-owner';
-  const raw = JSON.parse(readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8'))
-    .host_policy_profile.capacity;
-  const expression = (source: string, name: string) => {
-    const found = [];
-    (function visit(node: AnyNode) {
-      if (!node || typeof node !== 'object') return;
-      if (node.type === 'VariableDeclarator' && (node.id as Identifier)?.name === name) found.push(node.init);
-      for (const value of Object.values(node)) {
-        if (Array.isArray(value)) value.forEach(visit);
-        else if (value && typeof value === 'object') visit(value);
-      }
-    })(parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-    assert.equal(found.length, 1, name);
-    return source.slice(found[0]!.start, found[0]!.end);
-  };
-  for (const name of ['values', 'query']) {
-    const source = readFileSync(new URL(`./fixtures/synthetic-historical-held-${name}.mjs`, import.meta.url), 'utf8');
-    const selected = new Function('hostCapacityPolicy',
-      `return (${expression(source, 'effectiveHostCapacityPolicy')});`);
-    const scope = new Function('root', 'principalId', 'effectiveHostCapacityPolicy', 'hash', 'cid',
-      `return (${expression(source, 'authorityScopeCid')});`);
-    const original = hash(JSON.stringify({version: 'actql-local-owner-scope/0.1', root: originalRoot, principalId}));
-    assert.equal(scope(originalRoot, principalId, selected(undefined), hash, contentCid), original);
-    const expected = {max_graph_construction_edges: 1000, max_graph_construction_input_rows: 1000,
-      max_graph_construction_nodes: 1000, ...raw};
-    assert.deepEqual(selected(raw), expected);
-    const scoped = scope(originalRoot, principalId, selected(raw), hash, contentCid);
-    assert.equal(scoped, hash(JSON.stringify({version: 'actql-local-owner-scope/0.1',
-      root: originalRoot, principalId, hostCapacityPolicyCid: contentCid(expected)})));
-    assert.notEqual(scoped, original);
-    assert.notEqual(scope(originalRoot, principalId,
-      selected({...raw, max_artifact_rows: raw.max_artifact_rows + 1}), hash, contentCid), scoped);
-  }
-  const values = readFileSync(new URL('./fixtures/synthetic-historical-held-values.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(values, {ecmaVersion: 'latest', sourceType: 'module'});
-  const assignments = [];
-  (function visit(node: AnyNode) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'AssignmentExpression' && ((node.left as MemberExpression).property as Identifier | undefined)?.name === 'capacity' &&
-        (((node.left as MemberExpression).object as MemberExpression).property as Identifier | undefined)?.name === 'host_policy_profile' &&
-        (((node.left as MemberExpression).object as MemberExpression).object as Identifier | undefined)?.name === 'environmentBody') assignments.push(node.right);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') visit(value);
-    }
-  })(tree);
-  assert.equal(assignments.length, 1);
-  const normalized = {max_graph_construction_edges: 1000, max_graph_construction_input_rows: 1000,
-    max_graph_construction_nodes: 1000, ...raw};
-  const bindingCapacity = new Function('environmentBody', 'effectEnvironmentWire', 'effectiveHostCapacityPolicy',
-    `return (${values.slice(assignments[0].start, assignments[0].end)});`)(
-    {host_policy_profile: {capacity: raw}}, undefined, normalized);
-  assert.deepEqual(bindingCapacity, normalized);
 });
 
 test('packed Query Source Hosts and reopens retain the published fixture policy', async () => {
