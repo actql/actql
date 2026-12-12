@@ -400,6 +400,37 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   }
   assert_eq(replacement.revision, 3L)
   assert_eq(replacement.original.row.key, run_key)
+  let final_outcome = original
+    .hold_final_catalog_outcome([terminal], Some(plan))
+    .unwrap()
+  let receipt_key : ClientJournalPhysicalKey = {
+    namespace_name: "client_effect_row_receipt",
+    key: receipt_cid,
+  }
+  assert_true(records.get(receipt_key) is None)
+  let projected = original
+    .read_catalog_dispatch_receipt_set(
+      preview,
+      claims,
+      Some(final_outcome),
+      read,
+      (_, _, _) => Ok(()),
+    )
+    .unwrap()
+  assert_eq(
+    @publication.effect_set_apply_receipt_disposition(projected.outcomes),
+    0,
+  )
+  let final_write = projected.terminal_plan(run_row, b"terminal Checkpoint")
+  assert_eq(final_write.mutations.length(), 3)
+  assert_eq(final_write.mutations[0].expected_revision, Some(run_row.revision))
+  assert_eq(final_write.mutations[0].body, b"terminal Checkpoint")
+  guard final_write.exact_replacement is Some(final_witness) else {
+    fail("the terminal Run needs the original custody comparison")
+  }
+  assert_eq(final_witness.original.row.revision, custody.revision)
+  assert_eq(final_witness.body, replacement.body)
+  assert_true(records.get(receipt_key) is None)
   for mutation in plan.mutations {
     records[mutation.target] = inventory_row(
       mutation.target.key,
@@ -412,10 +443,6 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     replacement.body,
     revision=replacement.revision,
   )
-  let receipt_key : ClientJournalPhysicalKey = {
-    namespace_name: "client_effect_row_receipt",
-    key: receipt_cid,
-  }
   assert_eq(records.get(receipt_key).unwrap().body, @utf8.encode(receipt_wire))
   let advanced = records
     .get({ namespace_name: "client_runs", key: run_key, })
@@ -446,6 +473,33 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     0,
   )
   assert_eq(raw_reads, 1)
+  let observed = @checkpoint.issue_waiting_exit_run_state(
+      checkpoint.state.run_id,
+      checkpoint.updated_at,
+      checkpoint.declared_results,
+      [preview_cid],
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap()
+  let uncertain = { ..reopened, checkpoint: { ..next, state: observed, }, }
+  let checkpoint_cid = next.artifact.checkpoint_cid
+  assert_true(
+    uncertain.matches_catalog_reconciliation(checkpoint_cid, advanced),
+  )
+  assert_false(
+    uncertain.matches_catalog_reconciliation(checkpoint_cid, run_row),
+  )
+  assert_false(uncertain.matches_catalog_reconciliation(cid("b"), advanced))
+  assert_false(
+    uncertain.matches_catalog_reconciliation(checkpoint_cid, {
+      ..advanced,
+      body: b"other original",
+    }),
+  )
+  assert_false(
+    reopened.matches_catalog_reconciliation(checkpoint_cid, advanced),
+  )
   records.remove(receipt_key)
   assert_true(
     prepare(reopened, use_cid, bytes, outcome) is Err(DispatchOriginalChanged),

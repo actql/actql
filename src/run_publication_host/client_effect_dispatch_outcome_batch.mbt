@@ -262,6 +262,101 @@ pub struct ClientEffectDispatchReceiptSet {
   outcomes : @publication.EffectSetApplyReceiptEvidence
   priv original : ClientEffectClosedOriginal
   priv witness : ClientJournalPhysicalRow
+  priv catalog_outcome : ClientCatalogEffectFinalOutcome?
+}
+
+///|
+pub struct ClientCatalogEffectFinalOutcome {
+  priv entries : FixedArray[@effect.EffectLedgerEntry]
+  priv write : ClientJournalPhysicalWritePlan
+}
+
+///|
+/// The final uncertain head and the Run's reconciliation state must advance
+/// together. An observed response alone can be saved before this Write.
+pub fn ClientEffectClosedOriginal::hold_final_catalog_outcome(
+  self : Self,
+  entries : FixedArray[@effect.EffectLedgerEntry],
+  write : ClientJournalPhysicalWritePlan?,
+) -> ClientCatalogEffectFinalOutcome? {
+  guard write is Some(write) else { return None }
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
+  for entry in self.checkpoint.effect_ledger {
+    heads[entry.logical_item_locator_cid] = entry
+  }
+  for entry in entries {
+    heads[entry.logical_item_locator_cid] = entry
+  }
+  if heads
+    .iter()
+    .any(pair => pair.1.state is (@effect.Dispatching | @effect.Unknown)) {
+    None
+  } else {
+    Some({ entries, write, })
+  }
+}
+
+///|
+/// Verify the retained receipt set against the old read and the staged
+/// successor of its last uncertain dispatch. The successor is not yet stored.
+pub fn[E] ClientEffectClosedOriginal::read_catalog_dispatch_receipt_set(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  staged : ClientCatalogEffectFinalOutcome?,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[ClientEffectDispatchReceiptSet, ClientEffectDispatchWriteIssue[E]] {
+  guard staged is Some(staged) else {
+    return self.read_dispatch_receipt_set(preview, members, read, fund)
+  }
+  guard self.current is Some((row, _)) &&
+    staged.write.guards is [expected] &&
+    expected.namespace_name == "client_runs" &&
+    expected.row.key == row.key &&
+    expected.row.revision == row.revision &&
+    expected.row.body == row.body &&
+    staged.write.exact_replacement is Some(witness) else {
+    return Err(DispatchOriginalChanged)
+  }
+  let selected = {
+    ..self,
+    checkpoint: {
+      ..self.checkpoint,
+      effect_ledger: self.checkpoint.effect_ledger
+      .iter()
+      .concat(staged.entries.iter())
+      .collect(),
+    },
+  }
+  selected
+  .read_dispatch_receipt_set(
+    preview,
+    members,
+    (namespace_name, key, bound) => {
+      if namespace_name == witness.original.namespace_name &&
+        key == witness.original.row.key {
+        return Ok(
+          Some({ key, revision: witness.revision, body: witness.body, }),
+        )
+      }
+      for mutation in staged.write.mutations {
+        if mutation.target.namespace_name == namespace_name &&
+          mutation.target.key == key {
+          return Ok(
+            Some({
+              key,
+              revision: mutation.successor_revision(),
+              body: mutation.body,
+            }),
+          )
+        }
+      }
+      read(namespace_name, key, bound)
+    },
+    fund,
+  )
+  .map(receipts => { ..receipts, catalog_outcome: Some(staged), })
 }
 
 ///|
@@ -341,7 +436,39 @@ pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
     is Ok(outcomes) else {
     return Err(changed)
   }
-  Ok({ members: evidence, outcomes, original: self, witness, })
+  Ok({
+    members: evidence,
+    outcomes,
+    original: self,
+    witness,
+    catalog_outcome: None,
+  })
+}
+
+///|
+fn ClientEffectDispatchReceiptSet::terminal_plan(
+  self : Self,
+  row : ClientJournalPhysicalRow,
+  body : Bytes,
+) -> ClientJournalPhysicalWritePlan {
+  let plan = effect_run_checkpoint_plan(row, body, [
+    { namespace_name: "client_runs", row, },
+    { namespace_name: "client_effect_custody", row: self.witness, },
+  ])
+  guard self.catalog_outcome is Some(staged) else { return plan }
+  let mutations = plan.mutations
+    .iter()
+    .concat(
+      staged.write.mutations
+      .iter()
+      .filter(mutation => mutation.target.namespace_name != "client_runs"),
+    )
+    .collect()
+  {
+    guards: staged.write.guards,
+    exact_replacement: staged.write.exact_replacement,
+    mutations: FixedArray::from_array(mutations),
+  }
 }
 
 ///|
@@ -366,6 +493,69 @@ pub fn ClientEffectDispatchReceiptSet::committed_publication_context(
 }
 
 ///|
+pub(all) enum ClientEffectTerminalOwner {
+  ResumedEffect(String, @checkpoint.ResumeClaim, @checkpoint.ResumeBinding)
+  CatalogEffectReconciliation(String, ClientJournalPhysicalRow)
+}
+
+///|
+/// The reconciliation observation and its Checkpoint share the Run row.
+pub fn ClientEffectClosedOriginal::matches_catalog_reconciliation(
+  self : Self,
+  checkpoint_cid : String,
+  expected : ClientJournalPhysicalRow,
+) -> Bool {
+  self.companion &&
+  self.current is Some((row, _)) &&
+  row.key == expected.key &&
+  row.revision == expected.revision &&
+  row.body == expected.body &&
+  self.checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
+  self.checkpoint.state.status == @publication.NeedsReconciliation
+}
+
+///|
+fn ClientEffectDispatchReceiptSet::terminal_checkpoint(
+  self : Self,
+  owner : ClientEffectTerminalOwner,
+  now : Int64,
+  published : Bool,
+) -> Result[ClientCheckpointJournalRecord, ClientEffectResolutionOriginalIssue] {
+  let checkpoint = self.original.checkpoint
+  match owner {
+    ResumedEffect(intent_id, claim, binding) => {
+      guard self.original.current is Some((_, (run, _, _))) &&
+        checkpoint.binding == binding &&
+        checkpoint.resume_intent_id == Some(intent_id) &&
+        checkpoint.state.status == @publication.Resuming &&
+        (
+          !published ||
+          (!checkpoint.settlement_only && !run.cancellation_requested())
+        ) &&
+        checkpoint.resume_intent is Some(intent) else {
+        return Err(InvalidOriginal)
+      }
+      guard @checkpoint.decide_resume_fence(intent, claim, now) ==
+        @checkpoint.FenceCurrent else {
+        return Err(ResumeFenceStale)
+      }
+      Ok({
+        ..checkpoint,
+        resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+      })
+    }
+    CatalogEffectReconciliation(checkpoint_cid, expected) => {
+      guard self.original.matches_catalog_reconciliation(
+        checkpoint_cid, expected,
+      ) else {
+        return Err(InvalidOriginal)
+      }
+      Ok({ ..checkpoint, unknown_effects: [], })
+    }
+  }
+}
+
+///|
 /// The exact confirmed Effect receipts can close the original continuation
 /// without a publication. A known outcome remains recordable after a wait.
 pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
@@ -382,6 +572,26 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
   ClientJournalPhysicalWritePlan?,
   ClientEffectResolutionOriginalIssue,
 ] {
+  self.prepare_unpublished_run_with_owner(
+    ResumedEffect(intent_id, claim, binding),
+    now,
+    before_encode,
+  )
+}
+
+///|
+pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run_with_owner(
+  self : Self,
+  owner : ClientEffectTerminalOwner,
+  now : Int64,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  ClientJournalPhysicalWritePlan?,
+  ClientEffectResolutionOriginalIssue,
+] {
   let disposition = @publication.effect_set_apply_receipt_disposition(
     self.outcomes,
   )
@@ -389,18 +599,16 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
     @publication.effect_set_apply_receipt_all_unattempted(self.outcomes) {
     return Ok(None)
   }
-  let checkpoint = self.original.checkpoint
+  if owner is CatalogEffectReconciliation(_, _) && disposition == 1 {
+    return Ok(None)
+  }
   guard self.original.current is Some((row, (run, policy, observation))) &&
-    checkpoint.binding == binding &&
-    checkpoint.resume_intent_id == Some(intent_id) &&
-    checkpoint.state.status == @publication.Resuming &&
-    checkpoint.resume_intent is Some(intent) &&
     @values.epoch_milliseconds_timestamp(now) is Some(at) else {
     return Err(InvalidOriginal)
   }
-  guard @checkpoint.decide_resume_fence(intent, claim, now) ==
-    @checkpoint.FenceCurrent else {
-    return Err(ResumeFenceStale)
+  let checkpoint = match self.terminal_checkpoint(owner, now, false) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let limits = client_checkpoint_journal_limits()
   let run_id = checkpoint.state.run_id
@@ -433,13 +641,7 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
     Ok(value) => value
     Err(issue) => return Err(State(issue))
   }
-  let next = {
-    ..checkpoint,
-    state,
-    updated_at: at,
-    unknown_effects,
-    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
-  }
+  let next = { ..checkpoint, state, updated_at: at, unknown_effects, }
   encode_effect_checkpoint_on_run(
     run,
     policy,
@@ -447,14 +649,7 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
     next,
     Some(before_encode),
     companion=self.original.companion,
-  ).map(body => {
-    Some(
-      effect_run_checkpoint_plan(row, body, [
-        { namespace_name: "client_runs", row, },
-        { namespace_name: "client_effect_custody", row: self.witness, },
-      ]),
-    )
-  })
+  ).map(body => Some(self.terminal_plan(row, body)))
 }
 
 ///|
@@ -474,17 +669,34 @@ pub fn ClientEffectDispatchReceiptSet::prepare_published_run(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
-  let checkpoint = self.original.checkpoint
+  self.prepare_published_run_with_owner(
+    ResumedEffect(intent_id, claim, binding),
+    evidence,
+    publication,
+    view,
+    now,
+    before_encode,
+  )
+}
+
+///|
+pub fn ClientEffectDispatchReceiptSet::prepare_published_run_with_owner(
+  self : Self,
+  owner : ClientEffectTerminalOwner,
+  evidence : @publication.EffectfulFinalRunEvidence,
+  publication : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  now : Int64,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard self.terminal_checkpoint(owner, now, true) is Ok(checkpoint) else {
+    return Err(InvalidOriginal)
+  }
   let limits = client_checkpoint_journal_limits()
   guard self.original.current is Some((row, (run, policy, observation))) &&
-    checkpoint.binding == binding &&
-    checkpoint.resume_intent_id == Some(intent_id) &&
-    checkpoint.state.status == @publication.Resuming &&
-    !checkpoint.settlement_only &&
-    !run.cancellation_requested() &&
-    checkpoint.resume_intent is Some(intent) &&
-    @checkpoint.decide_resume_fence(intent, claim, now) ==
-    @checkpoint.FenceCurrent &&
     @publication.effect_set_apply_receipt_disposition(self.outcomes) == 0 &&
     physical_equal(
       @publication.effectful_final_run_evidence_outcomes(evidence),
@@ -508,12 +720,7 @@ pub fn ClientEffectDispatchReceiptSet::prepare_published_run(
     state.run_id == checkpoint.state.run_id else {
     return Err(InvalidOriginal)
   }
-  let next = {
-    ..checkpoint,
-    state,
-    updated_at: at,
-    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
-  }
+  let next = { ..checkpoint, state, updated_at: at, }
   encode_effect_checkpoint_on_run(
     run,
     policy,
@@ -521,10 +728,5 @@ pub fn ClientEffectDispatchReceiptSet::prepare_published_run(
     next,
     Some(before_encode),
     companion=self.original.companion,
-  ).map(body => {
-    effect_run_checkpoint_plan(row, body, [
-      { namespace_name: "client_runs", row, },
-      { namespace_name: "client_effect_custody", row: self.witness, },
-    ])
-  })
+  ).map(body => self.terminal_plan(row, body))
 }

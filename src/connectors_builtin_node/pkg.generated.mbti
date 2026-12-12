@@ -200,9 +200,13 @@ pub fn client_claim_node_effect_resume(@journal.Journal, ClientNodeEffectResumeI
 
 pub fn client_claim_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, ClientNodeApprovedModelInput, @checkpoint_runtime.ResumeBinding, String, Int64, () -> String, FixedArray[@run_publication_host.ClientModelProviderSelection], () -> Unit, () -> Unit, ClientNodeEffectJournalAccess) -> Result[@run_publication_host.ClientModelResumeClaim, ClientNodeEffectResolutionIssue]
 
+pub fn client_close_node_catalog_effect_unpublished(@journal.Journal, ClientNodeCatalogEffectOriginal, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
+
 pub fn client_close_node_effect_unpublished_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
 
 pub fn client_close_node_model_waiting_checkpoint(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Bool, ClientNodeEffectJournalAccess) -> Result[Bool, ClientNodeEffectResolutionIssue]
+
+pub fn client_commit_node_catalog_effect_publication(ClientNodeResumedEffectPublication, ClientNodeCatalogEffectOriginal, @run_publication_host.ClientEffectDispatchReceiptSet, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], @journal.Journal, (ClientNodeEffectResultGeneration) -> NodePublicationSeal, () -> Int64, @run_publication.CommittedPublicationLimits, NodePublicationStore, ClientNodeEffectPublisherAccess) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue]
 
 pub fn client_commit_node_checkpoint_replacement(@journal.Journal, ClientNodeCheckpointReplacementInput, String, @run_publication_host.ClientEffectCheckpointAuthorization?, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientCheckpointJournalRecord, ClientNodeEffectResolutionIssue]
 
@@ -482,6 +486,8 @@ pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttac
 
 pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, String?) -> Result[String?, ClientNodeEffectResolutionIssue]
 
+pub fn client_node_catalog_effect_can_publish(@run_publication_host.ClientEffectDispatchReceiptSet) -> Bool
+
 pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKeyedRunJournalWrite, Bytes, Int64, Int64, Int64, Int64) -> NodeKeyedJournalUsage
 
 pub fn client_node_decider_request(@run_publication_host.PreparedClientProgram, String, String, @run_publication_host.ClientSubmittedIntent) -> @run_publication_host.ClientRequestIdentity?
@@ -616,6 +622,8 @@ pub fn client_observe_node_values_request_cancellation_publication(@run_publicat
 
 pub fn client_observe_node_values_run_availability(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, ClientNodePublicationRead, (FixedArray[Double]) -> Bool, (String, String, FixedArray[Double]) -> Bool, () -> Bool) -> Result[(String, @run_publication.PublicationContract), @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue]]
 
+pub fn client_open_node_catalog_effect_original(@journal.Journal, ClientNodeCatalogEffectSelection, String, String, String, UInt64, UInt64, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage) -> Result[ClientNodeCatalogEffectOriginal?, ClientNodeEffectResolutionIssue]
+
 pub fn client_open_node_effect_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectOpenedResume?, ClientNodeEffectResolutionIssue]
 
 pub fn client_open_node_target_read_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeTargetReadResume?, ClientNodeEffectResolutionIssue]
@@ -629,6 +637,8 @@ pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publicati
 pub fn client_prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[@client_local_host.ClientInstalledSequenceContracts, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_prepare_node_captured_task_first_write_materials(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedTaskRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
+
+pub fn client_prepare_node_catalog_effect_publication(ClientNodeCatalogEffectOriginal, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectPublicationCapture, @run_publication.EffectPreviewIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, Int64, @run_publication.CommittedPublicationLimits, Int32, FixedArray[@run_publication.CapturedEffectSourceArtifact]) -> Result[ClientNodeResumedEffectPublication, ClientNodePublicationWriteIssue]
 
 pub fn client_prepare_node_checkpoint_resolution(@journal.Journal, ClientNodeEffectResolutionInput, ClientNodeEffectResolutionServices, @checkpoint_runtime.WireLimits, storage? : ClientNodeModelEvidenceStorage?) -> Result[@run_publication_host.ClientEffectResolutionAttestationOriginal, ClientNodeEffectResolutionIssue]
 
@@ -6284,6 +6294,12 @@ pub fn client_read_journal_saved_run_original(String, String, String, @run_publi
 
 pub fn client_read_node_approved_model_input(@journal.Journal, ClientNodeCheckpointResumeTarget, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, String) -> Result[ClientNodeApprovedModelInput, ClientNodeEffectResolutionIssue]
 
+pub fn client_read_node_catalog_effect_receipts(@journal.Journal, ClientNodeCatalogEffectOriginal, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess) -> Result[@run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectResolutionIssue]
+
+pub fn client_read_node_catalog_effect_responses(@journal.Journal, ClientNodeCatalogEffectOriginal, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeUnsettledEffectResponse], ClientNodeEffectResolutionIssue]
+
+pub fn client_read_node_catalog_effect_source_generations(@journal.Journal, ClientNodeCatalogEffectOriginal, FixedArray[@run_publication.CapturedEffectSourceArtifact], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectPayloadGeneration], ClientNodeEffectResolutionIssue]
+
 pub fn client_read_node_checkpoint_page(@journal.Journal, String, String, String, UInt64, UInt64, String, Int32, String?, String, ClientNodeEffectJournalAccess) -> Result[String, ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_checkpoint_resume_page(@journal.Journal, String, String, String, UInt64, UInt64, String, Bool, ClientNodeEffectJournalAccess) -> Result[ClientNodeCheckpointResumePage, ClientNodeEffectResolutionIssue]
@@ -6361,6 +6377,8 @@ pub fn client_record_node_effect_dispatch_batch_unknown(@journal.Journal, Client
 pub fn client_record_node_run_pre_dispatch_refusal(@journal.Journal, @run_publication_host.ClientLocalNodeValuesObservedStartStep, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, () -> Bool, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[Unit, @journal.HostError]
 
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
+
+pub fn client_recover_node_catalog_effect_progress(ClientNodeCatalogEffectOriginal, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
 
 pub fn client_recover_node_effect_progress(ClientNodeEffectOpenedResume, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
 
@@ -6446,6 +6464,10 @@ pub fn client_run_physical_start_with_cancellation_action(@run_publication_host.
 
 pub fn client_run_start_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool) -> Int32
 
+pub fn client_save_node_catalog_effect_outcome(@journal.Journal, ClientNodeCatalogEffectOriginal, @run_publication.EffectPreviewIdentity, @run_publication_host.ClientEffectDispatchOutcome, ClientNodeEffectResponseObservation, ClientNodeEffectJournalAccess) -> Result[(ClientNodeCatalogEffectOriginal, FixedArray[@effect_application.EffectLedgerEntry]), ClientNodeEffectResolutionIssue]
+
+pub fn client_save_node_catalog_effect_response(@journal.Journal, ClientNodeCatalogEffectOriginal, @effect_application.EffectLedgerEntry, ClientNodeEffectResponseObservation, ClientNodeEffectJournalAccess) -> Result[ClientNodeCatalogEffectOriginal, ClientNodeEffectResolutionIssue]
+
 pub fn client_save_node_original_model_state(ClientNodeModelCutSlotOriginals, ClientNodeOriginalModelStateOrigin, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], Bytes, String, String, Int32, Int32, Int32, Int64, (Int64) -> Bool, () -> Unit) -> Result[ClientNodeOriginalModelStateSaved, @journal.HostError]
 
 pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_host.ClientSubmissionEpochCustody, String, String, Double, Double, @run_publication_host.ClientNodeSubmissionEpochClock?, (String, Bytes) -> Bool) -> Result[(@run_publication_host.ClientNodeSubmissionEpochClock, Double, Double, Double, Double, String), String]
@@ -6453,6 +6475,8 @@ pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
+
+pub fn client_select_node_catalog_effect(@run_publication_host.ClientLocalSavedRunOriginal, @sqlite_scope.SqliteRecordLoan) -> Result[ClientNodeCatalogEffectSelection?, ClientNodeEffectResolutionIssue]
 
 pub fn client_select_node_combined_reconciliation(@run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool, (Int64) -> Bool) -> Result[String, String]
 
@@ -8612,6 +8636,22 @@ pub struct ClientNodeApprovedModelPreparation {
   checkpoint_wire : String
   review_wire : String
   inventory_wire : String
+}
+
+pub struct ClientNodeCatalogEffectOriginal {
+  scope : ClientNodeEffectCheckpointScope
+  checkpoint_id : String
+  checkpoint_cid : String
+  run : @run_publication_host.ClientJournalPhysicalRow
+  preview_cid : String
+  original : @run_publication_host.ClientEffectResumeSubmission
+  continuation : String
+  ledger : FixedArray[@effect_application.EffectLedgerEntry]
+  final_outcome : @run_publication_host.ClientCatalogEffectFinalOutcome?
+}
+
+pub struct ClientNodeCatalogEffectSelection {
+  // private fields
 }
 
 pub(all) struct ClientNodeCheckpointReplacementInput {

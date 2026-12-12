@@ -1,7 +1,7 @@
 import {invokeDeclaredRowUpdate} from '../host-common/owned-invocation-context.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 
@@ -121,6 +121,11 @@ type SavedJournalResponse = Readonly<{
 type SavedJournalHttpResponse = Readonly<{
   credential_use_cid: string; status_code: number; body: Uint8Array;
 }>;
+type JournalEffectProgress = ReturnType<RunJournalEffectRecovery['prepare']>;
+type JournalEffectSelection = Parameters<RunJournalEffectRecovery['prepare']>;
+type JournalEffectClaims = readonly (readonly EffectDispatchClaim[])[];
+type JournalEffectOutcome = Readonly<{dispatch: unknown; locator: unknown; key: unknown;
+  member_index: number; row_index: number; outcome_wire: string}>;
 type JournalDispatchRuntime = Readonly<{
   clientReadNodeUnsettledEffectResponses(journal: Journal, resume: object,
     members: readonly (readonly EffectDispatchClaim[])[], access: JournalDispatchAccess, includeUnanswered: boolean): unknown;
@@ -144,16 +149,31 @@ function recordJournalOutcome(runtime: JournalDispatchRuntime, journal: Journal,
     recordAccess: JournalDispatchAccess, recorded: ((entries: readonly unknown[]) => void) | undefined) {
   return (work: JournalOutcomeWork, dispatch: unknown, observation: ObservedEffectResponse['observation'],
       projection: Projection | undefined) => {
-    if (!runtime.clientNodeEffectProjectionIsTerminal(projection?.kind ?? '', () => projection?.outcome?.state ?? '')) return false;
+    const outcome = journalEffectOutcome(runtime, work, dispatch, projection);
+    if (outcome === undefined) return false;
     const {useCid, statusCode, body} = observation;
-    const {locator, key} = work.claim;
     const terminal = checked(runtime.clientRecordNodeEffectDispatchBatchOutcomes(journal, resume, work.preview,
-      [{dispatch, locator, key, member_index: work.memberIndex, row_index: work.rowIndex,
-        outcome_wire: canonicalValueJson(projection?.outcome, {dataKeys: true})}],
+      [outcome],
       useCid, statusCode, body, recordAccess)) as readonly unknown[];
     recorded?.(terminal);
     return true;
   };
+}
+
+function journalEffectOutcome(runtime: JournalDispatchRuntime, work: JournalOutcomeWork, dispatch: unknown,
+    projection: Projection | undefined): JournalEffectOutcome | undefined {
+  if (!runtime.clientNodeEffectProjectionIsTerminal(projection?.kind ?? '', () => projection?.outcome?.state ?? '')) return;
+  const {locator, key} = work.claim;
+  return {dispatch, locator, key, member_index: work.memberIndex, row_index: work.rowIndex,
+    outcome_wire: canonicalValueJson(projection?.outcome, {dataKeys: true})};
+}
+
+function recoveredJournalEffectProgress(result: unknown): JournalEffectProgress {
+  const original = checked(result) as Pick<JournalEffectProgress, 'members' | 'frontier' | 'recorded' | 'has_saved_dispatches'> &
+    Readonly<{target_guards(work: number): unknown}>;
+  return {members: original.members, frontier: work => checked(original.frontier(work)),
+    has_saved_dispatches: original.has_saved_dispatches,
+    targetGuards: work => checked(original.target_guards(work)), recorded: original.recorded};
 }
 
 export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, resume: object,
@@ -177,19 +197,14 @@ export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, re
 export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, opened: Readonly<{input: object}>,
     dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
     confirmSources: RunJournalEffectRecovery['confirmSources']): RunJournalEffectRecovery {
-  type Progress = ReturnType<RunJournalEffectRecovery['prepare']>;
   const runtime = moon as JournalDispatchRuntime & Readonly<{
     clientRecoverNodeEffectProgress(opened: object, preview: unknown, program: string, node: string,
-      keys: Parameters<RunJournalEffectRecovery['prepare']>[1], maxRows: number, maxWork: number): unknown;
+      keys: JournalEffectSelection[1], maxRows: number, maxWork: number): unknown;
   }>;
   return {
     prepare({preview, programId, nodeId, maxRows, maxWork}, keys) {
-      const original = checked(runtime.clientRecoverNodeEffectProgress(opened, preview, programId, nodeId,
-        keys, maxRows, maxWork)) as Pick<Progress, 'members' | 'frontier' | 'recorded' | 'has_saved_dispatches'> &
-          Readonly<{target_guards(work: number): unknown}>;
-      return {members: original.members, frontier: work => checked(original.frontier(work)),
-        has_saved_dispatches: original.has_saved_dispatches,
-        targetGuards: work => checked(original.target_guards(work)), recorded: original.recorded};
+      return recoveredJournalEffectProgress(runtime.clientRecoverNodeEffectProgress(opened, preview, programId, nodeId,
+        keys, maxRows, maxWork));
     },
     dispatch: recorded => bindJournalEffectRowDispatch(moon, journal, opened.input,
       dispatchAccess, recordAccess, clock, recorded),
@@ -218,6 +233,56 @@ export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, op
     },
     confirmSources,
   };
+}
+
+export function bindRunJournalCatalogEffect(moon: unknown, journal: Journal, opened: object, access: JournalDispatchAccess) {
+  const runtime = moon as JournalDispatchRuntime & Readonly<{
+    clientRecoverNodeCatalogEffectProgress(original: object, preview: unknown, program: string, node: string,
+      keys: JournalEffectSelection[1], maxRows: number, maxWork: number): unknown;
+    clientReadNodeCatalogEffectResponses(journal: Journal, original: object, members: JournalEffectClaims,
+      access: JournalDispatchAccess): unknown;
+    clientSaveNodeCatalogEffectResponse(journal: Journal, original: object, dispatch: unknown,
+      response: SavedJournalHttpResponse, access: JournalDispatchAccess): unknown;
+    clientSaveNodeCatalogEffectOutcome(journal: Journal, original: object, preview: unknown, outcome: JournalEffectOutcome,
+      response: SavedJournalHttpResponse, access: JournalDispatchAccess): unknown;
+  }>;
+  let original = opened;
+  const prepare: RunJournalEffectRecovery['prepare'] = ({preview, programId, nodeId, maxRows, maxWork}, keys) =>
+    recoveredJournalEffectProgress(runtime.clientRecoverNodeCatalogEffectProgress(original, preview, programId, nodeId,
+      keys, maxRows, maxWork));
+  const recover: RunJournalEffectRecovery['recover'] = async ({members, preview, signal}, recorded, project, lookup) => {
+    const responses = checked(runtime.clientReadNodeCatalogEffectResponses(journal, original,
+      members.map(member => member.claims), access)) as readonly SavedJournalResponse[];
+    for (const saved of responses) {
+      signal?.throwIfAborted();
+      const {member_index: memberIndex, row_index: rowIndex, dispatch} = saved;
+      const stored = runtimeUnboxedReferenceOption(saved.response) as SavedJournalHttpResponse | undefined;
+      let response = stored;
+      let projected;
+      if (stored !== undefined) {
+        projected = await project(memberIndex, rowIndex,
+          {useCid: stored.credential_use_cid, statusCode: stored.status_code, body: stored.body});
+      } else {
+        const resolved = await lookup?.(memberIndex, rowIndex);
+        if (resolved === undefined) continue;
+        const {observation, projected: value} = resolved;
+        response = {credential_use_cid: observation.useCid, status_code: observation.statusCode, body: observation.body};
+        projected = value;
+      }
+      signal?.throwIfAborted();
+      const outcome = journalEffectOutcome(runtime,
+        {claim: members[memberIndex].claims[rowIndex], memberIndex, rowIndex, preview}, dispatch, projected);
+      if (response === undefined || outcome === undefined) continue;
+      if (stored === undefined) {
+        original = checked(runtime.clientSaveNodeCatalogEffectResponse(journal, original, dispatch, response, access)) as object;
+      }
+      const savedOutcome = checked(runtime.clientSaveNodeCatalogEffectOutcome(journal, original, preview,
+        outcome, response, access));
+      original = runtimeField(savedOutcome, 0) as object;
+      recorded(runtimeField(savedOutcome, 1) as readonly unknown[]);
+    }
+  };
+  return {prepare, recover, current: () => original};
 }
 type RouteControls<Member extends MemberRef> = Readonly<{
   moon: ConfirmationRuntime;

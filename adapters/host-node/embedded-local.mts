@@ -931,7 +931,7 @@ function retireEffectCaptureResourceFrame(record: EmbeddedPreparationRecord,
 }
 import {admitCompletedEffectfulCaptureRecord, admitCompletedEffectfulRecoveryRecord, admitPhysicalCompletedEffectfulRecoveryRecord,
   prepareEffectfulCaptureHolding, retireCompletedEffectfulCapture,
-  storeCompletedRunResultSet, suspendCompletedEffectfulComputation} from
+  releasePreparedResults, storeCompletedRunResultSet, suspendCompletedEffectfulComputation} from
   '../host-common/completed-run-publication.mjs';
 import {installNodeClientProgramPreparation, retainPreparedSubmissionFailure} from
   './client-program-preparation.mjs';
@@ -1013,7 +1013,8 @@ import {assertInstalledConnectorTable} from './installed-connectors.mjs';
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {createInstalledEffectSite, isEffectPreSendRefusal, runRecoveredJournalEffect,
   type JournalRecoveredStage} from './installed-effect-site.mjs';
-import {bindRunJournalEffectRecovery} from './installed-row-effect-physical-route.mjs';
+import {bindRunJournalCatalogEffect, bindRunJournalEffectRecovery} from './installed-row-effect-physical-route.mjs';
+import {installedTableCatalogObservation} from './installed-table-effect.mjs';
 import {checkpointView} from './checkpoint-runtime.mjs';
 import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
   installedSourceFor, installedSourceReadAccesses, installedSourceReadBindings,
@@ -6267,6 +6268,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    const catalogReconciliations = new Map<string, Promise<void>>();
+    const catalogProviderInstalled = installedTableCatalogObservation(installedEffect) !== undefined ||
+      installedEffect?.effects?.some(provider => installedTableCatalogObservation(provider) !== undefined) === true;
+    const catalogSelection = moon as typeof moon & Readonly<{
+      clientSelectNodeCatalogEffect(original: unknown, rows: unknown): unknown;
+    }>;
     async function reconcileCombinedRun(request: HostRequest<'reconcile'>) {
       const observed = await observeRun(request);
       const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
@@ -6292,9 +6299,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (selected !== 'none' && selected !== 'physical_stop' && selected !== 'recorded_effect') {
             throw clientOperationError('RunStateObservationUnavailable');
           }
-          return {action: selected, original} as const;
+          const catalog = catalogProviderInstalled && selected === 'recorded_effect'
+            ? runtimeUnboxedReferenceOption(checked(catalogSelection.clientSelectNodeCatalogEffect(
+              original, rows.recordLoan()))) as object | undefined : undefined;
+          return {action: selected, original, catalog} as const;
         }));
         action = selected.action;
+        if (selected.catalog !== undefined) {
+          const key = request.ref.runDefinitionCid;
+          const prior = catalogReconciliations.get(key);
+          if (prior !== undefined) await prior;
+          else {
+            const reconcile = reconcileCatalogEffect(request, selected.catalog, fund, authorized);
+            catalogReconciliations.set(key, reconcile);
+            resumeOperations.retain(reconcile);
+            try { await reconcile; }
+            finally { catalogReconciliations.delete(key); }
+          }
+        }
         if (action === 'physical_stop' && dispatch.operation(request.ref) === undefined) {
           const originalPublication = publication.withStoredPublicationObservation(request.ref, authorized, fund,
             () => true, local.publisher.authorityInScope);
@@ -6538,6 +6560,150 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {if (!retained) release();}
     }
+    function restoreTableSources(
+        retained: Awaited<ReturnType<typeof readPhysicalEffectCapture>>,
+        readGenerations: () => readonly EffectGeneration[],
+        openReader: () => ReturnType<typeof local.publisher.preparePayloadReader>,
+        assertCurrent: () => undefined, signal?: AbortSignal,
+    ): import('./table-capture-recovery.mjs').JournalTableRecovery {
+      const {admitted, sources} = retained;
+      const sourceIndexes = new Map(sources.map(({source, artifact}, index) => [source, {artifact, index}]));
+      return {
+        admitted, sources, current: assertCurrent,
+        async readSavedSource(source, artifact, maxBytes, accept) {
+          assertCurrent();
+          const selected = sourceIndexes.get(source);
+          const original = selected?.artifact === artifact ? readGenerations()[selected.index] : undefined;
+          if (original === undefined || original.file.size > BigInt(maxBytes)) {
+            throw clientOperationError('HostEffectResultPublicationUnavailable');
+          }
+          const size = Number(original.file.size);
+          const result = await openReader().start({...original.file, name: original.file_name,
+            bytes: original.file.size, sha256: original.digest.slice(7)},
+            {maxFileBytes: size, maxReadBytes: 2 * size, windowBytes: 16384}, accept, signal);
+          assertCurrent();
+          return {cid: result.digest, bytes: Number(result.size)};
+        },
+      };
+    }
+    async function reconcileCatalogEffect(request: HostRequest<'reconcile'>,
+        selection: object, fund: ReturnType<typeof bindNodeJournalReadFunding>,
+        authorized: () => boolean) {
+      type Observe = NonNullable<ReturnType<typeof installedTableCatalogObservation>>;
+      type Original = Readonly<{original: EffectResumeOriginal; continuation: string}>;
+      type PublicationInputs = Readonly<{request: Parameters<typeof control.issuePublicationRequest>[2];
+        attempt: Parameters<typeof control.issuePublicationAttempt>[2]}>;
+      type CatalogRuntime = Readonly<{
+        clientOpenNodeCatalogEffectOriginal(journal: typeof local.journal.scopedFacts, original: unknown,
+          namespace: string, scope: string, authority: string, device: bigint, inode: bigint,
+          services: typeof access, submission: typeof fund.submission, evidence: object): unknown;
+        clientReadNodeCatalogEffectSourceGenerations(journal: typeof local.journal.scopedFacts, opened: object,
+          sources: readonly unknown[], authority: string, maxBytes: number, services: typeof access): unknown;
+        clientReadNodeCatalogEffectReceipts(journal: typeof local.journal.scopedFacts, opened: object,
+          preview: unknown, members: readonly unknown[], services: typeof access): unknown;
+        clientCloseNodeCatalogEffectUnpublished(journal: typeof local.journal.scopedFacts, opened: object,
+          receipts: object, services: typeof access, clock: () => bigint): unknown;
+        clientNodeCatalogEffectCanPublish(receipts: object): boolean;
+        clientPrepareNodeCatalogEffectPublication(opened: object, receipts: object, capture: object,
+          preview: unknown, request: object, attempt: object, clock: bigint, limits: object,
+          maxWorkspace: number, sources: readonly unknown[]): unknown;
+      }>;
+      const runtime = moon as unknown as CatalogRuntime;
+      const {signal, ref} = request;
+      const journal = local.journal.scopedFacts;
+      const access = {current: authorized, fund_body: fund.body, fund_run: fund.run,
+        fund_nested: fund.nested, fund_construction: fund.construction};
+      const assertCurrent = (): undefined => {
+        if (!authorized()) throw clientOperationError('RunStateAccessDenied');
+        local.publisher.authorityInScope();
+      };
+      const {authorityCid, device, inode} = observeOriginalLocalPublisherDatabase(local.publisher.view);
+      const clock = () => BigInt(Date.now());
+      const opened = await withCheckpointEvidenceKey(evidence => runtimeUnboxedReferenceOption(checked(
+        runtime.clientOpenNodeCatalogEffectOriginal(journal, selection, ref.namespaceId, ref.authorityScopeCid,
+          authorityCid, device, inode, access, fund.submission,
+          {...evidence, fund: fund.construction}))) as Original | undefined);
+      if (opened === undefined) return;
+      const restored = await restoreApprovedEffect(opened.original, assertCurrent, signal);
+      const retained = await readPhysicalEffectCapture(restored.runDefinition, fund.construction, assertCurrent);
+      const {admitted, sources, connectorRecovery} = retained;
+      const continuation = JSON.parse(opened.continuation) as SavedEffectContinuation &
+        Readonly<{provider: PublicationInputs}>;
+      const identity = opened.original.request;
+      const recovered = {...restored, requestIdentity: identity, requestScope: moon.clientRequestLogicalScope(identity),
+        computation: {preview: admitted.preview, invocation: admitted.invocation,
+          computation: {capturedRun: admitted.capturedRun, manifest: admitted.manifest,
+            computationReceipt: admitted.computationReceipt}, effectSources: sources, connectorRecovery}};
+      const restoredSelection = {moon, control, store: local.publisher.view, continuation, recovered, signal};
+      const provider = recoveredInstalledEffect(restoredSelection as unknown as Parameters<typeof recoveredInstalledEffect>[0]);
+      const observeCatalog = installedTableCatalogObservation(provider);
+      if (observeCatalog === undefined) throw clientOperationError('InstalledTableInstallationChanged');
+      const catalogObservation = bindRunJournalCatalogEffect(moon, journal, opened, access);
+      let reader: ReturnType<typeof local.publisher.preparePayloadReader> | undefined;
+      const prepareReader = () => reader ??= local.publisher.preparePayloadReader(assertCurrent);
+      let generations: readonly EffectGeneration[] | undefined;
+      const tableRecovery = restoreTableSources(retained, () => generations ??=
+        control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source),
+          (_preview, _capture, originals) => checked(runtime.clientReadNodeCatalogEffectSourceGenerations(
+            journal, opened, originals, authorityCid, localContractLimits.maxWireBytes, access)) as readonly EffectGeneration[]),
+        prepareReader, assertCurrent, signal);
+      type Cleanup = Readonly<{release(): unknown; retry(): unknown; status(): Readonly<{pending: boolean}>}>;
+      const cleanups: {prepared: Cleanup}[] = [];
+      const tableSelection = restoredSelection as unknown as Omit<Parameters<Observe>[0],
+        'catalogObservation' | 'tableRecovery' | 'retainRecoveryOwner'>;
+      let failed = false, cause: unknown;
+      try {
+        const facts = await observeCatalog({...tableSelection, catalogObservation, tableRecovery,
+          retainRecoveryOwner(owner) {
+            cleanups.push({prepared: {release: owner.cleanup, retry: owner.cleanup,
+              status: () => ({pending: owner.cleanupPending()})}});
+          }});
+        const current = catalogObservation.current();
+        const receipts = checked(runtime.clientReadNodeCatalogEffectReceipts(journal, current, facts.preview,
+          facts.members.map(member => member.claims), access)) as object;
+        const status = runtimeUnboxedReferenceOption(checked(runtime.clientCloseNodeCatalogEffectUnpublished(
+          journal, current, receipts, access, clock)));
+        if (status !== undefined || !runtime.clientNodeCatalogEffectCanPublish(receipts)) return;
+        const publicationRequest = control.issuePublicationRequest(restored.runDefinition, admitted.definitions,
+          continuation.provider.request, localContractLimits);
+        const attempt = control.issuePublicationAttempt(publicationRequest, restored.runDefinition,
+          continuation.provider.attempt, localContractLimits);
+        const draft = control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source), (preview, capture, originals) =>
+          control.withNodeValuesPublisherOriginals(publicationRequest, attempt, undefined, (request, attempt) =>
+            checked(runtime.clientPrepareNodeCatalogEffectPublication(current, receipts, capture, preview, request,
+              attempt, clock(), {wire_bytes: localContractLimits.maxWireBytes, nodes: localContractLimits.maxNodes,
+                depth: localContractLimits.maxDepth}, localContractLimits.maxNodes, originals)) as object & Readonly<{then?: never}>));
+        publication.commitCatalogEffect(draft, current, receipts, retained.resultSchemas.map(value => value.wire),
+          ({binding, row, physical: original}) => {
+            const opened = prepareReader().observeGeneration({directory: {...original.directory, name: original.directory_name},
+              file: {...original.file, name: original.file_name, bytes: original.file.size}},
+            hostResultStorePolicy.maxObjectBytes, signal);
+            return {binding, point: {namespace: 'publication_payload', key: row.key}, row,
+              physical: {size: original.file.size, assertCurrent: opened.assertCurrent}};
+          }, clock, localContractLimits, {journal: access, fund_construction: fund.construction,
+            principal: local.principal, connection: local.connection});
+      } catch (error) {
+        failed = true;
+        cause = error;
+      } finally {
+        const reading = reader;
+        if (reading !== undefined) cleanups.push({prepared: {
+          release: reading.close, retry: reading.close, status: reading.status,
+        }});
+        if (!failed) {
+          try {
+            for (const {prepared} of cleanups) {
+              await prepared.release();
+              if (prepared.status().pending) throw clientOperationError('PublicationStoreCleanupPending');
+            }
+          } catch (error) {
+            failed = true;
+            cause = error;
+          }
+        }
+        if (failed) await releasePreparedResults(cleanups, cause, control);
+      }
+    }
     async function resumeApprovedEffect(target: EffectResumeTarget, ref: WireRunRef, connection: WireConnection, physical: ResumePhysical) {
       const config = authorization!;
       if (checkpointLimits === undefined) throw clientOperationError('InstalledEffectAuthorizationRequired');
@@ -6684,27 +6850,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     {maxFileBytes: size, maxReadBytes: size, windowBytes: 16384}, undefined, signal);
                   }
                 });
-              function prepareTableRecovery(): import('./table-capture-recovery.mjs').JournalTableRecovery {
-                const sourceIndexes = new Map(sources.map(({source, artifact}, index) => [source, {artifact, index}]));
-                return {
-                  admitted, sources, current: assertResumeCurrent,
-                  async readSavedSource(source, artifact, maxBytes, accept) {
-                    assertResumeCurrent();
-                    const selected = sourceIndexes.get(source);
-                    const original = selected?.artifact === artifact ? readSourceGenerations()[selected.index] : undefined;
-                    if (original === undefined || original.file.size > BigInt(maxBytes)) {
-                      throw clientOperationError('HostEffectResultPublicationUnavailable');
-                    }
-                    const size = Number(original.file.size);
-                    const read = await openReader!().start({...original.file, name: original.file_name,
-                      bytes: original.file.size, sha256: original.digest.slice(7)},
-                      {maxFileBytes: size, maxReadBytes: 2 * size, windowBytes: 16384}, accept, signal);
-                    assertResumeCurrent();
-                    return {cid: read.digest, bytes: Number(read.size)};
-                  },
-                };
-              }
-              const tableRecovery = saved.capture.length === 0 ? prepareTableRecovery() : undefined;
+              const tableRecovery = saved.capture.length === 0
+                ? restoreTableSources(retained, readSourceGenerations, openReader!, assertResumeCurrent, signal)
+                : undefined;
               const provider = recoveredInstalledEffect(selection as unknown as Parameters<typeof recoveredInstalledEffect>[0]);
               const stage = await (provider as Pick<EffectRoute, 'prepareRecovered'>)
                 .prepareRecovered({...selection, ...ports, journalRecovery, tableRecovery, targetReads} as unknown as Parameters<EffectRoute['prepareRecovered']>[0]);

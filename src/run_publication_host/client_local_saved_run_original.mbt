@@ -13,6 +13,7 @@ struct ClientLocalSavedRunOriginal {
     @checkpoint.ResumeIntentState?,
   )?
   cancellable_checkpoint : ClientCheckpointJournalRecord?
+  effect_reconciliation_checkpoint : @checkpoint.SealedCheckpoint?
   effect_retirement_checkpoint : @checkpoint.SealedCheckpoint?
   published_effect_preview : String?
   published_captured_model : Bool
@@ -324,6 +325,18 @@ pub fn[E] inspect_client_local_saved_run_reference(
             )
           }),
           cancellable_checkpoint,
+          effect_reconciliation_checkpoint: checkpoint.bind(value => {
+            if companion &&
+              value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+              value.state.status == @publication.NeedsReconciliation &&
+              value.effect_ledger.any(entry => {
+                entry.state is (@effect.Dispatching | @effect.Unknown)
+              }) {
+              Some(value.artifact)
+            } else {
+              None
+            }
+          }),
           effect_retirement_checkpoint,
           published_effect_preview,
           published_captured_model,
@@ -508,6 +521,13 @@ pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(
     Some({ checkpoint: Some(entries), .. }) => entries[:]
     _ => []
   }
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::effect_reconciliation_checkpoint(
+  self : Self,
+) -> @checkpoint.SealedCheckpoint? {
+  self.effect_reconciliation_checkpoint
 }
 
 ///|
