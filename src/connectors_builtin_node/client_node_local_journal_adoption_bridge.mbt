@@ -268,6 +268,7 @@ struct ClientNodeLocalAccountSubject {
   https_scope : String?
   local_source_scope : String?
   source_submission : Bool
+  checkpoint_connection : String?
 }
 
 ///|
@@ -309,9 +310,34 @@ pub fn client_select_node_local_account_subject(
         https_scope,
         local_source_scope,
         source_submission,
+        checkpoint_connection: None,
       },
       bootstrap.source_file_byte_limit(),
     ),
+  )
+}
+
+///|
+/// Accountless HTTPS can use the retained installation's Checkpoints without
+/// adopting its saved Account as a current dispatch authority.
+#export_name("clientSelectNodeRetainedHttpsCheckpointSubject")
+pub fn client_select_node_retained_https_checkpoint_subject(
+  principal : String,
+  connection : String,
+  scope : String,
+) -> (ClientNodeLocalAccountSubject, (String) -> Int32) {
+  let bootstrap = @publication_host.ConfiguredHttpsHost
+  (
+    {
+      principal,
+      configured: None,
+      bootstrap,
+      https_scope: Some(scope),
+      local_source_scope: None,
+      source_submission: false,
+      checkpoint_connection: Some(connection),
+    },
+    bootstrap.source_file_byte_limit(),
   )
 }
 
@@ -420,7 +446,7 @@ pub fn client_select_node_values_installed_policy(
 ) -> ClientNodeValuesPolicySelection {
   guard originals.length() == 7 else { return Err(InvalidOriginal) }
   let (connection, current_account) = match subject.configured {
-    None => (None, None)
+    None => (subject.checkpoint_connection, None)
     Some((connection, current)) => (Some(connection), Some(current))
   }
   @publication_host.select_client_local_node_values_installed_policy(
@@ -442,6 +468,7 @@ pub fn client_select_node_values_installed_policy(
     local_source_scope=subject.local_source_scope,
     source_submission=subject.source_submission,
     current_account~,
+    accountless_checkpoints=subject.checkpoint_connection is Some(_),
   ).map(value => {
     let (policy, data_policy) = value
     let (principal, connection, named_result) = @publication_host.client_local_node_values_installed_control(
@@ -457,6 +484,15 @@ pub fn client_select_node_values_installed_policy(
       policy.account_file(),
     )
   })
+}
+
+///|
+#export_name("clientNodeValuesPolicyAllowsOperation")
+pub fn client_node_values_policy_allows_operation(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  operation : String,
+) -> Bool {
+  policy.allows_operation(operation)
 }
 
 ///|

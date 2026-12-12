@@ -578,6 +578,8 @@ pub fn client_node_values_cancellation_authority(() -> Bool, () -> Unit) -> () -
 
 pub fn client_node_values_matches_reference_read_scope(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String) -> Bool
 
+pub fn client_node_values_policy_allows_operation(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String) -> Bool
+
 pub fn client_node_values_prework_cleanup_ready(ClientNodeValuesPreworkStopFacts, Bool) -> Bool
 
 pub fn client_node_values_publication_original(@run_publication_host.ClientLocalNodeValuesFirstWrite) -> ClientNodeValuesPublication
@@ -6402,7 +6404,7 @@ pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendVa
 
 pub fn client_require_node_published_result(@run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> @run_publication_host.ClientLocalNodeValuesInstalledPolicy
 
-pub fn client_resolve_node_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices, ClientNodeModelEvidenceStorage?) -> ClientNodeEffectAnswer
+pub fn client_resolve_node_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding?, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices, ClientNodeModelEvidenceStorage?, @run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> ClientNodeEffectAnswer
 
 pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
 
@@ -6471,6 +6473,8 @@ pub fn client_select_node_local_publication_store(ClientNodeLocalJournalInstalla
 pub fn client_select_node_local_store_authority(String, String, Bytes) -> Result[String, @run_publication_host.ClientLocalProductConfigurationIssue]
 
 pub fn client_select_node_model_resume_publication(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, () -> Int64, ClientNodeEffectJournalAccess) -> Result[(ClientNodeValuesPublication, @run_publication.PublicationContract, String), ClientNodePublicationWriteIssue]
+
+pub fn client_select_node_retained_https_checkpoint_subject(String, String, String) -> (ClientNodeLocalAccountSubject, (String) -> Int32)
 
 pub fn client_select_node_retained_standard_source_subject(AuthorizationAccount, String, String) -> (ClientNodeLocalAccountSubject, (String) -> Int32)?
 
@@ -8749,7 +8753,7 @@ pub(all) struct ClientNodeEffectPublisherAccess {
 
 pub(all) struct ClientNodeEffectResolutionInput {
   scope : ClientNodeEffectCheckpointScope
-  resume_binding : @checkpoint_runtime.ResumeBinding
+  waiting_binding : @run_publication_host.ClientEffectWaitingBinding
   checkpoint_cid : String
   resolution_wire : String
   approval_evidence_wire : String

@@ -131,7 +131,7 @@ async ({root, directory, run, recordTarball}) => {
       : approvalOnly ? [{name: 'approval',
         pattern: '^public Model (local|https): cancellation retains a sent unknown across restart$', count: 2}]
       : [{name: 'Local and shared', pattern: '^public Model(?: local)?:', count: 56},
-        {name: 'HTTPS', pattern: '^public Model https:', count: 32}];
+        {name: 'HTTPS', pattern: '^public Model https:', count: 34}];
     const passedNames: string[] = [];
     if (!cancellationOnly && !approvalOnly) {
       recoveryGroups.push({name: 'Source and Model',

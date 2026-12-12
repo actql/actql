@@ -714,7 +714,7 @@ pub(all) struct ClientNodeEffectCheckpointScope {
 ///|
 pub(all) struct ClientNodeEffectResolutionInput {
   scope : ClientNodeEffectCheckpointScope
-  resume_binding : @checkpoint.ResumeBinding
+  waiting_binding : @publication_host.ClientEffectWaitingBinding
   checkpoint_cid : String
   resolution_wire : String
   approval_evidence_wire : String
@@ -1324,7 +1324,7 @@ fn read_node_configured_checkpoint_resolution(
     input.scope,
     checkpoint_id,
     access,
-    effect_binding=@publication_host.ExactResumeBinding(input.resume_binding),
+    effect_binding=input.waiting_binding,
     close_cancelled_model=storage is None,
   ).bind(original => {
     match original {
@@ -2547,10 +2547,11 @@ pub fn client_resolve_node_checkpoint(
   store_authority_cid : String,
   device : UInt64,
   inode : UInt64,
-  resume_binding : @checkpoint.ResumeBinding,
+  resume_binding : @checkpoint.ResumeBinding?,
   answer : ClientNodeEffectAnswerInput,
   services : ClientNodeEffectResolutionServices,
   storage : ClientNodeModelEvidenceStorage?,
+  installed_policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
 ) -> ClientNodeEffectAnswer {
   let { checkpointCid, resolutionWire, approvalEvidenceWire, } = answer
   let store_binding = match
@@ -2581,6 +2582,15 @@ pub fn client_resolve_node_checkpoint(
       target_resume_target: None,
     }
   }
+  let answer_without_account = installed_policy.can_answer_without_account(
+    authority_scope_cid,
+  )
+  let waiting_binding = match resume_binding {
+    Some(binding) if !answer_without_account =>
+      @publication_host.ExactResumeBinding(binding)
+    None if answer_without_account => @publication_host.ConfiguredMetadata
+    _ => return refused("invalid", "InvalidResolution")
+  }
   fn answered(
     status : String,
     decision : @checkpoint.ResolutionDecision,
@@ -2605,9 +2615,21 @@ pub fn client_resolve_node_checkpoint(
     {
       wire,
       committed_run_definition_cid,
-      resume_target,
-      model_resume_target,
-      target_resume_target,
+      resume_target: if answer_without_account {
+        None
+      } else {
+        resume_target
+      },
+      model_resume_target: if answer_without_account {
+        None
+      } else {
+        model_resume_target
+      },
+      target_resume_target: if answer_without_account {
+        None
+      } else {
+        target_resume_target
+      },
     }
   }
   let limits = @checkpoint.installed_checkpoint_wire_limits()
@@ -2616,7 +2638,7 @@ pub fn client_resolve_node_checkpoint(
       journal,
       {
         scope,
-        resume_binding,
+        waiting_binding,
         checkpoint_cid: checkpointCid,
         resolution_wire: resolutionWire,
         approval_evidence_wire: approvalEvidenceWire,
