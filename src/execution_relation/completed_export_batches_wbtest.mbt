@@ -365,6 +365,48 @@ test "Native save identity and batched replay match single-row bytes and both di
 }
 
 ///|
+test "independent Result encodings preserve canonical bytes and logical CID" {
+  let wire =
+    #|[{"values":{"schema":{"flag":{"type":"boolean","nullable":true},"n":{"type":"number","nullable":true},"text":{"type":"string","nullable":true},"wide":{"type":"int64","nullable":true},"fixed":{"type":"decimal","precision":20,"scale":2,"nullable":true}},"rows":[{"flag":true,"n":-1.25e100,"text":"\u65e5\u672c\u8a9e\n\ud83d\ude00","wide":"9223372036854775807","fixed":"9007199254740993.01"},{"flag":false,"n":0,"text":"","wide":"-9223372036854775808","fixed":"-9007199254740993.01"},{"flag":null,"n":null,"text":null,"wide":null,"fixed":null}]},"as":"v"},{"select":["flag","n","text","wide","fixed"]}]
+  let owner = bound_pipeline(wire)
+  let source = export_fixture(owner)
+  let encode = (work, rows) => {
+    let stream = save_identity_stream(source, 4096)
+    let text = StringBuilder()
+    while true {
+      let (progress, _) = advance_completed_output_export_whole_rows(
+        stream, work, 80, rows,
+      ).unwrap()
+      if progress.batch is Some(part) {
+        text.write_string(part)
+      }
+      if progress.complete {
+        break
+      }
+    }
+    let (receipt, tail) = finish_completed_relation_export(stream).unwrap()
+    text.write_string(tail)
+    let cid = completed_relation_export_identity(receipt).cid
+    let physical = output_stream_identity(
+        completed_relation_export_content(receipt),
+      ).0
+    cancel_completed_export_receipt(receipt.rows)
+    (text.to_string(), cid, physical)
+  }
+  let (text, cid, digest) = encode(7, 1)
+  let (second, second_cid, second_digest) = encode(64, 3)
+  assert_eq(@utf8.encode(text), @utf8.encode(second))
+  assert_eq(cid, second_cid)
+  assert_eq(digest, second_digest)
+  assert_eq(digest, "sha256:" + @sha.text_hex(text).unwrap())
+  assert_eq(
+    cid,
+    "sha256:" +
+    @sha.text_hex("{\"sort\":\"relation\",\"value\":" + text + "}").unwrap(),
+  )
+}
+
+///|
 test "Native save identity still refuses an oversized row behind pending complete rows" {
   let schema = "{\"n\":{\"type\":\"number\",\"nullable\":true}}"
   let source = save_identity_fixture(schema, "[{\"n\":1},{\"n\":123456789}]")

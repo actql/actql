@@ -29,6 +29,7 @@ struct Store {
   // Exact ownership acquired but not yet confirmed in the durable allocation
   // record. Capacity stays with this Store until persistence and reclaim finish.
   pending_allocations : Map[String, RecordedAllocation]
+  verified_result_staging : Map[String, (String, Bool)]
   active_readers : Map[String, Int32]
   mut closed : Bool
   // Existing close responsibility; no new I/O is admitted after retirement starts.
@@ -1550,6 +1551,7 @@ fn open_store_owned_with_custody(
     active_writers: Map([]),
     pending_writers: Map([]),
     pending_allocations: Map([]),
+    verified_result_staging: Map([]),
     active_readers: Map([]),
     closed: false,
     retiring: false,
@@ -2153,6 +2155,7 @@ fn Store::admit_initial_payload(
     @publication.PublicationContract,
     @publication.PublicationContract,
   )? = None,
+  staging? : NativeStagedResult,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_payload_admission_transaction(() => {
     match load_record(store_write.read_access(), key) {
@@ -2172,6 +2175,25 @@ fn Store::admit_initial_payload(
       }
       Err(Database(@sqlite.NotFound)) => ()
       Err(issue) => return Err(issue)
+    }
+    if staging is Some(staging) {
+      let record = staging.record
+      match store_write.read_access().read(RESULT_STAGING_NAMESPACE, key) {
+        Ok(row) if row.revision == 0L && row.body == record.encode() => ()
+        Ok(_) => return Err(StateCollision)
+        Err(issue) => return Err(Database(issue))
+      }
+      match
+        self.database.release_capacity_in_transaction(
+          "publication_payload",
+          record.reservation(),
+          staging.reserved_bytes,
+          1L,
+        ) {
+        Ok(true) => ()
+        Ok(false) => return Err(RecoveryRequired)
+        Err(issue) => return Err(Database(issue))
+      }
     }
     match
       store_write.reserve_capacity_in_transaction(
@@ -2265,6 +2287,7 @@ fn Store::begin_payload_in_scope(
     @publication.PublicationContract,
     @publication.PublicationContract,
   )? = None,
+  staged? : NativeStagedResult,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
   if original is Some((attempt, run)) &&
     (
@@ -2316,6 +2339,7 @@ fn Store::begin_payload_in_scope(
       key,
       @utf8.encode(initial),
       original~,
+      staging?=staged,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -2347,6 +2371,14 @@ fn Store::begin_payload_in_scope(
         }
       }
     Err(issue) => return Err(issue)
+  }
+  if staged is Some(stage) {
+    return self.finish_payload_allocation(
+      store_write,
+      request,
+      writing,
+      stage.writer,
+    )
   }
   // Record the allocation intent before creation; the name alone never
   // authorizes deleting an entry found there.
@@ -2445,6 +2477,18 @@ fn Store::begin_payload_in_scope(
     }
   }
   observe(self, "allocated")
+  self.finish_payload_allocation(store_write, request, writing, physical)
+}
+
+///|
+fn Store::finish_payload_allocation(
+  self : Store,
+  store_write : @sqlite.NativeStoreWrite,
+  request : @payload.PublicationPayloadRequest,
+  writing : @payload.PublicationPayloadRecord,
+  physical : @filesystem.Writer,
+) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  let key = record_key(request)
   let owned = match
     protocol(
       @payload.prepare_publication_payload_owned(
@@ -2650,6 +2694,7 @@ pub fn PayloadWriter::seal(
 fn PayloadWriter::seal_in_scope(
   self : PayloadWriter,
   store_write : @sqlite.NativeStoreWrite,
+  physical_digest? : String,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -2663,10 +2708,16 @@ fn PayloadWriter::seal_in_scope(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let digest = @sha.finish_hex(self.hash) catch {
-      _ => return Err(StateCollision)
+    let digest = match physical_digest {
+      Some(digest) => digest
+      None => {
+        let hex = @sha.finish_hex(self.hash) catch {
+          _ => return Err(StateCollision)
+        }
+        "sha256:" + hex
+      }
     }
-    guard @payload.PayloadDigest::admit("sha256:" + digest) is Some(digest) else {
+    guard @payload.PayloadDigest::admit(digest) is Some(digest) else {
       return Err(StateCollision)
     }
     self.sealed_original = Some((payload_generation(physical), digest))
@@ -3817,7 +3868,8 @@ pub fn NativePublicationWrite::commit_publication(
       depth: max_depth,
     }
     let stage = preparation => {
-      self.stage_checked_publication(
+      self
+      .stage_checked_publication(
         store_write,
         preparation,
         context,
@@ -3826,6 +3878,21 @@ pub fn NativePublicationWrite::commit_publication(
         recover_prepared,
         write.retain_confirmation,
       )
+      .bind(committed => {
+        if effectful is Some(_) {
+          return Ok(committed)
+        }
+        self
+        .confirm_result_staging_for_publication(
+          store_write,
+          bindings,
+          @publication.publication_contract_identity(run_definition),
+          @publication.publication_contract_identity(attempt),
+          key,
+          identity,
+        )
+        .map(_ => committed)
+      })
     }
     let result = committed => {
       public_index_entry_cid: identity,
@@ -6393,6 +6460,30 @@ fn Store::reclaim_payload_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
+  match
+    store_write
+    .read_access()
+    .read_with_body_limit(
+      RESULT_STAGING_NAMESPACE,
+      material_generation_cid,
+      1024L,
+    ) {
+    Ok(row) => {
+      if row.revision == 1L {
+        return Err(ExistingPayload)
+      }
+      let staging = match
+        read_result_staging_record(material_generation_cid, row) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      return self
+        .recover_result_staging_row(store_write, staging, row)
+        .map(_ => ())
+    }
+    Err(@sqlite.NotFound) => ()
+    Err(issue) => return Err(Database(issue))
+  }
   let record = match
     load_record(store_write.read_access(), material_generation_cid) {
     Ok(value) => value
@@ -6415,6 +6506,7 @@ pub fn Store::recover(
 fn Store::recover_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
+  retain_other_seals~ : Bool = false,
   recover_private_results~ : Bool = true,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
   if self.closed {
@@ -6433,16 +6525,20 @@ fn Store::recover_in_scope(
       Err(issue) => return Err(issue)
     }
   }
+  let mut reclaimed = match
+    self.recover_result_staging(store_write, retain_other_seals~) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let mut cursor = ""
   let mut retained = match recover_captured_content_records(store_write, self) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let store_read = store_write.read_access()
-  let mut reclaimed = 0
   if recover_private_results {
     match recover_private_effect_results(self, store_write, None) {
-      Ok(value) => reclaimed = value
+      Ok(value) => reclaimed += value
       Err(issue) => return Err(issue)
     }
   }
@@ -6656,7 +6752,12 @@ fn Store::close_in_scope(
         }
       }
     } else {
-      match self.recover_in_scope(store_write, recover_private_results~) {
+      match
+        self.recover_in_scope(
+          store_write,
+          retain_other_seals=true,
+          recover_private_results~,
+        ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }

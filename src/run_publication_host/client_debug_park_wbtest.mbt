@@ -274,18 +274,42 @@ fn verify_combined_debug_write_plan(
     )
   }
   assert_true(physical(None) is Err(ChangedOriginal))
-  assert_true(physical(Some(entry)) is Err(Observation("foreign")))
-  observed_receipt.val = Some({ ..entry.receipt.row, body: b"another receipt", })
-  assert_true(physical(Some(entry)) is Err(Observation("foreign")))
-  observed_receipt.val = Some(entry.receipt.row)
+  // Preparing the claim offers the receipt guard to the Write without re-reading it.
   let claimed = physical(Some(entry)).unwrap()
-  let (guards, _, _) = client_local_node_values_start_step_rows(claimed)
+  let (guards, before, claimed_body) = client_local_node_values_start_step_rows(
+    claimed,
+  )
   assert_true(
     guards.any(guarded => {
       guarded.namespace_name == receipt.target.namespace_name &&
+      guarded.row.key == receipt.target.key &&
+      guarded.row.revision == 0L &&
       guarded.row.body == receipt.body
     }),
   )
+  fn read_after_claim(table, key, limit) {
+    if table == "client_runs" && key == before.key {
+      Ok(
+        Some({ ..before, revision: before.revision + 1L, body: claimed_body, }),
+      )
+    } else {
+      read_after_resume(table, key, limit)
+    }
+  }
+  fn observe_claim() {
+    observe_client_local_node_values_start_step(
+      claimed,
+      reference,
+      read_after_claim,
+      _ => Ok(()),
+      "foreign",
+    )
+  }
+  assert_true(observe_claim() is Err("foreign"))
+  observed_receipt.val = Some({ ..entry.receipt.row, body: b"another receipt", })
+  assert_true(observe_claim() is Err("foreign"))
+  observed_receipt.val = Some(entry.receipt.row)
+  assert_true(observe_claim() is Ok(_))
   guard pending.companion is Compiled(compiled) else {
     fail("expected a compiled Run")
   }
