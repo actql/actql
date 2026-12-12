@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createHostObservationConnection } from '../host-common/observation.mjs';
-import { openNodeStoreOwnerLease } from '../host-common/sqlite-transaction.mjs';
+import { openStoreOwnerLease } from '../store-local/publication-store-ownership.mjs';
 import { assertStoreOwnerAvailable, assertStoreOwnerHeld, observeStoreOwnerAcquisitions }
   from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import { localSqliteCombinedFormat } from '../store-local/local-sqlite-format.generated.mjs';
@@ -172,7 +172,7 @@ for (const profile of [undefined, 'mock']) {
       assert.deepEqual(await b.result('answer').all(), expectedRows);
       await second.close();
       assert(active.every(db => !db.isOpen));
-      assert.equal(openNodeStoreOwnerLease(publication).close(), true);
+      assert.equal(openStoreOwnerLease(publication).close(), true);
     } finally {
       try { await first?.close(); } finally {
         try { await second?.close(); } finally { process.chdir(cwd); }
@@ -229,7 +229,7 @@ test('Local startup failure holds the same physical Store until its close is con
     assert.equal(acquired.length, 1);
     assert.strictEqual(acquired[0], originalOwner);
     assert.equal(originalOwner.isOpen, false);
-    const successor = openNodeStoreOwnerLease(publication);
+    const successor = openStoreOwnerLease(publication);
     try {
       assert.equal(acquired.length, 2);
       assert.notStrictEqual(acquired[1], originalOwner);
