@@ -6,13 +6,14 @@
 // ActQL output.
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
-import {appendFileSync} from 'node:fs';
+import {appendFileSync, existsSync} from 'node:fs';
 import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {after, type TestContext} from 'node:test';
 import type {AddressInfo} from 'node:net';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -25,6 +26,8 @@ import {connect, RequestHeld} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from
   '../../../host-node/embedded-local.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {localSqliteCombinedFormat, localSqlitePublicationFormat} from
+  '../../../store-local/local-sqlite-format.generated.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
   '../host/installed-salesforce-site.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION,
@@ -397,14 +400,40 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
 
   const count = (predicate: (item: (typeof org.seen)[number]) => boolean) => org.seen.filter(predicate).length;
   const prefix = '/services/data/v62.0/';
-  // The durable objects of a held Effect, by role, from the Store's own
-  // physical holding manifests (never by guessing file names or taking a
-  // manifest's first entry):
+  // Select the durable objects of a held Effect by role. Both storage paths
+  // use the original Effect input to distinguish upstream dependencies.
   // - 'effect-input': the Effect input body, named by an `effect-source`
   //   holding;
   // - 'upstream-dependency': a body only the `effect-capture` holding names,
   //   such as an acquired Program's upstream Stage Result.
   const heldObjects = async () => {
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journalPath = join(hostRoot, stateDirectory, journalDatabaseFile);
+    if (existsSync(journalPath)) {
+      const journal = new DatabaseSync(journalPath, {readOnly: true});
+      try {
+        const select = journal.prepare('SELECT record_key AS key, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ? ORDER BY record_key');
+        const inputs = select.all('effect_source_custody').map(row =>
+          JSON.parse(String(row.body)) as {payload_request: string; physical_digest: string});
+        const requests = new Set(inputs.map(input => input.payload_request));
+        const inputDigests = new Set(inputs.map(input => input.physical_digest));
+        const results = join(hostRoot, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+        const effects: string[] = [], dependencies: string[] = [];
+        for (const row of select.all('publication_payload')) {
+          const record = JSON.parse(String(row.body)) as {
+            state: string; request_json: string; physical_digest: string;
+          };
+          if (record.state !== 'sealed') continue;
+          assert.match(String(row.key), /^sha256:[a-f0-9]{64}$/u);
+          const path = join(results, 'payload-' + String(row.key).slice(7));
+          if (requests.has(record.request_json)) effects.push(path);
+          else if (!inputDigests.has(record.physical_digest)) dependencies.push(path);
+        }
+        return {'effect-input': effects, 'upstream-dependency': dependencies};
+      } finally {
+        journal.close();
+      }
+    }
     const holdings: {namespace: string; objects: string[]}[] = [];
     const walk = async (directory: string) => {
       for (const entry of await readdir(directory, {withFileTypes: true})) {
