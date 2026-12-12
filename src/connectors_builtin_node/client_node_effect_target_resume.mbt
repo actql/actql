@@ -311,7 +311,16 @@ pub fn client_node_target_read_resume_current(
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> @node_journal.HostError? {
-  let sampled = clock()
+  node_target_read_resume_current_issue(rows, opened, access.current, clock())
+}
+
+///|
+fn node_target_read_resume_current_issue(
+  rows : @node_sqlite.SqliteRecordLoan,
+  opened : ClientNodeTargetReadResume,
+  current : () -> Bool,
+  sampled : Int64,
+) -> @node_journal.HostError? {
   if sampled >= opened.admission.lease_expires_ms {
     return Some(node_effect_journal_error("ResumeClaimStale"))
   }
@@ -323,7 +332,7 @@ pub fn client_node_target_read_resume_current(
     opened.points,
     opened.admission.approval,
     at,
-    access.current,
+    current,
   )
 }
 
