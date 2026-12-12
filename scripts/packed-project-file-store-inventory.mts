@@ -11,6 +11,8 @@ import type {assertRecordWorkflowWork} from '../adapters/host-node/fixtures/work
 export const packedProjectFileStoreInventoryCases = Object.freeze([
   Object.freeze({case: 'rows101', writes: 101, definitions: 1, rows: 101,
     sourceAcquisitions: 1, sourceAttempts: 101}),
+  Object.freeze({case: 'members2', writes: 2, definitions: 2, rows: 1,
+    sourceAcquisitions: 0, sourceAttempts: 0}),
   Object.freeze({case: 'members17', writes: 17, definitions: 17, rows: 1,
     sourceAcquisitions: 0, sourceAttempts: 0}),
 ]);
@@ -18,13 +20,18 @@ const fixtureMembers = [
   'scripts/fixtures/packed-project-file-store-inventory.mjs',
   'scripts/fixtures/project-file-store-inventory-cases.mjs',
   'scripts/fixtures/project-file-store-ledger-observation.mjs',
+  'scripts/fixtures/model-resource-cut.fixture.mjs',
   'scripts/fixtures/project-file-store-progress-observation.mjs',
   'scripts/fixtures/project-effect-dependency-observation.mjs',
   'scripts/fixtures/record-approval/scoped-fds.fixture.mjs',
   'adapters/host-node/fixtures/work-observation.fixture.mjs',
 ];
 
-type Phase = 'capture' | 'approve' | 'saved';
+const phases = ['capture', 'approve', 'saved'] as const;
+type Phase = typeof phases[number];
+export const packedProjectFileStoreInventoryPhases = packedProjectFileStoreInventoryCases.flatMap(
+  ({case: selectedCase}) => phases.map(phase => ({case: selectedCase, phase})),
+);
 type SelectedCase = typeof packedProjectFileStoreInventoryCases[number];
 type PhaseObservation = {
   case: unknown;
@@ -181,7 +188,7 @@ export async function runPackedProjectFileStoreInventory({prepared, root, reposi
     const previous: PhaseObservation[] = [];
     let primary: unknown;
     try {
-      for (const phase of ['capture', 'approve', 'saved'] as const) {
+      for (const phase of phases) {
         const record: PhaseRecord = {case: selected.case, phase, status: 'running', completed: false,
           startedAt: new Date().toISOString()};
         report.cases.push(record);

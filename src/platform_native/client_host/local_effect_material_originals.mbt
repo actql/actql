@@ -44,10 +44,10 @@ pub fn native_client_retained_effect_materials_run(
 }
 
 ///|
-fn effect_material_original_packet_wire(
+fn prepare_effect_material_original_packet(
   packet : NativeClientEffectMaterialOriginalPacket,
-) -> Result[String, NativeClientRunJournalIssue] {
-  @host.client_effect_material_journal_packet_wire(packet).map_err(issue => {
+) -> Result[(String, Array[(String, String)]), NativeClientRunJournalIssue] {
+  @host.prepare_client_effect_material_journal_packet(packet).map_err(issue => {
     match issue {
       Encoding => Encoding
       CapacityExceeded => CapacityExceeded
@@ -58,13 +58,25 @@ fn effect_material_original_packet_wire(
 ///|
 fn read_effect_material_original_packet(
   wire : String,
+  database : @sqlite.Database,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   NativeClientEffectMaterialOriginalPacket,
   NativeClientRunJournalIssue,
 ] {
-  @host.read_client_effect_material_journal_packet(wire).map_err(_ => {
-    CustodyLost
-  })
+  let fund = run_metadata_construction(database, reads)
+  @host.read_client_effect_material_journal_packet(
+    wire,
+    (namespace_name, key) => {
+      match read_client_journal_value(database, namespace_name, key, reads) {
+        Ok(row) => Ok(Some({ key, revision: row.revision, body: row.body, }))
+        Err(@sqlite.NotFound) => Ok(None)
+        Err(issue) => Err(Physical(issue))
+      }
+    },
+    CustodyLost,
+    fund_workspace=fund.map(reserve => bytes => reserve(bytes, 1L, 1L)),
+  )
 }
 
 ///|
@@ -214,7 +226,8 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     run_definition_cid: @publication.publication_contract_identity(definition),
     submission_reference: reference.wire,
   }
-  let wire = match effect_material_original_packet_wire(packet) {
+  let (wire, material_chunks) = match
+    prepare_effect_material_original_packet(packet) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
@@ -310,6 +323,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     authority.scope,
     authority.current_for(self.journal, request),
     effect_material_originals=Some(wire),
+    effect_material_chunks=material_chunks,
     publication_policy_originals=policy_wire,
     local_run_policy_original~,
     run_observation_originals=Some(observation),
@@ -472,7 +486,8 @@ fn[R] NativeLocalHostConnection::read_submitted_effect_material_original(
     guard record.effect_material_originals is Some(wire) else {
       return Err(MissingEffectMaterialOriginal)
     }
-    let packet = match read_effect_material_original_packet(wire) {
+    let packet = match
+      read_effect_material_original_packet(wire, self.journal.database) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

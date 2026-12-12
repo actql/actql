@@ -167,6 +167,16 @@ export function bindCombinedKeyedRawPublication(
         commitPhysicalHolding: holding.commitPhysicalHolding, retirePhysicalHolding: holding.retirePhysicalHolding,
         preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence};
     },
+    async effectCapture() {
+      await initialize();
+      return {
+        storeAuthorityCid: configuration.storeAuthorityCid,
+        preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence,
+        inspectPhysicalHolding: holdingReaders.inspectPhysicalHolding, readPhysicalHoldingDeletion,
+        commitPhysicalHolding: holding.commitPhysicalHolding,
+        retirePhysicalHolding: holding.retirePhysicalHolding,
+      };
+    },
     async putSemantic(...args: Parameters<typeof putSemantic>) {
       await initialize();
       return putSemantic(...args);

@@ -315,6 +315,7 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   authority_scope_cid : String,
   current_authorization : Bool,
   effect_material_originals~ : String? = None,
+  effect_material_chunks~ : Array[(String, String)] = [],
   publication_policy_originals~ : String? = None,
   local_run_policy_original~ : @host.ClientLocalRunPolicyOriginal? = None,
   run_observation_originals~ : @host.ClientRunObservationOriginals? = None,
@@ -521,7 +522,23 @@ fn NativeClientRunJournal::accept_original_submitted_run(
             None => return Err(MissingEffectMaterialOriginal)
             Some(existing) if existing != packet =>
               return Err(ChangedEffectMaterialOriginal)
-            Some(_) => ()
+            Some(existing) =>
+              match
+                @host.read_client_effect_material_journal_packet(
+                  existing,
+                  (table, key) => {
+                    client_journal_read(
+                      self.database,
+                      table,
+                      key,
+                      reads=Some(operations.reads),
+                    )
+                  },
+                  CustodyLost,
+                ) {
+                Ok(_) => ()
+                Err(issue) => return Err(issue)
+              }
           }
         }
         if local_run_policy_originals is Some(packet) &&
@@ -544,6 +561,18 @@ fn NativeClientRunJournal::accept_original_submitted_run(
         Some(packet) => {
           if current_fence is Some(current) && !current() {
             return Err(AuthorizationDenied)
+          }
+          for (key, body) in effect_material_chunks {
+            match
+              (operations.insert)(
+                "client_task_run_materials",
+                key,
+                @utf8.encode(body),
+              ) {
+              Ok(0L) => ()
+              Ok(_) => return Err(CustodyLost)
+              Err(issue) => return Err(Physical(issue))
+            }
           }
           match
             self.save_with_operations(
