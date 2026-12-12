@@ -121,8 +121,13 @@ for (const [setting, authorization] of authorizationSettings) {
       }
       const allowed = setting === 'allow';
       assert.equal(dispatches, allowed ? 1 : 0);
-      assertObservation(directory, allowed ? once : none,
-        allowed ? combined : setting === 'signing-only' ? legacySigned : legacy);
+      if (allowed) {
+        assertObservation(directory, once, combined);
+      } else {
+        journal.assertNoJournal(directory);
+        assert.equal(journal.transactionCount(directory), 0);
+        console.log(JSON.stringify({setting: basename(directory), ...none, ...journal.databaseFiles(directory)}));
+      }
     } finally {
       try {await client?.close();}
       finally {

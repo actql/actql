@@ -1146,6 +1146,12 @@ async function exercisePackedGraphArgumentChecks(mode: Mode) {
       sourceOpens, sourceIo: sourceIo - before.sourceIo, sourceReads: sourceReads - before.sourceReads,
       sourceReadSessions: sourceReadSessions - before.sourceReadSessions};
     for (const directory of directories) {
+      if (mode === 'remote') {
+        // These fresh HTTPS Hosts omit authorization. Public Graph CHECK is
+        // still available without opening a Journal or admitting any Run.
+        journal.assertNoJournal(directory);
+        continue;
+      }
       const row = journal.counts(directory);
       for (const key of ['runs', 'dispatchReservations', 'physicalReservations'] as const) value[key] += row[key];
     }

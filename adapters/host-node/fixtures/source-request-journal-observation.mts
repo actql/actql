@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {realpathSync} from 'node:fs';
+import {existsSync, realpathSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import type {TestContext} from 'node:test';
@@ -42,6 +42,13 @@ export function observeSourceRequestJournal(t: Pick<TestContext, 'mock'>, instal
   return {
     counts: () => readSnapshot((prepare, combinedJournal) =>
       combinedJournal ? combinedCounts(prepare) : separateCounts(prepare)),
+    unopenedCounts() {
+      assert.deepEqual([...opens], [], 'read-only HTTPS leaves the request Journal unopened');
+      assert.equal(existsSync(combined) || existsSync(separate), false,
+        'read-only HTTPS leaves the request Journal uncreated');
+      return {runs: 0, dispatchReservations: 0, physicalReservations: 0,
+        submissions: 0, issuedSubmissions: 0};
+    },
     keyedAdmissions: () => readSnapshot((prepare, combinedJournal) => {
       // The installed keyed Source route writes its raw inventory at admission.
       // Require that original even when a future Host selects another journal.

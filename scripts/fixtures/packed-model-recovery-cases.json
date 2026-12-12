@@ -1,4 +1,6 @@
 [
+  "public Model https: a signed approved answer commits after reopening without an Account",
+  "public Model https: a signed rejected answer commits after reopening without an Account",
   "public Model https: a stopped scope prevents any send when a two-scope Run restarts",
   "public Model https: after COMMIT reply loss separates original cancellation from physical stop",
   "public Model https: approval and process restart retain one Run and physical calls 0→1→1",
