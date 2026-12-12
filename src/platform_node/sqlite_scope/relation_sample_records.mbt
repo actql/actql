@@ -5,8 +5,8 @@ pub struct SqliteRelationSampleOrdinals {
 }
 
 ///|
-/// The receipt ordinals remain after expiry, as in the original two MAX
-/// lookups. The projection yields only the old 64-bit scalar values.
+/// The latest Journal ordinal comes from the end of the partial index.
+/// The Run ordinal still uses the Run's key range and includes expired receipts.
 pub fn SqliteRecordLoan::relation_sample_ordinals(
   self : Self,
   run_key : String,
@@ -14,14 +14,7 @@ pub fn SqliteRecordLoan::relation_sample_ordinals(
   self.require_current()
   let statement = sqlite_prepare_record(
     self.database,
-    (
-      #|SELECT
-      #|  COALESCE((SELECT MAX(substr(body, 364, 8)) FROM main.actql_records
-      #|    WHERE namespace = 'client_relation_sample_adoptions'), zeroblob(8)) AS journal,
-      #|  COALESCE((SELECT MAX(substr(body, 372, 8)) FROM main.actql_records
-      #|    WHERE namespace = 'client_relation_sample_adoptions' AND record_key > ?1 AND record_key < ?2),
-      #|    zeroblob(8)) AS run
-    ),
+    READ_RELATION_SAMPLE_ORDINALS,
   )
   let row = sqlite_relation_sample_query(
     statement,

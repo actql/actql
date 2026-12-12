@@ -113,6 +113,8 @@ extern "js" fn sample_point_test_database() -> SqliteDatabase =
   #|  const database = new DatabaseSync(':memory:');
   #|  database.exec(`CREATE TABLE actql_records (namespace TEXT NOT NULL, record_key TEXT NOT NULL,
   #|    revision INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY (namespace, record_key)) STRICT`);
+  #|  database.exec(`CREATE UNIQUE INDEX actql_relation_sample_adoption_ordinal
+  #|    ON actql_records(substr(body, 364, 8)) WHERE namespace = 'client_relation_sample_adoptions'`);
   #|  const insert = database.prepare("INSERT INTO actql_records VALUES ('client_relation_sample_adoptions', ?, 0, ?)");
   #|  const cid = digit => 'sha256:' + digit.repeat(64);
   #|  for (const [run, sample, journalOrdinal, runOrdinal] of [['a', 'c', 13n, 2n], ['a', 'b', 12n, 1n], ['e', 'b', 258n, 1n]]) {
