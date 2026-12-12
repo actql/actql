@@ -126,7 +126,7 @@ type Installation = Readonly<{
   now(): string;
   observeAdmission?(ref: Reference, requestId: string): void;
   authorizeAdmission?(submission: Submission): void;
-  debugProfile?(submission: Submission, intent: object): string | undefined;
+  debugProfile?(submission: Submission, intent: object): Readonly<{profile: string; current(): boolean}> | undefined;
   prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSourceSubmissionOriginal,
     retained?: Omit<RetainedRun, 'saved'>): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
@@ -203,15 +203,16 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
 
   function admitAndStart(submission: Submission, prepared: NodeValuesSourceSubmissionOriginal, bound: BoundPlan,
       policy: InstalledPolicy, sources?: PreparedSources, retained?: RetainedRun & {ref: Reference},
-      debugProfile?: string) {
+      debugEntry?: ReturnType<NonNullable<Installation['debugProfile']>>) {
     const {plan, requested, managedRun} = bound;
     const definition = plan.runDefinition;
     if (!isDispatchDefinition(definition) ||
         prepared.current() !== true) throw unavailable();
     const {referenceWire, intent, authorityScopeCid, observedAt, maxRecords,
       current, fundBody, fundSubmission, fundRun, fundEncode} = prepared;
-    const currentAdmission = debugProfile === undefined || retained !== undefined ? current : () =>
-      current() === true && original.debugProfile?.(submission, intent) === debugProfile;
+    const currentAdmission = debugEntry === undefined ? current : () =>
+      current() === true && debugEntry.current();
+    const sampleProfile = debugEntry?.profile ?? retained?.debug?.profile;
     const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid: definition.identity});
     if (retained !== undefined && (retained.ref.namespaceId !== ref.namespaceId ||
         retained.ref.authorityScopeCid !== ref.authorityScopeCid || retained.ref.runDefinitionCid !== ref.runDefinitionCid)) {
@@ -295,7 +296,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       reserved => original.failPreDispatch!(submission, reserved, current, policy));
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...dispatchSources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
-        ...(debugProfile === undefined ? {} : {combinedDebugEntry: true, sampleProfile: debugProfile,
+        ...(sampleProfile === undefined ? {} : {combinedDebugEntry: true, sampleProfile,
           retainedDebugEntry: retained?.debug?.entry}),
         ...(publication === undefined ? {} :
           {completePublication: publication.complete,
@@ -323,17 +324,19 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       return observeFailure(error);
     }
     const {bound, policy} = selected;
-    let debugProfile: string | undefined;
+    let debugEntry: ReturnType<NonNullable<Installation['debugProfile']>>;
     try {
-      debugProfile = original.debugProfile?.(submission, prepared.intent);
-      if (debugProfile !== undefined && (!('compilation' in bound) || 'prepareSources' in bound)) throw unavailable();
+      debugEntry = original.debugProfile?.(submission, prepared.intent);
+      if (debugEntry !== undefined && (!('compilation' in bound) || 'prepareSources' in bound)) {
+        throw Object.assign(new Error('ClientProgramUnsupported'), {code: 'ClientProgramUnsupported'});
+      }
     } catch (error) {
       return observeFailure(error);
     }
     if (bound.model === true && original.bindModelJournal === undefined) throw unavailable();
     return 'prepareSources' in bound && bound.prepareSources !== undefined
       ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources), observeFailure)
-      : admitAndStart(submission, prepared, bound, policy, undefined, undefined, debugProfile);
+      : admitAndStart(submission, prepared, bound, policy, undefined, undefined, debugEntry);
   }
 
   async function resumeRetainedRun(prepared: NodeValuesSourceSubmissionOriginal, ref: Reference, retained: RetainedRun) {
@@ -352,7 +355,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const {bound, policy} = selected;
     if (bound.model === true || bound.terminal === true) throw unavailable();
     const sources = 'capturedTask' in bound ? await bound.prepareSources() : undefined;
-    await admitAndStart(request, prepared, bound, policy, sources, {...retained, ref}, retained.debug?.profile);
+    await admitAndStart(request, prepared, bound, policy, sources, {...retained, ref});
   }
 
   function bindEffectCheckpoint({current, fundBody, fundRun, fundEncode}: EffectWaitFunding,

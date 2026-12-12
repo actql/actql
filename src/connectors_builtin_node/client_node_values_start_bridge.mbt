@@ -526,20 +526,6 @@ pub fn client_observe_node_values_physical_claim(
     fund_submission,
     current,
   ).bind(_ => {
-    if claim.sample_start is Some(sample) {
-      guard client_node_submission_read_point(
-          physical_read,
-          sample.target.namespace_name,
-          sample.target.key,
-          sample.body.length().to_int64(),
-        )
-        is Ok(Some(row)) &&
-        row.key == sample.target.key &&
-        row.revision == 0L &&
-        row.body == sample.body else {
-        return Err(2)
-      }
-    }
     let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
       claim.receipt,
     )

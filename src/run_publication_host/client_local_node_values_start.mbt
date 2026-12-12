@@ -527,27 +527,13 @@ pub fn[E] prepare_client_local_node_values_start_step(
           entry.matches_dispatch(
             observed.row,
             reopened=pending.reopened_debug_park is Some(_),
-          ) => {
-          let { namespace_name, row, } = entry.receipt
-          match
-            confirm_node_values_exact_row(
-              read,
-              namespace_name,
-              row.key,
-              row.revision,
-              row.body,
-              custody_lost,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(Observation(issue))
-          }
+          ) =>
           (
             observed.submission,
             entry.run.revision,
             entry.run.body,
             Some(entry.receipt),
           )
-        }
         _ => return Err(ChangedOriginal)
       }
     }

@@ -119,15 +119,9 @@ export function bindCombinedDebugJournal(moon: unknown, journal: NodeValuesJourn
       : reserve(Number(bytes)) === undefined;
     const accepted = debugResult(runtime.clientCommitNodeCombinedDebugResume(saved, scoped, wire,
       rows => new Date(Number(now(rows, fund))).toISOString(), live, receipt, fund.nested)) as Acceptance;
-    if (!live()) fail('ClientRunDebugEntryDenied');
-    if (expected !== undefined) {
-      if (accepted.task === undefined || recordDebugBoundary === undefined) fail('ClientRunDebugEntryOriginalUnavailable');
-      recordDebugBoundary(accepted.task);
-    }
     return {park, accepted};
   }
   const debug: DebugJournal = {
-    parkDebugEntry() {return fail('ClientRunDebugEntryOriginalUnavailable');},
     parkCombinedEntry({ref, expectedRevision, current: check, entryStep}) {
       const boundary = runtime.clientNodeCombinedDebugBoundary(entryStep?.stepId, entryStep?.logicalMapCid);
       const park = commitPark(ref, check, expectedRevision, boundary);
@@ -152,7 +146,14 @@ export function bindCombinedDebugJournal(moon: unknown, journal: NodeValuesJourn
         input);
       if (!('controlRevision' in original)) return fail('ClientRunDebugEntryRevisionConflict');
       const handoff = {...original, ...accepted};
-      input.capture(handoff);
+      // This handoff belongs to the original Driver after a known commit.
+      // The request actor's current authority only governs the public reply.
+      input.capture(handoff, () => {
+        if (accepted.task === undefined || recordDebugBoundary === undefined) {
+          fail('ClientRunDebugEntryOriginalUnavailable');
+        }
+        recordDebugBoundary(accepted.task);
+      });
       return handoff;
     },
     debugPauseCurrent(ref, input) {

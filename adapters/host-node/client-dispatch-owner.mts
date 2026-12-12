@@ -71,12 +71,16 @@ type DebugDefinition = NonNullable<Parameters<Journal['acceptDebugTaskResume']>[
 type DebugEntryResume = Parameters<NonNullable<Parameters<Journal['acceptDebugEntryResume']>[1]['capture']>>[0] &
   Readonly<{entry?: object}>;
 type AcceptDebugTaskResume = Parameters<Journal['acceptDebugTaskResume']>;
-export type DebugJournal = Pick<Journal, 'parkDebugEntry' | 'parkDebugTask' | 'debugPauseCurrent' |
-  'acceptDebugEntryResume' | 'readRetainedRelationSample'> & {
-    parkCombinedEntry?(input: Omit<Parameters<Journal['parkDebugEntry']>[1], 'expiresAt'>):
-      ReturnType<Journal['parkDebugEntry']>;
-    acceptDebugTaskResume(ref: AcceptDebugTaskResume[0], input: AcceptDebugTaskResume[1] & {controlRevision: number},
-      control: AcceptDebugTaskResume[2]): ReturnType<Journal['acceptDebugTaskResume']>;
+export type DebugJournal = Pick<Journal, 'parkDebugTask' | 'debugPauseCurrent' |
+  'acceptDebugEntryResume' | 'readRetainedRelationSample'> & (
+    Pick<Journal, 'parkDebugEntry'> | {
+      parkCombinedEntry(input: Omit<Parameters<Journal['parkDebugEntry']>[1], 'expiresAt'>):
+        ReturnType<Journal['parkDebugEntry']>;
+    }) & {
+    acceptDebugTaskResume(ref: AcceptDebugTaskResume[0], input: Omit<AcceptDebugTaskResume[1], 'capture'> & {
+      controlRevision: number;
+      capture(value: Parameters<AcceptDebugTaskResume[1]['capture']>[0], recordBoundary?: () => void): unknown;
+    }, control: AcceptDebugTaskResume[2]): ReturnType<Journal['acceptDebugTaskResume']>;
   };
 export type DebugControl = Parameters<Journal['parkDebugEntry']>[3] &
   Parameters<Journal['acceptDebugTaskResume']>[2] & Parameters<Journal['readRetainedRelationSample']>[3];
@@ -512,7 +516,7 @@ export function installNodeRelationSampleDebugEntry(moon: DebugMoon, observeAcco
       parkEntry(identity: unknown, expectedRevision: number, deadline?: number) {
         const original = live;
         if (original === undefined || activated || waiting !== undefined ||
-            typeof journal.parkDebugEntry !== 'function' || typeof journal.acceptDebugEntryResume !== 'function') {
+            typeof journal.acceptDebugEntryResume !== 'function') {
           throw new Error('ClientRunDebugEntryOriginalUnavailable');
         }
         requireCurrent(original);
@@ -522,8 +526,10 @@ export function installNodeRelationSampleDebugEntry(moon: DebugMoon, observeAcco
           ref: original.authority.ref, expectedRevision, current,
           ...(projectedStep === undefined ? {} : {entryStep: projectedStep}),
         };
-        const parked = deadline === undefined ? journal.parkCombinedEntry?.(selection) :
-          journal.parkDebugEntry(identity, {...selection, expiresAt: deadline}, moon, control);
+        const parked = 'parkCombinedEntry' in journal
+          ? (deadline === undefined ? journal.parkCombinedEntry(selection) : undefined)
+          : (deadline === undefined ? undefined :
+            journal.parkDebugEntry(identity, {...selection, expiresAt: deadline}, moon, control));
         requireCurrent(original);
         if (parked?.kind === 'expired') throw new Error('ClientRunDebugEntryExpired');
         if (parked?.kind !== 'parked' || parked.revision !== expectedRevision + 1 ||
@@ -641,8 +647,8 @@ export function installNodeRelationSampleDebugEntry(moon: DebugMoon, observeAcco
         const reconciliationRequired = () => Object.assign(new Error('ClientRunDebugEntryReconciliationRequired'),
           {code: 'ClientRunDebugEntryReconciliationRequired'});
         resuming = true;
-        const allowed = () => waiting === wait && !hostClosing && current() && authorize() === true &&
-          current() && !hostClosing && waiting === wait;
+        const ownerCurrent = () => live === original && waiting === wait && !hostClosing && current();
+        const allowed = () => ownerCurrent() && authorize() === true && ownerCurrent();
         try {
           if (!allowed() || resumeAllowed.call(moon, original.profile, original.owner, original.setup,
             original.account, original.authority.principalId, site) !== true || !allowed()) {
@@ -662,7 +668,7 @@ export function installNodeRelationSampleDebugEntry(moon: DebugMoon, observeAcco
             result = journal.acceptDebugEntryResume(original.authority.ref, {commandWire, current: allowed, receiptOriginal,
               capture(witness: DebugEntryResume) {
                 try {
-                  if (!allowed()) throw new Error('ClientRunDebugEntryDenied');
+                  if (!ownerCurrent()) throw new Error('ClientRunDebugEntryDenied');
                   if (witness?.kind !== 'resume_accepted' || witness.revision !== wait.parked.revision + 1 ||
                       typeof witness.commandCid !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(witness.commandCid) ||
                       (witness.until !== 'step' && witness.until !== 'terminal')) {
@@ -682,9 +688,9 @@ export function installNodeRelationSampleDebugEntry(moon: DebugMoon, observeAcco
             result = journal.acceptDebugTaskResume(original.authority.ref, {
               commandWire, startRevision: original.startRevision, stepId: wait.parked.stepId, nextStepId: wait.parked.nextStepId,
               controlRevision: wait.parked.controlRevision, committedGeneration: wait.parked.committedGeneration,
-              current: allowed, receiptOriginal, capture(witness) {
+              current: allowed, receiptOriginal, capture(witness, recordBoundary) {
                 try {
-                  if (!allowed()) throw new Error('ClientRunDebugEntryDenied');
+                  if (!ownerCurrent()) throw new Error('ClientRunDebugEntryDenied');
                   if (witness?.kind !== 'resume_accepted' || witness.revision !== wait.parked.revision + 1 ||
                       witness.controlRevision !== wait.parked.controlRevision || witness.stepId !== wait.parked.stepId ||
                       witness.nextStepId !== wait.parked.nextStepId ||
@@ -692,11 +698,12 @@ export function installNodeRelationSampleDebugEntry(moon: DebugMoon, observeAcco
                       (witness.until !== 'step' && witness.until !== 'terminal')) {
                     throw new Error('ClientRunDebugEntryOriginalUnavailable');
                   }
+                  recordBoundary?.();
                   checked(resume.call(moon, original.profile, original.owner, original.setup, original.account,
                     original.authority.principalId, site, original.startRevision,
                     witness.controlRevision, witness.stepId, witness.nextStepId ?? '', witness.committedGeneration,
                     witness.until === 'step'));
-                  if (!allowed()) throw new Error('ClientRunDebugEntryDenied');
+                  if (!ownerCurrent()) throw new Error('ClientRunDebugEntryDenied');
                   original.revision = witness.revision;
                   stopWaiting(wait);
                 } catch (cause) {
@@ -992,6 +999,12 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     step, resourceUsage, now, authorityScopeCid, namespaceId, storeAuthorityCid, retainedRelationOutput,
   });
 
+  function hostClosingPark(entry: Entry) {
+    const primary = entry.primaryFailure instanceof CapturedRunPublicationError
+      ? entry.primaryFailure.primaryFailure : entry.primaryFailure;
+    return primary instanceof DebugPauseHostClosing;
+  }
+
   async function observeStop(entry: Entry) {
     if (entry.terminalOutcome === 'cancelled' && installedJournal !== undefined &&
         !await confirmNodeRunCancellation({ref: entry.ref, journal: installedJournal.journal, store: installedJournal.store,
@@ -1007,12 +1020,10 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
       entry.stopObserved = true;
       return;
     }
-    const primary = entry.primaryFailure instanceof CapturedRunPublicationError
-      ? entry.primaryFailure.primaryFailure : entry.primaryFailure;
     const {journal, store} = requireInstalledJournal();
     await observeNodeRunStop({ref: entry.ref, journal, store, checkpoints,
       moon, control, cleanupConfirmed: true, physicalStopConfirmed: true},
-    {failureObserved: !entry.abort.signal.aborted && !(primary instanceof DebugPauseHostClosing)});
+    {failureObserved: !entry.abort.signal.aborted && !hostClosingPark(entry)});
     entry.stopObservationPending = false;
     entry.stopObserved = true;
   }
@@ -1766,7 +1777,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
               entry.observeStoppedBeforeWork = undefined;
               const observe = physical.output(execution);
               entry.observeSettledExecution = receipt => {
-                const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
+                const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure') &&
+                  !hostClosingPark(entry);
                 return observe(receipt, failureObserved, valuesStop.checkpoint);
               };
               valuesStop.retainExecution = undefined;
@@ -2292,7 +2304,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
       if (original !== entry) return;
       // Untouched entry parks have no physical start. Started parks still
       // retire through the existing physical Driver and the same cleanup.
-      if (original.waitingForDebugEntry || original.physicalStarted) original.debugControl?.beginDrain?.();
+      if (original.waitingForDebugEntry && combinedDebug === undefined) closeDebugControl(original);
+      else if (original.waitingForDebugEntry || original.physicalStarted) original.debugControl?.beginDrain?.();
     },
   });
   const drain: typeof drainTracked = waitForDeliveries => {

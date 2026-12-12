@@ -1423,6 +1423,84 @@ test('a signed observed Host resumes the original Debug Run and reopens its rece
     }
   });
 
+test('signed HTTPS rejects Debug serialization before creating a Run or entering Compute',
+  {timeout: 30000}, async t => {
+    const directory = await mkdtemp(join(scratch, 'debug-unsupported-serialization-'));
+    const host = await remoteHost(t, signedObservedDebugAuthorization(), {directory,
+      observation: createHostObservationConnection({deliver() {}})});
+    const client = await host.as('owner-token');
+    t.after(async () => {
+      await client.close();
+      await host.close();
+      await rm(directory, {recursive: true, force: true});
+    });
+    const program = {version: 'actql/0.1', id: 'debug-unsupported-serialization', stages: [{
+      id: 'source', inputs: {}, steps: [
+        {values: {schema: {id: {type: 'number', nullable: false}}, rows: [{id: 1}]}, as: 'selected'},
+        {serialize: {format: 'jsonl', fields: ['id'], name: 'one.jsonl', preserve_order: true}, as: 'attachment'},
+      ], results: {answer: {from: 'attachment', fields: ['content', 'name', 'media_type', 'size_bytes', 'row_count']}},
+    }], results: {answer: {from: {stage: 'source', result: 'answer'}}}};
+    await assert.rejects(client.start(program, {executionProfile: 'debug'}), error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      assert.equal(error.outcome?.problem?.code, 'ClientProgramUnsupported');
+      return true;
+    });
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const db = new DatabaseSync(join(directory, 'state', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const {records} = db.prepare("SELECT COUNT(*) AS records FROM actql_records " +
+        "WHERE namespace IN ('client_runs', 'client_local_execution_owners')").get();
+      assert.equal(records, 0);
+    } finally {db.close();}
+    assert.equal(host.dispatches(), 0);
+  });
+
+test('a disconnected HTTPS resume still wakes the original Debug owner after receipt COMMIT',
+  {timeout: 30000}, async t => {
+    let resumeResponse, disconnected = false;
+    const exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      const result = exec.call(this, sql);
+      if (resumeResponse === undefined || disconnected || sql !== 'COMMIT') return result;
+      if (this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() === undefined) return result;
+      if (this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_run_control_receipts'").get() === undefined) {
+        return result;
+      }
+      disconnected = true;
+      // Notify the real HTTP observer synchronously before the Journal
+      // returns this committed acceptance to the original Driver.
+      resumeResponse.destroy();
+      resumeResponse.emit('close');
+      return result;
+    });
+
+    const host = await remoteHost(t, signedObservedDebugAuthorization(), {
+      observation: createHostObservationConnection({deliver() {}}),
+      httpObserver: {response(request, response) {
+        if (request.url === '/actql/client/0.1/resume-run') resumeResponse = response;
+      }},
+    });
+    const original = await host.as('owner-token');
+    const resumer = await host.as('owner-token');
+    t.after(async () => {await Promise.all([original.close(), resumer.close()]);});
+
+    const run = await original.start(JSON.parse(document), {executionProfile: 'debug'});
+    const park = await waitFor(async () => {
+      const view = await run.inspect();
+      return view.run_state.status === 'paused' ? view : undefined;
+    });
+    const attached = await resumer.attach(run.ref);
+    const command = await attached.prepareResume({operationId: 'resume-with-disconnected-reply',
+      expectedRevision: park.run_state.control_revision, until: 'terminal'});
+    await assert.rejects(attached.resume(command));
+    assert.equal(disconnected, true);
+    const receipt = await run.lookupControlOperation(resumeControlOperationRef(command));
+    assert.equal(receipt.state, 'found');
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
+    assert.equal(host.dispatches(), 1);
+  });
+
 test('a committed Debug resume receipt survives process exit before the original claim', {timeout: 60000}, async t => {
   const fixture = process.env.ACTQL_TEST_COMMITTED_DEBUG_DIRECTORY;
   const open = directory => remoteHost(t, signedObservedDebugAuthorization(), {directory,

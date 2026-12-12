@@ -66,7 +66,6 @@ pub fn WriteRows::insert(Self, String, String, Bytes) -> Unit
 pub fn WriteRows::insert_relation_sample(Self, String, @run_publication_host.ClientRelationSampleAdoption, Bytes, @run_publication_host.ClientRelationSamplePayload, Int64, Int64, () -> Bool, (Int64) -> Bool) -> Result[Unit, @sqlite_scope.SqlitePointIssue]
 pub fn WriteRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
 pub fn WriteRows::record_writer(Self) -> @sqlite_scope.SqliteRecordWriteLoan
-pub fn WriteRows::retire_relation_sample(Self, String, String, String, Int64, Int32, (Int64) -> Bool, () -> Bool, (BytesView, Int64) -> Bool) -> Result[Bool, @sqlite_scope.SqlitePointIssue]
 
 // Type aliases
 

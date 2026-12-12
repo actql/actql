@@ -119,13 +119,7 @@ test "combined control history observes only the authorized Saved Run" {
     nodes,
     depth,
   ).unwrap()
-  let mutation = client_combined_control_receipt_mutation(
-    cid("d"),
-    definition,
-    scope,
-    7,
-    receipt,
-  ).unwrap()
+  let mutation = client_combined_control_receipt_mutation(cid("d"), 7, receipt).unwrap()
   let receipt_wire = @publication.run_evidence_value_json(receipt)
   assert_eq(mutation.body, @utf8.encode(receipt_wire))
   assert_true(mutation.expected_revision is None)

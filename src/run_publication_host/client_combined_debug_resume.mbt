@@ -9,6 +9,14 @@ pub(all) enum ClientCombinedDebugResumeIssue {
 }
 
 ///|
+fn combined_debug_park_superseded(saved : ClientLocalSavedRunOriginal) -> Bool {
+  guard saved.snapshot.state_original is Some(state) else { return false }
+  let status = state.original.status
+  @checkpoint.run_outcome_terminal(status) ||
+  status is @publication.NeedsReconciliation
+}
+
+///|
 fn combined_debug_run(
   saved : ClientLocalSavedRunOriginal,
   during_task : Bool,
@@ -24,8 +32,7 @@ fn combined_debug_run(
     row.revision < 2147483647L else {
     return None
   }
-  if saved.snapshot.state_original is Some(state) &&
-    @checkpoint.run_outcome_terminal(state.original.status) {
+  if combined_debug_park_superseded(saved) {
     return None
   }
   Some((row, run))
@@ -152,6 +159,10 @@ pub fn read_client_combined_debug_park(
 ) -> Result[(Int32, ClientDebugPark)?, ClientCombinedDebugResumeIssue] {
   guard current() else { return Err(CombinedDebugResumeDenied) }
   guard saved.original.run.debug_park is Some(park) else { return Ok(None) }
+  // A published stop supersedes the parked boundary in read-only views.
+  if !refuse_expired && combined_debug_park_superseded(saved) {
+    return Ok(None)
+  }
   guard combined_debug_run(saved, park.task is Some(_)) is Some((row, _)) &&
     row.revision > 0L &&
     client_debug_park_timestamp(observed_at) is Some(at) &&
@@ -355,8 +366,6 @@ pub fn prepare_client_combined_debug_resume(
   let receipt_write = match
     client_combined_control_receipt_mutation(
       row.key,
-      run.definition,
-      scope,
       row.revision.to_int(),
       receipt,
     ) {

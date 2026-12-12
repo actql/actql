@@ -87,21 +87,11 @@ fn combined_control_receipt_reference(
 /// Prepare the unchanged original for inclusion in the winning acceptance Write.
 fn client_combined_control_receipt_mutation(
   run_key : String,
-  definition : @publication.PublicationContract,
-  authority_scope_cid : String,
   accepted_from : Int32,
   receipt : @publication.RunEvidenceValue,
 ) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue] {
   let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
-  guard valid_client_request_cid(run_key) &&
-    accepted_from > 0 &&
-    combined_control_receipt_reference(
-      receipt,
-      definition,
-      authority_scope_cid,
-      accepted_from.to_int64(),
-    )
-    is Some(_) else {
+  guard valid_client_request_cid(run_key) && accepted_from > 0 else {
     return Err(Encoding)
   }
   guard @publication.run_evidence_value_fits(receipt, bytes, nodes, depth) else {
