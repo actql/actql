@@ -173,7 +173,8 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         // Publish and run under this same finite authored policy. The Local
         // default row profile is a different Check Environment identity.
         hostCapacityPolicy: base.host_policy_profile.capacity,
-        authorization: {...(checkpointServices ? {leaseMs: deferred === 'settlement' ? 1000 : deferred ? 15000 : 1000,
+        authorization: {...(checkpointServices ? {
+          ...(deferred === 'settlement' ? {leaseMs: 1000} : deferred ? {leaseMs: 15000} : {}),
           ...(interruptedSettlement ? {faultInjection(step) {
             if (step !== 'infer_model_settlement_committed' || settlementResponseLost) return;
             settlementResponseLost = true;

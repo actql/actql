@@ -633,7 +633,8 @@ if (phase === 'cancel-recovery-commit-refused') {
     return originalSqliteExec.call(this, sql);
   };
 }
-const checkpointAuthorization = {checkpointTtlMs, leaseMs: options.leaseMs ?? 1000,
+const checkpointAuthorization = {checkpointTtlMs,
+  ...(options.leaseMs === undefined ? {} : {leaseMs: options.leaseMs}),
   ...(options.maxReviewBytes === undefined ? {} : {maxReviewBytes: options.maxReviewBytes}),
   ...(options.resumeAfterAnswer === undefined ? {} : {resumeAfterAnswer: options.resumeAfterAnswer}),
   // The old independent fence is still present for configurations on the old Journal.
