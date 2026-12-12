@@ -1,3 +1,5 @@
+import {DatabaseSync} from 'node:sqlite';
+import {collectionProgram} from './fixtures/packed-collection-program.fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -105,7 +107,6 @@ type CollectionReport = {
   resourceRecovery?: FixtureOutput; previousSaved?: {initialRows?: unknown; rereadRows?: unknown; rows?: object[]; submits?: number; complete?: boolean};
   publicBudgetReread?: unknown; [property: string]: unknown;
 };
-type CollectionProgram = (count: number) => string;
 type CollectionRun = (ports: CollectionPorts) => Promise<unknown>;
 type EffectOutcome = Omit<Parameters<typeof assertMockEffectControlOutcome>[0], 'workObservation'> & {
   workObservation: Omit<Parameters<typeof assertRecordWorkflowWork>[0], 'totals'>;
@@ -635,7 +636,7 @@ async function collectionBudgetPorts() {
   const body = tree.body.find(value => value.type === 'TryStatement')!.block;
   // Execute the actual fixture with explicit public/diagnostic ports, not a
   // substitute Core, Ledger, installed acceptance, or successful budget run.
-  return {project: load('originalBudgetRefusal'), program: load('collectionProgram') as CollectionProgram, budgetProgram: load('oversizedRowProgram') as () => string, largeProgram: load('largeRowProgram'),
+  return {project: load('originalBudgetRefusal'), program: collectionProgram, budgetProgram: load('oversizedRowProgram') as () => string, largeProgram: load('largeRowProgram'),
     memoryProgram: load('memoryRecoveryProgram'), workProject: load('originalControlWorkRefusal'),
     memoryProject: load('originalAcceptedMemoryRefusal'), publicProject: load('originalPublicBudget'), exact: load('exactRows'),
     recovery: load('sameHostSmallResult'), createPrevious: load('createPreviousSavedResult'), readPrevious: load('readPreviousSavedResult'),
@@ -648,23 +649,18 @@ async function collectionBudgetPorts() {
     })();`)(load('originalBudgetReread')) as CollectionRun};
 }
 
-test('collection boundary fixtures keep all required rows and the original larger SQL statements', async () => {
-  const {program} = await collectionBudgetPorts();
-  // Independently authored SQL preimages: the two small boundaries use four
-  // decimal digits. The 10001 and 100000 preimages are the unchanged originals.
-  const vectors: [count: number, joins: number, expected: string][] = [
-    [9999, 3, '8b3ac12a23adcd04de6e233b7af641877c850828a2cd7ad63542aadbf1b8d732'],
-    [10000, 3, 'd69db9da997b604154532e813d456d7fdb451d9c437a34a47e48c8fb8fccfc1c'],
-    [10001, 4, 'e08621d979f5d66165dde28775aa1223a2e87fec1c149434bc2dfe01b43da368'],
-    [100000, 4, 'c52de9923d4708bd3b27efe171fcbbc5d44566a8c23a1d42d1644647dc0804b0'],
-  ];
-  for (const [count, joins, expected] of vectors) {
-    const sql = program(count);
-    assert.equal(createHash('sha256').update(sql).digest('hex'), expected);
-    assert.equal([...sql.matchAll(/ CROSS JOIN /gu)].length, joins);
-    assert(sql.endsWith(` < ${count}`));
-    assert(sql.includes('SELECT 0 AS n FROM'));
-  }
+test('collection boundary fixtures emit the complete original rows', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    for (const count of [9999, 10000, 10001, 100000]) {
+      let rows = 0;
+      for (const row of db.prepare(collectionProgram(count)).iterate()) {
+        assert.deepEqual(Object.entries(row), [['n', 0]]);
+        rows++;
+      }
+      assert.equal(rows, count);
+    }
+  } finally {db.close();}
 });
 
 test('normal budget evidence requires the original pre-send snapshot and exact exceeded Core quantities', async () => {

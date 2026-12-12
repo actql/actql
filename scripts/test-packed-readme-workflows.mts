@@ -368,7 +368,7 @@ export async function completedLargeRowCapture(collection: string, capturePid?: 
 async function runCollectionConsumer({prepared, root, repository, command, report, cleanup}: ConsumerOptions) {
   const collection = join(root, 'collection'); await mkdir(collection);
   const members = ['scripts/fixtures/packed-result-collection.mjs',
-    'scripts/fixtures/record-approval/scoped-fds.fixture.mjs'];
+    'scripts/fixtures/packed-collection-program.fixture.mjs', 'scripts/fixtures/record-approval/scoped-fds.fixture.mjs'];
   for (const path of members) {
     await mkdir(dirname(join(collection, path)), {recursive: true});
     await copyFile(join(repository, path), join(collection, path));
