@@ -998,14 +998,16 @@ const execute = async () => { try {
         const reservation = audit.prepare(`SELECT 1 FROM actql_records
           WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`);
         assert.ok(reservation.get(state.run_id));
-        if (options.finishWaitingModel === 'cancel') await run!.cancel();
+        const cancellation = options.finishWaitingModel === 'cancel'
+          ? await cancelPausedModelRun(run!, deadline)
+          : undefined;
         const closed = await until(async () => {
           const observed = await run!.status();
           return observed.status === 'cancelled' ? observed : undefined;
         });
         assert.equal(closed.run_id, state.run_id);
         await until(() => reservation.get(state.run_id) === undefined);
-        output({runId: closed.run_id, status: closed.status, sourceCaptureReleased: true});
+        output({runId: closed.run_id, status: closed.status, sourceCaptureReleased: true, cancellation});
         return;
       } finally {audit.close();}
     }
