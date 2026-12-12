@@ -90,7 +90,7 @@ type Gate = Authorization['gate'] & Cleanup;
 type AuthorizeFacts = Readonly<{
   runId: string; runDefinitionCid: string; runDefinition: unknown; unitId: string;
   declaredResults: readonly string[]; reviewWire: string; continuationWire: string;
-  projectReview(policy: ReviewArgs[1], limits: ReviewArgs[2]): SynchronousRuntimeData;
+  projectReview(policy: ReviewArgs[1], limits: ReviewArgs[2]): ReturnType<PreviewControl['projectEffectComputationReview']>;
   requestedStop?: unknown; assertRequestedStopCurrent?: Current;
   beforeDefer(): void | Promise<void>; targetReads?: TargetReads;
 }>;
@@ -141,7 +141,7 @@ type CapturedFacts = Facts & Readonly<{
   retainEffectResults?: import('./installed-row-effect-capture-entry.mjs').EffectResultRetention;
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
-  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[]): void;
+  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
   completeDirectEffect?(stage: JournalEffectCapture,
     admission: Extract<Awaited<ReturnType<typeof authorizeCapturedEffectSet>>, {kind: 'dispatch'}>,
     continuationWire: string): Promise<Readonly<{status: 'published' | 'needs_reconciliation' | 'failed_effect_set'}>>;
@@ -597,6 +597,7 @@ export async function runRecoveredJournalEffect<Value>({
   facts: Facts;
   prepare(ports: Readonly<{retainRecoveryOwner(owner: Physical): void;
     retainConstructionOwner(owner: Construction): void;
+    retainRecoveryResources(owner: RecoveryResources): void;
     retainAuthorization(owner: Cleanup): void}>): Awaitable<Readonly<{
       stage: JournalRecoveredStage; targetReads?: TargetReads;
     }>>;
@@ -613,6 +614,7 @@ export async function runRecoveredJournalEffect<Value>({
   const {stage, targetReads} = await prepare({
     retainRecoveryOwner: custody.attachPhysical,
     retainConstructionOwner: custody.retainConstruction,
+    retainRecoveryResources: custody.retainRecoveryResources,
     retainAuthorization: custody.retainAuthorization,
   });
   custody.attach(stage);
@@ -816,7 +818,8 @@ export function createInstalledEffectSite({environmentWire,
         const gate = await authorization(scopedFacts, stage, async () => {
           facts.assertUpdateSelectionCurrent?.();
           if ('captureWire' in stage) {
-            facts.retainEffectCapture!(stage.captureWire, stage.apply.members.flatMap(member => member.claims));
+            facts.retainEffectCapture!(stage.captureWire, stage.apply.members.flatMap(member => member.claims),
+              stage.computation.capturedRun.identity);
             return;
           }
           // The approved continuation must be able to reconstruct exact

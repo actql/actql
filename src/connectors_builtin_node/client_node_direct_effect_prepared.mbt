@@ -9,21 +9,21 @@ pub struct ClientNodeDirectEffectPrepared {
 }
 
 ///|
-/// Seal the two original evidence rows and the Prepared ledger in the same
-/// Journal write. A missing response leaves recoverable evidence only.
-#export_name("clientCommitNodeDirectEffectPrepared")
-pub fn client_commit_node_direct_effect_prepared(
+/// Reserve the existing physical capture for an immediately allowed Run.
+/// The reservation alone grants no dispatch authority.
+#export_name("clientReserveNodeDirectEffectCapture")
+pub fn client_reserve_node_direct_effect_capture(
   journal : @node_journal.Journal,
   claimed : ClientNodeValuesPhysicalClaim,
   preview : @publication.EffectPreviewIdentity,
   continuation_wire : String,
   capture : ClientNodeEffectCheckpointCapture,
   storage : ClientNodeModelEvidenceStorage,
-  max_reservations : Int64,
+  locator : ClientNodeEffectCaptureLocator,
   fund_run : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
-) -> Result[ClientNodeDirectEffectPrepared, @node_journal.HostError] {
+) -> Result[ClientNodeDirectEffectPendingCapture, @node_journal.HostError] {
   let invalid = node_effect_journal_error(
     "ClientEffectRunJournalOriginalUnavailable",
   )
@@ -37,13 +37,13 @@ pub fn client_commit_node_direct_effect_prepared(
     namespace_name: execution_key.namespace_name,
     row: { key: execution_key.key, revision: 0L, body: execution_body, },
   }
-  commit_node_direct_effect_prepared(
+  reserve_node_direct_effect_prepared(
     journal,
     original,
     continuation_wire,
     capture,
     storage,
-    max_reservations,
+    locator,
     (_, continuation_cid) => {
       claimed.step
       .prepare_direct_effect_ledger(
@@ -63,28 +63,28 @@ pub fn client_commit_node_direct_effect_prepared(
 ///|
 /// The existing ReadAccess or Model claim lends only the original Run. This
 /// entry is called after a separate immediate Effect Commit was authorized.
-#export_name("clientCommitNodeDirectResumedEffectPrepared")
-pub fn client_commit_node_direct_resumed_effect_prepared(
+#export_name("clientReserveNodeDirectResumedEffectCapture")
+pub fn client_reserve_node_direct_resumed_effect_capture(
   journal : @node_journal.Journal,
   resumed : ClientNodeTargetCheckpointReplacement,
   preview : @publication.EffectPreviewIdentity,
   continuation_wire : String,
   capture : ClientNodeEffectCheckpointCapture,
   storage : ClientNodeModelEvidenceStorage,
-  max_reservations : Int64,
+  locator : ClientNodeEffectCaptureLocator,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
-) -> Result[ClientNodeDirectEffectPrepared, @node_journal.HostError] {
+) -> Result[ClientNodeDirectEffectPendingCapture, @node_journal.HostError] {
   let invalid = node_effect_journal_error(
     "ClientEffectRunJournalOriginalUnavailable",
   )
-  commit_node_direct_effect_prepared(
+  reserve_node_direct_effect_prepared(
     journal,
     resumed.capture,
     continuation_wire,
     capture,
     storage,
-    max_reservations,
+    locator,
     (loan, continuation_cid) => {
       let points = @publication_host.new_client_journal_point_selection()
       let (predecessor, request, target) = match
@@ -195,30 +195,50 @@ fn direct_effect_output_funding(
 }
 
 ///|
-fn commit_node_direct_effect_prepared(
+type DirectEffectSelection = (@node_sqlite.SqliteRecordLoan, String) -> Result[
+  (
+    @publication_host.ClientDirectEffectLedgerPlan,
+    @publication_host.ClientJournalPhysicalExactRow,
+  ),
+  @node_journal.HostError,
+]
+
+///|
+pub struct ClientNodeDirectEffectPendingCapture {
+  priv journal : @node_journal.Journal
+  priv original : @publication_host.ClientEffectCaptureOriginal
+  priv capture : ClientNodeEffectCheckpointCapture
+  priv continuation : Bytes
+  priv continuation_cid : String
+  priv continuation_extent : Int32
+  priv reservation : ClientNodeEffectCaptureReservation
+  priv select : DirectEffectSelection
+  priv assert_current : () -> Unit
+}
+
+///|
+fn direct_effect_capture_point(
+  prepared : @publication_host.ClientDirectEffectLedgerPlan,
+) -> @publication_host.ClientJournalPhysicalKey? {
+  @publication.run_definition_run_id(prepared.publication_definition())
+  .to_option()
+  .map(run_id => effect_checkpoint_capture_point(run_id, prepared.anchor_cid))
+}
+
+///|
+fn reserve_node_direct_effect_prepared(
   journal : @node_journal.Journal,
   original : @publication_host.ClientEffectCaptureOriginal,
   continuation_wire : String,
   capture : ClientNodeEffectCheckpointCapture,
   storage : ClientNodeModelEvidenceStorage,
-  max_reservations : Int64,
-  select : (@node_sqlite.SqliteRecordLoan, String) -> Result[
-    (
-      @publication_host.ClientDirectEffectLedgerPlan,
-      @publication_host.ClientJournalPhysicalExactRow,
-    ),
-    @node_journal.HostError,
-  ],
+  locator : ClientNodeEffectCaptureLocator,
+  select : DirectEffectSelection,
   assert_current : () -> Unit,
-) -> Result[ClientNodeDirectEffectPrepared, @node_journal.HostError] {
+) -> Result[ClientNodeDirectEffectPendingCapture, @node_journal.HostError] {
   let invalid = node_effect_journal_error(
     "ClientEffectRunJournalOriginalUnavailable",
   )
-  guard @publication.private_evidence_record_bytes(capture.body.length())
-    is Some(capture_extent) &&
-    capture_extent <= storage.max_record_bytes else {
-    return Err(invalid)
-  }
   let max_plaintext = @publication.private_evidence_plaintext_limit(
     storage.max_record_bytes,
   )
@@ -226,19 +246,76 @@ fn commit_node_direct_effect_prepared(
     is Some(bytes) &&
     @publication.private_evidence_record_bytes(bytes)
     is Some(continuation_extent) &&
-    continuation_extent <= storage.max_record_bytes else {
-    return Err(invalid)
-  }
-  let extent = continuation_extent.to_int64() + capture_extent.to_int64()
-  let plaintext = capture.body.length().to_int64() + bytes.to_int64()
-  guard (storage.fund)(4L * plaintext + 3L * extent + 512L) else {
+    (storage.fund)(
+      4L * bytes.to_int64() + 3L * continuation_extent.to_int64() + 512L,
+    ) else {
     return Err(invalid)
   }
   let continuation = @utf8.encode(continuation_wire)
   let continuation_cid = "sha256:" + @sha.hex(continuation)
+  assert_current()
+  journal
+  .read_snapshot(rows => select(rows.record_reader(), continuation_cid))
+  .bind(result => result)
+  .bind(selected => {
+    let (prepared, execution) = selected
+    guard direct_effect_capture_point(prepared) is Some(key) else {
+      return Err(invalid)
+    }
+    let guards = FixedArray::from_array(
+      Array::from_iter(prepared.write.guards.iter()) +
+      [execution] +
+      Array::from_iter(capture.originals.iter()),
+    )
+    let reservation = reserve_node_effect_capture_record(
+      journal, key, locator, guards, assert_current,
+    )
+    Ok({
+      journal,
+      original,
+      capture,
+      continuation,
+      continuation_cid,
+      continuation_extent,
+      reservation,
+      select,
+      assert_current,
+    })
+  })
+}
+
+///|
+/// Confirm the exact physical capture and record Prepared in the same Write
+/// as any preceding approval's archival. An ambiguous commit lends no sender.
+#export_name("clientCommitNodeDirectEffectPrepared")
+pub fn client_commit_node_direct_effect_prepared(
+  waiting : ClientNodeDirectEffectPendingCapture,
+  confirmed : ClientNodeEffectCaptureLocator,
+  storage : ClientNodeModelEvidenceStorage,
+  max_reservations : Int64,
+) -> Result[ClientNodeDirectEffectPrepared, @node_journal.HostError] {
+  let {
+    journal,
+    original,
+    capture,
+    continuation,
+    continuation_cid,
+    continuation_extent,
+    reservation,
+    select,
+    assert_current,
+  } = waiting
+  let invalid = node_effect_journal_error(
+    "ClientEffectRunJournalOriginalUnavailable",
+  )
+  guard confirmed.encode() == Some(reservation.exact.row.body) else {
+    return Err(invalid)
+  }
   let mut proposed = None
   let outcome = journal.commit_run_write(
     rows => {
+      // The staging I/O can outlive a preceding approval. Check the same
+      // owner and clock at this Write before changing either Run or ledger.
       let (prepared, execution) = match
         select(rows.record_reader(), continuation_cid) {
         Ok(value) => value
@@ -248,17 +325,16 @@ fn commit_node_direct_effect_prepared(
         }
       }
       let { anchor_cid, write: plan, } = prepared
-      let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
-        anchor_cid,
-      )
       let continuation_key = effect_checkpoint_continuation_key(anchor_cid)
       let continuation_reservation = effect_checkpoint_continuation_reservation(
         anchor_cid,
       )
-      guard reserve_node_checkpoint_evidence(
+      guard direct_effect_capture_point(prepared) is Some(key) &&
+        key.key == reservation.exact.row.key &&
+        reserve_node_checkpoint_evidence(
           rows,
           storage,
-          (extent, 2L),
+          (continuation_extent.to_int64(), 1L),
           max_reservations,
         )
         is Ok(_) &&
@@ -266,14 +342,6 @@ fn commit_node_direct_effect_prepared(
           (
             continuation_key, continuation_reservation, "continuation_record", anchor_cid,
             continuation, continuation_extent,
-          ),
-          (
-            capture_key,
-            capture_reservation,
-            "effect_capture",
-            anchor_cid,
-            capture.body,
-            capture_extent,
           ),
         ])
         is Some(holdings) &&
@@ -289,11 +357,14 @@ fn commit_node_direct_effect_prepared(
         ..plan,
         guards: FixedArray::from_array(
           Array::from_iter(plan.guards.iter()) +
-          [execution] +
+          [execution, reservation.exact] +
           Array::from_iter(capture.originals.iter()),
         ),
         mutations: FixedArray::from_array(
-          Array::from_iter(plan.mutations.iter()) + holdings + shares,
+          Array::from_iter(plan.mutations.iter()) +
+          holdings +
+          shares +
+          [reservation.confirmation()],
         ),
       })
     },
@@ -498,6 +569,35 @@ pub fn client_record_node_direct_effect_outcomes(
   body : Bytes,
   access : ClientNodeEffectJournalAccess,
 ) -> Result[FixedArray[@effect.EffectLedgerEntry], @node_journal.HostError] {
+  let commit = (fund_original : (() -> Bool) -> Bool) => {
+    commit_node_direct_effect_outcomes(
+      prepared, preview, outcomes, credential_use_cid, status_code, body, access,
+      fund_original,
+    )
+  }
+  match access.with_dispatch_original {
+    None => commit(reserve => reserve())
+    Some(with_original) => {
+      let mut result = None
+      with_original(fund => result = Some(commit(fund)))
+      result.unwrap_or(
+        Err(node_effect_journal_error("ClientEffectOutcomeOriginalUnavailable")),
+      )
+    }
+  }
+}
+
+///|
+fn commit_node_direct_effect_outcomes(
+  prepared : ClientNodeDirectEffectPrepared,
+  preview : @publication.EffectPreviewIdentity,
+  outcomes : FixedArray[@publication_host.ClientEffectDispatchOutcome],
+  credential_use_cid : String,
+  status_code : Int32,
+  body : Bytes,
+  access : ClientNodeEffectJournalAccess,
+  fund_original : (() -> Bool) -> Bool,
+) -> Result[FixedArray[@effect.EffectLedgerEntry], @node_journal.HostError] {
   let invalid = node_effect_journal_error(
     "ClientEffectResponseOriginalUnavailable",
   )
@@ -518,6 +618,13 @@ pub fn client_record_node_direct_effect_outcomes(
         body,
         (table, key, bound) => records.point(table, key, bound),
         (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+        before_receipt_encode=(bytes, nodes, depth) => {
+          if fund_original(() => (access.fund_nested)(bytes, nodes, depth)) {
+            Ok(())
+          } else {
+            Err(@publication_host.CapacityExceeded)
+          }
+        },
       )
       .map_err(_ => invalid)
     },
@@ -568,19 +675,28 @@ pub fn client_read_node_direct_effect_receipts(
 }
 
 ///|
-/// A cold point read authenticates both evidence roles and the Run's exact
-/// companion chain. It does not issue or reconstruct a live execution owner.
-#export_name("clientObserveNodeDirectEffect")
-pub fn client_observe_node_direct_effect(
+pub struct ClientNodeDirectEffectCaptureObservation {
+  locator : ClientNodeEffectCaptureLocator
+  definition : @publication.PublicationContract
+  request : @publication_host.ClientRequestIdentity
+  priv saved : @publication_host.ClientLocalSavedRunOriginal
+  priv witness : @publication_host.ClientJournalPhysicalRow
+  priv capture : @publication_host.ClientJournalPhysicalExactRow
+  priv anchor_cid : String
+}
+
+///|
+/// Select only the existing direct locator for the authenticated Run.
+#export_name("clientSelectNodeDirectEffectCapture")
+pub fn client_select_node_direct_effect_capture(
   journal : @node_journal.Journal,
   saved : @publication_host.ClientLocalSavedRunOriginal,
-  storage : ClientNodeModelEvidenceStorage,
-  admit_preview : (@publication.PublicationContract, Bytes, Bytes) -> @publication.EffectPreviewIdentity?,
   access : ClientNodeEffectJournalAccess,
 ) -> Result[
-  @publication_host.ClientObservedDirectEffectLedger?,
+  ClientNodeDirectEffectCaptureObservation?,
   ClientNodeEffectResolutionIssue,
 ] {
+  guard saved.claimed_effect_without_checkpoint() else { return Ok(None) }
   journal
   .read_snapshot(rows => {
     access.assert_current()
@@ -608,32 +724,84 @@ pub fn client_observe_node_direct_effect(
       is Some(anchor_cid) else {
       return Ok(None)
     }
-    let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
-      anchor_cid,
+    guard @publication.run_definition_run_id(run.definition) is Ok(run_id) else {
+      return Err(Changed)
+    }
+    let key = effect_checkpoint_capture_point(run_id, anchor_cid)
+    guard read_confirmed_node_effect_capture_locator(records, key)
+      is Some((row, locator)) else {
+      return Err(Changed)
+    }
+    Ok(
+      Some({
+        locator,
+        definition: run.definition,
+        request: run.request,
+        saved,
+        witness,
+        capture: { namespace_name: key.namespace_name, row, },
+        anchor_cid,
+      }),
+    )
+  })
+  .map_err(cause => Loan(cause))
+  .bind(result => result)
+}
+
+///|
+/// After the physical read, compare its original locator and Run in the
+/// same Journal Read that authenticates continuation and ledger. This read
+/// cannot reconstruct the executing owner or grant another dispatch.
+#export_name("clientObserveNodeDirectEffect")
+pub fn client_observe_node_direct_effect(
+  journal : @node_journal.Journal,
+  selected : ClientNodeDirectEffectCaptureObservation,
+  storage : ClientNodeModelEvidenceStorage,
+  preview : @publication.EffectPreviewIdentity,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  @publication_host.ClientObservedDirectEffectLedger?,
+  ClientNodeEffectResolutionIssue,
+] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let (original, run) = selected.saved.run()
+    let reader = rows.record_reader()
+    let { capture, witness, anchor_cid, .. } = selected
+    guard reader.matches(
+        "client_runs",
+        original.key,
+        Some({ revision: original.revision, body: original.body, }),
+      ) &&
+      reader.matches(
+        capture.namespace_name,
+        capture.row.key,
+        Some({ revision: capture.row.revision, body: capture.row.body, }),
+      ) &&
+      reader.matches(
+        "client_effect_custody",
+        witness.key,
+        Some({ revision: witness.revision, body: witness.body, }),
+      ) else {
+      return Err(Changed)
+    }
+    let records = client_bind_node_publication_read(
+      reader,
+      access.fund_body,
+      None,
     )
     guard @publication.private_evidence_aad("continuation_record", anchor_cid)
-      is Some(continuation_aad) &&
+      is Some(aad) &&
       read_node_private_evidence_bytes(
         rows,
         effect_checkpoint_continuation_key(anchor_cid),
         effect_checkpoint_continuation_reservation(anchor_cid),
-        continuation_aad,
+        aad,
         storage,
         storage.fund,
       )
-      is Ok(Some(continuation)) &&
-      @publication.private_evidence_aad("effect_capture", anchor_cid)
-      is Some(capture_aad) &&
-      read_node_private_evidence_bytes(
-        rows,
-        capture_key,
-        capture_reservation,
-        capture_aad,
-        storage,
-        storage.fund,
-      )
-      is Ok(Some(capture)) &&
-      admit_preview(run.definition, capture, continuation) is Some(preview) else {
+      is Ok(Some(continuation)) else {
       return Err(Changed)
     }
     @publication_host.read_client_direct_effect_ledger(
@@ -660,12 +828,4 @@ pub fn client_direct_effect_receipt_disposition(
   receipts : @publication_host.ClientDirectEffectReceipts,
 ) -> Int32 {
   @publication.effect_set_apply_receipt_disposition(receipts.outcomes)
-}
-
-///|
-#export_name("clientNodeSavedRunMayObserveDirectEffect")
-pub fn client_node_saved_run_may_observe_direct_effect(
-  saved : @publication_host.ClientLocalSavedRunOriginal,
-) -> Bool {
-  saved.claimed_effect_without_checkpoint()
 }

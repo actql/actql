@@ -9,9 +9,9 @@ import {types as nodeTypes} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {open} from '@actql/node';
 import type {CheckpointSummary, RunReference, RunState} from '@actql/sdk';
-import {projectFileStoreRows101, projectFileStoreMembers17,
+import {projectFileStoreRows101, projectFileStoreMembers2, projectFileStoreMembers17,
   projectFileStoreInventoryAcceptance} from './project-file-store-inventory-cases.mjs';
-import {observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
+import {assertCombinedProjectFileStore, observeProjectFileStoreOpens, observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
   observeProjectFileStoreSourceAcquisitions}
   from './project-file-store-ledger-observation.mjs';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
@@ -105,7 +105,9 @@ type InventoryReport = {
 };
 
 const [phase, caseId, handoffPath] = process.argv.slice(2);
-assert(['capture', 'approve', 'saved'].includes(phase)); assert(['rows101', 'members17'].includes(caseId));
+assert(['capture', 'approve', 'saved'].includes(phase));
+const cases = {rows101: projectFileStoreRows101, members2: projectFileStoreMembers2, members17: projectFileStoreMembers17};
+assert(caseId === 'rows101' || caseId === 'members2' || caseId === 'members17');
 assert.equal(typeof handoffPath, 'string');
 const directory = process.cwd(), stateDir = join(directory, 'state');
 const sourceRoot = join(directory, 'source-data'), destinationRoot = join(directory, 'destination-data');
@@ -159,9 +161,9 @@ export function assertProjectFileStoreRows(rows: readonly object[], original: Pi
   for (let index = 0; index < compared.length; index++) {
     const {content, ...fields} = compared[index]!;
     const expected = original.expectedProjection[index];
-    assert.deepEqual(fields, caseId === 'members17'
+    assert.deepEqual(fields, caseId !== 'rows101'
       ? {...expected, media_type: 'application/x-ndjson'} : expected);
-    const file = caseId === 'members17' ? original.expectedFiles[0] : filesByPath.get(fields.path);
+    const file = caseId !== 'rows101' ? original.expectedFiles[0] : filesByPath.get(fields.path);
     assert(file, 'Every completed Result key has its independent authored destination');
     assert.equal(content.metadata.content_cid, digest(Buffer.from(file.body)));
   }
@@ -172,10 +174,11 @@ const inputsAbsent = async (original: Pick<Handoff, 'inputPaths'>) => {
   for (const path of original.inputPaths) await absent(join(sourceRoot, path));
   assert.deepEqual(await readdir(sourceRoot), []);
 };
-const selected = (caseId === 'rows101' ? projectFileStoreRows101() : projectFileStoreMembers17()) as FileInventoryCase;
+const selected = cases[caseId]() as FileInventoryCase;
 const timing = projectFileStoreProgressObservation({stateDir, destinationRoot,
   expectedFiles: selected.expectedFiles, instrumented: process.env.ACTQL_TEST_FILE_PROGRESS === '1'});
 report.phaseTiming = timing.data;
+let observeJournal: (() => void) | undefined;
 const work = workflowWorkObservation({trackOriginal: true});
 let original!: Handoff;
 let client: Awaited<ReturnType<typeof open>> | undefined;
@@ -236,6 +239,7 @@ try {
   const budget = projectFileStoreInventoryAcceptance.budgetBytes;
   report.requestMemory = {retainedBytes: budget, executionBytes: budget};
   timing.stamp('open-begin');
+  observeJournal = observeProjectFileStoreOpens(stateDir);
   client = await open({stateDir, installation: {observation: work.connection, authorization: {...original.authorization,
     observe(name: string, detail: unknown) {
       if (['dispatch_failed', 'effect_preflight_failed', 'effect_start_failed', 'local_compute_failed'].includes(name)
@@ -306,15 +310,21 @@ try {
       const completionTimeoutMs = caseId === 'rows101' ? 60_000 : 15_000;
       report.approvalCompletionTimeoutMs = completionTimeoutMs;
       const signal = AbortSignal.timeout(completionTimeoutMs);
-      let resumedState;
-      do {
-        resumedState = await run.status({signal});
-        if (timing.instrumented) timing.poll();
-        if (!['waiting_checkpoint', 'resuming', 'running'].includes(resumedState.status)) break;
-        await delay(20, undefined, {signal});
-      } while (true);
+      let resumedState: RunState;
+      if (timing.instrumented) {
+        do {
+          resumedState = await run.status({signal});
+          timing.poll();
+          if (!['waiting_checkpoint', 'resuming', 'running'].includes(resumedState.status)) break;
+          await delay(20, undefined, {signal});
+        } while (true);
+      } else {
+        resumedState = await run.wait({until: 'terminal', signal});
+      }
       timing.stamp('terminal-or-abort');
       assert.equal(resumedState.status, 'succeeded'); assert.equal(resumedState.run_id, original.runId);
+      const persisted = await run.status({signal});
+      assert.equal(persisted.status, 'succeeded'); assert.equal(persisted.run_id, original.runId);
     } else {timing.stamp('terminal-or-abort'); assert.equal(state.status, 'succeeded');}
   }
   if (phase !== 'capture') {
@@ -341,6 +351,7 @@ try {
     report.firstCloseCalls++; await client.close(); report.firstClose = 'returned';
   } catch (error) {report.firstClose = 'threw'; cleanup.push(error);}
   finally {timing.stamp('close-end');}
+  try {observeJournal?.();} catch (error) {cleanup.push(error);}
   if (report.firstClose === 'returned') try {
     const roots = [stateDir, sourceRoot, destinationRoot];
     const before = await observeRecordApprovalDescriptors(roots); await delay(100);
@@ -358,6 +369,7 @@ try {
     assert.equal(totals.sourceAcquisitionStarts, report.sourceStarts);
     if (phase === 'capture' && caseId === 'rows101') assert.equal(report.sourceStarts, 1);
     else assert.equal(report.sourceStarts, 0, 'Cold approval and Saved never reacquire completed Sources');
+    assertCombinedProjectFileStore(stateDir);
     const attempts = observeProjectFileStoreAttempts(stateDir, original.ref!);
     // The optional request-Journal table records remote job originals. Local
     // File lookup attempts live in the authenticated captured dependency DAG.

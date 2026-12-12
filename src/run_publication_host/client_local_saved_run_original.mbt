@@ -162,7 +162,15 @@ pub fn[E] inspect_client_local_saved_run_reference(
   let materials = match run.effect_material_originals {
     None => None
     Some(wire) =>
-      match read_client_effect_material_journal_packet(wire) {
+      match
+        read_client_effect_material_journal_packet(
+          wire,
+          read,
+          custody_lost,
+          fund_workspace=fund_nested.map(fund => {
+            bytes => fund(bytes.to_int(), 1, 1)
+          }),
+        ) {
         Ok(packet) if packet.matches_run(
             row.key,
             @publication.publication_contract_identity(run.definition),

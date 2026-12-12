@@ -490,6 +490,10 @@ pub fn[E] ClientDirectEffectLedgerPlan::prepare_outcomes(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  before_receipt_encode~ : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[
   (FixedArray[@effect.EffectLedgerEntry], ClientDirectEffectLedgerPlan?),
   ClientEffectDispatchWriteIssue[E],
@@ -508,6 +512,7 @@ pub fn[E] ClientDirectEffectLedgerPlan::prepare_outcomes(
     body,
     read,
     before_encode,
+    before_receipt_encode~,
   ).bind(delta => {
     guard delta.witness.revision == self.witness.revision &&
       delta.witness.body == self.witness.body else {
