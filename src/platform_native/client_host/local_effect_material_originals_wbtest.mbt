@@ -578,18 +578,36 @@ test "Native original packet lookup refuses tampering foreign context and replac
 }
 
 ///|
-test "Native packet record budget exhaustion rolls back Run admission without increasing the existing cap" {
-  let document = native_client_effect_fixture_document.replace(
-    old="e\\u0301\\r\\n",
-    new="\\\\".repeat(12000),
-  )
+test "Native oversized Run row rolls back its material packet and submission" {
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
     "local-effect-original-record-cap",
-    document~,
   )
   let before = host.journal.retained_submission(reference).unwrap().unwrap()
+  let calls : Array[String] = []
+  let original = journal_test_operation_access(host.database, calls)
+  let material_keys : Array[String] = []
+  let operations = {
+    ..original,
+    insert: (table, key, body) => {
+      let inserted = (original.insert)(table, key, body)
+      if table == "client_task_run_materials" && inserted is Ok(0L) {
+        material_keys.push(key)
+      }
+      inserted
+    },
+    compare_exchange: (table, key, revision, body) => {
+      if table == "client_runs" && !material_keys.is_empty() {
+        // Submit the final Run replacement one byte over the real SQLite row
+        // extent after the material row has been written in this transaction.
+        let oversized = body + Bytes::make(131073 - body.length(), b' ')
+        (original.compare_exchange)(table, key, revision, oversized)
+      } else {
+        (original.compare_exchange)(table, key, revision, body)
+      }
+    },
+  }
   assert_true(
-    host.accept_submitted_effect_material_original(
+    host.accept_submitted_effect_material_with_policy(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -600,8 +618,17 @@ test "Native packet record budget exhaustion rolls back Run admission without in
       definition,
       issued,
       1002.0,
+      None,
+      None,
+      operations~,
     )
-    is Err(Journal(CapacityExceeded)),
+    is Err(Journal(Physical(@sqlite.BodyTooLarge))),
+  )
+  assert_eq(material_keys.length(), 1)
+  assert_true(calls.contains("rollback"))
+  assert_true(
+    host.database.read("client_task_run_materials", material_keys[0])
+    is Err(@sqlite.NotFound),
   )
   assert_eq(
     host.journal.retained_submission(reference).unwrap().unwrap().revision,
