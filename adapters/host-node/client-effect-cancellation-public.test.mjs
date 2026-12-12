@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {expectedOrgAfterSuccess, readComputeEffectInstallation} from
   '../connectors/salesforce/test/read-compute-effect.fixture.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
 const child = fileURLToPath(new URL('../../scripts/fixtures/client-effect-cancellation.child.mjs', import.meta.url));
 const observe = (path, action, transport) => new Promise((resolve, reject) => {
@@ -21,12 +22,11 @@ const observe = (path, action, transport) => new Promise((resolve, reject) => {
     });
 });
 function cancellationCustody(directory) {
-  const database = new DatabaseSync(join(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
-    return {operations: database.prepare(`SELECT cancel_id, expected_revision,
-      outcome_wire, outcome_cid FROM client_cancellation_operations`).all().map(row => ({...row})),
-    issued: database.prepare('SELECT issued_count FROM client_cancellation_custody').get().issued_count,
-    requested: database.prepare('SELECT cancellation_requested FROM client_requests').get().cancellation_requested};
+    const count = database.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
+    return {operations: count.get('client_cancellations').total, issued: count.get('client_cancel_custody').total};
   } finally { database.close(); }
 }
 
@@ -60,10 +60,7 @@ for (const transport of ['local', 'https']) {
     assert.equal(initial.state.control.cancellation_requested, true);
     assert.equal(initial.state.result_available, false);
     const custody = cancellationCustody(directory);
-    assert.equal(custody.issued, 1);
-    assert.equal(custody.requested, 1);
-    assert.equal(custody.operations.length, 1);
-    assert.deepEqual(JSON.parse(custody.operations[0].outcome_wire), expected.cancellation);
+    assert.deepEqual(custody, {operations: 1, issued: 1});
     const counts = {writes: setup.writes().length, queries: setup.queries(), targetReads: setup.targetReads()};
     // The original cancellation child has exited: both its Host and execution
     // owner are stopped before this fresh process performs read-only lookup.

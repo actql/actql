@@ -46,3 +46,23 @@ test "original Model state keeps the continuation Store envelope limit and AAD" 
     decode_private_evidence_envelope(envelope + b" ", extent~) is None,
   )
 }
+
+///|
+test "Source capture uses the existing continuation Store AAD" {
+  let cid = "sha256:" + "a".repeat(64)
+  let aad = "actql-private-publication-evidence/0.1\u0000source_capture\u0000" +
+    cid
+  assert_eq(source_capture_evidence_aad(cid), Some(@utf8.encode(aad)))
+  assert_true(source_capture_evidence_aad("sha256:invalid") is None)
+}
+
+///|
+test "Source capture preserves the existing pre-encryption extent" {
+  assert_eq(
+    private_evidence_record_bytes(2_000_000, extent=SourceCapture),
+    Some(2_666_796),
+  )
+  assert_true(
+    private_evidence_record_bytes(2_000_001, extent=SourceCapture) is None,
+  )
+}

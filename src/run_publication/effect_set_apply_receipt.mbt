@@ -153,7 +153,7 @@ pub fn issue_effect_set_apply_receipt_evidence(
       admit_effect_apply_receipt_for_member(
         preview,
         index,
-        member_receipts[index].wire,
+        publication_contract_json(member_receipts[index]),
         max_wire_bytes,
         max_nodes,
         max_depth,
@@ -213,10 +213,10 @@ pub fn issue_effect_set_apply_receipt_evidence(
     Ok(value) => value
     Err(issue) => return Err(Receipt(issue))
   }
-  let wires = member_receipts.map(receipt => receipt.wire)
+  let wires = member_receipts.map(publication_contract_json)
   admit_effect_set_apply_receipt_evidence(
     preview,
-    issued.wire,
+    publication_contract_json(issued),
     wires,
     max_wire_bytes,
     max_nodes,

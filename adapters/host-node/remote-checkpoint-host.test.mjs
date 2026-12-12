@@ -28,6 +28,7 @@ import {errorMonitor} from 'node:events';
 import {connect, RequestHeld, explainRequestLookup, explainSubmission, explainRequestCancellation,
   getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
+import {resumeControlOperationRef} from '../../packages/client-wire/index.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {openEffectLedger} from './effect-ledger.mjs';
@@ -38,6 +39,7 @@ import {exportPinnedEffectInput, preparePinnedEffectSourceHoldings,
   from './effect-input-export.mjs';
 import {verifyPinnedEffectPlan} from './effect-plan-verify.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {issuedEffectSetReceiptWires} from '../host-common/effect-receipt-custody.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {installedEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
@@ -49,6 +51,8 @@ import {withFixtureConnector} from
 import {canonicalJson} from './local-account-config.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
+import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
+import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
   from '../../scripts/fixtures/two-source-public-query.mjs';
@@ -926,7 +930,7 @@ test('Remote Host fixture selects the seeded replacement once and retains it thr
 
 async function remoteHost(t, authorization, {directory,
   effectInstallation, sourceProfilePath, sourceProfilePaths, resolveSourceSecret, beforeDispatch,
-  hostCapacityPolicy, httpObserver, singleRequestConnections = false} = {}) {
+  hostCapacityPolicy, httpObserver, observation, singleRequestConnections = false} = {}) {
   const root = directory ?? await mkdtemp(join(scratch, 'host-'));
   let dispatches = 0;
   const openHost = () => openInstalledRemoteHttpHost({
@@ -937,7 +941,7 @@ async function remoteHost(t, authorization, {directory,
       await beforeDispatch?.(ref);
     },
     authorization, effectInstallation, sourceProfilePath, sourceProfilePaths, resolveSourceSecret,
-    hostCapacityPolicy,
+    hostCapacityPolicy, observation,
   });
   let host = await openHost().catch(error => {
     const failure = error.primaryFailure ?? error.cause ?? error;
@@ -1007,6 +1011,16 @@ const reviewers = [{keyId: 'reviewer-key', reviewerId: 'reviewer',
 const hostKey = {keyId: 'host-key', privateKey: pem(hostKeys.privateKey)};
 const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
   sign: bytes => sign(null, bytes, reviewerKeys.privateKey)};
+function missingEffectCheckpoint(sampleTime) {
+  const asCid = digit => 'sha256:' + digit.repeat(64);
+  return {checkpointId: 'missing-effect-commit', checkpointCid: asCid('1'),
+    kind: 'effect_set', phase: 'commit', subject: {
+      kind: 'run_unit', runId: 'missing-run', runDefinitionCid: asCid('2'),
+    }, requiredArtifact: {type: 'effect_set_preview', cid: asCid('3')},
+    reviewProjectionCid: asCid('4'), requirements: ['effect_scope_approved'],
+    humanSummary: 'No matching original', createdAt: new Date(sampleTime - 1000).toISOString(),
+    expiresAt: new Date(sampleTime + 60000).toISOString()};
+}
 const protectedHost = (outcome, extra = {}) => ({
   ...(outcome === undefined ? {} :
     {accountConfiguration: runAcceptanceConfiguration(outcome)}),
@@ -1030,20 +1044,72 @@ test('the installed Journal lists Checkpoints for registered reviewers without g
   await client.close();
 });
 
+test('HTTPS owner cancellation and lookup bind the live connection and Scope independently of the Account', async t => {
+  const accountRoot = await mkdtemp(join(scratch, 'owner-cancel-account-'));
+  t.after(() => rm(accountRoot, {recursive: true, force: true}));
+  const accountConfig = join(accountRoot, 'account.json');
+  await writeFile(accountConfig, runAcceptanceConfiguration('allow'), {mode: 0o600});
+  let transactions = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    if (/^BEGIN(?:\s|$)/u.test(sql)) transactions++;
+    return exec.call(this, sql);
+  });
+  const host = await remoteHost(t, protectedHost(undefined, {accountConfig}));
+  const token = 'owner-cancel-account-token';
+  tokens.set(token, owner);
+  try {
+    const client = await host.as(token);
+    try {
+      const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+      const requestId = submittedRequestId(run);
+      const state = await run.wait();
+      assert.equal(state.status, 'succeeded');
+      await writeFile(accountConfig, '{invalid JSON');
+      const cancelId = 'owner-cancel';
+      const expectedRevision = state.control.revision;
+      const beforeOwnerCancellation = transactions;
+      const receipt = await run.cancel({cancelId, expectedRevision});
+      assert.equal(receipt.kind, 'already_satisfied');
+      assert(transactions > beforeOwnerCancellation, 'the successful cancellation starts a real Journal transaction');
+      const {cancellation} = receipt;
+      assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
+      assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
+
+      const dispatches = host.dispatches(), beforeRefusals = transactions;
+      const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
+      async function refuse(credential, ref, code) {
+        const target = {connection, ref, cancelId, expectedRevision};
+        for (const [operation, body] of [
+          ['cancel', {...target, attemptRef: {operation: 'cancel', attemptId: 'owner-denied'}}],
+          ['lookup-cancellation', target],
+          ...(ref === run.ref ? [['cancel-request', {connection, requestId}]] : []),
+        ]) {
+          const response = await fetch(new URL('actql/client/0.1/' + operation, host.options(credential).endpoint), {
+            method: 'POST', headers: {authorization: 'Bearer ' + credential, 'content-type': 'application/json'},
+            body: JSON.stringify(body),
+          });
+          assert.equal(response.status, 403, operation);
+          assert.equal((await response.json()).code, code, operation);
+        }
+      }
+      await refuse('reviewer-token', run.ref, 'ClientConnectionDenied');
+      await refuse(token, {...run.ref, authorityScopeCid: 'sha256:' + 'f'.repeat(64)}, 'ClientConnectionDenied');
+      tokens.delete(token);
+      await refuse(token, run.ref, 'ClientAuthenticationDenied');
+      assert.equal(transactions - beforeRefusals, 0);
+      assert.equal(host.dispatches(), dispatches);
+    } finally {await client.close();}
+  } finally {tokens.delete(token);}
+});
+
 for (const route of ['legacy', 'combined']) {
 test(`HTTPS review and answers require the original Checkpoint and their own roles (${route})`, async t => {
   const host = await remoteHost(t, protectedHost('allow', route === 'legacy' ? {sweepPage: 100} : {}));
   const reviewer = await host.as('reviewer-token');
   const reader = await host.as('reader-token');
   const sampleTime = Date.now();
-  const asCid = digit => 'sha256:' + digit.repeat(64);
-  const summary = {checkpointId: 'missing-effect-commit', checkpointCid: asCid('1'),
-    kind: 'effect_set', phase: 'commit', subject: {
-      kind: 'run_unit', runId: 'missing-run', runDefinitionCid: asCid('2'),
-    }, requiredArtifact: {type: 'effect_set_preview', cid: asCid('3')},
-    reviewProjectionCid: asCid('4'), requirements: ['effect_scope_approved'],
-    humanSummary: 'No matching original', createdAt: new Date(sampleTime - 1000).toISOString(),
-    expiresAt: new Date(sampleTime + 60000).toISOString()};
+  const summary = missingEffectCheckpoint(sampleTime);
   const signing = {...signer, authorityScopeCid: reviewer.profile.scopeRef};
   const decidedAt = new Date(sampleTime).toISOString();
   const signed = await signedAnswer(summary, 'rejected', signing, decidedAt);
@@ -1075,7 +1141,7 @@ async function waitFor(check) {
   throw new Error('Timeout');
 }
 
-async function assertPreparationRefused(client, text, submissionRef, code, options = {}, lookupDenied = false) {
+async function assertPreparationRefused(client, text, submissionRef, code, options = {}) {
   let outcome;
   await assert.rejects(client.startSource(text, {format: 'json', ...options, submissionRef}), error => {
     assert.equal(error.code, 'SubmissionPreparationFailed');
@@ -1086,14 +1152,10 @@ async function assertPreparationRefused(client, text, submissionRef, code, optio
     assert.equal(Object.hasOwn(outcome, 'admission'), false);
     return true;
   });
-  if (lookupDenied) {
-    // Without a valid Account the current Host must deny Journal observation,
-    // even when this Client already knows its original preparation refusal.
-    await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
-  } else assert.deepEqual(await client.lookupSubmission(submissionRef), outcome);
+  assert.deepEqual(await client.lookupSubmission(submissionRef), outcome);
 }
 
-test('allow runs without a Checkpoint; deny and missing configuration start nothing',
+test('allow runs without a Checkpoint; an explicit Account denial starts nothing',
   async t => {
     const allowed = await remoteHost(t, protectedHost('allow'));
     const client = await allowed.as('owner-token');
@@ -1104,23 +1166,17 @@ test('allow runs without a Checkpoint; deny and missing configuration start noth
       [{id: 1}, {id: 2}]);
     assert.deepEqual((await (await allowed.as('reviewer-token'))
       .checkpoints()).items, []);
-    for (const [label, authorization, code, lookupDenied = false] of [
-      ['deny', protectedHost('deny'), 'ACTQL_E_ACCOUNT_DENIED'],
-      ['missing', protectedHost(undefined), 'ACTQL_E_ACCOUNT_CONFIG_INVALID', true],
-    ]) {
-      const host = await remoteHost(t, authorization);
-      const denied = await host.as('owner-token');
-      const submissionRef = denied.newSubmission({nonce: `${label}-a`});
-      await assertPreparationRefused(denied, document, submissionRef, code, {}, lookupDenied);
-      assert.equal(host.dispatches(), 0, label);
-      if (label === 'deny') {
-        const original = await denied.lookupSubmission(submissionRef);
-        assert.deepEqual(original.problem, {code, classification: 'operation_failed'});
-        const reviewer = await host.as('reviewer-token');
-        await assert.rejects(reviewer.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
-        await reviewer.close();
-      }
-    }
+    const host = await remoteHost(t, protectedHost('deny'));
+    const denied = await host.as('owner-token');
+    const submissionRef = denied.newSubmission({nonce: 'deny-a'});
+    const code = 'ACTQL_E_ACCOUNT_DENIED';
+    await assertPreparationRefused(denied, document, submissionRef, code);
+    assert.equal(host.dispatches(), 0);
+    const original = await denied.lookupSubmission(submissionRef);
+    assert.deepEqual(original.problem, {code, classification: 'operation_failed'});
+    const reviewer = await host.as('reviewer-token');
+    await assert.rejects(reviewer.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
+    await reviewer.close();
   });
 
 for (const transport of ['Local', 'HTTPS']) {
@@ -1177,6 +1233,101 @@ for (const transport of ['Local', 'HTTPS']) {
       }
     });
 }
+
+test('HTTPS without an Account does not issue an epoch or send a submission', async t => {
+  const allowed = await remoteHost(t, protectedHost('allow'));
+  const issuer = await allowed.as('owner-token');
+  const previousReference = issuer.newSubmission({nonce: 'issued-to-allowed-host'});
+  await issuer.close();
+  const input = {kind: 'aql', input: {text: document, format: 'json'}, parameters: null};
+  const intentCid = contentCid({version: 'actql-submitted-intent/0.1', intent: input});
+
+  for (const [name, authorization] of [
+    ['omitted', undefined],
+    ['empty', {}],
+    ['signed', protectedHost(undefined)],
+  ]) {
+    await t.test(name, async t => {
+      const directory = await mkdtemp(join(scratch, 'no-account-'));
+      const warnings = [];
+      const emitWarning = process.emitWarning;
+      t.mock.method(process, 'emitWarning', function(warning, type, ...args) {
+        if (type === 'SubmissionEpochUnavailable') warnings.push(warning);
+        else emitWarning.call(this, warning, type, ...args);
+      });
+      const databases = new Set();
+      const prepare = DatabaseSync.prototype.prepare;
+      t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+        const location = this.location();
+        if (typeof location === 'string' && location.startsWith(directory + '/')) {
+          databases.add(location);
+        }
+        return prepare.call(this, sql);
+      });
+      const host = await remoteHost(t, authorization, {directory});
+      t.after(async () => { await host.close(); await rm(directory, {recursive: true, force: true}); });
+      let commits = 0;
+      const exec = DatabaseSync.prototype.exec;
+      t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+        const result = exec.call(this, sql);
+        if (sql === 'COMMIT') commits++;
+        return result;
+      });
+      const owner = await host.as('owner-token');
+      assert.equal(owner.profile.submissionEpoch, undefined);
+      assert.throws(() => owner.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+      await assert.rejects(owner.startSource(document, {format: 'json'}),
+        {code: 'SubmissionEpochUnavailable'});
+      await assert.rejects(owner.startSource(document, {format: 'json', submissionRef: previousReference}),
+        {code: 'SubmissionEpochUnavailable'});
+      await assert.rejects(owner.lookupSubmission(previousReference), {code: 'ClientConnectionDenied'});
+      assert.equal(commits, 0, 'connecting, refusing submission and denying lookup do not commit');
+      assert(host.responses.every(response => !/\/submit(?:-|$)/u.test(response.path)));
+
+      const response = await fetch(new URL('actql/client/0.1/submit-intent', host.options('owner-token').endpoint), {
+        method: 'POST',
+        headers: {authorization: 'Bearer owner-token', 'content-type': 'application/json'},
+        body: JSON.stringify({
+          connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
+          submissionRef: previousReference, attemptRef: {operation: 'submit', attemptId: 'missing-account-direct'},
+          ...input, intentCid,
+        }),
+      });
+      assert.equal(response.status, 403);
+      assert.deepEqual(await response.json(), {code: 'ClientConnectionDenied'});
+      assert.equal(commits, 0, 'refusing a direct submission does not commit');
+      assert.ok((await owner.plan('SELECT 17 AS id', {format: 'sql'})).compiled_plan_cid);
+      if (name === 'signed') {
+        const reader = await host.as('reader-token');
+        const reviewer = await host.as('reviewer-token');
+        const time = Date.now();
+        const missing = missingEffectCheckpoint(time);
+        const answer = await signedAnswer(missing, 'rejected', {...signer, authorityScopeCid: reviewer.profile.scopeRef},
+          new Date(time).toISOString());
+        assert.deepEqual((await owner.checkpoints()).items, []);
+        assert.deepEqual((await reader.checkpoints()).items, []);
+        await assert.rejects(reader.reviewCheckpoint(missing), {code: 'CheckpointReviewDenied'});
+        await assert.rejects(reader.resolveCheckpoints([answer]), {code: 'CheckpointAnswerDenied'});
+        assert.deepEqual((await reviewer.resolveCheckpoints([answer])).results, [{
+          checkpointCid: missing.checkpointCid, status: 'invalid', reason: 'CheckpointNotFound',
+        }]);
+        await reader.close();
+        await reviewer.close();
+      } else {
+        await assert.rejects(owner.checkpoints(), {code: 'ClientConnectionDenied'});
+      }
+      await owner.close();
+      assert.equal(host.dispatches(), 0);
+      assert.deepEqual([...databases].filter(path =>
+        /\/(client|client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
+      await assertNoLegacyModelDatabases(join(directory, 'state'));
+      await assert.rejects(access(join(directory, 'state', 'state', 'client.sqlite3')), {code: 'ENOENT'});
+      assert.deepEqual(warnings, [name === 'omitted' ? 'authorization_omitted' : 'account_missing']);
+      assert.deepEqual(host.responses.filter(response => /\/submit(?:-|$)/u.test(response.path)),
+        [{path: '/actql/client/0.1/submit-intent', status: 403}]);
+    });
+  }
+});
 
 test('a claimed start with lost execution observation reconciles after restart',
   async t => {
@@ -1240,9 +1391,261 @@ test('a claimed start with lost execution observation reconciles after restart',
     assert.equal(unknown.status, 'needs_reconciliation');
     assert.deepEqual(unknown.next_action,
       {kind: 'reconcile_run', reason: 'execution_unknown'});
+    assert.equal(unknown.control.physical_stop, 'unknown');
+    const reconciled = await attached.reconcile();
+    assert.equal(reconciled.status, 'failed');
+    assert.equal(reconciled.result_available, false);
+    assert.deepEqual(reconciled.next_action, {kind: 'none'});
+    assert.deepEqual(reconciled.control, {revision: unknown.control.revision + 1,
+      cancellation_requested: false, physical_stop: 'confirmed'});
+    assert.deepEqual(await attached.reconcile(), reconciled);
     assert.equal(restarted.dispatches(), 0);
     await restarted.close();
   });
+
+function signedObservedDebugAuthorization() {
+  const account = JSON.parse(runAcceptanceConfiguration('allow'));
+  account.entries.unshift({entry_id: 'debug-control', outcome: 'allow',
+    principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
+    resource: {any_of: ['run']}, operation: {any_of: ['pause', 'resume']}, exclusions: []});
+  return protectedHost('allow', {accountConfiguration: canonicalJson(account)});
+}
+
+test('a signed observed Host resumes the original Debug Run and reopens its receipt',
+  async t => {
+    const directory = await mkdtemp(join(scratch, 'observed-debug-'));
+    let activeHost;
+    t.after(async () => {
+      await activeHost?.close();
+      await rm(directory, {recursive: true, force: true});
+    });
+    const authorization = signedObservedDebugAuthorization();
+    const open = async () => activeHost = await remoteHost(t, authorization, {directory,
+      observation: createHostObservationConnection({deliver() {}})});
+    const host = await open();
+    const client = await host.as('owner-token');
+    const run = await client.start(JSON.parse(document), {executionProfile: 'debug'});
+    const parked = await waitFor(async () => {
+      const view = await run.inspect();
+      return view.run_state.status === 'paused' ? view : undefined;
+    });
+    assert.equal(parked.run_state.stop_reason, 'entry');
+    assert.deepEqual(parked.available_operations, ['inspect', 'resume']);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const hostRoot = join(directory, 'state');
+    await assert.rejects(access(join(hostRoot, 'requests', 'client-requests.sqlite3')), {code: 'ENOENT'});
+    const combined = new DatabaseSync(join(hostRoot, stateDirectory, journalDatabaseFile), {readOnly: true});
+    t.after(() => combined.close());
+    const count = namespace => combined.prepare('SELECT COUNT(*) AS records FROM actql_records WHERE namespace = ?')
+      .get(namespace).records;
+    assert.equal(count('client_local_execution_owners'), 0);
+    assert.equal(count('client_run_control_receipts'), 0);
+    await client.close();
+    await host.close();
+
+    const reopened = await open();
+    const resumedClient = await reopened.as('owner-token');
+    const pausedRun = await resumedClient.attach(run.ref);
+    const originalPark = await pausedRun.inspect();
+    assert.equal(originalPark.run_state.status, 'paused');
+    assert.equal(originalPark.run_state.stop_reason, 'entry');
+    assert.equal(originalPark.run_state.control_revision, parked.run_state.control_revision);
+    assert.deepEqual(originalPark.run_state.boundary, parked.run_state.boundary);
+    assert.equal(originalPark.logical_map_cid, parked.logical_map_cid);
+    assert.equal(reopened.dispatches(), 0);
+
+    const command = await pausedRun.prepareResume({operationId: 'resume-entry',
+      expectedRevision: parked.run_state.control_revision, until: 'terminal'});
+    const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
+    const limits = {maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64};
+    const beforeRefusals = combined.prepare('PRAGMA data_version').get().data_version;
+    for (const [token, ref, control] of [
+      ['reader-token', run.ref, command],
+      ['owner-token', {...run.ref, authorityScopeCid: 'sha256:' + 'f'.repeat(64)}, undefined],
+    ]) {
+      const denied = await fetch(new URL('actql/client/0.1/' + (control ? 'resume-run' : 'lookup-control-operation'),
+        reopened.options(token).endpoint), {
+        method: 'POST', headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'},
+        body: JSON.stringify({connection, ref, ...limits, ...(control ? {command: control} : {
+          operationRef: {...resumeControlOperationRef(command), run_ref: ref},
+        })}),
+      });
+      assert.equal(denied.status, 403);
+    }
+    assert.equal(combined.prepare('PRAGMA data_version').get().data_version, beforeRefusals);
+    assert.equal(count('client_local_execution_owners'), 0);
+    assert.equal(count('client_run_control_receipts'), 0);
+
+    const accepted = await pausedRun.resume(command);
+    assert.equal(accepted.state, 'found');
+    assert.equal((await pausedRun.wait()).status, 'succeeded');
+    assert.equal(count('client_local_execution_owners'), 1);
+    assert.equal(count('client_run_control_receipts'), 1);
+    assert.deepEqual(await pausedRun.result('answer').all(), [{id: 1}, {id: 2}]);
+    await resumedClient.close();
+    await reopened.close();
+
+    const restarted = await open();
+    const next = await restarted.as('owner-token');
+    try {
+      const restored = await next.attach(run.ref);
+      assert.deepEqual(await restored.lookupControlOperation(accepted.receipt.operation_ref), accepted);
+      assert.deepEqual(await restored.result('answer').all(), [{id: 1}, {id: 2}]);
+      assert.equal(restarted.dispatches(), 0);
+      assert.equal(count('client_local_execution_owners'), 1);
+      assert.equal(count('client_run_control_receipts'), 1);
+    } finally {
+      await next.close();
+      await restarted.close();
+    }
+  });
+
+test('signed HTTPS rejects Debug serialization before creating a Run or entering Compute',
+  {timeout: 30000}, async t => {
+    const directory = await mkdtemp(join(scratch, 'debug-unsupported-serialization-'));
+    const host = await remoteHost(t, signedObservedDebugAuthorization(), {directory,
+      observation: createHostObservationConnection({deliver() {}})});
+    const client = await host.as('owner-token');
+    t.after(async () => {
+      await client.close();
+      await host.close();
+      await rm(directory, {recursive: true, force: true});
+    });
+    const program = {version: 'actql/0.1', id: 'debug-unsupported-serialization', stages: [{
+      id: 'source', inputs: {}, steps: [
+        {values: {schema: {id: {type: 'number', nullable: false}}, rows: [{id: 1}]}, as: 'selected'},
+        {serialize: {format: 'jsonl', fields: ['id'], name: 'one.jsonl', preserve_order: true}, as: 'attachment'},
+      ], results: {answer: {from: 'attachment', fields: ['content', 'name', 'media_type', 'size_bytes', 'row_count']}},
+    }], results: {answer: {from: {stage: 'source', result: 'answer'}}}};
+    await assert.rejects(client.start(program, {executionProfile: 'debug'}), error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      assert.equal(error.outcome?.problem?.code, 'ClientProgramUnsupported');
+      return true;
+    });
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const db = new DatabaseSync(join(directory, 'state', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const {records} = db.prepare("SELECT COUNT(*) AS records FROM actql_records " +
+        "WHERE namespace IN ('client_runs', 'client_local_execution_owners')").get();
+      assert.equal(records, 0);
+    } finally {db.close();}
+    assert.equal(host.dispatches(), 0);
+  });
+
+test('a disconnected HTTPS resume still wakes the original Debug owner after receipt COMMIT',
+  {timeout: 30000}, async t => {
+    let resumeResponse, disconnected = false;
+    const exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      const result = exec.call(this, sql);
+      if (resumeResponse === undefined || disconnected || sql !== 'COMMIT') return result;
+      if (this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() === undefined) return result;
+      if (this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_run_control_receipts'").get() === undefined) {
+        return result;
+      }
+      disconnected = true;
+      // Notify the real HTTP observer synchronously before the Journal
+      // returns this committed acceptance to the original Driver.
+      resumeResponse.destroy();
+      resumeResponse.emit('close');
+      return result;
+    });
+
+    const host = await remoteHost(t, signedObservedDebugAuthorization(), {
+      observation: createHostObservationConnection({deliver() {}}),
+      httpObserver: {response(request, response) {
+        if (request.url === '/actql/client/0.1/resume-run') resumeResponse = response;
+      }},
+    });
+    const original = await host.as('owner-token');
+    const resumer = await host.as('owner-token');
+    t.after(async () => {await Promise.all([original.close(), resumer.close()]);});
+
+    const run = await original.start(JSON.parse(document), {executionProfile: 'debug'});
+    const park = await waitFor(async () => {
+      const view = await run.inspect();
+      return view.run_state.status === 'paused' ? view : undefined;
+    });
+    const attached = await resumer.attach(run.ref);
+    const command = await attached.prepareResume({operationId: 'resume-with-disconnected-reply',
+      expectedRevision: park.run_state.control_revision, until: 'terminal'});
+    await assert.rejects(attached.resume(command));
+    assert.equal(disconnected, true);
+    const receipt = await run.lookupControlOperation(resumeControlOperationRef(command));
+    assert.equal(receipt.state, 'found');
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
+    assert.equal(host.dispatches(), 1);
+  });
+
+test('a committed Debug resume receipt survives process exit before the original claim', {timeout: 60000}, async t => {
+  const fixture = process.env.ACTQL_TEST_COMMITTED_DEBUG_DIRECTORY;
+  const open = directory => remoteHost(t, signedObservedDebugAuthorization(), {directory,
+    observation: createHostObservationConnection({deliver() {}})});
+  if (fixture !== undefined) {
+    let armed = false;
+    const exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      const result = exec.call(this, sql);
+      if (!armed || sql !== 'COMMIT') return result;
+      const table = this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get();
+      if (table === undefined) return result;
+      const receipts = this.prepare("SELECT COUNT(*) AS records FROM actql_records " +
+        "WHERE namespace = 'client_run_control_receipts'").get().records;
+      if (receipts === 1) process.exit(77);
+      return result;
+    });
+    const host = await open(fixture);
+    const client = await host.as('owner-token');
+    const run = await client.start(JSON.parse(document), {executionProfile: 'debug'});
+    const parked = await waitFor(async () => {
+      const view = await run.inspect();
+      return view.run_state.status === 'paused' ? view : undefined;
+    });
+    const command = await run.prepareResume({operationId: 'resume-before-process-exit',
+      expectedRevision: parked.run_state.control_revision, until: 'terminal'});
+    writeFileSync(join(fixture, 'debug-operation.json'), JSON.stringify(resumeControlOperationRef(command)));
+    armed = true;
+    await run.resume(command);
+    assert.fail('The process must exit after the receipt COMMIT');
+  }
+  const directory = await mkdtemp(join(scratch, 'debug-resume-commit-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const file = fileURLToPath(import.meta.url);
+  const keyFile = join(directory, 'host-crash-keys.json');
+  await writeFile(keyFile, JSON.stringify({host: pem(hostKeys.privateKey),
+    reviewer: pem(reviewerKeys.privateKey)}), {mode: 0o600});
+  const {NODE_TEST_CONTEXT: _outerContext, ...environment} = process.env;
+  const crashed = spawnSync(process.execPath, nodeTestArguments([
+    '--test-name-pattern', '^a committed Debug resume receipt survives process exit before the original claim$', file]), {
+    cwd: repository, encoding: 'utf8', timeout: 45000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024,
+    env: {...environment, ACTQL_TEST_COMMITTED_DEBUG_DIRECTORY: directory, ACTQL_TEST_HOST_CRASH_KEYS: keyFile},
+  });
+  assertPartialEffectSeedExit(crashed, file);
+  const operation = JSON.parse(await readFile(join(directory, 'debug-operation.json'), 'utf8'));
+  const reopened = await open(directory);
+  const client = await reopened.as('owner-token');
+  try {
+    const original = await client.attach(operation.run_ref);
+    const answer = await original.lookupControlOperation(operation);
+    assert.equal(answer.state, 'found');
+    assert.deepEqual(answer.receipt.operation_ref, operation);
+    assert.equal(reopened.dispatches(), 0);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const db = new DatabaseSync(join(directory, 'state', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      assert.deepEqual(db.prepare("SELECT namespace FROM actql_records WHERE namespace IN " +
+        "('client_local_execution_owners', 'client_run_control_receipts') ORDER BY namespace").all()
+        .map(row => row.namespace), ['client_run_control_receipts']);
+      const {wire} = db.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'").get();
+      assert.equal(JSON.parse(wire).physical_start_claimed, false);
+      assert.equal(Object.hasOwn(JSON.parse(wire), 'debug_park'), false);
+    } finally {db.close();}
+  } finally {
+    await client.close();
+    await reopened.close();
+  }
+});
 
 test('a late Host observation failure does not overwrite publication',
   async t => {
@@ -1288,12 +1691,16 @@ test('installed Host bounds unfinished decisions across distinct requests',
 
 test('delegate immediate permit runs and immediate reject records nothing',
   async t => {
-    const decide = view => ({decision: view.subject.subject_cid ===
-      undefined ? 'reject' : 'permit', subject: view.subject,
-    authority: 'host-policy'});
     let answer = 'permit';
+    let authority = 'host-policy';
+    let calls = 0;
     const host = await remoteHost(t, protectedHost('delegate', {
-      decide: view => ({...decide(view), decision: answer}),
+      decide(view) {
+        calls++;
+        assert.equal(view.boundary, 'preparation');
+        assert.deepEqual(view.answeringAuthorities, ['host-policy']);
+        return {decision: answer, subject: view.subject, authority};
+      },
       answeringAuthorities: ['host-policy']}));
     const client = await host.as('owner-token');
     const permitted = await client.startSource(document, {format: 'json',
@@ -1302,9 +1709,172 @@ test('delegate immediate permit runs and immediate reject records nothing',
     answer = 'reject';
     await assertPreparationRefused(client, document,
       client.newSubmission({nonce: 'reject-a'}), 'ACTQL_E_DELEGATION_REJECTED');
+    answer = 'defer';
+    await assertPreparationRefused(client, document,
+      client.newSubmission({nonce: 'defer-a'}), 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    answer = 'permit';
+    authority = 'other-policy';
+    await assertPreparationRefused(client, document,
+      client.newSubmission({nonce: 'foreign-permit-a'}), 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    assert.equal(calls, 4);
+    assert.equal(host.dispatches(), 1);
     assert.deepEqual((await (await host.as('reviewer-token'))
       .checkpoints()).items, []);
   });
+
+for (const sourceBacked of [false, true]) {
+test(`a completed Host decision returns its capacity while its ${sourceBacked ? 'Source' : 'Values'} Run is still active`, async t => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let calls = 0;
+  let starts = 0;
+  let input = document, installation = {}, accountConfiguration;
+  if (sourceBacked) {
+    const directory = await mkdtemp(join(scratch, 'source-decision-capacity-'));
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const fixture = await loadTwoSourceFixtures(join(repository, 'adapters/host-node/fixtures/two-source'));
+    const {profiles, hostCapacityPolicy} = await installTwoSourceFixtures({root: directory, fixture, duckdb});
+    const profile = JSON.parse(await readFile(profiles.left, 'utf8'));
+    const sourceAccount = JSON.parse(profile.accountConfigurationWire);
+    sourceAccount.entries[0].outcome = 'delegate';
+    profile.accountConfigurationWire = canonicalJson(sourceAccount);
+    await writeFile(profiles.left, canonicalJson(profile));
+    const hostAccount = JSON.parse(runAcceptanceConfiguration('allow'));
+    hostAccount.entries[0].resource.any_of = ['result/single_source', 'run'];
+    hostAccount.entries[1].resource = {all: true};
+    hostAccount.entries[1].connection = {all: true};
+    accountConfiguration = canonicalJson(hostAccount);
+    installation = {directory, sourceProfilePath: profiles.left, hostCapacityPolicy};
+    input = fixture.leftOnly;
+  }
+  const host = await remoteHost(t, protectedHost('delegate', {
+    ...(accountConfiguration === undefined ? {} : {accountConfiguration}),
+    maxRetainedDecisions: 1,
+    answeringAuthorities: ['host-policy'],
+    decide(view) {
+      calls++;
+      return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
+    },
+  }), {...installation, async beforeDispatch() {
+    if (++starts === 1) {
+      entered.resolve();
+      await release.promise;
+    }
+  }});
+  const client = await host.as('owner-token');
+  const signal = AbortSignal.timeout(10000);
+  const submit = nonce => client.startSource(input, {format: 'json',
+    submissionRef: client.newSubmission({nonce}), signal});
+  const first = submit('held-dispatch');
+  void first.catch(entered.reject);
+  const didEnter = await Promise.race([entered.promise.then(() => true),
+    new Promise(resolve => signal.addEventListener('abort', () => resolve(false), {once: true}))]);
+  let second;
+  try {
+    assert.equal(didEnter, true);
+    second = await submit('independent-dispatch');
+    assert.equal(calls, 2);
+  } finally {
+    release.resolve();
+  }
+  const original = await first;
+  for (const run of [original, second]) {
+    assert.equal((await run.wait({signal})).status, 'succeeded');
+  }
+  assert.notDeepEqual(original.ref, second.ref);
+  assert.equal(host.dispatches(), 2);
+  assert.equal(calls, 2);
+  await client.close();
+  await host.close();
+});
+}
+
+test('an accepted Host permit starts only on explicit cold resubmission, at most once', {timeout: 60000}, async t => {
+  const childDirectory = process.env.ACTQL_TEST_STOP_ACCEPTED_PERMIT;
+  if (childDirectory !== undefined) {
+    let calls = 0;
+    const exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      const result = exec.call(this, sql);
+      if (sql !== 'COMMIT') return result;
+      let rows;
+      try {
+        rows = this.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'").all();
+      } catch (cause) {
+        if (!/no such table: actql_records/u.test(cause.message)) throw cause;
+      }
+      if (rows?.length !== 1) return result;
+      const run = JSON.parse(rows[0].wire);
+      assert.equal(calls, 1);
+      assert.equal(run.dispatch_reserved, false);
+      assert.equal(run.physical_start_claimed, false);
+      writeFileSync(join(childDirectory, 'accepted-permit.json'), run.run_definition);
+      // The acceptance Write has committed, but dispatch has no reservation.
+      process.exit(77);
+    });
+    const host = await remoteHost(t, protectedHost('delegate', {
+      answeringAuthorities: ['host-policy'],
+      decide(view) {
+        calls++;
+        return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
+      },
+    }), {directory: childDirectory});
+    const owner = await host.as('owner-token');
+    const submissionRef = owner.newSubmission({nonce: 'cold-permit'});
+    writeFileSync(join(childDirectory, 'original-submission.json'), JSON.stringify(submissionRef));
+    await owner.startSource(document, {format: 'json', submissionRef});
+    assert.fail('The child must stop after the Run admission COMMIT');
+  }
+  const directory = await mkdtemp(join(scratch, 'accepted-permit-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const file = fileURLToPath(import.meta.url);
+  const keyFile = join(directory, 'host-crash-keys.json');
+  await writeFile(keyFile, JSON.stringify({host: pem(hostKeys.privateKey),
+    reviewer: pem(reviewerKeys.privateKey)}), {mode: 0o600});
+  const {NODE_TEST_CONTEXT: _outerContext, ...environment} = process.env;
+  const crashed = spawnSync(process.execPath, nodeTestArguments([
+    '--test-name-pattern', '^an accepted Host permit starts only on explicit cold resubmission, at most once$', file]),
+  {cwd: repository, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL',
+    maxBuffer: 4 * 1024 * 1024,
+    env: {...environment, ACTQL_TEST_STOP_ACCEPTED_PERMIT: directory, ACTQL_TEST_HOST_CRASH_KEYS: keyFile}});
+  assertPartialEffectSeedExit(crashed, file);
+  const definition = JSON.parse(await readFile(join(directory, 'accepted-permit.json'), 'utf8'));
+  const submissionRef = JSON.parse(await readFile(join(directory, 'original-submission.json'), 'utf8'));
+  let calls = 0;
+  const authorization = protectedHost('delegate', {
+    answeringAuthorities: ['host-policy'],
+    decide(view) {
+      calls++;
+      return {decision: 'reject', subject: view.subject, authority: 'host-policy'};
+    },
+  });
+  const host = await remoteHost(t, authorization, {directory});
+  const owner = await host.as('owner-token');
+  const ready = await owner.lookupSubmission(submissionRef);
+  assert.equal(ready.kind, 'ready');
+  assert.equal(ready.admission.ref.runDefinitionCid, definition.run_definition_cid);
+  await (await owner.attach(ready.admission.ref)).status();
+  assert.equal(calls, 0);
+  assert.equal(host.dispatches(), 0);
+  const replay = () => owner.startSource(document, {format: 'json', submissionRef});
+  const executions = await Promise.all([replay(), replay()]);
+  for (const execution of executions) {
+    assert.deepEqual(execution.ref, ready.admission.ref);
+    assert.equal((await execution.wait()).status, 'succeeded');
+    assert.deepEqual(await execution.result('answer').all(), [{id: 1}, {id: 2}]);
+  }
+  assert.equal(calls, 0);
+  assert.equal(host.dispatches(), 1);
+  await host.close();
+  const startedHost = await remoteHost(t, authorization, {directory});
+  const startedOwner = await startedHost.as('owner-token');
+  const reused = await startedOwner.startSource(document, {format: 'json', submissionRef});
+  assert.deepEqual(reused.ref, ready.admission.ref);
+  assert.equal((await reused.wait()).status, 'succeeded');
+  assert.equal(calls, 0);
+  assert.equal(startedHost.dispatches(), 0);
+  await startedHost.close();
+});
 
 for (const liveFile of [false, true]) {
   test(`signed HTTPS preserves preparation refusal for ${liveFile ? 'a live Account file' : 'inline Delegate'}`,
@@ -1371,7 +1941,14 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
         resumeFailures.push(detail.code);
       }
     }});
-    host = await remoteHost(t, authorization, {directory});
+    let submissionPosts = 0;
+    host = await remoteHost(t, authorization, {directory, httpObserver: {
+      response(request) {
+        if (request.method === 'POST' && request.url === '/actql/client/0.1/submit-intent') {
+          submissionPosts++;
+        }
+      },
+    }});
     let client = await host.as('owner-token');
     await historicalFixtureWriters.get(client)([{requestId: 'held-a', document}]);
     const held = await client.lookupRequest('held-a');
@@ -1408,18 +1985,12 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
     // Status, review and answer permissions are separate.
     await assert.rejects(host.as('stranger-token'), {code:
       'ClientConnectionDenied'});
-    // A reviewer is not the request owner: no Run operation.
+    // A reviewer has no submission epoch, even with an Owner-issued reference.
+    assert.equal(reviewer.profile.submissionEpoch, undefined);
     const reviewerRef = client.newSubmission({nonce: 'reviewer-own'});
     await assert.rejects(reviewer.startSource(document, {format: 'json',
-      submissionRef: reviewerRef}), error => {
-      assert.equal(error.code, 'SubmissionUnknown');
-      assert.equal(error.cause?.code, 'ClientConnectionDenied');
-      assert.equal(error.cause?.status, undefined);
-      assert.deepEqual(host.responses.at(-1), {
-        path: '/actql/client/0.1/submit-intent', status: 403});
-      assert.deepEqual(error.submissionRef, reviewerRef);
-      return true;
-    });
+      submissionRef: reviewerRef}), {code: 'SubmissionEpochUnavailable'});
+    assert.equal(submissionPosts, 0);
     await assert.rejects(reviewer.lookupRequest('held-a'),
       {code: 'ClientConnectionDenied'});
     await assert.rejects(reviewer.reviewCheckpoint(summary),
@@ -1810,7 +2381,9 @@ test('installed Effect retries a transient capture read without recompute',
     await resumed.close();
   });
 
-test('installed Effect allow publishes without a commit Checkpoint',
+for (const commit of ['allow', 'delegate']) {
+test(commit === 'allow' ? 'installed Effect allow publishes without a commit Checkpoint'
+    : 'installed Effect decider permits an exact commit without a Checkpoint',
   async t => {
     const fixture = await effectFixture({twoMembers: true});
     const directory = await mkdtemp(join(scratch, 'effect-direct-allow-'));
@@ -1828,10 +2401,17 @@ test('installed Effect allow publishes without a commit Checkpoint',
     });
     const sourceProfilePaths = await Promise.all(['unused-first', 'unused-second', 'unused-third']
       .map(name => unusedNotionFixture(directory, name)));
-    const configuration = JSON.parse(effectCommitConfiguration('allow', 'allow'));
+    let decisions = 0;
+    const configuration = JSON.parse(effectCommitConfiguration('allow', commit));
     configuration.entries[1].resource = {any_of: ['installed-multi-acquired']};
     const account = () => protectedHost(undefined,
-      {accountConfiguration: canonicalJson(configuration)});
+      {accountConfiguration: canonicalJson(configuration),
+        ...(commit === 'allow' ? {} : {answeringAuthorities: ['host-policy'], decide(view) {
+          assert.equal(view.boundary, 'effect_commit');
+          assert.equal(view.tuple.operation, 'effect');
+          decisions++;
+          return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
+        }})});
     const options = {directory, effectInstallation, sourceProfilePaths,
       resolveSourceSecret() { assert.fail('SourceFreeEffectMustNotResolveSourceSecret'); }};
     const first = await remoteHost(t, account(), options);
@@ -1865,8 +2445,10 @@ test('installed Effect allow publishes without a commit Checkpoint',
     assert.deepEqual(await sameRun.result('answer').all(),
       [{id: 1}, {id: 2}]);
     assert.deepEqual(sends, [[0, 0], [0, 1], [1, 0], [1, 1]]);
+    assert.equal(decisions, commit === 'allow' ? 0 : 1);
     await restarted.close();
   });
+}
 
 for (const readDecision of ['deny']) {
   test(`acquired Effect read ${readDecision} ends without Preview or write`,
@@ -3652,33 +4234,43 @@ async function succeeded(client, requestId) {
 // The first claim stalls while a second request is approved; nothing else
 // (no submit, answer, lease retry or restart) wakes the Host afterwards.
 async function stalledSweep(t, {leaseMs, stallMs}) {
-  const steps = [];
+  const started = [];
   let stall = true;
   let released;
   const stalled = new Promise(resolve => { released = resolve; });
   const host = await remoteHost(t, protectedHost('delegate', {
     leaseMs,
     async faultInjection(name) {
-      steps.push(name);
       if (name === 'resume_claimed' && stall) {
         stall = false;
         await stalled;
       }
-    }}));
+    }}), {beforeDispatch: ref => { started.push(ref.runDefinitionCid); }});
   const client = await host.as('owner-token');
   const reviewer = await host.as('reviewer-token');
   await heldRequests(client, ['race-a', 'race-b']);
   const [first, second] = await allCheckpoints(reviewer);
-  await approveAll(reviewer, [first]);
-  await waitFor(() => steps.includes('resume_claimed'));
-  await approveAll(reviewer, [second]);
-  await new Promise(resolve => setTimeout(resolve, stallMs));
-  released();
+  let startedWhileStalled;
+  try {
+    await approveAll(reviewer, [first]);
+    await waitFor(() => !stall);
+    await approveAll(reviewer, [second]);
+    await new Promise(resolve => setTimeout(resolve, stallMs));
+    startedWhileStalled = new Set(started);
+  } finally {
+    released();
+  }
+  const completed = new Map();
   for (const requestId of ['race-a', 'race-b']) {
     assert.equal(await succeeded(client, requestId), true, requestId);
+    const lookup = await client.lookupRequest(requestId);
+    assert.equal(lookup.kind, 'found');
+    completed.set(requestId, lookup.ref.runDefinitionCid);
   }
-  assert.equal(host.dispatches(), 2);
-  assert.equal(steps.filter(name => name === 'computed').length, 2);
+  const completedRuns = [...completed.values()];
+  assert.equal(new Set(completedRuns).size, 2);
+  assert.equal(startedWhileStalled.has(completed.get(first.subject.requestId)), false);
+  assert.deepEqual(started.sort(), completedRuns.sort());
 }
 
 test('an answer committed during a resume is not lost', async t => {

@@ -4,6 +4,16 @@ extern "js" fn NodeStatusServices::claim(
 ) -> ClientNodeValuesPhysicalClaim? = "(services) => services.claim()"
 
 ///|
+extern "js" fn NodeStatusServices::effect_stop(
+  self : Self,
+) -> ClientNodeEffectResumeAdmissionInput? = "(services) => services.effectStop"
+
+///|
+extern "js" fn NodeStatusServices::waiting_stop(
+  self : Self,
+) -> ((@publication_host.ClientJournalPhysicalRow) -> Bool)? = "(services) => services.waitingStop"
+
+///|
 extern "js" fn NodeStatusServices::fund_body(self : Self) -> (Int64) -> Bool = "(services) => services.fundBody"
 
 ///|
@@ -33,6 +43,31 @@ fn read_node_saved_status_original(
     rows, stamp, @node_journal.same_stamp, acknowledged,
   )
   let stopped = match purpose {
+    ReadStatusUpdate if services.effect_stop() is Some(input) => {
+      let access : ClientNodeEffectJournalAccess = {
+        current: () => true,
+        fund_body: services.fund_body(),
+        fund_run: services.fund_decode(),
+        fund_nested: services.fund_encode(),
+        fund_construction: None,
+      }
+      match
+        read_node_effect_resume_original(rows.record_reader(), input, access) {
+        Ok(original) =>
+          match
+            @publication_host.prepare_client_resumed_effect_stop(
+              original,
+              snapshot,
+              input.intent_id,
+              input.claim,
+              input.resume_binding,
+            ) {
+            Ok(proof) => proof.map(value => Ok(value))
+            Err(issue) => Some(Err(issue))
+          }
+        Err(_) => Some(Err(OriginalUnavailable))
+      }
+    }
     ReadStatusUpdate =>
       services
       .claim()
@@ -53,6 +88,8 @@ fn read_node_saved_status_original(
             read.point(namespace_name, key, extent).map_err(_ => lost)
           },
           lost,
+          waiting_stop=services.waiting_stop(),
+          debug_boundary=claim.debug_boundary,
           fund_run=Some(stage => {
             client_fund_node_run_journal_decode(stage, decode)
           }),
@@ -163,6 +200,30 @@ pub fn client_observe_node_unpublished_run_state(
     failure_message,
     running.map(value => () => value.declared_result_names(record.definition)),
   )
+}
+
+///|
+/// A retained Source reference can observe this original while its Host
+/// has no Source installed. A pre-start Run has no worker to await there.
+#export_name("clientNodeWaitSourceUnavailable")
+pub fn client_node_wait_source_unavailable(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  source_installed : Bool,
+  live : Bool,
+) -> Bool {
+  guard !source_installed &&
+    !live &&
+    saved.support() is Some(@publication_host.SavedSourceOwnerRequired) else {
+    return false
+  }
+  let (_, run) = saved.run()
+  policy.referenced_scope(
+    @publication_host.client_request_authority_scope_cid(run.request),
+  )
+  is @publication_host.RetainedSourceScope &&
+  !run.physical_start_claimed &&
+  !run.cancellation_requested()
 }
 
 ///|

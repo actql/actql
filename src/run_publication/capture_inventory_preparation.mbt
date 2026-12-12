@@ -54,7 +54,7 @@ fn start_capture_inventory(
 ///|
 fn capture_inventory_field(section : Int32) -> String {
   if section == 0 {
-    "result_values"
+    "result_payloads"
   } else {
     "result_fields"
   }

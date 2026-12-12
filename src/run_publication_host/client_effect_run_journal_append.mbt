@@ -79,9 +79,11 @@ pub fn issue_client_effect_journal_materials(
     before_body=Some(before_body),
   ).map(wire => {
     let compilation = allowed.compilation
+    let cid = "sha256:" + @sha.hex(@utf8.encode(wire))
     {
       originals: {
         normalization: None,
+        original_materials_cid: Some(cid),
         prepared: compilation.owner,
         compilation,
         allowed,
@@ -89,7 +91,7 @@ pub fn issue_client_effect_journal_materials(
         request: Some(request),
       },
       wire,
-      cid: "sha256:" + @sha.hex(@utf8.encode(wire)),
+      cid,
       explanation: None,
     }
   })

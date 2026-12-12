@@ -66,6 +66,7 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
   'adapters/host-node/client-cancellation-public.test.mjs',
   'adapters/host-node/client-cancellation-attempt-installed.test.mjs',
   'adapters/host-node/client-cancellation-public.fixture.mjs',
+  'adapters/host-node/fixtures/installed-owner-cancellation.mjs',
   'adapters/host-node/client-submission-custody-public.test.mjs',
   'adapters/host-node/client-submission-custody-public.fixture.mjs',
   'adapters/host-node/submission-epoch-public.test.mjs',
@@ -77,6 +78,7 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
   'adapters/connectors/salesforce/test/salesforce-effect-site.fixture.mjs',
   'scripts/fixtures/client-effect-cancellation.child.mjs',
   'adapters/site-node/https-exchange-fixture.mjs',
+  'adapters/site-node/combined-journal-close.fixture.mjs',
   'scripts/owned-scratch.mjs',
   'packages/sdk/fixtures/values.json',
   'packages/sdk/fixtures/values.environment.json',
@@ -114,6 +116,13 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
         "const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');",
         "const {connect: connectEmbeddedLocal} = await import('@actql/local-node');\n" +
         "const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');");
+    }
+    if (path === 'adapters/host-node/fixtures/installed-owner-cancellation.mjs') {
+      // The fixture hooks the installed Host's imports and opens its public Local entry.
+      const host = pathToFileURL(join(installedHost, 'adapters/host-node/embedded-local.mjs')).href;
+      text = text.replace("new URL('../embedded-local.mjs', import.meta.url)",
+        `new URL(${JSON.stringify(host)})`)
+        .replace('await import(installed.href)', "await import('@actql/local-node').then(({connect}) => ({connectEmbeddedLocal: connect}))");
     }
     text = text.replace(/from\s+(['"])([^'"]+)\1/gu, (original: string, quote: string, specifier: string) => {
       if (specifier.startsWith('node:') || specifier.startsWith('@actql/')) return original;

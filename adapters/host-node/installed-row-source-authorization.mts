@@ -46,9 +46,12 @@ export async function installRowSourceAuthorization({accountConfiguration,
     if (decision !== null && typeof decision === 'object') issued.add(decision);
     return decision;
   };
-  return Object.freeze({...gate, context, accountConfiguration,
+  const tracked = (scope: Gate): Gate => Object.freeze({...scope,
+    withContext: (next: Context) => tracked(scope.withContext(next)),
+    withDecisionContext: (next: Context) => tracked(scope.withDecisionContext(next)),
+    authorize: async (...args: Parameters<Gate['authorize']>) => own(await scope.authorize(...args)),
+    resume: async (...args: Parameters<Gate['resume']>) => own(await scope.resume(...args))});
+  return Object.freeze({...tracked(gate), context, accountConfiguration,
     accountConstruction: gateOptions.accountConstruction,
-    issued: (decision: unknown) => issued.has(decision as object),
-    authorize: async (...args: Parameters<Gate['authorize']>) => own(await gate.authorize(...args)),
-    resume: async (...args: Parameters<Gate['resume']>) => own(await gate.resume(...args))});
+    issued: (decision: unknown) => issued.has(decision as object)});
 }

@@ -30,10 +30,18 @@ test "lookup key set derives numeric typed order and one identity across enumera
       keys.identity,
       "sha256:8d392a85bd03bccd7e4859429fcc85e261d011c839e7406995ace51da0fccfc8",
     )
-    assert_true(keys.wire.contains("\"tuples\":[[2],[10]]"))
+    assert_true(
+      publication_contract_json(keys).contains("\"tuples\":[[2],[10]]"),
+    )
     assert_eq(lookup_request_key_set_tuple_count(keys), Some(2))
     assert_eq(
-      admit_publication_contract("request_key_set", keys.wire, 10000, 1000, 30).unwrap().identity,
+      admit_publication_contract(
+        "request_key_set",
+        publication_contract_json(keys),
+        10000,
+        1000,
+        30,
+      ).unwrap().identity,
       keys.identity,
     )
   }
@@ -64,7 +72,7 @@ test "incoming key set refuses semantic duplicates lexical numeric order NULL an
   assert_true(
     admit_publication_contract(
       "request_key_set",
-      " " + valid.wire,
+      " " + publication_contract_json(valid),
       10000,
       1000,
       30,
@@ -109,8 +117,8 @@ test "registered decimal and reference key vector admits original identities wit
     keys.identity,
     "sha256:6169a0954828906a188a182921d010102502919b3af22089f9e38ec0383eb3df",
   )
-  assert_false(keys.wire.contains("$actql_ref"))
-  assert_false(keys.wire.contains("issuer_evidence"))
+  assert_false(publication_contract_json(keys).contains("$actql_ref"))
+  assert_false(publication_contract_json(keys).contains("issuer_evidence"))
   let body = admit_publication_effect_dependency_body(
     "request_key_set", wire, 16384, 2000, 32,
   ).unwrap()
@@ -140,7 +148,7 @@ test "key set empty extent still requires typed role schema and rejects non-key 
     1000,
     30,
   ).unwrap()
-  assert_true(empty.wire.contains("\"tuples\":[]"))
+  assert_true(publication_contract_json(empty).contains("\"tuples\":[]"))
   // The pinned toolchain's generic String comparison is length-first.
   // The protocol instead requires UTF-16 role order: resource before version.
   let mixed_lengths = issue_lookup_request_key_set(
@@ -155,7 +163,7 @@ test "key set empty extent still requires typed role schema and rejects non-key 
   assert_true(
     admit_publication_contract(
       "request_key_set",
-      mixed_lengths.wire,
+      publication_contract_json(mixed_lengths),
       10000,
       1000,
       30,
@@ -198,7 +206,13 @@ test "keyed acquisition scope binds original Source static request and typed key
     "sha256:86c502ffea8b482424d508c771ef8f952aaccc8de54b6db666b69c3cf62dfba9",
   )
   assert_true(
-    admit_publication_contract("acquisition_scope", scope.wire, 10000, 1000, 30)
+    admit_publication_contract(
+      "acquisition_scope",
+      publication_contract_json(scope),
+      10000,
+      1000,
+      30,
+    )
     is Ok(_),
   )
   assert_true(
@@ -256,7 +270,7 @@ test "one typed key-set issuance retains every original tuple index in canonical
     keys.identity,
     "sha256:8d392a85bd03bccd7e4859429fcc85e261d011c839e7406995ace51da0fccfc8",
   )
-  assert_true(keys.wire.contains("\"tuples\":[[2],[10]]"))
+  assert_true(publication_contract_json(keys).contains("\"tuples\":[[2],[10]]"))
   let (empty, empty_order) = issue_lookup_request_key_set_with_order(
     "sha256:" + "b".repeat(64),
     "sha256:" + "a".repeat(64),
@@ -267,5 +281,5 @@ test "one typed key-set issuance retains every original tuple index in canonical
     30,
   ).unwrap()
   assert_true(empty_order.is_empty())
-  assert_true(empty.wire.contains("\"tuples\":[]"))
+  assert_true(publication_contract_json(empty).contains("\"tuples\":[]"))
 }

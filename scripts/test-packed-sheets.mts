@@ -9,9 +9,10 @@ import {CLIENT_PACKAGES, checkoutState, normalNpmPackJsonArgs, packClientPackage
   packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
-import {nodeTestArguments, assertTestExecution} from './test-execution.mjs';
+import {nodeTestArguments, assertAllTestsPassed, countRegisteredNodeTests} from './test-execution.mjs';
 import {admitCompositionRelease} from './composition-release-input.mjs';
-import {sheetsPackedSelection, sheetsPackedFixturePaths} from './sheets-packed-cases.mjs';
+import {sheetsPackedSelection, sheetsPackedFixturePaths, sheetsPackedTestFile, sheetsPackedRangePattern}
+  from './sheets-packed-cases.mjs';
 
 type PackManifest = Readonly<{revision: string; tarballs: Readonly<Record<string, string>>}>;
 
@@ -75,8 +76,12 @@ const directory = await withPackedQueryEvidence({
   }
   const args = nodeTestArguments(selection.testArguments);
   const stdout = run(process.execPath, args, {cwd: root, env: environment, timeout: 180_000});
-  const checked = assertTestExecution('node', process.execPath, args, {status: 0, stdout});
-  assert.equal(checked.counts!.passed, selection.expectedTests);
+  const checked = assertAllTestsPassed('node', process.execPath, args, {status: 0, stdout});
+  if (selection.rangeOnly) {
+    const expected = countRegisteredNodeTests([sheetsPackedTestFile], sheetsPackedRangePattern,
+      {cwd: root, env: environment});
+    assert.equal(checked.counts!.tests, expected, 'All registered Sheets range Command cases must run');
+  }
   await normalRelease?.verifyUnchanged();
   assert.deepEqual(checkoutState(repository), state);
   console.log('PACKED_SHEETS_VERIFIED', JSON.stringify({revision: state.revision,

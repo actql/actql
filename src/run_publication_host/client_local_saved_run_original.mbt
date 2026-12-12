@@ -8,13 +8,17 @@ struct ClientLocalSavedRunOriginal {
   run_policy_wire : String
   run_observation_wire : String
   checkpoint_status_original : @checkpoint.RunStateView?
+  completed_effect_checkpoint : Bool
+  checkpoint_companion : Bool
   checkpoint_outcome : (
     @publication.RunOutcomeStatus,
     @checkpoint.ResumeIntentState?,
+    @checkpoint.CheckpointKind,
   )?
   cancellable_checkpoint : ClientCheckpointJournalRecord?
   effect_retirement_checkpoint : @checkpoint.SealedCheckpoint?
   published_effect_preview : String?
+  published_captured_model : Bool
   owner_required : ClientLocalSavedRunSupport?
 }
 
@@ -191,6 +195,13 @@ pub fn[E] inspect_client_local_saved_run_reference(
     value.state.status == @publication.Succeeded &&
     value.resume_intent.map(intent => intent.state) ==
     Some(@checkpoint.ResumeCompleted)
+  let published_captured_model = published_model &&
+    client_request_input_cid(run.request) !=
+    source_free_caller_input_intent_cid()
+  if published_captured_model &&
+    !captured_task_input_matches_submission(run.request, intent) {
+    return Err(custody_lost)
+  }
   // The Model or Effect terminal record and publication share one Write.
   // The saved reader opens and verifies the selected publication as usual.
   let owner_required : ClientLocalSavedRunSupport? = if published_effect_preview
@@ -207,13 +218,26 @@ pub fn[E] inspect_client_local_saved_run_reference(
     None
   }
   let cancellable_checkpoint = checkpoint.bind(value => {
+    if value.is_pending_target_resume() ||
+      (
+        value.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+        value.state.status == @publication.Cancelled &&
+        value.resume_intent.map(intent => intent.state) ==
+        Some(@checkpoint.ResumeCompleted) &&
+        run.cancellation_requested()
+      ) {
+      return Some(value)
+    }
     let cancellable_kind = match value.artifact.checkpoint.kind {
       @checkpoint.EffectSet => companion
       @checkpoint.ModelInvocation => !companion
       _ => false
     }
-    if !companion &&
-      value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    let unknown_effect = companion &&
+      value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+      value.state.status == @publication.NeedsReconciliation &&
+      !value.unknown_effects.is_empty()
+    if cancellable_kind &&
       value.effect_authorization is Some(_) &&
       (
         (
@@ -223,11 +247,12 @@ pub fn[E] inspect_client_local_saved_run_reference(
         (
           (
             value.state.status == @publication.Cancelled ||
-            value.state.status == @publication.NeedsReconciliation
+            value.state.status == @publication.NeedsReconciliation ||
+            (companion && value.state.status == @publication.Failed)
           ) &&
           value.resume_intent.map(intent => intent.state) ==
           Some(@checkpoint.ResumeCompleted) &&
-          run.cancellation_requested()
+          (run.cancellation_requested() || unknown_effect)
         )
       ) {
       Some(value)
@@ -309,15 +334,23 @@ pub fn[E] inspect_client_local_saved_run_reference(
           run_policy_wire,
           run_observation_wire,
           checkpoint_status_original,
+          checkpoint_companion: companion,
+          completed_effect_checkpoint: companion &&
+          checkpoint is Some(value) &&
+          value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+          value.resume_intent.map(intent => intent.state) ==
+          Some(@checkpoint.ResumeCompleted),
           checkpoint_outcome: checkpoint.map(value => {
             (
               value.state.status,
               value.resume_intent.map(intent => intent.state),
+              value.artifact.checkpoint.kind,
             )
           }),
           cancellable_checkpoint,
           effect_retirement_checkpoint,
           published_effect_preview,
+          published_captured_model,
           owner_required,
         })
       Ok(false) => Err(custody_lost)
@@ -405,18 +438,28 @@ pub fn ClientOriginalModelRetirementPreimage::deletion_due(
 /// observation. The caller separately checks the approved deletion deadline.
 pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(
   self : Self,
+  source_capture~ : Bool = false,
 ) -> ClientOriginalModelRetirementPreimage? {
   let outcome = match self.checkpoint_outcome {
-    Some((status, None | Some(@checkpoint.ResumeCompleted))) => {
+    Some(
+      (status, None | Some(@checkpoint.ResumeCompleted) as intent_state, kind),
+    ) => {
       // A still-pending Checkpoint takes priority over an earlier RunState
       // that belonged to a previous phase of the same Run.
       if self.snapshot.state_original is Some(state) &&
-        state.original.status != status {
+        state.original.status != status &&
+        // Closing a waiting Model updates the Checkpoint and leaves the
+        // earlier execution observation in the submission. Its exact
+        // cancelled original authorizes retirement of the Source capture.
+        !(source_capture &&
+        (status, intent_state, kind)
+        is (Cancelled, None, @checkpoint.ModelInvocation) &&
+        state.original.status is Running) {
         return None
       }
       status
     }
-    Some((_, Some(@checkpoint.ResumePending | @checkpoint.ResumeClaimed))) =>
+    Some((_, Some(@checkpoint.ResumePending | @checkpoint.ResumeClaimed), _)) =>
       return None
     None => {
       guard self.snapshot.state_original is Some(state) &&
@@ -444,6 +487,26 @@ pub fn ClientLocalSavedRunOriginal::publication_binding(
   self : ClientLocalSavedRunOriginal,
 ) -> String? {
   self.original.run.publication_binding
+}
+
+///|
+/// A completed Model Checkpoint and its captured Result are published in one
+/// Write. The submission observation can still be from execution. Source
+/// capture retirement must confirm the published head before using these rows.
+pub fn ClientLocalSavedRunOriginal::published_source_capture_retirement_preimage(
+  self : Self,
+) -> ClientOriginalModelRetirementPreimage? {
+  guard self.published_captured_model &&
+    self.snapshot.state_original is Some(state) &&
+    state.original.status is (@publication.Running | @publication.Resuming) &&
+    client_saved_submission_run_row(self.snapshot) is Some(run) else {
+    return None
+  }
+  Some({
+    run,
+    submission: client_saved_submission_row(self.snapshot),
+    policy: self.policy,
+  })
 }
 
 ///|
@@ -507,19 +570,17 @@ pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(
   if run.cancellation_requested() {
     return Ok(false)
   }
-  self.can_stop_recovered_direct_model()
+  self.can_observe_recovered_local_stop()
 }
 
 ///|
-/// A cancellation prevents opening a recovery, but the already-stopped
-/// recovery owner can acknowledge that same Run's cancellation.
-fn ClientLocalSavedRunOriginal::can_stop_recovered_direct_model(
+/// The original physical claim may be observed after reopening under the
+/// same Store's successor lease. Each caller proves its own stop outcome.
+fn ClientLocalSavedRunOriginal::can_observe_recovered_local_stop(
   self : Self,
 ) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
   let (_, run) = self.run()
-  if client_request_input_cid(run.request) !=
-    source_free_caller_input_intent_cid() ||
-    !run.dispatch_reserved ||
+  if !run.dispatch_reserved ||
     !run.physical_start_claimed ||
     (
       self.snapshot.state_original is Some(state) &&
@@ -543,21 +604,102 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
   match self.checkpoint_status_original {
     Some(state) => {
       let (row, run) = self.run()
-      let control : @publication.RunControlFacts? = if project_control {
-        guard row.revision <= 2147483647L else { return Err(InvalidMaterial) }
-        Some({
-          revision: row.revision.to_int(),
-          cancellation_requested: run.cancellation_requested(),
-          physically_unstarted: false,
-          pre_dispatch_failure_confirmed: false,
-          physical_close_confirmed: state.status == @publication.Cancelled &&
-          run.cancellation_requested(),
+      if !project_control {
+        return checkpoint_journal_status_wire(state, row.revision).map(wire => {
+          Some(wire)
         })
+      }
+      let invalid = ClientCheckpointJournalIssue::InvalidMaterial
+      guard row.revision <= 2147483647L else { return Err(invalid) }
+      let stopped_revision = if self.completed_effect_checkpoint ||
+        (
+          state.status == @publication.WaitingCheckpoint &&
+          run.effect_material_originals is Some(_)
+        ) {
+        match client_run_state_storage_retained_control(self.snapshot) {
+          Ok(Some((revision, true))) if revision == row.revision =>
+            Some(revision)
+          // This Saved Read already verified the accepted cancellation head.
+          // It advances control once without reopening the stopped Effect.
+          Ok(Some((revision, true))) if self.cancellable_unknown_effect() &&
+            revision + 1L == row.revision &&
+            run.cancellation_head is Some(head) &&
+            head.observed_revision == row.revision => Some(revision)
+          Ok(_) => None
+          Err(_) => return Err(invalid)
+        }
       } else {
         None
       }
-      checkpoint_journal_status_wire(state, row.revision, control~).map(wire => {
-        Some(wire)
+      let control : @publication.RunControlFacts = {
+        revision: row.revision.to_int(),
+        cancellation_requested: run.cancellation_requested(),
+        physically_unstarted: false,
+        pre_dispatch_failure_confirmed: false,
+        physical_close_confirmed: stopped_revision is Some(_) ||
+        (state.status == @publication.Cancelled && run.cancellation_requested()),
+      }
+      @publication.prepare_run_state_observation(
+        state.wire,
+        state.run_id,
+        row.revision,
+        65536,
+        8192,
+        64,
+        control=Some(control),
+      )
+      .map_err(_ => invalid)
+      .bind(observed => {
+        if stopped_revision is Some(revision) {
+          // The checkpoint owns the waiting view. Its producer's separate
+          // Running observation records only the confirmed physical cleanup.
+          let original_key = if state.status == @publication.WaitingCheckpoint {
+            guard self.snapshot.state_original is Some(retained) &&
+              retained.resolve() is Ok(producer) &&
+              producer.status == @publication.Running &&
+              @publication.prepare_run_state_observation(
+                producer.state_wire(),
+                state.run_id,
+                revision,
+                65536,
+                8192,
+                64,
+              )
+              is Ok(original) else {
+              return Err(invalid)
+            }
+            original.key()
+          } else if revision == row.revision {
+            observed.key()
+          } else {
+            guard @publication.prepare_run_state_observation(
+                state.wire,
+                state.run_id,
+                revision,
+                65536,
+                8192,
+                64,
+                control=Some({
+                  ..control,
+                  revision: revision.to_int(),
+                  cancellation_requested: false,
+                }),
+              )
+              is Ok(original) else {
+              return Err(invalid)
+            }
+            original.key()
+          }
+          guard self.snapshot.record.run_state_observation
+            is Some((_, Some(key))) &&
+            original_key == key else {
+            return Err(invalid)
+          }
+        }
+        observed
+        .wire(row.revision)
+        .map(wire => Some(wire))
+        .map_err(_ => invalid)
       })
     }
     None => Ok(None)
@@ -565,10 +707,21 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
 }
 
 ///|
+fn ClientLocalSavedRunOriginal::cancellable_unknown_effect(self : Self) -> Bool {
+  self.completed_effect_checkpoint &&
+  self.cancellable_checkpoint is Some(checkpoint) &&
+  checkpoint.state.status == @publication.NeedsReconciliation &&
+  !checkpoint.unknown_effects.is_empty()
+}
+
+///|
 /// The presence of a Checkpoint state does not imply that the Run has ended.
 pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(self : Self) -> Bool {
-  self.checkpoint_status_original
-  is Some({ status: Cancelled | Failed | NeedsReconciliation, .. })
+  self.checkpoint_status_original is Some({ status: Cancelled | Failed, .. }) ||
+  (
+    self.checkpoint_status_original is Some({ status: NeedsReconciliation, .. }) &&
+    !self.cancellable_unknown_effect()
+  )
 }
 
 ///|

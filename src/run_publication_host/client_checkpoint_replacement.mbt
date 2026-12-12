@@ -4,6 +4,7 @@ pub(all) enum ClientCheckpointReplacementIssue {
   ReplacementLeaseEnded
   ReplacementCapacityExceeded
   ReplacementWaiting(ClientWaitingCheckpointRecordIssue)
+  ReplacementEffect(ClientEffectWaitingStepIssue)
 }
 
 ///|
@@ -34,6 +35,11 @@ pub fn prepare_client_checkpoint_replacement(
   ],
   effect_authorization~ : ClientEffectCheckpointAuthorization? = None,
   model_lease~ : ClientModelResumeLease? = None,
+  next_binding~ : @checkpoint.ResumeBinding? = None,
+  target_capture~ : (
+    ClientEffectCaptureOriginal,
+    FixedArray[ClientEffectDispatchClaim],
+  )? = None,
 ) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue] {
   let (run, policy, observation) = match
     decode_client_run_journal_row_with_observation_originals(
@@ -97,7 +103,13 @@ pub fn prepare_client_checkpoint_replacement(
       @checkpoint.FenceCurrent
     Some(lease) =>
       claim == lease.claim &&
-      next.checkpoint.kind == @checkpoint.ModelInvocation &&
+      (
+        next.checkpoint.kind == @checkpoint.ModelInvocation ||
+        (
+          next.checkpoint.kind == @checkpoint.EffectSet &&
+          target_capture is Some(_)
+        )
+      ) &&
       approval is Some(approval) &&
       lease.matches_current_claim(
         previous,
@@ -121,6 +133,104 @@ pub fn prepare_client_checkpoint_replacement(
     Err(CheckpointLocatorCapacityExceeded) =>
       return Err(ReplacementCapacityExceeded)
     Err(InvalidCheckpointLocator) => return Err(ReplacementOriginalChanged)
+  }
+  let archive_row : ClientJournalPhysicalMutation = {
+    target: { namespace_name: "client_checkpoint_id_index", key: locator.key, },
+    expected_revision: Some(locator.revision),
+    body: archive,
+  }
+  if target_capture is Some((capture, claims)) {
+    guard (
+        (
+          previous.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+          next_binding is None
+        ) ||
+        (
+          previous.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+          model_lease is Some(_) &&
+          capture.model_effect_packet_wire is Some(_) &&
+          run.effect_material_originals == capture.model_effect_packet_wire &&
+          next_binding is Some(effect_binding) &&
+          model_checkpoint_resume_binding(
+            binding.authorization_context_cid,
+            effect_binding,
+          ) ==
+          binding
+        )
+      ) &&
+      approval is Some(decision) &&
+      @checkpoint.resumed_approval_current(decision, at) &&
+      run.physical_start_claimed &&
+      run.dispatch_reserved &&
+      client_request_identity_relation(run.request, capture.request) ==
+      SameRequest &&
+      capture.publication.body == store_binding &&
+      @publication.publication_contract_identity(
+        capture.materials.run_definition,
+      ) ==
+      @publication.publication_contract_identity(run.definition) else {
+      return Err(ReplacementOriginalChanged)
+    }
+    if next.checkpoint.kind == @checkpoint.EffectSet {
+      let step = match
+        stage_claimed_effect_waiting(
+          run.request,
+          capture.materials,
+          before,
+          run,
+          policy,
+          observation,
+          next,
+          store_binding,
+          next_binding.unwrap_or(binding),
+          at,
+          effect_authorization,
+          claims,
+          None,
+          Some((bytes, nodes, depth, held) => {
+            if fund(bytes + held, nodes, depth) {
+              Ok(())
+            } else {
+              Err(CapacityExceeded)
+            }
+          }),
+        ) {
+        Ok(step) => step
+        Err(issue) => return Err(ReplacementEffect(issue))
+      }
+      let plan = step.write_plan()
+      let mutations = Array::from_iter(plan.mutations.iter())
+      mutations.push(archive_row)
+      return Ok({
+        plan: {
+          ..plan,
+          guards: [
+            plan.guards[0],
+            { namespace_name: "client_checkpoint_id_index", row: locator, },
+          ],
+          mutations: FixedArray::from_array(mutations),
+        },
+        lease_expires_ms: intent.lease_expires_ms,
+        next: step.record,
+      })
+    }
+    guard claims.is_empty() &&
+      next.checkpoint.kind == @checkpoint.ReadAccess &&
+      next.checkpoint.phase == @checkpoint.Preflight &&
+      validate_client_effect_checkpoint_subject(
+        capture.materials.allowed,
+        run.definition,
+        next,
+      )
+      is Ok(_) &&
+      validate_client_effect_checkpoint_lifetime(
+        capture.materials.allowed,
+        run.definition,
+        next,
+      )
+      is Ok(_) else {
+      return Err(ReplacementOriginalChanged)
+    }
   }
   let limits = client_effect_ledger_wire_limits()
   if !fund(limits.max_wire_bytes, limits.max_nodes, limits.max_depth) {
@@ -169,14 +279,7 @@ pub fn prepare_client_checkpoint_replacement(
     return Err(ReplacementOriginalChanged)
   }
   let mutations : Array[ClientJournalPhysicalMutation] = [
-    {
-      target: {
-        namespace_name: "client_checkpoint_id_index",
-        key: locator.key,
-      },
-      expected_revision: Some(locator.revision),
-      body: archive,
-    },
+    archive_row,
     {
       target: { namespace_name: "client_runs", key: before.key, },
       expected_revision: Some(before.revision),

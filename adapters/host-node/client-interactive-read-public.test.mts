@@ -3,7 +3,7 @@ import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {access, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {Server} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -12,6 +12,7 @@ import {join} from 'node:path';
 import {connect} from '../../packages/node/index.mjs';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {createHostObservationConnection} from '@actql/local-node/observation';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-read-program.mjs';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
@@ -217,6 +218,9 @@ for (const entrance of ['local', 'https']) {
     assert.deepEqual(await run.plan(), originalPlan);
     const attached = await client.attach(run.ref);
     assert.deepEqual(await attached.plan(), originalPlan);
+    const planBytes = Buffer.byteLength(JSON.stringify(originalPlan));
+    assert.deepEqual(await attached.plan({maxWireBytes: planBytes}), originalPlan);
+    await assert.rejects(attached.plan({maxWireBytes: planBytes - 1}));
     await assert.rejects(run.plan({maxNodes: 0}), {code: 'InvalidRunPlanRequest'});
 
     assert(state.control);
@@ -275,16 +279,29 @@ async function inspectLivePause(run: Execution, minimumRevision: number, deadlin
   assert.fail('No original live pause before deadline: ' + JSON.stringify(last?.run_state));
 }
 
+async function expectStoppedDebug(run: Execution, expected: 'needs_reconciliation' | 'cancelled' | 'failed') {
+  const state = await run.wait({signal: AbortSignal.timeout(15000)});
+  assert.equal(state.status, expected);
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  for (let read = 0; read < 2; read++) {
+    const restored = await run.inspect();
+    assert.equal(restored.run_state.status, expected);
+    assert.ok(!restored.available_operations.includes('resume'));
+  }
+}
+
 const readColdDebugOriginal = `
   const {default: assert} = await import('node:assert/strict');
   ${inspectLivePause.toString()}
+  ${expectStoppedDebug.toString()}
   ${drain.toString()}
   ${starts.toString()}
   const {connect} = await import(process.argv[1]);
   const {createHostObservationConnection} = await import(process.argv[2]);
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
-  const {installation, ref, stepId, operation, entry} = JSON.parse(Buffer.concat(chunks));
+  const {installation, ref, stepId, operation, entry, stoppedTask} = JSON.parse(Buffer.concat(chunks));
   const records = [];
   let physical = 0;
   installation.authorization.faultInjection = name => {
@@ -296,7 +313,10 @@ const readColdDebugOriginal = `
   let answer;
   try {
     const run = await client.attach(ref);
-    if (entry === undefined) {
+    if (stoppedTask) {
+      await expectStoppedDebug(run, 'needs_reconciliation');
+      answer = {pid: process.pid, ref: run.ref};
+    } else if (entry === undefined) {
       answer = {pid: process.pid, ref: run.ref,
         sample: await run.sample({step: {by: 'id', step_id: stepId}, role: 'output'}),
         control: await run.lookupControlOperation(operation)};
@@ -351,17 +371,22 @@ const readColdDebugOriginal = `
 `;
 
 function readDebugJournalCustody(directory: string, debugRef: RunReference, normalRef: RunReference) {
-  const db = new DatabaseSync(join(directory, 'requests', 'client-requests.sqlite3'), {readOnly: true});
-  const keys = [debugRef.runDefinitionCid, normalRef.runDefinitionCid];
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
-    return {physical: db.prepare(`SELECT run_definition_cid, revision, physical_start_reserved,
-      physical_close_confirmed FROM client_requests WHERE run_definition_cid IN (?, ?)
-      ORDER BY run_definition_cid`).all(...keys),
-    retained: db.prepare(`SELECT r.run_definition_cid, s.start_revision, COUNT(a.sample_ref_cid) AS samples
-      FROM client_requests r LEFT JOIN client_relation_sample_starts s USING (run_definition_cid)
-      LEFT JOIN client_relation_sample_adoptions a USING (run_definition_cid)
-      WHERE r.run_definition_cid IN (?, ?) GROUP BY r.run_definition_cid ORDER BY r.run_definition_cid`)
-      .all(...keys)};
+    const runs = db.prepare("SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records " +
+      "WHERE namespace = 'client_runs' ORDER BY record_key").all();
+    const samples = db.prepare("SELECT record_key, body FROM actql_records " +
+      "WHERE namespace = 'client_relation_sample_adoptions' ORDER BY record_key").all();
+    const definition = (wire: unknown) => JSON.parse(JSON.parse(String(wire)).run_definition).run_definition_cid;
+    const ids = [debugRef.runDefinitionCid, normalRef.runDefinitionCid];
+    const physical = runs.filter(({wire}) => ids.includes(definition(wire))).map(({wire, record_key, revision}) => ({
+      runDefinitionCid: definition(wire), key: record_key, revision,
+      reserved: JSON.parse(String(wire)).physical_start_claimed,
+    }));
+    const count = (ref: RunReference) => samples.filter(row => Buffer.isBuffer(row.body) || row.body instanceof Uint8Array)
+      .filter(row => Buffer.from(row.body as Uint8Array).includes(ref.runDefinitionCid)).length;
+    return {physical, debugSamples: count(debugRef), normalSamples: count(normalRef), samples: samples.length};
   } finally {db.close();}
 }
 
@@ -369,6 +394,9 @@ const debugCases = [
   ['live', 'installed Local SDK Debug steps one original and a cold process reads its Sample and receipt'],
   ['host', 'installed Local SDK steps the retained unstarted Debug entry after Host reopen'],
   ['process', 'a detached Local SDK process attaches and steps the retained unstarted Debug entry'],
+  ['task-close', 'a detached Local SDK process observes the confirmed stop of a parked Debug task'],
+  ['task-cancel', 'a cancelled Debug task reports its confirmed stop through Local SDK Inspect'],
+  ['task-expiry', 'an expired Debug task reports its confirmed stop through Local SDK Inspect'],
 ] as const;
 for (const [reopening, name] of debugCases) test(name, async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-interactive-debug-public-'));
@@ -406,6 +434,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
     faultInjection(name: string) {if (name === 'physical_start_reserved') physicalStarts++;},
   };
   t.after(async () => {
+    if (reopening === 'task-expiry') t.mock.timers.reset();
     await client?.close();
     if (completed) await rm(root, {recursive: true, force: true});
     else t.diagnostic(JSON.stringify({failedAt: boundary, physicalStarts, original: root}));
@@ -442,14 +471,14 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.equal(entry.run_state.boundary?.step_id, firstStep);
   assert.deepEqual(entry.available_operations, ['inspect', 'resume']);
   type ColdAccess = Readonly<{entry: {revision: number; logicalMapCid: string; stepId: string; nextStepId: string}}> |
-    Readonly<{stepId: string; operation: unknown}>;
+    Readonly<{stepId: string; operation: unknown}> | Readonly<{stoppedTask: true}>;
   const coldAccess = (input: ColdAccess) => spawnSync(process.execPath, ['--input-type=module', '--eval', readColdDebugOriginal,
     new URL('../../packages/node/index.mjs', import.meta.url).href,
     import.meta.resolve('@actql/local-node/observation')], {
     input: JSON.stringify({installation, ref: run.ref, ...input}),
     encoding: 'utf8', timeout: 45000, maxBuffer: 128 * 1024,
   });
-  if (reopening !== 'live') {
+  if (reopening === 'host' || reopening === 'process') {
     boundary = 'reopen_unstarted_debug_entry';
     await client.close();
     client = undefined;
@@ -490,6 +519,19 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.equal(physicalStarts, 0);
   const command = await run.prepareResume({operationId: 'first-step', expectedRevision: revision, until: 'step'});
   boundary = 'resume_first_step';
+  const expiresFirstStep = reopening === 'task-expiry';
+  let expireTask: (() => void) | undefined;
+  if (expiresFirstStep) {
+    assert(entry.run_state.status === 'paused' && typeof entry.run_state.expires_at === 'string');
+    const expiresAt = Date.parse(entry.run_state.expires_at);
+    t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+    const schedule = globalThis.setTimeout;
+    t.mock.method(globalThis, 'setTimeout', (callback: (...args: unknown[]) => void,
+        delay?: number, ...args: unknown[]) => {
+      if (delay === expiresAt - Date.now()) expireTask = () => callback(...args);
+      return schedule(callback, delay, ...args);
+    });
+  }
   const accepted = await run.resume(command);
   assert(accepted.state === 'found');
   assert.equal(accepted.receipt.observed_state.control_revision, revision + 1);
@@ -500,6 +542,38 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   const [produced, next] = plan.logical_map.steps;
   assert.equal(paused.run_state.boundary?.step_id, next.step_id);
   assert.equal(physicalStarts, 1);
+  if (reopening === 'task-close' || reopening === 'task-cancel' || expiresFirstStep) {
+    boundary = reopening;
+    if (reopening === 'task-close') {
+      await client.close();
+      client = undefined;
+      await drain(observation);
+      const cold = coldAccess({stoppedTask: true});
+      assert.equal(cold.status, 0, cold.error?.message ?? cold.stderr);
+      const reopened = JSON.parse(cold.stdout);
+      assert.notEqual(reopened.pid, process.pid);
+      assert.deepEqual(reopened.ref, paused.run_ref);
+      assert.equal(reopened.firstClose, true);
+      assert.deepEqual({physical: reopened.physical, starts: reopened.starts, loss: reopened.loss},
+        {physical: 0, starts: 0, loss: {}});
+      completed = true;
+      return;
+    } else if (reopening === 'task-cancel') {
+      const state = await run.status();
+      assert(state.control);
+      assert.equal((await run.cancel({cancelId: 'stop-parked-task', expectedRevision: state.control.revision})).kind, 'accepted');
+    } else {
+      assert(paused.run_state.status === 'paused' && typeof paused.run_state.expires_at === 'string');
+      assert(expireTask, 'The parked task scheduled its retained deadline');
+      t.mock.timers.setTime(Date.parse(paused.run_state.expires_at) + 1);
+      expireTask();
+      t.mock.timers.reset();
+    }
+    await expectStoppedDebug(run, reopening === 'task-cancel' ? 'cancelled' : 'failed');
+    assert.equal(physicalStarts, 1);
+    completed = true;
+    return;
+  }
   boundary = 'read_sample';
   const sample = await run.sample({step: {by: 'id', step_id: produced.step_id}, role: 'output'});
   assert(sample.state === 'available', JSON.stringify(sample));
@@ -521,6 +595,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.deepEqual(after, accepted);
   await drain(observation);
   assert.deepEqual(starts(records, physicalStarts), {physical: 1, source: 0, compute: 2, model: 0, effect: 0});
+  assert.equal((await attached.status()).control?.physical_stop, 'confirmed');
 
   boundary = 'submit_normal';
   const normal = await client.start(debugProgram, {
@@ -536,20 +611,19 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.ok(normalStep);
   assert.deepEqual(await normal.sample({step: {by: 'id', step_id: normalStep.step_id}, role: 'output'}),
     {state: 'unavailable', reason: 'not_retained'});
+  await drain(observation);
+  assert.equal((await normal.status()).control?.physical_stop, 'confirmed');
   await client.close();
   client = undefined;
   await drain(observation);
 
+  await assert.rejects(access(join(installation.directory, 'requests', 'client-requests.sqlite3')), {code: 'ENOENT'});
   const before = readDebugJournalCustody(installation.directory, run.ref, normal.ref);
   assert.equal(before.physical.length, 2);
-  assert.ok(before.physical.every(row => row.physical_start_reserved === 1 && row.physical_close_confirmed === 1));
-  const original = before.retained.find(row => row.run_definition_cid === run.ref.runDefinitionCid);
-  const unselected = before.retained.find(row => row.run_definition_cid === normal.ref.runDefinitionCid);
-  assert(original && unselected);
-  assert(typeof original.start_revision === 'number' && original.start_revision > 0);
-  assert(typeof original.samples === 'number' && original.samples > 0);
-  assert.equal(unselected.start_revision, null);
-  assert.equal(unselected.samples, 0);
+  assert.ok(before.physical.every(row => row.reserved === true));
+  assert.ok(before.debugSamples > 0);
+  assert.equal(before.normalSamples, 0);
+  assert.ok(before.samples >= before.debugSamples);
 
   boundary = 'reopen_same_original';
   const cold = coldAccess({stepId: produced.step_id, operation: accepted.receipt.operation_ref});
@@ -563,7 +637,92 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.deepEqual({physical: observed.physical, starts: observed.starts, loss: observed.loss},
     {physical: 0, starts: 0, loss: {}});
   assert.deepEqual(readDebugJournalCustody(installation.directory, run.ref, normal.ref), before);
-  t.diagnostic(JSON.stringify({firstClose: 'returned', detachedProcess: true, debugSamples: original.samples,
-    normalSamples: unselected.samples, coldPhysicalStarts: observed.physical, coldTaskStarts: observed.starts}));
+  t.diagnostic(JSON.stringify({firstClose: 'returned', detachedProcess: true, debugSamples: before.debugSamples,
+    normalSamples: before.normalSamples, coldPhysicalStarts: observed.physical, coldTaskStarts: observed.starts}));
   completed = true;
 });
+
+for (const installation of ['Local file Account', 'HTTPS file Account', 'HTTPS retained Checkpoint Journal'] as const) {
+  test(`${installation} retains public Debug park, resume, and receipt lookup`, {timeout: 30000}, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-debug-file-account-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const directory = join(root, 'state');
+    const principalId = userInfo().username;
+    const keys = generateKeyPairSync('ed25519');
+    const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: 'debug-file-account', entries: [{entry_id: 'owner', outcome: 'allow',
+        principal: {all: true}, connection: {all: true}, resource: {all: true},
+        operation: {all: true}, exclusions: []}]});
+    const accountConfig = join(root, 'account.json');
+    await writeFile(accountConfig, accountConfiguration, {mode: 0o600});
+    const signing = {reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
+      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
+    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}};
+    const fileAuthorization = {accountConfig, ...signing};
+
+    async function withHttps(authorization: typeof fileAuthorization | typeof signing & {accountConfiguration: string},
+        use: (client: Client) => Promise<void>) {
+      const certificates = await fixtureCertificates(root);
+      const trust = getCACertificates('default');
+      setDefaultCACertificates([...trust, certificates.ca.toString('utf8')]);
+      let host: RemoteHost | undefined, listener: Server | undefined, client: Client | undefined;
+      try {
+        host = await openInstalledRemoteHttpHost({directory, authorization, authenticate: () => principalId});
+        listener = createServer({key: certificates.key, cert: certificates.cert}, host.handler);
+        const server = listener;
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const address = server.address();
+        assert(address !== null && typeof address === 'object');
+        client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${address.port}/`,
+          token: 'owner', durability: 'durable'});
+        await use(client);
+      } finally {
+        try {await client?.close();}
+        finally {
+          try {
+            if (listener !== undefined) {
+              const server = listener;
+              server.closeAllConnections();
+              await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+            }
+          } finally {
+            try {await host?.close();}
+            finally {setDefaultCACertificates(trust);}
+          }
+        }
+      }
+    }
+
+    async function assertDebug(client: Client) {
+      const run = await client.start(debugProgram, {executionProfile: 'debug'});
+      const entry = await inspectLivePause(run, 1, Date.now() + 15000);
+      assert.equal(entry.run_state.stop_reason, 'entry');
+      const receipt = await run.resume(await run.prepareResume({operationId: 'resume-retained-installation',
+        expectedRevision: entry.run_state.control_revision, until: 'terminal'}));
+      assert(receipt.state === 'found');
+      assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+      assert.deepEqual(await run.result('main').all(), [{n: 2}]);
+      assert.deepEqual(await run.lookupControlOperation(receipt.receipt.operation_ref), receipt);
+    }
+
+    const checkpoint = join(directory, 'checkpoints', 'journal', 'checkpoint-journal.sqlite3');
+    if (installation === 'Local file Account') {
+      const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory, authorization: fileAuthorization}});
+      try {await assertDebug(client);}
+      finally {await client.close();}
+    } else if (installation === 'HTTPS file Account') {
+      await withHttps(fileAuthorization, assertDebug);
+    } else {
+      await withHttps(fileAuthorization, async client => {
+        const run = await client.start(debugProgram);
+        assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+      });
+      await access(checkpoint);
+      await withHttps({accountConfiguration, ...signing}, assertDebug);
+    }
+    await access(checkpoint);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    await assert.rejects(access(join(directory, stateDirectory, journalDatabaseFile)), {code: 'ENOENT'});
+  });
+}

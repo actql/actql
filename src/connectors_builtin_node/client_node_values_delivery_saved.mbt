@@ -60,6 +60,7 @@ fn[T] with_node_values_saved_result(
         },
         fund_nested,
         () => !cancelled(),
+        None,
       )
       .map(result => result.0)
       .map_err(cause => SavedRun(cause))

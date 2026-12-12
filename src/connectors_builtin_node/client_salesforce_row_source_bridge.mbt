@@ -13,6 +13,15 @@ pub fn client_program_salesforce_row_declaration(
 }
 
 ///|
+#export_name("clientProgramSalesforceMockObservationMatches")
+pub fn client_program_salesforce_mock_observation_matches(
+  observation : @salesforce_catalog.CatalogObservation,
+  expected : String,
+) -> Bool {
+  @salesforce_catalog.catalog_observation_identity(observation) == expected
+}
+
+///|
 /// Private Node bridge for the same whole-input acquisition. The Query bridge
 /// retains its separate typed requirement and exact prefilter semantics.
 #export_name("clientProgramRecheckSalesforceInputProjection")

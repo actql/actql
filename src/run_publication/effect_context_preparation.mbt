@@ -176,7 +176,7 @@ fn effect_context_field(index : Int32) -> String {
     10 => "pending_source_state_advances"
     11 => "result_artifacts"
     12 => "result_fields"
-    13 => "result_values"
+    13 => "result_payloads"
     16 => "content_generations"
     _ => "version"
   }
@@ -331,7 +331,19 @@ fn EffectContextPreparation::step(
         }
         11 => self.emit(inputs.snapshots[index].artifact.value, next)
         12 => self.phase = ArrayStart(kind, index)
-        13 => self.emit(inputs.snapshots[index].rows, next)
+        13 => {
+          guard captured_result_snapshot_reference(inputs.snapshots[index])
+            is Some(reference) else {
+            raise @encode.InvalidStructure
+          }
+          let payload = captured_result_payload_reference_value(reference) catch {
+            @json.InvalidNumber
+            | @json.InvalidUnicode(_)
+            | @json.DuplicateKey(_)
+            | @json.InputLimit => raise @encode.InvalidStructure
+          }
+          self.emit(payload, next)
+        }
         _ => raise @encode.InvalidStructure
       }
     }
@@ -503,6 +515,13 @@ fn EffectContextPreparation::cancel(self : EffectContextPreparation) -> Unit {
   }
   if self.sorted is Some(sort) {
     ignore(@sort.cleanup(sort))
+  }
+  if self.inputs is Some(inputs) {
+    for snapshot in inputs.snapshots {
+      if snapshot.replay is Some(replay) {
+        (replay.close)()
+      }
+    }
   }
   self.inputs = None
   self.material = None

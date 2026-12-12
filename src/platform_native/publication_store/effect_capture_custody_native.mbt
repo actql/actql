@@ -93,6 +93,7 @@ fn PrivateEffectEvidenceCustody::same_binding(
 struct EffectCaptureCustody {
   private_custody : PrivateEffectEvidenceCustody
   binding : @publication.EffectCaptureHoldingBinding
+  result_generations : Array[String]
 }
 
 ///|
@@ -273,7 +274,7 @@ fn Store::prepare_effect_capture_custody_in_scope(
     terminal,
     crypto,
     key,
-  ).map(private_custody => { private_custody, binding, })
+  ).map(private_custody => { private_custody, binding, result_generations: [], })
 }
 
 ///|
@@ -286,11 +287,34 @@ pub fn Store::save_effect_capture_in_journal_write(
   crypto : @signature.Library,
   key : Bytes,
   retain : (EffectCaptureCustody) -> Unit,
+  results~ : Array[
+    (
+      @publication.CapturedResultSnapshot,
+      @publication.PublicationContract,
+      String,
+    ),
+  ] = [],
+  journal_owner~ : (String, String)? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self
   .prepare_effect_capture_custody_in_scope(binding, crypto, key)
   .bind(child => {
+    let captured = @publication.effect_capture_holding_contract(binding)
+    if @publication.captured_run_payload_count(captured) !=
+      Some(results.length()) {
+      return Err(StateCollision)
+    }
     retain(child)
+    for (snapshot, ordering, codec) in results {
+      guard journal_owner is Some(owner) else {
+        return Err(InvalidConfiguration)
+      }
+      match
+        child.persist_result_in_scope(write, owner, snapshot, ordering, codec) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
     child
     .persist_in_scope(write)
     .bind(_ => child.confirm_in_scope(write.read_access()).map(_ => ()))
@@ -386,6 +410,17 @@ fn EffectCaptureCustody::retry_cleanup_in_scope(
   self : EffectCaptureCustody,
   store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Bool, NativePublicationStoreIssue] {
+  while self.result_generations.last() is Some(generation) {
+    match
+      reclaim_private_result_intent(
+        self.private_custody.store,
+        store_write,
+        generation,
+      ) {
+      Ok(_) => ignore(self.result_generations.pop())
+      Err(issue) => return Err(issue)
+    }
+  }
   self.private_custody.retry_cleanup(store_write)
 }
 

@@ -529,6 +529,20 @@ pub fn replay_completed_relation_export(
   max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   guard receipt.rows.source is Some(source) else { return Err(Closed) }
+  replay_finished_completed_export(
+    value, receipt, source, values, wire, max_batch_bytes,
+  )
+}
+
+///|
+fn replay_finished_completed_export(
+  value : CompletedOutputExport,
+  receipt : CompletedRelationExportReceipt,
+  source : CompletedOutput,
+  values : ValueLimits,
+  wire : RowWireLimits,
+  max_batch_bytes : Int32,
+) -> Result[CompletedOutputExport, CompletedExportIssue] {
   if !physical_equal(value.export_identity, receipt.rows.export_identity) ||
     value.source is Some(_) ||
     value.row != IndexedRows::row_count(value.rows) {

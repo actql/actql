@@ -19,6 +19,7 @@ struct ClientLocalNodeValuesPendingStart {
   source_original : ClientJournalPhysicalExactRow?
   submission : ClientJournalPhysicalRow
   preparing_revision : Int64?
+  reopened_debug_park : ClientDebugPark?
   companion : ClientLocalNodeRunCompanion
 }
 
@@ -29,6 +30,7 @@ struct ClientLocalNodeValuesStartStep {
   retained_reservation : Bool
   before : ClientJournalPhysicalRow
   submission : ClientJournalPhysicalRow
+  debug_receipt : ClientJournalPhysicalExactRow?
   body : Bytes
 }
 
@@ -37,6 +39,11 @@ struct ClientLocalNodeValuesObservedStartStep {
   selected : ClientLocalNodeValuesStartStep
   row : ClientJournalPhysicalRow
   submission : ClientJournalPhysicalRow
+}
+
+///|
+pub fn ClientLocalNodeValuesObservedStartStep::revision(self : Self) -> Int64 {
+  self.row.revision
 }
 
 ///|
@@ -97,6 +104,7 @@ pub fn[E] read_client_local_node_values_pending_start(
     }),
     submission: original.preparing,
     preparing_revision: Some(original.preparing.revision),
+    reopened_debug_park: None,
     companion: Compiled(original.compiled),
   }
   read_node_values_start_submission(
@@ -132,8 +140,13 @@ pub fn client_local_saved_values_resume(
 ) -> (@publication.PublicationContract, @publication.PublicationContract?)? {
   let (_, run) = saved.run()
   let control = client_run_state_storage_retained_control(saved.snapshot)
+  // A retained Debug request needs the explicit control operation even if
+  // the process stopped before parking or after a resume acceptance.
   guard !run.physical_start_claimed &&
     !run.cancellation_requested() &&
+    run.debug_park is None &&
+    client_submitted_intent_execution_profile(saved.snapshot.record.intent) !=
+    Debug &&
     !(saved.snapshot.state_original is Some(state) &&
     state.original.is_unpublished_terminal()) &&
     (control is Ok(None) || control is Ok(Some((_, false)))) else {
@@ -192,12 +205,22 @@ pub fn[E] restore_client_local_node_values_start(
     ClientJournalEncodingIssue,
   ],
   custody_lost : E,
+  reopen_debug~ : Bool = false,
 ) -> Result[
   ClientLocalNodeValuesPendingStart,
   ClientLocalNodeValuesStartIssue[E],
 ] {
   let (row, original) = saved.run()
-  guard client_local_saved_values_resume(saved) is Some((_, saved_retention)) &&
+  let (selection, reopened_debug_park) = if reopen_debug {
+    match client_local_saved_debug_entry_resume(saved) {
+      Some((_, values_retention, park, _, _, _)) =>
+        (Some((original.definition, Some(values_retention))), Some(park))
+      None => (None, None)
+    }
+  } else {
+    (client_local_saved_values_resume(saved), None)
+  }
+  guard selection is Some((_, saved_retention)) &&
     client_request_identity_relation(request, original.request) is SameRequest &&
     @publication.publication_contract_identity(definition) ==
     @publication.publication_contract_identity(original.definition) &&
@@ -219,21 +242,14 @@ pub fn[E] restore_client_local_node_values_start(
   let acquisition_count = prepared_client_acquisition_count(compiled.owner)
   let original_source = match (saved_retention, proposed, retained) {
     (None, Some(source), None) if acquisition_count ==
-      source.acquisitions.length() => {
-      let saved_source = match
-        read_client_saved_source_acquisition_original(saved, read, custody_lost) {
-        Ok(value) => value
-        Err(issue) => return Err(Observation(issue))
-      }
+      source.acquisitions.length() =>
       match
-        encode_client_source_acquisition_originals(
-          request, definition, source, before_construction,
+        confirm_client_saved_source_acquisition_original(
+          saved, source, read, before_construction, custody_lost,
         ) {
-        Ok(body) if body == saved_source.row.body => Some(saved_source)
-        Ok(_) => return Err(ChangedOriginal)
-        Err(issue) => return Err(Encoding(issue))
+        Ok(row) => Some(row)
+        Err(issue) => return Err(issue)
       }
-    }
     (Some(policy), None, Some(retention)) if acquisition_count == 0 &&
       @publication.publication_contract_identity(retention) ==
       @publication.publication_contract_identity(policy) =>
@@ -271,6 +287,7 @@ pub fn[E] restore_client_local_node_values_start(
     source_original: original_source,
     submission: snapshot.submission,
     preparing_revision: None,
+    reopened_debug_park,
     companion: Compiled(compiled),
   })
 }
@@ -477,6 +494,7 @@ pub fn[E] prepare_client_local_node_values_start_step(
   ],
   custody_lost : E,
   dispatch~ : ClientLocalNodeValuesObservedStartStep? = None,
+  debug_entry~ : ClientCombinedDebugAcceptedEntry? = None,
 ) -> Result[ClientLocalNodeValuesStartStep, ClientLocalNodeValuesStartIssue[E]] {
   if !current_authorization {
     return Err(Start(AuthorizationDenied))
@@ -491,14 +509,33 @@ pub fn[E] prepare_client_local_node_values_start_step(
     publication.body != pending.publication.body {
     return Err(ChangedOriginal)
   }
-  let (submission, revision, expected) = match dispatch {
-    None => (pending.submission, pending.run.revision, pending.run.body)
+  let debug = client_submitted_intent_execution_profile(original.intent)
+    is Debug
+  let (submission, revision, expected, debug_receipt) = match dispatch {
+    None if debug_entry is None =>
+      (pending.submission, pending.run.revision, pending.run.body, None)
+    None => return Err(ChangedOriginal)
     Some(observed) => {
       if !physical_equal(observed.selected.pending, pending) ||
         observed.selected.physical {
         return Err(ChangedOriginal)
       }
-      (observed.submission, observed.row.revision, observed.row.body)
+      match debug_entry {
+        None if !debug =>
+          (observed.submission, observed.row.revision, observed.row.body, None)
+        Some(entry) if debug &&
+          entry.matches_dispatch(
+            observed.row,
+            reopened=pending.reopened_debug_park is Some(_),
+          ) =>
+          (
+            observed.submission,
+            entry.run.revision,
+            entry.run.body,
+            Some(entry.receipt),
+          )
+        _ => return Err(ChangedOriginal)
+      }
     }
   }
   match
@@ -538,6 +575,14 @@ pub fn[E] prepare_client_local_node_values_start_step(
     is Ok((record, Some(policy), Some(observation))) &&
     record.publication_binding == Some(publication.body) &&
     record.checkpoint is None &&
+    (
+      record.debug_park is None ||
+      (
+        dispatch is None &&
+        pending.reopened_debug_park is Some(park) &&
+        record.debug_park == Some(park)
+      )
+    ) &&
     !record.cancellation_requested() &&
     !record.physical_start_claimed else {
     return Err(ChangedOriginal)
@@ -545,6 +590,18 @@ pub fn[E] prepare_client_local_node_values_start_step(
   let definition_cid = @publication.publication_contract_identity(
     original.definition,
   )
+  if dispatch is None && pending.reopened_debug_park is Some(_) {
+    guard record.dispatch_reserved else { return Err(ChangedOriginal) }
+    return Ok({
+      pending,
+      physical: false,
+      retained_reservation: true,
+      before,
+      submission,
+      debug_receipt: None,
+      body: before.body,
+    })
+  }
   let changed = if dispatch is None {
     match
       prepare_client_run_start(
@@ -563,6 +620,7 @@ pub fn[E] prepare_client_local_node_values_start_step(
           retained_reservation: true,
           before,
           submission,
+          debug_receipt: None,
           body: before.body,
         })
       Ok(ReconcileReservedDispatch) => return Err(ChangedOriginal)
@@ -601,6 +659,7 @@ pub fn[E] prepare_client_local_node_values_start_step(
         retained_reservation: false,
         before,
         submission,
+        debug_receipt,
         body,
       })
     }
@@ -626,7 +685,55 @@ pub fn client_local_node_values_start_step_rows(
   if first.source_original is Some(row) {
     guards.push(row)
   }
+  if value.debug_receipt is Some(row) {
+    guards.push(row)
+  }
   (guards, value.before, value.body)
+}
+
+///|
+/// The Sample start shares the physical Run claim's Write. The profile
+/// supplies its own checked compilation and original admission identities.
+pub fn client_local_node_values_sample_start(
+  value : ClientLocalNodeValuesStartStep,
+  compiled : ClientCompiledRun,
+  control_admission_cid : String,
+  resolved_profile_cid : String,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> ClientJournalPhysicalMutation? {
+  let pending = value.pending
+  let revision = value.before.revision + 1L
+  guard value.physical &&
+    value.debug_receipt is Some(_) &&
+    pending.companion is Compiled(original) &&
+    physical_equal(compiled, original) &&
+    revision > 0L &&
+    revision <= 2147483647L &&
+    @publication.run_definition_namespace(pending.definition)
+    is Some(namespace_id) &&
+    fund(SAMPLE_START_HEADER_BYTES + @utf8.encode(namespace_id).length(), 1, 1) &&
+    encode_client_relation_sample_start({
+      run_definition_cid: @publication.publication_contract_identity(
+        pending.definition,
+      ),
+      authority_scope_cid: client_request_authority_scope_cid(pending.request),
+      submitted_intent_cid: client_submitted_intent_cid(pending.intent),
+      control_admission_cid,
+      resolved_profile_cid,
+      namespace_id,
+      start_revision: revision.to_int(),
+    })
+    is Some(body) else {
+    return None
+  }
+  Some({
+    target: {
+      namespace_name: CLIENT_RELATION_SAMPLE_STARTS,
+      key: value.before.key,
+    },
+    expected_revision: None,
+    body,
+  })
 }
 
 ///|
@@ -634,6 +741,24 @@ pub fn ClientLocalNodeValuesStartStep::retained_reservation(
   self : Self,
 ) -> Bool {
   self.retained_reservation
+}
+
+///|
+/// Borrow the immutable Source acquisition selected by this Run's physical
+/// start. The caller must compare the row inside the capture's Write.
+pub fn ClientLocalNodeValuesStartStep::source_capture_original(
+  self : Self,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> ClientJournalPhysicalExactRow? {
+  guard self.physical &&
+    client_request_identity_relation(request, self.pending.request)
+    is SameRequest &&
+    @publication.publication_contract_identity(definition) ==
+    @publication.publication_contract_identity(self.pending.definition) else {
+    return None
+  }
+  self.pending.source_original
 }
 
 ///|
@@ -653,6 +778,20 @@ pub fn[E] observe_client_local_node_values_start_step(
   if client_submission_reference_record_wire(first.reference) !=
     client_submission_reference_record_wire(reference) {
     return Err(custody_lost)
+  }
+  if value.debug_receipt is Some({ namespace_name, row, }) {
+    match
+      confirm_node_values_exact_row(
+        read,
+        namespace_name,
+        row.key,
+        row.revision,
+        row.body,
+        custody_lost,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   read_node_values_start_original(
     first,

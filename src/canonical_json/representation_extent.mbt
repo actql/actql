@@ -80,6 +80,7 @@ pub fn representation_extent(
             }
             pending.push(ArrayNext(items, 0, depth + 1))
           }
+          ReplayedArray(_) => raise InputLimit
           Object(fields) => {
             if depth >= max_depth {
               raise InputLimit

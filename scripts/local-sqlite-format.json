@@ -55,7 +55,19 @@
       "name": "actql_effect_source_holding_pending",
       "table": "actql_records",
       "ddl": "CREATE INDEX {{pendingEffectHolding.name}} ON {{pendingEffectHolding.table}}(record_key) WHERE {{pendingEffectHolding.predicate}}"
+    },
+    "relationSampleAdoptionOrdinalIndex": {
+      "kind": "index",
+      "name": "actql_relation_sample_adoption_ordinal",
+      "table": "actql_records",
+      "ddl": "CREATE UNIQUE INDEX actql_relation_sample_adoption_ordinal ON actql_records({{relationSampleAdoption.ordinal}}) WHERE {{relationSampleAdoption.predicate}}"
     }
+  },
+  "privateEffectResultRecoveryIndex": {
+    "kind": "index",
+    "name": "actql_private_effect_result_recovery",
+    "table": "actql_records",
+    "ddl": "CREATE INDEX {{privateEffectResultRecovery.name}} ON {{privateEffectResultRecovery.table}}(record_key) WHERE {{privateEffectResultRecovery.predicate}}"
   },
   "publicationStore": {
     "applicationId": 1095846992,
@@ -102,6 +114,12 @@
       "store": "journal",
       "namespace": "client_model_resource_cut",
       "maxWireBytes": 3145728
+    },
+    "sourceCaptureReservations": {
+      "store": "journal",
+      "namespace": "client_source_capture_reservations",
+      "keyBytes": 36,
+      "bodyBytes": 41
     },
     "adoption": {
       "store": "journal",

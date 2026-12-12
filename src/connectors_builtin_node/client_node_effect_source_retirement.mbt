@@ -192,6 +192,7 @@ fn read_node_effect_source_retirement_run(
       fund_task_growth,
       access.fund_nested,
       access.current,
+      None,
     ) {
     Ok((saved, _, _, _)) => saved
     Err(SavedRunMissing) => return Ok(None)
