@@ -18,6 +18,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {cancelPausedModelRun} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
@@ -417,6 +418,7 @@ if (acquired) {
 let capacityBatch: number | undefined;
 const sentDuringCapacityTest = new Set<string>();
 let run: Run | undefined;
+let savedResponseCancellation: Awaited<ReturnType<typeof cancelPausedModelRun>> | undefined;
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
@@ -607,7 +609,9 @@ const checkpointAuthorization = {checkpointTtlMs, leaseMs: options.leaseMs ?? 10
     if (phase === 'approve-crash-response' &&
         name === 'infer_model_response_stored' && detail.slot === 0) crash(name, detail);
     if (['approve-cancel-saved', 'immediate-cancel-saved'].includes(phase) && name === 'infer_model_settlement_committed' &&
-        detail.slot === 0) await run!.cancel();
+        detail.slot === 0) {
+      savedResponseCancellation = await cancelPausedModelRun(run!, deadline);
+    }
   }};
 const authorization = {...checkpointAuthorization, accountConfiguration};
 let diagnosticMoon: ModelRuntime | undefined;
@@ -997,14 +1001,16 @@ const execute = async () => { try {
         const reservation = audit.prepare(`SELECT 1 FROM actql_records
           WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`);
         assert.ok(reservation.get(state.run_id));
-        if (options.finishWaitingModel === 'cancel') await run!.cancel();
+        const cancellation = options.finishWaitingModel === 'cancel'
+          ? await cancelPausedModelRun(run!, deadline)
+          : undefined;
         const closed = await until(async () => {
           const observed = await run!.status();
           return observed.status === 'cancelled' ? observed : undefined;
         });
         assert.equal(closed.run_id, state.run_id);
         await until(() => reservation.get(state.run_id) === undefined);
-        output({runId: closed.run_id, status: closed.status, sourceCaptureReleased: true});
+        output({runId: closed.run_id, status: closed.status, sourceCaptureReleased: true, cancellation});
         return;
       } finally {audit.close();}
     }
@@ -1192,7 +1198,8 @@ const execute = async () => { try {
         await assertSeparateReviewDisclosure(read<CheckpointSummary>('model_invocation-summary.json'));
       const otherRows = options.secondModelScope && terminal.status === 'succeeded'
         ? await run!.result('other').all() : undefined;
-      output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution});
+      output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,
+        cancellation: savedResponseCancellation});
     }
   }
 } catch (error) {
