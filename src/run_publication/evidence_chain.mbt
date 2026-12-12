@@ -334,14 +334,18 @@ fn[List : PublicationContractList] publication_inventory_matches(
 fn computation_evidence_capture_preflight(
   inputs : ComputationEvidenceInputs,
   prelude : ComputationEvidencePrelude,
+  context_extent : (Int32, Int32, Int32)?,
 ) -> Result[Unit, RunEvidenceChainIssue] {
   let { invocation, preview, max_wire_bytes, max_nodes, max_depth, .. } = inputs
   let { effect_context, .. } = prelude
+  let (inventory_bytes, inventory_nodes, inventory_depth) = context_extent.unwrap_or(
+    (max_wire_bytes, max_nodes, max_depth),
+  )
   if !captured_effect_context_dependencies_valid(
       effect_context,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
+      inventory_bytes,
+      inventory_nodes,
+      inventory_depth,
       prepared=inputs.dependency_inventory,
     ) {
     return Err(EvidenceInventoryMismatch("effect_dependency_inventory"))

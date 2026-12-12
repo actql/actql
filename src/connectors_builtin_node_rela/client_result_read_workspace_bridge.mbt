@@ -69,6 +69,18 @@ pub fn client_program_with_request_result_capture_scratch(
 }
 
 ///|
+#export_name("clientProgramWithRequestEffectDispatchOriginal")
+pub fn client_program_with_request_effect_dispatch_original(
+  parent : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  input : ClientLocalPreparationInputOriginal,
+  write : ((() -> Bool) -> Bool) -> Bool,
+) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
+  @client_local_host.with_request_effect_dispatch_original(parent, input, write)
+}
+
+///|
 #export_name("clientProgramReserveRequestJournalRowConstruction")
 pub fn client_program_reserve_request_journal_row_construction(
   parent : @client_local_host.ClientRequestPreparation[

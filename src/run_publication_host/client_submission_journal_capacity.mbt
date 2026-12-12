@@ -110,19 +110,17 @@ fn measure_client_submission_capacity(
       return Err(Encoding)
     }
     names.push(@execution.managed_result_occurrence_name(result))
-    // A closed target can prove a smaller cardinality from its checked nodes.
-    // Source inputs, cross-task edges and other unknowns use the greatest
-    // row count the Result artifact codec can publish.
+    // A checked output guard can bound successful publication even when the
+    // earlier Source input is unknown. Unproven outputs keep the codec limit.
     let lowered = @lower.bound_preparation(
       @execution.managed_result_occurrence_owner(result),
     )
     let bound = match
       @results.port_target(@execution.managed_result_occurrence_port(result)) {
       @pipeline.Step(step) =>
-        @lower.prepared_closed_row_bound(lowered, 8192, target_step=Some(step)).map(bound => {
-            bound.0.to_int64()
-          },
-        )
+        submitted_result_row_bound(lowered, step, 8192).map(count => {
+          count.to_int64()
+        })
       _ => None
     }
     rows.push(bound.unwrap_or(max_observation_revision))
@@ -276,6 +274,42 @@ fn measure_client_submission_capacity(
     }
   }
   Ok(())
+}
+
+///|
+fn submitted_result_row_bound(
+  prepared : @lower.Prepared,
+  target : Int32,
+  max_work : Int32,
+) -> Int32? {
+  guard target >= 0 && target < @lower.node_count(prepared) && target < max_work else {
+    return None
+  }
+  let bounds : Array[Int32?] = []
+  let mut remaining = max_work - target - 1
+  for index in 0..<=target {
+    guard @lower.node_at(prepared, index) is Some(node) else { return None }
+    let ports = @lower.node_input_count(node)
+    if ports > remaining {
+      return None
+    }
+    remaining -= ports
+    let inputs : Array[Int32] = []
+    for port in 0..<ports {
+      if @lower.node_input_target(node, port) is Some(@pipeline.Step(step)) &&
+        bounds.get(step) is Some(Some(rows)) {
+        inputs.push(rows)
+      }
+    }
+    bounds.push(
+      if inputs.length() == ports {
+        @lower.node_row_count_bound(node, inputs)
+      } else {
+        @lower.node_input_independent_row_count_bound(node)
+      },
+    )
+  }
+  bounds[target]
 }
 
 ///|

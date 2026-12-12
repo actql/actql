@@ -47,7 +47,7 @@ export function nodeTestArguments(args: readonly string[]) {
     ...args.filter(arg => arg !== '--test')];
 }
 
-export function countRegisteredNodeTests(files: readonly string[], pattern: RegExp,
+export function registeredNodeTestNames(files: readonly string[],
   {cwd, env}: Pick<FocusedOptions, 'cwd' | 'env'>) {
   // Discover authored registrations in an isolated process without running test bodies.
   const collect = `
@@ -81,8 +81,12 @@ export function countRegisteredNodeTests(files: readonly string[], pattern: RegE
   const marker = 'ACTQL_TEST_REGISTRATIONS ';
   const rows = result.stdout.split(/\r?\n/u).filter(line => line.startsWith(marker));
   if (rows.length !== 1) throw new Error('Missing or duplicate Node test registrations');
-  const names = JSON.parse(rows[0].slice(marker.length)) as string[];
-  const selected = names.filter(name => pattern.test(name));
+  return JSON.parse(rows[0].slice(marker.length)) as string[];
+}
+
+export function countRegisteredNodeTests(files: readonly string[], pattern: RegExp,
+  options: Pick<FocusedOptions, 'cwd' | 'env'>) {
+  const selected = registeredNodeTestNames(files, options).filter(name => pattern.test(name));
   if (selected.length === 0) throw new Error('No registered Node test matches the selection');
   return selected.length;
 }
@@ -231,4 +235,21 @@ export function runFocusedTests(kind: string, args: readonly string[], options: 
   if (evidenceError) process.stderr.write('Focused test evidence write failed; primary test status: ' +
     checked.status + '; evidence is incomplete\n');
   return checked.status || (evidenceError ? 1 : 0);
+}
+
+
+export function runFocusedNodeTestFiles(files: readonly string[],
+  options: Omit<FocusedOptions, 'expectedTests'> = {}) {
+  if (files.length === 0) throw new Error('No required Node test files');
+  const deadline = options.timeout === undefined ? undefined : performance.now() + options.timeout;
+  for (const file of files) {
+    const timeout = deadline === undefined ? undefined : Math.floor(deadline - performance.now());
+    if (timeout !== undefined && timeout <= 0) {
+      process.stderr.write('Required Node test files exhausted the existing deadline\n');
+      return 1;
+    }
+    const status = runFocusedTests('node', [file], {...options, timeout});
+    if (status !== 0) return status;
+  }
+  return 0;
 }

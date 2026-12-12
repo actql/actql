@@ -4,6 +4,7 @@
 struct RetainedEffectfulComputation {
   inputs : ComputationEvidenceInputs
   snapshots : Array[CapturedResultSnapshot?]
+  captured_extent : (Int32, Int32, Int32)?
 }
 
 ///|
@@ -42,9 +43,11 @@ pub fn admit_retained_effectful_computation(
     max_nodes,
     max_depth,
   }
+  let captured_extent = prepared.map(prepared_captured_effect_run_limits)
   let check = start_computation_evidence_check(
     inputs,
     publication_evidence_workspace(max_nodes),
+    context_extent=captured_extent,
   )
   match check.retain_result_snapshots() {
     Err(issue) => return Err(issue)
@@ -59,7 +62,7 @@ pub fn admit_retained_effectful_computation(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        return Ok({ inputs, snapshots, })
+        return Ok({ inputs, snapshots, captured_extent, })
       }
     }
   } nobreak {
@@ -132,7 +135,7 @@ pub fn RetainedEffectfulComputation::with_result_payloads(
       return Err(EvidenceReferenceMismatch("captured_result_payloads"))
     }
   }
-  Ok({ inputs: self.inputs, snapshots: payloads.map(payload => Some(payload)), })
+  Ok({ ..self, snapshots: payloads.map(payload => Some(payload)), })
 }
 
 ///|
@@ -209,10 +212,21 @@ pub fn validate_retained_effectful_publication_materials(
   limits~ : (Int32, Int32, Int32)? = None,
 ) -> Result[Unit, PublicationCommitIssue] {
   if limits is Some((bytes, nodes, depth)) {
-    for
-      contract in [
-        run_definition, invocation, manifest, final_receipt, captured_run,
-      ] {
+    let (capture_bytes, capture_nodes, capture_depth) = if physical_equal(
+        captured_run,
+        value.captured_run,
+      ) {
+      value.captured_extent.unwrap_or((bytes, nodes, depth))
+    } else {
+      (bytes, nodes, depth)
+    }
+    if publication_contract_check_limits(
+        captured_run, capture_bytes, capture_nodes, capture_depth,
+      )
+      is Err(_) {
+      return Err(CommitEncoding)
+    }
+    for contract in [run_definition, invocation, manifest, final_receipt] {
       if publication_contract_check_limits(contract, bytes, nodes, depth)
         is Err(_) {
         return Err(CommitEncoding)

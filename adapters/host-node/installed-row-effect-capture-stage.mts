@@ -100,7 +100,7 @@ type StageInputs = Readonly<{
   updateTargetSelections?: unknown;
   retainEffectSource?: SourceInputs['retainEffectSource'];
   retainEffectDependency?: SourceInputs['retainEffectDependency'];
-  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[]): void;
+  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
   own(sourceSet: SourceSet): void; ownInputs: BaseCapture['ownInputs'];
   ownChildren: BaseCapture['ownChildren']; assertCurrent?: RowOptions['assertCurrent'];
 }>;

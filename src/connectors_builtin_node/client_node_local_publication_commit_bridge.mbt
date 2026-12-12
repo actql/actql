@@ -510,6 +510,7 @@ pub(all) struct ClientNodeEffectPublicationCapture {
   manifest : @publication.PublicationContract
   computation_receipt : @publication.PublicationContract
   captured_run : @publication.PublicationContract
+  prepared_capture : @publication.PreparedCapturedEffectRun?
 }
 
 ///|
@@ -551,6 +552,7 @@ pub fn client_prepare_node_resumed_effect_publication(
       wire_bytes,
       nodes,
       depth,
+      prepared=capture.prepared_capture,
     )
     is Ok(computation) &&
     computation.matches_source_holdings(sources) &&

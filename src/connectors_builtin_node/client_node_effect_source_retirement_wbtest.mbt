@@ -196,8 +196,6 @@ test "the Effect holding entry skips published and fenced originals before loadi
     65536,
     64,
   ).unwrap()
-  let capacity : ClientNodePublicationCapacity = { bytes: 4096L, objects: 2L, }
-  let files = client_bind_node_model_evidence_files(journal, root, capacity).unwrap()
   let scope : ClientNodeEffectSourceRetirementScope = {
     namespace_id: "source-free-policy-scope",
     authority_scope_cid: scope_cid,
@@ -206,12 +204,14 @@ test "the Effect holding entry skips published and fenced originals before loadi
     max_record_bytes,
   }
   let access : ClientNodeEffectJournalAccess = {
+    with_dispatch_original: None,
     current: () => true,
     fund_body: _ => true,
     fund_construction: None,
     fund_run: (_, _, _, _, _, _) => {
       abort("Published input attempted to restore a Run")
     },
+    fund_submission: None,
     fund_nested: (_, _, _) => {
       abort("Published input attempted to read nested Run material")
     },
@@ -224,12 +224,8 @@ test "the Effect holding entry skips published and fenced originals before loadi
     with_captured_sources: (_, _, _) => {
       abort("Published input attempted to restore shared evidence")
     },
-    storage: {
-      key: b"",
-      files,
-      max_record_bytes,
-      remaining_capacity: () => capacity,
-      fund: _ => abort("Published input attempted to open encrypted evidence"),
+    fund_capture: _ => {
+      abort("Published input attempted to open encrypted evidence")
     },
     live: _ => false,
     stopped: _ => {

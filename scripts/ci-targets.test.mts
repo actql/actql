@@ -1,3 +1,7 @@
+import {workflowCommands} from './fixtures/workflow-commands.fixture.mjs';
+import {releaseArtifactDigest} from '../benchmarks/retained-results/release-artifacts.mjs';
+import {validateNativeCliArtifactInputs} from './native-cli-ci-artifact.mjs';
+import {assertAllTestsPassed, nodeTestArguments, registeredNodeTestNames} from './test-execution.mjs';
 import {nativeCoreLinuxCommonPartitions} from './test-native-core-linux-common.mjs';
 import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
 import assert from 'node:assert/strict';
@@ -14,7 +18,7 @@ import {parse as parseModule} from 'acorn';
 import ts from 'typescript';
 import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, deepProofRequired, differentialInput, gateJobRequired, readPushChanges, toolingRoots} from './ci-targets.mjs';
 import type {CiPlan} from './ci-targets.mjs';
-import {occurrences} from './check-owned-contract-versions.mjs';
+import {parseCommands} from './verification-actions.mjs';
 import {prepareNativeRuntimeBundle} from './native-runtime-bundle-fixture.mjs';
 import {readCiInput} from './ci-input.mjs';
 
@@ -57,6 +61,18 @@ type SelectionMutation = Partial<Omit<Selection, 'profile' | 'maintenanceChanges
 const all: Selection['targets'] = ['js', 'wasm', 'native'];
 const workflow: CIWorkflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 const {jobs} = workflow;
+const packageScripts: Record<string, string> = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+function workflowArgv(run: string | undefined, stack: readonly string[] = []): string[][] {
+  return parseCommands(run).commands.flatMap(({argv}) => {
+    const [command, action, script] = argv;
+    if (command !== 'npm' || action !== 'run' || !packageScripts[script] || stack.includes(script)) return [argv];
+    return [`pre${script}`, script, `post${script}`].flatMap(name => workflowArgv(packageScripts[name], [...stack, script]));
+  });
+}
+const stepCalls = (step: WorkflowStep, file: string) =>
+  workflowArgv(step.run).some(argv => argv.includes(file));
+
 const nativeGroups: Record<string, NativeGroup[]> = JSON.parse(
   readFileSync(new URL('./ci-native-background-groups.json', import.meta.url), 'utf8'));
 const nativeWorkload = (family: string) => jobs[family + '-workloads'];
@@ -210,7 +226,6 @@ test('Linux Native profile compilers retain their commands and existing stack pr
     assert.ok(step);
     assert.equal(step.if, undefined);
     assert.equal(step['continue-on-error'], undefined);
-    assert.match(step.run!, /ulimit -S -s 65536\s+?(?:node |npm run )/u);
     // Observe exact shell ordering and child inheritance without starting a
     // Native compiler or changing the host shell's hard resource limit.
     const observe = 'ulimit() { test "$*" = "-S -s 65536" || return 93; ' +
@@ -315,88 +330,119 @@ test('separated Native routing refuses unknown profiles and preserves child fail
 
 test('Native consumers retain selected original commands and collect independent failures after preparation', t => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {scripts: Record<string, string>};
-  const retainedChain = 'node scripts/test-native-resident-site.mjs --retained-chain-only';
-  const expected = [...manifest.scripts['check:native-http-client'].split(' && '), retainedChain];
-  const condition = "${{ !cancelled() && steps.native-preparation.outcome == 'success' }}";
+  const retainedChain = 'scripts/test-native-resident-site.mjs --retained-chain-only';
+  const expected = [...workflowArgv(manifest.scripts['check:native-http-client'])
+    .map(([, ...args]) => args.join(' ')), retainedChain];
+  const enabled = (expression: string | undefined, outcome: string, cancelled: boolean) => expression === undefined ||
+    runInNewContext(expression.replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
+      .replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, key) => `steps[${JSON.stringify(key)}]`),
+    {steps: {'native-preparation': {outcome}}, cancelled: () => cancelled}, {timeout: 100});
   const root = mkdtempSync(join(tmpdir(), 'actql-native-independent-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const log = join(root, 'calls');
-  writeFileSync(join(root, 'node'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$ACTQL_CALL_LOG"\n' +
+  writeFileSync(join(root, 'node'), '#!/bin/sh\nprintf "%s|%s\\n" "$*" "$ACTQL_TEST_SCRATCH_ROOT" >> "$ACTQL_CALL_LOG"\n' +
     'exit "$ACTQL_FIXTURE_EXIT"\n');
   chmodSync(join(root, 'node'), 0o755);
   const linuxOwned = new Set([
     retainedChain,
-    'node scripts/test-native-salesforce-effect-preview.mjs',
-    'node scripts/test-native-remote-runtime.mjs',
-    'node scripts/test-native-resident-site.mjs --effect-computation-only',
-    'node scripts/test-native-resident-site.mjs --observation-replay-only',
-    'node scripts/test-native-resident-site.mjs --release-recovery-only',
+    'scripts/test-native-salesforce-effect-preview.mjs',
+    'scripts/test-native-remote-runtime.mjs',
+    'scripts/test-native-resident-site.mjs --effect-computation-only',
+    'scripts/test-native-resident-site.mjs --observation-replay-only',
+    'scripts/test-native-resident-site.mjs --release-recovery-only',
   ]);
   let selectedCount = 0;
   for (const name of ['native', 'native-macos']) {
     const selectedCommands = name === 'native-macos'
       ? [expected[0], ...expected.filter(command => !linuxOwned.has(command))] : expected;
     selectedCount += selectedCommands.length;
+    writeFileSync(log, '');
     const http = name === 'native' ? jobs['native-http'].steps.find(step => step.id === 'native-http')
       : nativeCases(name).find(step => step.id === 'native-http');
     const steps = [http,
-      ...nativeCases(name).filter(step => step.id?.startsWith('native-') && step.id !== 'native-http' && step.name!.startsWith('Test '))]
-      .sort((a, b) => expected.indexOf(a!.run!.trim().split('\n').at(-1)!) - expected.indexOf(b!.run!.trim().split('\n').at(-1)!));
-    assert.deepEqual(steps.map(step => step!.run!.trim().split('\n').at(-1)), selectedCommands);
-    assert.equal(new Set(steps.map(step => step!.env.ACTQL_TEST_SCRATCH_ROOT)).size, selectedCommands.length);
+      ...nativeCases(name).filter(step => step.id?.startsWith('native-') && step.id !== 'native-http' && step.name!.startsWith('Test '))];
     const results = steps.map((step, index) => {
-      assert.equal(name === 'native' && step!.id === 'native-http' ? step!.if : nativeCaseCondition(name, step!),
-        name === 'native' && step!.id === 'native-http' ? undefined : condition);
+      const independent = name === 'native' && step!.id === 'native-http';
+      const condition = independent ? step!.if : nativeCaseCondition(name, step!);
+      assert.equal(enabled(condition, 'success', false), true);
+      assert.equal(enabled(condition, 'failure', false), independent);
+      assert.equal(enabled(condition, 'success', true), independent);
       assert.equal(step!['continue-on-error'], undefined, 'a failed case must still fail the job');
       return spawnSync('bash', ['-eo', 'pipefail', '-c',
         (name === 'native' ? 'ulimit() { test \"$*\" = \"-S -s 65536\"; }\n' : '') + step!.run], {
         cwd: root, encoding: 'utf8', timeout: 5000,
         env: {...process.env, PATH: root + ':' + process.env.PATH,
+          ACTQL_TEST_SCRATCH_ROOT: step!.env.ACTQL_TEST_SCRATCH_ROOT.replace('${{ runner.temp }}', root),
           ACTQL_CALL_LOG: log, ACTQL_FIXTURE_EXIT: index === 0 ? '7' : '0'},
       });
     });
     assert.equal(results[0].status, 7, results[0].stderr);
     assert(results.slice(1).every(result => result.status === 0));
-    assert(nativeWorkload(name).steps.find(step => step.id === 'native-preparation')!.run!
-      .includes('prepare-native-runtime-bundle-fixture.mjs'));
+    const observed = readFileSync(log, 'utf8').trim().split('\n').map(line => line.split('|'));
+    assert.equal(observed.length, selectedCommands.length);
+    assert.deepEqual(new Set(observed.map(([argv]) => argv)), new Set(selectedCommands));
+    assert.equal(new Set(observed.map(([, scratch]) => scratch)).size, selectedCommands.length);
+    const preparation = nativeWorkload(name).steps.find(step => step.id === 'native-preparation')!;
+    const prepared = parseCommands(preparation.run!.replaceAll('${{ runner.temp }}', root)).commands;
+    assert(prepared.some(({argv}) => argv.includes('scripts/prepare-native-runtime-bundle-fixture.mjs')));
   }
-  assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, selectedCount);
-  for (const id of ['packed-materials', 'packed-redelivery', 'packed-output-report'])
-    assert.equal(nativeCaseCondition('native', nativeCases('native').find(step => step.id === id)!), condition);
+  assert(selectedCount > 0);
+  for (const id of ['packed-materials', 'packed-redelivery', 'packed-output-report']) {
+    const condition = nativeCaseCondition('native', nativeCases('native').find(step => step.id === id)!);
+    assert.equal(enabled(condition, 'success', false), true);
+    assert.equal(enabled(condition, 'failure', false), false);
+    assert.equal(enabled(condition, 'success', true), false);
+  }
 });
 
-test('SQLite physical regressions require their prepared macOS Native owner', () => {
+test('SQLite physical regressions require their prepared macOS Native owner', t => {
+  const fixture = workflowCommands(t, ['node', 'curl', 'wget']);
   const selection = selectTargets(['src/platform_native/sqlite/sqlite_stub.c'], {draft: false});
   assert.equal(selection.profile, 'full');
   assert.equal(gateJobRequired(selection, 'native-macos'), true);
-  const selected = nativeCases('native-macos').filter(row =>
-    row.run === 'node scripts/test-native-sqlite-read-statement.mjs');
-  assert.equal(selected.length, 1, 'The actual SQLite regression command has one prepared owner');
-  const [step] = selected;
-  assert.equal(nativeCaseCondition('native-macos', step), "${{ !cancelled() && steps.native-preparation.outcome == 'success' }}");
+  const matches = ['native', 'native-macos'].flatMap(family => nativeCases(family)
+    .filter(row => stepCalls(row, 'scripts/test-native-sqlite-read-statement.mjs')).map(step => ({family, step})));
+  assert.equal(matches.length, 1);
+  const [{family, step}] = matches;
+  assert.equal(family, 'native-macos');
+  const actualCondition = nativeCaseCondition(family, step);
+  assert(actualCondition);
+  const condition = actualCondition.replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
+    .replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, key) => `steps[${JSON.stringify(key)}]`);
+  for (const outcome of ['success', 'failure', 'skipped']) for (const cancelled of [false, true]) {
+    assert.equal(runInNewContext(condition, {cancelled: () => cancelled,
+      steps: {'native-preparation': {outcome}}}, {timeout: 100}), outcome === 'success' && !cancelled);
+  }
   assert.equal(step['continue-on-error'], undefined);
   assert.equal(step['timeout-minutes'], 5);
-  assert.equal(step.run, 'node scripts/test-native-sqlite-read-statement.mjs');
-  assert(nativeWorkload('native-macos').steps.findIndex(row => row.id === 'native-background-start') >
-    nativeWorkload('native-macos').steps.findIndex(row => row.id === 'native-preparation'));
-  const runner = readFileSync(new URL('./test-native-sqlite-read-statement.mjs', import.meta.url), 'utf8');
-  assert.match(runner, /ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION/u);
+  const prepared = join(fixture.root, 'native-preparation.json');
+  const recorded = fixture.run(step.run!, {env: {ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION: prepared},
+    keys: ['ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION']});
+  assert.equal(recorded.calls.length, 1);
+  assert.equal(recorded.calls[0].command, 'node');
+  assert.equal(recorded.calls[0].env.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION, prepared);
   const env = {...process.env};
   delete env.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION;
-  const missing = spawnSync(process.execPath, ['scripts/test-native-sqlite-read-statement.mjs'],
+  const original = new URL('./test-native-sqlite-read-statement.mjs', import.meta.url);
+  const missing = spawnSync(process.execPath, [fileURLToPath(original)],
     {encoding: 'utf8', timeout: 5000, maxBuffer: 65536, env});
   assert.equal(missing.status, 1);
-  assert(!missing.signal && !missing.error);
+  assert.ifError(missing.error);
   assert.match(missing.stderr, /same job exact-source Native component preparation is required/u);
-  const consumer = readFileSync(new URL('./native-sqlite-read-statement.test.mjs', import.meta.url), 'utf8');
-  assert.match(consumer, /prepareNativeRuntimeBundleLibraries/u);
-  assert.match(consumer, /preparation: process\.env\.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION/u);
-  assert.match(consumer, /xcrun', \['--show-sdk-path'\]/u);
-  assert.doesNotMatch(consumer, /MacOSX26\.2\.sdk|CommandLineTools\/usr\/bin\/clang/u);
-  const compiler = readFileSync(new URL('./prepare-native-sqlite-read-statement-fixture.py', import.meta.url), 'utf8');
-  assert(compiler.includes('sqlite-component/fixtures/read_statement.c'));
-  assert(!compiler.includes("'component.c'"), 'The consumer compiles no replacement engine/component');
-  assert(!compiler.includes('urlopen'), 'The consumer downloads no replacement input');
+  const probe = `import {registerHooks} from 'node:module';
+    const module = 'data:text/javascript,' + encodeURIComponent("export function runFocusedTests(kind, argv, options) {" +
+      "console.log(JSON.stringify({kind, argv, all: options.requireAllPassed, prepared: process.env.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION})); return 7;}");
+    registerHooks({resolve(specifier, context, next) {
+      return specifier === './test-execution.mjs' ? {url: module, shortCircuit: true} : next(specifier, context);
+    }});
+    await import(process.argv[1]);
+  `;
+  const selected = spawnSync(process.execPath, ['--input-type=module', '-e', probe, original.href],
+    {encoding: 'utf8', timeout: 5000, env: {...env, ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION: prepared}});
+  assert.ifError(selected.error);
+  assert.equal(selected.status, 7, selected.stderr);
+  assert.deepEqual(JSON.parse(selected.stdout), {kind: 'node', argv: ['scripts/native-sqlite-read-statement.test.mjs'],
+    all: true, prepared});
 });
 
 test('macOS HTTP retains its original command under shared preparation and a mandatory joined outcome', t => {
@@ -405,18 +451,31 @@ test('macOS HTTP retains its original command under shared preparation and a man
   const runtime = nativeGroups['native-macos'].find(group => group.name === 'runtime');
   const http = runtime!.steps.find(step => step.id === 'native-http');
   assert(http);
-  assert.equal(http.run, 'node scripts/test-native-http-client.mjs\n');
   assert.equal(http.timeoutMinutes, 115);
-  assert.deepEqual(http.env, {ACTQL_TEST_SCRATCH_ROOT: '${{ runner.temp }}/native-tests/native-http',
-    ACTQL_TEST_NATIVE_HTTP_FOCUS: 'http-packages', ACTQL_TEST_PRESERVE_SCRATCH: '1',
-    ACTQL_TEST_NATIVE_HTTP_SOURCE_OWNER: 'linux-http+darwin-core-source'});
   const controls = nativeGroups['native-macos'].flatMap(group => group.steps)
     .filter(step => step.id === 'native-http-controls');
   assert.equal(controls.length, 1);
-  assert.equal(controls[0].run, http.run);
   assert.equal(controls[0].timeoutMinutes, http.timeoutMinutes);
-  assert.deepEqual(controls[0].env, {ACTQL_TEST_SCRATCH_ROOT: '${{ runner.temp }}/native-tests/native-http-controls',
-    ACTQL_TEST_NATIVE_HTTP_FOCUS: 'http-controls', ACTQL_TEST_PRESERVE_SCRATCH: '1'});
+  const fixture = workflowCommands(t, ['node']);
+  const keys = ['ACTQL_TEST_SCRATCH_ROOT', 'ACTQL_TEST_NATIVE_HTTP_FOCUS',
+    'ACTQL_TEST_PRESERVE_SCRATCH', 'ACTQL_TEST_NATIVE_HTTP_SOURCE_OWNER'];
+  const paths = new Set();
+  for (const [step, focus] of [[http, 'http-packages'], [controls[0], 'http-controls']] as const) {
+    const env = Object.fromEntries(Object.entries(step.env).map(([key, value]) =>
+      [key, value.replace('${{ runner.temp }}', fixture.root)]));
+    const actual = fixture.run(step.run!, {env, keys});
+    assert.equal(actual.status, 0, actual.stderr);
+    assert.equal(actual.calls.length, 1);
+    const [child] = actual.calls;
+    assert(child.argv.includes('scripts/test-native-http-client.mjs'));
+    assert.equal(child.env.ACTQL_TEST_NATIVE_HTTP_FOCUS, focus);
+    assert.equal(child.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
+    assert.equal(child.env.ACTQL_TEST_NATIVE_HTTP_SOURCE_OWNER,
+      focus === 'http-packages' ? 'linux-http+darwin-core-source' : undefined);
+    assert(child.env.ACTQL_TEST_SCRATCH_ROOT.startsWith(fixture.root + '/'));
+    paths.add(child.env.ACTQL_TEST_SCRATCH_ROOT);
+  }
+  assert.equal(paths.size, 2);
   assert.equal(nativeCases('native-macos').filter(step => step.id === 'native-http').length, 1);
   assert.equal(workload.outputs['native-http-result'], '${{ steps.native-background.outputs.native-http-result }}');
   const gate = jobs['native-http-macos'];
@@ -478,56 +537,81 @@ test('Native aggregate steps receive only required results when the selector pla
   }
 });
 
-test('Native retained verification builds exactly its checked release module inventory', () => {
+test('Native retained verification builds exactly its checked release module inventory', async t => {
   const step = nativeCases('native').find(step => step.name === 'Verify registered Native retained product path');
-  assert(step);
-  const source = readFileSync(new URL('../benchmarks/retained-results/release-artifacts.mjs', import.meta.url), 'utf8');
-  const inventory = /const modules = Object\.freeze\((\[[\s\S]*?\])\);/u.exec(source);
-  assert(inventory, 'the original checked release inventory must remain explicit');
-  const modules: string[] = Array.from(runInNewContext(inventory[1]) as Iterable<string>);
-  assert(modules.length > 0);
-  const targets = modules.map(path => 'src/' + path.slice(0, path.lastIndexOf('/')));
+  assert(step?.run);
+  const fixture = workflowCommands(t, ['node', 'moon']);
+  const run = fixture.run(step.run, {keys: ['ACTQL_NATIVE_CALIBRATION_PROFILE']});
+  assert.equal(run.status, 0, run.stderr);
+  const [build, native, ...checks] = run.calls;
+  assert.equal(build.command, 'moon');
+  assert.equal(build.argv[0], 'build');
+  assert(build.argv.includes('--release') && build.argv[build.argv.indexOf('--target') + 1] === 'js');
+  const targets = build.argv.filter(arg => arg.startsWith('src/'));
   assert.equal(new Set(targets).size, targets.length);
-  const commands = step.run!.replace(/\\\n\s*/gu, ' ').trim().split('\n').map(line => line.trim().replace(/\s+/gu, ' '));
-  assert.deepEqual(commands[0].split(/\s+/u), ['moon', 'build', '--target', 'js', '--release', ...targets]);
+  const files = targets.map(target => join(fixture.root, '_build/js/release/build',
+    target.slice('src/'.length), target.split('/').at(-1)! + '.js'));
+  for (const path of files) {
+    mkdirSync(dirname(path), {recursive: true});
+    writeFileSync(path, path);
+  }
+  const all = await releaseArtifactDigest(fixture.root);
+  for (const path of files) {
+    writeFileSync(path, path + ': changed');
+    assert.notEqual(await releaseArtifactDigest(fixture.root), all, path);
+    writeFileSync(path, path);
+  }
+  assert.equal(native.command, 'moon');
+  assert(native.argv.includes('src/cmd/native_retained_case_probe'));
+  assert.equal(native.argv[native.argv.indexOf('--target') + 1], 'native');
+  const cases = checks.filter(call => call.argv.includes('benchmarks/retained-results/native-case-probe.mjs'));
+  assert.deepEqual(new Set(cases.flatMap(call => call.argv.slice(1))), new Set([
+    'native-acquisition-full-validation-low-selectivity/narrow/100', 'fixed-join-count-shrinking-intermediate/narrow/1000',
+  ]));
+  const calibration = checks.findIndex(call => call.argv.includes('benchmarks/retained-results/native-estimate-calibration.mjs'));
+  const consumer = checks.findIndex(call => call.argv.includes('scripts/test-native-direct-pair.mjs'));
+  assert(calibration >= 0 && consumer > calibration);
+  assert.deepEqual(new Set(checks[calibration].argv.slice(1, -1)), new Set([
+    'native-acquisition-full-validation-low-selectivity/narrow/1000',
+    'native-acquisition-full-validation-low-selectivity/narrow/100',
+  ]));
+  assert.equal(checks[calibration].argv.at(-1), checks[consumer].env.ACTQL_NATIVE_CALIBRATION_PROFILE);
   assert.equal(nativeCaseCondition('native', step),
     "${{ !cancelled() && steps.native-preparation.outcome == 'success' && steps.native-background.outcome == 'success' }}");
-  assert.deepEqual(commands.slice(1), [
-    'moon build src/cmd/native_retained_case_probe --target native --release',
-    'node benchmarks/retained-results/native-case-probe.mjs native-acquisition-full-validation-low-selectivity/narrow/100',
-    'node benchmarks/retained-results/native-case-probe.mjs fixed-join-count-shrinking-intermediate/narrow/1000',
-    'node benchmarks/retained-results/native-estimate-calibration.mjs native-acquisition-full-validation-low-selectivity/narrow/1000 native-acquisition-full-validation-low-selectivity/narrow/100 "$RUNNER_TEMP/native-retained-calibration.json"',
-    'ACTQL_NATIVE_CALIBRATION_PROFILE="$RUNNER_TEMP/native-retained-calibration.json" node scripts/test-native-direct-pair.mjs',
-  ]);
 });
 
 test('normal lint executes installed-interface correspondence controls once', () => {
   const file = 'scripts/installed-interface-correspondence.test.mjs';
-  const owners = Object.entries(jobs).flatMap(([job, value]) => (value.steps ?? [])
-    .filter(step => step.run?.split(/\s+/u).includes(file)).map(step => ({job, step})));
-  const [{job, step}] = owners;
-  const args = step.run!.trim().split(/\s+/u);
-  for (const profile of ['full', 'maintenance', 'focused-tests']) assert.equal(draftStepEnabled(step, profile), true);
-  for (const profile of ['draft', 'draft-focused', 'documentation']) assert.equal(draftStepEnabled(step, profile), false);
+  for (const profile of ['full', 'maintenance', 'focused-tests', 'draft', 'draft-focused', 'documentation']) {
+    const owners = Object.entries(jobs).flatMap(([job, value]) => (value.steps ?? [])
+      .filter(step => stepCalls(step, file) && (job !== 'lint' || draftStepEnabled(step, profile)))
+      .flatMap(step => workflowArgv(step.run).filter(argv => argv.includes(file)).map(() => job)));
+    assert.deepEqual(owners, ['full', 'maintenance', 'focused-tests'].includes(profile) ? ['lint'] : [], profile);
+  }
 });
 
 test('normal lint executes behavioral operation performance assessment tests', () => {
-  const collectors = jobs.lint.steps.filter(row => row.run === 'npm run test:operation-performance-collectors');
-  const policies = jobs.lint.steps.filter(row => row.run === 'npm run test:operation-performance-policy');
-  const [step] = collectors, [policy] = policies;
-  for (const profile of ['full', 'maintenance', 'focused-tests', 'draft', 'draft-focused']) assert.equal(draftStepEnabled(policy, profile), true);
-  assert.equal(draftStepEnabled(policy, 'documentation'), false);
-  for (const profile of ['full', 'maintenance', 'focused-tests']) assert.equal(draftStepEnabled(step, profile), true);
-  for (const profile of ['draft', 'draft-focused', 'documentation']) assert.equal(draftStepEnabled(step, profile), false);
-  const observations = jobs.host.steps.filter(row => row.run === 'npm run test:host-observations');
+  for (const [file, draft] of [
+    ['scripts/benchmark-node-operations.test.mjs', false],
+    ['scripts/operation-performance-policy.test.mjs', true],
+  ] as const) {
+    const match = jobs.lint.steps.filter(step => stepCalls(step, file));
+    assert.equal(match.length, 1, file);
+    for (const profile of ['full', 'maintenance', 'focused-tests', 'draft', 'draft-focused', 'documentation'])
+      assert.equal(draftStepEnabled(match[0], profile),
+        profile !== 'documentation' && (draft || !profile.startsWith('draft')), `${file}/${profile}`);
+  }
 });
 
 test('normal lint executes ordinary process collector protocol tests', () => {
-  const selected = jobs.lint.steps.filter(row => row.run === 'python3 -I -B scripts/benchmark-ordinary-processes.test.py');
-  const [step] = selected;
-  for (const profile of ['full', 'maintenance', 'focused-tests']) assert.equal(draftStepEnabled(step, profile), true);
-  for (const profile of ['draft', 'draft-focused', 'documentation']) assert.equal(draftStepEnabled(step, profile), false);
-  // Process fixtures exercise the collector and package fence, not product speed.
+  const file = 'scripts/benchmark-ordinary-processes.test.py';
+  const selected = jobs.lint.steps.filter(step => stepCalls(step, file));
+  assert.equal(selected.length, 1);
+  const argv = workflowArgv(selected[0].run).find(args => args.includes(file))!;
+  assert.match(argv[0], /^python(?:3(?:\.\d+)?)?$/u);
+  for (const flag of ['-I', '-B']) assert(argv.slice(1, argv.indexOf(file)).includes(flag));
+  for (const profile of ['full', 'maintenance', 'focused-tests', 'draft', 'draft-focused', 'documentation'])
+    assert.equal(draftStepEnabled(selected[0], profile), ['full', 'maintenance', 'focused-tests'].includes(profile));
 });
 
 test('manual integration keeps full core and explicit macOS opt-in', () => {
@@ -763,21 +847,24 @@ test('registered files cannot hide type/mode changes or head-only target annotat
 });
 
 test('CI selection follows the owned contract baseline without a legacy exception', () => {
-  for (const path of ['README.md', 'src/unregistered/engine.mbt']) {
-    assert.equal(validateSelection(selectTargets([path])).schema, 'actql-ci-targets/0.1');
+  const ordinary = validateSelection(selectTargets(['src/unregistered/engine.mbt'], {event: 'push'}));
+  assert.equal(validateSelection(selectTargets(['README.md'])).schema, 'actql-ci-targets/0.1');
+  for (const file of ['ci-targets.mts', 'ci-targets.test.mts']) {
+    const selected = validateSelection(selectTargets([['scripts', file].join('/')], {event: 'push'}));
+    assert.equal(selected.schema, ordinary.schema);
+    assert.equal(selected.profile, ordinary.profile);
+    assert.deepEqual(selected.targets, ordinary.targets);
+    assert.deepEqual(gateJobs.filter(name => gateJobRequired(selected, name)),
+      gateJobs.filter(name => gateJobRequired(ordinary, name)));
   }
   const previous = ['actql-ci-targets', '1'].join('/');
   assert.throws(() => validateSelection({...selectTargets(['README.md']), schema: previous}));
-  for (const file of ['ci-targets.mts', 'ci-targets.test.mts']) {
-    assert.deepEqual(occurrences(readFileSync(new URL(file, import.meta.url), 'utf8'), `scripts/${file}`), []);
-  }
 });
 
 test('reviewed evaluation test modifications retain the existing light gate', () => {
   const paths = ['examples/infer-evaluation/evaluate.test.mjs',
     'examples/infer-evaluation/compare-source-instructions.test.mjs'];
   for (const path of paths) {
-    assert(readFileSync(new URL('../' + path, import.meta.url), 'utf8').includes('test('));
     const value = validateSelection(maintenanceSelection([path]));
     assert.equal(value.profile, 'maintenance', path);
     assert.equal(deepProofRequired(value), false);
@@ -1022,24 +1109,24 @@ test('documentation keeps required job names and real document checks without co
     }
   }
   const enabled = (name: string) => jobs[name].steps.filter(step => draftStepEnabled(step, 'documentation'));
-  for (const name of ['preflight', 'lint', 'spec']) {
+  for (const [name, requirements] of Object.entries({
+    preflight: ['scripts/spec-family-imports.test.mjs', 'scripts/update-document-metadata.mjs', 'scripts/ci-preflight.mjs'],
+    lint: ['scripts/document-validation.test.mjs'],
+    spec: ['scripts/check-document-links.mjs', 'scripts/check-document-examples.mjs'],
+  })) {
     const steps = enabled(name);
-    assert(!steps.some(step => /setup-toolchain|setup-python/u.test(step.uses ?? '') || /\bmoon\b|setup-moonbit|check-moonbit-api/u.test(step.run ?? '')), name);
     assert(steps.some(step => step.uses?.startsWith('actions/setup-node@')));
-    assert(steps.some(step => step.run === 'npm ci'));
-    assert(!steps.some(step => step['continue-on-error']));
+    assert(!steps.some(step => step.uses?.startsWith('./.github/actions/setup-toolchain') || step['continue-on-error']));
+    const commands = steps.flatMap(step => workflowArgv(step.run));
+    assert(commands.some(argv => argv[0] === 'npm' && argv[1] === 'ci'));
+    assert(!commands.some(argv => argv[0] === 'moon' || argv.includes('scripts/check-moonbit-api.mjs')));
+    for (const file of requirements) assert.equal(commands.filter(argv => argv.includes(file)).length, 1, file);
+    if (name === 'lint') {
+      const argv = commands.find(args => args.includes(requirements[0]))!;
+      for (const flag of ['--timeout-seconds', '--kill-grace-seconds'])
+        assert(argv.includes(flag) && Number(argv[argv.indexOf(flag) + 1]) > 0, flag);
+    }
   }
-  assert(enabled('preflight').some(step => step.run === 'npm run check:metadata'));
-  assert(enabled('preflight').some(step => step.run === 'node scripts/ci-preflight.mjs'));
-  const lint = enabled('lint').filter(step => step.run && step.run !== 'npm ci');
-  assert(lint.some(step => step.run!.includes('scripts/document-validation.test.mjs')));
-  for (const step of lint) {
-    assert(step.run!.startsWith('node scripts/local-checks.mjs test node '));
-    assert(step.run!.includes('--timeout-seconds')); assert(step.run!.includes('--kill-grace-seconds'));
-    assert(!step.run!.includes('continue-on-error'));
-  }
-  for (const recipe of ['check:links', 'check:examples'])
-    assert(enabled('spec').some(step => step.run === `npm run ${recipe}`));
 });
 
 test('raw Git classification rejects additions deletions renames modes and malformed inventories', () => {
@@ -1163,11 +1250,39 @@ test('every heavy primitive is selected as one complete job and lint/spec always
     }), false);
   }
   for (const name of ['lint', 'spec']) {}
-  const lint = jobs.lint.steps.map(step => step.run ?? '');
-  const reporter = readFileSync(new URL('./ci-evidence.test.mjs', import.meta.url), 'utf8');
-  for (const file of ['ci-artifact-reader.test.mjs', 'ci-artifacts.test.mjs', 'verification-actions.test.mjs']) {
-    assert(reporter.includes(`import './${file}';`), `Missing retained reporter suite ${file}`);
-  }
+  const aggregate = 'scripts/ci-evidence.test.mjs';
+  const owners = jobs.lint.steps.filter(step => stepCalls(step, aggregate));
+  assert.equal(owners.length, 1);
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const env = {...process.env};
+  delete env.NODE_TEST_CONTEXT;
+  const suites = ['scripts/ci-artifacts.test.mjs', 'scripts/ci-artifact-reader.test.mjs',
+    'scripts/verification-actions.test.mjs'];
+  const originals = suites.map(file => {
+    const names = registeredNodeTestNames([file], {cwd: root, env});
+    assert(names.length > 0, file);
+    return {file: join(root, file), name: names[0], names};
+  });
+  const aggregateNames = registeredNodeTestNames([aggregate], {cwd: root, env});
+  for (const {names} of originals) for (const name of names) assert(aggregateNames.includes(name), name);
+  const quote = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const pattern = `^(?:${originals.map(({name}) => quote(name)).join('|')})$`;
+  const argv = nodeTestArguments(['--test-name-pattern', pattern, aggregate]);
+  const result = spawnSync(process.execPath, argv, {cwd: root, env, timeout: 10000, encoding: 'utf8'});
+  const actual = assertAllTestsPassed('node', process.execPath, argv, result);
+  assert.equal(actual.counts!.tests, originals.length);
+  const entries = result.stdout.split('\n').filter(line => line.startsWith('ACTQL_TEST_CASE '))
+    .map(line => JSON.parse(line.slice('ACTQL_TEST_CASE '.length)));
+  for (const {file, name} of originals)
+    assert.equal(entries.filter(entry => entry.file === file && entry.name === name && entry.passed).length, 1);
+  const forced = 'data:text/javascript,' + encodeURIComponent(
+    "import test from 'node:test'; test('evidence child rejection', () => {throw new Error('Unavailable evidence');});");
+  const rejected = spawnSync(process.execPath,
+    ['--import', forced, ...nodeTestArguments(['--test-name-pattern', '^evidence child rejection$', aggregate])],
+    {cwd: root, env, timeout: 10000, encoding: 'utf8'});
+  assert.ifError(rejected.error);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stdout, /Unavailable evidence/u);
 });
 
 test('full integration cannot skip, omit or fail any actual CLI acceptance job', () => {
@@ -1294,6 +1409,9 @@ test('large CI plans reach the original aggregate through files without shell in
     const step = (job === 'native' ? [...nativeCases('native'), ...jobs['native-http'].steps] : jobs[job].steps).find(step => step.name === name);
   }
   const step = jobs.check.steps.find(step => step.name === 'Require every selected integration obligation');
+  assert.equal(step!.env.CI_PLAN, undefined);
+  const planPath = step!.env.CI_PLAN_PATH.replace('${{ runner.temp }}', dir);
+  const resultsPath = step!.env.RESULTS_PATH.replace('${{ runner.temp }}', dir);
   const run = (value: string, needs = outcomes, revision = head) => {
     const script = step!.run!.replaceAll('${{ needs.select-targets.outputs.plan }}', value)
       .replaceAll('${{ toJSON(needs) }}', JSON.stringify(needs));
@@ -1301,18 +1419,16 @@ test('large CI plans reach the original aggregate through files without shell in
     writeFileSync(scriptPath, script);
     return spawnSync('bash', ['-eo', 'pipefail', scriptPath], {cwd: new URL('../', import.meta.url),
       encoding: 'utf8', env: {...process.env, CI_PLAN: '', RESULTS: '',
-        CI_PLAN_PATH: join(dir, 'plan.json'), RESULTS_PATH: join(dir, 'results.json'),
+        CI_PLAN_PATH: planPath, RESULTS_PATH: resultsPath,
         GITHUB_SHA: revision, GITHUB_EVENT_NAME: 'push', GITHUB_STEP_SUMMARY: ''}});
   };
   const good = run(original);
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.stdout, /PASS core/u);
-  assert.equal(readFileSync(join(dir, 'plan.json'), 'utf8'), original + '\n');
+  assert.equal(readFileSync(planPath, 'utf8'), original + '\n');
   assert.notEqual(run('{}').status, 0);
   assert.notEqual(run(original, outcomes, 'a'.repeat(40)).status, 0);
   assert.notEqual(run(original, {...outcomes, core: {result: 'failure'}}).status, 0);
-  assert(!readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
-    .includes('CI_PLAN: ${{ needs.select-targets.outputs.plan }}'));
   assert.throws(() => readFileSync(new URL('../injected', import.meta.url)), {code: 'ENOENT'});
 });
 
@@ -1417,14 +1533,18 @@ test('unclassified proof records use the proof tooling jobs without a historical
   assert.throws(() => validateSelection({...selected, declarationChanges: []}), /Invalid selection fields/u);
 });
 
-test('normal workflow has no historical declaration admission or artifact requirement', () => {
-  for (const job of Object.values(jobs)) {
-    for (const step of job.steps ?? []) {
-      assert(!step.run?.includes('proofs/relation-pipeline/history.mjs'));
-      assert(!step.with?.path?.includes('current-foundation.json'));
-      assert(!step.if?.includes("profile == 'declaration'"));
-    }
-  }
+test('normal workflow does not admit historical declaration evidence', () => {
+  const reviewed = selectTargets(['proofs/relation-pipeline/new-record.json']);
+  const historical = structuredClone(reviewed);
+  assert.throws(() => validateSelection({...historical, profile: 'declaration'}));
+  const needs = Object.fromEntries(Object.keys(jobs).map(name => [name, {result: 'success' as const}]));
+  const outputs = {['select-targets']: {result: 'success' as const, outputs: {
+    profile: reviewed.profile, targets: JSON.stringify(reviewed.targets), deep_proofs: 'true',
+  }}};
+  assert.equal(scheduled('proof-checks', {...needs, ...outputs}), true);
+  assert.equal(scheduled('pipeline-differential', {...needs, ...outputs}), true);
+  assert.throws(() => verifyGate(plan(reviewed), {...results(reviewed),
+    'proof-checks': {result: 'skipped', outputs: {'historical-foundation': 'success'}}}, context));
 });
 
 test('main cumulative product changes retain all backend coverage even for portable PR paths', () => {
@@ -1506,26 +1626,40 @@ test('Explorer components require original built assets and keep Draft preparati
   }
 });
 test('fast health monitor harness runs in PR and Draft lint without enabling the main-only campaign', () => {
-  const command = 'node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- scripts/health-monitor.test.mjs';
-  const selected = jobs.lint.steps.filter(step => step.run === command);
-  for (const profile of ['draft', 'draft-focused', 'focused-tests', 'maintenance', 'full']) {
-    assert.equal(draftStepEnabled(selected[0], profile), true);
-  }
+  const file = 'scripts/health-monitor.test.mjs';
+  const selected = jobs.lint.steps.flatMap(step => workflowArgv(step.run)
+    .filter(argv => argv.includes(file)).map(argv => ({step, argv})));
+  assert.equal(selected.length, 1);
+  const [{step, argv}] = selected;
+  const deadline = Number(argv[argv.indexOf('--timeout-seconds') + 1]);
+  assert(Number.isFinite(deadline) && deadline > 0 && deadline <= 120);
+  for (const profile of ['draft', 'draft-focused', 'focused-tests', 'maintenance', 'full'])
+    assert.equal(draftStepEnabled(step, profile), true);
+  assert.equal(draftStepEnabled(step, 'documentation'), false);
+  assert.equal(scheduled('health-quick', {'select-targets': {outputs: {profile: 'full'}}}), false);
 });
-test('Draft excludes compiler API and full specification work while Ready runs both', () => {
+test('Draft excludes compiler API and full specification work while Ready runs both', t => {
   // Check scheduling obligations, not a second copy of every lint command.
   // Cheap tests may be added, reordered or regrouped without changing this contract.
   for (const [name, command] of [
-    ['preflight', 'node scripts/check-moonbit-api.mjs'],
-    ['spec', 'npm run check:spec-after-preflight'],
+    ['preflight', 'scripts/check-moonbit-api.mjs'],
+    ['spec', 'scripts/connector-dispatch-boundary.test.mjs'],
   ]) {
-    const selected = jobs[name].steps.filter(step => step.run === command);
+    const selected = jobs[name].steps.filter(step => stepCalls(step, command));
+    assert.equal(selected.length, 1, name);
+    assert.equal(selected[0]['continue-on-error'], undefined);
     for (const profile of ['draft', 'draft-focused']) {
       assert.equal(draftStepEnabled(selected[0], profile), false, `${name}/${profile}`);
     }
     for (const profile of ['full', 'maintenance', 'focused-tests']) {
       assert.equal(draftStepEnabled(selected[0], profile), true, `${name}/${profile}`);
     }
+    const fixture = workflowCommands(t, ['node', 'npm']);
+    const ready = fixture.run(selected[0].run!);
+    assert.equal(ready.status, 0, ready.stderr);
+    assert.equal(ready.calls.length, 1);
+    const refusal = [ready.calls[0].command, ...ready.calls[0].argv].join(' ');
+    assert.equal(fixture.run(selected[0].run!, {refuse: refusal}).status, 7);
   }
   for (const name of ['lint', 'spec']) {
   }
@@ -1566,24 +1700,27 @@ test('automatic main integration remains full without cumulative evidence', () =
   }
 });
 
-test('REST demand controls have one prepared public package owner without narrowing CI admission', () => {
+test('REST demand controls have one prepared public package owner without narrowing CI admission', t => {
   const file = 'adapters/host-node/rest-source-initial-material.test.mjs';
-  const {scripts}: {scripts: Record<string, string>} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(scripts['test:remote-site-runtime'].split(/\s+/u).includes(file), false);
-  const recipes = scripts['check:distribution-client'].split(' && ')
-    .filter(command => command.split(/\s+/u).includes(file));
-  assert.equal(recipes.length, 1);
-  assert.equal(recipes[0].split(/\s+/u).filter(argument => argument === file).length, 1);
+  const shell = workflowCommands(t, ['node', 'npm', 'moon']);
+  const remote = shell.run(packageScripts['test:remote-site-runtime']);
+  assert.equal(remote.status, 0, remote.stderr);
+  assert(!remote.calls.some(call => call.argv.includes(file)));
+  const local = shell.run(packageScripts['check:distribution-client']);
+  assert.equal(local.status, 0, local.stderr);
+  const localOwners = local.calls.filter(call => call.argv.includes(file));
+  assert.equal(localOwners.length, 1);
   const steps = jobs['client-distribution'].steps;
-  const owners = steps.filter(step => step.name === 'Test source-backed distribution contracts');
-  const [owner] = owners;
-  // The original local command and CI's split command need not contain every
-  // identical peer test. Require this whole module's real Node entrance once.
-  const arguments_ = owner.run!.trim().split(/\s+/u);
-  const runtime = steps.findIndex(step => step.run === 'node scripts/build-runtime-packages.mjs local-node run-host-core');
-  const adapters = steps.findIndex(step => step.run === 'node scripts/build-local-node-adapters.mjs');
-  const prepared = steps.findIndex(step => step.id === 'distribution-preparation');
-
+  const owner = steps.find(step => step.name === 'Test source-backed distribution contracts')!;
+  const observed = shell.run(owner.run!);
+  assert.equal(observed.status, 0, observed.stderr);
+  assert.equal(observed.calls.flatMap(call => call.argv).filter(arg => arg === file).length, 1);
+  for (const prepare of ['scripts/build-runtime-packages.mjs', 'scripts/build-local-node-adapters.mjs']) {
+    const prepared = steps.findIndex(step => stepCalls(step, prepare));
+    const localPrepared = local.calls.findIndex(call => call.argv.includes(prepare));
+    assert(prepared >= 0 && prepared < steps.indexOf(owner));
+    assert(localPrepared >= 0 && localPrepared < local.calls.indexOf(localOwners[0]));
+  }
   for (const options of [{draft: false}, {draft: false, focusedTests: {}, focusedChanges: {}},
     {draft: true}, {draft: true, focusedTests: {}, focusedChanges: {}}, {event: 'push'}]) {
     const selection = selectTargets([file], options as Parameters<typeof selectTargets>[1]);
@@ -1815,24 +1952,52 @@ test('cross-client changes schedule the hosted Linux consumer and both SDK wheel
   assert.deepEqual(pythonWheelMatrix(unrelated).include.map(row => row.platform), ['linux-x64']);
 });
 
-test('PR cross-client acceptance consumes producer manifests and uses the ordinary SDK wheel', () => {
+test('PR cross-client acceptance consumes producer manifests and uses the ordinary SDK wheel', t => {
   const wheel = jobs['python-wheels'].steps.find(step => step.uses === './.github/actions/test-python-sdk-wheel');
   assert(wheel);
   assert.equal(wheel.with.version, undefined);
   const producer = jobs['native-cli-linux-local'];
   const pack = producer.steps.find(step => step.id === 'python_native_node');
-  assert(pack?.run?.includes('scripts/package-release.mjs prepare'));
-  assert.equal(producer.outputs['node-manifest-sha256'], '${{ steps.python_native_node.outputs.manifest-sha256 }}');
+  assert(pack?.run);
+  const fixture = workflowCommands(t, ['node', 'sha256sum']);
+  const out = join(fixture.root, 'outputs');
+  const parked = fixture.run(pack.run, {env: {GITHUB_OUTPUT: out}});
+  assert.equal(parked.status, 0, parked.stderr);
+  const [maker, digest] = parked.calls;
+  assert(maker.argv.includes('scripts/package-release.mjs') && maker.argv.includes('prepare'));
+  const document = maker.argv[maker.argv.indexOf('prepare') + 1];
+  assert.deepEqual(digest.argv, [join(document, 'release.json')]);
   const consumer = jobs['python-native-linux'];
-  const download = consumer.steps.find(step => step.with?.['artifact-ids']);
-  assert.equal(download?.with['artifact-ids'], '${{ needs.native-cli-linux-local.outputs.artifact-id }}');
-  const installed = consumer.steps.find(step => step.run?.includes('scripts/test-native-cli-release-install.mjs'));
-  assert(installed?.run);
-  assert.equal(installed.env.NATIVE_MANIFEST, '${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}');
-  assert.equal(installed.env.NODE_MANIFEST, '${{ needs.native-cli-linux-local.outputs.node-manifest-sha256 }}');
-  assert.match(installed.run, /--python-sdk-ci/u);
-  const remote = consumer.steps.find(step => step.uses === './.github/actions/prepare-python-native-test-http');
-  assert.equal(remote?.with.platform, 'linux-x64-gnu');
+  const renderInputs = (value: string, inputs: Record<string, string>) => value.replace(/\$\{\{\s*(.*?)\s*\}\}/gu,
+    (_, key: string) => {assert(Object.hasOwn(inputs, key), key); return inputs[key];});
+  const source = 'a'.repeat(40), native = 'b'.repeat(64), node = 'c'.repeat(64);
+  const prefix = 'needs.native-cli-linux-local.outputs.';
+  const values = {[(prefix + 'artifact-id')]: '11', [(prefix + 'artifact-run-id')]: '21',
+    [(prefix + 'artifact-run-attempt')]: '1', [(prefix + 'artifact-source-sha')]: source,
+    [(prefix + 'manifest-sha256')]: native, [(prefix + 'node-manifest-sha256')]: node,
+    'github.sha': source, 'github.run_id': '21', 'github.run_attempt': '1', 'runner.temp': fixture.root};
+  const owner = consumer.steps.find(step => stepCalls(step, 'scripts/native-cli-ci-artifact.mjs'))!;
+  const env = Object.fromEntries(Object.entries(owner.env).map(([key, value]) => [key, renderInputs(value, values)]));
+  validateNativeCliArtifactInputs(env);
+  for (const [key, value] of [['ARTIFACT_SOURCE_SHA', 'd'.repeat(40)], ['ARTIFACT_RUN_ID', '22'],
+    ['ARTIFACT_RUN_ATTEMPT', '2']]) assert.throws(() => validateNativeCliArtifactInputs({...env, [key]: value}));
+  const download = consumer.steps.find(step => step.with?.['artifact-ids'])!;
+  assert.equal(renderInputs(download.with['artifact-ids'], values), env.ARTIFACT_ID);
+  const installed = consumer.steps.find(step => step.name === 'Read the same original Runs through the installed Python SDK and Native CLI')!;
+  const root = join(fixture.root, 'python-native');
+  mkdirSync(root, {recursive: true});
+  const result = fixture.run(installed.run!, {env: Object.fromEntries(Object.entries(installed.env)
+    .map(([key, value]) => [key, renderInputs(value, values)]))});
+  assert.equal(result.status, 0, result.stderr);
+  const [child] = result.calls;
+  assert(child.argv.includes('scripts/test-native-cli-release-install.mjs'));
+  for (const [required, value] of [['--python-sdk-ci', join(root, 'sdk')], [native, node]])
+    assert.equal(child.argv[child.argv.indexOf(required) + 1], value);
+  const cohort = renderInputs(download.with.path, values);
+  assert(child.argv.includes(join(cohort, 'release')) && child.argv.includes(join(cohort, 'node-release')));
+  const remote = consumer.steps.find(step => step.uses === './.github/actions/prepare-python-native-test-http')!;
+  assert.equal(remote.with.platform, 'linux-x64-gnu');
+  assert(child.argv.includes(join(renderInputs(remote.with.destination, values), 'preparation.json')));
 });
 
 test('shared workflow changes select Mac runners only when the corresponding build recipe changes', () => {

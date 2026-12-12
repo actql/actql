@@ -47,6 +47,9 @@ test "review constructor bounds preserve the observed complete101-row projection
   let r = review_shape_test_cost(returned)
   let e = r + review_shape_test_cost(temporary)
   assert_true(r > 0L && e >= r && e < 536870912L)
+  // The observed managed Run had this much retention remaining alongside
+  // its already-held capture. Its Checkpoint borrows the one sealed Review.
+  assert_true(r <= 29583190L)
   println(
     "Observed101 Review constructor component: R=\{r} E=\{e}; original selected512MiB limit unchanged",
   )

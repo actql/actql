@@ -213,6 +213,7 @@ pub fn client_open_node_target_read_resume(
           client_fund_node_submitted_journal_decode(stage, fund_submission)
         },
         Changed,
+        fund_material_read=Some(peak => access.fund_saved_task(peak)),
       )
       .bind(original => {
         read_node_target_continuation(rows, closed.checkpoint.artifact, storage).map(continuation => {
