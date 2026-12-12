@@ -12,7 +12,7 @@ import {assertPartialEffectSeedExit} from './fixtures/effect-crash-evidence.mjs'
 import {referenceEffectManagedFixture} from './fixtures/reference-effect-managed.fixture.mjs';
 import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.fixture.mjs';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
-import fsPromises, {access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from
+import fsPromises, {access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from
   'node:fs/promises';
 import {constants as fsConstants, writeFileSync} from 'node:fs';
 import {createServer} from 'node:https';
@@ -52,6 +52,7 @@ import {canonicalJson} from './local-account-config.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
 import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
+import {registerSqliteOpenRecorder, sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';
 import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
@@ -1187,10 +1188,12 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
   const input = {kind: 'aql', input: {text: document, format: 'json'}, parameters: null};
   const intentCid = contentCid({version: 'actql-submitted-intent/0.1', intent: input});
 
-  for (const [name, authorization] of [
-    ['omitted', undefined],
-    ['empty', {}],
-    ['signed', protectedHost(undefined)],
+  let signedMetadata;
+  for (const [name, authorization, observed] of [
+    ['omitted', undefined, false],
+    ['empty', {}, false],
+    ['signed', protectedHost(undefined), false],
+    ['signed with observation', protectedHost(undefined), true],
   ]) {
     await t.test(name, async t => {
       const directory = await mkdtemp(join(scratch, 'no-account-'));
@@ -1200,16 +1203,15 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
         if (type === 'SubmissionEpochUnavailable') warnings.push(warning);
         else emitWarning.call(this, warning, type, ...args);
       });
-      const databases = new Set();
-      const prepare = DatabaseSync.prototype.prepare;
-      t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
-        const location = this.location();
-        if (typeof location === 'string' && location.startsWith(directory + '/')) {
-          databases.add(location);
-        }
-        return prepare.call(this, sql);
-      });
-      const host = await remoteHost(t, authorization, {directory});
+      const recorder = registerSqliteOpenRecorder();
+      t.after(() => recorder.deregister());
+      const firstOpen = sqliteOpens.length;
+      const physicalDirectory = await realpath(directory);
+      const records = [];
+      const observation = observed ? createHostObservationConnection({
+        include: ['run', 'check'], deliver: record => records.push(record),
+      }) : undefined;
+      const host = await remoteHost(t, authorization, {directory, observation});
       t.after(async () => { await host.close(); await rm(directory, {recursive: true, force: true}); });
       let commits = 0;
       const exec = DatabaseSync.prototype.exec;
@@ -1241,16 +1243,20 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
       assert.equal(response.status, 403);
       assert.deepEqual(await response.json(), {code: 'ClientConnectionDenied'});
       assert.equal(commits, 0, 'refusing a direct submission does not commit');
-      assert.ok((await owner.plan('SELECT 17 AS id', {format: 'sql'})).compiled_plan_cid);
-      if (name === 'signed') {
+      const plan = await owner.plan('SELECT 17 AS id', {format: 'sql'});
+      assert.ok(plan.compiled_plan_cid);
+      if (authorization?.hostKey !== undefined) {
         const reader = await host.as('reader-token');
         const reviewer = await host.as('reviewer-token');
         const time = Date.now();
         const missing = missingEffectCheckpoint(time);
         const answer = await signedAnswer(missing, 'rejected', {...signer, authorityScopeCid: reviewer.profile.scopeRef},
           new Date(time).toISOString());
-        assert.deepEqual((await owner.checkpoints()).items, []);
+        const checkpoints = await owner.checkpoints();
+        assert.deepEqual(checkpoints.items, []);
         assert.deepEqual((await reader.checkpoints()).items, []);
+        if (observed) assert.deepEqual({plan, checkpoints}, signedMetadata);
+        else signedMetadata = {plan, checkpoints};
         await assert.rejects(reader.reviewCheckpoint(missing), {code: 'CheckpointReviewDenied'});
         await assert.rejects(reader.resolveCheckpoints([answer]), {code: 'CheckpointAnswerDenied'});
         assert.deepEqual((await reviewer.resolveCheckpoints([answer])).results, [{
@@ -1261,9 +1267,19 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
       } else {
         await assert.rejects(owner.checkpoints(), {code: 'ClientConnectionDenied'});
       }
+      if (observation !== undefined) {
+        await owner.check('SELECT 17 AS id', {kind: 'text', scope: 'bound_input', format: 'sql'});
+        await waitFor(() => records.some(record =>
+          record.operation === 'check' && record.event === 'check_completed') &&
+          records.some(record => record.event === 'segment_ended' &&
+            record.attributes['http.response.status_code'] === 200));
+      }
       await owner.close();
+      await host.close();
+      if (observation !== undefined) assert.equal(observation.status().closed, true);
       assert.equal(host.dispatches(), 0);
-      assert.deepEqual([...databases].filter(path =>
+      assert.deepEqual(sqliteOpens.slice(firstOpen).filter(path =>
+        (path.startsWith(directory + '/') || path.startsWith(physicalDirectory + '/')) &&
         /\/(client|client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
       await assertNoLegacyModelDatabases(join(directory, 'state'));
       await assert.rejects(access(join(directory, 'state', 'state', 'client.sqlite3')), {code: 'ENOENT'});
