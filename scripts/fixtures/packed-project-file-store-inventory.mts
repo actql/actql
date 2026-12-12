@@ -9,7 +9,7 @@ import {types as nodeTypes} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {open} from '@actql/node';
 import type {CheckpointSummary, RunReference, RunState} from '@actql/sdk';
-import {projectFileStoreRows101, projectFileStoreMembers17,
+import {projectFileStoreRows101, projectFileStoreMembers2, projectFileStoreMembers17,
   projectFileStoreInventoryAcceptance} from './project-file-store-inventory-cases.mjs';
 import {assertCombinedProjectFileStore, observeProjectFileStoreOpens, observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
   observeProjectFileStoreSourceAcquisitions}
@@ -105,7 +105,9 @@ type InventoryReport = {
 };
 
 const [phase, caseId, handoffPath] = process.argv.slice(2);
-assert(['capture', 'approve', 'saved'].includes(phase)); assert(['rows101', 'members17'].includes(caseId));
+assert(['capture', 'approve', 'saved'].includes(phase));
+const cases = {rows101: projectFileStoreRows101, members2: projectFileStoreMembers2, members17: projectFileStoreMembers17};
+assert(caseId === 'rows101' || caseId === 'members2' || caseId === 'members17');
 assert.equal(typeof handoffPath, 'string');
 const directory = process.cwd(), stateDir = join(directory, 'state');
 const sourceRoot = join(directory, 'source-data'), destinationRoot = join(directory, 'destination-data');
@@ -159,9 +161,9 @@ export function assertProjectFileStoreRows(rows: readonly object[], original: Pi
   for (let index = 0; index < compared.length; index++) {
     const {content, ...fields} = compared[index]!;
     const expected = original.expectedProjection[index];
-    assert.deepEqual(fields, caseId === 'members17'
+    assert.deepEqual(fields, caseId !== 'rows101'
       ? {...expected, media_type: 'application/x-ndjson'} : expected);
-    const file = caseId === 'members17' ? original.expectedFiles[0] : filesByPath.get(fields.path);
+    const file = caseId !== 'rows101' ? original.expectedFiles[0] : filesByPath.get(fields.path);
     assert(file, 'Every completed Result key has its independent authored destination');
     assert.equal(content.metadata.content_cid, digest(Buffer.from(file.body)));
   }
@@ -172,7 +174,7 @@ const inputsAbsent = async (original: Pick<Handoff, 'inputPaths'>) => {
   for (const path of original.inputPaths) await absent(join(sourceRoot, path));
   assert.deepEqual(await readdir(sourceRoot), []);
 };
-const selected = (caseId === 'rows101' ? projectFileStoreRows101() : projectFileStoreMembers17()) as FileInventoryCase;
+const selected = cases[caseId]() as FileInventoryCase;
 const timing = projectFileStoreProgressObservation({stateDir, destinationRoot,
   expectedFiles: selected.expectedFiles, instrumented: process.env.ACTQL_TEST_FILE_PROGRESS === '1'});
 report.phaseTiming = timing.data;

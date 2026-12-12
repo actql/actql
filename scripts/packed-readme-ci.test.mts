@@ -24,7 +24,7 @@ import {nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs
 import {projectFileStoreRows101, projectFileStoreMembers17,
   projectFileStoreInventoryAcceptance} from './fixtures/project-file-store-inventory-cases.mjs';
 import {packedDependencyBoundaryCases, packedDependencyBoundaryPhases} from './packed-project-dependency-boundary.mjs';
-import {packedProjectFileStoreInventoryCases,
+import {packedProjectFileStoreInventoryCases, packedProjectFileStoreInventoryPhases,
   runPackedProjectFileStoreInventory} from './packed-project-file-store-inventory.mjs';
 import {readWholeResults, checkJoinedSourceRows, readJoinedWholeResults, assertRecordWorkflowWork} from '../adapters/host-node/fixtures/work-observation.fixture.mjs';
 
@@ -951,6 +951,10 @@ test('collection operation intervals retain actual monotonic and own-child CPU b
   }
 });
 
+function completedProjectFileStorePhases() {
+  return packedProjectFileStoreInventoryPhases.map(expected => ({...expected, completed: true, status: 'passed'}));
+}
+
 async function runnerFunctions(relative = './test-packed-readme-workflows.mjs') {
   const url = new URL(relative, import.meta.url);
   const source = await readFile(url, 'utf8');
@@ -962,7 +966,7 @@ async function runnerFunctions(relative = './test-packed-readme-workflows.mjs') 
       const runAcquiredSerializationConsumer: NonNullable<InjectedRunnerPorts['runAcquiredSerializationConsumer']> = async ({report}) => {
         report.acquiredSerialization.complete = true;
       };
-      ports = {runAcquiredSerializationConsumer, ...ports};
+      ports = {runAcquiredSerializationConsumer, packedProjectFileStoreInventoryPhases, ...ports};
     }
     const node = declarations.find(value => (value.id as {name: string}).name === name);
     assert(node, `Missing actual runner ${name}`);
@@ -1112,7 +1116,7 @@ test('independent normal consumers continue after collection and variant failure
     packedReadmeCases, packedCompositionCases, packedEffectControlCases,
     runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
     runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...Array.from({length: 6}, (_, index) => ({case: index < 3 ? 'rows101' : 'members17', phase: ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));},
+    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
     runMockEffectControls: async ({records}) => records.forEach(record => {record.completed = true; record.status = 'passed';}),
     nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
@@ -1171,7 +1175,7 @@ test('each required Model composition is distinct from README three and cannot p
       packedReadmeCases, packedCompositionCases, packedEffectControlCases,
       runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
     runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...Array.from({length: 6}, (_, index) => ({case: index < 3 ? 'rows101' : 'members17', phase: ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));},
+    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
       runMockEffectControls: async ({records}) => records.forEach(record => {record.completed = true; record.status = 'passed';}),
       nodeBenchmarkFailure,
@@ -1246,7 +1250,7 @@ test('failed shared package preparation records every dependent as unexecuted an
     packedReadmeCases, packedCompositionCases, packedEffectControlCases,
     runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
     runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...Array.from({length: 6}, (_, index) => ({case: index < 3 ? 'rows101' : 'members17', phase: ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));},
+    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
     runMockEffectControls: async ({records}) => records.forEach(record => {record.completed = true; record.status = 'passed';}),
     nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
@@ -1668,7 +1672,7 @@ test('required normal controls preserve original errors and cannot pass an unexe
     runReadmeCases: async ({report, cases = report.cases}) => cases.forEach(row => row.completed = true),
     runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
     runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...Array.from({length: 6}, (_, index) => ({case: index < 3 ? 'rows101' : 'members17', phase: ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));},
+    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
     runMockEffectControls: async ({records}) => records.filter(row => row.mode !== 'publication-io-failure')
       .forEach(row => {row.completed = true; row.status = 'passed';}), verifyNodeBenchmarkPackages: async () => {}});
@@ -2578,7 +2582,7 @@ test('normal Project file JOIN cannot pass with an unexecuted capture or Saved',
       runReadmeCases: async ({report, cases = report.cases}) => cases.forEach(row => row.completed = true),
       runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
     runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...Array.from({length: 6}, (_, index) => ({case: index < 3 ? 'rows101' : 'members17', phase: ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));},
+    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
       runMockEffectControls: async ({records}) => records.forEach(row => row.completed = true),
       verifyNodeBenchmarkPackages: async () => {}});
@@ -2883,7 +2887,7 @@ test('required Account and Source serialization consumers use the same artifact 
       packedReadmeCases,packedCompositionCases,packedEffectControlCases,nodeBenchmarkFailure,
       execute:async()=>assert.fail('No product command'),prepareHealthPackages:async()=>prepared,
       runPackedDependencyBoundaries: explicitDependencySuccess,
-      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...Array.from({length: 6}, (_, index) => ({case: index < 3 ? 'rows101' : 'members17', phase: ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));},
+      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
       async runPackedAccountControls(options) {
         calls.push('account'); checkOptions(options); assert(Array.isArray(options.cleanup));
@@ -2924,7 +2928,7 @@ test('required Model controls use the same artifact and every phase must complet
       prepareHealthPackages: async () => prepared,
       runPackedAccountControls: async ({report}) => {report.account.completed = true;},
       runPackedDependencyBoundaries: explicitDependencySuccess,
-      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...Array.from({length: 6}, (_, index) => ({case: index < 3 ? 'rows101' : 'members17', phase: ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));},
+      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
       async runPackedModelControls(options) {
         calls++; assert.strictEqual(options.prepared, prepared); assert.equal(options.repository, repository);
         assert.equal(options.root, output); assert.equal(typeof options.command, 'function');
@@ -2968,9 +2972,11 @@ test('required packed File boundaries reject missing, failed or duplicate phases
         assert(Array.isArray(options.cleanup));
         if (mode === 'failed') throw primary;
         if (mode === 'unexecuted') return;
-        options.report.cases.push(...Array.from({length: mode === 'partial' ? 5 : 6}, (_, index) => ({
-          case: mode === 'duplicate' || index < 3 ? 'rows101' : 'members17',
-          phase: mode === 'missing-approve' && index % 3 === 1 ? 'capture' : ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));
+        const cases = completedProjectFileStorePhases();
+        if (mode === 'partial') cases.pop();
+        if (mode === 'duplicate') cases[3] = {...cases[0]!};
+        if (mode === 'missing-approve') cases[1] = {...cases[0]!};
+        options.report.cases.push(...cases);
       },
       runCollectionConsumer: async ({report}) => report.collection.forEach(row => {row.completed = true;}),
       runProjectFileJoinConsumer: async ({report}) => report.projectFiles.forEach(row => {row.completed = true;}),
@@ -2997,8 +3003,7 @@ test('required dependency restoration cannot pass an unexecuted consumer and ret
       prepareHealthPackages: async () => prepared,
       runPackedAccountControls: async ({report}) => {report.account.completed = true;},
       runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
-      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...Array.from({length: 6}, (_, index) => ({
-        case: index < 3 ? 'rows101' : 'members17', phase: ['capture', 'approve', 'saved'][index % 3], completed: true, status: 'passed'})));},
+      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
       async runPackedDependencyBoundaries(options) {
         calls++; assert.strictEqual(options.prepared, prepared); assert.equal(options.repository, repository);
         assert.equal(options.root, join(output, 'dependency-boundary')); assert.equal(typeof options.command, 'function');

@@ -411,6 +411,14 @@ fn[Binding] node_effect_payload_generation(
 }
 
 ///|
+priv struct NodeEffectSourceReadSlot {
+  source : @publication.CapturedEffectSourceArtifact
+  mut custody : NodeEffectSourceCustodyOriginal?
+  mut payload : @client_local_run.LocalSDKObservedPayload[String]?
+  mut share_marker_verified : Bool
+}
+
+///|
 /// Use the adopted Journal's Read for sealed payloads and their custody.
 /// The physical reader still owns opening and verifying these files.
 #export_name("clientReadNodeEffectSourceGenerations")
@@ -440,20 +448,29 @@ pub fn client_read_node_effect_source_generations(
       capacity=sources.length(),
     )
     let definition = opened.material.original.definition
-    let originals : Map[
-      String,
-      (
-        @publication.CapturedEffectSourceArtifact,
-        @client_local_run.LocalSDKObservedPayload[String],
-      ),
-    ] = Map([])
-    let holdings : Set[String] = Set([])
+    let holdings : Map[String, NodeEffectSourceReadSlot] = Map([])
     for source in sources {
       let key = @publication.captured_effect_source_holding_cid(source)
       if holdings.contains(key) {
         return Err(Changed)
       }
-      holdings.insert(key)
+      holdings[key] = {
+        source,
+        custody: None,
+        payload: None,
+        share_marker_verified: false,
+      }
+    }
+    fn read_custody(
+      key : String,
+      slot : NodeEffectSourceReadSlot,
+    ) -> Result[
+      NodeEffectSourceCustodyOriginal,
+      ClientNodeEffectResolutionIssue,
+    ] {
+      if slot.custody is Some(custody) {
+        return Ok(custody)
+      }
       let row = match
         read(NODE_EFFECT_CUSTODY_NAMESPACE, key, max_record_bytes) {
         Ok(Some(row)) if row.key == key => row
@@ -466,54 +483,90 @@ pub fn client_read_node_effect_source_generations(
         is Ok(custody) else {
         return Err(Changed)
       }
+      slot.custody = Some(custody)
+      Ok(custody)
+    }
+    for source in sources {
+      let key = @publication.captured_effect_source_holding_cid(source)
+      guard holdings.get(key) is Some(slot) else { return Err(Changed) }
+      let custody = match read_custody(key, slot) {
+        Ok(custody) => custody
+        Err(issue) => return Err(issue)
+      }
       // Equal Artifact CIDs can have independently retained payloads.
       let material = @payload.publication_payload_material_identity(
         custody.request,
       )
-      if material != key {
-        guard originals.get(material) is Some((original, payload)) &&
-          @client_local_run.local_sdk_effect_source_share_body(
-            definition, original, source, payload, authority, max_record_bytes,
-          )
-          is Some(body) &&
-          row.body == body else {
-          return Err(Changed)
+      guard holdings.get(material) is Some(original) else {
+        return Err(Changed)
+      }
+      let payload = match original.payload {
+        Some(payload) => payload
+        None => {
+          let original_custody = match read_custody(material, original) {
+            Ok(custody) => custody
+            Err(issue) => return Err(issue)
+          }
+          guard @payload.publication_payload_material_identity(
+              original_custody.request,
+            ) ==
+            material else {
+            return Err(Changed)
+          }
+          match
+            @client_local_run.observe_local_sdk_effect_source_payload(
+              definition,
+              original.source,
+              authority,
+              max_record_bytes,
+              (namespace_name, requested_key, bound) => {
+                if namespace_name == NODE_EFFECT_CUSTODY_NAMESPACE &&
+                  requested_key == material {
+                  Ok(Some(original_custody.row))
+                } else {
+                  read(namespace_name, requested_key, bound)
+                }
+              },
+            ) {
+            Ok(payload) => {
+              original.payload = Some(payload)
+              payload
+            }
+            Err(@client_local_run.PayloadObservation(issue)) =>
+              return Err(Read(issue))
+            Err(_) => return Err(Changed)
+          }
         }
-        let shared = @publication.effect_source_custody_share_index_key(
-          material,
+      }
+      if material == key {
+        generations.push(
+          node_effect_payload_generation(payload, payload.binding),
         )
-        let marker_body = @utf8.encode(material)
-        match
-          read(NODE_EFFECT_CUSTODY_NAMESPACE, shared, marker_body.length()) {
-          Ok(Some(row)) if row.key == shared && row.body == marker_body => ()
-          Ok(_) => return Err(Changed)
-          Err(issue) => return Err(Read(issue))
-        }
       } else {
-        match
-          @client_local_run.observe_local_sdk_effect_source_payload(
+        guard @client_local_run.local_sdk_effect_source_share_body(
             definition,
+            original.source,
             source,
+            payload,
             authority,
             max_record_bytes,
-            (namespace_name, requested_key, bound) => {
-              if namespace_name == NODE_EFFECT_CUSTODY_NAMESPACE &&
-                requested_key == key {
-                Ok(Some(row))
-              } else {
-                read(namespace_name, requested_key, bound)
-              }
-            },
-          ) {
-          Ok(payload) => {
-            originals[key] = (source, payload)
-            generations.push(
-              node_effect_payload_generation(payload, payload.binding),
-            )
+          )
+          is Some(body) &&
+          custody.row.body == body else {
+          return Err(Changed)
+        }
+        if !original.share_marker_verified {
+          let shared = @publication.effect_source_custody_share_index_key(
+            material,
+          )
+          let marker_body = @utf8.encode(material)
+          match
+            read(NODE_EFFECT_CUSTODY_NAMESPACE, shared, marker_body.length()) {
+            Ok(Some(row)) if row.key == shared && row.body == marker_body =>
+              original.share_marker_verified = true
+            Ok(_) => return Err(Changed)
+            Err(issue) => return Err(Read(issue))
           }
-          Err(@client_local_run.PayloadObservation(issue)) =>
-            return Err(Read(issue))
-          Err(_) => return Err(Changed)
         }
       }
     }
