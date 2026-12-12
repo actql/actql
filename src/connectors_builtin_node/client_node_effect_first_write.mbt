@@ -2284,7 +2284,7 @@ pub(all) struct ClientNodeCheckpointResumePage {
   effects : FixedArray[ClientNodeCheckpointResumeTarget]
   targets : FixedArray[ClientNodeCheckpointResumeTarget]
   models : FixedArray[ClientNodeModelResumeCandidate]
-  waiting_models : FixedArray[ClientNodeModelResumeCandidate]
+  waiting_reviews : FixedArray[ClientNodeModelResumeCandidate]
   next : String
 }
 
@@ -2328,7 +2328,7 @@ pub fn client_read_node_checkpoint_resume_page(
     let effects = []
     let targets = []
     let models = []
-    let waiting_models = []
+    let waiting_reviews = []
     for key in keys {
       let locator = match
         records.point(
@@ -2358,9 +2358,6 @@ pub fn client_read_node_checkpoint_resume_page(
         Ok(Some(row)) => row
         Ok(None) => return Err(Changed)
         Err(issue) => return Err(issue)
-      }
-      if row.revision == original.waiting_revision && !include_model {
-        continue
       }
       let decoded = match decode_node_effect_waiting_run(access, row) {
         Ok(decoded) => decoded
@@ -2426,19 +2423,23 @@ pub fn client_read_node_checkpoint_resume_page(
             })
           }
         }
-        Ok(Some(@publication_host.ModelReview(waiting))) => {
-          let artifact = waiting.checkpoint.artifact
-          let ready_at = if waiting.run.cancellation_requested() {
+        Ok(Some(review)) => {
+          guard review.waiting_original() is Some((run, checkpoint, _)) else {
+            continue
+          }
+          let artifact = checkpoint.artifact
+          let ready_at = if run.cancellation_requested() &&
+            review is ModelReview(_) {
             Some(0L)
           } else {
-            waiting.expiry_milliseconds()
+            checkpoint.expiry_milliseconds()
           }
           guard ready_at is Some(expires) &&
             artifact.checkpoint.subject
             is @checkpoint.RunUnit(run_definition_cid~, ..) else {
             return Err(Changed)
           }
-          waiting_models.push({
+          waiting_reviews.push({
             target: {
               scope,
               checkpoint_id: artifact.checkpoint.checkpoint_id,
@@ -2461,7 +2462,7 @@ pub fn client_read_node_checkpoint_resume_page(
       effects: FixedArray::from_array(effects),
       targets: FixedArray::from_array(targets),
       models: FixedArray::from_array(models),
-      waiting_models: FixedArray::from_array(waiting_models),
+      waiting_reviews: FixedArray::from_array(waiting_reviews),
     })
   })
   .map_err(issue => Loan(issue))

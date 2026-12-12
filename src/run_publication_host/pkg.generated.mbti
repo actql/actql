@@ -4481,6 +4481,7 @@ pub(all) struct ClientCheckpointJournalRecord {
   binding : @checkpoint_runtime.ResumeBinding
   effect_authorization : ClientEffectCheckpointAuthorization?
 }
+pub fn ClientCheckpointJournalRecord::expiry_milliseconds(Self) -> Int64?
 
 pub struct ClientCheckpointLocator {
   request : ClientRequestIdentity
@@ -4544,6 +4545,8 @@ pub(all) enum ClientCheckpointReviewOriginal {
   ModelReview(ClientModelWaitingOriginal)
   ClosedModelReview(ClientClosedModelCheckpointOriginal)
 }
+pub fn ClientCheckpointReviewOriginal::prepare_exit(Self, String, Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientJournalPhysicalWritePlan, ClientJournalPhysicalExactRow)?, ClientEffectResolutionOriginalIssue]
+pub fn ClientCheckpointReviewOriginal::waiting_original(Self) -> (ClientRunJournalEncoding, ClientCheckpointJournalRecord, ClientSavedSubmissionSnapshot)?
 
 pub struct ClientClosedModelCheckpointOriginal {
   request : ClientRequestIdentity
@@ -7387,10 +7390,8 @@ pub struct ClientModelWaitingOriginal {
   waiting_revision : Int64
   cancellation_guards : Array[ClientJournalPhysicalExactRow]
 }
-pub fn ClientModelWaitingOriginal::expiry_milliseconds(Self) -> Int64?
 pub fn ClientModelWaitingOriginal::pending_index_original(Self, String, (Int32, Int32, Int32) -> Bool) -> ClientCheckpointPendingOriginal?
 pub fn ClientModelWaitingOriginal::pending_page_original(Self, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, () -> Bool) -> ClientCheckpointPendingOriginal?
-pub fn ClientModelWaitingOriginal::prepare_exit(Self, String, Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientJournalPhysicalWritePlan, ClientJournalPhysicalExactRow)?, ClientEffectResolutionOriginalIssue]
 pub fn ClientModelWaitingOriginal::review_opening(Self, String, String, String, () -> Bool) -> Result[(String, String), ClientCheckpointJournalIssue]
 pub fn ClientModelWaitingOriginal::write_summary(Self, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, () -> Bool, @encode_core.Writer) -> Bool raise
 

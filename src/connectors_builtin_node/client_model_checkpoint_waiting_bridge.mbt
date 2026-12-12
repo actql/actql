@@ -304,7 +304,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
         ),
         store_binding,
       }
-      client_close_node_model_waiting_checkpoint(
+      client_close_node_waiting_checkpoint(
         journal,
         {
           scope,
@@ -696,8 +696,8 @@ pub fn client_node_model_resume_lease(
 }
 
 ///|
-#export_name("clientCloseNodeModelWaitingCheckpoint")
-pub fn client_close_node_model_waiting_checkpoint(
+#export_name("clientCloseNodeWaitingCheckpoint")
+pub fn client_close_node_waiting_checkpoint(
   journal : @node_journal.Journal,
   target : ClientNodeCheckpointResumeTarget,
   at : String,
@@ -715,10 +715,12 @@ pub fn client_close_node_model_waiting_checkpoint(
         close_cancelled_model=true,
       ).bind(value => {
         match value {
-          Some(ModelReview(waiting)) => {
-            guard waiting.checkpoint.artifact.checkpoint_cid ==
-              target.checkpoint_cid &&
-              @publication.publication_contract_identity(waiting.run.definition) ==
+          Some(waiting) => {
+            guard waiting.waiting_original() is Some((run, checkpoint, _)) else {
+              return Ok(None)
+            }
+            guard checkpoint.artifact.checkpoint_cid == target.checkpoint_cid &&
+              @publication.publication_contract_identity(run.definition) ==
               target.run_definition_cid else {
               return Err(Changed)
             }

@@ -376,13 +376,6 @@ pub struct ClientModelWaitingOriginal {
 }
 
 ///|
-pub fn ClientModelWaitingOriginal::expiry_milliseconds(self : Self) -> Int64? {
-  @values.timestamp_epoch_milliseconds(
-    self.checkpoint.artifact.checkpoint.expires_at,
-  )
-}
-
-///|
 /// Validate the retained Model locator and its Run/Submission on the caller's
 /// current Journal Read. The physical caller supplies the adopted scope,
 /// current authorization, actual Publisher binding, and funded row bodies.
