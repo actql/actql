@@ -4830,8 +4830,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         ? canonicalJournal.observationStorage().runId?.(ref) : undefined});
     const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
       principalId: principal, ...scope, observation, matchesReadScope});
+    const inlineAccount = configuredAccount?.accountConfig === undefined &&
+      typeof configuredAccount?.accountConfiguration === 'string';
     const combinedDebugEnabled = checkpointRoute === 'combined-signed' && checkpointSigning !== undefined &&
-      (mode === 'local' || observationConnection !== undefined || signedFileAccount);
+      (mode === 'local' || observationConnection !== undefined || signedFileAccount || inlineAccount);
     const authorizeCombinedDebugResume = (request: HostConnectionInput & Readonly<{ref: WireRunRef}>) =>
       hostConnection(request) && readAuthorization.resumeImmediate({
         principalId: request.principalId, indexKey: request.ref,

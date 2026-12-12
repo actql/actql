@@ -643,8 +643,15 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   completed = true;
 });
 
-for (const installation of ['Local file Account', 'HTTPS file Account', 'HTTPS retained Checkpoint Journal'] as const) {
-  test(`${installation} retains public Debug park, resume, and receipt lookup`, {timeout: 30000}, async t => {
+const debugAccountInstallations = [
+  ['Local file Account retains public Debug park, resume, and receipt lookup', 'local-file'],
+  ['HTTPS file Account retains public Debug park, resume, and receipt lookup', 'https-file'],
+  ['HTTPS reopened with inline Account retains public Debug park, resume, and receipt lookup', 'https-reopened'],
+  ['HTTPS inline Account retains public Debug park, resume, and receipt lookup', 'https-inline'],
+  ['HTTPS inline Account without Debug permission refuses a Debug start', 'https-denied'],
+] as const;
+for (const [name, installation] of debugAccountInstallations) {
+  test(name, {timeout: 30000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-debug-file-account-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const directory = join(root, 'state');
@@ -653,7 +660,8 @@ for (const installation of ['Local file Account', 'HTTPS file Account', 'HTTPS r
     const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
       account_id: 'debug-file-account', entries: [{entry_id: 'owner', outcome: 'allow',
         principal: {all: true}, connection: {all: true}, resource: {all: true},
-        operation: {all: true}, exclusions: []}]});
+        operation: installation === 'https-denied' ? {any_of: ['read', 'write']} : {all: true},
+        exclusions: []}]});
     const accountConfig = join(root, 'account.json');
     await writeFile(accountConfig, accountConfiguration, {mode: 0o600});
     const signing = {reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
@@ -706,39 +714,51 @@ for (const installation of ['Local file Account', 'HTTPS file Account', 'HTTPS r
       assert.deepEqual(await run.lookupControlOperation(receipt.receipt.operation_ref), receipt);
     }
 
-    const checkpoint = join(directory, 'checkpoints', 'journal', 'checkpoint-journal.sqlite3');
-    let assertJournalOpens;
-    if (installation !== 'HTTPS retained Checkpoint Journal') {
-      await mkdir(directory);
-      const recorder = registerSqliteOpenRecorder();
-      t.after(() => recorder.deregister());
-      assertJournalOpens = observeCombinedRunJournal(directory);
-    }
-    if (installation === 'Local file Account') {
+    await mkdir(directory);
+    const recorder = registerSqliteOpenRecorder();
+    t.after(() => recorder.deregister());
+    const assertJournalOpens = observeCombinedRunJournal(directory);
+    const inlineAuthorization = {accountConfiguration, ...signing};
+    if (installation === 'local-file') {
       const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
         installation: {directory, authorization: fileAuthorization}});
       try {await assertDebug(client);}
       finally {await client.close();}
-    } else if (installation === 'HTTPS file Account') {
+    } else if (installation === 'https-file') {
       await withHttps(fileAuthorization, assertDebug);
-    } else {
+    } else if (installation === 'https-reopened') {
+      let originalRef: RunReference | undefined;
       await withHttps(fileAuthorization, async client => {
         const run = await client.start(debugProgram);
         assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+        originalRef = run.ref;
       });
-      await access(checkpoint);
-      await withHttps({accountConfiguration, ...signing}, assertDebug);
-    }
-    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-    const combined = join(directory, stateDirectory, journalDatabaseFile);
-    if (installation === 'HTTPS retained Checkpoint Journal') {
-      await access(checkpoint);
-      await assert.rejects(access(combined), {code: 'ENOENT'});
+      assert(originalRef);
+      const ref = originalRef;
+      await withHttps(inlineAuthorization, async client => {
+        const retained = await client.attach(ref);
+        assert.deepEqual(await retained.result('main').all(), [{n: 2}]);
+        await assertDebug(client);
+      });
+    } else if (installation === 'https-inline') {
+      await withHttps(inlineAuthorization, assertDebug);
     } else {
-      await access(combined);
-      await assert.rejects(access(checkpoint), {code: 'ENOENT'});
-      assert(assertJournalOpens);
-      t.diagnostic(JSON.stringify(assertJournalOpens()));
+      await withHttps(inlineAuthorization, async client => {
+        const ordinary = await client.start(debugProgram);
+        assert.equal((await ordinary.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+        assert.deepEqual(await ordinary.result('main').all(), [{n: 2}]);
+        const plan = await client.plan(debugProgram);
+        assert.equal(plan.version, 'actql-plan-view/0.1');
+        assert.equal(Object.hasOwn(plan.capabilities, 'debug_entry'), false);
+        await assert.rejects(client.start(debugProgram, {executionProfile: 'debug'}), error => {
+          assert(error instanceof Error && 'code' in error);
+          assert.equal(error.code, 'SubmissionUnknown');
+          assert(error.cause instanceof Error && 'code' in error.cause);
+          assert.equal(error.cause.code, 'ClientConnectionDenied');
+          return true;
+        });
+      });
     }
+    t.diagnostic(JSON.stringify(assertJournalOpens()));
   });
 }
