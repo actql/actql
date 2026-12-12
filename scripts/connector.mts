@@ -36,7 +36,7 @@ export function connectorConformancePlan(root: string, args: readonly string[]) 
       command: process.execPath,
       args: ['--input-type=module', '-e',
         `import {runFocusedTests} from ${JSON.stringify(testRunner)};` +
-        "process.exitCode=runFocusedTests('node',process.argv.slice(1),{cwd:process.cwd(),expectedTests:1});",
+        "process.exitCode=runFocusedTests('node',process.argv.slice(1),{cwd:process.cwd(),requireAllPassed:true});",
         installed ? join(root, testFile) : testFile],
       env: external ? {ACTQL_EXTERNAL_INSTALLED_CONFORMANCE_INPUT: input}
         : approve ? {ACTQL_RECORD_APPROVAL_CONFORMANCE_INPUT: input} : {ACTQL_REST_CONFORMANCE_INPUT: input}}],

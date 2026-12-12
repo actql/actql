@@ -84,7 +84,8 @@ test('Native Remote Journal executes the three-process runner from the reported 
         ACTQL_TEST_NATIVE_START_CLAIM_METADATA: '/compiler-owned/custom-target/__whitebox_test_info.json',
       });
       assert.equal(options.timeout, 300);
-      assert.equal(options.expectedTests, 1);
+      assert.equal(options.requireAllPassed, true);
+      assert.equal(options.expectedTests, undefined);
       return 5;
     },
   });
