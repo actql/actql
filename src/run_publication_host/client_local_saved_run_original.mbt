@@ -783,7 +783,14 @@ pub fn ClientLocalSavedRunOriginal::supports_cancellation(self : Self) -> Bool {
 
 ///|
 pub fn ClientLocalSavedRunOriginal::can_attach(self : Self) -> Bool {
-  self.check_projection() is Ok(_) || self.checkpoint_status_original is Some(_)
+  self.check_projection() is Ok(_) ||
+  self.checkpoint_status_original is Some(_) ||
+  (
+    self.support() is Some(SavedEffectOwnerRequired) &&
+    self.snapshot.state_original is Some(state) &&
+    !state.requires_model_proof() &&
+    state.original.status is @publication.Failed
+  )
 }
 
 ///|

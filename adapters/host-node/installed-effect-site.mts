@@ -844,7 +844,19 @@ export function createInstalledEffectSite({environmentWire,
               claims.map(rows => rows.map(() => undefined)),
               claims.map(rows => rows.map(() => false)),
               members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
+          }).catch(error => {
+            // This preflight owns no dispatch authority. A denied Commit can
+            // use the existing definitive physical-stop observation.
+            if (error instanceof ExecutionAuthorizationError &&
+                error.authorization?.action === 'deny') {
+              facts.observePreEffectFailure?.();
+              return undefined;
+            }
+            throw error;
           });
+          if (admission === undefined) {
+            return Object.freeze({status: 'failed_without_effect_dispatch'});
+          }
           if (admission.kind === 'finished' && admission.result.status === 'waiting') {
             return Object.freeze({status: 'waiting_checkpoint', checkpoint: admission.result.checkpoint});
           }

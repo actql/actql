@@ -1067,8 +1067,13 @@ test('HTTPS owner cancellation and lookup bind the live connection and Scope ind
     try {
       const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
       const requestId = submittedRequestId(run);
-      const state = await run.wait();
-      assert.equal(state.status, 'succeeded');
+      assert.equal((await run.wait()).status, 'succeeded');
+      // Publication can become visible before the Host records the physical stop.
+      // Capture the cancellation revision after that last control transition.
+      const state = await waitFor(async () => {
+        const current = await run.status();
+        return current.control?.physical_stop === 'confirmed' ? current : undefined;
+      });
       await writeFile(accountConfig, '{invalid JSON');
       const cancelId = 'owner-cancel';
       const expectedRevision = state.control.revision;
