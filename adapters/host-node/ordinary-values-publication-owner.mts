@@ -247,17 +247,18 @@ export async function openOrdinaryValuesPublisher(
           assertOwnerCurrent();
           return undefined;
         };
-        return bindNodeValuesPayloadStorage(moon, original, capacity, publisherCurrent, fundBody, rawUsage, name => {
-          publisherCurrent();
-          const physical = original.observePhysical();
-          const child = state.preparePayloadArea(name, physical.managedRoot, () => {
+        return bindNodeValuesPayloadStorage(moon, original, journal, capacity, publisherCurrent, assertOwnerCurrent,
+          fundBody, rawUsage, name => {
             publisherCurrent();
-            if (original.observePhysical() !== physical) fail('PublicationStoreOwnershipLost');
-            return undefined;
-          });
-          payloadChildren.add(child.close);
-          return child;
-        }, preparePayloadReader);
+            const physical = original.observePhysical();
+            const child = state.preparePayloadArea(name, physical.managedRoot, () => {
+              publisherCurrent();
+              if (original.observePhysical() !== physical) fail('PublicationStoreOwnershipLost');
+              return undefined;
+            });
+            payloadChildren.add(child.close);
+            return child;
+          }, preparePayloadReader);
       },
     });
   } catch (primary) {

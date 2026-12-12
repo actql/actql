@@ -288,3 +288,150 @@ pub fn client_visit_node_values_owned_payload_names(
   }
   Ok(())
 }
+
+///|
+/// The live Store owns this unpublished generation after closing its writer.
+/// An expired Run lease cannot authorize publication or disown this payload.
+#export_name("clientReclaimNodeAbortedResultPayload")
+pub fn client_reclaim_node_aborted_result_payload(
+  journal : @node_journal.Journal,
+  value : ClientNodeValuesResultPayload,
+  files : NodeEffectRetirementFiles,
+  root : NodeEffectRetirementDirectory,
+  current : () -> Unit,
+) -> Result[Unit, @node_journal.HostError] {
+  let pending = node_publication_coded_error("PublicationStoreCleanupPending")
+  guard value.effect_source is None &&
+    value.bind_result is Some(_) &&
+    value.allocation_owner is Some((allocation_revision, allocation_body)) &&
+    @payload.admit_publication_payload_allocation(
+      value.request,
+      allocation_body,
+    )
+    is Ok(allocation) &&
+    @payload.publication_payload_allocation_ownership(allocation) is Some(_) &&
+    @payload.publication_payload_record_ownership(value.record) is Some(_) else {
+    return Err(pending)
+  }
+  let material = @payload.publication_payload_material_identity(value.request)
+  let namespace_name = @payload.PUBLICATION_PAYLOAD_NAMESPACE
+  let allocation_guard : @publication_host.ClientJournalPhysicalExactRow = {
+    namespace_name: @payload.publication_payload_allocation_namespace(),
+    row: {
+      key: material,
+      revision: allocation_revision.to_int64(),
+      body: allocation_body,
+    },
+  }
+  fn persist(
+    transition : @payload.PublicationPayloadTransition,
+    release : Bool,
+  ) -> Unit {
+    guard @payload.publication_payload_record_durable_json(value.record)
+      is Ok(before) &&
+      @payload.publication_payload_transition_durable_json(transition)
+      is Ok(after) else {
+      @node_journal.abort_write(pending)
+      return
+    }
+    let revision = @payload.publication_payload_record_revision(value.record).to_int64()
+    let outcome = journal.commit_run_write(
+      rows => {
+        if release {
+          release_node_content_reservation(
+            rows,
+            material,
+            @payload.publication_payload_request_max_bytes(value.request),
+          )
+        }
+        Some({
+          guards: [
+            {
+              namespace_name,
+              row: { key: material, revision, body: @utf8.encode(before), },
+            },
+            allocation_guard,
+          ],
+          mutations: [
+            {
+              target: { namespace_name, key: material, },
+              expected_revision: Some(revision),
+              body: @utf8.encode(after),
+            },
+          ],
+          exact_replacement: None,
+        })
+      },
+      current,
+    )
+    require_node_effect_journal_commit(
+      outcome, "PublicationStoreCleanupPending",
+    )
+    guard @payload.commit_publication_payload_transition(transition, true)
+      is Ok(_) else {
+      @node_journal.abort_write(pending)
+      return
+    }
+  }
+  @node_journal.attempt(() => {
+    match @payload.publication_payload_record_state(value.record) {
+      Writing => {
+        guard @payload.prepare_publication_payload_reclaiming(value.record)
+          is Ok(transition) else {
+          @node_journal.abort_write(pending)
+          return
+        }
+        persist(transition, false)
+      }
+      Reclaiming => {
+        guard @payload.publication_payload_record_durable_json(value.record)
+          is Ok(body) else {
+          @node_journal.abort_write(pending)
+          return
+        }
+        let revision = @payload.publication_payload_record_revision(
+          value.record,
+        ).to_int64()
+        let unchanged = journal.read_snapshot(rows => {
+          current()
+          let loan = rows.record_reader()
+          loan.matches(
+            namespace_name,
+            material,
+            Some({ revision, body: @utf8.encode(body), }),
+          ) &&
+          loan.matches(
+            allocation_guard.namespace_name,
+            material,
+            Some({
+              revision: allocation_guard.row.revision,
+              body: allocation_body,
+            }),
+          )
+        })
+        guard unchanged is Ok(true) else {
+          @node_journal.abort_write(pending)
+          return
+        }
+      }
+      _ => {
+        @node_journal.abort_write(pending)
+        return
+      }
+    }
+    current()
+    remove_effect_retirement_files(
+      files,
+      root,
+      value.record,
+      Some(allocation),
+      strict_identity=true,
+    )
+    guard @payload.prepare_publication_payload_reclaimed(value.record)
+      is Ok(transition) else {
+      @node_journal.abort_write(pending)
+      return
+    }
+    persist(transition, true)
+  })
+}

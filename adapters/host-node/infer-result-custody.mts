@@ -57,8 +57,9 @@ export async function withNodeInferResult<Result>({moon, binding, result, consum
     signal?.throwIfAborted();
     const selection = moon.clientProgramInferPublicationSelection(owner);
     const exported = checked(moon.clientProgramInferPublicationFinish(owner));
-    // Do not race this against abort: a rejected/aborted consumer must first
-    // settle its physical I/O and retain any unresolved cleanup responsibility.
+    // The Store now owns the loan and observes the signal itself. Cancelling
+    // the export here would invalidate the receipt while the Store still uses it.
+    signal?.removeEventListener('abort', cancel);
     return await consume({owner, selection, exported, signal,
       storeExport: () => checked(
         moon.clientProgramInferPublicationStoreExport(owner)) as ReturnType<StoreExport>});
