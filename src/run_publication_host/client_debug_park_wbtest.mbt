@@ -113,6 +113,15 @@ fn verify_combined_debug_write_plan(
     }).unwrap()
     is None,
   )
+  assert_true(
+    read_client_combined_debug_park(
+      saved_park,
+      original_park.expires_at,
+      () => true,
+      refuse_expired=true,
+    )
+    is Err(CombinedDebugResumeExpired),
+  )
   assert_true(client_local_saved_values_resume(saved_park) is None)
   let clock_reads = Ref(0)
   let at = client_debug_park_timestamp(created).unwrap()

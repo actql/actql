@@ -3,7 +3,7 @@ import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {access, mkdtemp, rm} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {Server} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -12,6 +12,7 @@ import {join} from 'node:path';
 import {connect} from '../../packages/node/index.mjs';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {createHostObservationConnection} from '@actql/local-node/observation';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-read-program.mjs';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
@@ -354,17 +355,26 @@ const readColdDebugOriginal = `
 `;
 
 function readDebugJournalCustody(directory: string, debugRef: RunReference, normalRef: RunReference) {
-  const db = new DatabaseSync(join(directory, 'requests', 'client-requests.sqlite3'), {readOnly: true});
-  const keys = [debugRef.runDefinitionCid, normalRef.runDefinitionCid];
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
-    return {physical: db.prepare(`SELECT run_definition_cid, revision, physical_start_reserved,
-      physical_close_confirmed FROM client_requests WHERE run_definition_cid IN (?, ?)
-      ORDER BY run_definition_cid`).all(...keys),
-    retained: db.prepare(`SELECT r.run_definition_cid, s.start_revision, COUNT(a.sample_ref_cid) AS samples
-      FROM client_requests r LEFT JOIN client_relation_sample_starts s USING (run_definition_cid)
-      LEFT JOIN client_relation_sample_adoptions a USING (run_definition_cid)
-      WHERE r.run_definition_cid IN (?, ?) GROUP BY r.run_definition_cid ORDER BY r.run_definition_cid`)
-      .all(...keys)};
+    const runs = db.prepare("SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records " +
+      "WHERE namespace = 'client_runs' ORDER BY record_key").all();
+    const owners = db.prepare("SELECT record_key, CAST(body AS TEXT) AS wire FROM actql_records " +
+      "WHERE namespace = 'client_local_execution_owners' ORDER BY record_key").all();
+    const samples = db.prepare("SELECT record_key, body FROM actql_records WHERE namespace IN " +
+      "('client_relation_sample_starts', 'client_relation_sample_adoptions') ORDER BY namespace, record_key").all();
+    const definition = (wire: unknown) => JSON.parse(JSON.parse(String(wire)).run_definition).run_definition_cid;
+    const ids = [debugRef.runDefinitionCid, normalRef.runDefinitionCid];
+    const physical = runs.filter(({wire}) => ids.includes(definition(wire))).map(({wire, record_key, revision}) => ({
+      runDefinitionCid: definition(wire), key: record_key, revision,
+      reserved: JSON.parse(String(wire)).physical_start_claimed,
+      owners: owners.filter(row => row.record_key === record_key &&
+        JSON.parse(String(row.wire)).run_definition_cid === definition(wire)).length,
+    }));
+    const count = (ref: RunReference) => samples.filter(row => Buffer.isBuffer(row.body) || row.body instanceof Uint8Array)
+      .filter(row => Buffer.from(row.body as Uint8Array).includes(ref.runDefinitionCid)).length;
+    return {physical, debugSamples: count(debugRef), normalSamples: count(normalRef), samples: samples.length};
   } finally {db.close();}
 }
 
@@ -524,6 +534,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.deepEqual(after, accepted);
   await drain(observation);
   assert.deepEqual(starts(records, physicalStarts), {physical: 1, source: 0, compute: 2, model: 0, effect: 0});
+  assert.equal((await attached.status()).control?.physical_stop, 'confirmed');
 
   boundary = 'submit_normal';
   const normal = await client.start(debugProgram, {
@@ -539,20 +550,19 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.ok(normalStep);
   assert.deepEqual(await normal.sample({step: {by: 'id', step_id: normalStep.step_id}, role: 'output'}),
     {state: 'unavailable', reason: 'not_retained'});
+  await drain(observation);
+  assert.equal((await normal.status()).control?.physical_stop, 'confirmed');
   await client.close();
   client = undefined;
   await drain(observation);
 
+  await assert.rejects(access(join(installation.directory, 'requests', 'client-requests.sqlite3')), {code: 'ENOENT'});
   const before = readDebugJournalCustody(installation.directory, run.ref, normal.ref);
   assert.equal(before.physical.length, 2);
-  assert.ok(before.physical.every(row => row.physical_start_reserved === 1 && row.physical_close_confirmed === 1));
-  const original = before.retained.find(row => row.run_definition_cid === run.ref.runDefinitionCid);
-  const unselected = before.retained.find(row => row.run_definition_cid === normal.ref.runDefinitionCid);
-  assert(original && unselected);
-  assert(typeof original.start_revision === 'number' && original.start_revision > 0);
-  assert(typeof original.samples === 'number' && original.samples > 0);
-  assert.equal(unselected.start_revision, null);
-  assert.equal(unselected.samples, 0);
+  assert.ok(before.physical.every(row => row.reserved === true && row.owners === 1));
+  assert.ok(before.debugSamples > 0);
+  assert.equal(before.normalSamples, 0);
+  assert.ok(before.samples >= before.debugSamples);
 
   boundary = 'reopen_same_original';
   const cold = coldAccess({stepId: produced.step_id, operation: accepted.receipt.operation_ref});
@@ -566,7 +576,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.deepEqual({physical: observed.physical, starts: observed.starts, loss: observed.loss},
     {physical: 0, starts: 0, loss: {}});
   assert.deepEqual(readDebugJournalCustody(installation.directory, run.ref, normal.ref), before);
-  t.diagnostic(JSON.stringify({firstClose: 'returned', detachedProcess: true, debugSamples: original.samples,
-    normalSamples: unselected.samples, coldPhysicalStarts: observed.physical, coldTaskStarts: observed.starts}));
+  t.diagnostic(JSON.stringify({firstClose: 'returned', detachedProcess: true, debugSamples: before.debugSamples,
+    normalSamples: before.normalSamples, coldPhysicalStarts: observed.physical, coldTaskStarts: observed.starts}));
   completed = true;
 });

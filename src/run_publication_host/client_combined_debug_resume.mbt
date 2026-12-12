@@ -148,6 +148,7 @@ pub fn read_client_combined_debug_park(
   saved : ClientLocalSavedRunOriginal,
   observed_at : String,
   current : () -> Bool,
+  refuse_expired~ : Bool = false,
 ) -> Result[(Int32, ClientDebugPark)?, ClientCombinedDebugResumeIssue] {
   guard current() else { return Err(CombinedDebugResumeDenied) }
   guard saved.original.run.debug_park is Some(park) else { return Ok(None) }
@@ -160,6 +161,8 @@ pub fn read_client_combined_debug_park(
   guard current() else { return Err(CombinedDebugResumeDenied) }
   if at < expires {
     Ok(Some((row.revision.to_int(), park)))
+  } else if refuse_expired {
+    Err(CombinedDebugResumeExpired)
   } else {
     Ok(None)
   }
@@ -174,6 +177,8 @@ pub fn inspect_client_combined_debug_park(
   clock_floor : () -> Int64,
   current : () -> Bool,
   fund : (Int32, Int32, Int32) -> Bool,
+  can_resume~ : Bool = false,
+  live_task~ : Bool = false,
 ) -> Result[String?, ClientCombinedDebugResumeIssue] {
   guard current() else { return Err(CombinedDebugResumeDenied) }
   guard saved.original.run.debug_park is Some(_) else { return Ok(None) }
@@ -206,6 +211,12 @@ pub fn inspect_client_combined_debug_park(
       nodes,
       depth,
       inspect=true,
+      resume_available=can_resume &&
+        (if park.task is Some(_) {
+          live_task
+        } else {
+          client_local_saved_debug_entry_resume(saved) is Some(_)
+        }),
     )
     is Some(wire) else {
     return Err(CombinedDebugResumeChanged)
@@ -387,6 +398,35 @@ pub fn prepare_client_combined_debug_resume(
 }
 
 ///|
+/// The original physical owner advances this proof only after an acknowledged
+/// task park or resume. A cold observer cannot construct a live stop right.
+struct ClientCombinedDebugTaskBoundary {
+  start_revision : Int32
+  replacement : ClientJournalPhysicalExactReplacement
+}
+
+///|
+pub fn client_combined_debug_task_boundary(
+  boundary : ClientCombinedDebugBoundary,
+  replacement : ClientJournalPhysicalExactReplacement,
+) -> ClientCombinedDebugTaskBoundary? {
+  boundary.task.map(task => {
+    start_revision: task.start_revision,
+    replacement,
+  })
+}
+
+///|
+pub fn client_combined_debug_resumed_task(
+  saved : ClientLocalSavedRunOriginal,
+  replacement : ClientJournalPhysicalExactReplacement,
+) -> ClientCombinedDebugTaskBoundary? {
+  saved.original.run.debug_park.bind(park => {
+    park.task.map(task => { start_revision: task.start_revision, replacement, })
+  })
+}
+
+///|
 /// The accepted entry authorizes one physical start with its original
 /// dispatch. A resumed task already owns its physical start.
 struct ClientCombinedDebugAcceptedEntry {
@@ -398,9 +438,50 @@ struct ClientCombinedDebugAcceptedEntry {
 fn ClientCombinedDebugAcceptedEntry::matches_dispatch(
   self : Self,
   dispatch : ClientJournalPhysicalRow,
+  reopened~ : Bool = false,
 ) -> Bool {
+  if reopened {
+    let parked = self.run.original.row
+    return parked.key == dispatch.key &&
+      parked.revision == dispatch.revision &&
+      parked.body == dispatch.body &&
+      self.run.revision == parked.revision + 1L
+  }
   self.run.original.row.key == dispatch.key &&
   self.run.original.row.revision == dispatch.revision + 1L &&
   self.run.revision == dispatch.revision + 2L &&
   self.run.body == dispatch.body
+}
+
+///|
+/// Only an unstarted entry park can be rebuilt for a cold resume.
+pub fn client_local_saved_debug_entry_resume(
+  saved : ClientLocalSavedRunOriginal,
+) -> (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  ClientDebugPark,
+  ClientSubmittedIntent,
+  ClientRequestIdentity,
+  String,
+)? {
+  guard combined_debug_run(saved, false) is Some((_, run)) &&
+    run.debug_park is Some(park) &&
+    park.task is None &&
+    saved.support() is None &&
+    run.task_materials_cid is None &&
+    client_request_input_cid(run.request) ==
+    source_free_caller_input_intent_cid() else {
+    return None
+  }
+  Some(
+    (
+      run.definition,
+      saved.policy.retention,
+      park,
+      saved.snapshot.record.intent,
+      run.request,
+      client_submission_reference_record_wire(saved.snapshot.record.reference),
+    ),
+  )
 }

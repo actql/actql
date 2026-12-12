@@ -39,9 +39,9 @@ type SampleEvidenceControl = Readonly<{
 type SampleOwnerStart = NonNullable<ReturnType<Statement['get']>>;
 type SampleProofInput = Readonly<{generation: unknown; capture: unknown; emission: unknown; reference: unknown}>;
 type SampleCustody = Readonly<{current(): unknown; reserve(bytes: number): unknown}>;
-type SampleLoan = Readonly<{generation: string; capture: string; emission: string; reference: string; relation: string;
+export type SampleLoan = Readonly<{generation: string; capture: string; emission: string; reference: string; relation: string;
   current(): unknown; fundedBytes: number}>;
-type SampleAdoptionOriginal = Readonly<{
+export type SampleAdoptionOriginal = Readonly<{
   revision: number; controlAdmissionCid: string; resolvedProfileCid: string;
   matchesAdoption(source: SampleProofs['sample_source_generation'], capture: SampleProofs['sample_original_capture']): unknown;
   visitAdoption(ticket: object, use: (loan: SampleLoan) => unknown): unknown;

@@ -206,9 +206,9 @@ pub fn client_close_node_model_waiting_checkpoint(@journal.Journal, ClientNodeCh
 
 pub fn client_commit_node_checkpoint_replacement(@journal.Journal, ClientNodeCheckpointReplacementInput, String, @run_publication_host.ClientEffectCheckpointAuthorization?, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientCheckpointJournalRecord, ClientNodeEffectResolutionIssue]
 
-pub fn client_commit_node_combined_debug_park(@run_publication_host.ClientLocalSavedRunOriginal, @journal.Journal, @run_publication_host.ClientCombinedDebugBoundary, Int32, () -> String, () -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[(Int32, @run_publication_host.ClientDebugPark), @journal.HostError]
+pub fn client_commit_node_combined_debug_park(@run_publication_host.ClientLocalSavedRunOriginal, @journal.Journal, @run_publication_host.ClientCombinedDebugBoundary, Int32, (@journal.WriteRows) -> String, () -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[(Int32, @run_publication_host.ClientDebugPark, @run_publication_host.ClientCombinedDebugTaskBoundary?), @journal.HostError]
 
-pub fn client_commit_node_combined_debug_resume(@run_publication_host.ClientLocalSavedRunOriginal, @journal.Journal, String, () -> String, () -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[NodeLocalDebugResumeDispatch, @journal.HostError]
+pub fn client_commit_node_combined_debug_resume(@run_publication_host.ClientLocalSavedRunOriginal, @journal.Journal, String, (@journal.WriteRows) -> String, () -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[NodeLocalDebugResumeDispatch, @journal.HostError]
 
 pub fn client_commit_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeEffectDispatchBatch, ClientNodeEffectResolutionIssue]
 
@@ -324,7 +324,7 @@ pub fn client_host_signers_select(@run_publication_host.ClientHostSignerConfigur
 
 pub fn client_insert_node_combined_relation_sample(@journal.WriteRows, @run_publication_host.ClientLocalSavedRunOriginal, (String, String, String, String, String, Int64), (String, String, String, String, String, String), Int64, Int32, () -> Bool, (Int64) -> Bool) -> Result[Unit, String]
 
-pub fn client_inspect_node_combined_debug_park(@run_publication_host.ClientLocalSavedRunOriginal, () -> Int64, () -> Int64, () -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[String?, @journal.HostError]
+pub fn client_inspect_node_combined_debug_park(@run_publication_host.ClientLocalSavedRunOriginal, () -> Int64, () -> Int64, () -> Bool, (Int32, Int32, Int32) -> Bool, Bool, Bool) -> Result[String?, @journal.HostError]
 
 pub fn client_inspect_node_source_capture_cleanup(ClientNodeSourceCaptureCleanup, FixedArray[SourceCaptureLogicalHolding], FixedArray[SourceCaptureHolding], (Int64) -> Bool) -> Result[(String?, Bool), @journal.HostError]
 
@@ -492,6 +492,10 @@ pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, Stri
 
 pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKeyedRunJournalWrite, Bytes, Int64, Int64, Int64, Int64) -> NodeKeyedJournalUsage
 
+pub fn client_node_combined_debug_boundary(String?, String?, (Int32, Int32, Int32, String?)?) -> @run_publication_host.ClientCombinedDebugBoundary
+
+pub fn client_node_combined_debug_park_fields(@run_publication_host.ClientDebugPark) -> (String, String, String?, String?, (Int32, Int32, Int32, String?)?)
+
 pub fn client_node_combined_relation_sample_adoption_window(@run_publication_host.ClientRelationSampleStartFacts) -> (Bool, String?, String)
 
 pub fn client_node_combined_relation_sample_metadata(@journal.NodeRelationSampleOriginal) -> (String, String, String, String, Int64, Int32)
@@ -590,7 +594,11 @@ pub fn client_node_target_resume_submission(ClientNodeTargetReadResume) -> Resul
 
 pub fn client_node_values_cancellation_authority(() -> Bool, () -> Unit) -> () -> Bool
 
+pub fn client_node_values_dispatch_revision(@run_publication_host.ClientLocalNodeValuesObservedStartStep) -> Int64
+
 pub fn client_node_values_matches_reference_read_scope(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String) -> Bool
+
+pub fn client_node_values_physical_sample_revision(ClientNodeValuesPhysicalClaim) -> Int32
 
 pub fn client_node_values_prework_cleanup_ready(ClientNodeValuesPreworkStopFacts, Bool) -> Bool
 
@@ -6310,7 +6318,7 @@ pub fn client_read_node_checkpoint_review(@journal.Journal, String, String, Stri
 
 pub fn client_read_node_combined_control_history(@run_publication_host.ClientLocalSavedRunOriginal, String, String, () -> Bool, ClientNodePublicationRead, (Int64) -> Bool, Int32, Int32, Int32) -> Result[String, String]
 
-pub fn client_read_node_combined_debug_park(@run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool) -> Result[(Int32, @run_publication_host.ClientDebugPark)?, @journal.HostError]
+pub fn client_read_node_combined_debug_park(@run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool, Bool) -> Result[(Int32, @run_publication_host.ClientDebugPark)?, @journal.HostError]
 
 pub fn client_read_node_combined_relation_sample_start(@journal.ReadRows, @run_publication_host.ClientLocalSavedRunOriginal, Bool, () -> Bool, (Int64) -> Bool) -> Result[@run_publication_host.ClientRelationSampleStartFacts, String]
 
@@ -6384,6 +6392,8 @@ pub fn client_record_node_effect_dispatch_batch_unknown(@journal.Journal, Client
 
 pub fn client_record_node_run_pre_dispatch_refusal(@journal.Journal, @run_publication_host.ClientLocalNodeValuesObservedStartStep, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, () -> Bool, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[Unit, @journal.HostError]
 
+pub fn client_record_node_values_debug_boundary(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCombinedDebugTaskBoundary) -> Bool
+
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
 
 pub fn client_recover_node_effect_progress(ClientNodeEffectOpenedResume, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
@@ -6438,7 +6448,7 @@ pub fn client_restore_journal_saved_run_state(@run_publication_host.ClientLocalS
 
 pub fn client_restore_node_model_call(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeRestoredModelCall?, @journal.HostError]
 
-pub fn client_restore_node_values_start(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientSourceAcquisitionOriginals?, @run_publication.PublicationContract?, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (Int32, Int32, Int32) -> Bool, () -> Bool) -> Result[((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), ClientNodeValuesPublication), String]
+pub fn client_restore_node_values_start(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientSourceAcquisitionOriginals?, @run_publication.PublicationContract?, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (Int32, Int32, Int32) -> Bool, () -> Bool, Bool) -> Result[((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), ClientNodeValuesPublication), String]
 
 pub fn client_retain_node_model_captured_input(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, @model_execution.ModelPreparedCallSet, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, String, String, String) -> Result[@run_publication_host.ClientModelCapturedInputReceipt, @journal.HostError]
 
@@ -6477,6 +6487,8 @@ pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
+
+pub fn client_select_node_cold_debug_entry(@run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool) -> Result[(Int32, @run_publication_host.ClientDebugPark, String, @run_publication.PublicationContract, @run_publication_host.ClientSubmittedIntent, @run_publication_host.ClientRequestIdentity, String, String)?, @journal.HostError]
 
 pub fn client_select_node_combined_reconciliation(@run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool, (Int64) -> Bool) -> Result[String, String]
 

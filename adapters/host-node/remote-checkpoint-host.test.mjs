@@ -28,6 +28,7 @@ import {errorMonitor} from 'node:events';
 import {connect, RequestHeld, explainRequestLookup, explainSubmission, explainRequestCancellation,
   getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
+import {resumeControlOperationRef} from '../../packages/client-wire/index.mjs';
 import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {openEffectLedger} from './effect-ledger.mjs';
@@ -1325,21 +1326,23 @@ test('a claimed start with lost execution observation reconciles after restart',
     await restarted.close();
   });
 
+function signedObservedDebugAuthorization() {
+  const account = JSON.parse(runAcceptanceConfiguration('allow'));
+  account.entries.unshift({entry_id: 'debug-control', outcome: 'allow',
+    principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
+    resource: {any_of: ['run']}, operation: {any_of: ['pause', 'resume']}, exclusions: []});
+  return protectedHost('allow', {accountConfiguration: canonicalJson(account)});
+}
+
 test('a signed observed Host resumes the original Debug Run and reopens its receipt',
   async t => {
-    const account = JSON.parse(runAcceptanceConfiguration('allow'));
-    account.entries.unshift({entry_id: 'debug-control', outcome: 'allow',
-      principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['run']}, operation: {any_of: ['pause', 'resume']}, exclusions: []});
     const directory = await mkdtemp(join(scratch, 'observed-debug-'));
     let activeHost;
     t.after(async () => {
       await activeHost?.close();
       await rm(directory, {recursive: true, force: true});
     });
-    const authorization = protectedHost('allow', {
-      accountConfiguration: canonicalJson(account),
-    });
+    const authorization = signedObservedDebugAuthorization();
     const open = async () => activeHost = await remoteHost(t, authorization, {directory,
       observation: createHostObservationConnection({deliver() {}})});
     const host = await open();
@@ -1350,6 +1353,16 @@ test('a signed observed Host resumes the original Debug Run and reopens its rece
       return view.run_state.status === 'paused' ? view : undefined;
     });
     assert.equal(parked.run_state.stop_reason, 'entry');
+    assert.deepEqual(parked.available_operations, ['inspect', 'resume']);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const hostRoot = join(directory, 'state');
+    await assert.rejects(access(join(hostRoot, 'requests', 'client-requests.sqlite3')), {code: 'ENOENT'});
+    const combined = new DatabaseSync(join(hostRoot, stateDirectory, journalDatabaseFile), {readOnly: true});
+    t.after(() => combined.close());
+    const count = namespace => combined.prepare('SELECT COUNT(*) AS records FROM actql_records WHERE namespace = ?')
+      .get(namespace).records;
+    assert.equal(count('client_local_execution_owners'), 0);
+    assert.equal(count('client_run_control_receipts'), 0);
     await client.close();
     await host.close();
 
@@ -1366,9 +1379,31 @@ test('a signed observed Host resumes the original Debug Run and reopens its rece
 
     const command = await pausedRun.prepareResume({operationId: 'resume-entry',
       expectedRevision: parked.run_state.control_revision, until: 'terminal'});
+    const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
+    const limits = {maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64};
+    const beforeRefusals = combined.prepare('PRAGMA data_version').get().data_version;
+    for (const [token, ref, control] of [
+      ['reader-token', run.ref, command],
+      ['owner-token', {...run.ref, authorityScopeCid: 'sha256:' + 'f'.repeat(64)}, undefined],
+    ]) {
+      const denied = await fetch(new URL('actql/client/0.1/' + (control ? 'resume-run' : 'lookup-control-operation'),
+        reopened.options(token).endpoint), {
+        method: 'POST', headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'},
+        body: JSON.stringify({connection, ref, ...limits, ...(control ? {command: control} : {
+          operationRef: {...resumeControlOperationRef(command), run_ref: ref},
+        })}),
+      });
+      assert.equal(denied.status, 403);
+    }
+    assert.equal(combined.prepare('PRAGMA data_version').get().data_version, beforeRefusals);
+    assert.equal(count('client_local_execution_owners'), 0);
+    assert.equal(count('client_run_control_receipts'), 0);
+
     const accepted = await pausedRun.resume(command);
     assert.equal(accepted.state, 'found');
     assert.equal((await pausedRun.wait()).status, 'succeeded');
+    assert.equal(count('client_local_execution_owners'), 1);
+    assert.equal(count('client_run_control_receipts'), 1);
     assert.deepEqual(await pausedRun.result('answer').all(), [{id: 1}, {id: 2}]);
     await resumedClient.close();
     await reopened.close();
@@ -1380,11 +1415,82 @@ test('a signed observed Host resumes the original Debug Run and reopens its rece
       assert.deepEqual(await restored.lookupControlOperation(accepted.receipt.operation_ref), accepted);
       assert.deepEqual(await restored.result('answer').all(), [{id: 1}, {id: 2}]);
       assert.equal(restarted.dispatches(), 0);
+      assert.equal(count('client_local_execution_owners'), 1);
+      assert.equal(count('client_run_control_receipts'), 1);
     } finally {
       await next.close();
       await restarted.close();
     }
   });
+
+test('a committed Debug resume receipt survives process exit before the original claim', {timeout: 60000}, async t => {
+  const fixture = process.env.ACTQL_TEST_COMMITTED_DEBUG_DIRECTORY;
+  const open = directory => remoteHost(t, signedObservedDebugAuthorization(), {directory,
+    observation: createHostObservationConnection({deliver() {}})});
+  if (fixture !== undefined) {
+    let armed = false;
+    const exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      const result = exec.call(this, sql);
+      if (!armed || sql !== 'COMMIT') return result;
+      const table = this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get();
+      if (table === undefined) return result;
+      const receipts = this.prepare("SELECT COUNT(*) AS records FROM actql_records " +
+        "WHERE namespace = 'client_run_control_receipts'").get().records;
+      if (receipts === 1) process.exit(77);
+      return result;
+    });
+    const host = await open(fixture);
+    const client = await host.as('owner-token');
+    const run = await client.start(JSON.parse(document), {executionProfile: 'debug'});
+    const parked = await waitFor(async () => {
+      const view = await run.inspect();
+      return view.run_state.status === 'paused' ? view : undefined;
+    });
+    const command = await run.prepareResume({operationId: 'resume-before-process-exit',
+      expectedRevision: parked.run_state.control_revision, until: 'terminal'});
+    writeFileSync(join(fixture, 'debug-operation.json'), JSON.stringify(resumeControlOperationRef(command)));
+    armed = true;
+    await run.resume(command);
+    assert.fail('The process must exit after the receipt COMMIT');
+  }
+  const directory = await mkdtemp(join(scratch, 'debug-resume-commit-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const file = fileURLToPath(import.meta.url);
+  const keyFile = join(directory, 'host-crash-keys.json');
+  await writeFile(keyFile, JSON.stringify({host: pem(hostKeys.privateKey),
+    reviewer: pem(reviewerKeys.privateKey)}), {mode: 0o600});
+  const {NODE_TEST_CONTEXT: _outerContext, ...environment} = process.env;
+  const crashed = spawnSync(process.execPath, nodeTestArguments([
+    '--test-name-pattern', '^a committed Debug resume receipt survives process exit before the original claim$', file]), {
+    cwd: repository, encoding: 'utf8', timeout: 45000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024,
+    env: {...environment, ACTQL_TEST_COMMITTED_DEBUG_DIRECTORY: directory, ACTQL_TEST_HOST_CRASH_KEYS: keyFile},
+  });
+  assertPartialEffectSeedExit(crashed, file);
+  const operation = JSON.parse(await readFile(join(directory, 'debug-operation.json'), 'utf8'));
+  const reopened = await open(directory);
+  const client = await reopened.as('owner-token');
+  try {
+    const original = await client.attach(operation.run_ref);
+    const answer = await original.lookupControlOperation(operation);
+    assert.equal(answer.state, 'found');
+    assert.deepEqual(answer.receipt.operation_ref, operation);
+    assert.equal(reopened.dispatches(), 0);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const db = new DatabaseSync(join(directory, 'state', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      assert.deepEqual(db.prepare("SELECT namespace FROM actql_records WHERE namespace IN " +
+        "('client_local_execution_owners', 'client_run_control_receipts') ORDER BY namespace").all()
+        .map(row => row.namespace), ['client_run_control_receipts']);
+      const {wire} = db.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'").get();
+      assert.equal(JSON.parse(wire).physical_start_claimed, false);
+      assert.equal(Object.hasOwn(JSON.parse(wire), 'debug_park'), false);
+    } finally {db.close();}
+  } finally {
+    await client.close();
+    await reopened.close();
+  }
+});
 
 test('a late Host observation failure does not overwrite publication',
   async t => {

@@ -177,6 +177,7 @@ fn ClientDebugPark::boundary_wire(
   max_nodes : Int32,
   max_depth : Int32,
   inspect~ : Bool = false,
+  resume_available~ : Bool = false,
 ) -> String? {
   guard self.valid() &&
     (inspect || (self.logical_map_cid is Some(_) && self.step_id is Some(_))) else {
@@ -224,6 +225,10 @@ fn ClientDebugPark::boundary_wire(
     }
     @encode.ordered_key(writer, "paused_at")
     @encode.string_value(writer, self.paused_at)
+    if inspect && resume_available {
+      @encode.ordered_key(writer, "resume_available")
+      @encode.bool_value(writer, true)
+    }
     @encode.ordered_key(writer, "revision")
     @encode.decimal_number_value(writer, revision.to_string())
     @encode.ordered_key(writer, "run_ref")
