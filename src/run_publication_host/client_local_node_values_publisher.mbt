@@ -173,6 +173,61 @@ pub fn install_client_local_node_values_publisher(
 }
 
 ///|
+/// The Run, compiled inputs, and publication Store used to stage private
+/// Effect payloads. This value never grants permission to send an Effect.
+pub struct ClientEffectCaptureOriginal {
+  priv request : ClientRequestIdentity
+  priv materials : ClientEffectRunMaterials
+  priv publication : ClientLocalNodeValuesPublicationBinding
+  priv account : ClientLocalNodePolicyAccount
+}
+
+///|
+pub fn ClientLocalNodeValuesStartStep::effect_capture_original(
+  self : Self,
+) -> ClientEffectCaptureOriginal? {
+  let { request, companion, publication, account, .. } = self.pending
+  guard self.physical && companion is Effect(materials) else { return None }
+  Some({ request, materials, publication, account, })
+}
+
+///|
+pub fn ClientEffectClosedOriginal::target_capture_original(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  clock : Int64,
+  retained : ClientEffectResumeSubmission,
+  restored : ClientEffectRunMaterials,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+) -> ClientEffectCaptureOriginal? {
+  guard self.checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    self.admit_resume(intent_id, claim, binding, clock) is Ok(_) &&
+    self.current is Some((_, (run, _, _))) &&
+    run.publication_binding == Some(selected.body) &&
+    installed.authority_scope_cid ==
+    client_request_authority_scope_cid(run.request) &&
+    client_request_identity_relation(run.request, retained.request) ==
+    SameRequest &&
+    restored.original_materials_cid == Some(retained.materials.materials_cid) &&
+    restored.request is Some(request) &&
+    client_request_identity_relation(request, run.request) == SameRequest &&
+    physical_equal(restored.run_definition, selected.definition) &&
+    @publication.publication_contract_identity(selected.definition) ==
+    @publication.publication_contract_identity(run.definition) else {
+    return None
+  }
+  Some({
+    request: run.request,
+    materials: restored,
+    publication: selected,
+    account: installed.account,
+  })
+}
+
+///|
 /// Begin retaining an Effect Result for review under the original physical
 /// claim. The published index still requires the later Effect outcome.
 pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(
@@ -189,15 +244,34 @@ pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(
   @publication.PublicationPublisherPort,
   @publication.PublicationPublisherIssue,
 ] {
-  let pending = self.pending
-  guard self.physical && pending.companion is Effect(_) else {
+  guard self.effect_capture_original() is Some(capture) else {
     return Err(@publication.ForeignRequest)
   }
+  capture.install_publisher(
+    store, request, attempt, principal, connection, read_account, current, authorize,
+  )
+}
+
+///|
+pub fn ClientEffectCaptureOriginal::install_publisher(
+  self : Self,
+  store : ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  principal : String,
+  connection : String,
+  read_account : () -> @authorization.AdmittedAccountConfiguration?,
+  current : () -> Bool,
+  authorize : (@publication.PublicationPublisherAuthorization) -> Bool,
+) -> Result[
+  @publication.PublicationPublisherPort,
+  @publication.PublicationPublisherIssue,
+] {
   install_client_local_node_publisher(
-    pending.request,
-    pending.definition,
-    pending.publication.body,
-    pending.account,
+    self.request,
+    self.materials.run_definition,
+    self.publication.body,
+    self.account,
     store,
     request,
     attempt,

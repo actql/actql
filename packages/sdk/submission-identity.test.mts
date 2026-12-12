@@ -268,7 +268,10 @@ test('a Host without a submission epoch cannot trigger a legacy submission fallb
       throw new Error('fixture must not receive a legacy fallback');
     },
   });
+  assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
   await assert.rejects(client.start({}), {code: 'SubmissionEpochUnavailable'});
+  await assert.rejects(client.start({}, {submissionRef: {epoch: submissionEpoch, nonce: 'previous-attempt'}}),
+    {code: 'SubmissionEpochUnavailable'});
   assert.equal(submissions, 0);
   client.close();
 });

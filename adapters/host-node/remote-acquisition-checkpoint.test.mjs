@@ -120,7 +120,7 @@ const historicalQueryWriters = new WeakMap();
 const historicalQueries = new WeakMap();
 
 async function acquiringHost(t, {readOutcome = 'delegate',
-  runOutcome = 'allow', extra = {}, directory, profile} = {}) {
+  runOutcome = 'allow', extra = {}, directory, profile, historicalPreparation = false} = {}) {
   const root = directory ?? await mkdtemp(join(scratch, 'host-'));
   const source = profile ?? await installedSource(root, readOutcome);
   // The fixture seeds historical originals. Observe the reopened Host's
@@ -139,6 +139,7 @@ async function acquiringHost(t, {readOutcome = 'delegate',
       // step on a loaded machine; a test of a lapsed claim sets its own.
       leaseMs: 10_000,
       ...extra,
+      ...(historicalPreparation ? {sweepPage: 100} : {}),
       faultInjection: async (name, detail) => {
         steps.push(name);
         if (name === 'resume_failed' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(detail?.code ?? '')) {
@@ -196,7 +197,7 @@ async function acquiringHost(t, {readOutcome = 'delegate',
   const endpoint = `https://127.0.0.1:${server.address().port}/`;
   const as = async token => {
     const client = await connect({mode: 'remote', endpoint, token, durability: 'durable'});
-    if (token === 'owner-token') {
+    if (historicalPreparation && token === 'owner-token') {
       historicalQueryWriters.set(client, seedHistorical);
       historicalQueries.set(client, {root, readRequests: read => readRequests(read)});
     }
@@ -348,9 +349,15 @@ test('A2: a delegated read is permitted or rejected at once by the Host',
     assert.equal(host.count('acquisition_started'), 1);
   });
 
+// Remove the following historical preparation tests with the legacy Journal.
+// Open that Journal from the first start, including when a test reopens its root.
+function historicalAcquiringHost(t, options) {
+  return acquiringHost(t, {...options, historicalPreparation: true});
+}
+
 test('A3: a held read is reviewed, answered and resumed to its Results',
   async t => {
-    const host = await acquiringHost(t);
+    const host = await historicalAcquiringHost(t);
     const client = await host.as('owner-token');
     const reviewer = await host.as('reviewer-token');
     const reader = await host.as('reader-token');
@@ -384,7 +391,7 @@ test('A3: a held read is reviewed, answered and resumed to its Results',
 test('A3: a held read survives a Host restart and resumes by itself',
   async t => {
     const directory = await mkdtemp(join(scratch, 'restart-'));
-    const first = await acquiringHost(t, {directory,
+    const first = await historicalAcquiringHost(t, {directory,
       extra: {resumeAfterAnswer: false}});
     const client = await first.as('owner-token');
     const reviewer = await first.as('reviewer-token');
@@ -394,7 +401,7 @@ test('A3: a held read survives a Host restart and resumes by itself',
       decision: 'approved'}], {signer});
     assert.equal(first.count('acquisition_started'), 0);
     await first.close();
-    const second = await acquiringHost(t, {directory,
+    const second = await historicalAcquiringHost(t, {directory,
       profile: first.source});
     t.after(() => rm(directory, {recursive: true, force: true}));
     await assertResults(await second.as('owner-token'), 'restart-a');
@@ -404,7 +411,7 @@ test('A3: a held read survives a Host restart and resumes by itself',
 test('A3: a Read approved for the former 100-row requirement stays held after restart',
   async t => {
     const directory = await mkdtemp(join(scratch, 'old-query-scope-'));
-    const first = await acquiringHost(t, {directory,
+    const first = await historicalAcquiringHost(t, {directory,
       extra: {resumeAfterAnswer: false}});
     const owner = await first.as('owner-token');
     const reviewer = await first.as('reviewer-token');
@@ -414,7 +421,7 @@ test('A3: a Read approved for the former 100-row requirement stays held after re
     assert.equal(first.count('acquisition_started'), 0);
     await first.close();
 
-    const restarted = await acquiringHost(t, {directory, profile: first.source});
+    const restarted = await historicalAcquiringHost(t, {directory, profile: first.source});
     t.after(() => rm(directory, {recursive: true, force: true}));
     const client = await restarted.as('owner-token');
     const observed = await waitFor(async () => {
@@ -430,7 +437,7 @@ test('A3: a Read approved for the former 100-row requirement stays held after re
 
 test('A5: an expired read approval or a changed source account acquires nothing',
   async t => {
-    const expired = await acquiringHost(t, {extra: {
+    const expired = await historicalAcquiringHost(t, {extra: {
       checkpointTtlMs: 8000, resumeAfterAnswer: false}});
     const client = await expired.as('owner-token');
     const reviewer = await expired.as('reviewer-token');
@@ -442,7 +449,7 @@ test('A5: an expired read approval or a changed source account acquires nothing'
       Math.max(0, Date.parse(summary.expiresAt) + 300 - Date.now())));
     const directory = expired.root;
     await expired.close();
-    const restarted = await acquiringHost(t, {directory,
+    const restarted = await historicalAcquiringHost(t, {directory,
       profile: expired.source});
     const owner2 = await restarted.as('owner-token');
     await waitFor(async () => (await owner2.lookupRequest('expired-a'))
@@ -451,7 +458,7 @@ test('A5: an expired read approval or a changed source account acquires nothing'
     await restarted.close();
     // The source account changed to deny while a read waited: the held
     // request ends at revalidation and nothing is acquired.
-    const changing = await acquiringHost(t, {extra: {
+    const changing = await historicalAcquiringHost(t, {extra: {
       resumeAfterAnswer: false}});
     const owner3 = await changing.as('owner-token');
     const reviewer3 = await changing.as('reviewer-token');
@@ -462,7 +469,7 @@ test('A5: an expired read approval or a changed source account acquires nothing'
     const changedDirectory = changing.root;
     await changing.close();
     await changing.source.write('deny');
-    const after = await acquiringHost(t, {directory: changedDirectory,
+    const after = await historicalAcquiringHost(t, {directory: changedDirectory,
       profile: changing.source});
     const owner4 = await after.as('owner-token');
     const ended = await waitFor(async () => {
@@ -476,7 +483,7 @@ test('A5: an expired read approval or a changed source account acquires nothing'
 
 test('A3: Run acceptance and the read are held and answered in turn',
   async t => {
-    const host = await acquiringHost(t, {runOutcome: 'delegate'});
+    const host = await historicalAcquiringHost(t, {runOutcome: 'delegate'});
     const client = await host.as('owner-token');
     const reviewer = await host.as('reviewer-token');
     const first = await held(client, 'both-a');
@@ -509,7 +516,7 @@ test('A3: an approved read never reads a different physical target',
     ]) {
       const directory = await mkdtemp(join(scratch, `target-${name}-`));
       t.after(() => rm(directory, {recursive: true, force: true}));
-      const first = await acquiringHost(t, {directory,
+      const first = await historicalAcquiringHost(t, {directory,
         extra: {resumeAfterAnswer: false}});
       const client = await first.as('owner-token');
       const reviewer = await first.as('reviewer-token');
@@ -538,7 +545,7 @@ test('A3: an approved read never reads a different physical target',
         instance.closeSync();
       }
       await first.source.write('delegate', change);
-      const second = await acquiringHost(t, {directory,
+      const second = await historicalAcquiringHost(t, {directory,
         profile: first.source});
       const owner2 = await second.as('owner-token');
       const ended = await waitFor(async () => {
@@ -563,7 +570,7 @@ test('A2: Run acceptance and the read combine immediate and later answers',
       ['run-permit-read-later', 'permit', 'defer', 'result'],
       ['run-later-read-later', 'defer', 'defer', 'result'],
     ]) {
-      const host = await acquiringHost(t, {runOutcome: 'delegate', extra: {
+      const host = await historicalAcquiringHost(t, {runOutcome: 'delegate', extra: {
         decide: view => ({decision: view.boundary === 'acquisition'
           ? acquisition : preparation, subject: view.subject,
         authority: 'host-policy'}),
@@ -616,7 +623,7 @@ async function holdingStates(root) {
 
 test('A4/A7: a held read keeps separate review rights and one answer',
   async t => {
-    const host = await acquiringHost(t);
+    const host = await historicalAcquiringHost(t);
     const client = await host.as('owner-token');
     const reviewer = await host.as('reviewer-token');
     const reader = await host.as('reader-token');
@@ -676,7 +683,7 @@ test('A8: held read evidence is kept while needed and released after',
   async t => {
     // Run acceptance and then the read are held: the evidence stays held
     // through both answers and is released once the Run is terminal.
-    const chain = await acquiringHost(t, {runOutcome: 'delegate'});
+    const chain = await historicalAcquiringHost(t, {runOutcome: 'delegate'});
     const client = await chain.as('owner-token');
     const reviewer = await chain.as('reviewer-token');
     await held(client, 'retain-a');
@@ -698,7 +705,7 @@ test('A8: held read evidence is kept while needed and released after',
     }, chain.diagnose);
     // A read hold cancelled by its owner releases its evidence and never
     // reads.
-    const cancelled = await acquiringHost(t);
+    const cancelled = await historicalAcquiringHost(t);
     const owner2 = await cancelled.as('owner-token');
     await held(owner2, 'retain-b');
     assert.deepEqual(await holdingStates(cancelled.root), ['held']);
@@ -741,7 +748,7 @@ test('A3: an approved read binds the exact physical name, not its NFC form',
         instance.closeSync();
       }
       await source.write('delegate', {table: decomposed});
-      const first = await acquiringHost(t, {directory, profile: source,
+      const first = await historicalAcquiringHost(t, {directory, profile: source,
         extra: {resumeAfterAnswer: false}});
       const client = await first.as('owner-token');
       const reviewer = await first.as('reviewer-token');
@@ -751,7 +758,7 @@ test('A3: an approved read binds the exact physical name, not its NFC form',
         decision: 'approved'}], {signer});
       await first.close();
       await source.write('delegate', {table: target});
-      const second = await acquiringHost(t, {directory, profile: source});
+      const second = await historicalAcquiringHost(t, {directory, profile: source});
       const owner2 = await second.as('owner-token');
       if (expected === 'result') {
         await assertResults(owner2, `unicode-${name}`, async () => {
@@ -777,7 +784,7 @@ test('A3: a read decided past its resume lease is held by the next claim',
   async t => {
     const leaseMs = 5_000;
     let slowReads = 1;
-    const host = await acquiringHost(t, {runOutcome: 'delegate', extra: {
+    const host = await historicalAcquiringHost(t, {runOutcome: 'delegate', extra: {
       leaseMs,
       decide: async view => {
         if (view.boundary === 'acquisition' && slowReads-- > 0) {

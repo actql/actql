@@ -138,6 +138,7 @@ fn verify_node_values_original_finite_policy(
   let (installed_store, installed_adoption) = install(
     installed_account, installed_bytes,
   )
+  let source_scope = "sha256:" + @sha.hex(@utf8.encode("local-source-scope"))
   let (configured_policy, _) = select_client_local_node_values_installed_policy(
     installed_store,
     installed_sdk.original.common,
@@ -149,6 +150,7 @@ fn verify_node_values_original_finite_policy(
     Some(connection),
     installed_adoption,
     bootstrap=ConfiguredHost,
+    local_source_scope=Some(source_scope),
     current_account=Some(live_account),
   ).unwrap()
   let installed_adoption_cid = "sha256:" + @sha.hex(installed_adoption)
@@ -163,10 +165,19 @@ fn verify_node_values_original_finite_policy(
       "sha256:" + @sha.hex(installed_scope),
     ),
   )
+  assert_eq(
+    configured_policy.referenced_scope("sha256:" + @sha.hex(installed_scope)),
+    "current",
+  )
+  assert_eq(configured_policy.referenced_scope(source_scope), "retained_source")
   assert_false(
     configured_policy.matches_configured_run_scope(
       "sha256:" + @sha.hex(different_scope),
     ),
+  )
+  assert_eq(
+    configured_policy.referenced_scope("sha256:" + @sha.hex(different_scope)),
+    "foreign",
   )
 
   assert_true(

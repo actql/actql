@@ -75,3 +75,12 @@ for (const [entrance, journal] of [['local', 'legacy'], ['https', 'legacy'],
       scratch.passed();
     });
 }
+
+test('Local owner can cancel before Run admission and stop a running Run without run:cancel', async ({signal}) => {
+  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-installed-owner-cancel-',
+    label: 'Local owner-only cancellation'});
+  const child = fileURLToPath(new URL('./fixtures/installed-owner-cancellation.mjs', import.meta.url));
+  const {stdout} = await runChild(process.execPath, [child, scratch.path], {signal, encoding: 'utf8'});
+  assert.match(stdout, /Foreign principal and Scope started zero transactions\./u);
+  scratch.passed();
+});

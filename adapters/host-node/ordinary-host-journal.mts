@@ -35,7 +35,7 @@ type ValuesSource = Readonly<{
   principal: string;
   observedAt: string;
   rootRoster?: CanonicalRootRoster;
-  configuredSourceScope?: string;
+  localSource?: Readonly<{scope: string; sourceSubmission: boolean}>;
 }> & (
   | Readonly<{profile: 'standard'; subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]}>
   | Readonly<{profile: 'configured'; currentAuthorization: ValuesAuthorization; httpsScope?: string | undefined;
@@ -420,7 +420,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         observeInstalledAccountBinding(moon, configured, construction) ?? noAccountOriginal();
       const subject = selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
         {connection: configured.siteKey, account: observed!.account,
-          httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.configuredSourceScope);
+          httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource);
       const previousAccount = admission === 'fresh' && prepublishedRoot && configured === undefined
         ? await readUnadoptedStandardAccountId(root, observedPrincipal) : undefined;
       current();

@@ -525,8 +525,17 @@ pub fn client_record_node_run_pre_dispatch_refusal(
       let read = client_bind_node_publication_read(reader, fund_body, None)
       let (saved, _, _, _) = match
         client_read_journal_saved_run_original(
-          namespace_id, authority_scope_cid, definition_cid, policy, read, fund_submission,
-          fund_run, fund_retained, fund_nested, current,
+          namespace_id,
+          authority_scope_cid,
+          definition_cid,
+          policy,
+          read,
+          fund_submission,
+          fund_run,
+          fund_retained,
+          fund_nested,
+          current,
+          None,
         ) {
         Ok(value) => value
         Err(issue) => {

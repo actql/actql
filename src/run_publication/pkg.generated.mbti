@@ -36,6 +36,8 @@ pub const PUBLICATION_STORE_SCHEMA_NAMESPACE : String = "result_schema"
 
 pub const PUBLICATION_STORE_WINDOW_TARGET_BYTES : Int32 = 65536
 
+pub const PUBLICATION_WORK_QUANTUM : Int32 = 4096
+
 pub fn admit_captured_effect_dependency_body(String, String?, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
 pub fn admit_captured_effect_dependency_inventory(String, Array[CapturedEffectDependencyBody], CapturedEffectDependencyLimits, Int32, Int32) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue]
@@ -1607,6 +1609,8 @@ pub fn seal_typed_run_evidence_value(String, @canonical_json.CanonicalValue, Int
 pub fn select_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[(CommittedResultRead, PublicationContract), DeliveryIssuanceIssue]
 
 pub fn[Original] select_delivery_start(DeliveryStartObservation[Original], (Original) -> Bool raise?) -> DeliveryStartSelection raise?
+
+pub fn select_run_reconciliation_observation(RunStateWire, PublicationContract, Int64) -> Result[RunReconciliationObservation, RunStateWireIssue]
 
 pub fn[E] select_stored_committed_result(CommittedPublicationHead, PublicationRequestContext, String, String, Bytes, (String, String) -> Result[Bytes?, E], (String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E) -> Result[CommittedResultSelection, E]
 
@@ -3471,6 +3475,7 @@ pub(all) enum ResultOrderingEvidenceIssue {
 }
 
 type RetainedEffectfulComputation
+pub fn RetainedEffectfulComputation::matches_source_holdings(Self, FixedArray[CapturedEffectSourceArtifact]) -> Bool
 pub fn RetainedEffectfulComputation::with_result_payloads(Self, Array[CapturedResultSnapshot]) -> Result[Self, RunEvidenceChainIssue]
 
 pub(all) struct RunControlFacts {
@@ -3624,6 +3629,13 @@ pub(all) enum RunReceiptIssuanceIssue {
   ReceiptIssuanceEncoding
   ReceiptIssuanceContract(PublicationContractIssue)
   ReceiptIssuanceChain(RunPublicationChainIssue)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunReconciliationObservation {
+  NoReconciliationObservation
+  ObserveOriginalPhysicalStop
+  ObserveRecordedEffectOutcome
 }
 
 #derive(Eq)
