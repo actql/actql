@@ -396,6 +396,57 @@ test('an expired Effect Checkpoint retires the captured payload', async t => {
 test('an injected Salesforce Effect Site resumes its approved Set through the combined Journal',
   t => approvedSetResumes(t, resources, true));
 
+for (const reopen of [false, true]) {
+  test(`an approved Salesforce Effect can be cancelled without a write ${reopen ? 'across a Host restart' : 'on the same Host'}`,
+    async t => {
+      const x = await setup(t);
+      const root = join(x.directory, 'state');
+      t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+      const open = () => remoteHost(t, x.installation, x.directory, {
+        configuration: x.configuration, combinedSite: true, resumeAfterAnswer: false,
+      });
+      let host = await open();
+      const client = await host.as('owner-token');
+      let run = await client.startSource(x.program, {format: 'json',
+        submissionRef: client.newSubmission({nonce: 'cancel-approved-effect'})});
+      const ref = run.ref;
+      await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+      const reviewer = await host.as('reviewer-token');
+      const [checkpoint] = (await reviewer.checkpoints()).items;
+      assert.equal(checkpoint?.kind, 'effect_set');
+      const approval = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+        {signer: {...signer, authorityScopeCid: ref.authorityScopeCid}});
+      assert.deepEqual(approval.results.map(item => item.status), ['committed']);
+
+      const receipt = await run.cancel();
+      assert.equal(receipt.kind, 'accepted');
+      assert.equal(receipt.cancellation.kind, 'accepted');
+      assert.deepEqual(receipt.cancellation.ref, ref);
+      if (reopen) {
+        await host.close();
+        host = await open();
+        run = await (await host.as('owner-token')).attach(ref);
+        assert.deepEqual(run.ref, ref);
+      }
+
+      let status: string | undefined;
+      try {
+        await waitFor(async () => {
+          status = (await run.status()).status;
+          assert.ok(!['succeeded', 'failed', 'needs_reconciliation'].includes(status),
+            `Expected cancellation, got ${status}`);
+          return status === 'cancelled';
+        });
+        await host.close();
+      } finally {
+        const writes = writesOf(x.installation.org).length;
+        t.diagnostic(JSON.stringify({cancellation: receipt.kind, reopen, status, writes}));
+        assert.equal(writes, 0);
+      }
+      await assertNoLegacyModelDatabases(root);
+    });
+}
+
 // One approval of the complete Set covers its two independent Resource
 // tuples; each tuple still has to pass its current account decision.
 test('an approved Set over two Resources resumes and writes each tuple once',
