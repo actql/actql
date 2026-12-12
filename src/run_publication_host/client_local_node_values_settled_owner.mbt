@@ -3,7 +3,7 @@
 /// original live physical claim. The physical Host separately checks the
 /// settled execution and the actual current lease.
 struct ClientLocalNodeValuesSettledOwner {
-  owner : ClientJournalPhysicalExactRow
+  owner : ClientJournalPhysicalExactRow?
   run : ClientJournalPhysicalRow
   submission : ClientJournalPhysicalRow
   advance : Bool
@@ -36,6 +36,7 @@ pub fn[E] read_client_local_node_values_settled_owner(
   current : ClientSavedSubmissionSnapshot,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
+  waiting_stop~ : ((ClientJournalPhysicalRow) -> Bool)? = None,
   debug_boundary~ : ClientCombinedDebugTaskBoundary? = None,
   fund_run~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
@@ -71,7 +72,15 @@ pub fn[E] read_client_local_node_values_settled_owner(
       (boundary.replacement.revision, boundary.replacement.body)
     }
   }
-  let observed_revision = if run.body == claimed_body {
+  let observed_revision = if waiting_stop is Some(matches) {
+    guard original.companion is Effect(_) &&
+      debug_boundary is None &&
+      claimed_revision < 2147483647L &&
+      matches(run) else {
+      return Err(custody_lost)
+    }
+    claimed_revision + 1L
+  } else if run.body == claimed_body {
     claimed_revision
   } else {
     guard current.inspection is Some(inspection) &&
@@ -121,9 +130,18 @@ pub fn[E] read_client_local_node_values_settled_owner(
     Ok(value) => value == Some((run.revision, true))
     Err(_) => return Err(custody_lost)
   }
-  let advance = run.revision == observed_revision && !already_stopped
-  if !advance && !(already_stopped && run.revision == observed_revision + 1L) {
-    return Err(custody_lost)
+  // The waiting Write already advanced the Run and pinned this exact
+  // revision in the checkpoint locator. Record cleanup on the submitted
+  // row under all three guards without invalidating that locator.
+  let advance = if waiting_stop is Some(_) {
+    guard run.revision == observed_revision else { return Err(custody_lost) }
+    false
+  } else {
+    let fresh = run.revision == observed_revision && !already_stopped
+    if !fresh && !(already_stopped && run.revision == observed_revision + 1L) {
+      return Err(custody_lost)
+    }
+    fresh
   }
   let (target, body) = client_local_node_values_execution_owner_row(receipt)
   guard target.key == run.key else { return Err(custody_lost) }
@@ -135,11 +153,54 @@ pub fn[E] read_client_local_node_values_settled_owner(
         run,
         advance,
         submission: current.submission,
-        owner: { namespace_name: target.namespace_name, row, },
+        owner: Some({ namespace_name: target.namespace_name, row, }),
       })
     Err(issue) => Err(issue)
     _ => Err(custody_lost)
   }
+}
+
+///|
+/// A resumed Effect owns its cleanup through the original Checkpoint claim
+/// on the Run itself. The Host supplies this only after the exact dispatch
+/// receiver has returned its resources.
+pub fn prepare_client_resumed_effect_stop(
+  original : ClientEffectClosedOriginal,
+  snapshot : ClientSavedSubmissionSnapshot,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+) -> Result[ClientLocalNodeValuesSettledOwner?, ClientSavedRunStateUpdateIssue] {
+  guard original.companion &&
+    original.current is Some((row, _)) &&
+    snapshot.run is Some(run) &&
+    run.key == row.key &&
+    run.revision == row.revision &&
+    run.body == row.body else {
+    return Err(OriginalUnavailable)
+  }
+  let checkpoint = original.checkpoint
+  guard checkpoint.binding == binding &&
+    checkpoint.resume_intent_id == Some(intent_id) &&
+    checkpoint.resume_intent is Some(intent) &&
+    intent.claimant == claim.claimant &&
+    intent.generation == claim.generation else {
+    return Err(OriginalUnavailable)
+  }
+  if intent.state != @checkpoint.ResumeCompleted {
+    return Ok(None)
+  }
+  guard checkpoint.state.status is (Succeeded | Failed | NeedsReconciliation) else {
+    return Err(OriginalUnavailable)
+  }
+  client_run_state_storage_retained_control(snapshot).map(control => {
+    Some({
+      run,
+      submission: snapshot.submission,
+      owner: None,
+      advance: control != Some((run.revision, true)),
+    })
+  })
 }
 
 ///|
@@ -254,7 +315,7 @@ fn prepare_client_recovered_execution_stop(
   let stopped : ClientLocalNodeValuesSettledOwner = {
     run: row,
     submission: snapshot.submission,
-    owner: { namespace_name: point.namespace_name, row: owner, },
+    owner: Some({ namespace_name: point.namespace_name, row: owner, }),
     advance: true,
   }
   prepare_client_run_state_storage_stop(snapshot, stopped, None, wire, fund)

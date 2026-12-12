@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -44,6 +44,7 @@ type InstallationOptions = Readonly<{
   faults?: readonly Fault[]; commit?: ApprovalPolicy; reviewerPrincipal?: string;
   rangeCommand?: RangeCommand; resumeAfterAnswer?: boolean;
 }>;
+type ReplayRefusal = 'different-principal' | 'different-account' | 'different-root' | 'changed-profile';
 type RouteState = Parameters<typeof sheetsRoutes>[0];
 type FixtureState = RouteState & Required<Pick<RouteState, 'appended'>> & {
   acceptanceComplete?: boolean; physicalAppendObserved?: boolean;
@@ -266,17 +267,36 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate', r
     return {as, close};
   }
   return {api, state, publish, open, root, observations,
-    async replayInNewProcess(ref: RunReference, expectedStatus: RunState['status'], expectedRows?: readonly unknown[]) {
+    async replayInNewProcess(ref: RunReference, expectedStatus: RunState['status'], expectedRows?: readonly unknown[],
+        observeReadOnly?: true, refusal?: ReplayRefusal) {
       const configPath = join(root, 'replay-fixture.json');
+      const configured = authorization(refusal === 'different-account'
+        ? canonicalJson({...JSON.parse(account), account_id: 'different-sheets-account'}) : account,
+      reviewerPrincipal);
+      const selectedDirectory = refusal === 'different-root' ? join(root, 'different-installation') : directory;
+      if (refusal === 'different-root') await cp(directory, selectedDirectory, {recursive: true, errorOnExist: true});
+      const profilePath = join(directory, 'source', 'run-policy-profile.json');
+      const originalProfile = refusal === 'changed-profile' ? await readFile(profilePath) : undefined;
+      if (originalProfile !== undefined) await writeFile(profilePath, Buffer.concat([originalProfile, Buffer.from(' ')]));
       await writeFile(configPath, JSON.stringify({ref, expectedStatus,
+        observeReadOnly,
+        ...(refusal === undefined ? {} : {expectedRefusal: 'InstalledHostJournalCleanupPending'}),
+        ...(refusal === 'different-principal' ? {alternatePrincipal: `${owner}-different`} : {}),
         ...(expectedRows === undefined ? {} : {expectedRows}),
-        installation: {directory, effectProfilePath,
+        installation: {directory: selectedDirectory, effectProfilePath,
           ...(rangeCommand ? {sourceProfilePath} : {}),
-          authorization: authorization(account, reviewerPrincipal)}}), {mode: 0o600});
-      const {stdout} = await promisify(execFile)(process.execPath,
-        [fileURLToPath(replayEntry), configPath], {timeout: 60_000,
-          maxBuffer: 1_048_576, env: {...process.env, NODE_PATH: ''}});
-      assert.match(stdout, /SHEETS_REPLAY_VERIFIED/u);
+          authorization: configured}}), {mode: 0o600});
+      try {
+        const database = join(selectedDirectory, 'state', 'client.sqlite3');
+        const before = refusal === undefined ? undefined : await readFile(database);
+        const {stdout} = await promisify(execFile)(process.execPath,
+          [fileURLToPath(replayEntry), configPath], {timeout: 60_000,
+            maxBuffer: 1_048_576, env: {...process.env, NODE_PATH: ''}});
+        assert.match(stdout, refusal === undefined ? /SHEETS_REPLAY_VERIFIED/u : /SHEETS_REPLAY_REFUSED/u);
+        if (before !== undefined) assert.deepEqual(await readFile(database), before);
+      } finally {
+        if (originalProfile !== undefined) await writeFile(profilePath, originalProfile);
+      }
     },
     async revoke() {
       account = configuration(connection, 'deny', rangeCommand);
@@ -539,7 +559,7 @@ test('Sheets partial success retains the successful prefix and stops after an un
   await attached.reconcile();
   assert.equal(sends(), 2);
   await resumed.close();
-  await setup.replayInNewProcess(execution.ref, 'needs_reconciliation');
+  await setup.replayInNewProcess(execution.ref, 'needs_reconciliation', undefined, true);
   assert.equal(sends(), 2, 'neither saved success nor unknown is resent; last row remains unsent');
 });
 
@@ -612,7 +632,7 @@ for (const [name, faults, cancel, applied] of [
     assert.equal(setup.state.appended.length, applied);
     if (cancel) assert.equal((await replay.status()).control!.cancellation_requested, true);
     await reopened.close();
-    await setup.replayInNewProcess(execution.ref, 'needs_reconciliation');
+    await setup.replayInNewProcess(execution.ref, 'needs_reconciliation', undefined, true);
     assert.equal(sends(), 1, 'a new process does not resend an unknown row');
   });
 }
@@ -645,27 +665,27 @@ test('Sheets unrepresentable cells and missing approval refuse before physical a
   }
 });
 
-test('Sheets cleanup retry keeps the same ledger owner and never repeats append', async t => {
+test('Sheets cleanup retry keeps the same Journal owner and never repeats append', async t => {
   const setup = await installation(t);
   const execution = await approvedAppend(setup, [row]);
-  const original = DatabaseSync.prototype.close;
-  let failed = false, attempts = 0, successes = 0;
-  t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
-    if (new Error().stack!.includes('/effect-ledger.mjs')) {
-      attempts++;
-      if (!failed) { failed = true; throw new Error('FixtureLedgerClosePending'); }
-      const value = original.call(this);
-      successes++;
-      return value;
-    }
-    return original.call(this);
-  });
+  const fault = failFirstCombinedJournalClose(join(setup.root, 'state'), t.mock);
   const resumed = await setup.open(true);
   const attached = await (await resumed.as('owner-token')).attach(execution.ref);
-  await until(async () => failed && setup.state.appended.length === 1);
+  assert.equal((await settled(attached)).status, 'succeeded');
+  await until(async () => (await attached.status()).control?.physical_stop === 'confirmed');
+  assert.equal(setup.state.appended.length, 1);
+  fault.arm();
+  let cleanup: {retry(): Promise<unknown>} | undefined;
+  await assert.rejects(resumed.close(), error => {
+    const shutdown = error as {code?: string; cleanupHandle: {retry(): Promise<unknown>}};
+    assert.equal(shutdown.code, 'InstalledHostCleanupPending');
+    cleanup = shutdown.cleanupHandle;
+    return true;
+  });
+  fault.assertPending();
+  await cleanup!.retry();
+  fault.assertClosed();
   await resumed.close();
-  assert.equal(successes, 1);
-  assert.ok(attempts >= 2);
   const count = setup.api.seen().filter(item => item.pathname.endsWith(':batchUpdate')).length;
   const reopened = await setup.open(true);
   const replay = await (await reopened.as('owner-token')).attach(execution.ref);
@@ -725,6 +745,7 @@ test('Sheets evaluated formula errors fail the public read without publishing NU
 
 test('Sheets append keeps one common approval across restart and saves acknowledgements without row IDs', async t => {
   const setup = await installation(t);
+  const writes = () => setup.api.seen().filter(item => item.pathname.endsWith(':batchUpdate')).length;
   const [mapping] = (await setup.publish(true)).mappings!;
   const first = await setup.open(true);
   const client = await first.as('owner-token');
@@ -734,6 +755,7 @@ test('Sheets append keeps one common approval across restart and saves acknowled
   const held = await settled(execution);
   assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
   assert.equal(setup.state.appended.length, 0);
+  assert.equal(writes(), 0);
   await first.close();
   const second = await setup.open(true);
   const reviewer = await second.as('reviewer-token');
@@ -758,7 +780,16 @@ test('Sheets append keeps one common approval across restart and saves acknowled
   assert.deepEqual(await replay.result('answer').all(), rows);
   assert.equal(setup.state.appended.length, 1);
   await fourth.close();
-  await setup.replayInNewProcess(execution.ref, 'succeeded');
+  await setup.replayInNewProcess(execution.ref, 'succeeded', undefined, true);
   assert.equal(setup.state.appended.length, 1);
+  assert.equal(writes(), 1);
+  for (const [refusal, label] of [
+    ['different-principal', 'different OS principal'], ['different-account', 'different current Account'],
+    ['different-root', 'copied installation root'], ['changed-profile', 'different saved profile bytes'],
+  ] as const) await t.test(`cold Local Result read refuses ${label} without changing the Journal`, async () => {
+    await setup.replayInNewProcess(execution.ref, 'succeeded', undefined, undefined, refusal);
+    assert.equal(setup.state.appended.length, 1);
+    assert.equal(writes(), 1);
+  });
 });
 }

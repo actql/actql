@@ -271,3 +271,34 @@ test "Account observed inventory subtracts 4097 exclusions with the same exact w
   )
   assert_true(admit_with_overlap_budget(pairs, 1) is Ok(_))
 }
+
+///|
+test "immediate Effect access respects operation, principal and exclusions" {
+  let scope = account_inventory_scope(All)
+  let except = {
+    ..scope,
+    principal: AnyOf(["reader"]),
+    operation: AnyOf(["effect"]),
+  }
+  let entry = { ..account_inventory_entry(0), exclusions: [except], }
+  let account = admit_account_configuration(account_inventory_raw([entry])).unwrap()
+  assert_true(account.may_allow_effect(None))
+  assert_false(account.may_allow_effect(Some("reader")))
+  assert_true(account.may_allow_effect(Some("writer")))
+  for outcome in [ConfiguredOutcome::Deny, ConfiguredOutcome::Delegate] {
+    let denied = admit_account_configuration(
+      account_inventory_raw([{ ..entry, outcome, }]),
+    ).unwrap()
+    assert_false(denied.may_allow_effect(None))
+  }
+  let read = {
+    ..entry,
+    scope: { ..scope, operation: AnyOf(["read"]), },
+    exclusions: [],
+  }
+  assert_false(
+    admit_account_configuration(account_inventory_raw([read]))
+    .unwrap()
+    .may_allow_effect(None),
+  )
+}
