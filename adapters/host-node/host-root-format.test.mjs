@@ -1,58 +1,128 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, opendir, readFile, readdir, rm, writeFile} from
+import {lstat, mkdtemp, mkdir, opendir, readFile, readdir, rm, writeFile} from
   'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {tmpdir, userInfo} from 'node:os';
+import {dirname, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {admitHostRootFormat} from './host-root-format.mjs';
+import {registerSqliteOpenRecorder, sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';
 
-// Exercise the actual publication prefix with the real Journal, Account and
-// filesystem owners. The deliberately absent runtime stops this component
-// before Core/Result construction; it is not ordinary publication acceptance.
-async function publicationPrefix(parent, root) {
-  const source = await readFile(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const body = source.match(/^async function preparePublicationRoot\(root, principalId\) \{[\s\S]*?^\}/mu)?.[0];
-  assert.ok(body);
-  const runtimeUrl = pathToFileURL(join(parent, 'absent-runtime.mjs'));
-  const modulePath = join(parent, 'publication-prefix.mjs');
-  const imports = [
-    ['prepareOrdinaryHostJournal', './ordinary-host-journal.mjs'],
-    ['originalInitialControlClose, retainInstalledHostInitializationFailure', './installed-host-cleanup.mjs'],
-    ['prepareOrdinaryLocalAccount', './ordinary-local-account.mjs'],
-  ].map(([names, path]) => `import {${names}} from ${JSON.stringify(new URL(path, import.meta.url).href)};`);
-  await writeFile(modulePath, `${imports.join('\n')}\nconst runtimeUrl = new URL(${JSON.stringify(runtimeUrl.href)});\n${body}\nexport {preparePublicationRoot};\n`);
-  const module = await import(pathToFileURL(modulePath).href);
-  await assert.rejects(module.preparePublicationRoot(root, 'publication-principal'), error => {
-    assert.equal(error.primaryFailure?.code, 'ERR_MODULE_NOT_FOUND');
-    assert.equal(error.primaryFailure?.url, runtimeUrl.href);
-    assert.equal(error.cleanupPending, false);
-    assert.equal(error.cleanupHandle.status().pending, false);
-    return true;
-  });
-}
-
-test('publication prefix requires the runtime before writing a fresh Account intent', async () => {
-  const parent = await mkdtemp(join(tmpdir(), 'actql-publication-account-prefix-'));
-  const root = join(parent, 'host');
-  try {
-    await publicationPrefix(parent, root);
-    assert.deepEqual(JSON.parse(await readFile(join(root, 'host-format.json'), 'utf8')), {
-      version: 'actql-local-host-root/0.1', isolation: 'execution-namespace',
-    });
-    await assert.rejects(readFile(join(root, 'account-initialization.json')), {code: 'ENOENT'});
-    await assert.rejects(readFile(join(root, 'account', 'account.json')), {code: 'ENOENT'});
-  } finally { await rm(parent, {recursive: true, force: true}); }
+test('public Source and Effect publication reuse an installation without opening a Run journal', async t => {
+  const parent = await mkdtemp(join(tmpdir(), 'actql-connector-publication-'));
+  t.after(() => rm(parent, {recursive: true, force: true}));
+  const observer = registerSqliteOpenRecorder();
+  t.after(() => observer.deregister());
+  const {createInstalledConnectorTable, publishSource, publishEffect} =
+    await import('../../packages/local-node/index.mjs');
+  const directory = join(parent, 'installation');
+  const sourceProfilePath = join(parent, 'source.json');
+  const effectProfilePath = join(parent, 'effect.json');
+  const calls = [];
+  function role(name) {
+    return {
+      profileVersion: `actql-installed-publication-${name}/0.1`,
+      load: async () => ({
+        check(profile) {return profile;},
+        identityParts: () => assert.fail('publication must not load an execution identity'),
+        load: () => assert.fail('publication must not open a Run'),
+        publish(_profile, original) {
+          assert.equal(original.root, directory);
+          calls.push(name);
+          return name;
+        },
+      }),
+    };
+  }
+  const source = role('source');
+  const effect = role('effect');
+  const connectorTable = createInstalledConnectorTable([{name: 'publication', source, effect}]);
+  await writeFile(sourceProfilePath, JSON.stringify({version: source.profileVersion}));
+  await writeFile(effectProfilePath, JSON.stringify({version: effect.profileVersion}));
+  const before = sqliteOpens.length;
+  assert.equal(await publishSource({directory, sourceProfilePath, connectorTable}), 'source');
+  assert.equal(await publishEffect({directory, effectProfilePath, connectorTable}), 'effect');
+  assert.equal(await publishSource({directory, sourceProfilePath, connectorTable}), 'source');
+  assert.deepEqual(calls, ['source', 'effect', 'source']);
+  assert.deepEqual(sqliteOpens.slice(before).filter(path =>
+    /(?:^|\/)(?:client|client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
+  await assert.rejects(lstat(join(directory, 'state')), {code: 'ENOENT'});
+  await assert.rejects(lstat(join(directory, 'account-initialization.json')), {code: 'ENOENT'});
 });
 
-test('publication prefix never backfills an Account intent on an existing root', async () => {
-  const parent = await mkdtemp(join(tmpdir(), 'actql-publication-current-prefix-'));
-  const root = join(parent, 'host');
+async function captureRootFiles(root) {
+  const files = (await readdir(root, {recursive: true})).sort();
+  return Promise.all(files.map(async path => {
+    const file = join(root, path);
+    const stat = await lstat(file, {bigint: true});
+    return {path, inode: stat.ino, mode: stat.mode, contents: stat.isFile() ? await readFile(file) : undefined};
+  }));
+}
+
+function seedJournal(root, name) {
+  const database = new DatabaseSync(join(root, name));
   try {
-    assert.equal(await admitHostRootFormat(root), 'new');
-    await publicationPrefix(parent, root);
-    await assert.rejects(readFile(join(root, 'account-initialization.json')), {code: 'ENOENT'});
-  } finally { await rm(parent, {recursive: true, force: true}); }
+    database.exec('CREATE TABLE original(value TEXT NOT NULL)');
+    database.prepare('INSERT INTO original VALUES (?)').run(name);
+  } finally {
+    database.close();
+  }
+}
+
+test('public Local and HTTPS Hosts refuse old roots before opening any SQLite file', async t => {
+  const parent = await mkdtemp(join(tmpdir(), 'actql-retired-host-roots-'));
+  t.after(() => rm(parent, {recursive: true, force: true}));
+  const observer = registerSqliteOpenRecorder();
+  t.after(() => observer.deregister());
+  const {open} = await import('../../packages/node/index.mjs');
+  const {openInstalledRemoteHttpHost} = await import('../../packages/local-node/http-host.mjs');
+  const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
+    account_id: 'retired-root-test', entries: [{entry_id: 'allow', outcome: 'allow',
+      principal: {all: true}, connection: {all: true}, resource: {all: true},
+      operation: {all: true}, exclusions: []}]});
+  let starts = 0;
+  const opens = [
+    directory => open({stateDir: directory}),
+    directory => openInstalledRemoteHttpHost({directory, authenticate: () => userInfo().username,
+      authorization: {accountConfiguration}, beforeDispatch() {starts++;}}),
+  ];
+  const priorLayouts = [
+    ['separate Request and Checkpoint journals', async root => {
+      for (const path of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3']) {
+        await mkdir(dirname(join(root, path)), {recursive: true});
+        seedJournal(root, path);
+      }
+    }],
+    ['publication-only root with a delivery index', async root => {
+      await mkdir(join(root, 'publication'));
+      seedJournal(root, 'publication/delivery-attempts.sqlite3');
+    }],
+    ['combined root with the retired Checkpoint key directory', async root => {
+      const client = await open({stateDir: root});
+      await client.close();
+      const keyDirectory = join(root, 'checkpoints', 'combined');
+      await mkdir(keyDirectory, {recursive: true});
+      await writeFile(join(keyDirectory, 'private-evidence.key'), Buffer.alloc(32, 7), {mode: 0o600});
+    }],
+  ];
+  for (const [name, seed] of priorLayouts) {
+    await t.test(name, async () => {
+      const root = await mkdtemp(join(parent, 'installation-'));
+      await seed(root);
+      const original = await captureRootFiles(root);
+      for (const connect of opens) {
+        const before = sqliteOpens.length;
+        await assert.rejects(async () => {
+          const client = await connect(root);
+          await client.close();
+        }, error => (error.primaryFailure?.code ?? error.code) === 'LegacyHostRootFormat' &&
+          error.cleanupPending !== true);
+        assert.deepEqual(sqliteOpens.slice(before), []);
+        assert.equal(starts, 0);
+        assert.deepEqual(await captureRootFiles(root), original);
+      }
+    });
+  }
 });
 
 test('new and current Host roots use one exact marker', async () => {

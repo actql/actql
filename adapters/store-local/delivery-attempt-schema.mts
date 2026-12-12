@@ -1,7 +1,6 @@
 import type {SQLInputValue, SQLOutputValue} from 'node:sqlite';
 import type {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import {localSqlitePhysicalObjectCatalog} from './local-sqlite-format.generated.mjs';
-import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
 import {publicationPhysicalRecoveryRequired} from './publication-physical-objects.mjs';
 
 type SqlRow = Record<string, SQLOutputValue>;
@@ -230,40 +229,4 @@ export function admitDeliveryIndexSchema(
     .get()?.sql !== physicalPreparationsTable) fail('DeliveryAttemptIndexUnavailable');
   const physicalRecoveryRequired = publicationPhysicalRecoveryRequired(prepare, fail);
   return {state, selected, readResultRecovery, resultRecovery, physicalRecoveryRequired};
-}
-
-// Opening an old Index for writing could recover or change it. Recognize
-// only the empty explicit-profile publication original in a read-only view.
-export function assertUnusedDeliveryAttemptIndex(path: string, assertExclusiveSource: () => void,
-    refuse: () => never) {
-  const initialRows: Readonly<Record<string, readonly number[]>> = {
-    coverage: [1, version, 1, 0],
-    metadata_deletion_fence_coverage: [1, 1, 1],
-    native_publication_inventory_usage: [1, 0, 1],
-    physical_object_usage: [1, 1, 0, 0, 1],
-    publication_recovery: [1, 1, 0, 1],
-    publication_usage: [1, 0, 0, 1],
-    result_deletion_recovery: [1, 0, 1],
-  };
-  const empty = [
-    'attempts', 'completions', 'grant_uses', 'initial_records', 'metadata_deletion_fences',
-    'native_publication_indexes', 'native_publication_inventories', 'native_publication_materials',
-    'native_publication_references', 'pending_publications', 'physical_object_preparations', 'physical_objects',
-    'publication_attempts', 'publication_contracts', 'publication_records',
-  ];
-  inspectSqliteSnapshot(path, database => {
-    const prepare = database.prepare.bind(database);
-    const tables = new Set([...Object.keys(initialRows), ...empty]);
-    // Limit the catalogue read to this version's largest admissible shape.
-    const selected = prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table' LIMIT ?").all(tables.size + 1);
-    if (selected.length !== tables.size || selected.some(row => !tables.delete(String(row.name)) ||
-        typeof row.sql !== 'string' || !row.sql.startsWith('CREATE TABLE '))) refuse();
-    if (empty.some(name => prepare(`SELECT 1 FROM "${name}" LIMIT 1`).get() !== undefined)) refuse();
-    for (const [name, expected] of Object.entries(initialRows)) {
-      const rows = prepare(`SELECT * FROM "${name}" LIMIT 2`).all();
-      const columns = rows.length === 1 ? Object.values(rows[0]) : [];
-      if (columns.length !== expected.length || expected.some((value, index) => columns[index] !== value)) refuse();
-    }
-    return undefined;
-  }, {code: 'LocalAccountJournalOriginalUnavailable', assertExclusiveSource, maxSourceBytes: 64 * 1024 * 1024});
 }
