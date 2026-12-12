@@ -434,6 +434,7 @@ export async function retainCompletedResultPublicationPayload<Retained extends o
     ? control.beginResult(host, result, limits, undefined, undefined, signal)
     : beginResult(host, result, limits));
   let failure: Readonly<{reason: unknown}> | undefined;
+  let cleanupOwnsExport = false;
   try {
     for (;;) {
       signal?.throwIfAborted();
@@ -457,16 +458,35 @@ export async function retainCompletedResultPublicationPayload<Retained extends o
       durableBinding: binding}), retained});
   } catch (cause) {
     failure = {reason: cause};
+    const stopped = cause as DurableResultPayloadError | undefined;
+    const cleanup = stopped?.cleanupHandle;
+    if (stopped?.cleanupPending === true && cleanup !== undefined) {
+      cleanupOwnsExport = true;
+      let released = false;
+      const owner = Object.freeze({
+        pending: () => !released,
+        async retry() {
+          if (released) return;
+          if (cleanup.status().pending === true) await cleanup.retry();
+          if (cleanup.status().pending !== false) return;
+          control.cancel(original);
+          released = true;
+        },
+      });
+      throw payloadFailure(cause, [], [owner], control);
+    }
     throw cause;
   } finally {
-    try {control.cancel(original);}
-    catch (cleanup) {
-      let released = false;
-      const owner = Object.freeze({pending: () => !released, retry() {
-        control.cancel(original);
-        released = true;
-      }});
-      throw payloadFailure(failure === undefined ? cleanup : failure.reason, [cleanup], [owner], control);
+    if (!cleanupOwnsExport) {
+      try {control.cancel(original);}
+      catch (cleanup) {
+        let released = false;
+        const owner = Object.freeze({pending: () => !released, retry() {
+          control.cancel(original);
+          released = true;
+        }});
+        throw payloadFailure(failure === undefined ? cleanup : failure.reason, [cleanup], [owner], control);
+      }
     }
   }
 }

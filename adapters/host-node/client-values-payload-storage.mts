@@ -237,11 +237,13 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       });
       const identity = file.stage(names.stage);
       let started = false, done = false, failed = false, finalizing = false;
-      async function seal<Binding>(confirm: (row: Row, physical: SealedFile) => Binding) {
+      async function seal<Binding>(confirm: (row: Row, physical: SealedFile) => Binding, signal?: AbortSignal) {
         if (!done || failed || finalizing) return fail();
+        signal?.throwIfAborted();
         current();
         finalizing = true;
-        const physical = await file.finalize(names.object, digest);
+        const physical = await file.finalize(names.object, digest, signal);
+        signal?.throwIfAborted();
         current();
         const row = advance('seal', undefined, physical);
         physical.assertCurrent();
@@ -284,14 +286,32 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
             throw primary;
           }
         },
-        sealResult(limits: WireLimits): Promise<SealedNodeValuesPayload> {
-          return seal((row, physical) => {
-            const binding = checked(runtime.clientBindNodeValuesResultPayload(original, row.body,
-              physicalRevision(row.revision), identityWords(physical), Number(physical.size), physical.digest,
-              limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
-            if (typeof binding !== 'object' || binding === null) return fail();
-            return binding;
-          });
+        async sealResult(limits: WireLimits, signal?: AbortSignal): Promise<SealedNodeValuesPayload> {
+          try {
+            return await seal((row, physical) => {
+              const binding = checked(runtime.clientBindNodeValuesResultPayload(original, row.body,
+                physicalRevision(row.revision), identityWords(physical), Number(physical.size), physical.digest,
+                limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
+              if (typeof binding !== 'object' || binding === null) return fail();
+              return binding;
+            }, signal);
+          } catch (cause) {
+            if (!signal?.aborted) throw cause;
+            let pending = true;
+            let cleanupError: unknown;
+            const status = () => Object.freeze({pending});
+            async function retry() {
+              if (pending) pending = !await area.close();
+              return status();
+            }
+            try { await retry(); }
+            catch (error) { cleanupError = error; }
+            if (!pending) throw cause;
+            throw Object.assign(new Error('PublicationStoreCleanupPending', {cause}), {
+              code: 'PublicationStoreCleanupPending', cleanupError, cleanupPending: true,
+              cleanupHandle: Object.freeze({status, retry}),
+            });
+          }
         },
         sealEffectSource() {
           return seal((row, physical) => {

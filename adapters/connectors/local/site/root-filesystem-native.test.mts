@@ -846,6 +846,34 @@ test('opens one confined payload file and preserves its owned bytes across close
   assert.equal(readFileSync(filename, 'utf8'), 'abc');
 });
 
+test('aborting during payload verification stops the reader before reporting a sealed Result', async () => {
+  const path = directory('payload-verification-abort');
+  const root = lstatSync(path, {bigint: true});
+  const abort = new AbortController();
+  const reason = new Error('Result publication stopped');
+  let reads = 0;
+  const selected = {...native, fileRootRead(...args: Parameters<NativeFilesystem['fileRootRead']>) {
+    const bytes = native.fileRootRead(...args);
+    reads++;
+    abort.abort(reason);
+    return bytes;
+  }};
+  const area = prepareLocalPayloadArea(selected, path, {device: root.dev, inode: root.ino},
+    'alloc-' + '3'.repeat(64) + '-1', () => undefined);
+  area.start();
+  area.sync();
+  const file = area.openFile('payload', 3);
+  const original = file.stage('stage-name');
+  file.write('abc');
+  const digest = 'sha256:' + createHash('sha256').update('abc').digest('hex');
+  await assert.rejects(file.finalize('payload-name', digest, abort.signal),
+    (error: Error) => error === reason || error.cause === reason);
+  assert.equal(reads, 1);
+  assert.equal(await area.close(), true);
+  assert.equal(lstatSync(join(path, 'payload-name'), {bigint: true}).ino, original.inode);
+  assert.equal(readFileSync(join(path, 'payload-name'), 'utf8'), 'abc');
+});
+
 test('final-name collision preserves the stopped writer and its existing destination', async () => {
   const path = directory('payload-final-name-collision');
   const root = lstatSync(path, {bigint: true});
