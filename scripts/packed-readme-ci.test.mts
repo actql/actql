@@ -835,11 +835,11 @@ test('budget failure keeps delivered quantities and completed phase bounds befor
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .find(value => value.type !== 'ImportDeclaration');
-  const invoke = Function('ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`);
+  })();`).bind(undefined, collectionProgram);
   const fact = {phase: 'source_free_plan', dimension: 'execution', requiredRetentionBytes: '203770432',
     requiredExecutionBytes: '703186240', availableRetentionBytes: '536870912', availableExecutionBytes: '536870912'};
   for (const mode of ['unrelated-public-failure', 'unexpected-run']) {
@@ -1890,11 +1890,11 @@ test('collection progress persists START and original ref before a blocked wait 
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .find(value => value.type !== 'ImportDeclaration');
-  const invoke = Function('ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`);
+  })();`).bind(undefined, collectionProgram);
   const entered = Promise.withResolvers<void>(), waiting = Promise.withResolvers<void>();
   const stored = new Map(), events: string[] = [], ref = {original: 'same-waiting-run'};
   const primary = new Error('Original wait failure'); let closes = 0, submits = 0;
@@ -2111,11 +2111,11 @@ test('accepted Compute fixed512 fixture checks refusal recovery and every legiti
 test('accepted Compute child saves original ref and progress before a blocked wait and closes once', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(value => value.type !== 'ImportDeclaration');
-  const invoke = Function('ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`);
+  })();`).bind(undefined, collectionProgram);
   const entered = Promise.withResolvers<void>(), waiting = Promise.withResolvers(), stored = new Map();
   const ref = {original: 'accepted-before-wait'}, primary = new Error('Original wait failure');
   let starts = 0, closes = 0;
@@ -2597,11 +2597,11 @@ test('normal large-row acceptance keeps a small authored input and independently
 test('required collection Saved consumes the original large-row handoff and checks every field before status', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(node => node.type !== 'ImportDeclaration');
-  const invoke = Function('ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`);
+  })();`).bind(undefined, collectionProgram);
   const expected = Object.fromEntries(Array.from({length: 17}, (_, index) => ['f'+index, 'x'.repeat(64000)]));
   assert.equal(Buffer.byteLength(JSON.stringify(expected)), 1088144);
   for (const mode of ['exact', 'last-field-short', 'missing-field', 'foreign-ref']) {
@@ -2716,11 +2716,11 @@ test('16MiB regression SQL and complete tuple oracles retain263 fields and272 sm
 test('16MiB fixture captures once per SQL, refuses a smaller reader, closes then cold reads SAME Saved without SQL', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(node => node.type !== 'ImportDeclaration');
-  const invoke = Function('ports', `return (async () => {
+  const invoke = Function('collectionProgram', 'ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
     ${source.slice(first!.start)}
-  })();`);
+  })();`).bind(undefined, collectionProgram);
   const text = 'x'.repeat(64000), files = new Map(), observations: ObservationFile[] = [], events: string[] = [], policies: CollectionOpen[] = [];
   const expected: Record<string, object[]> = {
     'one-row': [Object.fromEntries(Array.from({length: 263}, (_, n) => ['f'+n, text]))],
