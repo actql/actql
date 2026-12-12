@@ -53,6 +53,7 @@ fn read_node_saved_status_original(
             read.point(namespace_name, key, extent).map_err(_ => lost)
           },
           lost,
+          debug_boundary=claim.debug_boundary,
           fund_run=Some(stage => {
             client_fund_node_run_journal_decode(stage, decode)
           }),

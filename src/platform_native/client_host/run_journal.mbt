@@ -109,6 +109,7 @@ struct NativeClientRunRecord {
   local_run_policy_originals : String?
   run_observation_originals : String?
   observation_original : NativeClientStoredRunObservation?
+  debug_park : @host.ClientDebugPark?
   revision : Int64
   checkpoint : NativeClientCheckpointRecord?
   checkpoint_companion : Bool
@@ -188,6 +189,7 @@ fn run_record_body(
       effect_material_originals: record.effect_material_originals,
       task_materials_cid: record.task_materials_cid,
       checkpoint,
+      debug_park: record.debug_park,
     },
     local_run_policy_originals=record.local_run_policy_originals,
     run_observation_originals=record.run_observation_originals,
@@ -383,6 +385,7 @@ fn read_run_record_in_mode(
     local_run_policy_originals,
     run_observation_originals,
     observation_original,
+    debug_park: decoded.debug_park,
     revision: row.revision,
     checkpoint,
     checkpoint_companion,
@@ -1180,6 +1183,7 @@ fn NativeClientRunJournal::bind_run_locked(
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    debug_park: None,
     local_run_policy_originals: None,
     run_observation_originals,
     observation_original,
@@ -1361,7 +1365,7 @@ fn NativeClientRunJournal::save_observed_run(
         @host.client_cancellation_append_accepted_head(plan) is Some(head) else {
         return Err(CustodyLost)
       }
-      { ..record, cancellation_head: Some(head), }
+      { ..record, cancellation_head: Some(head), debug_park: None, }
     }
   }
   let reads = Some(operations.reads)

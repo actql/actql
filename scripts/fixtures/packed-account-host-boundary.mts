@@ -75,7 +75,7 @@ for (const [setting, authorization] of authorizationSettings) {
       ...(authorization === undefined ? {} : {installation: {authorization}})});
     try {
       await completeOneRun(client);
-      assertObservation(stateDir, once, setting === 'allow' ? legacySigned : combined);
+      assertObservation(stateDir, once, combined);
     } finally {await client.close();}
   });
 

@@ -26,6 +26,7 @@ test "Model Resource cut advances only the same durable link and request" {
     effect_material_originals: None,
     task_materials_cid: None,
     checkpoint: None,
+    debug_park: None,
   }).unwrap()
   let original = @publication_host.retain_client_run_journal_row_original(
     body,

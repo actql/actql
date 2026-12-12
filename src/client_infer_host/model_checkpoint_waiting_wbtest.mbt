@@ -135,6 +135,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
         effect_material_originals: None,
         task_materials_cid: None,
         checkpoint: None,
+        debug_park: None,
       },
       local_run_policy_originals=Some("{}"),
       run_observation_originals=Some(observation),

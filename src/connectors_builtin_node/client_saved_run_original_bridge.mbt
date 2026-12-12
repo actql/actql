@@ -195,7 +195,7 @@ pub fn client_journal_saved_run_metadata(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   effect_read : ClientNodePublicationRead?,
 ) -> Result[
-  (String, String, String, String, (String, String)?)?,
+  (String, String, String, String, (String, String)?, Bool)?,
   @node_journal.HostError,
 ] {
   let (_, run) = saved.run()
@@ -224,6 +224,7 @@ pub fn client_journal_saved_run_metadata(
         @publication.run_evidence_value_json(observation.prepared()),
         @publication.run_evidence_value_json(observation.authorization()),
         plan,
+        run.debug_park is Some(_),
       ),
     ),
   )
