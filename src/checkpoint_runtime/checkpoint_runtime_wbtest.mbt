@@ -9,6 +9,25 @@ fn cid(digit : String) -> String {
 }
 
 ///|
+test "the Source Read checkpoint identity binds the original Run and scope" {
+  let identity = effect_source_read_checkpoint_id("original-run", cid("3"))
+  assert_eq(
+    identity,
+    Some(
+      "source-461906047cb8ad40ab8f04ea99b1202887177212cd9201676db14aae2f922980",
+    ),
+  )
+  assert_not_eq(
+    identity,
+    effect_source_read_checkpoint_id("other-run", cid("3")),
+  )
+  assert_not_eq(
+    identity,
+    effect_source_read_checkpoint_id("original-run", cid("4")),
+  )
+}
+
+///|
 fn effect_request() -> CheckpointRequest {
   {
     checkpoint_id: "cp-1",

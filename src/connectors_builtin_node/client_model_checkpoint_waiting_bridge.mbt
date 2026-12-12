@@ -19,7 +19,8 @@ pub(all) struct ClientNodeModelWaitingInput {
 pub(all) struct ClientNodeModelWaitingPredecessor {
   previous_id : String
   store_binding : String
-  lease : @publication_host.ClientModelResumeLease
+  lease : @publication_host.ClientModelResumeLease?
+  source_read : (() -> ClientNodeTargetReadResume)?
   clock : () -> Int64
 }
 
@@ -114,6 +115,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
   )
   fn prepare_waiting(
     read : ClientNodePublicationRead,
+    reader : @node_sqlite.SqliteRecordLoan,
     before : @publication_host.ClientJournalPhysicalRow,
   ) -> (
     (String, String, String, String),
@@ -170,6 +172,33 @@ pub fn client_commit_node_model_waiting_checkpoint(
         )
       }
       Some(replaces) => {
+        let (claim, previous_binding, next_binding) = match
+          (replaces.lease, replaces.source_read) {
+          (Some(lease), None) => (lease.claim, binding, None)
+          (None, Some(source_read)) => {
+            let opened = source_read()
+            guard opened.input.checkpoint_id == replaces.previous_id &&
+              opened.input.scope.store_binding == replaces.store_binding &&
+              @publication_host.client_request_identity_relation(
+                opened.original.request,
+                input.request,
+              ) ==
+              @publication_host.SameRequest &&
+              @publication.publication_contract_identity(
+                opened.original.definition,
+              ) ==
+              @publication.publication_contract_identity(input.definition) &&
+              opened.source_capture_current(
+                reader,
+                access.current,
+                (replaces.clock)(),
+              ) else {
+              return None
+            }
+            (opened.input.claim, opened.input.resume_binding, Some(binding))
+          }
+          _ => return None
+        }
         let key = @publication_host.client_checkpoint_locator_key(
           @publication_host.client_request_authority_scope_cid(input.request),
           replaces.previous_id,
@@ -189,8 +218,8 @@ pub fn client_commit_node_model_waiting_checkpoint(
           @publication_host.prepare_client_checkpoint_replacement(
             before,
             locator,
-            replaces.lease.claim,
-            binding,
+            claim,
+            previous_binding,
             replaces.store_binding,
             (replaces.clock)(),
             checkpoint,
@@ -198,7 +227,8 @@ pub fn client_commit_node_model_waiting_checkpoint(
             access.fund_nested,
             decode,
             effect_authorization=Some(authorization),
-            model_lease=Some(replaces.lease),
+            model_lease=replaces.lease,
+            next_binding~,
           )
           is Ok(waiting) &&
           waiting.write_plan((replaces.clock)()) is Ok(plan) else {
@@ -230,7 +260,8 @@ pub fn client_commit_node_model_waiting_checkpoint(
           @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
         )
         is Ok(Some(before)) &&
-        prepare_waiting(read, before) is Some((projection, binding, plan)) &&
+        prepare_waiting(read, rows.record_reader(), before)
+        is Some((projection, binding, plan)) &&
         reserve_node_checkpoint_evidence(
           rows,
           storage,
