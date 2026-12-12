@@ -929,7 +929,8 @@ function retireEffectCaptureResourceFrame(record: EmbeddedPreparationRecord,
   entry.resources = undefined; entry.closed = true;
   liveRuns.delete(entry);
 }
-import {admitCompletedEffectfulCaptureRecord, admitCompletedEffectfulRecoveryRecord, retireCompletedEffectfulCapture,
+import {admitCompletedEffectfulCaptureRecord, admitCompletedEffectfulRecoveryRecord, admitPhysicalCompletedEffectfulRecoveryRecord,
+  retireCompletedEffectfulCapture,
   storeCompletedRunResultSet, suspendCompletedEffectfulComputation} from
   '../host-common/completed-run-publication.mjs';
 import {installNodeClientProgramPreparation, retainPreparedSubmissionFailure} from
@@ -6416,6 +6417,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       configuration_cid?: string; requested_claims: readonly string[]; observed_claims: readonly string[];
       approval_expires_at?: string; lease_expires_ms: bigint; admitted_at: string;
     }>;
+    function readPhysicalEffectCapture(definition: Parameters<typeof admitPhysicalCompletedEffectfulRecoveryRecord>[1],
+        fund: ReturnType<typeof bindNodeJournalReadFunding>['construction'], assertCaptureCurrent: () => void) {
+      const beforeRead = (bytes: number): undefined => {
+        if (!fund(BigInt(bytes))) throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
+        return undefined;
+      };
+      return local.publisher.withTableEffectEvidence(evidence => {
+        assertCaptureCurrent();
+        return admitPhysicalCompletedEffectfulRecoveryRecord(
+          {...evidence, storeAuthorityCid: local.publisher.authorityInScope()}, definition, control,
+          localContractLimits, beforeRead);
+      });
+    }
     type EffectGeneration = Readonly<{
       directory_name: string; directory: Readonly<{device: bigint; inode: bigint}>;
       file_name: string; file: Readonly<{device: bigint; inode: bigint; size: bigint}>; digest: string;
@@ -6547,8 +6561,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const assertResumeCurrent = (): undefined => {grant(); authority.assertCurrent();};
           const restored = await restoreApprovedEffect(opened.material.original, assertResumeCurrent, signal);
           const identity = opened.material.original.request;
-          const retained = admitCompletedEffectfulRecoveryRecord(saved.capture, storeAuthority, restored.runDefinition,
-            control, localContractLimits);
+          const retained = saved.capture.length === 0
+            ? await readPhysicalEffectCapture(restored.runDefinition, construction, assertResumeCurrent)
+            : admitCompletedEffectfulRecoveryRecord(saved.capture, storeAuthority, restored.runDefinition,
+              control, localContractLimits);
+          assertResumeCurrent();
           const {admitted, sources, connectorRecovery} = retained;
           type PublicationInputs = Readonly<{request: Parameters<typeof control.issuePublicationRequest>[2];
             attempt: Parameters<typeof control.issuePublicationAttempt>[2]}>;
@@ -7626,8 +7643,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     canonicalValueJson(summary, {dataKeys: true})) throw clientOperationError('LocalSigningOriginalConflict');
                 const original = selected.original;
                 const definition = control.describeNodeAdmittedRunDefinition(original.definition);
-                const {invocation, preview} = admitCompletedEffectfulCaptureRecord(selected.capture,
-                  physical.authorityCid, definition, control, localContractLimits);
+                const {invocation, preview} = selected.capture.length === 0
+                  ? (await readPhysicalEffectCapture(definition, construction, assertCurrent)).admitted
+                  : admitCompletedEffectfulCaptureRecord(selected.capture, physical.authorityCid, definition,
+                    control, localContractLimits);
+                assertCurrent();
                 if (control.effectComputationPreviewSemanticCid(preview) !== summary.requiredArtifact.cid) {
                   throw clientOperationError('LocalSigningOriginalConflict');
                 }

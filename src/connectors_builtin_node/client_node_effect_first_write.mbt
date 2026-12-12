@@ -139,6 +139,23 @@ fn effect_checkpoint_capture_point(
 }
 
 ///|
+/// The existing continuation selects where its own authenticated capture lives.
+/// Installed Table keeps its private physical holding; row captures are inline.
+fn node_effect_has_physical_capture(continuation : String) -> Bool {
+  let envelope = @json.parse(continuation, reject_duplicate_keys=true) catch {
+    _ => return false
+  }
+  guard envelope is Object(fields) &&
+    fields.get("version")
+    is Some(String("actql-installed-effect-continuation/0.1")) &&
+    fields.get("provider") is Some(Object(provider)) else {
+    return false
+  }
+  provider.get("version")
+  is Some(String("actql-installed-table-continuation/0.1"))
+}
+
+///|
 type NodeCheckpointEvidence = (
   @publication_host.ClientJournalPhysicalKey,
   String,
@@ -324,8 +341,14 @@ pub fn client_commit_node_effect_waiting(
         storage.max_record_bytes,
       )
       let capture_length = capture.body.length()
-      guard @publication.private_evidence_record_bytes(capture_length)
-        is Some(capture_extent) &&
+      let physical_capture = node_effect_has_physical_capture(continuation_wire)
+      let capture_extent = if physical_capture {
+        Some(0)
+      } else {
+        @publication.private_evidence_record_bytes(capture_length)
+      }
+      guard physical_capture == (capture_length == 0) &&
+        capture_extent is Some(capture_extent) &&
         capture_extent <= storage.max_record_bytes &&
         @publication.private_evidence_record_bytes(continuation.length())
         is Some(continuation_extent) &&
@@ -352,7 +375,11 @@ pub fn client_commit_node_effect_waiting(
             continuation_extent.to_int64() +
             review_extent.to_int64() +
             capture_extent.to_int64(),
-            3L,
+            if physical_capture {
+              2L
+            } else {
+              3L
+            },
           ),
           max_reservations,
         )
@@ -362,9 +389,6 @@ pub fn client_commit_node_effect_waiting(
         )
         return None
       }
-      let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
-        checkpoint_cid,
-      )
       let evidence = [
         (
           effect_checkpoint_continuation_key(checkpoint_cid),
@@ -382,15 +406,22 @@ pub fn client_commit_node_effect_waiting(
           review_body,
           review_extent,
         ),
-        (
-          capture_key,
-          capture_reservation,
-          "effect_capture",
-          checkpoint_cid,
-          capture.body,
-          capture_extent,
-        ),
       ]
+      if !physical_capture {
+        let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
+          checkpoint_cid,
+        )
+        evidence.push(
+          (
+            capture_key,
+            capture_reservation,
+            "effect_capture",
+            checkpoint_cid,
+            capture.body,
+            capture_extent,
+          ),
+        )
+      }
       guard stage_node_checkpoint_evidence(rows, storage.key, evidence)
         is Some(holdings) else {
         @node_journal.abort_write(
@@ -1604,7 +1635,6 @@ fn read_node_effect_captured_material(
   storage : ClientNodeModelEvidenceStorage,
 ) -> Result[(Bytes, Bytes), ClientNodeEffectResolutionIssue] {
   let cid = checkpoint.checkpoint_cid
-  let (capture_key, capture_reservation) = effect_checkpoint_capture_point(cid)
   guard @publication.private_evidence_aad(
       "continuation_record",
       checkpoint.checkpoint.continuation_state_cid,
@@ -1620,8 +1650,17 @@ fn read_node_effect_captured_material(
     )
     is Ok(Some(continuation)) &&
     "sha256:" + @sha.hex(continuation) ==
-    checkpoint.checkpoint.continuation_state_cid &&
-    @publication.private_evidence_aad("effect_capture", cid)
+    checkpoint.checkpoint.continuation_state_cid else {
+    return Err(Changed)
+  }
+  let continuation_wire = @utf8.decode(continuation) catch {
+    _ => return Err(Changed)
+  }
+  if node_effect_has_physical_capture(continuation_wire) {
+    return Ok((continuation, b""))
+  }
+  let (capture_key, capture_reservation) = effect_checkpoint_capture_point(cid)
+  guard @publication.private_evidence_aad("effect_capture", cid)
     is Some(capture_aad) &&
     read_node_private_evidence_bytes(
       rows,
