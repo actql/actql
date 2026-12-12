@@ -345,6 +345,49 @@ async function approvedSetResumes(t: TestContext, targets: string[], combinedSit
 test('an approved Salesforce Effect Set resumes after a restart and publishes once',
   t => approvedSetResumes(t, ['Test_Record__c']));
 
+for (const denied of [false, true]) {
+  test(`public HTTPS Effect ${denied ? 'refuses' : 'waits for'} the Host dispatch barrier`, async t => {
+    const x = await setup(t, {commit: 'allow'});
+    const release = Promise.withResolvers<void>();
+    let entered = false;
+    let captures = 0;
+    const host = await remoteHost(t, x.installation, x.directory, {
+      configuration: x.configuration, combinedSite: true,
+      async beforeDispatch() {
+        entered = true;
+        await release.promise;
+        if (denied) throw new Error('ExecutionBarrierDenied');
+      },
+      instrument: {hooks: hooks => ({...hooks, prepareCaptured(facts) {
+        captures++;
+        return hooks.prepareCaptured(facts);
+      }})},
+    });
+    try {
+      const client = await host.as('owner-token');
+      const run = await client.startSource(x.program, {format: 'json',
+        submissionRef: client.newSubmission({nonce: 'public-effect-host-barrier'})});
+      await waitFor(() => entered);
+      assert.equal(captures, 0);
+      assert.deepEqual(writesOf(x.installation.org), []);
+      release.resolve();
+      const status = await run.wait({signal: AbortSignal.timeout(10_000)}).catch(async error => {
+        t.diagnostic(JSON.stringify({status: (await run.status()).status,
+          captures, writes: writesOf(x.installation.org).length}));
+        throw error;
+      });
+      assert.equal(status.status, denied ? 'failed' : 'succeeded');
+      assert.equal(captures, denied ? 0 : 1);
+      assert.deepEqual(writesOf(x.installation.org).map(item => item.path!.split('/').at(-1)),
+        denied ? [] : ids);
+      if (!denied) assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
+    } finally {
+      release.resolve();
+      await host.close();
+    }
+  });
+}
+
 test('an immediate Salesforce Effect permit publishes once without a review', async t => {
   const x = await setup(t, {commit: 'allow'});
   const open = () => remoteHost(t, x.installation, x.directory,
