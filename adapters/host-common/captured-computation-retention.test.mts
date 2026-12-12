@@ -46,6 +46,7 @@ function fixture() {
     return preparation;
   };
   const moon = {
+    strategyPublicationWorkQuantum: () => 4096,
     // runtimeCore also constructs its unrelated Remote facade; no Remote
     // operation or physical capability is exercised by this component fixture.
     strategyRemoteManagedOutputEvidenceKind: () => 'unused-fixture-kind',

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -1211,9 +1211,7 @@ test('public HTTP Client resumes an installed Salesforce Effect after restart',
     const acquiredEffectLookup = await ownerClient.lookupSubmission(acquiredEffectSubmissionRef);
     assert.equal(acquiredEffectLookup.kind, 'ready');
     assert.deepEqual(acquiredEffectLookup.admission.ref, admitted.ref);
-    await waitFor(() => diagnostics.some(item =>
-      item.name === 'effect_start_failed'));
-    assert.equal((await admitted.status()).status, 'failed');
+    await waitFor(async () => (await admitted.status()).status === 'failed');
     assert.equal(setup.queries().length, queriesBefore + 1);
     assert.equal(setup.org.seen.filter(item => item.method === 'PATCH')
       .length, 0);
@@ -1674,6 +1672,9 @@ test('an acquisition over its capture bound publishes nothing and ends once',
 
 // Current recovery of an independently authored historical-format held read.
 // New epoch submissions are not used as an old-public-producer oracle.
+const historicalHeldAuthorization = <T extends object,>(extra?: T) =>
+  checkpointAuthorization({sweepPage: 100, ...extra});
+
 async function heldRead(client: Client, original: Historical) {
   const held = await client.lookupRequest(original.requestId);
   assert.equal(held.kind, 'held');
@@ -1723,6 +1724,17 @@ async function delegatedInstallation(t: TestContext, options?: InstallationOptio
   return setup;
 }
 
+async function openCombinedSourceJournal(root: string) {
+  const host = join(root, 'state');
+  for (const file of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
+    'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3',
+    'checkpoints/private-store/delivery-attempts.sqlite3']) {
+    await assert.rejects(access(join(host, file)), {code: 'ENOENT'});
+  }
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  return new DatabaseSync(join(host, stateDirectory, journalDatabaseFile), {readOnly: true});
+}
+
 test('new epoch Salesforce read delegation fails before provider work', async t => {
   const setup = await delegatedInstallation(t);
   const first = await setup.open({authorization: checkpointAuthorization({})});
@@ -1738,16 +1750,15 @@ test('new epoch Salesforce read delegation fails before provider work', async t 
     assert.equal(Object.hasOwn(outcome, 'admission'), false);
     return true;
   });
-  const journal = new DatabaseSync(join(setup.root, 'state/checkpoints/journal/checkpoint-journal.sqlite3'), {readOnly: true});
-  const requests = new DatabaseSync(join(setup.root, 'state/requests/client-requests.sqlite3'), {readOnly: true});
+  const journal = await openCombinedSourceJournal(setup.root);
   try {
-    for (const table of ['runs', 'preparations', 'checkpoints']) {
-      assert.equal(journal.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0);
-    }
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n, 0);
-    assert.deepEqual(requests.prepare('SELECT phase FROM client_submitted_intents').all().map(row => row.phase),
+    assert.equal(journal.prepare(`SELECT COUNT(*) AS n FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_checkpoint_id_index', 'client_source_acquisition_originals')
+        OR namespace GLOB 'client_pending_checkpoints/*'`).get()!.n, 0);
+    assert.deepEqual(journal.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.phase') AS phase
+      FROM actql_records WHERE namespace = 'client_submitted_intents'`).all().map(row => row.phase),
       ['preparation_failed']);
-  } finally {journal.close(); requests.close();}
+  } finally {journal.close();}
   assert.deepEqual((await first.client.checkpoints()).items, []);
   assert.equal(setup.org.seen.length, before);
   await first.close();
@@ -1760,7 +1771,7 @@ test('a synthetic historical held read is approved across a Host restart and rea
   async t => {
     const setup = await delegatedInstallation(t);
     const first = await setup.openHeld('held-read', {authorization:
-      checkpointAuthorization({resumeAfterAnswer: false, reviewReaders: ['reviewer-principal']})});
+      historicalHeldAuthorization({resumeAfterAnswer: false, reviewReaders: ['reviewer-principal']})});
     const before = setup.org.seen.length;
     const hold = await heldRead(first.client, first.original);
     assert.equal(hold.checkpoint!.kind, 'read_access');
@@ -1775,8 +1786,7 @@ test('a synthetic historical held read is approved across a Host restart and rea
     const approvedSnapshot = await syntheticHeldSnapshot(join(setup.root, 'state'), first.original);
     assert.deepEqual(approvedSnapshot.runs, []); assert.deepEqual(approvedSnapshot.accepted, []);
     await first.close();
-    const second = await setup.open({authorization:
-      checkpointAuthorization({})});
+    const second = await setup.open({authorization: historicalHeldAuthorization()});
     const found = await waitFor(async () => {
       const lookup = await second.client.lookupRequest('held-read');
       assert.notEqual((lookup as EndableLookup).state, 'ended', JSON.stringify(lookup));
@@ -1813,7 +1823,7 @@ test('a synthetic historical held read is approved across a Host restart and rea
       run_definition_cid: found.ref.runDefinitionCid, physical_start_reserved: 1}]);
     await second.close();
     const readsBeforeRestart = setup.org.seen.length;
-    const third = await setup.open({authorization: checkpointAuthorization({})});
+    const third = await setup.open({authorization: historicalHeldAuthorization()});
     const restored = await third.client.lookupRequest(first.original.requestId) as FoundLookup;
     assert.deepEqual(restored.ref, found.ref);
     assert.deepEqual(await (await third.client.attach(restored.ref)).result('records').all(), rows);
@@ -1824,7 +1834,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
   async t => {
     // Expired: the approval lapses before the Host resumes the read.
     const expired = await delegatedInstallation(t);
-    const e1 = await expired.openHeld('expired-read', {authorization: checkpointAuthorization({
+    const e1 = await expired.openHeld('expired-read', {authorization: historicalHeldAuthorization({
       checkpointTtlMs: 8000, resumeAfterAnswer: false, reviewReaders: ['reviewer-principal']})});
     await heldRead(e1.client, e1.original);
     const eReviewer = await e1.as('reviewer-token');
@@ -1837,7 +1847,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
     await new Promise(resolve => setTimeout(resolve,
       Math.max(0, Date.parse(eSummary.expiresAt) + 300 - Date.now())));
     const eBefore = expired.org.seen.length;
-    const e2 = await expired.open({authorization: checkpointAuthorization({
+    const e2 = await expired.open({authorization: historicalHeldAuthorization({
       checkpointTtlMs: 8000})});
     await waitFor(async () => (await e2.client.lookupRequest('expired-read') as EndableLookup)
       .state === 'ended');
@@ -1846,7 +1856,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
     // Cancelled: the request is cancelled after approval, before resuming.
     const cancelled = await delegatedInstallation(t);
     const c1 = await cancelled.openHeld('cancelled-read', {authorization:
-      checkpointAuthorization({resumeAfterAnswer: false, reviewReaders: ['reviewer-principal']})});
+      historicalHeldAuthorization({resumeAfterAnswer: false, reviewReaders: ['reviewer-principal']})});
     await heldRead(c1.client, c1.original);
     const cReviewer = await c1.as('reviewer-token');
     const {items: [cSummary]} = await cReviewer.checkpoints();
@@ -1857,8 +1867,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
     await c1.client.cancelRequest('cancelled-read');
     await c1.close();
     const cBefore = cancelled.org.seen.length;
-    const c2 = await cancelled.open({authorization:
-      checkpointAuthorization({})});
+    const c2 = await cancelled.open({authorization: historicalHeldAuthorization()});
     await waitFor(async () => (await c2.client.lookupRequest(
       'cancelled-read') as EndableLookup).state === 'ended');
     assert.equal(cancelled.org.seen.length, cBefore);
@@ -1867,7 +1876,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
     // field set, so the same Program would read another declared target.
     const retargeted = await delegatedInstallation(t);
     const r1 = await retargeted.openHeld('retargeted-read', {authorization:
-      checkpointAuthorization({resumeAfterAnswer: false, reviewReaders: ['reviewer-principal']})});
+      historicalHeldAuthorization({resumeAfterAnswer: false, reviewReaders: ['reviewer-principal']})});
     await heldRead(r1.client, r1.original);
     const rReviewer = await r1.as('reviewer-token');
     const {items: [rSummary]} = await rReviewer.checkpoints();
@@ -1884,8 +1893,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
       ...retargeted.profile, accountConfigurationWire: accountConfiguration(
         retargeted.org.orgId, ['Test_Record__c'], 'delegate')}));
     const rBefore = retargeted.queries().length;
-    const r2 = await retargeted.open({authorization:
-      checkpointAuthorization({})});
+    const r2 = await retargeted.open({authorization: historicalHeldAuthorization()});
     await waitFor(async () => (await r2.client.lookupRequest(
       'retargeted-read') as EndableLookup).state === 'ended');
     assert.equal(retargeted.queries().length, rBefore);
@@ -2534,13 +2542,15 @@ test('acquisition-only Named Result keeps the same Salesforce scan and authored 
     assert.equal(observations.filter(value => value.name === name).length, 1, name);
   }
   assert.equal(observations.filter(value => value.name === 'dispatch_failed').length, 0);
-  const requests = new DatabaseSync(join(setup.root,
-    'state/requests/client-requests.sqlite3'), {readOnly: true});
+  const requests = await openCombinedSourceJournal(setup.root);
   try {
-    assert.deepEqual(requests.prepare('SELECT dispatch_reserved, ' +
-      'physical_start_reserved, pre_dispatch_failure_confirmed FROM client_requests')
-      .all().map(row => ({...row})), [{dispatch_reserved: 1,
-      physical_start_reserved: 1, pre_dispatch_failure_confirmed: 0}]);
+    const runs = requests.prepare(`SELECT CAST(body AS TEXT) AS wire
+      FROM actql_records WHERE namespace = 'client_runs'`).all();
+    assert.equal(runs.length, 1);
+    const run = JSON.parse(String(runs[0].wire));
+    assert.equal(JSON.parse(run.run_definition).run_definition_cid, execution.ref.runDefinitionCid);
+    assert.equal(run.dispatch_reserved, true);
+    assert.equal(run.physical_start_claimed, true);
   } finally {requests.close();}
   await close();
 });

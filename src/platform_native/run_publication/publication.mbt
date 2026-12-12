@@ -238,6 +238,13 @@ struct NativeRunPublicationService {
 }
 
 ///|
+pub fn NativeRunPublicationService::uses_sealed_result_replay(
+  self : NativeRunPublicationService,
+) -> Bool {
+  self.store.supports_capture_wire_replay()
+}
+
+///|
 pub fn install_native_run_publication_authority(
   authorize : (NativeRunPublicationAuthorization) -> Bool,
 ) -> NativeRunPublicationAuthority {
@@ -450,9 +457,8 @@ fn native_result_output_issue(
 
 ///|
 /// Persist one exact checked Result without routing its cells through an
-/// environment-owned semantic implementation. The first bounded traversal
-/// establishes identity. Only then does the Store receive a second bounded
-/// traversal tied to the exact publication attempt and immutable generation.
+/// environment-owned semantic implementation. A combined Store owns the
+/// private file before the canonical traversal and verifies the sealed bytes.
 pub fn persist_publication_output_native(
   store : @store.Store,
   output : @publication_host.PublicationOutputExport,
@@ -489,7 +495,80 @@ pub fn persist_publication_output_native(
     output.cancel()
     return Err(issue)
   }
-  if output.start_identity() is Err(issue) {
+  let staging = if store.uses_combined_publication() {
+    let run = context.run_definition
+    let original = @publication.publication_contract_identity(run)
+    guard @publication.publication_contract_run_definition_scope(run)
+      is Some(namespace_id) &&
+      @publication.publication_index_scope_storage_key(
+        namespace_id,
+        context.authority_scope_cid,
+        original,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+      )
+      is Ok(index_key) else {
+      output.cancel()
+      return Err(InvalidOutputConfiguration)
+    }
+    match
+      store.begin_result_staging(
+        run,
+        context.publication_attempt,
+        context.material_generation_cid,
+        index_key,
+        context.max_payload_bytes,
+      ) {
+      Ok(value) => Some(value)
+      Err(issue) => {
+        output.cancel()
+        return Err(Store(issue))
+      }
+    }
+  } else {
+    None
+  }
+  let saved = persist_native_result_rows(
+    store, output, context, max_wire_bytes, max_nodes, max_depth, publication, work_remaining,
+    cancellation, staging,
+  )
+  match (saved, staging) {
+    (Err(primary), Some(staged)) =>
+      match staged.cancel() {
+        Ok(_) => Err(primary)
+        Err(cleanup) =>
+          Err(
+            match primary {
+              Output(issue) => OutputCleanup(issue, cleanup)
+              Store(issue) => StoreCleanup(issue, cleanup)
+              Binding(issue) => BindingCleanup(issue, cleanup)
+              TerminalWorkLimit => TerminalWorkCleanup(cleanup)
+              SaveCancelled => SaveCancellationCleanup(None, cleanup)
+              SaveCancellationObservation(issue) =>
+                SaveCancellationCleanup(Some(issue), cleanup)
+              _ => Store(cleanup)
+            },
+          )
+      }
+    _ => saved
+  }
+}
+
+///|
+fn persist_native_result_rows(
+  store : @store.Store,
+  output : @publication_host.PublicationOutputExport,
+  context : NativePublicationOutputContext,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  publication : @local.ClientProgramPublication?,
+  work_remaining : Ref[Int32]?,
+  cancellation : NativeSaveCancellation,
+  staging : @store.NativeStagedResult?,
+) -> Result[NativePublishedOutput, NativePublicationOutputIssue] {
+  if staging is None && output.start_identity() is Err(issue) {
     output.cancel()
     return Err(Output(issue))
   }
@@ -500,10 +579,19 @@ pub fn persist_publication_output_native(
       () => output.rows_complete(),
       cancellation,
       (quantum, rows) => output.advance_whole_rows(quantum, rows),
-      encoded_bytes=Some(() => output.emitted_bytes()),
+      encoded_bytes=if staging is None {
+        Some(() => output.emitted_bytes())
+      } else {
+        None
+      },
     )
     match next {
-      Ok(Some(_)) => ()
+      Ok(Some(text)) =>
+        if staging is Some(staged) &&
+          append_staged_result_text(staged, cancellation, text) is Err(issue) {
+          output.cancel()
+          return Err(issue)
+        }
       Ok(None) => identified = true
       Err(NativeResultCursorFailure(issue)) => {
         let failure = native_result_output_issue(output, issue)
@@ -525,7 +613,12 @@ pub fn persist_publication_output_native(
     return Err(issue)
   }
   match output.finish() {
-    Ok(_) => ()
+    Ok(tail) =>
+      if staging is Some(staged) &&
+        append_staged_result_text(staged, cancellation, tail) is Err(issue) {
+        output.cancel()
+        return Err(issue)
+      }
     Err(issue) => {
       let failure = native_result_output_issue(output, issue)
       output.cancel()
@@ -580,37 +673,24 @@ pub fn persist_publication_output_native(
       .admit_captured_snapshot(max_wire_bytes, max_nodes, max_depth)
       .map_err(issue => NativePublicationOutputIssue::Output(issue))
     Some(original) => {
-      // The same adopted preparation funds and retains the full Result copy;
-      // service B/N/depth continue to bound only metadata issuers below.
-      let cursor = match @local.begin_program_snapshot(original, output) {
-        Ok(value) => value
-        Err(issue) => {
-          output.cancel()
-          return Err(Preparation(issue))
-        }
+      guard content_bytes <= 2147483647L &&
+        sealed_capture_row_bound(output, fields, content_bytes)
+        is Some(row_bytes) else {
+        output.cancel()
+        return Err(InvalidOutputConfiguration)
       }
-      let mut done = false
-      while !done {
-        match @local.advance_program_snapshot(cursor, 256) {
-          Ok((ready, _)) => {
-            if cancellation.check(0, 1) is Err(issue) {
-              @local.cancel_program_snapshot(cursor)
-              output.cancel()
-              return Err(issue)
-            }
-            done = ready
-          }
-          Err(issue) => {
-            @local.cancel_program_snapshot(cursor)
-            output.cancel()
-            return Err(Preparation(issue))
-          }
-        }
-      }
-      @local.finish_program_snapshot(cursor).map_err(issue => {
-        @local.cancel_program_snapshot(cursor)
-        NativePublicationOutputIssue::Preparation(issue)
-      })
+      let stream_wire = store.supports_capture_wire_replay()
+      @local.register_program_replayed_snapshot(
+        original,
+        output,
+        artifact,
+        @publication.captured_result_replay(() => (), stream_wire~),
+        replay_window=if stream_wire {
+          Some((row_bytes, CAPTURE_REPLAY_CHUNK_BYTES))
+        } else {
+          None
+        },
+      ).map_err(issue => NativePublicationOutputIssue::Preparation(issue))
     }
   }
   let snapshot = match snapshot_result {
@@ -643,86 +723,118 @@ pub fn persist_publication_output_native(
     output.cancel()
     return Err(issue)
   }
-  let writer = match
-    store.begin_run_payload(
-      payload_request,
-      context.publication_attempt,
-      context.run_definition,
-    ) {
-    Ok(value) => value
-    Err(issue) => {
+  let payload = if staging is Some(staged) {
+    guard output.content_cid() is Ok(digest) &&
+      content_bytes <= 2147483647L &&
+      sealed_capture_row_bound(output, fields, content_bytes) is Some(row_bytes) else {
       output.cancel()
-      return Err(Store(issue))
+      return Err(InvalidOutputConfiguration)
     }
-  }
-  let replay = match output.replay() {
-    Ok(value) => value
-    Err(issue) => {
-      output.cancel()
-      return Err(cancel_writer_after_output_failure(writer, issue))
+    match
+      seal_staged_result_cancellable(
+        staged,
+        payload_request,
+        digest,
+        row_bytes,
+        Int32::min(max_depth, 64),
+        cancellation,
+      ) {
+      Ok(value) => value
+      Err(issue) => {
+        output.cancel()
+        return Err(issue)
+      }
     }
-  }
-  let replay_chunk = () => {
-    native_result_next(
-      work_remaining,
-      () => replay.rows_complete(),
+  } else {
+    let writer = match
+      store.begin_run_payload(
+        payload_request,
+        context.publication_attempt,
+        context.run_definition,
+      ) {
+      Ok(value) => value
+      Err(issue) => {
+        output.cancel()
+        return Err(Store(issue))
+      }
+    }
+    let replay = match output.replay() {
+      Ok(value) => value
+      Err(issue) => {
+        output.cancel()
+        return Err(cancel_writer_after_output_failure(writer, issue))
+      }
+    }
+    let replay_chunk = () => {
+      native_result_next(
+        work_remaining,
+        () => replay.rows_complete(),
+        cancellation,
+        (quantum, rows) => replay.advance_whole_rows(quantum, rows),
+      )
+    }
+    let tail = () => {
+      cancellation
+      .observe_now()
+      .map_err(issue => NativeResultCursorCancellation(issue))
+      .bind(_ => {
+        replay.finish().map_err(issue => NativeResultCursorFailure(issue))
+      })
+    }
+    let appended = append_cancellable_result_stream(
+      writer,
       cancellation,
-      (quantum, rows) => replay.advance_whole_rows(quantum, rows),
+      replay_chunk,
+      tail,
+      issue => NativeResultCursorCancellation(issue),
     )
-  }
-  let tail = () => {
-    cancellation
-    .observe_now()
-    .map_err(issue => NativeResultCursorCancellation(issue))
-    .bind(_ => {
-      replay.finish().map_err(issue => NativeResultCursorFailure(issue))
-    })
-  }
-  let appended = append_cancellable_result_stream(
-    writer,
-    cancellation,
-    replay_chunk,
-    tail,
-    issue => NativeResultCursorCancellation(issue),
-  )
-  match appended {
-    Ok(Ok(_)) => ()
-    Ok(Err(NativeResultCursorFailure(issue))) => {
-      replay.cancel()
-      output.cancel()
-      return Err(cancel_writer_after_output_failure(writer, issue))
+    match appended {
+      Ok(Ok(_)) => ()
+      Ok(Err(NativeResultCursorFailure(issue))) => {
+        replay.cancel()
+        output.cancel()
+        return Err(cancel_writer_after_output_failure(writer, issue))
+      }
+      Ok(Err(NativeResultCursorCancellation(issue))) => {
+        replay.cancel()
+        output.cancel()
+        return Err(cancel_writer_after_save_cancellation(writer, issue))
+      }
+      Ok(Err(NativeResultCursorWorkLimit)) => {
+        replay.cancel()
+        output.cancel()
+        return match writer.cancel() {
+          Ok(_) => Err(TerminalWorkLimit)
+          Err(issue) => Err(TerminalWorkCleanup(issue))
+        }
+      }
+      Err(issue) => {
+        replay.cancel()
+        output.cancel()
+        return Err(cancel_writer_after_store_failure(writer, issue))
+      }
     }
-    Ok(Err(NativeResultCursorCancellation(issue))) => {
-      replay.cancel()
+    if cancellation.observe_now() is Err(issue) {
       output.cancel()
       return Err(cancel_writer_after_save_cancellation(writer, issue))
     }
-    Ok(Err(NativeResultCursorWorkLimit)) => {
-      replay.cancel()
-      output.cancel()
-      return match writer.cancel() {
-        Ok(_) => Err(TerminalWorkLimit)
-        Err(issue) => Err(TerminalWorkCleanup(issue))
+    match writer.seal() {
+      Ok(value) => value
+      Err(issue) => {
+        output.cancel()
+        return Err(cancel_writer_after_store_failure(writer, issue))
       }
     }
-    Err(issue) => {
-      replay.cancel()
-      output.cancel()
-      return Err(cancel_writer_after_store_failure(writer, issue))
-    }
   }
-  if cancellation.observe_now() is Err(issue) {
+  let physical_matches = match output.content_cid() {
+    Ok(expected) => expected == payload.physical_digest
+    Err(_) => false
+  }
+  if staging is Some(_) && cancellation.observe_now() is Err(issue) {
     output.cancel()
-    return Err(cancel_writer_after_save_cancellation(writer, issue))
+    return Err(issue)
   }
-  let payload = match writer.seal() {
-    Ok(value) => value
-    Err(issue) => {
-      output.cancel()
-      return Err(cancel_writer_after_store_failure(writer, issue))
-    }
-  }
-  if payload.generation.size != content_bytes {
+  if payload.generation.size != content_bytes || !physical_matches {
     output.cancel()
     return Err(
       reclaim_after_store_failure(
@@ -906,7 +1018,11 @@ fn assemble_native_effect_free_publication_owned(
       }
       let mut done = false
       while !done {
-        match @local.advance_program_capture(capture, 256) {
+        match
+          @local.advance_program_capture(
+            capture,
+            @publication.PUBLICATION_WORK_QUANTUM,
+          ) {
           Ok((ready, _)) => done = ready
           Err(issue) => {
             @local.cancel_program_capture(capture)

@@ -147,10 +147,16 @@ try {
   const resumed = await runChild('combined-resume', repeatedProfile);
   assert.equal(resumed.provider.sourceReadSessions, 2);
 
+  for (const name of ['https-same-profile-started', 'https-delegated-source']) {
+    await runChild('combined-crash', name, 'SIGKILL');
+    const restarted = await runChild('combined-resume', name);
+    assert.equal(restarted.provider.sourceIo, 0);
+  }
+
   summary.status = 'passed';
   summary.publicSuccessCases = 12;
   summary.freshRetainedCases = 12;
-  summary.recoveryAndFailureScenarios = 14;
+  summary.recoveryAndFailureScenarios = 16;
   console.log('Packed two-source Local/HTTPS success, retained recovery, refusal, failure and cleanup acceptance passed');
 } catch (error) {
   summary.status = 'failed';

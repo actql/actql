@@ -154,7 +154,7 @@ test('Execution.sample uses the original producer port and repeats current egres
   const saved = {compiledPlanWire: 'owned original Plan', planViewWire: planWire};
   const original = {definitionWire, ...saved, programDefinitionCid: cid('d')};
   type SampleInstallation = Parameters<typeof installClientRunSample>[0];
-  let planOriginal: NonNullable<ReturnType<SampleInstallation['lookupOriginal']>> = original;
+  let planOriginal: NonNullable<ReturnType<Extract<SampleInstallation, {lookupOriginal: unknown}>['lookupOriginal']>> = original;
   let replacement: typeof original | undefined;
   const source = {run_ref: ref, compiled_plan_cid: compiledPlan, logical_map_cid: logicalMap,
     carrier: 'relation', carrier_contract_cid: carrier, self_cid: cid('5')} as const;

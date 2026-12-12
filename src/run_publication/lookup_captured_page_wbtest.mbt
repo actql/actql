@@ -18,7 +18,7 @@ test "lookup captured event and adoption retain the closed existing schemas" {
   assert_true(
     admit_publication_contract(
       "native_file_lookup_attempt_event",
-      event.wire + " ",
+      publication_contract_json(event) + " ",
       8192,
       100,
       8,
@@ -80,7 +80,7 @@ test "lookup captured event and adoption retain the closed existing schemas" {
   assert_true(
     admit_publication_contract(
       "native_file_lookup_adoption",
-      adoption.wire + " ",
+      publication_contract_json(adoption) + " ",
       8192,
       100,
       8,

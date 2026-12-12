@@ -55,7 +55,11 @@ async function installed(t: TestContext, mode: 'local' | 'remote', beforeDispatc
     }
   });
   host = await openInstalledRemoteHttpHost({directory, authorization, beforeDispatch,
-    authenticate: header => header === 'Bearer combined-control' ? userInfo().username : undefined});
+    authenticate: header => {
+      if (header === 'Bearer combined-control') return userInfo().username;
+      if (header === 'Bearer another-control-principal') return 'another-control-principal';
+      return undefined;
+    }});
   server = createServer({key: certificates.key, cert: certificates.cert}, host.handler);
   await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -175,6 +179,29 @@ test('HTTPS combined wait observes the original source-free Run after a cold Hos
   const state = await stoppedRun(run);
   await assert.rejects(run.wait({since: state.revision, signal: AbortSignal.timeout(250)}), {code: 'WaitTimeout'});
   assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
+  const journal = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    // A separate connection detects any committed change to the Journal.
+    const dataVersion = journal.prepare('PRAGMA data_version');
+    const before = dataVersion.get();
+    const operationRef = {run_ref: original, operation_id: 'unobserved-original-command',
+      command_cid: `sha256:${'e'.repeat(64)}`, accepted_from_revision: 1};
+    assert.deepEqual(await run.lookupControlOperation(operationRef),
+      {state: 'unknown', reason: 'control_operation_unobserved'});
+    const foreignScope = {...original, authorityScopeCid: `sha256:${'f'.repeat(64)}`};
+    for (const [token, target] of [['another-control-principal', original], ['combined-control', foreignScope]] as const) {
+      const response = await fetch(new URL('actql/client/0.1/lookup-control-operation', fixture.endpoint), {
+        method: 'POST', headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
+        body: JSON.stringify({connection, ref: target, operationRef: {...operationRef, run_ref: target},
+          maxWireBytes: 65536, maxNodes: 1000, maxDepth: 32}),
+      });
+      assert.equal(response.status, 403);
+      assert.equal((await response.json()).code, 'ClientConnectionDenied');
+      assert.deepEqual(dataVersion.get(), before);
+    }
+  } finally {
+    journal.close();
+  }
   fixture.passed();
 });
 
@@ -261,7 +288,7 @@ test('combined wait polls a new process revision while holding only the original
   const controller = new AbortController();
   const waiting = moon.clientNodeWaitRun({
     since: 7, until: null, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-  }, async () => {authorizations++; return true;}, async () => {},
+  }, async () => {authorizations++; return true;}, async () => {}, async () => {},
   async () => {
     const state = JSON.parse(await readFile(path, 'utf8'));
     observations++;
@@ -280,4 +307,38 @@ test('combined wait polls a new process revision while holding only the original
     assert.ok(observations >= 2);
     scratch.passed();
   } finally {controller.abort(); await waiting;}
+});
+
+test('combined wait observes the authorized failed Run after a rejected execution notification', async () => {
+  const request = {since: null, until: null};
+  const state = {version: 'actql-run-state/0.1', run_id: 'original',
+    status: 'failed', revision: 3, updated_at: '2026-10-16T00:00:00.000Z',
+    result_available: false, result_availability: {}, next_action: {kind: 'none'},
+    control: {revision: 3, cancellation_requested: false, physical_stop: 'confirmed'}} as const;
+  const actions: string[] = [];
+  const authorize = (allowed: boolean) => async () => {actions.push('authorize'); return allowed;};
+  const notification = async () => {actions.push('notification'); throw new Error('ExecutionFailed');};
+  const cleanup = async () => {actions.push('cleanup');};
+  const observe = async () => {actions.push('observe'); return state;};
+  const result = await moon.clientNodeWaitRun(request, authorize(true), notification, cleanup, observe);
+  assert.deepEqual(result, {state});
+  assert.deepEqual(actions.splice(0), ['authorize', 'notification', 'cleanup', 'observe']);
+
+  const invalid = new Error('MissingEntry');
+  const unresolved = await moon.clientNodeWaitRun(request, authorize(true),
+    async () => {throw invalid;}, cleanup, async () => ({...state, status: 'needs_reconciliation'}));
+  assert.deepEqual(unresolved, {failure: invalid});
+  assert.deepEqual(actions.splice(0), ['authorize', 'cleanup']);
+
+  const problem = new Error('CredentialCleanupFailed');
+  const refused = await moon.clientNodeWaitRun(request, authorize(true), notification, async () => {
+    actions.push('cleanup');
+    throw problem;
+  }, observe);
+  assert.deepEqual(refused, {failure: problem});
+  assert.deepEqual(actions.splice(0), ['authorize', 'notification', 'cleanup']);
+
+  const denied = await moon.clientNodeWaitRun(request, authorize(false), notification, cleanup, observe);
+  assert.equal('failure' in denied && (denied.failure as {code: string}).code, 'RunStateAccessDenied');
+  assert.deepEqual(actions, ['authorize']);
 });

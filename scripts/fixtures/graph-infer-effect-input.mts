@@ -156,10 +156,24 @@ export async function observeGraphCompositionAcceptance({installedSourceProfiles
     [{name:'classified', rows:2}, {name:'updates', rows:1}]);
   const retained = readJournal().find(row => row.run_definition_cid === runDefinitionCid);
   assert.ok(retained, 'the same Run retains its accepted Policy dependency');
-  const evidence: {resultPolicyOriginal?: unknown} = JSON.parse(retained.run_admission_evidence_json as string);
-  assert.deepEqual(evidence.resultPolicyOriginal, graphResultDataPolicy,
+  let resultPolicyOriginal: unknown;
+  if ('publication_policy_originals' in retained) {
+    const wire = retained.publication_policy_originals;
+    assert.ok(typeof wire === 'string', 'the accepted Run retains its Policy packet');
+    const packet = JSON.parse(wire) as {
+      root_policy_cid: string; bodies: readonly {cid: string; kind: string; body: string}[];
+    };
+    assert.equal(packet.root_policy_cid, graphResultDataPolicy.cid);
+    const selected = packet.bodies[0];
+    assert.ok(selected, 'the checked Policy root has its original body');
+    resultPolicyOriginal = {kind: selected.kind, cid: selected.cid, wire: selected.body};
+  } else {
+    const evidence: {resultPolicyOriginal?: unknown} = JSON.parse(retained.run_admission_evidence_json as string);
+    resultPolicyOriginal = evidence.resultPolicyOriginal;
+  }
+  assert.deepEqual(resultPolicyOriginal, graphResultDataPolicy,
     'restart uses the exact accepted Policy original, without a current Host binding');
   return {temporaryRetention: {cleanupConfirmed:true, resourceUsage:released.resourceUsage},
     namedResultRetention: retainedNamedResults, installedSourceProfiles,
-    resultPolicyOriginal: evidence.resultPolicyOriginal, recoveryHostPolicy: 'absent'};
+    resultPolicyOriginal, recoveryHostPolicy: 'absent'};
 }

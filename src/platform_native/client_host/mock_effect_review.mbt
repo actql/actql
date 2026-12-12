@@ -50,6 +50,13 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   max_nodes : Int32,
   max_depth : Int32,
   retained_metadata : Int64,
+  results : Array[
+    (
+      @publication.CapturedResultSnapshot,
+      @publication.PublicationContract,
+      String,
+    ),
+  ],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     let saved : NativeMockEffectReview = {
@@ -81,8 +88,13 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
     )
     let retained_construction = mock_model_require(
       self.prepare_private_store_layouts_construction(
-        4,
+        4 + results.length(),
         index => {
+          if index >= 4 {
+            return store.effect_result_payload_construction(
+              results[index - 4].0,
+            )
+          }
           store.private_evidence_custody_construction(
             match index {
               0 => capture_wire
@@ -186,6 +198,13 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
               self.crypto,
               key,
               capture => saved.capture = Some(capture),
+              results~,
+              journal_owner=Some(
+                (
+                  @host.client_request_scope_cid(first.request),
+                  checkpoint.checkpoint_cid,
+                ),
+              ),
             )
             .map_err(issue => Store(issue)),
           )

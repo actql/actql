@@ -266,7 +266,10 @@ struct ClientNodeLocalAccountSubject {
   configured : (String, @authorization.AdmittedAccountConfiguration)?
   bootstrap : @publication_host.ClientLocalProductBootstrapProfile
   https_scope : String?
-  configured_source_scope : String?
+  retained_other_transport_scope : String?
+  local_source_scope : String?
+  source_submission : Bool
+  checkpoint_connection : String?
 }
 
 ///|
@@ -276,7 +279,9 @@ pub fn client_select_node_local_account_subject(
   connection : String?,
   account : AuthorizationAccount?,
   https_scope : String?,
-  configured_source_scope : String?,
+  local_source_scope : String?,
+  source_submission : Bool,
+  retained_other_transport_scope : String?,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
@@ -305,10 +310,38 @@ pub fn client_select_node_local_account_subject(
         configured,
         bootstrap,
         https_scope,
-        configured_source_scope,
+        retained_other_transport_scope,
+        local_source_scope,
+        source_submission,
+        checkpoint_connection: None,
       },
       bootstrap.source_file_byte_limit(),
     ),
+  )
+}
+
+///|
+/// Accountless HTTPS can use the retained installation's Checkpoints without
+/// adopting its saved Account as a current dispatch authority.
+#export_name("clientSelectNodeRetainedHttpsCheckpointSubject")
+pub fn client_select_node_retained_https_checkpoint_subject(
+  principal : String,
+  connection : String,
+  scope : String,
+) -> (ClientNodeLocalAccountSubject, (String) -> Int32) {
+  let bootstrap = @publication_host.ConfiguredHttpsHost
+  (
+    {
+      principal,
+      configured: None,
+      bootstrap,
+      https_scope: Some(scope),
+      retained_other_transport_scope: None,
+      local_source_scope: None,
+      source_submission: false,
+      checkpoint_connection: Some(connection),
+    },
+    bootstrap.source_file_byte_limit(),
   )
 }
 
@@ -332,6 +365,8 @@ pub fn client_select_node_retained_standard_source_subject(
       None,
       None,
       Some(scope),
+      true,
+      None,
     ) {
     Ok(subject) => Some(subject)
     Err(_) => None
@@ -402,6 +437,7 @@ pub type ClientNodeValuesPolicySelection = Result[
     String,
     Bool,
     String?,
+    Bool,
   ),
   @publication_host.ClientLocalRunPolicyProfileIssue,
 ]
@@ -416,7 +452,7 @@ pub fn client_select_node_values_installed_policy(
 ) -> ClientNodeValuesPolicySelection {
   guard originals.length() == 7 else { return Err(InvalidOriginal) }
   let (connection, current_account) = match subject.configured {
-    None => (None, None)
+    None => (subject.checkpoint_connection, None)
     Some((connection, current)) => (Some(connection), Some(current))
   }
   @publication_host.select_client_local_node_values_installed_policy(
@@ -435,8 +471,11 @@ pub fn client_select_node_values_installed_policy(
     adoption,
     bootstrap=subject.bootstrap,
     https_scope=subject.https_scope,
-    configured_source_scope=subject.configured_source_scope,
+    retained_other_transport_scope=subject.retained_other_transport_scope,
+    local_source_scope=subject.local_source_scope,
+    source_submission=subject.source_submission,
     current_account~,
+    accountless_checkpoints=subject.checkpoint_connection is Some(_),
   ).map(value => {
     let (policy, data_policy) = value
     let (principal, connection, named_result) = @publication_host.client_local_node_values_installed_control(
@@ -450,8 +489,114 @@ pub fn client_select_node_values_installed_policy(
       connection,
       named_result,
       policy.account_file(),
+      policy.retained_https_read_only(),
     )
   })
+}
+
+///|
+#export_name("clientNodeValuesPolicyAllowsOperation")
+pub fn client_node_values_policy_allows_operation(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  operation : String,
+) -> Bool {
+  policy.allows_operation(operation)
+}
+
+///|
+#export_name("clientNodeAccountlessHttpsMetadata")
+pub fn client_node_accountless_https_metadata(
+  database : Bool,
+  has_host_signing : () -> Bool,
+  observation : Bool,
+  settings : () -> String,
+  has_decider : () -> Bool,
+  has_old_marker : () -> Bool,
+) -> String {
+  match
+    @publication_host.select_client_local_node_accountless_https_metadata(
+      database, has_host_signing, observation, settings, has_decider, has_old_marker,
+    ) {
+    @publication_host.NoAccountlessMetadata => "none"
+    @publication_host.EmptyAccountlessMetadata => "empty"
+    @publication_host.RetainedAccountlessCheckpoints => "retained"
+  }
+}
+
+///|
+#export_name("clientNodeAccountlessHttpsOperation")
+pub fn client_node_accountless_https_operation(operation : String) -> Bool {
+  @publication_host.client_local_node_accountless_https_operation(operation)
+}
+
+///|
+#export_name("clientNodeModelPreparesBeforeWrite")
+pub fn client_node_model_prepares_before_write(
+  combined_model : Bool,
+  retained_effect_root : Bool,
+  mock_installation : Bool,
+  configured_source_model : Bool,
+  explicit_source_namespace : Bool,
+  providers_exist : Bool,
+  has_validation_only_provider : () -> Bool,
+) -> Bool {
+  @publication_host.client_local_node_model_prepares_before_write(
+    combined_model, retained_effect_root, mock_installation, configured_source_model,
+    explicit_source_namespace, providers_exist, has_validation_only_provider,
+  )
+}
+
+///|
+#export_name("clientNodeValuesMatchesReferenceReadScope")
+pub fn client_node_values_matches_reference_read_scope(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  scope : String,
+) -> Bool {
+  policy.referenced_scope(scope)
+  is (@publication_host.CurrentScope | @publication_host.RetainedSourceScope)
+}
+
+///|
+#export_name("clientNodeValuesReferenceReadAction")
+pub fn client_node_values_reference_read_action(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  scope : String,
+  operation : String,
+) -> String {
+  match policy.referenced_scope(scope).read_action(operation) {
+    @publication_host.CheckInstalledRead => "installed"
+    @publication_host.CheckRetainedRunRead => "run"
+    @publication_host.CheckRetainedResultConnection => "result"
+    @publication_host.DenyRetainedRead => "denied"
+  }
+}
+
+///|
+#export_name("clientNodeValuesReferenceSubmissionAction")
+pub fn client_node_values_reference_submission_action(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  scope : String,
+  local_connection : Bool,
+) -> String {
+  match policy.referenced_scope(scope).submission_action(local_connection) {
+    @publication_host.CheckCurrentSubmission => "current"
+    @publication_host.CheckRetainedSubmission => "retained"
+    @publication_host.DenyReferencedSubmission => "denied"
+  }
+}
+
+///|
+#export_name("clientNodeValuesSubmissionCurrent")
+pub fn client_node_values_submission_current(
+  retained : Bool,
+  read_current : () -> Bool,
+  admission_current : () -> Bool,
+) -> () -> Bool {
+  if retained {
+    read_current
+  } else {
+    admission_current
+  }
 }
 
 ///|
@@ -476,35 +621,116 @@ pub fn client_require_node_published_result(
 }
 
 ///|
-/// Keep pre-Run holds and installed Local Debug on their original service
-/// until the combined Journal owns them. The actual operation still admits
-/// the Account and checks Current at each original boundary.
+/// Select the original pre-Run service only for an installation that can
+/// delegate preparation and has no combined decider.
 #export_name("clientNodeAccountRequiresOriginalPreparation")
 pub fn client_node_account_requires_original_preparation(
   account : AuthorizationAccount,
   principal : String?,
   connection : String,
   resource : String,
+  combined_decider : Bool,
 ) -> Bool {
   guard account.state is Admitted(configuration) else { return true }
-  if configuration.may_delegate_preparation(principal, connection, resource) {
-    return true
+  !combined_decider &&
+  configuration.may_delegate_preparation(principal, connection, resource)
+}
+
+///|
+#export_name("clientNodeDeciderRequest")
+pub fn client_node_decider_request(
+  prepared : @publication_host.PreparedClientProgram,
+  authority_scope_cid : String,
+  request_id : String,
+  intent : @publication_host.ClientSubmittedIntent,
+) -> @publication_host.ClientRequestIdentity? {
+  let input_intent = if @publication_host.prepared_client_acquisition_count(
+      prepared,
+    ) ==
+    0 {
+    @publication_host.source_free_caller_input_intent_cid()
+  } else {
+    @publication_host.client_submitted_intent_cid(intent)
   }
-  guard principal is Some(principal) else { return false }
-  @authorization.evaluate_account(configuration, {
-    principal,
-    connection,
-    resource: "run",
-    operation: "pause",
-  })
-  is Allow(_) &&
-  @authorization.evaluate_account(configuration, {
-    principal,
-    connection,
-    resource,
-    operation: "write",
-  })
-  is Allow(_)
+  client_program_request_identity(
+    prepared, authority_scope_cid, request_id, input_intent,
+  )
+}
+
+///|
+/// Use the existing Run-acceptance subject for a callback. The original
+/// checked request supplies the intent and scope, never the callback result.
+#export_name("clientNodeRunDeciderSubject")
+pub fn client_node_run_decider_subject(
+  request : @publication_host.ClientRequestIdentity,
+  namespace_id : String,
+  site_key : String,
+  realization_key : String,
+) -> String raise @encode.EncodeFailure {
+  let writer = @encode.writer(8192, 64, 4)
+  @encode.begin_object(writer)
+  for
+    (key, value) in [
+      (
+        "authority_scope_cid",
+        @publication_host.client_request_authority_scope_cid(request),
+      ),
+      (
+        "intent_fingerprint_cid",
+        @publication_host.client_request_intent_cid(request),
+      ),
+      (
+        "logical_request_scope_cid",
+        @publication_host.client_request_scope_cid(request),
+      ),
+      ("namespace_id", namespace_id),
+      ("realization_key", realization_key),
+      ("site_key", site_key),
+      ("version", "actql-remote-run-acceptance-request/0.1"),
+    ] {
+    @encode.key(writer, key)
+    @encode.string_value(writer, value)
+  }
+  @encode.end_object(writer)
+  "sha256:" + @sha.hex(@utf8.encode(@encode.finish(writer)))
+}
+
+///|
+/// Bind the installed read subject to the exact request and occurrence,
+/// including the DuckDB profile whose read gate supplies no preimage CID.
+#export_name("clientNodeSourceDeciderSubject")
+pub fn client_node_source_decider_subject(
+  request : @publication_host.ClientRequestIdentity,
+  stage : Int32,
+  input : Int32,
+  task : Int32,
+  source_ref : String,
+  subject : String,
+) -> String raise @encode.EncodeFailure {
+  let writer = @encode.writer(8192, 64, 4)
+  @encode.begin_object(writer)
+  for
+    (key, value) in [
+      ("input", input.to_string()),
+      (
+        "intent_fingerprint_cid",
+        @publication_host.client_request_intent_cid(request),
+      ),
+      (
+        "logical_request_scope_cid",
+        @publication_host.client_request_scope_cid(request),
+      ),
+      ("read_subject_cid", subject),
+      ("source_ref", source_ref),
+      ("stage", stage.to_string()),
+      ("task", task.to_string()),
+      ("version", "actql-installed-source-decision-subject/0.1"),
+    ] {
+    @encode.key(writer, key)
+    @encode.string_value(writer, value)
+  }
+  @encode.end_object(writer)
+  "sha256:" + @sha.hex(@utf8.encode(@encode.finish(writer)))
 }
 
 ///|
@@ -554,4 +780,14 @@ fn project_node_local_preparation(
     Some(@authorization.Deny(reason)) => denied(reason)
     None => Ok(false)
   }
+}
+
+///|
+#export_name("clientNodeAccountMayAllowEffect")
+pub fn client_node_account_may_allow_effect(
+  account : AuthorizationAccount,
+  principal : String?,
+) -> Bool {
+  account.state is Admitted(configuration) &&
+  configuration.may_allow_effect(principal)
 }

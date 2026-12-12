@@ -1887,7 +1887,7 @@ test "Effectful computation chain checks exact captured Result values" {
     is Err(EvidenceNotEffectFree),
   )
   let altered = final_test_reseal_captured_context(
-    captured, "\"value\":7", "\"value\":8",
+    captured, ",\"row_count\":1}}", ",\"row_count\":2}}",
   )
   assert_true(
     @run_publication.validate_effectful_computation_evidence_chain(
@@ -1903,7 +1903,7 @@ test "Effectful computation chain checks exact captured Result values" {
       4096,
       32,
     )
-    is Err(EvidenceReferenceMismatch("captured_result_values")),
+    is Err(EvidenceReferenceMismatch("captured_result_payloads")),
   )
   let (set_wire, member_wires, set_cid) = final_test_receipts(preview)
   let final_wire = final_test_receipt_wire(
@@ -1929,7 +1929,7 @@ test "Effectful computation chain checks exact captured Result values" {
       4096,
       32,
     )
-    is Err(Computation(EvidenceReferenceMismatch("captured_result_values"))),
+    is Err(Computation(EvidenceReferenceMismatch("captured_result_payloads"))),
   )
 }
 
@@ -2014,7 +2014,7 @@ test "Effect-free commit chain rejects self-identified substituted rows" {
     32,
   ).unwrap()
   let altered = final_test_reseal_captured_context(
-    captured, "\"value\":7", "\"value\":8",
+    captured, ",\"row_count\":1}}", ",\"row_count\":2}}",
   )
   assert_true(
     @run_publication.validate_effect_free_run_evidence_chain(
@@ -2029,7 +2029,7 @@ test "Effect-free commit chain rejects self-identified substituted rows" {
       4096,
       32,
     )
-    is Err(EvidenceReferenceMismatch("captured_result_values")),
+    is Err(EvidenceReferenceMismatch("captured_result_payloads")),
   )
 }
 
@@ -2238,6 +2238,9 @@ test "retained Effectful computation transfers SAME checked Result before final 
   )
   assert_eq(rows, 1)
   assert_eq(bytes, 13)
+  let snapshot = @run_publication.admit_captured_result_payload(
+    snapshot, "[{\"value\":7}]", 65536, 4096, 32,
+  ).unwrap()
   let stream = @run_publication.start_captured_result_snapshot_payload(
     snapshot, 65536,
   ).unwrap()
@@ -2402,14 +2405,21 @@ test "retained computation rejects foreign chains and serializer failure keeps o
     )
     is Err(_),
   )
-  let short = @run_publication.start_captured_result_snapshot_payload(
-    snapshot, 1,
+  assert_true(
+    @run_publication.admit_captured_result_payload(
+      snapshot, "[{\"value\":8}]", 65536, 4096, 32,
+    )
+    is Err(_),
+  )
+  let rows = @run_publication.admit_captured_result_payload(
+    snapshot, "[{\"value\":7}]", 65536, 4096, 32,
   ).unwrap()
+  let short = @run_publication.start_captured_result_snapshot_payload(rows, 1).unwrap()
   assert_true(short.next() is Err(_))
   assert_true(short.next() is Err(_))
   short.cancel()
   let cancelled = @run_publication.start_captured_result_snapshot_payload(
-    snapshot, 65536,
+    rows, 65536,
   ).unwrap()
   cancelled.next().unwrap() |> ignore
   cancelled.cancel()
@@ -2483,7 +2493,7 @@ test "retained Effectful commit loans the existing observed state protocol and r
     ordering_test_cid("a"),
     1,
     13,
-    "0".repeat(64),
+    @sha.hex(@utf8.encode("[{\"value\":7}]")),
     65536,
     4096,
     32,

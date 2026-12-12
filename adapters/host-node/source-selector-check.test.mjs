@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
+import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
@@ -55,7 +56,8 @@ const absentReason = (result, selector, pointer = '/stages/0/inputs/rows/view', 
 
 async function fixture(t, entrance, {registered = false, namespace = 'registrations',
   grant = 'allow', grantNamespace = namespace, unstable = false, accountFile, omitNamespace = false,
-  submissionRead = false, configuredModel = false, standaloneSigned = false, legacyJournal = false} = {}) {
+  submissionRead = false, configuredModel = false, standaloneSigned = false, legacyJournal = false,
+  queryNamespace = false} = {}) {
   const root = await mkdtemp(new URL(`${entrance}-`, scratch).pathname);
   const directory = join(root, 'state');
   const counts = {sourcePages: 0, physicalTarget: 0, credentials: 0, model: 0, effect: 0, resume: 0, dispatch: 0};
@@ -96,7 +98,7 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
   }
   const modelEnvironment = configuredModel ? JSON.parse(baseWire) : undefined;
   const installation = {directory, sourceProfilePath, connectorTable,
-    ...(omitNamespace ? {} : {sourceSelectorNamespace: namespace}),
+    ...(omitNamespace ? {} : queryNamespace ? {sourceNamespace: namespace} : {sourceSelectorNamespace: namespace}),
     resolveSourceSecret() {counts.credentials++; assert.fail('Check must not resolve credentials');},
     ...(!standaloneSigned ? {llm: {transport: () => [{providerId: configuredModel ? 'models/packed' : 'selector-test-model', validatePrompt: () => false,
       ...(configuredModel ? {
@@ -131,7 +133,10 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
     client = await sdk.connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'selector-token'});
   }
   const assertCheckOnly = (submitted = 0) => {
-    assert.deepEqual(journal.counts(), {
+    if (configuredModel) {
+      assert.equal(existsSync(join(directory, 'requests', 'client-requests.sqlite3')), false);
+    }
+    assert.deepEqual(submitted === 0 ? journal.countsForReadOnly() : journal.counts(), {
       runs: 0, dispatchReservations: 0, physicalReservations: 0,
       submissions: submitted, issuedSubmissions: submitted,
     });
@@ -173,6 +178,39 @@ for (const entrance of ['local', 'https']) {
     assert.equal(Object.hasOwn(retained, 'checkObservation'), false);
     assert.equal(sdk.getSubmissionCheckObservation(retained), undefined);
     assert.deepEqual(sdk.getSubmissionOutcome(rejection), outcome);
+    f.assertCheckOnly(1);
+  });
+
+  test(`${entrance}: a query namespace discloses only the authorized alias with Model installed`, async t => {
+    const root = await mkdtemp(new URL('query-namespace-', scratch).pathname);
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const accountFile = join(root, 'account.json');
+    await writeFile(accountFile, account('allow', 'registrations', true));
+    const f = await fixture(t, entrance, {configuredModel: true, queryNamespace: true, accountFile});
+    const text = 'SELECT 1 AS n FROM missing';
+    const checkOptions = {kind: 'text', scope: 'bound_input', format: 'sql'};
+    const reason = {code: 'query_alias_absent',
+      facts: {namespace: 'registrations', reference: [{value: 'missing', quoted: false}]}};
+    const checked = await f.client.check(text, checkOptions);
+    assert.equal(checked.report.verdict, 'invalid');
+    assert.deepEqual(checked.report.reasons, [reason]);
+    let original;
+    await assert.rejects(f.client.startSource(text, {format: 'sql'}), error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      original = sdk.getSubmissionOutcome(error);
+      assert.equal(original.problem.code, 'ClientProgramInvalidInput');
+      assert.deepEqual(sdk.getSubmissionCheckObservation(error).report.reasons, [reason]);
+      return true;
+    });
+    assert.deepEqual(await f.client.lookupSubmission(original.submissionRef), original);
+    await writeFile(accountFile, account('deny', 'registrations', true));
+    const denied = await f.client.check(text, checkOptions);
+    assert.equal(denied.report.verdict, 'undetermined');
+    assert.deepEqual(denied.report.reasons, []);
+    assert.deepEqual(denied.report.coverage, {limits: [], unresolved: protectedSource});
+    assert.deepEqual(await f.client.lookupSubmission(original.submissionRef), {
+      ...original, problem: {code: 'ClientProgramRejected', classification: 'operation_failed'},
+    });
     f.assertCheckOnly(1);
   });
 

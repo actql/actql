@@ -98,6 +98,73 @@ pub fn client_project_connections_entry_original_json(
 }
 
 ///|
+#export_name("clientProjectNewSalesforceMockAliases")
+pub fn client_project_new_salesforce_mock_aliases(
+  connections : @publication_host.ClientProjectConnections,
+) -> Result[@publication_host.ClientProjectSalesforceMockAliases, Unit] {
+  @publication_host.new_client_project_salesforce_mock_aliases(connections)
+}
+
+///|
+#external
+pub type ClientNodeSalesforceMockInput
+
+///|
+extern "js" fn node_salesforce_mock_input(
+  entry : @publication_host.ClientProjectSalesforceMockEntry,
+  connection : String,
+  publication_path : String,
+  resources : FixedArray[String],
+) -> ClientNodeSalesforceMockInput = "(entry, connection, publicationPath, resources) => Object.freeze({entry, connection, publicationPath, resources: Object.freeze(resources)})"
+
+///|
+#export_name("clientProjectSalesforceMockInput")
+pub fn client_project_salesforce_mock_input(
+  connections : @publication_host.ClientProjectConnections,
+  index : Int32,
+) -> Result[ClientNodeSalesforceMockInput, Unit] {
+  connections
+  .salesforce_mock(index)
+  .map(entry => {
+    node_salesforce_mock_input(
+      entry,
+      entry.connection,
+      entry.publication_path,
+      FixedArray::from_array(entry.resources),
+    )
+  })
+}
+
+///|
+#external
+pub type ClientNodeSalesforceMockQueryAlias
+
+///|
+extern "js" fn node_salesforce_mock_query_alias(
+  name : String,
+  resource : String,
+) -> ClientNodeSalesforceMockQueryAlias = "(name, resource) => Object.freeze({name, resource})"
+
+///|
+#export_name("clientProjectSalesforceMockQueryAliases")
+pub fn client_project_salesforce_mock_query_aliases(
+  aliases : @publication_host.ClientProjectSalesforceMockAliases,
+  entry : @publication_host.ClientProjectSalesforceMockEntry,
+  declaration : @client_row_source_host.RowDeclaration,
+) -> Result[FixedArray[ClientNodeSalesforceMockQueryAlias], Unit] {
+  aliases
+  .select(entry, declaration)
+  .map(selected => {
+    FixedArray::from_array(
+      selected.map(binding => {
+        let (name, resource) = binding
+        node_salesforce_mock_query_alias(name, resource)
+      }),
+    )
+  })
+}
+
+///|
 #export_name("clientProjectConnectionsLocalFileEntry")
 pub fn client_project_connections_local_file_entry(
   value : @publication_host.ClientProjectConnections,

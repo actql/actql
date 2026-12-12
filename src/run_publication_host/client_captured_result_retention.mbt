@@ -107,6 +107,7 @@ pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(
   self : Self,
 ) -> ClientJournalPhysicalKey? {
   if self.owner_required is Some(SavedSourceOwnerRequired) ||
+    self.published_captured_model ||
     (
       self.published_effect_preview is Some(_) &&
       self.original.run.publication_policy_originals is Some(_)

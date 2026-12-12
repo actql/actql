@@ -15,7 +15,6 @@ import {checked, type SynchronousRuntimeData} from '../host-common/runtime-resul
 import type {SinkWriteProgress, SinkWriteReport} from '../host-common/result-delivery.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
-import type {NodeValuesPhysicalContinuation} from './client-values-dispatch-reservation.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
 import type {NodeValuesJournal, ScopedFacts} from './client-values-journal-bootstrap.mjs';
@@ -103,7 +102,6 @@ type ResumedEffectPayloadOriginal = Pick<ResumedEffectPayload, 'binding'> & Read
     file_name: string; file: Readonly<{device: bigint; inode: bigint; size: bigint}>}>;
 }>;
 type BindResumedEffectPayload = (original: ResumedEffectPayloadOriginal) => ResumedEffectPayload;
-type EffectPhysicalClaim = Parameters<NodeValuesPhysicalContinuation<unknown>>[1];
 type PublisherAdmission<Original> = (original: Original, store: object, request: object, attempt: object,
   principal: string, connection: string, account: () => unknown, current: () => boolean,
   authorize: (stage: string, namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
@@ -190,19 +188,19 @@ type Runtime = Readonly<{
     words: readonly number[]): boolean;
   clientNodeValuesPublicationOriginal(first: AcceptedNodeValuesFirstWrite): object;
   clientInstallNodeValuesPublisher: PublisherAdmission<object>;
-  clientInstallNodeEffectCapturePublisher: PublisherAdmission<EffectPhysicalClaim>;
+  clientInstallNodeEffectCapturePublisher: PublisherAdmission<object>;
   clientCheckNodeValuesPublication(publisher: object, request: object, attempt: object, authority: string,
     stage: Stage, index?: object): unknown;
   clientPrepareNodeValuesResultPayload(host: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeInferResultPayload(original: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeSerializedResultPayload(selection: object, generation: object, ...args: PayloadRequestArguments): unknown;
-  clientPrepareNodeEffectSourcePayload(claim: EffectPhysicalClaim, publisher: object,
+  clientPrepareNodeEffectSourcePayload(capture: object, publisher: object,
     request: object, attempt: object, authority: string, inputs: unknown, memberIndex: number,
     artifact: unknown, source: unknown, stream: unknown, receipt: unknown, limits: unknown,
     maxBytes: number, maxRecordBytes: number,
     accept: (key: string, body: Uint8Array, bytes: number, bodyLimit: number, fileName: string,
       digest: string, namespace: string, custodyNamespace: string, custody: Uint8Array) => boolean): unknown;
-  clientPrepareNodeEffectDependencyPayload(claim: EffectPhysicalClaim, publisher: object,
+  clientPrepareNodeEffectDependencyPayload(capture: object, publisher: object,
     request: object, attempt: object, authority: string, inputs: unknown, localResult: number,
     artifact: unknown, stream: unknown, receipt: unknown, limits: unknown, maxBytes: number,
     accept: (key: string, body: Uint8Array, bytes: number, bodyLimit: number, fileName: string,
@@ -532,10 +530,10 @@ export function bindNodeValuesPublicationInstallation(
         }
       }
     },
-    captureEffectResult({claim, ...operation}: PublisherContext & Readonly<{
-      claim: EffectPhysicalClaim; control: FullPublicationControl;
+    captureEffectResult({captureOriginal, ...operation}: PublisherContext & Readonly<{
+      captureOriginal: object; control: FullPublicationControl;
     }>) {
-      const {port, assertCurrent} = bindPublisher(operation, claim, runtime.clientInstallNodeEffectCapturePublisher);
+      const {port, assertCurrent} = bindPublisher(operation, captureOriginal, runtime.clientInstallNodeEffectCapturePublisher);
       const result = sealResultPayload(operation, port, assertCurrent, () => false);
       return Object.freeze(Object.assign(result, {
         resultAt<Original extends object>(plan: CapturedPlan, index: number, input: CompletedPayloadOptions<Original>) {
@@ -549,7 +547,7 @@ export function bindNodeValuesPublicationInstallation(
           let initial: Parameters<BindPayloadStorage>[1] | undefined;
           const original = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
             (request, attempt) => control.withNodeEffectLocalArtifact(artifact, artifact =>
-              checked(runtime.clientPrepareNodeEffectDependencyPayload(claim, port, request, attempt, authority,
+              checked(runtime.clientPrepareNodeEffectDependencyPayload(captureOriginal, port, request, attempt, authority,
                 inputs, localResult, artifact, stream, receipt, limits, maxBytes,
                 (material, body, bytes, bodyLimit, fileName, digest, namespace) => {
                   if (namespace !== 'publication_payload') return false;
@@ -570,7 +568,7 @@ export function bindNodeValuesPublicationInstallation(
           let initial: Parameters<BindPayloadStorage>[1] | undefined;
           const original = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
             (request, attempt) => control.withNodeEffectSourcePayloadOriginals(source, artifact, (source, artifact) =>
-              checked(runtime.clientPrepareNodeEffectSourcePayload(claim, port, request, attempt, authority,
+              checked(runtime.clientPrepareNodeEffectSourcePayload(captureOriginal, port, request, attempt, authority,
                 inputs, memberIndex, artifact, source, stream, receipt, limits, maxBytes, maxRecordBytes,
                 (material, body, bytes, bodyLimit, fileName, digest, namespace, custodyNamespace, custody) => {
                   if (namespace !== 'publication_payload' || custodyNamespace !== 'effect_source_custody') return false;

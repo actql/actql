@@ -6,7 +6,10 @@ struct CapturedResultSnapshot {
   name : String
   definition : PublicationContract
   artifact : PublicationContract
-  rows : @json.CanonicalValue
+  physical_sha256 : String?
+  rows : @json.CanonicalValue?
+  replay : CapturedResultReplay?
+  row_count : Int32
   fields : Array[String]
   // Exact bare-row extent from the original successful logical hash.
   row_wire_bytes : Int32

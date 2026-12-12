@@ -41,7 +41,7 @@ export function createPhysicalHoldingRecordWriter(
   stagingDirectory: string, syncDirectory: DirectorySync,
   activePhysicalRecordWriters: Set<ActivePhysicalRecordWriter>,
 ) {
-  return async (path: string, bytes: Buffer, exclusive = true, finalDirectory?: string) => {
+  return async (path: string, bytes: Buffer, exclusive = true, finalDirectory?: string, stagingName?: string) => {
     // Existing holding publication retains its exclusive preparation fence.
     // Independent prepared-object custodies historically write concurrently;
     // they share this same Store's FD duties without a new serialization owner.
@@ -52,8 +52,12 @@ export function createPhysicalHoldingRecordWriter(
     for (const pending of activePhysicalRecordWriters) {
       if (pending.failed) fail('PublicationStoreCleanupPending');
     }
-    const temporary = resolve(stagingDirectory, `object-${randomUUID()}`);
+    if (stagingName !== undefined && !/^object-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(stagingName)) {
+      fail('InvalidPublicationObject');
+    }
+    const temporary = resolve(stagingDirectory, stagingName ?? `object-${randomUUID()}`);
     let handle: PhysicalRecordHandle | undefined;
+    let temporaryCreated = false;
     let flight: Promise<CleanupStatus> | undefined;
     const writer: ActivePhysicalRecordWriter = {cleanup: undefined, failed: false};
     activePhysicalRecordWriters.add(writer);
@@ -68,14 +72,16 @@ export function createPhysicalHoldingRecordWriter(
           if (await handle.close() === false) fail('PublicationStoreCleanupPending');
           handle = undefined;
         }
-        try { await unlink(original!.temporary); }
-        catch (error) { if ((error as CodedCause)?.code !== 'ENOENT') throw error; }
-        // A real final-name ACK retains these same synced bytes. Its removed
-        // temporary alias is not another durable allocation; exclusive open
-        // recovery already removes a crash-resurrected staging alias. Failed
-        // publication and unselected holding writers keep their original ACK.
-        if (!original!.finalNameAcknowledged) {
-          await original!.syncDirectory(original!.directory);
+        if (temporaryCreated) {
+          try { await unlink(original!.temporary); }
+          catch (error) {
+            if ((error as CodedCause)?.code !== 'ENOENT') throw error;
+          }
+          // A final-name ACK retains the synced bytes. The Store's owner can
+          // recover a staging alias. Unacknowledged writes still sync removal.
+          if (!original!.finalNameAcknowledged) {
+            await original!.syncDirectory(original!.directory);
+          }
         }
         original!.writers.delete(original!.writer);
         original = undefined;
@@ -85,6 +91,7 @@ export function createPhysicalHoldingRecordWriter(
     }});
     try {
       handle = await open(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
+      temporaryCreated = true;
       let offset = 0;
       while (offset < bytes.byteLength) {
         const {bytesWritten} = await handle.write(bytes, offset, bytes.byteLength - offset, offset);

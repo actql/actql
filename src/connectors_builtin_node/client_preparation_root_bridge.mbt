@@ -4967,6 +4967,30 @@ pub fn client_values_submit_observed(point : String, kind : String) -> String? {
 }
 
 ///|
+#export_name("clientValuesSubmitNeedsFirstPreparation")
+pub fn client_values_submit_needs_first_preparation(
+  retained : Bool,
+  refused : Bool,
+) -> Bool {
+  @publication_host.client_values_submit_needs_first_preparation(
+    retained, refused,
+  )
+}
+
+///|
+#export_name("clientValuesFirstModelRefusalIsDefinite")
+pub fn client_values_first_model_refusal_is_definite(
+  acquisitions : Int32,
+  has_serialization : () -> Bool,
+  has_installed_selection : () -> Bool,
+  consume_original_refusal : () -> Bool,
+) -> Bool {
+  @publication_host.client_values_first_model_refusal_is_definite(
+    acquisitions, has_serialization, has_installed_selection, consume_original_refusal,
+  )
+}
+
+///|
 #external
 pub type NodeValuesSubmitData
 

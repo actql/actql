@@ -30,13 +30,25 @@ pub fn[E] retain_publication_store_materials(
   schemas : Int32,
   schema_at : (Int32) -> Result[(String, Bytes), E],
   retain : (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E],
+  retain_contract? : (PublicationContract) -> Result[Bool, E],
 ) -> Result[Unit, E] {
   for ordinal in 0..<contracts {
     let contract = match contract_at(ordinal) {
       Ok(contract) => contract
       Err(issue) => return Err(issue)
     }
-    if retain(ContractWire, contract.identity, @utf8.encode(contract.wire))
+    if retain_contract is Some(write) {
+      match write(contract) {
+        Ok(true) => continue
+        Ok(false) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    if retain(
+        ContractWire,
+        contract.identity,
+        @utf8.encode(publication_contract_json(contract)),
+      )
       is Err(issue) {
       return Err(issue)
     }
@@ -170,6 +182,7 @@ fn[E] PublicationCommitStoreRows::visit_materials(
   self : PublicationCommitStoreRows,
   invalid : (PublicationCommitIssue) -> E,
   visit : (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E],
+  retain_contract? : (PublicationContract) -> Result[Bool, E],
 ) -> Result[Unit, E] {
   let preparation = self.preparation
   let view = self.view
@@ -183,5 +196,6 @@ fn[E] PublicationCommitStoreRows::visit_materials(
     self.schemas.length(),
     ordinal => Ok(self.schemas[ordinal]),
     visit,
+    retain_contract?,
   )
 }

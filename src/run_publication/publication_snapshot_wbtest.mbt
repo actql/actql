@@ -11,9 +11,10 @@ fn snapshot_index_entry(
   {
     name: "public_index_entry",
     identity_field: "public_index_entry_cid",
+    replay_wire_digest: None,
     wire_usage: None,
     identity,
-    wire,
+    wire: Some(wire),
     value: parse_contract_wire(wire, 4096, 128, 16).unwrap(),
   }
 }

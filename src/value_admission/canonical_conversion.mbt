@@ -169,6 +169,7 @@ fn conversion_frame(
         return cursor.value is Some(_)
       }
       match value {
+        @identity.ReplayedArray(_) => return false
         @identity.Null => cursor.value = Some(Null)
         @identity.Bool(value) => cursor.value = Some(Boolean(value))
         @identity.Number(value) => cursor.value = number_value(value)

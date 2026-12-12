@@ -10,6 +10,9 @@ struct ClientProgramPublication {
   mut publication_invocation : @publication.PublicationContract?
   row_bound : Int32?
   snapshot_prequoted : Bool
+  sealed_replay : Bool
+  mut replay_workspace : Int64
+  mut replay_row_bytes : Int32
   mut retained_quote : Int64
   mut execution_quote : Int64
   holder : @resources.PreparationBodyBorrow[
@@ -50,6 +53,7 @@ let publication_projection_execution : Int64 = 401392L
 pub fn reserve_program_publication(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
+  sealed_replay~ : Bool = false,
 ) -> Result[ClientProgramPublication, ClientClosedValuesPreparationIssue] {
   let holder = match managed_run_publication_body(owner, prepared) {
     Err(issue) => return Err(issue)
@@ -73,8 +77,11 @@ pub fn reserve_program_publication(
       source_free.capacity_plan
     }
   }
-  let mut snapshot_prequoted = plan.scalar_demand is Some(_) ||
-    plan.value_node_demand is Some(_)
+  // Sealed replay uses the actual writer extent and maximum row width. The
+  // initial phase reserves the same controls and leaves the row quote to the
+  // exact Result, before the replay descriptor and its read windows are made.
+  let mut snapshot_prequoted = !sealed_replay &&
+    (plan.scalar_demand is Some(_) || plan.value_node_demand is Some(_))
   let (inventory, rows, text) = match plan.scalar_demand {
     Some(demand) => {
       guard plan.schema_inventory is Some(inventory) &&
@@ -154,7 +161,7 @@ pub fn reserve_program_publication(
   }
   let mut retained = 0L
   let mut execution = 0L
-  if inventory is Some(inventory) {
+  if snapshot_prequoted && inventory is Some(inventory) {
     guard scalar_snapshot_layout(
         inventory.fields,
         inventory.names,
@@ -249,6 +256,9 @@ pub fn reserve_program_publication(
     publication_invocation: owner.publication_invocation,
     row_bound: Some(rows),
     snapshot_prequoted,
+    sealed_replay,
+    replay_workspace: 0L,
+    replay_row_bytes: 0,
     retained_quote: total_r,
     execution_quote: total_e,
     holder,

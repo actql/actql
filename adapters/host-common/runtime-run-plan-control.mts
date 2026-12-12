@@ -1,7 +1,7 @@
-import {validWirePlanViewShape} from '../../packages/client-wire/index.mjs';
 import {checked} from './runtime-result.mjs';
 import {runtimeField, runtimeIsError} from './compiler-binding.generated.mjs';
-import type {WireControlOperationLookup} from '../../packages/client-wire/interactive-control.generated.js';
+import type {WireControlOperationLookup, WireRunPlanView} from '../../packages/client-wire/interactive-control.generated.js';
+import type {WireRunRef} from '../../packages/client-wire/index.js';
 
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Contract = Readonly<{identity: string; wire: string}>;
@@ -11,6 +11,19 @@ type ControlHistoryJournal = Readonly<{
   controlHistoryDefinitionLimit: number;
 }>;
 type PlanWires = Readonly<{compiledPlanWire: string; planViewWire: string}>;
+type RunPlanOutcome = {wire: string} | {failure: unknown};
+type RunPlanAuthorization = () => boolean | PromiseLike<boolean>;
+type RunPlanLive = () => undefined;
+export type RunPlanJournalOriginal<Definition = unknown> = Readonly<{
+  runDefinition: Definition;
+  programDefinitionCid: string;
+  runAdmissionEvidence?: Readonly<{logicalPlanOriginal?: PlanWires}>;
+}>;
+export type NodeRunPlan = (namespaceId: string, scopeCid: string, runDefinitionCid: string,
+  bytes: number, nodes: number, depth: number, authorize: RunPlanAuthorization, live: RunPlanLive,
+  lookup: () => readonly [unknown, string, PlanWires?] | undefined) => Promise<RunPlanOutcome>;
+export type ReadRunPlan = (ref: WireRunRef, limits: Limits, authorize: RunPlanAuthorization,
+  live: RunPlanLive, lookup: () => RunPlanJournalOriginal | undefined) => Promise<WireRunPlanView>;
 export type SavedRunPlanOriginal = Readonly<{definitionWire: string; programDefinitionCid: string;
   admissionEvidenceWire?: string; compiledPlanWire?: string; planViewWire?: string}>;
 type PlanEvidence = Readonly<{prepared: unknown; authorization: unknown}>;
@@ -46,8 +59,6 @@ type RunPlanOwner = {
 type RunPlanControl = Readonly<{
   originalRunPlanAdmissionEvidence(selected: unknown, definition: Contract,
     programCid: string, evidence: PlanEvidence | undefined): PlanWires | undefined;
-  admit(name: string, wire: string, limits: Limits): Contract;
-  admitRunEvidence(name: string, wire: string, limits: Limits): unknown;
 }>;
 
 // The installed Common namespace keeps its opaque compiler and evidence types.
@@ -60,8 +71,9 @@ type CommonRunPlanBindings = Readonly<{
   clientProgramCaptureRequestOriginalExplanation(original: unknown, compiled: unknown,
     definition: unknown): unknown;
   clientProgramCheckCompiledRunDefinition(compiled: unknown, definition: unknown): boolean;
-  clientProgramCheckSavedRunPlanBinding(plan: unknown, definition: unknown, viewPlanCid: string,
-    programCid: string, readMap: () => unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
+  clientNodeReadRunPlan: NodeRunPlan;
+  clientNodeReadStoredRunPlan(original: PlanWires, definition: unknown, programCid: string,
+    bytes: number, nodes: number, depth: number): RunPlanOutcome;
   clientProgramSameSavedRunPlanOriginal(definition: string, admission: string | undefined, program: string,
     compiledPlan: string | undefined, planView: string | undefined, currentDefinition: string,
     currentAdmission: string | undefined, currentProgram: string, currentCompiledPlan: string | undefined,
@@ -317,28 +329,24 @@ export function createRunPlanControls(moon: CommonRunPlanBindings, {
         original.programDefinitionCid, original.compiledPlanWire, original.planViewWire, current.definitionWire,
         current.admissionEvidenceWire, current.programDefinitionCid, current.compiledPlanWire, current.planViewWire);
     },
+    async readRunPlan(ref: WireRunRef, limits: Limits, authorize: RunPlanAuthorization,
+        live: RunPlanLive, lookup: () => RunPlanJournalOriginal | undefined) {
+      const outcome = await moon.clientNodeReadRunPlan(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
+        limits.maxWireBytes, limits.maxNodes, limits.maxDepth, authorize, live, () => {
+          const original = lookup();
+          return original && [token(original.runDefinition), original.programDefinitionCid,
+            original.runAdmissionEvidence?.logicalPlanOriginal];
+        });
+      if ('failure' in outcome) throw outcome.failure;
+      return JSON.parse(outcome.wire) as WireRunPlanView;
+    },
     readStoredRunPlanOriginal(original: PlanWires, definition: Contract, programCid: string, limits: Limits) {
       const run = token(definition);
       issuanceLimits(limits, 'Original Run plan');
-      if (original === null || typeof original !== 'object' || Array.isArray(original) ||
-          Object.keys(original).sort().join(',') !== 'compiledPlanWire,planViewWire' ||
-          limits.maxWireBytes < 1 || limits.maxNodes < 1 || limits.maxDepth < 1 ||
-          ['compiledPlanWire', 'planViewWire'].some(field =>
-            typeof original[field as keyof PlanWires] !== 'string' || Buffer.byteLength(original[field as keyof PlanWires]) > limits.maxWireBytes)) {
-        throw new TypeError('Invalid Client original plan evidence');
-      }
-      const plan = token(currentControl().admit('compiled_plan', original.compiledPlanWire, limits));
-      const view = JSON.parse(original.planViewWire);
-      if (!validWirePlanViewShape(view)) throw new TypeError('Foreign Client original plan evidence');
-      if (typeof moon.clientProgramCheckSavedRunPlanBinding !== 'function') {
-        throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
-      }
-      const readMap = () => evidenceToken(currentControl().admitRunEvidence('logical_map', JSON.stringify(view.logical_map), limits));
-      if (compiledRunResult(moon.clientProgramCheckSavedRunPlanBinding(plan, run, view.compiled_plan_cid, programCid,
-        readMap, limits.maxWireBytes, limits.maxNodes, limits.maxDepth), 'RunHostOriginalMapRejected') !== true) {
-        throw new TypeError('Foreign Client original plan evidence');
-      }
-      return original.planViewWire;
+      const outcome = moon.clientNodeReadStoredRunPlan(original, run, programCid,
+        limits.maxWireBytes, limits.maxNodes, limits.maxDepth);
+      if ('failure' in outcome) throw outcome.failure;
+      return outcome.wire;
     },
   };
 }

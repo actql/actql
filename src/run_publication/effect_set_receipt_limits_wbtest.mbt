@@ -14,8 +14,8 @@ fn receipt_limits_original(
   ).unwrap()
   let original = admit_effect_set_apply_receipt_evidence(
     preview,
-    set.wire,
-    [entry.wire],
+    publication_contract_json(set),
+    [publication_contract_json(entry)],
     16384,
     512,
     16,
@@ -26,10 +26,10 @@ fn receipt_limits_original(
 ///|
 test "Set closure tighter limits include the original entry beyond the Set envelope" {
   let (original, set, entry) = receipt_limits_original("applied")
-  let bytes = @utf8.encode(entry.wire).length()
+  let bytes = @utf8.encode(publication_contract_json(entry)).length()
   // Independent closed shape: root + seven fields + row object + six fields.
   assert_eq(original.member_wire_usage, Some((bytes, 15, 3)))
-  assert_true(bytes > @utf8.encode(set.wire).length())
+  assert_true(bytes > @utf8.encode(publication_contract_json(set)).length())
   assert_eq(
     effect_set_apply_receipt_check_limits(original, bytes, 15, 3),
     Ok(()),
@@ -66,15 +66,15 @@ test "Set closure usage includes every original entry without retaining their tr
   ).unwrap()
   let original = admit_effect_set_apply_receipt_evidence(
     preview,
-    set.wire,
-    [first.wire, second.wire],
+    publication_contract_json(set),
+    [publication_contract_json(first), publication_contract_json(second)],
     16384,
     512,
     16,
   ).unwrap()
   let bytes = Int32::max(
-    @utf8.encode(first.wire).length(),
-    @utf8.encode(second.wire).length(),
+    @utf8.encode(publication_contract_json(first)).length(),
+    @utf8.encode(publication_contract_json(second)).length(),
   )
   // The second row adds the independently required rollback receipt field.
   assert_eq(original.member_wire_usage, Some((bytes, 16, 3)))

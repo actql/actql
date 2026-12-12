@@ -134,12 +134,12 @@ export function runNativeRelationInputEmitter(repository: string, targetDirector
   // Fresh setup must not silently select a separate diagnostic input root.
   delete selectedEnv.ACTQL_TEST_NATIVE_RELATION_AUDIT_ROOT;
   Object.assign(selectedEnv, outputs);
-  const args = ['--target', 'js', '-j', '2', '--target-dir', targetDirectory,
+  const args = ['--target', 'js', '--include-skipped', '-j', '2', '--target-dir', targetDirectory,
     'src/native_relation_fixture_inputs'];
   execute(process.execPath, ['--input-type=module', '-e',
     "import {runFocusedTests} from './scripts/test-execution.mjs'; " +
     "process.exitCode = runFocusedTests('moon', " + JSON.stringify(args) +
-    ', {timeout: ' + seconds * 1000 + ', expectedTests: 3});'],
+    ', {timeout: ' + seconds * 1000 + ', requireAllPassed: true});'],
   {cwd: repository, env: selectedEnv, encoding: 'utf8', timeout: (seconds + 10) * 1000,
     maxBuffer: 8 * 1024 ** 2});
 }

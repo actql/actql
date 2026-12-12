@@ -6,10 +6,13 @@ import type {createDeclaredFileInstallationInventory} from './declared-file-inst
 import {assertDeclaredFileInstallationInventory} from './declared-file-installation.mjs';
 import {resolve} from 'node:path';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
+import {runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {rowSourceMapping} from '../host-node/installed-row-source-mapping.mjs';
 import type {RowSourceMappingRuntime} from '../host-node/installed-row-source-mapping.mjs';
 import {readBoundedConfigurationUtf8} from '../host-node/source-profile-json.mjs';
+import {preparePublishedSalesforceMockDeclaration} from '../connectors/salesforce/host/installed-salesforce-source.mjs';
+import {readSalesforcePublicationGeneration} from '../connectors/salesforce/host/salesforce-publication.mjs';
 import {declaredProjectCatalogJsonParseConstructionGeometry,
   declaredProjectCatalogEntryHostConstructionGeometry,
   declaredProjectCatalogSavedInputArraysConstructionGeometry,
@@ -41,6 +44,7 @@ type View = Readonly<{
   resource_identity?: unknown; data_classification?: unknown;
 }>;
 type QueryAlias = Readonly<{name: string; resource: string; request?: object}>;
+type SalesforceMockInput = Readonly<{entry: object; connection: string; publicationPath: string; resources: readonly string[]}>;
 type OrderedFileIdentity = Readonly<{kind: 'tuple'; fields: readonly string[]}>;
 type FilePrimaryIdentity = string | OrderedFileIdentity;
 type DataBinding = Readonly<{resource: string; items_path: readonly string[]; key_path: readonly string[];
@@ -99,6 +103,11 @@ type CatalogBindings = Readonly<{
   clientProjectConnectionsCount(connections: unknown): number;
   clientProjectConnectionsName(connections: unknown, index: number): string | undefined;
   clientProjectConnectionsConnector(connections: unknown, index: number): string | undefined;
+  clientProjectConnectionsEntryOriginalJson(connections: unknown, index: number): string | undefined;
+  clientProjectConnectionsAdmissionConstructionCapacity(wire: string): unknown;
+  clientProjectNewSalesforceMockAliases(connections: unknown): unknown;
+  clientProjectSalesforceMockInput(connections: unknown, index: number): unknown;
+  clientProjectSalesforceMockQueryAliases(aliases: unknown, entry: object, declaration: unknown): unknown;
   clientProgramRowSourceRestoreRelationDeclaration(connector: string, registration: string, revision: string,
     views: string, expectedCatalogCid: string | undefined): unknown;
   clientProgramRowSourceDeclarationJson(declaration: unknown): string | undefined;
@@ -136,6 +145,7 @@ type CatalogSource<Key extends FilePrimaryIdentity = FilePrimaryIdentity> = Read
   declaration: unknown; wire: string; physical: readonly PhysicalBinding<Key>[]; writes: readonly PublishedWrite<Key>[];
   fileBindings: readonly FileBinding[]; scopeCid: string; sourceMember?: Member; sourcePrepared: Restored;
   effectMember?: Member; effectPrepared?: EffectPrepared;
+  seedRows?: true;
   catalogue: Readonly<{
     connection: string; connectorId: string; provider: string; registration: string; revision: string;
     views: readonly Readonly<SavedView>[]; queryAliases: readonly QueryAlias[];
@@ -224,7 +234,64 @@ export async function loadDeclaredProjectCatalog(moon: Runtime, options: Catalog
   options = capturedCatalogOptions(options);
   assertDeclaredFileInstallationInventory(options?.installationInventory, moon,
     options?.connectionOriginal?.project);
+  if (options.catalogFile === undefined) return loadPublishedSalesforceMockCatalog(moon, options);
   return projectDeclaredCatalog(moon, options);
+}
+
+async function loadPublishedSalesforceMockCatalog(moon: Runtime, {directory, dataFile,
+  connections, connectionOriginal, assertCurrent, installationInventory}: CatalogOptions) {
+  if (!text(directory) || !text(dataFile) || typeof assertCurrent !== 'function' ||
+      installationInventory === undefined || !object(connections) || connectionOriginal?.connections !== connections ||
+      typeof connectionOriginal?.wire !== 'string') fail('InstalledMockCatalogueUnavailable');
+  const {clientProjectConnectionsCount: count, clientProjectConnectionsEntryOriginalJson: originalEntry,
+    clientProjectConnectionsAdmissionConstructionCapacity: quoteEntry,
+    clientProjectNewSalesforceMockAliases: newAliases, clientProjectSalesforceMockInput: readInput,
+    clientProjectSalesforceMockQueryAliases: queryAliases,
+    clientProgramInstalledSourceConstructionCapacity: quote} = moon;
+  if (!count || !originalEntry || !quoteEntry || !newAliases || !readInput || !queryAliases || !quote) {
+    fail('InstalledProjectRuntimeUnavailable');
+  }
+  const project = <Value,>(result: unknown) => runtimeIsError(result) ? invalid() : checked(result) as Value;
+  const aliases = project<object>(newAliases(connections));
+  const size = count(connections);
+  const funded = <Value extends NativeValue>(body: string, project: () => Value) =>
+    installationInventory.prepareMetadataInput<Value>(Object.freeze({
+      capacity() {
+        const {retained, workspace} = declaredProjectCatalogJsonParseConstructionGeometry(body);
+        return checked(Reflect.apply(quote, moon, [retained.nodes, retained.text, retained.wire,
+          workspace.nodes, workspace.text, workspace.wire]));
+      }, project,
+    }));
+  const sources: CatalogSource[] = [];
+  for (let index = 0; index < size; index++) {
+    assertCurrent();
+    const {entry, connection, publicationPath, resources} = installationInventory.prepareMetadataInput(Object.freeze({
+      capacity: () => quoteEntry(originalEntry(connections, index)!),
+      project: () => project<SalesforceMockInput>(readInput(connections, index)),
+    }));
+    const sourceMember = await installationInventory.begin(connectionOriginal, index, 'source', true);
+    const published = await readSalesforcePublicationGeneration(resolve(directory, publicationPath),
+      (path, {maxBytes}) => installationInventory.readMetadataUtf8(path, maxBytes),
+      body => funded(body, () => Object.freeze({value: JSON.parse(body) as unknown})).value);
+    assertCurrent();
+    const sourcePrepared = preparePublishedSalesforceMockDeclaration(
+      moon as unknown as Parameters<typeof preparePublishedSalesforceMockDeclaration>[0],
+      {generation: published.generation, connectorId: connection, resources}, sourceMember);
+    const declaration = sourcePrepared.declaration, publishedWire = sourcePrepared.wire;
+    if (declaration === undefined || typeof publishedWire !== 'string') invalid();
+    const source = funded(publishedWire, () => {
+      const {views} = sourcePrepared.declared as unknown as Readonly<{views: readonly SavedView[]}>;
+      const selected = project<readonly QueryAlias[]>(queryAliases(aliases, entry, declaration));
+      return Object.freeze({declaration, wire: publishedWire, physical: [], writes: [], fileBindings: [],
+        scopeCid: published.generationCid, sourceMember, sourcePrepared, seedRows: true as const,
+        catalogue: Object.freeze({connection, connectorId: connection, provider: 'salesforce',
+          registration: 'salesforce', revision: 'salesforce/0.1', views, queryAliases: selected, updateAliases: []})});
+    });
+    sources.push(source);
+  }
+  assertCurrent();
+  return Object.freeze({original: connections as NativeValue, originalWire: connectionOriginal.wire,
+    sources: Object.freeze(sources), writables: Object.freeze([]), fileReadDeclarations: undefined});
 }
 
 // Metadata-only inspection is explicit. Its result has no issued installation

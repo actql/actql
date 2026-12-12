@@ -68,7 +68,7 @@ type Runtime = Readonly<{
   clientRestoreNodeValuesStart(saved: object, compiled: object, definition: object,
     request: object, publication: NodeValuesPublicationBinding, installed: object,
     sources: SourceAcquisitionOriginals['originals'] | undefined, retention: object | undefined,
-    read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
+    read: ReadBody, fund: FundConstruction, current: () => boolean, reopenDebug: boolean): unknown;
   clientInspectNodeSourcePhysicalStart(saved: object, read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
 }>;
 type Originals = Readonly<{
@@ -138,14 +138,14 @@ const currentHeader = (rows: Rows): ReadHeader => (namespace, key, present, abse
 export function restoreNodeValuesStart(moon: unknown, store: Store,
     saved: object, compiled: object, definition: object, request: object, publication: NodeValuesPublicationBinding,
     installed: object, sources: SourceAcquisitionOriginals['originals'] | undefined, retention: object | undefined,
-    fundBody: FundBody, fundConstruction: FundConstruction, current: () => boolean) {
+    fundBody: FundBody, fundConstruction: FundConstruction, current: () => boolean, reopenDebug = false) {
   const runtime = moon as Pick<Runtime, 'clientRestoreNodeValuesStart'>;
   return store.read(rows => {
     const outcome = runtime.clientRestoreNodeValuesStart(saved, compiled,
       definition, request, publication, installed, sources, retention, currentBody(rows, fundBody), fundConstruction, () => {
         rows.matchExact([]);
         return current() === true;
-      });
+      }, reopenDebug);
     if (runtimeIsError(outcome)) {
       const code = runtimeField(outcome, 0);
       if (code === 'ClientRunStartDenied' || code === 'ClientSubmissionUnresolvable') throw Object.assign(new Error(code), {code});

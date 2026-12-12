@@ -47,6 +47,46 @@ export function nodeTestArguments(args: readonly string[]) {
     ...args.filter(arg => arg !== '--test')];
 }
 
+export function countRegisteredNodeTests(files: readonly string[], pattern: RegExp,
+  {cwd, env}: Pick<FocusedOptions, 'cwd' | 'env'>) {
+  // Discover authored registrations in an isolated process without running test bodies.
+  const collect = `
+    import {registerHooks} from 'node:module';
+    import {resolve} from 'node:path';
+    import {pathToFileURL} from 'node:url';
+    const module = 'data:text/javascript,' + encodeURIComponent(
+      "export const names = []; export const cleanups = [];" +
+      "export function test(name) { names.push(name); }" +
+      "export function after(fn) { cleanups.push(fn); }" +
+      "Object.assign(test, {skip: test, todo: test, only: test, after}); export default test;"
+    );
+    const {names, cleanups} = await import(module);
+    const hooks = registerHooks({resolve(specifier, context, nextResolve) {
+      return specifier === 'node:test' ? {url: module, shortCircuit: true}
+        : nextResolve(specifier, context);
+    }});
+    try {
+      for (const file of process.argv.slice(1)) await import(pathToFileURL(resolve(file)).href);
+    } finally {
+      hooks.deregister();
+      for (const cleanup of cleanups) await cleanup();
+    }
+    console.log('ACTQL_TEST_REGISTRATIONS ' + JSON.stringify(names));
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', collect, ...files],
+    {cwd, env, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL'});
+  if (result.error || result.status !== 0) {
+    throw new Error(`Unable to discover Node tests: ${result.stderr}`, {cause: result.error});
+  }
+  const marker = 'ACTQL_TEST_REGISTRATIONS ';
+  const rows = result.stdout.split(/\r?\n/u).filter(line => line.startsWith(marker));
+  if (rows.length !== 1) throw new Error('Missing or duplicate Node test registrations');
+  const names = JSON.parse(rows[0].slice(marker.length)) as string[];
+  const selected = names.filter(name => pattern.test(name));
+  if (selected.length === 0) throw new Error('No registered Node test matches the selection');
+  return selected.length;
+}
+
 export function parseTestExecution(kind: string, output: string): ParsedExecution {
   const groups: Counts[] = [];
   let success = true;
@@ -131,6 +171,14 @@ export function assertTestExecution(kind: string, command: string, args: readonl
   return checked;
 }
 
+export function assertAllTestsPassed(kind: string, command: string, args: readonly string[], result: ProcessResult) {
+  const checked = assertTestExecution(kind, command, args, result);
+  if (checked.counts!.tests !== checked.counts!.passed) {
+    throw new Error(checked.diagnostic + '; not every discovered case passed');
+  }
+  return checked;
+}
+
 export function runFocusedTests(kind: string, args: readonly string[], options: FocusedOptions = {}) {
   if (kind !== 'node' && kind !== 'moon') throw new Error(`Unknown test kind: ${kind}`);
   const command = kind === 'node' ? process.execPath : 'moon';
@@ -140,8 +188,8 @@ export function runFocusedTests(kind: string, args: readonly string[], options: 
   if (expectedTests !== undefined && (!Number.isSafeInteger(expectedTests) || expectedTests < 1)) {
     throw new Error('Expected test count must be a positive safe integer');
   }
-  if (typeof requireAllPassed !== 'boolean' || (requireAllPassed && kind !== 'node')) {
-    throw new Error('Complete discovered-case execution requires Node tests');
+  if (typeof requireAllPassed !== 'boolean') {
+    throw new Error('Complete discovered-case execution must be a boolean');
   }
   const env = options.env ?? process.env;
   let evidence: ReturnType<typeof createCommandEvidence> | undefined, evidenceError: unknown,

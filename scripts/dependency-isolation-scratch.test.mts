@@ -29,6 +29,14 @@ function fixture(t: TestContext, script: string, mode: FixtureMode = 'passed') {
   }
   writeFileSync(join(checkout, 'package.json'), '{"type":"module"}');
   writeFileSync(join(checkout, 'scripts/node-host-fixtures.mjs'), '');
+  writeFileSync(join(checkout, 'scripts/build-node-directory-native.mjs'), `
+import {mkdirSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+export function buildNodeDirectoryNative({destination}) {
+  const directory = join(destination, '_build/native');
+  mkdirSync(directory, {recursive: true});
+  writeFileSync(join(directory, 'directory-original.json'), 'native Files build evidence');
+}`);
   writeFileSync(join(checkout, 'scripts/portable-core.mjs'), `
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -40,7 +48,10 @@ export function copyProductionCore(root, isolated) {
   writeFileSync(join(checkout, 'scripts/node-host-subset-fixture.mjs'), `
 import {originalWire} from '../packages/client-wire/index.mjs';
 if (!originalWire) throw new Error('missing original Client wire closure');
-import {writeFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
+if (readFileSync('_build/native/directory-original.json', 'utf8') !== 'native Files build evidence') {
+  throw new Error('missing isolated native Files build');
+}
 writeFileSync('diagnostic', 'node evidence');
 ${mode === 'failed' ? "throw new Error('original isolation child failure');" : ''}`);
   for (const name of ['scripts/connector-node-bundles.test.mjs',

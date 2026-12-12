@@ -183,16 +183,96 @@ fn[T] node_publication_sqlite_outcome(
 }
 
 ///|
+priv struct NodeEffectSourcePublicationInputs {
+  definition : @publication.PublicationContract
+  authority : String
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact]
+  max_record_bytes : Int32
+  access : ClientNodeEffectJournalAccess
+}
+
+///|
+fn NodeEffectSourcePublicationInputs::stage(
+  self : Self,
+  read : @node_sqlite.SqliteRecordLoan,
+  write : @node_sqlite.SqliteRecordWriteLoan,
+) -> Result[
+  FixedArray[@publication_host.ClientJournalPhysicalRow],
+  ClientNodePublicationWriteIssue,
+] {
+  let records = client_bind_node_publication_read(
+    read,
+    self.access.fund_body,
+    None,
+  )
+  let originals = Array(capacity=self.sources.length())
+  let definition = @publication.publication_contract_json(self.definition)
+  for source in self.sources {
+    let key = @publication.captured_effect_source_holding_cid(source)
+    guard @publication.captured_effect_source_payload_facts(
+        source,
+        self.definition,
+      )
+      is Some(_) &&
+      read_node_effect_source_custody_original(
+        records,
+        key,
+        self.authority,
+        self.max_record_bytes,
+      )
+      is Ok(original) &&
+      original.row.revision == 0L &&
+      original.custody.run_wire == definition &&
+      original.custody.source_wire ==
+      @publication.captured_effect_source_artifact_json(source) else {
+      return Err(OriginalChanged)
+    }
+    let row = original.row
+    guard write.replace_exact_at(
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      row.key,
+      { revision: row.revision, body: row.body, },
+      NODE_EFFECT_CUSTODY_PUBLISHED,
+      row.body,
+    ) else {
+      return Err(OriginalChanged)
+    }
+    originals.push(row)
+  }
+  Ok(FixedArray::from_array(originals))
+}
+
+///|
+fn node_published_effect_inputs_match(
+  loan : @node_sqlite.SqliteRecordLoan,
+  originals : FixedArray[@publication_host.ClientJournalPhysicalRow],
+) -> Bool {
+  originals
+  .iter()
+  .all(row => {
+    loan.matches(
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      row.key,
+      Some({ revision: NODE_EFFECT_CUSTODY_PUBLISHED, body: row.body, }),
+    )
+  })
+}
+
+///|
 fn NodeCommittedPublication::apply(
   self : Self,
   plan : @publication.CommittedPublicationPlan,
   store : NodePublicationStore,
   current : () -> Unit,
   run_write? : @publication_host.ClientJournalPhysicalWritePlan,
+  effect_inputs? : NodeEffectSourcePublicationInputs,
 ) -> Result[
   @publication.CommittedPublicationAcknowledgement,
   ClientNodePublicationWriteIssue,
 ] {
+  let staged_effect_inputs : Ref[
+    FixedArray[@publication_host.ClientJournalPhysicalRow],
+  ] = Ref([])
   plan.commit(
     node_committed_publication_issue,
     IndexConflict,
@@ -221,6 +301,15 @@ fn NodeCommittedPublication::apply(
               Some(_) => Err(OriginalChanged)
             }
           })
+          .bind(_ => {
+            match effect_inputs {
+              None => Ok(())
+              Some(inputs) =>
+                inputs
+                .stage(read, write)
+                .map(originals => staged_effect_inputs.val = originals)
+            }
+          })
         if staged is Err(issue) {
           @node_journal.abort_write(client_node_publication_write_error(issue))
           return
@@ -244,6 +333,12 @@ fn NodeCommittedPublication::apply(
         compare((namespace_name, key, body) => {
           exact_publication_row(loan, namespace_name, key, body)
         }).bind(_ => {
+          guard node_published_effect_inputs_match(
+            loan,
+            staged_effect_inputs.val,
+          ) else {
+            return Err(OriginalChanged)
+          }
           match run_write {
             Some(completion) if !completion.matches_successor((
                 namespace_name,
@@ -421,6 +516,7 @@ pub(all) struct ClientNodeEffectPublicationCapture {
 pub struct ClientNodeResumedEffectPublication {
   preparation : @publication.PublicationCommitPreparation
   evidence : @publication.EffectfulFinalRunEvidence
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact]
 }
 
 ///|
@@ -435,6 +531,7 @@ pub fn client_prepare_node_resumed_effect_publication(
   now : Int64,
   limits : @publication.CommittedPublicationLimits,
   max_workspace : Int32,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
 ) -> Result[ClientNodeResumedEffectPublication, ClientNodePublicationWriteIssue] {
   let { wire_bytes, nodes, depth, } = limits
   let definition = opened.material.original.definition
@@ -456,6 +553,7 @@ pub fn client_prepare_node_resumed_effect_publication(
       depth,
     )
     is Ok(computation) &&
+    computation.matches_source_holdings(sources) &&
     @publication.issue_retained_effectful_final_run_from_outcomes(
       computation,
       capture.derivations.iter().collect(),
@@ -488,7 +586,7 @@ pub fn client_prepare_node_resumed_effect_publication(
     is Ok(preparation) else {
     return Err(OriginalChanged)
   }
-  Ok({ preparation, evidence, })
+  Ok({ preparation, evidence, sources, })
 }
 
 ///|
@@ -578,7 +676,7 @@ pub fn client_commit_node_resumed_effect_publication(
   access : ClientNodeEffectPublisherAccess,
 ) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
   access.journal.assert_current()
-  let { preparation, evidence, } = draft
+  let { preparation, evidence, sources, } = draft
   match finish_node_values_stored_work(steps => preparation.advance(steps)) {
     Ok(_) => ()
     Err(Commit(issue)) => return Err(CommitPlanFailure(issue))
@@ -698,6 +796,13 @@ pub fn client_commit_node_resumed_effect_publication(
           store,
           () => access.journal.assert_current(),
           run_write=terminal,
+          effect_inputs={
+            definition: opened.material.original.definition,
+            authority,
+            sources,
+            max_record_bytes: limits.wire_bytes,
+            access: access.journal,
+          },
         )
         .bind(acknowledgement => {
           let recovered = acknowledgement is @publication.CommitRecovered

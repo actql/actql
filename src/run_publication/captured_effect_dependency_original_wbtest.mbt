@@ -12,7 +12,7 @@ test "typed Publication dependency borrows its original while preserving strict 
     "acquisition_scope", original, bytes, nodes, depth,
   ).unwrap()
   assert_true(physical_equal(body.value, original.value))
-  assert_eq(body.wire, original.wire)
+  assert_eq(body.wire, publication_contract_json(original))
   assert_eq(body.node.identity, original.identity)
   assert_eq(body.node.canonical_bytes, bytes)
   assert_eq(body.wire_usage, Some((bytes, nodes, depth)))
@@ -41,7 +41,7 @@ test "typed Publication dependency borrows its original while preserving strict 
   }
   let admitted = admit_publication_effect_dependency_body(
     "acquisition_scope",
-    original.wire,
+    publication_contract_json(original),
     bytes,
     nodes,
     depth,

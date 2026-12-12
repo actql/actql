@@ -5,9 +5,10 @@ test "two Source custody cells preserve the original identity and cannot collide
   let definition : PublicationContract = {
     name: "run_definition",
     identity_field: "run_definition_cid",
+    replay_wire_digest: None,
     wire_usage: None,
     identity: "sha256:" + "a".repeat(64),
-    wire: "{}",
+    wire: Some("{}"),
     value: @json.from_json(Json::null(), 1, 1, 1),
   }
   let store = "sha256:" + "b".repeat(64)
@@ -43,9 +44,10 @@ test "Source custody addresses the original complete coordinate inventory withou
   let definition : PublicationContract = {
     name: "run_definition",
     identity_field: "run_definition_cid",
+    replay_wire_digest: None,
     wire_usage: None,
     identity: "sha256:" + "a".repeat(64),
-    wire: "{}",
+    wire: Some("{}"),
     value: @json.from_json(Json::null(), 1, 1, 1),
   }
   let store = "sha256:" + "b".repeat(64)
@@ -92,9 +94,10 @@ test "scoped Model custody uses the canonical independent preimage" {
   let definition : PublicationContract = {
     name: "run_definition",
     identity_field: "run_definition_cid",
+    replay_wire_digest: None,
     wire_usage: None,
     identity: "sha256:" + "a".repeat(64),
-    wire: "{}",
+    wire: Some("{}"),
     value: @json.from_json(Json::null(), 1, 1, 1),
   }
   assert_eq(
@@ -119,9 +122,10 @@ test "raw Model custody separates the original entered bytes and settled descrip
   let definition : PublicationContract = {
     name: "run_definition",
     identity_field: "run_definition_cid",
+    replay_wire_digest: None,
     wire_usage: None,
     identity: "sha256:" + "a".repeat(64),
-    wire: "{}",
+    wire: Some("{}"),
     value: @json.from_json(Json::null(), 1, 1, 1),
   }
   let store = "sha256:" + "b".repeat(64)

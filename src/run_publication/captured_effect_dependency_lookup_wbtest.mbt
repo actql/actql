@@ -21,7 +21,7 @@ test "Lookup accounting dependency keeps original barrier batch and relation ref
   let body = admit_captured_effect_dependency_body(
     "lookup_accounting",
     Some(contract.identity),
-    contract.wire,
+    publication_contract_json(contract),
     10000,
     1000,
     20,
@@ -35,7 +35,7 @@ test "Lookup accounting dependency keeps original barrier batch and relation ref
     admit_captured_effect_dependency_body(
       "lookup_accounting",
       Some(cid("0")),
-      contract.wire,
+      publication_contract_json(contract),
       10000,
       1000,
       20,
