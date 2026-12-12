@@ -185,6 +185,7 @@ fn prepare_node_values_start_step(
   fund_decode : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  debug_entry~ : @publication_host.ClientCombinedDebugAcceptedEntry? = None,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesStartStep,
   @publication_host.ClientLocalNodeValuesStartIssue[Int32],
@@ -220,6 +221,7 @@ fn prepare_node_values_start_step(
     },
     2,
     dispatch~,
+    debug_entry~,
   )
   if !current() {
     return Err(@publication_host.Observation(1))
@@ -355,6 +357,7 @@ pub fn client_observe_node_values_dispatch_step(
 struct ClientNodeValuesPhysicalClaim {
   step : @publication_host.ClientLocalNodeValuesStartStep
   receipt : @publication_host.ClientLocalNodeValuesExecutionOwnerReceipt
+  sample_start : @publication_host.ClientJournalPhysicalMutation?
 }
 
 ///|
@@ -373,6 +376,8 @@ pub fn client_prepare_node_values_physical_claim(
   fund_decode : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  debug_entry : @publication_host.ClientCombinedDebugAcceptedEntry?,
+  sample_profile : @client_local_host.ClientCheckedRelationSampleProfile?,
 ) -> Result[
   ClientNodeValuesPhysicalClaim,
   @publication_host.ClientLocalNodeValuesStartIssue[Int32],
@@ -403,11 +408,32 @@ pub fn client_prepare_node_values_physical_claim(
     fund_decode,
     fund_encode,
     current,
+    debug_entry~,
   ).bind(step => {
+    let sample_start = match sample_profile {
+      None => None
+      Some(profile) => {
+        let (admission, resolved, _, compiled, _) = @client_local_host.installed_relation_sample_profile_start_original(
+          profile,
+        )
+        guard debug_entry is Some(_) &&
+          @publication_host.client_local_node_values_sample_start(
+            step, compiled, admission, resolved, fund_encode,
+          )
+          is Some(sample) &&
+          current() else {
+          return Err(@publication_host.ChangedOriginal)
+        }
+        Some(sample)
+      }
+    }
+    guard debug_entry is None || sample_start is Some(_) else {
+      return Err(@publication_host.ChangedOriginal)
+    }
     @publication_host.prepare_client_local_node_values_execution_owner_receipt(
       step, owner,
     )
-    .map(receipt => { step, receipt, })
+    .map(receipt => { step, receipt, sample_start, })
     .map_err(_ => @publication_host.ChangedOriginal)
   })
 }
@@ -429,7 +455,18 @@ pub fn client_visit_node_values_physical_claim_storage(
     None,
     body,
     mutation,
-  )
+  ) &&
+  (match claim.sample_start {
+    None => true
+    Some(sample) =>
+      client_visit_node_submission_mutation(
+        sample.target.namespace_name,
+        sample.target.key,
+        None,
+        sample.body,
+        mutation,
+      )
+  })
 }
 
 ///|
@@ -450,6 +487,20 @@ pub fn client_observe_node_values_physical_claim(
     fund_submission,
     current,
   ).bind(_ => {
+    if claim.sample_start is Some(sample) {
+      guard client_node_submission_read_point(
+          physical_read,
+          sample.target.namespace_name,
+          sample.target.key,
+          sample.body.length().to_int64(),
+        )
+        is Ok(Some(row)) &&
+        row.key == sample.target.key &&
+        row.revision == 0L &&
+        row.body == sample.body else {
+        return Err(2)
+      }
+    }
     let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
       claim.receipt,
     )

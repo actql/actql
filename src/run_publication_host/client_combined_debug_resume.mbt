@@ -286,7 +286,10 @@ pub fn prepare_client_combined_debug_resume(
   accepted_at : String,
   current : () -> Bool,
   fund_run : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[ClientJournalPhysicalWritePlan, ClientCombinedDebugResumeIssue] {
+) -> Result[
+  (ClientJournalPhysicalWritePlan, ClientCombinedDebugAcceptedEntry?),
+  ClientCombinedDebugResumeIssue,
+] {
   guard current() else { return Err(CombinedDebugResumeDenied) }
   guard saved.original.run.debug_park is Some(park) &&
     combined_debug_run(saved, park.task is Some(_)) is Some((row, run)) &&
@@ -360,9 +363,44 @@ pub fn prepare_client_combined_debug_resume(
     Err(issue) => return Err(issue)
   }
   guard current() else { return Err(CombinedDebugResumeDenied) }
-  Ok({
+  let plan : ClientJournalPhysicalWritePlan = {
     guards: [replacement.original, combined_debug_submission_guard(saved)],
     mutations: [receipt_write],
     exact_replacement: Some(replacement),
-  })
+  }
+  let entry = if park.task is None {
+    Some({
+      run: replacement,
+      receipt: {
+        namespace_name: receipt_write.target.namespace_name,
+        row: {
+          key: receipt_write.target.key,
+          revision: 0L,
+          body: receipt_write.body,
+        },
+      },
+    })
+  } else {
+    None
+  }
+  Ok((plan, entry))
+}
+
+///|
+/// The accepted entry authorizes one physical start with its original
+/// dispatch. A resumed task already owns its physical start.
+struct ClientCombinedDebugAcceptedEntry {
+  run : ClientJournalPhysicalExactReplacement
+  receipt : ClientJournalPhysicalExactRow
+}
+
+///|
+fn ClientCombinedDebugAcceptedEntry::matches_dispatch(
+  self : Self,
+  dispatch : ClientJournalPhysicalRow,
+) -> Bool {
+  self.run.original.row.key == dispatch.key &&
+  self.run.original.row.revision == dispatch.revision + 1L &&
+  self.run.revision == dispatch.revision + 2L &&
+  self.run.body == dispatch.body
 }

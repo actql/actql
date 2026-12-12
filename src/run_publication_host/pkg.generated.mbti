@@ -78,6 +78,12 @@ pub const CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES : Int32 = 3145728
 
 pub const CLIENT_MODEL_RESOURCE_CUT_NAMESPACE : String = "client_model_resource_cut"
 
+pub const CLIENT_RELATION_SAMPLE_ADOPTIONS : String = "client_relation_sample_adoptions"
+
+pub const CLIENT_RELATION_SAMPLE_ADOPTION_PREFIX_BYTES : Int32 = 478
+
+pub const CLIENT_RELATION_SAMPLE_STARTS : String = "client_relation_sample_starts"
+
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
@@ -1534,6 +1540,8 @@ pub fn client_local_node_values_ready_write_successor(ClientLocalNodeValuesReady
 
 pub fn client_local_node_values_retention_parameters(ClientLocalNodeValuesInstalledPolicy, String) -> (String, String, String, String, String, String, String, String)?
 
+pub fn client_local_node_values_sample_start(ClientLocalNodeValuesStartStep, ClientCompiledRun, String, String, (Int32, Int32, Int32) -> Bool) -> ClientJournalPhysicalMutation?
+
 pub fn client_local_node_values_start_step_rows(ClientLocalNodeValuesStartStep) -> (Array[ClientJournalPhysicalExactRow], ClientJournalPhysicalRow, Bytes)
 
 pub fn client_local_node_values_submission_decision(ClientLocalNodeValuesInstalledPolicy, @execution_authorization.AdmittedAccountConfiguration, String) -> @execution_authorization.AccountOutcome?
@@ -1941,6 +1949,8 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSave
 pub async fn[Cause] client_read_saved_run_plan(String, String, String, (Int32, Int32, Int32), ClientRunPlanReadPorts[Cause]) -> Result[String, ClientRunPlanReadIssue[Cause]]
 
 pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
+
+pub fn client_relation_sample_adoption_extent(Bytes, ClientRelationSamplePayload?) -> Int64
 
 pub fn client_remote_effect_task_progress_computation_complete(ClientRemoteEffectTaskProgress) -> Bool
 
@@ -2546,6 +2556,10 @@ pub fn decode_client_checkpoint_locator(ClientJournalPhysicalRow) -> Result[Clie
 
 pub fn decode_client_checkpoint_resume_row(String, @checkpoint_runtime.ResumeBinding) -> @checkpoint_runtime.ResumeIntentView?
 
+pub fn decode_client_relation_sample_adoption_header(BytesView, Int64) -> ClientRelationSampleAdoptionHeader?
+
+pub fn decode_client_relation_sample_start(BytesView) -> ClientRelationSampleStart?
+
 pub fn decode_client_run_journal_row(Bytes, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientRunJournalEncoding, ClientJournalDecodingIssue]
 
 pub fn decode_client_run_journal_row_with_local_policy(Bytes, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[(ClientRunJournalEncoding, String?), ClientJournalDecodingIssue]
@@ -2589,6 +2603,10 @@ pub fn encode_client_local_sdk_read_preimages(@run_publication.LocalSDKResultRea
 pub fn encode_client_lookup_activation_original(ClientKeyedNativeActivation, String, String, Int32, ClientKeyedRecordEncoding) -> String raise @encode_core.EncodeFailure
 
 pub fn encode_client_lookup_page_original(ClientKeyedNativeCapturedPage, String, String, Int32, ClientKeyedRecordEncoding) -> String raise @encode_core.EncodeFailure
+
+pub fn encode_client_relation_sample_adoption(ClientRelationSampleAdoption, Bytes, ClientRelationSamplePayload?) -> Bytes?
+
+pub fn encode_client_relation_sample_start(ClientRelationSampleStart) -> Bytes?
 
 pub fn encode_client_retained_cancellation_write(ClientRetainedCancellationWrite) -> (String, String)?
 
@@ -3196,7 +3214,7 @@ pub fn prepare_client_checkpoint_replacement(ClientJournalPhysicalRow, ClientJou
 
 pub fn prepare_client_combined_debug_park(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow, ClientCombinedDebugBoundary, String, Int32, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientJournalPhysicalWritePlan, ClientDebugPark), ClientCombinedDebugResumeIssue]
 
-pub fn prepare_client_combined_debug_resume(ClientLocalSavedRunOriginal, @run_publication.RunEvidenceValue, String, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientCombinedDebugResumeIssue]
+pub fn prepare_client_combined_debug_resume(ClientLocalSavedRunOriginal, @run_publication.RunEvidenceValue, String, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientJournalPhysicalWritePlan, ClientCombinedDebugAcceptedEntry?), ClientCombinedDebugResumeIssue]
 
 pub fn prepare_client_compiled_result_transformation(ClientCompiledRun, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
 
@@ -3348,7 +3366,7 @@ pub fn[E] prepare_client_local_node_values_first_write(ClientLocalNodeValuesAdmi
 
 pub fn prepare_client_local_node_values_ready_write(ClientLocalNodeValuesSubmission, ClientJournalPhysicalRow, String, String, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], request_observed_at? : String?, read_deadline? : ((String, String, Int64) -> Result[ClientJournalPhysicalRow?, Unit])?) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue]
 
-pub fn[E] prepare_client_local_node_values_start_step(ClientLocalNodeValuesPendingStart, ClientRequestIdentity, Bool, ClientLocalNodeValuesPublicationBinding, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, dispatch? : ClientLocalNodeValuesObservedStartStep?) -> Result[ClientLocalNodeValuesStartStep, ClientLocalNodeValuesStartIssue[E]]
+pub fn[E] prepare_client_local_node_values_start_step(ClientLocalNodeValuesPendingStart, ClientRequestIdentity, Bool, ClientLocalNodeValuesPublicationBinding, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, dispatch? : ClientLocalNodeValuesObservedStartStep?, debug_entry? : ClientCombinedDebugAcceptedEntry?) -> Result[ClientLocalNodeValuesStartStep, ClientLocalNodeValuesStartIssue[E]]
 
 pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
 
@@ -3752,6 +3770,8 @@ pub fn[E] read_client_publication_store_row((ClientJournalPhysicalBodyTarget) ->
 
 pub fn[E] read_client_publication_store_wire((ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], ClientPublicationReadPlan, E) -> Result[String?, E]
 
+pub fn[E] read_client_relation_sample_start(ClientLocalSavedRunOriginal, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E, Bool) -> Result[ClientRelationSampleStartFacts, E]
+
 pub fn[E] read_client_request_cancellation_target(String, String, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32) -> Bool, (ClientSubmissionReferenceRecord) -> Bool, () -> Bool) -> Result[ClientRequestCancellationTarget?, ClientRequestCancellationTargetIssue[E]]
 
 pub fn[E] read_client_request_lookup_deadline(String, String, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[(String, String)?, E]
@@ -3935,6 +3955,8 @@ pub fn retire_client_model_current_state_match(@physical_resources.OriginalCurre
 pub fn retire_client_model_resource_park(@physical_resources.OriginalResourcePark[ClientModelReadOrigin]) -> Result[Unit, ClientModelReadPreparationIssue]
 
 pub fn retire_client_project_profile(ClientProjectProfileSelection) -> Result[Unit, ClientProjectProfileIssue]
+
+pub fn retire_client_relation_sample_adoption(BytesView, Int64) -> Bytes?
 
 pub fn retire_original_whole_model_terminal(ClientWholeModelTerminalRecorder) -> Unit
 
@@ -4563,6 +4585,8 @@ pub(all) enum ClientCombinedControlHistoryIssue {
   CombinedControlHistoryReadUnavailable
   CombinedControlHistoryReceiptCorrupt
 }
+
+type ClientCombinedDebugAcceptedEntry
 
 pub(all) struct ClientCombinedDebugBoundary {
   step_id : String?
@@ -7993,6 +8017,55 @@ type ClientQueryTimePreparation
 pub struct ClientRecordedSourceCleanup {
   prepared : PreparedClientProgram
   run_definition_cid : String
+}
+
+#derive(Eq)
+pub(all) struct ClientRelationSampleAdoption {
+  run_definition_cid : String
+  sample_ref_cid : String
+  source_generation_cid : String
+  original_capture_cid : String
+  emission_provenance_cid : String
+  output_port_id : String
+  expires_at : Int64
+  journal_receipt_ordinal : Int64
+  run_receipt_ordinal : Int64
+}
+
+#derive(Eq)
+pub(all) struct ClientRelationSampleAdoptionHeader {
+  adoption : ClientRelationSampleAdoption
+  receipt_bytes : Int32
+  payload_bytes : FixedArray[Int32]
+}
+
+#derive(Eq)
+pub(all) struct ClientRelationSamplePayload {
+  source_generation : Bytes
+  capture : Bytes
+  emission : Bytes
+  reference : Bytes
+  relation : Bytes
+}
+
+#derive(Eq)
+pub(all) struct ClientRelationSampleStart {
+  run_definition_cid : String
+  authority_scope_cid : String
+  submitted_intent_cid : String
+  control_admission_cid : String
+  resolved_profile_cid : String
+  namespace_id : String
+  start_revision : Int32
+}
+
+pub struct ClientRelationSampleStartFacts {
+  original : ClientRelationSampleStart
+  compiled_plan_cid : String
+  valid_until : String
+  lookup_expires_at : String?
+  cancellation_requested : Bool
+  terminal : Bool
 }
 
 pub struct ClientRemoteEffectTaskProgress {

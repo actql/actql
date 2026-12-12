@@ -115,12 +115,6 @@ fn native_bootstrap() -> Array[Namespace] {
       format_binding="Runs",
     ),
     namespace_row(
-      "client_run_control_receipts",
-      Run,
-      "Original Run record key and accepted-from control revision",
-      "Local Debug resume acceptance in the original Journal Write",
-    ),
-    namespace_row(
       "client_submitted_intent_usage",
       Control,
       "Literal retained",
@@ -343,6 +337,24 @@ fn native_bootstrap() -> Array[Namespace] {
 ///|
 fn other_namespaces() -> Array[Namespace] {
   [
+    namespace_row(
+      "client_run_control_receipts",
+      Run,
+      "Original Run record key and accepted-from control revision",
+      "Local Debug resume acceptance in the original Journal Write",
+    ),
+    namespace_row(
+      "client_relation_sample_starts",
+      Run,
+      "Original Run record key",
+      "Physical start of a Run with an admitted Relation Sample profile",
+    ),
+    namespace_row(
+      "client_relation_sample_adoptions",
+      Run,
+      "Original Run record key and Sample Reference CID",
+      "Relation Sample adoption receipt and retained original payload",
+    ),
     namespace_row(
       "client_mock_seed_revisions",
       Control,

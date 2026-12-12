@@ -519,11 +519,15 @@ extern "js" fn node_combined_debug_resume_error(
 ) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
 
 ///|
+extern "js" fn node_combined_debug_resume_unknown() -> @node_journal.HostError = "() => Object.assign(new Error('ClientRunDebugEntryUnknown'), {code: 'ClientRunDebugEntryUnknown', outcome: 'unknown'})"
+
+///|
 extern "js" fn node_combined_debug_resume_committed(
   command_cid : String,
   revision : Int32,
+  entry : @publication_host.ClientCombinedDebugAcceptedEntry?,
 ) -> NodeLocalDebugResumeDispatch =
-  #|(commandCid, revision) => Object.freeze({kind: 'resume_accepted', commandCid, revision})
+  #|(commandCid, revision, entry) => Object.freeze({kind: 'resume_accepted', commandCid, revision, entry})
 
 ///|
 fn node_combined_debug_resume_issue(
@@ -609,7 +613,7 @@ pub fn client_commit_node_combined_debug_park(
     () => if !current() { @node_journal.abort_write(denied) },
   )
   match outcome {
-    @publication_host.Committed(_) if committed is Some(park) => Ok(park)
+    @publication_host.Committed(Some(_)) if committed is Some(park) => Ok(park)
     @publication_host.Committed(_) | @publication_host.OutcomeUnknown(_, _) =>
       Err(
         node_combined_debug_resume_error(
@@ -655,9 +659,8 @@ pub fn client_inspect_node_combined_debug_park(
 }
 
 ///|
-/// Reuse the installed Journal's exact guarded Write and outcome recovery.
-/// The caller holds the existing execution and Store authority through this
-/// call and separately releases or wakes the selected continuation.
+/// The caller can wake its continuation only after the live Write replies.
+/// A recovered receipt is available through lookup after a lost response.
 #export_name("clientCommitNodeCombinedDebugResume")
 pub fn client_commit_node_combined_debug_resume(
   saved : @publication_host.ClientLocalSavedRunOriginal,
@@ -693,6 +696,7 @@ pub fn client_commit_node_combined_debug_resume(
     )
   }
   let mut accepted_revision = None
+  let mut accepted_entry = None
   let result = journal.commit_run_write(
     _ => {
       match
@@ -709,10 +713,11 @@ pub fn client_commit_node_combined_debug_resume(
             }
           },
         ) {
-        Ok(write) => {
+        Ok((write, entry)) => {
           accepted_revision = write.exact_replacement.map(row => {
             row.revision.to_int()
           })
+          accepted_entry = entry
           Some(write)
         }
         Err(issue) => {
@@ -724,7 +729,7 @@ pub fn client_commit_node_combined_debug_resume(
     () => if !current() { @node_journal.abort_write(denied) },
   )
   match result {
-    @publication_host.Committed(_) => {
+    @publication_host.Committed(Some(_)) => {
       guard accepted_revision is Some(revision) else {
         return Err(
           node_combined_debug_resume_error(
@@ -736,15 +741,13 @@ pub fn client_commit_node_combined_debug_resume(
         node_combined_debug_resume_committed(
           @publication.run_evidence_value_identity(command),
           revision,
+          accepted_entry,
         ),
       )
     }
-    @publication_host.OutcomeUnknown(_, _) =>
-      Err(
-        node_combined_debug_resume_error(
-          "ClientRunDebugEntryReconciliationRequired",
-        ),
-      )
+    @publication_host.Committed(None)
+    | @publication_host.OutcomeUnknown(_, _) =>
+      Err(node_combined_debug_resume_unknown())
     @publication_host.Conflict(_) =>
       Err(
         node_combined_debug_resume_error("ClientRunDebugEntryRevisionConflict"),

@@ -19,6 +19,11 @@ fn debug_park_from_wire(wire : String) -> ClientDebugPark? {
 // Read fixture. The public fixture separately admits and owns its Debug Run.
 fn verify_combined_debug_write_plan(
   reserved : ClientLocalSavedRunOriginal,
+  dispatch : ClientLocalNodeValuesObservedStartStep,
+  read_before_resume : (String, String, Int64) -> Result[
+    ClientJournalPhysicalRow?,
+    String,
+  ],
 ) -> Unit raise {
   let (row, run) = reserved.run()
   let reference = reserved.snapshot.record.reference
@@ -185,7 +190,7 @@ fn verify_combined_debug_write_plan(
     64,
     8,
   ).unwrap()
-  let resume_plan = prepare_client_combined_debug_resume(
+  let (resume_plan, entry) = prepare_client_combined_debug_resume(
     saved_park,
     command,
     created,
@@ -193,6 +198,11 @@ fn verify_combined_debug_write_plan(
     (_, _, _) => Ok(()),
   ).unwrap()
   let restored = resume_plan.exact_replacement.unwrap()
+  let entry = entry.unwrap()
+  assert_true(entry.matches_dispatch(row))
+  assert_false(entry.matches_dispatch({ ..row, key: "another-run", }))
+  assert_false(entry.matches_dispatch({ ..row, revision: row.revision + 1L, }))
+  assert_false(entry.matches_dispatch({ ..row, body: parked.body, }))
   assert_eq(restored.original.row.body, parked.body)
   assert_eq(restored.body, row.body)
   guard resume_plan.mutations is [receipt] else {
@@ -219,6 +229,69 @@ fn verify_combined_debug_write_plan(
       )
     }),
   )
+  let pending = { ..dispatch.selected.pending, intent, }
+  let dispatch = {
+    ..dispatch,
+    selected: { ..dispatch.selected, pending, },
+    submission,
+  }
+  let observed_receipt = Ref(None)
+  fn read_after_resume(table, key, limit) {
+    let retained = if table == "client_runs" && key == row.key {
+      Some({ ..row, revision: restored.revision, body: restored.body, })
+    } else if table == "client_submitted_intents" && key == submission.key {
+      Some(submission)
+    } else if table == receipt.target.namespace_name &&
+      key == receipt.target.key {
+      observed_receipt.val
+    } else {
+      return read_before_resume(table, key, limit)
+    }
+    Ok(retained)
+  }
+  fn physical(entry) {
+    prepare_client_local_node_values_start_step(
+      pending,
+      pending.request,
+      true,
+      pending.publication,
+      read_after_resume,
+      _ => Ok(()),
+      _ => Ok(()),
+      (_, _, _) => Ok(()),
+      "foreign",
+      dispatch=Some(dispatch),
+      debug_entry=entry,
+    )
+  }
+  assert_true(physical(None) is Err(ChangedOriginal))
+  assert_true(physical(Some(entry)) is Err(Observation("foreign")))
+  observed_receipt.val = Some({ ..entry.receipt.row, body: b"another receipt", })
+  assert_true(physical(Some(entry)) is Err(Observation("foreign")))
+  observed_receipt.val = Some(entry.receipt.row)
+  let claimed = physical(Some(entry)).unwrap()
+  let (guards, _, _) = client_local_node_values_start_step_rows(claimed)
+  assert_true(
+    guards.any(guarded => {
+      guarded.namespace_name == receipt.target.namespace_name &&
+      guarded.row.body == receipt.body
+    }),
+  )
+  guard pending.companion is Compiled(compiled) else {
+    fail("expected a compiled Run")
+  }
+  let sample = client_local_node_values_sample_start(
+    claimed,
+    compiled,
+    boundary.step_id.unwrap(),
+    boundary.logical_map_cid.unwrap(),
+    (_, _, _) => true,
+  ).unwrap()
+  assert_eq(sample.target.namespace_name, CLIENT_RELATION_SAMPLE_STARTS)
+  assert_eq(sample.target.key, row.key)
+  let start = decode_client_relation_sample_start(sample.body).unwrap()
+  assert_eq(start.start_revision.to_int64(), restored.revision + 1L)
+  assert_eq(start.submitted_intent_cid, client_submitted_intent_cid(intent))
 }
 
 ///|

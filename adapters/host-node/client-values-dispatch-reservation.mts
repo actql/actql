@@ -46,7 +46,9 @@ export type NodeValuesDispatchReservation = Pick<Reserved, 'ref' | 'dispatch'>;
 type PhysicalClaimRuntime = Readonly<{
   clientPrepareNodeValuesPhysicalClaim(pending: RuntimeObject, requested: object, dispatch: RuntimeObject,
     reference: string, token: string, anchorIdentity: string,
-    publication: NodeValuesPublicationBinding, read: ReadBody, fundSubmission: FundDecode, fundDecode: FundDecode, fundEncode: FundEncode, current: () => boolean): unknown;
+    publication: NodeValuesPublicationBinding, read: ReadBody, fundSubmission: FundDecode,
+    fundDecode: FundDecode, fundEncode: FundEncode, current: () => boolean, debugEntry?: RuntimeObject,
+    sampleProfile?: RuntimeObject): unknown;
   clientVisitNodeValuesPhysicalClaimStorage(claim: RuntimeObject,
     ...callbacks: Parameters<VisitStorage>): boolean;
   clientObserveNodeValuesPhysicalClaim(claim: RuntimeObject, reference: string,
@@ -226,7 +228,7 @@ export function bindNodeValuesDispatch(
       failPreDispatch(reservation);
       reservation = undefined;
     },
-    claim() {
+    claim(debugEntry?: RuntimeObject, sampleProfile?: RuntimeObject) {
       const original = reservation;
       if (original === undefined) throw denied();
       reservation = undefined;
@@ -236,7 +238,7 @@ export function bindNodeValuesDispatch(
           observe(receipt, checkpoint === undefined
             ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
             : {checkpoint});
-      });
+      }, debugEntry, sampleProfile);
       if (entered.kind !== 'entered') return entered;
       return Object.freeze({kind: entered.kind, output: entered.output,
         observeStopBeforeWork: input.allowPreworkCancellation !== true ? undefined
@@ -267,7 +269,8 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     return async (ref: Ref) => await Reflect.apply(confirm, legacy, [ref]) !== undefined;
   })();
   return <Output,>(reservation: Reserved, input: PhysicalClaimInput,
-    enter: NodeValuesPhysicalContinuation<Output>): PhysicalEntry<Output> => {
+    enter: NodeValuesPhysicalContinuation<Output>, debugEntry?: RuntimeObject,
+    sampleProfile?: RuntimeObject): PhysicalEntry<Output> => {
     if (typeof enter !== 'function') throw new TypeError('ClientNodeValuesPhysicalEntryUnavailable');
     const {requested, referenceWire, current, fundBody, fundSubmission, fundDecode, fundEncode} = input;
     if (current() !== true) throw denied();
@@ -283,7 +286,7 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
       const claim = original(checked(runtime.clientPrepareNodeValuesPhysicalClaim(reservation.pending, requested,
         reservation.dispatch, referenceWire, token, identity,
         input.selectPublicationBinding(reservation.definition),
-        createRead(rows, fundBody), fundSubmission, fundDecode, fundEncode, isCurrent)));
+        createRead(rows, fundBody), fundSubmission, fundDecode, fundEncode, isCurrent, debugEntry, sampleProfile)));
       stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
         runtime.clientVisitNodeValuesPhysicalClaimStorage(claim, guard, mutation));
       assertSameOwner();

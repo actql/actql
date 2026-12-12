@@ -51,6 +51,83 @@ test "record key scans prepare once per projection across SQLite Read loans" {
 }
 
 ///|
+test "Relation Sample points retain ordinal and port selection with funded receipt-only reads" {
+  let database = sample_point_test_database()
+  let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
+  let points = client_bind_node_sqlite_record_points(
+    database, "SELECT record_key, revision, length(body) AS body_bytes FROM actql_records WHERE namespace = ? AND record_key = ?",
+    "SELECT 1", "SELECT 1",
+  )
+  let run = "sha256:" + "a".repeat(64)
+  let first = "sha256:" + "b".repeat(64)
+  let second = "sha256:" + "c".repeat(64)
+  let port = "sha256:" + "d".repeat(64)
+  let sample_namespace = "client_relation_sample_adoptions"
+  let key = run + "/" + first
+  let reads = []
+  fn verify(loan : SqliteRecordLoan) -> Unit raise {
+    let ordinals = loan.relation_sample_ordinals(run).unwrap()
+    assert_eq(ordinals.journal, 258L)
+    assert_eq(ordinals.run, 2L)
+    assert_true(loan.relation_sample_generation_exists(run, first))
+    assert_false(loan.relation_sample_generation_exists(run, port))
+    assert_eq(loan.relation_sample_keys_for_port(run, port), [
+      key,
+      run + "/" + second,
+    ])
+    let point = loan.observe(sample_namespace, key).unwrap().unwrap()
+    assert_eq(point.body_bytes, 480L)
+    let receipt = loan
+      .read_slice(sample_namespace, key, point, 478, 1, bytes => {
+        reads.push(bytes)
+        true
+      })
+      .unwrap()
+    assert_eq(receipt, b"R")
+    assert_true(
+      loan.read_slice(sample_namespace, key, point, 478, 2, _ => false)
+      is Err(PointUnfunded),
+    )
+    assert_true(
+      loan.read_slice(
+        sample_namespace,
+        key,
+        { ..point, revision: point.revision + 1L, },
+        478,
+        1,
+        _ => true,
+      )
+      is Err(PointChanged),
+    )
+  }
+  record_scan_test_read(scope, points, loan => try! verify(loan))
+  record_scan_test_close(database)
+  assert_eq(reads, [1L])
+}
+
+///|
+extern "js" fn sample_point_test_database() -> SqliteDatabase =
+  #|() => {
+  #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
+  #|  const {Buffer} = process.getBuiltinModule('node:buffer');
+  #|  const database = new DatabaseSync(':memory:');
+  #|  database.exec(`CREATE TABLE actql_records (namespace TEXT NOT NULL, record_key TEXT NOT NULL,
+  #|    revision INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY (namespace, record_key)) STRICT`);
+  #|  const insert = database.prepare("INSERT INTO actql_records VALUES ('client_relation_sample_adoptions', ?, 0, ?)");
+  #|  const cid = digit => 'sha256:' + digit.repeat(64);
+  #|  for (const [run, sample, journalOrdinal, runOrdinal] of [['a', 'c', 13n, 2n], ['a', 'b', 12n, 1n], ['e', 'b', 258n, 1n]]) {
+  #|    const body = Buffer.alloc(480);
+  #|    body.write(cid(sample), 142);
+  #|    body.writeBigUInt64BE(journalOrdinal, 363);
+  #|    body.writeBigUInt64BE(runOrdinal, 371);
+  #|    body.write(cid('d'), 407);
+  #|    body.write('RP', 478);
+  #|    insert.run(cid(run) + '/' + cid(sample), body);
+  #|  }
+  #|  return database;
+  #|}
+
+///|
 extern "js" fn record_scan_test_database() -> SqliteDatabase =
   #|() => {
   #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
