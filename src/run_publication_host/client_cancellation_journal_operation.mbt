@@ -278,7 +278,7 @@ pub fn client_cancel_paused_checkpoint(
   at : String,
   model_stop_confirmed : Bool,
 ) -> Result[
-  (String, ClientJournalPhysicalExactRow)?,
+  (String, ClientJournalPhysicalExactRow, Bool)?,
   ClientJournalEncodingIssue,
 ] {
   let saved = plan.run
@@ -331,6 +331,7 @@ pub fn client_cancel_paused_checkpoint(
             body: pending.body,
           },
         },
+        checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation,
       ),
     ),
   )

@@ -80,12 +80,24 @@ type Checkpoints = SourceCaptureStore & Readonly<{
     beforeDefer(): Promise<void>; continuation(): Promise<string>; journalPort?: SourceJournal;
   }>): Awaitable<Gate>;
 }>;
-export type SourceCaptureStore = Readonly<{
-  retainComputationSource(runId: string, runDefinitionCid: string, wire: string): Awaitable<string>;
+export type OpenedSourceCaptures = Readonly<{
+  references: readonly string[];
+  read(index: number, maxBytes: number): Awaitable<Buffer>;
+}>;
+type LegacySourceCaptureRead = Readonly<{
   computationSourceReferences(view: View): Awaitable<readonly string[]>;
   readComputationSource(view: View, captureCid: string, maxBytes: number): Awaitable<Buffer>;
-  retireComputationSources(runId: string): Awaitable<unknown>;
 }>;
+export type SourceCaptureStore = Readonly<{
+  retainComputationSource(runId: string, runDefinitionCid: string, wire: string): Awaitable<string>;
+  retireComputationSources(runId: string): Awaitable<unknown>;
+}> & (LegacySourceCaptureRead | Readonly<{
+  openComputationSources(view: View): Awaitable<OpenedSourceCaptures>;
+}>);
+async function openLegacySourceCaptures(store: LegacySourceCaptureRead, view: View): Promise<OpenedSourceCaptures> {
+  const references = await store.computationSourceReferences(view);
+  return {references, read: (index, maxBytes) => store.readComputationSource(view, references[index], maxBytes)};
+}
 type OriginalInput = Readonly<{version: string; schema_cid: string; rows_cid: string; rows: readonly string[]}>;
 type RecordBase = Readonly<{
   version: string; run_definition_cid: string; scope: SourceScope; acquisition: unknown; binding: string;
@@ -427,11 +439,13 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
       // Model/Effect evidence and their original cleanup remain independent.
       if (restore !== undefined && states.size === 0 &&
           moon.clientProgramEffectAcquisitionCount(acquired.prepared) === 0) return;
-      const references = await captures.computationSourceReferences(restoring.view);
+      const opened = await ('openComputationSources' in captures
+        ? captures.openComputationSources(restoring.view)
+        : openLegacySourceCaptures(captures, restoring.view));
       current();
-      if (references.length > states.size) fail('DuplicateRetainedSourceCapture');
-      for (const captureCid of references) {
-        const bytes = await captures.readComputationSource(restoring.view, captureCid, 2_000_000);
+      if (opened.references.length > states.size) fail('DuplicateRetainedSourceCapture');
+      for (const [index, captureCid] of opened.references.entries()) {
+        const bytes = await opened.read(index, 2_000_000);
         current();
         const record = JSON.parse(bytes.toString('utf8')) as CaptureRecord;
         const state = states.get(record.scope?.task);
