@@ -35,6 +35,7 @@ pub fn prepare_client_checkpoint_replacement(
   ],
   effect_authorization~ : ClientEffectCheckpointAuthorization? = None,
   model_lease~ : ClientModelResumeLease? = None,
+  next_binding~ : @checkpoint.ResumeBinding? = None,
   target_capture~ : (
     ClientEffectCaptureOriginal,
     FixedArray[ClientEffectDispatchClaim],
@@ -102,7 +103,13 @@ pub fn prepare_client_checkpoint_replacement(
       @checkpoint.FenceCurrent
     Some(lease) =>
       claim == lease.claim &&
-      next.checkpoint.kind == @checkpoint.ModelInvocation &&
+      (
+        next.checkpoint.kind == @checkpoint.ModelInvocation ||
+        (
+          next.checkpoint.kind == @checkpoint.EffectSet &&
+          target_capture is Some(_)
+        )
+      ) &&
       approval is Some(approval) &&
       lease.matches_current_claim(
         previous,
@@ -133,7 +140,24 @@ pub fn prepare_client_checkpoint_replacement(
     body: archive,
   }
   if target_capture is Some((capture, claims)) {
-    guard previous.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    guard (
+        (
+          previous.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+          next_binding is None
+        ) ||
+        (
+          previous.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+          model_lease is Some(_) &&
+          capture.model_effect_packet_wire is Some(_) &&
+          run.effect_material_originals == capture.model_effect_packet_wire &&
+          next_binding is Some(effect_binding) &&
+          model_checkpoint_resume_binding(
+            binding.authorization_context_cid,
+            effect_binding,
+          ) ==
+          binding
+        )
+      ) &&
       approval is Some(decision) &&
       @checkpoint.resumed_approval_current(decision, at) &&
       run.physical_start_claimed &&
@@ -158,7 +182,7 @@ pub fn prepare_client_checkpoint_replacement(
           observation,
           next,
           store_binding,
-          binding,
+          next_binding.unwrap_or(binding),
           at,
           effect_authorization,
           claims,

@@ -266,6 +266,7 @@ struct ClientNodeLocalAccountSubject {
   configured : (String, @authorization.AdmittedAccountConfiguration)?
   bootstrap : @publication_host.ClientLocalProductBootstrapProfile
   https_scope : String?
+  retained_other_transport_scope : String?
   local_source_scope : String?
   source_submission : Bool
   checkpoint_connection : String?
@@ -280,6 +281,7 @@ pub fn client_select_node_local_account_subject(
   https_scope : String?,
   local_source_scope : String?,
   source_submission : Bool,
+  retained_other_transport_scope : String?,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
@@ -308,6 +310,7 @@ pub fn client_select_node_local_account_subject(
         configured,
         bootstrap,
         https_scope,
+        retained_other_transport_scope,
         local_source_scope,
         source_submission,
         checkpoint_connection: None,
@@ -333,6 +336,7 @@ pub fn client_select_node_retained_https_checkpoint_subject(
       configured: None,
       bootstrap,
       https_scope: Some(scope),
+      retained_other_transport_scope: None,
       local_source_scope: None,
       source_submission: false,
       checkpoint_connection: Some(connection),
@@ -362,6 +366,7 @@ pub fn client_select_node_retained_standard_source_subject(
       None,
       Some(scope),
       true,
+      None,
     ) {
     Ok(subject) => Some(subject)
     Err(_) => None
@@ -432,6 +437,7 @@ pub type ClientNodeValuesPolicySelection = Result[
     String,
     Bool,
     String?,
+    Bool,
   ),
   @publication_host.ClientLocalRunPolicyProfileIssue,
 ]
@@ -465,6 +471,7 @@ pub fn client_select_node_values_installed_policy(
     adoption,
     bootstrap=subject.bootstrap,
     https_scope=subject.https_scope,
+    retained_other_transport_scope=subject.retained_other_transport_scope,
     local_source_scope=subject.local_source_scope,
     source_submission=subject.source_submission,
     current_account~,
@@ -482,6 +489,7 @@ pub fn client_select_node_values_installed_policy(
       connection,
       named_result,
       policy.account_file(),
+      policy.retained_https_read_only(),
     )
   })
 }
@@ -772,4 +780,14 @@ fn project_node_local_preparation(
     Some(@authorization.Deny(reason)) => denied(reason)
     None => Ok(false)
   }
+}
+
+///|
+#export_name("clientNodeAccountMayAllowEffect")
+pub fn client_node_account_may_allow_effect(
+  account : AuthorizationAccount,
+  principal : String?,
+) -> Bool {
+  account.state is Admitted(configuration) &&
+  configuration.may_allow_effect(principal)
 }

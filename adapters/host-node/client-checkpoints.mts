@@ -33,7 +33,7 @@ import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from
 import {EFFECT_TARGET_CONTINUATION, effectTargetReadScope} from
   './effect-target-read-inventory.mjs';
 import {acquisitionsOf, captureEffectTargets, capturedValueCid, capturedValueWire, checkpointRoles, coded,
-  computationSourceCheckpointId, fail, hex, IDENTIFIER, occurrenceIdentity, occurrenceKey,
+  computationSourceCheckpointId, fail, hex, IDENTIFIER, installedEffectApprovalClaims, occurrenceIdentity, occurrenceKey,
   pluralCapture, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {authorizeLocalCheckpointSigning, createCheckpointReview} from './client-checkpoint-review.mjs';
 import {createCheckpointComputationSource, createCheckpointSourceSelection, createCheckpointAcquisitionAccess}
@@ -172,22 +172,23 @@ export function installedHostDeciderOptions(authorization: Authorization, review
 }
 
 export function hasInstalledCheckpointOptions(authorization: Authorization) {
-  return checkpointServiceFields.some(name => name in authorization);
+  return 'effectRequiredClaims' in authorization || checkpointServiceFields.some(name => name in authorization);
 }
 
-export function installedCheckpointServices(authorization: Authorization) {
-  if (legacyCheckpointFields.some(name => name in authorization)) return 'legacy';
+export function installedCheckpointServices(authorization: Authorization, configuredEffectProfile = false) {
+  if (legacyCheckpointFields.some(name => name in authorization &&
+      (name !== 'effectRequiredClaims' || !configuredEffectProfile))) return 'legacy';
   return hasInstalledCheckpointOptions(authorization) ? 'signed' : 'none';
 }
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {configuredSourceOnly, retainedCombinedEffect, standardLocal, requiresOriginalPreparation}: Readonly<{
-      configuredSourceOnly: boolean; retainedCombinedEffect: boolean;
+    {configuredSourceOnly, configuredEffectProfile, standardLocal, requiresOriginalPreparation}: Readonly<{
+      configuredSourceOnly: boolean; configuredEffectProfile: boolean;
       standardLocal: boolean;
       requiresOriginalPreparation(wire: string): Promise<boolean>;
     }>) {
-  const services = installedCheckpointServices(authorization);
+  const services = installedCheckpointServices(authorization, configuredEffectProfile);
   if (services === 'none') return 'combined';
   if (services === 'legacy') return 'legacy';
   if (configuredSourceOnly) {
@@ -198,9 +199,9 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   if (standardLocal) {
     return model === undefined ? 'combined-signed' : 'combined-model';
   }
-  if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
+  if (authorization.hostKey === undefined) return configuredEffectProfile ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
-  if (retainedCombinedEffect) return 'combined';
+  if (configuredEffectProfile) return 'combined';
   // A configured decider owns immediate preparation on the combined Host.
   // Other file-backed configurations keep their existing selection here.
   const {accountConfig, accountConfiguration} = authorization;
@@ -598,7 +599,7 @@ export async function installHostRunAcceptance(options: Installation) {
     siteKey, realizationKey} = options;
   if (authorization === null || typeof authorization !== 'object' ||
       Array.isArray(authorization) ||
-      installedCheckpointServices(authorization) !== 'none') {
+      installedCheckpointServices(authorization, false) !== 'none') {
     const checkpoints = await installRemoteCheckpoints({...options, authorization});
     if (checkpoints === undefined) fail('InvalidRemoteHostAuthorization');
     return Object.freeze({checkpoints, runAcceptance: checkpoints});
@@ -917,18 +918,12 @@ export async function installRemoteCheckpoints({root, namespaceId,
     source, sources, sourceInventory, effectTarget, effectTargets,
   });
   const {accountConfig, accountConfiguration, accountConstruction, reviewers, reviewReaders,
-    hostKey, decide, answeringAuthorities, effectRequiredClaims = [],
+    hostKey, decide, answeringAuthorities, effectRequiredClaims,
     maxInFlightDecisions = 16, maxRetainedDecisions = 1024,
     observe, faultInjection,
     sweepPage = PAGE} = authorization;
   const trusted = trustedReviewers(reviewers);
-  if (!Array.isArray(effectRequiredClaims) ||
-      effectRequiredClaims.some(claim =>
-        !['effect_scope_approved', 'partial_application_accepted']
-          .includes(claim))) {
-    fail('InvalidEffectApprovalClaims');
-  }
-  const effectClaims = Object.freeze([...effectRequiredClaims]);
+  const effectClaims = installedEffectApprovalClaims(effectRequiredClaims);
   const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
   const attestResolution = checkpointSigner(hostKey);
   const {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer} =

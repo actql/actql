@@ -304,7 +304,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
         ),
         store_binding,
       }
-      client_close_node_model_waiting_checkpoint(
+      client_close_node_waiting_checkpoint(
         journal,
         {
           scope,
@@ -318,7 +318,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
         true,
         access,
       )
-      is Ok(true)
+      is Ok((true, _))
     },
   )
 }
@@ -531,6 +531,7 @@ pub struct ClientNodeApprovedModelPreparation {
   request : @publication_host.ClientRequestIdentity
   definition : @publication.PublicationContract
   materials_wire : String
+  effect : @publication_host.ClientEffectResumeSubmission?
   policy_cid : String
   policy_wire : String
   prepared_wire : String
@@ -558,6 +559,7 @@ pub fn client_describe_node_approved_model_preparation(
     request: approved.request,
     definition: preparation.definition,
     materials_wire: preparation.materials_wire,
+    effect: preparation.effect,
     policy_cid: @publication.captured_effect_dependency_body_cid(
       preparation.result_policy,
     ),
@@ -694,14 +696,14 @@ pub fn client_node_model_resume_lease(
 }
 
 ///|
-#export_name("clientCloseNodeModelWaitingCheckpoint")
-pub fn client_close_node_model_waiting_checkpoint(
+#export_name("clientCloseNodeWaitingCheckpoint")
+pub fn client_close_node_waiting_checkpoint(
   journal : @node_journal.Journal,
   target : ClientNodeCheckpointResumeTarget,
   at : String,
   physical_stop_confirmed : Bool,
   access : ClientNodeEffectJournalAccess,
-) -> Result[Bool, ClientNodeEffectResolutionIssue] {
+) -> Result[(Bool, Bool), ClientNodeEffectResolutionIssue] {
   let selected = journal
     .read_snapshot(rows => {
       access.assert_current()
@@ -713,10 +715,12 @@ pub fn client_close_node_model_waiting_checkpoint(
         close_cancelled_model=true,
       ).bind(value => {
         match value {
-          Some(ModelReview(waiting)) => {
-            guard waiting.checkpoint.artifact.checkpoint_cid ==
-              target.checkpoint_cid &&
-              @publication.publication_contract_identity(waiting.run.definition) ==
+          Some(waiting) => {
+            guard waiting.waiting_original() is Some((run, checkpoint, _)) else {
+              return Ok(None)
+            }
+            guard checkpoint.artifact.checkpoint_cid == target.checkpoint_cid &&
+              @publication.publication_contract_identity(run.definition) ==
               target.run_definition_cid else {
               return Err(Changed)
             }
@@ -729,6 +733,16 @@ pub fn client_close_node_model_waiting_checkpoint(
               },
               (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
             )
+            .map(exit => {
+              exit.map(pair => {
+                (
+                  pair.0,
+                  pair.1,
+                  checkpoint.artifact.checkpoint.kind ==
+                  @checkpoint.ModelInvocation,
+                )
+              })
+            })
             .map_err(_ => Changed)
           }
           _ => Ok(None)
@@ -738,7 +752,9 @@ pub fn client_close_node_model_waiting_checkpoint(
     .map_err(cause => Loan(cause))
     .bind(value => value)
   selected.bind(expiry => {
-    guard expiry is Some((plan, pending)) else { return Ok(false) }
+    guard expiry is Some((plan, pending, closed_model)) else {
+      return Ok((false, false))
+    }
     @node_journal.attempt(() => {
       let outcome = journal.commit_run_write(
         _ => Some(plan),
@@ -746,12 +762,12 @@ pub fn client_close_node_model_waiting_checkpoint(
         retire=Some(pending),
       )
       match outcome {
-        Conflict(_) => false
+        Conflict(_) => (false, false)
         _ => {
           require_node_effect_journal_commit(
             outcome, "CheckpointExitCommitUnknown",
           )
-          true
+          (true, closed_model)
         }
       }
     }).map_err(cause => Commit(cause))
@@ -1256,4 +1272,58 @@ pub fn client_select_node_model_resume_publication(
       ),
     )
   })
+}
+
+///|
+pub(all) struct ClientNodeModelEffectReplacement {
+  target : ClientNodeCheckpointResumeTarget
+  lease : @publication_host.ClientModelResumeLease
+  binding : @checkpoint.ResumeBinding
+}
+
+///|
+#export_name("clientBindNodeModelEffectCapture")
+pub fn client_bind_node_model_effect_capture(
+  journal : @node_journal.Journal,
+  target : ClientNodeCheckpointResumeTarget,
+  lease : @publication_host.ClientModelResumeLease,
+  approved : ClientNodeApprovedModelInput,
+  restored : @publication_host.ClientEffectRunMaterials,
+  selected : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[
+  (
+    @publication_host.ClientEffectCaptureOriginal,
+    ClientNodeModelEffectReplacement,
+  ),
+  ClientNodeEffectResolutionIssue,
+] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    guard read_node_configured_checkpoint(
+        rows,
+        target.scope,
+        target.checkpoint_id,
+        access,
+      )
+      is Ok(Some(ClosedModelReview(original))) &&
+      original.checkpoint.artifact.checkpoint_cid == target.checkpoint_cid &&
+      original.effect_capture_original(
+        lease,
+        clock(),
+        approved.preparation,
+        restored,
+        selected,
+        policy,
+      )
+      is Some(capture) else {
+      return Err(Changed)
+    }
+    Ok((capture, { target, lease, binding: original.checkpoint.binding, }))
+  })
+  .map_err(cause => Loan(cause))
+  .bind(result => result)
 }

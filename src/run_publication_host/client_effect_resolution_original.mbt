@@ -869,9 +869,33 @@ fn configured_checkpoint_pending_order(
 }
 
 ///|
-/// Close a Model Review on its expiry or after the cancelled preparation
-/// stops, using the same Run and pending index as the original decision.
-pub fn ClientModelWaitingOriginal::prepare_exit(
+pub fn ClientCheckpointReviewOriginal::waiting_original(
+  self : Self,
+) -> (
+  ClientRunJournalEncoding,
+  ClientCheckpointJournalRecord,
+  ClientSavedSubmissionSnapshot,
+)? {
+  match self {
+    ModelReview(waiting) =>
+      Some((waiting.run, waiting.checkpoint, waiting.submission))
+    EffectReview(PendingEffect(waiting)) =>
+      Some((waiting.run, waiting.checkpoint, waiting.submission))
+    _ => None
+  }
+}
+
+///|
+pub fn ClientCheckpointJournalRecord::expiry_milliseconds(
+  self : Self,
+) -> Int64? {
+  @values.timestamp_epoch_milliseconds(self.artifact.checkpoint.expires_at)
+}
+
+///|
+/// An unanswered Effect expires under the same ledger witness as an answer.
+/// Only a cancelled Model can exit on physical stop before its deadline.
+pub fn ClientCheckpointReviewOriginal::prepare_exit(
   self : Self,
   at : String,
   physical_stop_confirmed : Bool,
@@ -887,10 +911,13 @@ pub fn ClientModelWaitingOriginal::prepare_exit(
   (ClientJournalPhysicalWritePlan, ClientJournalPhysicalExactRow)?,
   ClientEffectResolutionOriginalIssue,
 ] {
-  let ready = if self.run.cancellation_requested() {
-    Ok(physical_stop_confirmed)
+  guard self.waiting_original() is Some((run, checkpoint, submission)) else {
+    return Ok(None)
+  }
+  let ready = if run.cancellation_requested() {
+    Ok(self is ModelReview(_) && physical_stop_confirmed)
   } else {
-    @checkpoint.checkpoint_expired_at(self.checkpoint.artifact, at)
+    @checkpoint.checkpoint_expired_at(checkpoint.artifact, at)
   }
   match ready {
     Ok(false) => Ok(None)
@@ -899,31 +926,30 @@ pub fn ClientModelWaitingOriginal::prepare_exit(
       let limits = client_checkpoint_journal_limits()
       let (before, body) = match
         expire_waiting_checkpoint(
-          self.run,
-          self.checkpoint,
-          self.submission,
-          at,
-          limits,
-          before_decode,
-          before_encode,
+          run, checkpoint, submission, at, limits, before_decode, before_encode,
         ) {
         Ok(next) => next
         Err(issue) => return Err(issue)
       }
-      guard checkpoint_waiting_guards(
-          self.run,
-          self.checkpoint,
-          self.submission,
-          before,
-          waiting_revision=Some(self.waiting_revision),
-        )
-        is Some(guards) else {
-        return Err(InvalidOriginal)
+      let guards = match self {
+        EffectReview(PendingEffect(waiting)) =>
+          effect_waiting_guards(waiting, before)
+        ModelReview(waiting) =>
+          checkpoint_waiting_guards(
+            run,
+            checkpoint,
+            submission,
+            before,
+            waiting_revision=Some(waiting.waiting_revision),
+          ).map(rows => {
+            FixedArray::from_array(
+              rows.iter().concat(waiting.cancellation_guards.iter()).collect(),
+            )
+          })
+        _ => None
       }
-      configured_checkpoint_pending_order(self.run, self.checkpoint).map(pending => {
-        let checked = FixedArray::from_array(
-          guards.iter().concat(self.cancellation_guards.iter()).collect(),
-        )
+      guard guards is Some(checked) else { return Err(InvalidOriginal) }
+      configured_checkpoint_pending_order(run, checkpoint).map(pending => {
         Some((effect_run_checkpoint_plan(before, body, checked), pending))
       })
     }

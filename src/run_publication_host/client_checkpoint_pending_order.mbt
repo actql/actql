@@ -110,7 +110,10 @@ pub fn[E] read_client_pending_run_checkpoint(
     Err(issue) => return Err(issue)
   }
   let (run, _, observation, _) = decoded
-  if run.effect_material_originals is Some(_) {
+  // An Effect Run can first wait on Model input. The Model ID selects the
+  // reader, which still authenticates the exact stored checkpoint and kind.
+  if run.effect_material_originals is Some(_) &&
+    !location.checkpoint_id.has_prefix("model-") {
     return read_selected_effect_checkpoint(
       namespace_id,
       authority_scope_cid,
@@ -190,7 +193,8 @@ pub fn[E] read_client_checkpoint_review_original(
   ).bind(selected => {
     guard selected is Some((location, row, decoded)) else { return Ok(None) }
     let (run, _, _, _) = decoded
-    if run.effect_material_originals is Some(_) {
+    if run.effect_material_originals is Some(_) &&
+      !location.checkpoint_id.has_prefix("model-") {
       let kind = effect_run_checkpoint_kind(run, location)
       return read_selected_effect_checkpoint(
         namespace_id,

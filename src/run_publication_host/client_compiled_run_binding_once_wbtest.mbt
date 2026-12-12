@@ -168,13 +168,14 @@ test "changed original evidence roots use the full binder before retaining facts
 }
 
 ///|
-test "Effect compiled definition checks retain the original full path" {
+test "Effect accepts its original definition repeatedly and rejects a different definition" {
   let (_, allowed, definition) = original_effect_materials_fixture()
   let compiled = client_effect_allowed_component_run(allowed, None)
-  let full = Ref(0)
   for _ in 0..<3 {
-    counted_compiled_definition_binding(compiled, definition, full).unwrap()
+    assert_true(
+      check_client_compiled_run_definition(compiled, definition) is Ok(_),
+    )
   }
-  assert_eq(full.val, 3)
-  assert_true(compiled.definition_binding is None)
+  let (_, _, foreign) = original_effect_materials_fixture(alternate=true)
+  assert_true(check_client_compiled_run_definition(compiled, foreign) is Err(_))
 }

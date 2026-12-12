@@ -213,7 +213,14 @@ pub fn client_commit_node_effect_waiting(
   resumed : ClientNodeTargetCheckpointReplacement?,
   access : ClientNodeEffectJournalAccess?,
   clock : (() -> Int64)?,
-) -> (String, String, String, String, () -> Bool) {
+) -> (
+  String,
+  String,
+  String,
+  String,
+  () -> Bool,
+  (@publication_host.ClientJournalPhysicalRow) -> Bool,
+) {
   let original = match (claim, resumed) {
     (Some(started), None) => started.step.effect_capture_original()
     (None, Some(replacement)) => Some(replacement.capture)
@@ -301,11 +308,11 @@ pub fn client_commit_node_effect_waiting(
           (step.write_plan(), id, cid, state, [execution])
         }
         (None, Some(replacement), Some(access), Some(clock)) => {
-          guard prepare_node_target_checkpoint_replacement(
+          guard prepare_node_effect_checkpoint_replacement(
               rows.record_reader(),
-              replacement.opened,
-              replacement.capture,
+              replacement,
               checkpoint,
+              resume_binding,
               approval,
               capture.claims,
               at,
@@ -542,7 +549,14 @@ pub fn client_commit_node_effect_waiting(
     })
     is Ok(true)
   }
-  (checkpoint_cid, checkpoint_id, run_id, wire, observe)
+  (
+    checkpoint_cid,
+    checkpoint_id,
+    run_id,
+    wire,
+    observe,
+    row => matches_effect_waiting_run(write, row),
+  )
 }
 
 ///|
@@ -563,7 +577,14 @@ pub fn client_commit_node_effect_target_waiting(
   max_reservations : Int64,
   resumed : ClientNodeTargetCheckpointReplacement?,
   clock : (() -> Int64)?,
-) -> (String, String, String, String, () -> Bool) {
+) -> (
+  String,
+  String,
+  String,
+  String,
+  () -> Bool,
+  (@publication_host.ClientJournalPhysicalRow) -> Bool,
+) {
   let invalid = node_effect_journal_error(
     "ClientEffectTargetCheckpointUnavailable",
   )
@@ -622,11 +643,11 @@ pub fn client_commit_node_effect_target_waiting(
           (plan, record, [execution])
         }
         (None, Some(replacement), Some(clock)) => {
-          guard prepare_node_target_checkpoint_replacement(
+          guard prepare_node_effect_checkpoint_replacement(
               rows.record_reader(),
-              replacement.opened,
-              replacement.capture,
+              replacement,
               checkpoint,
+              resume_binding,
               approval,
               [],
               at,
@@ -732,7 +753,21 @@ pub fn client_commit_node_effect_target_waiting(
     record.state.run_id,
     record.state.wire,
     observe,
+    row => matches_effect_waiting_run(write, row),
   )
+}
+
+///|
+fn matches_effect_waiting_run(
+  write : @publication_host.ClientJournalPhysicalWritePlan,
+  row : @publication_host.ClientJournalPhysicalRow,
+) -> Bool {
+  write.mutations.any(mutation => {
+    mutation.target.namespace_name == "client_runs" &&
+    mutation.target.key == row.key &&
+    mutation.successor_revision() == row.revision &&
+    mutation.body == row.body
+  })
 }
 
 ///|
@@ -1685,6 +1720,7 @@ fn read_node_effect_original_submission(
     (bytes, nodes, depth) => {
       access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
     },
+    peak => access.fund_saved_task(peak),
     phase => client_fund_node_submitted_journal_decode(phase, fund_submission),
     Changed,
   )
@@ -2133,6 +2169,25 @@ pub fn client_refuse_unsent_node_effect_resume(
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> Result[String?, ClientNodeEffectResolutionIssue] {
+  refuse_node_unsent_effect_resume(
+    journal,
+    input,
+    definition_cid,
+    access,
+    clock,
+    None,
+  )
+}
+
+///|
+fn refuse_node_unsent_effect_resume(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  definition_cid : String,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+  revoked_binding : @checkpoint.ResumeBinding?,
+) -> Result[String?, ClientNodeEffectResolutionIssue] {
   let { scope, checkpoint_id, checkpoint_cid, .. } = input
   let mut proposal = None
   let outcome = journal.commit_run_write(
@@ -2154,6 +2209,7 @@ pub fn client_refuse_unsent_node_effect_resume(
               input.claim,
               clock(),
               (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+              revoked_binding~,
             )
             .map_err(issue => Resolution(issue))
           @publication_host.PendingEffect(original) if original.checkpoint.artifact.checkpoint_cid ==
@@ -2482,7 +2538,7 @@ pub(all) struct ClientNodeCheckpointResumePage {
   effects : FixedArray[ClientNodeCheckpointResumeTarget]
   targets : FixedArray[ClientNodeCheckpointResumeTarget]
   models : FixedArray[ClientNodeModelResumeCandidate]
-  waiting_models : FixedArray[ClientNodeModelResumeCandidate]
+  waiting_reviews : FixedArray[ClientNodeModelResumeCandidate]
   retirement : FixedArray[@publication.PublicationContract]
   next : String
 }
@@ -2528,7 +2584,7 @@ pub fn client_read_node_checkpoint_resume_page(
     let effects = []
     let targets = []
     let models = []
-    let waiting_models = []
+    let waiting_reviews = []
     let retirement = []
     for key in keys {
       let locator = match
@@ -2559,9 +2615,6 @@ pub fn client_read_node_checkpoint_resume_page(
         Ok(Some(row)) => row
         Ok(None) => return Err(Changed)
         Err(issue) => return Err(issue)
-      }
-      if row.revision == original.waiting_revision && !include_model {
-        continue
       }
       let decoded = match decode_node_effect_waiting_run(access, row) {
         Ok(decoded) => decoded
@@ -2632,19 +2685,23 @@ pub fn client_read_node_checkpoint_resume_page(
             })
           }
         }
-        Ok(Some(@publication_host.ModelReview(waiting))) => {
-          let artifact = waiting.checkpoint.artifact
-          let ready_at = if waiting.run.cancellation_requested() {
+        Ok(Some(review)) => {
+          guard review.waiting_original() is Some((run, checkpoint, _)) else {
+            continue
+          }
+          let artifact = checkpoint.artifact
+          let ready_at = if run.cancellation_requested() &&
+            review is ModelReview(_) {
             Some(0L)
           } else {
-            waiting.expiry_milliseconds()
+            checkpoint.expiry_milliseconds()
           }
           guard ready_at is Some(expires) &&
             artifact.checkpoint.subject
             is @checkpoint.RunUnit(run_definition_cid~, ..) else {
             return Err(Changed)
           }
-          waiting_models.push({
+          waiting_reviews.push({
             target: {
               scope,
               checkpoint_id: artifact.checkpoint.checkpoint_id,
@@ -2667,7 +2724,7 @@ pub fn client_read_node_checkpoint_resume_page(
       effects: FixedArray::from_array(effects),
       targets: FixedArray::from_array(targets),
       models: FixedArray::from_array(models),
-      waiting_models: FixedArray::from_array(waiting_models),
+      waiting_reviews: FixedArray::from_array(waiting_reviews),
       retirement: FixedArray::from_array(retirement),
     })
   })
@@ -2751,7 +2808,7 @@ pub fn client_open_node_effect_resume(
   storage : ClientNodeModelEvidenceStorage,
   clock : () -> Int64,
 ) -> Result[ClientNodeEffectOpenedResume?, ClientNodeEffectResolutionIssue] {
-  let { scope, checkpoint_id, checkpoint_cid, .. } = target
+  let { scope, checkpoint_id, checkpoint_cid, run_definition_cid, } = target
   @node_journal.attempt(() => {
     client_claim_node_effect_resume(
       journal,
@@ -2781,9 +2838,28 @@ pub fn client_open_node_effect_resume(
           claim: offer.claim,
           resume_binding,
         }
-        client_admit_node_effect_resume(
-          journal, input, access, fund_submission, storage, clock,
-        ).map(material => Some({ input, material, }))
+        match
+          client_admit_node_effect_resume(
+            journal, input, access, fund_submission, storage, clock,
+          ) {
+          Ok(material) => Ok(Some({ input, material, }))
+          Err(ResumeAdmission(@publication_host.ResumeSettlementOnly)) =>
+            refuse_node_unsent_effect_resume(
+              journal,
+              input,
+              run_definition_cid,
+              access,
+              clock,
+              Some(resume_binding),
+            ).bind(status => {
+              if status is Some(_) {
+                Ok(None)
+              } else {
+                Err(ResumeAdmission(@publication_host.ResumeSettlementOnly))
+              }
+            })
+          Err(issue) => Err(issue)
+        }
       }
     }
   })

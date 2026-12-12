@@ -264,30 +264,34 @@ pub fn client_cancellation_append_saved_physical_mutations(
     Some(saved.run_policy_wire),
     Some(saved.run_observation_wire),
     fund_encode,
-    companion=checkpoint is Some(_) &&
-      saved.cancellable_checkpoint is Some(original) &&
-      original.artifact.checkpoint.kind == @checkpoint.EffectSet,
+    companion=saved.checkpoint_companion,
   )
 }
 
 ///|
 /// Confirm the persisted pause under the same accepted cancellation Write.
-/// Already-approved attempts still use the original physical-stop observer.
+/// An approved Target with no resume claim can also exit inside this Write.
 pub fn client_cancel_paused_checkpoint(
   plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
   at : String,
   model_stop_confirmed : Bool,
 ) -> Result[
-  (String, ClientJournalPhysicalExactRow, Bool)?,
+  (String, ClientJournalPhysicalExactRow?, Bool)?,
   ClientJournalEncodingIssue,
 ] {
   let saved = plan.run
   guard plan.record.action == AcceptCancellation &&
-    saved.cancellable_checkpoint is Some(checkpoint) &&
-    checkpoint.state.status == @publication.WaitingCheckpoint &&
+    saved.cancellable_checkpoint is Some(checkpoint) else {
+    return Ok(None)
+  }
+  let pending_target = checkpoint.is_pending_target_resume()
+  guard pending_target ||
     (
-      checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation ||
-      model_stop_confirmed
+      checkpoint.state.status == @publication.WaitingCheckpoint &&
+      (
+        checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation ||
+        model_stop_confirmed
+      )
     ) else {
     return Ok(None)
   }
@@ -301,8 +305,34 @@ pub fn client_cancel_paused_checkpoint(
       limits,
     )
     is Ok(wire) &&
-    @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) &&
-    client_waiting_checkpoint_indexes(
+    @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) else {
+    return Err(Encoding)
+  }
+  if pending_target {
+    guard @values.timestamp_epoch_milliseconds(at) is Some(stopped_at) &&
+      stopped_at > 0L &&
+      checkpoint.resume_intent is Some(intent) else {
+      return Err(Encoding)
+    }
+    // Fence the pending intent in the same Write as the accepted cancellation.
+    // A completed fence owns no live lease and cannot start provider work.
+    let exited = {
+      ..checkpoint,
+      state,
+      updated_at: at,
+      resume_intent: Some({
+        state: @checkpoint.ResumeCompleted,
+        generation: intent.generation + 1L,
+        claimant: client_cancellation_intent_cid(plan.record.identity),
+        lease_expires_ms: stopped_at,
+      }),
+    }
+    guard client_checkpoint_journal_row_body(exited) is Ok(body) else {
+      return Err(Encoding)
+    }
+    return Ok(Some((body, None, false)))
+  }
+  guard client_waiting_checkpoint_indexes(
       run.request,
       run.definition,
       checkpoint.artifact,
@@ -323,14 +353,14 @@ pub fn client_cancel_paused_checkpoint(
     Some(
       (
         checkpoint_body,
-        {
+        Some({
           namespace_name: pending.target.namespace_name,
           row: {
             key: pending.target.key,
             revision: pending.successor_revision(),
             body: pending.body,
           },
-        },
+        }),
         checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation,
       ),
     ),
