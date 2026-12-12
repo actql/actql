@@ -687,6 +687,81 @@ pub fn ClientDirectEffectLedgerPlan::publication_definition(
 }
 
 ///|
+/// Read the Preview of the first Prepared entry in this Run's direct witness.
+/// The committed publication audit compares this independent CID to the final
+/// receipt before reading the stored effectful computation.
+pub fn[E] ClientLocalSavedRunOriginal::read_effect_publication_preview(
+  self : Self,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  changed : E,
+) -> Result[String?, E] {
+  if !self.claimed_effect_without_checkpoint() {
+    return Ok(self.published_effect_preview())
+  }
+  read_direct_effect_preview(self.run().1, read, changed)
+}
+
+///|
+pub fn[E] ClientRequestCancellationRun::read_direct_effect_publication_preview(
+  self : Self,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  changed : E,
+) -> Result[String?, E] {
+  let run = self.record
+  if run.checkpoint is Some(_) ||
+    !run.physical_start_claimed ||
+    run.effect_material_originals is None {
+    return Ok(None)
+  }
+  read_direct_effect_preview(run, read, changed)
+}
+
+///|
+fn[E] read_direct_effect_preview(
+  run : ClientRunJournalEncoding,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  changed : E,
+) -> Result[String?, E] {
+  let scope = client_request_scope_cid(run.request)
+  let witness = match
+    read("client_effect_custody", scope, CLIENT_EFFECT_LEDGER_WITNESS_BYTES) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(changed)
+    Err(issue) => return Err(issue)
+  }
+  guard witness.key == scope &&
+    witness.revision >= 0L &&
+    witness.body.length().to_int64() <= CLIENT_EFFECT_LEDGER_WITNESS_BYTES &&
+    client_direct_effect_witness_anchor(witness.body) is Some(anchor) else {
+    return Err(changed)
+  }
+  let wire = @utf8.decode(witness.body) catch { _ => return Err(changed) }
+  let lines = wire.split("\n")
+  let _ = lines.next()
+  guard lines.next().map(StringView::to_owned) ==
+    Some(@publication.publication_contract_identity(run.definition)) &&
+    lines.next().map(StringView::to_owned) == Some(scope) &&
+    lines.next().map(StringView::to_owned) is Some(entry_cid) &&
+    valid_client_request_cid(entry_cid) else {
+    return Err(changed)
+  }
+  let key = client_effect_ledger_entry_key(scope, anchor, entry_cid)
+  let limit = client_effect_ledger_wire_limits().max_wire_bytes.to_int64()
+  read(CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, key, limit).bind(value => {
+    guard value is Some(entry) &&
+      entry.key == key &&
+      entry.revision == 0L &&
+      entry.body.length().to_int64() <= limit &&
+      admit_client_effect_ledger_entry_original(entry.body, scope, entry_cid)
+      is Some(original) &&
+      original.state is @effect.Prepared else {
+      return Err(changed)
+    }
+    Ok(Some(original.effect_preview_cid))
+  })
+}
+
+///|
 pub fn ClientDirectEffectLedgerPlan::install_publisher(
   self : Self,
   installed : ClientLocalNodeValuesInstalledPolicy,

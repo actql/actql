@@ -6836,16 +6836,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (runtime.clientNodeSavedRunMayObserveDirectEffect(selected.original)) {
             const currentAccess = {current: authorized, fund_body: fund.body, fund_run: fund.run,
               fund_nested: fund.nested, fund_construction: fund.construction};
-            await withCheckpointEvidenceKey(evidence => checked(runtime.clientObserveNodeDirectEffect(
-              local.journal.scopedFacts, selected.original, {...evidence, fund: fund.construction},
-              (definition, capture) => {
-                const {admitted, sources} = admitCompletedEffectfulRecoveryRecord(
-                  new TextDecoder('utf-8', {fatal: true}).decode(capture),
-                  local.publisher.authorityInScope(), control.describeNodeAdmittedRunDefinition(definition),
-                  control, localContractLimits);
-                return control.withNodeEffectRecoveryOriginals(admitted, sources.map(source => source.source),
-                  preview => preview as object & Readonly<{then?: never}>);
-              }, currentAccess)));
+            await withCheckpointEvidenceKey(evidence => {
+              checked(runtime.clientObserveNodeDirectEffect(
+                local.journal.scopedFacts, selected.original, {...evidence, fund: fund.construction},
+                (definition: unknown, capture: Uint8Array) => {
+                  const {admitted, sources} = admitCompletedEffectfulRecoveryRecord(
+                    new TextDecoder('utf-8', {fatal: true}).decode(capture),
+                    local.publisher.authorityInScope(), control.describeNodeAdmittedRunDefinition(definition),
+                    control, localContractLimits);
+                  return control.withNodeEffectRecoveryOriginals(admitted, sources.map(source => source.source),
+                    preview => preview as object & Readonly<{then?: never}>);
+                }, currentAccess));
+            });
           }
         }
         if (action === 'physical_stop' && dispatch.operation(request.ref) === undefined) {

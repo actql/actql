@@ -127,7 +127,8 @@ const server = await (async () => {
   const seen: RequestTrace[] = [];
   // The current Name every target read answers; a test changes it to make
   // a Preview stale.
-  const target = {name: 'prior-name', loseReply: false};
+  const target = {name: 'prior-name', loseReply: false,
+    rowsBeforePreviewRefresh: undefined as Set<string> | undefined};
   const prefix = '/services/data/v62.0/';
   const records: Record<string, string>[] = [1, 2, 3].map(index => ({Id: `a0000000000000${index}`,
     Name: `record-${index}`, External_Key__c: `key-${index}`}));
@@ -174,7 +175,9 @@ const server = await (async () => {
     if (request.method === 'GET' && record !== undefined) {
       const id = decodeURIComponent(request.url!.slice(
         `${prefix}sobjects/${record}/`.length));
-      json({Id: id, Name: target.name, External_Key__c: id});
+      const changed = target.rowsBeforePreviewRefresh?.has(id);
+      target.rowsBeforePreviewRefresh?.add(id);
+      json({Id: id, Name: changed ? 'changed-after-preview' : target.name, External_Key__c: id});
       return;
     }
     if (request.method === 'PATCH' && record !== undefined) {
@@ -972,8 +975,11 @@ try {
       console.log('held');
     }
   } else if (step === 'immediate-reopen') {
-    await printImmediateEffectOutcome(await client.attach(
-      JSON.parse(readFileSync('effect-ref.json', 'utf8'))));
+    const execution = await client.attach(JSON.parse(readFileSync('effect-ref.json', 'utf8')));
+    if (process.argv[3] === 'reconcile') {
+      assert.equal((await execution.reconcile()).status, 'needs_reconciliation');
+    }
+    await printImmediateEffectOutcome(execution);
   } else if (step === 'target-source-read') {
     const program = readFileSync('source-program.json', 'utf8');
     const execution = await client.startSource(program, {format: 'json',
@@ -1565,6 +1571,7 @@ try {
         unsigned: true},
       {name: 'target-denied', read: 'deny', commit: 'allow', status: 'failed', gets: 0, patches: 0},
       {name: 'commit-denied', read: 'allow', commit: 'deny', status: 'failed', gets: 6, patches: 0},
+      {name: 'preview-changed', read: 'allow', commit: 'allow', status: 'failed', gets: 6, patches: 0},
       {name: 'lost-reply', read: 'allow', commit: 'allow', status: 'needs_reconciliation', gets: 6, patches: 1},
     ];
     function immediateAccount(read: string, commit: string) {
@@ -1599,6 +1606,7 @@ try {
       await writeFile(profile, canonicalJson({...configuration, accountConfigurationWire: account}));
       server.target.name = 'prior-name';
       server.target.loseReply = scenario.name === 'lost-reply';
+      server.target.rowsBeforePreviewRefresh = scenario.name === 'preview-changed' ? new Set() : undefined;
       const before = server.seen.length;
       const live = JSON.parse((await runChild('effect-run.mjs', environment, ['immediate-submit'])).trim());
       const methods = server.seen.slice(before).map(request => request.method);
@@ -1609,7 +1617,8 @@ try {
         patches: methods.filter(method => method === 'PATCH').length,
       }));
       const after = server.seen.length;
-      const cold = JSON.parse((await runChild('effect-run.mjs', environment, ['immediate-reopen'])).trim());
+      const reopen = scenario.name === 'lost-reply' ? ['immediate-reopen', 'reconcile'] : ['immediate-reopen'];
+      const cold = JSON.parse((await runChild('effect-run.mjs', environment, reopen)).trim());
       const coldRequests = server.seen.length - after;
       console.log('packed immediate Effect reopened ' + name + ' ' + JSON.stringify({
         status: cold.status, providerRequests: coldRequests,

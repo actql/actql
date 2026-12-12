@@ -393,7 +393,16 @@ pub fn client_with_node_values_stored_publication(
     current,
     Some((max_results, max_capture_bytes, reserve, reserve_capture)),
     consume,
-    effect_preview=saved.published_effect_preview(),
+    read_effect_preview=() => {
+      saved.read_effect_publication_preview(
+        (table, key, bound) => {
+          physical_read
+          .point(table, key, bound)
+          .map_err(cause => Storage(cause))
+        },
+        OriginalChanged,
+      )
+    },
   )
 }
 
@@ -439,6 +448,16 @@ pub fn client_observe_node_values_request_cancellation_publication(
     current,
     None,
     (_, _, _) => true,
+    read_effect_preview=() => {
+      run.read_direct_effect_publication_preview(
+        (table, key, bound) => {
+          physical_read
+          .point(table, key, bound)
+          .map_err(cause => Storage(cause))
+        },
+        OriginalChanged,
+      )
+    },
   ).map(disposition => disposition != 0)
 }
 
@@ -461,7 +480,10 @@ fn with_node_values_stored_publication_original(
     @publication.PublicationCommitReadView,
     @publication.PublicationContract,
   ) -> Bool,
-  effect_preview~ : String? = None,
+  read_effect_preview~ : () -> Result[
+    String?,
+    ClientNodeValuesStoredPublicationIssue,
+  ] = () => Ok(None),
 ) -> Result[Int32, ClientNodeValuesStoredPublicationIssue] {
   let scope = @publication_host.client_request_authority_scope_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
@@ -529,6 +551,10 @@ fn with_node_values_stored_publication_original(
       coordinates,
     ) else {
     return Err(OriginalChanged)
+  }
+  let effect_preview = match read_effect_preview() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let owner = match
     open_node_values_publication_audit(

@@ -856,8 +856,9 @@ export function createInstalledEffectSite({environmentWire,
             // Authorization and Preview refresh above have no dispatch port.
             // A denied request can finish through the existing physical-stop
             // path as a definitive refusal before an Effect claim exists.
-            if (error instanceof ExecutionAuthorizationError &&
-                error.authorization?.action === 'deny') {
+            if (isEffectApplyPreflightRejection(error) ||
+                error instanceof ExecutionAuthorizationError &&
+                  error.authorization?.action === 'deny') {
               facts.observePreEffectFailure?.();
               return Object.freeze({status: 'failed_without_effect_dispatch'});
             }

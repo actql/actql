@@ -7260,6 +7260,7 @@ pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?
 pub fn ClientLocalSavedRunOriginal::publication_policy_original(Self) -> String?
 pub fn ClientLocalSavedRunOriginal::published_effect_preview(Self) -> String?
 pub fn ClientLocalSavedRunOriginal::published_source_capture_retirement_preimage(Self) -> ClientOriginalModelRetirementPreimage?
+pub fn[E] ClientLocalSavedRunOriginal::read_effect_publication_preview(Self, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[String?, E]
 pub fn[E] ClientLocalSavedRunOriginal::restore_state(Self, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
 pub fn ClientLocalSavedRunOriginal::run(Self) -> (ClientJournalPhysicalRow, ClientRunJournalEncoding)
 pub fn ClientLocalSavedRunOriginal::support(Self) -> ClientLocalSavedRunSupport?
@@ -8265,6 +8266,7 @@ pub struct ClientRequestCancellationJournalWrite {
 }
 
 type ClientRequestCancellationRun
+pub fn[E] ClientRequestCancellationRun::read_direct_effect_publication_preview(Self, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[String?, E]
 
 pub struct ClientRequestCancellationRunTransfer {
   before : ClientJournalPhysicalRow
