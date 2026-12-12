@@ -426,7 +426,7 @@ fn stage_claimed_effect_waiting(
     return Err(Encoding(CapacityExceeded))
   }
   let (entries, ledger_bytes) = match
-    prepare_waiting_effect_entries(
+    prepare_effect_ledger_entries(
       before.key,
       original_checkpoint.checkpoint.required_artifact_cid,
       claims,
@@ -483,7 +483,7 @@ fn stage_claimed_effect_waiting(
 }
 
 ///|
-fn prepare_waiting_effect_entries(
+fn prepare_effect_ledger_entries(
   scope : String,
   preview : String,
   claims : FixedArray[ClientEffectDispatchClaim],

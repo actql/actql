@@ -326,6 +326,9 @@ pub fn[E] inspect_client_local_saved_run_reference(
           snapshot: {
             ..snapshot,
             physical_start_unclaimed: !run.physical_start_claimed,
+            effect_start_without_checkpoint: saved_effect_start_without_checkpoint(
+              owner_required, run,
+            ),
             physically_unstarted: !run.physical_start_claimed &&
             (
               owner_required is Some(SavedSourceOwnerRequired) ||
@@ -760,7 +763,48 @@ pub fn ClientLocalSavedRunOriginal::supports_cancellation(self : Self) -> Bool {
 
 ///|
 pub fn ClientLocalSavedRunOriginal::can_attach(self : Self) -> Bool {
-  self.check_projection() is Ok(_) || self.checkpoint_status_original is Some(_)
+  self.check_projection() is Ok(_) ||
+  self.checkpoint_status_original is Some(_) ||
+  self.observes_saved_effect_state()
+}
+
+///|
+/// A retained observation permits status reads of the same Run without
+/// restoring execution authority or overriding a Model proof requirement.
+fn ClientLocalSavedRunOriginal::observes_saved_effect_state(
+  self : Self,
+) -> Bool {
+  self.support() is Some(SavedEffectOwnerRequired) &&
+  self.snapshot.state_original is Some(state) &&
+  !state.requires_model_proof()
+}
+
+///|
+/// Only the authenticated Run can select a committed publication for this
+/// physical start. Neither the Run nor a retained publication grants dispatch.
+pub fn ClientLocalSavedRunOriginal::claimed_effect_without_checkpoint(
+  self : Self,
+) -> Bool {
+  let (_, run) = self.run()
+  saved_effect_start_without_checkpoint(self.owner_required, run)
+}
+
+///|
+fn saved_effect_start_without_checkpoint(
+  owner_required : ClientLocalSavedRunSupport?,
+  run : ClientRunJournalEncoding,
+) -> Bool {
+  owner_required is Some(SavedEffectOwnerRequired) &&
+  run.physical_start_claimed &&
+  run.checkpoint is None
+}
+
+///|
+/// The physical Result read still checks the publication and deletion fence.
+pub fn ClientLocalSavedRunOriginal::can_read_committed_result(
+  self : Self,
+) -> Bool {
+  self.check_projection() is Ok(_) || self.claimed_effect_without_checkpoint()
 }
 
 ///|

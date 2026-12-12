@@ -145,7 +145,7 @@ pub fn[E] client_effect_response_witness_reader(
 ) -> (@effect.EffectLedgerEntry) -> Result[Bytes?, E] {
   client_effect_witness_response_reader(
     request,
-    checkpoint,
+    Some(checkpoint),
     response_limit,
     receipt_limits,
     read,
@@ -163,7 +163,7 @@ priv struct ClientEffectResponseSelection {
 ///|
 fn[E] client_effect_witness_response_reader(
   request : ClientRequestIdentity,
-  checkpoint : ClientCheckpointJournalRecord,
+  checkpoint : ClientCheckpointJournalRecord?,
   response_limit : Int32,
   receipt_limits : @checkpoint.WireLimits,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
@@ -209,9 +209,7 @@ fn[E] client_effect_witness_response_reader(
       .read_body(entry.cid, response_limit, receipt_limits, read, invalid)
       .bind(response => {
         guard response.protocol.matches_original_dispatch(
-          request,
-          Some(checkpoint),
-          entry,
+          request, checkpoint, entry,
         ) else {
           return Err(invalid)
         }

@@ -841,23 +841,31 @@ export function signedCheckpointProofs({trusted, attest}: CheckpointSigning, pri
   };
 }
 
-// Use the installed authority and physical keys to answer a Checkpoint in the
-// combined Run Journal. No Checkpoint database or evidence directory is opened.
-export async function withCombinedCheckpointDecision<Value extends SynchronousRuntimeData>(
-    options: CheckpointSubject & CheckpointSourceOptions & Readonly<{authorization: Authorization;
-      decider?: ReturnType<typeof installedHostDeciderOptions>}>,
-    signing: CheckpointSigning, principal: string,
-    use: (authority: Readonly<{
-      binding: EffectCheckpointBinding;
-      configurationCid: Gate['configurationCid'];
-      assertCurrent(): unknown;
-      authorizeLocalSigning(resource: string, subjectCid: string, signal?: AbortSignal): Promise<() => void>;
-      openTargetRead(input: TargetAuthorization, journalPort: EffectAuthorizationJournal,
-        hold: EffectTargetAuthorizationOwner['hold'], runValidUntil: string): ReturnType<typeof openEffectTargetAuthorization>;
-    }> & ReturnType<typeof signedCheckpointProofs>) => Value | PromiseLike<Value>): Promise<Value> {
+type CombinedEffectDecisionOptions = CheckpointSubject & CheckpointSourceOptions &
+  Readonly<{authorization: Authorization; decider?: ReturnType<typeof installedHostDeciderOptions>}>;
+type CombinedEffectDecision = Readonly<{
+  binding: EffectCheckpointBinding;
+  configurationCid: Gate['configurationCid'];
+  assertCurrent(): unknown;
+  authorizeLocalSigning(resource: string, subjectCid: string, signal?: AbortSignal): Promise<() => void>;
+  openTargetRead(input: TargetAuthorization, journalPort: EffectAuthorizationJournal,
+    hold: EffectTargetAuthorizationOwner['hold'], runValidUntil: string): ReturnType<typeof openEffectTargetAuthorization>;
+}>;
+
+// An immediate Effect and a Checkpoint may use the same live Account and
+// Target gates. Only the Checkpoint answer scope lends signing operations.
+export function withCombinedCheckpointDecision<Value extends SynchronousRuntimeData>(
+    options: CombinedEffectDecisionOptions, signing: CheckpointSigning, principal: string,
+    use: (authority: CombinedEffectDecision & ReturnType<typeof signedCheckpointProofs>) => Value | PromiseLike<Value>) {
+  return withCombinedEffectDecision(options, signing.trusted, authority =>
+    use({...authority, ...signedCheckpointProofs(signing, principal, authority.configurationCid)}));
+}
+
+export async function withCombinedEffectDecision<Value extends SynchronousRuntimeData>(
+    options: CombinedEffectDecisionOptions, trusted: TrustedReviewers | undefined,
+    use: (authority: CombinedEffectDecision) => Value | PromiseLike<Value>): Promise<Value> {
   const {decisionTimeoutMs = 30_000, maxInFlightDecisions, maxRetainedDecisions,
     accountConfig, accountConfiguration, accountConstruction} = options.authorization;
-  const {trusted} = signing;
   const installedEffectTargets = admitCheckpointSourceOptions(options);
   const installedSources: SourceSlot[] = [];
   // Keep the adopted Source custody untouched. An answer only needs the
@@ -871,7 +879,6 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       decisionOptions: {decisionBudget, decisionTimeoutMs}, installedSources, installedEffectTargets});
     const {gate, binding, effectTargetGate, target} = authority;
     return await use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent,
-      ...signedCheckpointProofs(signing, principal, gate.configurationCid),
       authorizeLocalSigning: (resource, subjectCid, signal) =>
         authorizeLocalCheckpointSigning(gate, options.siteKey, resource, subjectCid, signal),
       openTargetRead(input, journalPort, hold, runValidUntil) {
@@ -882,7 +889,7 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
         if (selected?.gate === undefined) fail('InvalidEffectTargetContinuation');
         const {decide, answeringAuthorities} = options.authorization;
         const {checkpointTtlMs, maxReviewBytes} = installedCheckpointLimits(options.authorization);
-        const authorities = [...trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
+        const authorities = [...(trusted?.values() ?? [])].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
         return openEffectTargetAuthorization({authorityScopeCid: options.authorityScopeCid,
           ownerPrincipal: options.ownerPrincipal, accountConstruction,
           authorization: selected.configuration, currentGate: selected.gate, decisionOptions: {decisionBudget, decisionTimeoutMs},

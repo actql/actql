@@ -188,37 +188,118 @@ test "Effect input retirement requires a terminal Run checkpoint with no unknown
 }
 
 ///|
-async test "Effect reservation plans all 200 rows or leaves every row untouched" {
-  let (checkpoint, _) = checkpoint_journal_test_original()
-  let request = journal_encoding_original().request
+fn checkpoint_journal_dispatch_claim(
+  request : ClientRequestIdentity,
+  checkpoint : ClientCheckpointJournalRecord,
+  index : Int32,
+  request_fingerprint : String,
+) -> ClientEffectDispatchClaim {
   let scope = client_request_logical_scope(request)
   let preview = checkpoint.artifact.checkpoint.required_artifact_cid
   fn cid(digit : String) {
     "sha256:" + digit.repeat(64)
   }
+  let correlation = "\"" + index.to_string() + "\""
+  let locator = @effect.prepare_logical_item_locator(
+    scope, "original-program", "original-node", "WriteOne", correlation, 64, 128,
+    16, 4,
+  ).unwrap()
+  let key = @effect.prepare_effect_dispatch_key(
+    scope, preview, correlation, 128, 16, 4,
+  ).unwrap()
+  let basis = @effect.prepare_effect_ledger_basis(
+    scope,
+    locator,
+    key,
+    cid("c"),
+    cid("d"),
+    cid("e"),
+    cid(request_fingerprint),
+    cid("0"),
+    "unavailable",
+    cid("1"),
+    cid("2"),
+  ).unwrap()
+  { locator, key, basis, }
+}
+
+///|
+async test "Effect send requires the exact prepared request and an acknowledged dispatch claim" {
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  let original = checkpoint_journal_dispatch_claim(request, checkpoint, 0, "f")
+  let changed = checkpoint_journal_dispatch_claim(request, checkpoint, 0, "a")
+  let limits = client_effect_ledger_wire_limits()
+  let prepared = @effect.issue_prepared_effect_ledger_entry(
+    original.basis,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let trace : Array[String] = []
+  let mut saved = { ..checkpoint, effect_ledger: [prepared], }
+  async fn claim_and_send(
+    claim : ClientEffectDispatchClaim,
+    acknowledge : Bool,
+  ) -> Result[@effect.EffectSendClaim[Unit, Unit], String] {
+    @effect.send_effect_once(
+      () => {
+        match plan_prepared_effect_dispatch_batch(request, saved, [claim]) {
+          Ok(AppendEffectDispatchBatch(entries, [dispatching], _)) => {
+            trace.push("claim committed")
+            let ledger = saved.effect_ledger
+              .iter()
+              .concat(entries.iter())
+              .collect()
+            saved = { ..saved, effect_ledger: ledger, }
+            if !acknowledge {
+              return Err("COMMIT response lost")
+            }
+            trace.push("claim acknowledged")
+            Ok(@effect.Acquired(dispatching))
+          }
+          Err(InvalidEffectDispatch) => Err("request mismatch")
+          Err(EffectDispatchNeedsReconciliation) => Err("possibly already sent")
+          _ => Err("unexpected dispatch decision")
+        }
+      },
+      entry => {
+        trace.push("send:" + entry.canonical_request_cid)
+        Ok(204)
+      },
+      (_, status) => {
+        trace.push("record:" + status.to_string())
+        Ok(())
+      },
+      (_, _ : String) => Err("unexpected unsent"),
+      (_, _) => Err("unexpected unknown"),
+    )
+  }
+  assert_true(claim_and_send(changed, true) is Err("request mismatch"))
+  assert_eq(trace, [])
+  assert_true(claim_and_send(original, false) is Err("COMMIT response lost"))
+  assert_true(claim_and_send(original, true) is Err("possibly already sent"))
+  assert_eq(trace, ["claim committed"])
+  saved = { ..checkpoint, effect_ledger: [prepared], }
+  trace.clear()
+  assert_true(claim_and_send(original, true) is Ok(@effect.Acquired(_)))
+  assert_eq(trace, [
+    "claim committed",
+    "claim acknowledged",
+    "send:" + original.basis.canonical_request_cid,
+    "record:204",
+  ])
+}
+
+///|
+async test "Effect reservation plans all 200 rows or leaves every row untouched" {
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  fn cid(digit : String) {
+    "sha256:" + digit.repeat(64)
+  }
   fn claim(index : Int32) {
-    let correlation = "\"" + index.to_string() + "\""
-    let locator = @effect.prepare_logical_item_locator(
-      scope, "original-program", "original-node", "WriteOne", correlation, 64, 128,
-      16, 4,
-    ).unwrap()
-    let key = @effect.prepare_effect_dispatch_key(
-      scope, preview, correlation, 128, 16, 4,
-    ).unwrap()
-    let basis = @effect.prepare_effect_ledger_basis(
-      scope,
-      locator,
-      key,
-      cid("c"),
-      cid("d"),
-      cid("e"),
-      cid("f"),
-      cid("0"),
-      "unavailable",
-      cid("1"),
-      cid("2"),
-    ).unwrap()
-    ClientEffectDispatchClaim::{ locator, key, basis, }
+    checkpoint_journal_dispatch_claim(request, checkpoint, index, "f")
   }
   let claims = FixedArray::makei(200, claim)
   let limits = client_effect_ledger_wire_limits()

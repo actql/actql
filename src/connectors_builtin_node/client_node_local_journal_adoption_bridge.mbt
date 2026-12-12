@@ -780,13 +780,3 @@ fn project_node_local_preparation(
     None => Ok(false)
   }
 }
-
-///|
-#export_name("clientNodeAccountMayAllowEffect")
-pub fn client_node_account_may_allow_effect(
-  account : AuthorizationAccount,
-  principal : String?,
-) -> Bool {
-  account.state is Admitted(configuration) &&
-  configuration.may_allow_effect(principal)
-}

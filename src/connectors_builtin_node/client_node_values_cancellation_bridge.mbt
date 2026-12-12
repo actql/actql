@@ -207,7 +207,13 @@ pub fn client_prepare_node_values_cancellation(
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[(String, ClientNodeValuesCancellationWrite?, Bool, Bool), Int32] {
-  guard current() && saved.supports_cancellation() else { return Err(1) }
+  guard current() &&
+    (
+      saved.supports_cancellation() ||
+      (terminal && saved.claimed_effect_without_checkpoint())
+    ) else {
+    return Err(1)
+  }
   let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
   let scan = node_values_cancellation_read(physical_scan, max_records, true)
@@ -447,7 +453,10 @@ pub fn client_observe_node_values_cancellation(
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
 ) -> Result[String?, @node_journal.HostError] {
-  guard current() && saved.supports_cancellation() else {
+  // A direct publication can already have issued a cancellation receipt.
+  // This lookup authenticates the original receipt and cannot append one.
+  guard current() &&
+    (saved.supports_cancellation() || saved.claimed_effect_without_checkpoint()) else {
     return Err(node_publication_coded_error("ClientCancellationUnavailable"))
   }
   let (row, run) = saved.run()

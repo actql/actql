@@ -192,14 +192,30 @@ fn plan_prepared_effect_dispatch_batch(
   ClientEffectDispatchBatch[Array[@effect.EffectLedgerEntry]],
   ClientEffectRowDispatchIssue,
 ] {
+  plan_prepared_effect_ledger_batch(
+    client_request_scope_cid(request),
+    checkpoint.artifact.checkpoint.required_artifact_cid,
+    checkpoint.effect_ledger,
+    claims,
+  )
+}
+
+///|
+fn plan_prepared_effect_ledger_batch(
+  scope : String,
+  preview : String,
+  entries : Array[@effect.EffectLedgerEntry],
+  claims : FixedArray[ClientEffectDispatchClaim],
+) -> Result[
+  ClientEffectDispatchBatch[Array[@effect.EffectLedgerEntry]],
+  ClientEffectRowDispatchIssue,
+] {
   guard claims is [first, ..] else { return Err(InvalidEffectDispatch) }
   if claims.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
     return Err(EffectDispatchCapacity)
   }
-  let scope = client_request_scope_cid(request)
-  let preview = checkpoint.artifact.checkpoint.required_artifact_cid
   let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
-  for entry in checkpoint.effect_ledger {
+  for entry in entries {
     heads[entry.logical_item_locator_cid] = entry
   }
   if heads
@@ -410,20 +426,59 @@ fn[E] read_effect_dispatch_witness(
   (ClientJournalPhysicalRow, String, String),
   ClientEffectDispatchWriteIssue[E],
 ] {
+  read_effect_ledger_witness(
+    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
+    run,
+    checkpoint.effect_ledger,
+    Some(checkpoint),
+    key,
+    read,
+    visit~,
+    receipt_found~,
+    responses~,
+  )
+}
+
+///|
+fn[E] read_effect_ledger_witness(
+  owner : ClientEffectLedgerOwner,
+  run : ClientRunJournalEncoding,
+  entries : Array[@effect.EffectLedgerEntry],
+  checkpoint : ClientCheckpointJournalRecord?,
+  key : String,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  visit~ : ((@effect.EffectLedgerEntry, String?) -> Unit)? = None,
+  receipt_found~ : ((
+    @effect.EffectLedgerEntry,
+    @publication.PublicationContract,
+  ) -> Unit)? = None,
+  responses~ : ClientEffectResponseSelection? = None,
+) -> Result[
+  (ClientJournalPhysicalRow, String, String),
+  ClientEffectDispatchWriteIssue[E],
+] {
   let witness = match
     read("client_effect_custody", key, CLIENT_EFFECT_LEDGER_WITNESS_BYTES) {
     Ok(Some(value)) => value
     Ok(None) => return Err(DispatchOriginalChanged)
     Err(issue) => return Err(DispatchRead(issue))
   }
-  guard client_effect_ledger_base_text(run.request, run.definition, checkpoint)
+  guard witness.key == key &&
+    read_client_effect_ledger_owner(witness.body) is Some(observed) &&
+    observed.witness_header() == owner.witness_header() &&
+    client_effect_ledger_base_text_for_owner(
+      owner,
+      run.request,
+      run.definition,
+      entries,
+    )
     is Some(base) else {
     return Err(DispatchOriginalChanged)
   }
   let receipt_limits = client_effect_receipt_wire_limits()
   let (suffix, revision) = match
     client_effect_ledger_original_suffix(
-      checkpoint,
+      entries,
       client_effect_witness_response_reader(
         run.request,
         checkpoint,
@@ -464,8 +519,7 @@ fn[E] read_effect_dispatch_witness(
     Ok(evidence) => evidence
     Err(issue) => return Err(issue)
   }
-  guard witness.key == key &&
-    witness.revision == revision &&
+  guard witness.revision == revision &&
     witness.body == @utf8.encode(base + suffix) else {
     return Err(DispatchOriginalChanged)
   }

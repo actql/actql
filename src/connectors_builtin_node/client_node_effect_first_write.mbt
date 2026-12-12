@@ -162,6 +162,83 @@ fn stage_node_checkpoint_evidence(
 }
 
 ///|
+fn stage_node_effect_capture_source_shares(
+  rows : @node_journal.WriteRows,
+  original : @publication_host.ClientEffectCaptureOriginal,
+  capture : ClientNodeEffectCheckpointCapture,
+  storage : ClientNodeModelEvidenceStorage,
+) -> Array[@publication_host.ClientJournalPhysicalMutation]? {
+  let read_originals = client_bind_node_publication_read(
+    rows.record_reader(),
+    storage.fund,
+    None,
+  )
+  fn read_source(namespace_name : String, key : String, bound : Int32) {
+    read_originals.point(namespace_name, key, bound.to_int64())
+  }
+  let source_shares : Array[@publication_host.ClientJournalPhysicalMutation] = []
+  let shared_materials : Set[String] = Set([])
+  for share in capture.source_shares {
+    let (definition, authority) = original.effect_source_original()
+    guard @client_local_run.observe_local_sdk_effect_source_payload(
+        definition,
+        share.original,
+        authority,
+        capture.source_record_bytes,
+        read_source,
+      )
+      is Ok(original) &&
+      @client_local_run.local_sdk_effect_source_share_body(
+        definition,
+        share.original,
+        share.member_source,
+        original,
+        authority,
+        capture.source_record_bytes,
+      )
+      is Some(body) &&
+      (storage.fund)(body.length().to_int64()) else {
+      @node_journal.abort_write(
+        node_effect_journal_error("ClientEffectRunJournalOriginalUnavailable"),
+      )
+      return None
+    }
+    let material = @publication.captured_effect_source_holding_cid(
+      share.original,
+    )
+    if !shared_materials.contains(material) {
+      let marker = @utf8.encode(material)
+      if !(storage.fund)(marker.length().to_int64()) {
+        @node_journal.abort_write(
+          node_effect_journal_error("ClientEffectRunJournalOriginalUnavailable"),
+        )
+        return None
+      }
+      source_shares.push({
+        target: {
+          namespace_name: "effect_source_custody",
+          key: @publication.effect_source_custody_share_index_key(material),
+        },
+        expected_revision: None,
+        body: marker,
+      })
+      shared_materials.insert(material)
+    }
+    source_shares.push({
+      target: {
+        namespace_name: "effect_source_custody",
+        key: @publication.captured_effect_source_holding_cid(
+          share.member_source,
+        ),
+      },
+      expected_revision: None,
+      body,
+    })
+  }
+  Some(source_shares)
+}
+
+///|
 fn plan_node_effect_waiting(
   reader : @node_sqlite.SqliteRecordLoan,
   claim : ClientNodeValuesPhysicalClaim?,
@@ -469,76 +546,11 @@ pub fn client_commit_node_effect_waiting(
         return None
       }
       holdings.push(reservation.confirmation())
-      let read_originals = client_bind_node_publication_read(
-        rows.record_reader(),
-        storage.fund,
-        None,
-      )
-      fn read_source(namespace_name : String, key : String, bound : Int32) {
-        read_originals.point(namespace_name, key, bound.to_int64())
-      }
-      let source_shares : Array[@publication_host.ClientJournalPhysicalMutation] = []
-      let shared_materials : Set[String] = Set([])
-      for share in capture.source_shares {
-        let (definition, authority) = original.effect_source_original()
-        guard @client_local_run.observe_local_sdk_effect_source_payload(
-            definition,
-            share.original,
-            authority,
-            capture.source_record_bytes,
-            read_source,
-          )
-          is Ok(original) &&
-          @client_local_run.local_sdk_effect_source_share_body(
-            definition,
-            share.original,
-            share.member_source,
-            original,
-            authority,
-            capture.source_record_bytes,
-          )
-          is Some(body) &&
-          (storage.fund)(body.length().to_int64()) else {
-          @node_journal.abort_write(
-            node_effect_journal_error(
-              "ClientEffectRunJournalOriginalUnavailable",
-            ),
-          )
-          return None
-        }
-        let material = @publication.captured_effect_source_holding_cid(
-          share.original,
+      guard stage_node_effect_capture_source_shares(
+          rows, original, capture, storage,
         )
-        if !shared_materials.contains(material) {
-          let marker = @utf8.encode(material)
-          if !(storage.fund)(marker.length().to_int64()) {
-            @node_journal.abort_write(
-              node_effect_journal_error(
-                "ClientEffectRunJournalOriginalUnavailable",
-              ),
-            )
-            return None
-          }
-          source_shares.push({
-            target: {
-              namespace_name: "effect_source_custody",
-              key: @publication.effect_source_custody_share_index_key(material),
-            },
-            expected_revision: None,
-            body: marker,
-          })
-          shared_materials.insert(material)
-        }
-        source_shares.push({
-          target: {
-            namespace_name: "effect_source_custody",
-            key: @publication.captured_effect_source_holding_cid(
-              share.member_source,
-            ),
-          },
-          expected_revision: None,
-          body,
-        })
+        is Some(source_shares) else {
+        return None
       }
       let count = plan.mutations.length()
       let write = {

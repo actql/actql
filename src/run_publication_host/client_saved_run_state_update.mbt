@@ -145,13 +145,15 @@ fn prepare_client_run_state_update_body(
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
   }
-  // Waiting and resuming are projected at the Run row revision. The first
-  // published observation continues that order when it switches to submission
-  // storage. Later observations use the counter saved with the manifest.
+  // Waiting and resuming are projected at the Run row revision. A direct
+  // Effect can archive an earlier Checkpoint before it publishes. Observations
+  // from its original physical Run must also continue that order.
   let prior_manifest = prior.bind(state => state.original_manifest())
-  let next = if manifest is Some(_) &&
-    original.checkpoint is Some(_) &&
-    prior_manifest is None {
+  let next = if prior_manifest is None &&
+    (
+      snapshot.effect_start_without_checkpoint ||
+      (manifest is Some(_) && original.checkpoint is Some(_))
+    ) {
     if next < run.revision {
       run.revision
     } else {

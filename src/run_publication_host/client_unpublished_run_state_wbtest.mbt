@@ -443,6 +443,7 @@ fn verify_unpublished_preclaim_stop(
     ..saved,
     run: Some({ ..saved.run.unwrap(), revision: 1L, }),
     physical_start_unclaimed: !claim_exists,
+    effect_start_without_checkpoint: false,
     inspection: Some({ ..saved.inspection.unwrap(), cancellation_head, }),
   }
   let observed = @publication.issue_effect_free_unpublished_run_state_wire(

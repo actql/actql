@@ -115,20 +115,92 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
   (FixedArray[@effect.EffectLedgerEntry], ClientJournalPhysicalWritePlan?),
   ClientEffectDispatchWriteIssue[E],
 ] {
-  let changed = DispatchOriginalChanged
-  let capacity = DispatchPlanRefused(EffectDispatchCapacity)
   let checkpoint = self.checkpoint
   guard self.current is Some(before) && self.companion else {
-    return Err(changed)
+    return Err(DispatchOriginalChanged)
   }
   let (row, (run, _, _)) = before
+  prepare_effect_ledger_outcomes(
+    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
+    run,
+    row.key,
+    checkpoint.effect_ledger,
+    Some(checkpoint),
+    checkpoint.artifact.checkpoint.required_artifact_cid,
+    preview,
+    outcomes,
+    credential_use_cid,
+    status_code,
+    body,
+    read,
+    before_encode,
+    before_receipt_encode~,
+  ).bind(delta => {
+    if delta.appended.is_empty() {
+      return Ok((delta.terminals, None))
+    }
+    stage_effect_dispatch_entries(
+      before,
+      checkpoint,
+      delta.appended,
+      delta.appended.length(),
+      delta.witness,
+      delta.suffix,
+      before_encode,
+    ).map(plan => {
+      let mutations = plan.mutations
+        .iter()
+        .concat(delta.receipts.iter())
+        .collect()
+      (
+        delta.terminals,
+        Some({ ..plan, mutations: FixedArray::from_array(mutations), }),
+      )
+    })
+  })
+}
+
+///|
+priv struct ClientEffectLedgerOutcomeDelta {
+  terminals : FixedArray[@effect.EffectLedgerEntry]
+  appended : Array[@effect.EffectLedgerEntry]
+  receipts : Array[ClientJournalPhysicalMutation]
+  witness : ClientJournalPhysicalRow
+  suffix : String
+}
+
+///|
+fn[E] prepare_effect_ledger_outcomes(
+  owner : ClientEffectLedgerOwner,
+  run : ClientRunJournalEncoding,
+  scope_key : String,
+  entries : Array[@effect.EffectLedgerEntry],
+  checkpoint : ClientCheckpointJournalRecord?,
+  original_preview : String,
+  preview : @publication.EffectPreviewIdentity,
+  outcomes : FixedArray[ClientEffectDispatchOutcome],
+  credential_use_cid : String,
+  status_code : Int32,
+  body : Bytes,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+  before_receipt_encode~ : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientEffectLedgerOutcomeDelta, ClientEffectDispatchWriteIssue[E]] {
+  let changed = DispatchOriginalChanged
+  let capacity = DispatchPlanRefused(EffectDispatchCapacity)
   let dispatches = outcomes.map(value => value.dispatch)
   let targets = match client_effect_dispatched_members(dispatches) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   guard @publication.effect_preview_semantic_identity(preview) ==
-    checkpoint.artifact.checkpoint.required_artifact_cid &&
+    original_preview &&
     @effect.prepare_effect_response_record_metadata(
       credential_use_cid,
       status_code,
@@ -141,10 +213,12 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
   let metadata_digest = @sha.hex(metadata.wire())
   let observed : Set[String] = Set([])
   let (witness, _, suffix) = match
-    read_effect_dispatch_witness(
+    read_effect_ledger_witness(
+      owner,
       run,
+      entries,
       checkpoint,
-      row.key,
+      scope_key,
       read,
       visit=Some((entry, fragment) => {
         if targets.get(entry.logical_item_locator_cid) is Some(expected) &&
@@ -176,7 +250,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
   for locator, _ in targets {
     history[locator] = []
   }
-  for entry in checkpoint.effect_ledger {
+  for entry in entries {
     if history.get(entry.logical_item_locator_cid) is Some(entries) {
       entries.push(entry)
     }
@@ -251,21 +325,12 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
       )
     }
   }
-  let retained = FixedArray::from_array(terminals)
-  if appended.is_empty() {
-    return Ok((retained, None))
-  }
-  stage_effect_dispatch_entries(
-    before,
-    checkpoint,
+  Ok({
+    terminals: FixedArray::from_array(terminals),
     appended,
-    appended.length(),
+    receipts,
     witness,
-    next_suffix.to_string(),
-    before_encode,
-  ).map(plan => {
-    let mutations = plan.mutations.iter().concat(receipts.iter()).collect()
-    (retained, Some({ ..plan, mutations: FixedArray::from_array(mutations), }))
+    suffix: next_suffix.to_string(),
   })
 }
 
@@ -287,27 +352,67 @@ pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientEffectDispatchReceiptSet, ClientEffectDispatchWriteIssue[E]] {
+  let checkpoint = self.checkpoint
+  guard self.current is Some((row, (run, _, _))) && self.companion else {
+    return Err(DispatchOriginalChanged)
+  }
+  collect_effect_ledger_receipts(
+    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
+    run,
+    row.key,
+    checkpoint.effect_ledger,
+    Some(checkpoint),
+    checkpoint.artifact.checkpoint.required_artifact_cid,
+    preview,
+    members,
+    read,
+    fund,
+  ).map(collected => {
+    let (members, outcomes, witness) = collected
+    { members, outcomes, original: self, witness, }
+  })
+}
+
+///|
+fn[E] collect_effect_ledger_receipts(
+  owner : ClientEffectLedgerOwner,
+  run : ClientRunJournalEncoding,
+  scope_key : String,
+  entries : Array[@effect.EffectLedgerEntry],
+  checkpoint : ClientCheckpointJournalRecord?,
+  original_preview : String,
+  preview : @publication.EffectPreviewIdentity,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[
+  (
+    Array[@publication.PublicationContract],
+    @publication.EffectSetApplyReceiptEvidence,
+    ClientJournalPhysicalRow,
+  ),
+  ClientEffectDispatchWriteIssue[E],
+] {
   let changed = DispatchOriginalChanged
   let capacity = DispatchPlanRefused(EffectDispatchCapacity)
-  let checkpoint = self.checkpoint
-  guard self.current is Some((row, (run, _, _))) &&
-    self.companion &&
-    @publication.effect_preview_semantic_identity(preview) ==
-    checkpoint.artifact.checkpoint.required_artifact_cid &&
+  guard @publication.effect_preview_semantic_identity(preview) ==
+    original_preview &&
     @publication.effect_preview_member_count(preview) == members.length() else {
     return Err(changed)
   }
   let bounds = client_effect_receipt_wire_limits()
   let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
   let receipts : Map[String, @publication.PublicationContract] = Map([])
-  for entry in checkpoint.effect_ledger {
+  for entry in entries {
     heads[entry.logical_item_locator_cid] = entry
   }
   let witness = match
-    read_effect_dispatch_witness(
+    read_effect_ledger_witness(
+      owner,
       run,
+      entries,
       checkpoint,
-      row.key,
+      scope_key,
       read,
       receipt_found=Some((entry, receipt) => {
         receipts[entry.logical_item_locator_cid] = receipt
@@ -354,7 +459,7 @@ pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
     is Ok(outcomes) else {
     return Err(changed)
   }
-  Ok({ members: evidence, outcomes, original: self, witness, })
+  Ok((evidence, outcomes, witness))
 }
 
 ///|
