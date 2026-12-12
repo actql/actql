@@ -172,6 +172,12 @@ async function checkModelEffect(t, effectPermission) {
     const reopened = await run.status();
     assert.equal(reopened.status, 'succeeded');
     assert.equal(reopened.run_id, terminal.run_id);
+    const cancellation = await run.cancel({cancelId: 'published-after-direct'});
+    assert.equal(cancellation.kind, 'already_satisfied');
+    assert.equal(cancellation.cancellation.kind, 'already_terminal');
+    assert.deepEqual(await run.lookupCancellation(cancellation.cancellation.cancelRef),
+      {kind: 'found', cancellation: cancellation.cancellation});
+    assert.equal((await run.status()).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), expectedRows);
     assert.deepEqual(modelInputs, [100, 200]);
     assert.equal(installed.org.seen.length, providerRequests);
