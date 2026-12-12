@@ -703,7 +703,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       try {
         reply = await submit(submitted, Object.freeze({...original, journal: values.journal,
           request: submitted, intent: originalIntent,
-          observeUnadmittedPreparationFailure: checkSubmissionInput === undefined ? undefined : (error: unknown): never => {
+          observeUnadmittedPreparationFailure(error: unknown): never {
             unadmittedFailure = {error};
             throw error;
           },

@@ -9,6 +9,7 @@ struct ClientLocalNodeValuesInstalledPolicy {
   local_source_scope : String?
   account : ClientLocalNodePolicyAccount
   accountless_checkpoints : Bool
+  retained_https_read_only : Bool
   published_result_required : Bool
 }
 
@@ -58,6 +59,7 @@ pub fn select_client_local_node_values_installed_policy(
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
   https_scope~ : String? = None,
+  retained_other_transport_scope~ : String? = None,
   local_source_scope~ : String? = None,
   source_submission~ : Bool = false,
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
@@ -89,6 +91,19 @@ pub fn select_client_local_node_values_installed_policy(
       !source_submission
     ) else {
     return Err(InvalidOriginal)
+  }
+  // Choose one retained profile before admission. The window identifies its
+  // family only; the exact body and the installed Account are checked below.
+  let allow_retained_transport = retained_other_transport_scope is Some(_)
+  let retained_https = allow_retained_transport &&
+    retained_run_profile_is_https(profile_text)
+  let retained_https_read_only = bootstrap is ConfiguredHost && retained_https
+  let (bootstrap, https_scope) = match bootstrap {
+    ConfiguredHost if retained_https_read_only =>
+      (ConfiguredHttpsHost, retained_other_transport_scope)
+    ConfiguredHttpsHost if allow_retained_transport && !retained_https =>
+      (ConfiguredHost, None)
+    _ => (bootstrap, https_scope)
   }
   let (profile, result_policy) = match
     admit_client_local_run_policy_profile_with_result(
@@ -200,6 +215,7 @@ pub fn select_client_local_node_values_installed_policy(
         local_source_scope,
         account,
         accountless_checkpoints,
+        retained_https_read_only,
         published_result_required: false,
       },
       profile.result_policy_cid,
@@ -338,12 +354,36 @@ pub fn select_client_local_node_accountless_https_metadata(
 ///|
 /// An HTTPS installation without a current Account can still serve its
 /// Checkpoints and static operations.
+pub fn ClientLocalNodeValuesInstalledPolicy::retained_https_read_only(
+  self : Self,
+) -> Bool {
+  self.retained_https_read_only
+}
+
+///|
+/// The Local connection can reconcile by observing the saved HTTPS Run.
+/// Submission, recovery and other control operations require their own authority.
 pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(
   self : Self,
   operation : String,
 ) -> Bool {
-  !self.accountless_checkpoints ||
-  client_local_node_accountless_https_operation(operation)
+  if self.accountless_checkpoints {
+    return client_local_node_accountless_https_operation(operation)
+  }
+  if !self.retained_https_read_only {
+    return true
+  }
+  match operation {
+    "connect"
+    | "attach"
+    | "status"
+    | "wait"
+    | "reconcile"
+    | "result-describe"
+    | "delivery-attempt"
+    | "read" => true
+    _ => false
+  }
 }
 
 ///|
@@ -460,7 +500,7 @@ pub fn client_local_node_values_submission_decision(
   current_account : @authorization.AdmittedAccountConfiguration,
   named_realization : String,
 ) -> @authorization.AccountOutcome? {
-  if selected.accountless_checkpoints {
+  if selected.accountless_checkpoints || selected.retained_https_read_only {
     return None
   }
   if selected.account is ConfiguredAccount(expected) &&

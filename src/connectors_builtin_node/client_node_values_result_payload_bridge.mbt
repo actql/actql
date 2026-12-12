@@ -295,8 +295,7 @@ pub fn client_prepare_node_effect_source_payload(
     selected.request,
     selected.digest,
     observed_digest => {
-      observed_digest == selected.digest &&
-      @execution.completed_relation_export_receipt_live(receipt)
+      observed_digest == selected.digest && (selected.replay_current)()
     },
     () => (selected.replay)().map_err(issue => EffectSource(issue)),
     None,

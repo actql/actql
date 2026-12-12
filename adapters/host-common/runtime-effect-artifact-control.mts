@@ -26,7 +26,7 @@ type CommonEffectArtifactBindings = Readonly<{
     memberIndex: number, artifact: unknown, row: number, inputName: string): boolean;
   clientProgramEffectCommandContentMatchesIssued(value: unknown, issued: unknown): boolean;
   clientProgramEffectCommandContentPrepareArtifact(owner: unknown, inputs: unknown,
-    memberIndex: number, artifact: unknown, maxFields: number, maxWork: number): unknown;
+    memberIndex: number, artifact: unknown, maxFields: number, maxWork: number, retainReplay: boolean): unknown;
   clientProgramEffectCommandContentRelease(value: unknown): undefined;
   clientProgramEffectCommandContentReleaseArtifact(artifact: unknown, quantum: number): boolean;
   clientProgramEffectCommandContentWire(value: unknown): unknown;
@@ -364,14 +364,14 @@ export function createEffectArtifactControls(moon: CommonEffectArtifactBindings,
       return value;
     },
     prepareEffectCommandContentArtifact(owner: unknown, inputs: unknown, memberIndex: number,
-      artifact: unknown, limits: CommandLimits): undefined {
+      artifact: unknown, limits: CommandLimits, retainReplay: boolean): undefined {
       const owned = localEffectArtifactTokens.get(artifact as object);
       if (owned === undefined || ![memberIndex, limits?.maxFields, limits?.maxWork]
         .every(value => Number.isSafeInteger(value) && value >= 0)) {
         throw new TypeError('Invalid original Effect Content Artifact');
       }
       checked(moon.clientProgramEffectCommandContentPrepareArtifact(
-        owner, inputs, memberIndex, owned, limits.maxFields, limits.maxWork));
+        owner, inputs, memberIndex, owned, limits.maxFields, limits.maxWork, retainReplay));
     },
     releaseEffectCommandContentArtifact(artifact: unknown, quantum: number) {
       const owned = localEffectArtifactTokens.get(artifact as object);

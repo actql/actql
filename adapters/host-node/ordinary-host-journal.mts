@@ -40,6 +40,7 @@ type ValuesSource = Readonly<{
 }> & (
   | Readonly<{profile: 'standard'; subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]}>
   | Readonly<{profile: 'configured'; currentAuthorization: ValuesAuthorization; httpsScope?: string | undefined;
+      retainedOtherTransportScope?: string;
       retainedSourceAdoption?: Readonly<{authorityScopeCid: string}>}>
   | Readonly<{profile: 'retained-checkpoints'; connection: string; httpsScope: string}>
 );
@@ -425,7 +426,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         ? selectNodeRetainedHttpsCheckpointSubject(moon, observedPrincipal, source.connection, source.httpsScope)
         : selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
         {connection: configured.siteKey, account: observed!.account,
-          httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource);
+          httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource,
+        admission === 'retained' && source.profile === 'configured' ? source.retainedOtherTransportScope : undefined);
       const previousAccount = admission === 'fresh' && prepublishedRoot && configured === undefined
         ? await readUnadoptedStandardAccountId(root, observedPrincipal) : undefined;
       current();
@@ -482,7 +484,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         current();
         return valuesPublisherFlight ??= openValuesPublisherDatabase(
           state, prepared, options, moon, selectedAuthority, journal,
-          source.profile === 'retained-checkpoints');
+          policy.retainedHttpsReadOnly || source.profile === 'retained-checkpoints');
       }
       return Object.freeze({openPublisher, journal, policy, authorityScopeCid, principal, connection,
         currentAuthorization: configured ?? adoptedAuthorization ?? noAccountOriginal(),

@@ -186,6 +186,7 @@ pub struct ClientEffectCaptureOriginal {
   priv materials : ClientEffectRunMaterials
   priv publication : ClientLocalNodeValuesPublicationBinding
   priv account : ClientLocalNodePolicyAccount
+  priv model_effect_packet_wire : String?
 }
 
 ///|
@@ -194,7 +195,13 @@ pub fn ClientLocalNodeValuesStartStep::effect_capture_original(
 ) -> ClientEffectCaptureOriginal? {
   let { request, companion, publication, account, .. } = self.pending
   guard self.physical && companion is Effect(materials) else { return None }
-  Some({ request, materials, publication, account, })
+  Some({
+    request,
+    materials,
+    publication,
+    account,
+    model_effect_packet_wire: None,
+  })
 }
 
 ///|
@@ -211,8 +218,67 @@ pub fn ClientEffectClosedOriginal::target_capture_original(
 ) -> ClientEffectCaptureOriginal? {
   guard self.checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
     self.admit_resume(intent_id, claim, binding, clock) is Ok(_) &&
-    self.current is Some((_, (run, _, _))) &&
-    run.publication_binding == Some(selected.body) &&
+    self.current is Some((_, (run, _, _))) else {
+    return None
+  }
+  bind_resumed_effect_capture(
+    run,
+    retained,
+    restored,
+    selected,
+    installed,
+    None,
+  )
+}
+
+///|
+/// Select the Effect capture owner from a live Model claim. The approved
+/// Model scope permits Model calls only. The next Effect uses its own gate.
+pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(
+  self : Self,
+  lease : ClientModelResumeLease,
+  clock : Int64,
+  preparation : ClientModelResumePreparationOriginal,
+  restored : ClientEffectRunMaterials,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+) -> ClientEffectCaptureOriginal? {
+  guard self.current is Some((_, (run, _, _))) &&
+    self.approval is Some(approval) &&
+    lease.matches_current_claim(
+      self.checkpoint,
+      approval,
+      lease.scope_cid,
+      clock,
+    ) &&
+    run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    !run.cancellation_requested() &&
+    preparation.effect is Some(retained) &&
+    preparation.effect_packet_wire is Some(_) &&
+    run.effect_material_originals == preparation.effect_packet_wire else {
+    return None
+  }
+  bind_resumed_effect_capture(
+    run,
+    retained,
+    restored,
+    selected,
+    installed,
+    preparation.effect_packet_wire,
+  )
+}
+
+///|
+fn bind_resumed_effect_capture(
+  run : ClientRunJournalEncoding,
+  retained : ClientEffectResumeSubmission,
+  restored : ClientEffectRunMaterials,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  model_effect_packet_wire : String?,
+) -> ClientEffectCaptureOriginal? {
+  guard run.publication_binding == Some(selected.body) &&
     installed.authority_scope_cid ==
     client_request_authority_scope_cid(run.request) &&
     client_request_identity_relation(run.request, retained.request) ==
@@ -230,6 +296,7 @@ pub fn ClientEffectClosedOriginal::target_capture_original(
     materials: restored,
     publication: selected,
     account: installed.account,
+    model_effect_packet_wire,
   })
 }
 

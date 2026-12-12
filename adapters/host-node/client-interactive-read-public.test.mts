@@ -16,6 +16,7 @@ import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.gene
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {observeCombinedRunJournal, registerSqliteOpenRecorder} from './fixtures/sqlite-open-record.fixture.mjs';
 import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-read-program.mjs';
+import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
 import type {HostObservationConnection, ObservationRecord} from '../../packages/local-node/observation.js';
 
@@ -752,9 +753,11 @@ for (const [name, installation] of debugAccountInstallations) {
         assert.equal(Object.hasOwn(plan.capabilities, 'debug_entry'), false);
         await assert.rejects(client.start(debugProgram, {executionProfile: 'debug'}), error => {
           assert(error instanceof Error && 'code' in error);
-          assert.equal(error.code, 'SubmissionUnknown');
-          assert(error.cause instanceof Error && 'code' in error.cause);
-          assert.equal(error.cause.code, 'ClientConnectionDenied');
+          assert.equal(error.code, 'SubmissionPreparationFailed');
+          const outcome = getSubmissionOutcome(error);
+          assert.equal(outcome?.kind, 'preparation_failed');
+          assert.equal(outcome.problem.code, 'ClientConnectionDenied');
+          assert.equal(Object.hasOwn(outcome, 'admission'), false);
           return true;
         });
       });
