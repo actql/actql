@@ -68,10 +68,12 @@ test('funded source-free Tasks plan forwards its original publication owner and 
 
 test('typed validation always cancels its tracked continuation after finish or failed start',async()=>{
   const program = {}, captured = {}, handle = {}, seen = [];
+  const bindingQuantum = 37;
   const limits = {maxWireBytes: 8192, maxNodes: 32, maxDepth: 8};
   const ok = value => ({$tag: 1, _0: value});
   let failure;
   const control = createPublicationValidationControls({
+    strategyPublicationWorkQuantum: () => bindingQuantum,
     clientProgramPrepareChainValidation(original) {
       assert.equal(original, program);
       return ok(handle);
@@ -84,7 +86,7 @@ test('typed validation always cancels its tracked continuation after finish or f
     },
     clientProgramAdvanceValidation(value, quantum) {
       assert.equal(value, handle);
-      assert.equal(quantum, 256);
+      assert.equal(quantum, bindingQuantum);
       return ok([true, 1]);
     },
     clientProgramFinishValidation(value) {
@@ -111,17 +113,19 @@ test('typed validation always cancels its tracked continuation after finish or f
 
 test('Store publication validation rechecks currentness after each yield and cancels before rejection', async () => {
   const handle = {}, events = [];
+  const bindingQuantum = 53;
   const closed = new Error('Store closed');
   const ok = value => ({$tag: 1, _0: value});
   let advances = 0, current = true;
   const control = createPublicationValidationControls({
+    strategyPublicationWorkQuantum: () => bindingQuantum,
     clientStoreBeginOriginalCommitValidation() {
       events.push('begin');
       return ok(handle);
     },
     clientStoreAdvanceOriginalValidation(value, quantum) {
       assert.strictEqual(value, handle);
-      assert.equal(quantum, 256);
+      assert.equal(quantum, bindingQuantum);
       events.push('advance');
       if (++advances === 2) setImmediate(() => {current = false;});
       return ok([advances > 2, 1]);

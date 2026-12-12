@@ -36,6 +36,8 @@ pub const PUBLICATION_STORE_SCHEMA_NAMESPACE : String = "result_schema"
 
 pub const PUBLICATION_STORE_WINDOW_TARGET_BYTES : Int32 = 65536
 
+pub const PUBLICATION_WORK_QUANTUM : Int32 = 4096
+
 pub fn admit_captured_effect_dependency_body(String, String?, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
 pub fn admit_captured_effect_dependency_inventory(String, Array[CapturedEffectDependencyBody], CapturedEffectDependencyLimits, Int32, Int32) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue]
