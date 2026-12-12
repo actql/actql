@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {chmod, readFile, readdir, writeFile} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
 import {appendFileSync, closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {generateKeyPairSync, sign} from 'node:crypto';
@@ -69,7 +70,9 @@ const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 const [root, transport, scenarioName = 'unicode', observationMode = 'disabled', phase = 'complete'] = process.argv.slice(2);
 assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]);
 const scenario = scenarios[scenarioName];
-const approval = ['stop-second-waiting', 'approve-second', 'stop-first-delegated', 'resume-denied'].includes(phase);
+const deferredResponse = ['approve-second-stop-provider-saved', 'resume-deferred-provider-saved'].includes(phase);
+const approval = deferredResponse ||
+  ['stop-second-waiting', 'approve-second', 'stop-first-delegated', 'resume-denied'].includes(phase);
 let client, host, server, collector, telemetry, otlpRequests = 0;
 try {
   const base = JSON.parse(await readFile(runtime?.environment ?? new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
@@ -151,6 +154,7 @@ try {
         return JSON.parse(scope.policy.wire).unknown_provenance === true;
       }},
     authorization: {accountConfiguration,
+      ...(deferredResponse ? {leaseMs: 8000} : {}),
       ...(phase === 'resume-denied' ? {decide: view => {
         observed.push({name: 'current_infer_rejected', detail: view.subject});
         return {decision: 'reject', subject: view.subject, authority: 'fixture-reviewer'};
@@ -167,8 +171,8 @@ try {
         if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
       },
       async faultInjection(name, detail) {
-        if (phase === 'resume-cleanup-pending' && name === 'infer_private_holding_commit' &&
-            detail.role === 'model_capture_bundle' && calls.length === 4 && !cleanupRefusalInstalled) {
+        if (phase === 'resume-cleanup-pending' && name === 'infer_model_settlement_committed' &&
+            calls.length === 4 && !cleanupRefusalInstalled) {
           // Deny physical unlink in this fixture's actual continuation Store.
           // Model settlement uses the separate publication Store, and the
           // already retained inputs remain readable until terminal cleanup.
@@ -264,7 +268,7 @@ try {
               process.exit(77);
             }
             persistProviderResponse(response);
-            if (phase === 'stop-provider-saved' && !first) {
+            if (['stop-provider-saved', 'approve-second-stop-provider-saved'].includes(phase) && !first) {
               // This is the actual retained physical invocation, reached only
               // after the common owner committed send-start. The provider has
               // fsynced its reply; no ModelResponse has reached the Host yet.
@@ -290,7 +294,7 @@ try {
     client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'synthetic-evidence', durability: 'durable'});
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
   let run;
-  if (['resume', 'approve-second', 'resume-provider-saved', 'resume-unknown', 'resume-denied',
+  if (deferredResponse || ['resume', 'approve-second', 'resume-provider-saved', 'resume-unknown', 'resume-denied',
     'resume-cleanup-pending', 'resume-cleanup-retry', 'resume-corrupt',
     'resume-foreign-attempt', 'resume-foreign-call'].includes(phase)) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
@@ -298,7 +302,7 @@ try {
     assert.equal(found.kind, 'ready', inspect(found));
     run = await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8')));
-    if (phase === 'approve-second') {
+    if (phase === 'approve-second' || phase === 'approve-second-stop-provider-saved') {
       const saved = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
       const page = await client.checkpoints();
       const summary = page.items.find(item => item.checkpointCid === saved.summary.checkpointCid);
@@ -326,10 +330,19 @@ try {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal = await run.wait();
+  let terminal;
+  if (phase === 'resume-deferred-provider-saved') {
+    const deadline = Date.now() + 20000;
+    terminal = await run.status();
+    while (!['succeeded', 'failed', 'cancelled'].includes(terminal.status) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      terminal = await run.status();
+    }
+  } else terminal = await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
-  while (phase === 'approve-second' && ['resuming', 'running'].includes(terminal.status)) {
+  while (['approve-second', 'approve-second-stop-provider-saved'].includes(phase) &&
+      ['resuming', 'running'].includes(terminal.status)) {
     await new Promise(resolve => setTimeout(resolve, 20));
     terminal = await run.wait();
   }
@@ -476,20 +489,40 @@ try {
       await assert.rejects(closeOwners, {code: transport === 'local'
         ? 'ClientCleanupPending' : 'PublicationStoreCleanupPending'});
     } else await closeOwners();
-    const directory = join(root, 'host/checkpoints/attempts');
-    const ledgers = [];
-    for (const name of await readdir(directory)) {
-      if (name.endsWith('.json')) ledgers.push(JSON.parse(await readFile(join(directory, name), 'utf8')));
-    }
-    const holdings = ledgers.flatMap(ledger => ledger.holdings.filter(item => item.name !== 'invocation_request'));
-    assert(holdings.length > 0);
+    const journal = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+    let reservation, retainedRequestCount;
+    try {
+      reservation = journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?")
+        .get(terminal.run_id) !== undefined;
+      retainedRequestCount = journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get().count;
+    } finally {journal.close();}
+    const checkpointRoot = join(root, 'host', 'checkpoints');
+    const privateStore = join(checkpointRoot, 'private-store');
+    const cleanup = {
+      reservation,
+      ledgers: await readdir(join(checkpointRoot, 'attempts')),
+      holdings: await readdir(join(privateStore, 'physical-holdings')),
+      deletions: await readdir(join(privateStore, 'physical-holding-deletions')),
+      objects: await readdir(join(privateStore, 'objects')),
+      failure: observed.find(event => event.name === 'model_original_retirement_failed')?.detail?.cause?.code,
+    };
     if (phase === 'resume-cleanup-pending') {
       assert.equal(cleanupRefusalInstalled, true);
-      assert(holdings.some(item => item.state === 'retiring' && item.cleanup_error === 'EACCES'));
-    } else assert(holdings.every(item => item.state === 'retired'));
+      assert.equal(cleanup.reservation, true);
+      assert.equal(cleanup.ledgers.length, 1);
+      assert.equal(cleanup.holdings.length, 1);
+      assert.deepEqual(cleanup.deletions, cleanup.holdings);
+      assert.deepEqual(await readFile(join(privateStore, 'physical-holdings', cleanup.holdings[0])),
+        await readFile(join(privateStore, 'physical-holding-deletions', cleanup.deletions[0])));
+      assert.equal(cleanup.objects.length, 1);
+      assert.equal(cleanup.failure, 'EACCES');
+    } else {
+      assert.equal(cleanup.reservation, false);
+      assert.deepEqual([cleanup.ledgers, cleanup.holdings, cleanup.deletions, cleanup.objects], [[], [], [], []]);
+    }
+    assert.equal(retainedRequestCount, 1);
     await writeFile(join(root, `${phase}.json`), JSON.stringify({pid: process.pid,
-      ref: run.ref, sourceCalls: readLines(sourcePath).length, calls, holdings,
-      retainedRequestCount: ledgers.flatMap(ledger => ledger.holdings).filter(item => item.name === 'invocation_request').length}));
+      ref: run.ref, sourceCalls: readLines(sourcePath).length, calls, cleanup, retainedRequestCount}));
     if (phase === 'resume-cleanup-pending') process.exit(77);
   }
 } finally {

@@ -3,6 +3,7 @@ pub struct SavedModelCallEntry {
   attempt : @publication.RunEvidenceValue
   authority : @publication.RunEvidenceValue
   identity_cid : String
+  priv identity_wire : String
 }
 
 ///|
@@ -109,8 +110,8 @@ pub fn read_saved_model_call_entry(
     })
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
-      "attempt", "authority", "call", "entry_identity_cid", "request_scope_cid",
-      "run_definition_cid", "slot", "version",
+      "attempt", "authority", "call", "entry_identity_cid", "entry_identity_wire",
+      "request_scope_cid", "run_definition_cid", "slot", "version",
     ])
     is Ok(fields) &&
     model_entry_field(fields, "version") ==
@@ -123,6 +124,8 @@ pub fn read_saved_model_call_entry(
     saved_slot == slot &&
     model_entry_field(fields, "entry_identity_cid") is Some(identity_cid) &&
     @publication.valid_contract_cid(identity_cid) &&
+    model_entry_field(fields, "entry_identity_wire") is Some(identity_wire) &&
+    !identity_wire.is_empty() &&
     model_entry_field(fields, "call") is Some(call_wire) &&
     model_entry_field(fields, "attempt") is Some(attempt_wire) &&
     model_entry_field(fields, "authority") is Some(authority_wire) else {
@@ -151,5 +154,198 @@ pub fn read_saved_model_call_entry(
     is Ok(_) else {
     return Err(ForeignOriginal)
   }
-  Ok({ attempt, authority, identity_cid, })
+  Ok({ attempt, authority, identity_cid, identity_wire, })
+}
+
+///|
+/// The original provider lookup identifies a deferred call by its historical
+/// claim fields. These data never renew a claim or authorize transport.
+pub(all) struct SavedModelResponseClaim {
+  checkpoint_cid : String
+  intent_id : String
+  claimant : String
+  generation : Double
+  resolution_cid : String
+}
+
+///|
+pub(all) enum SavedModelResponseAdmission {
+  NoResponseLookup
+  ImmediateResponseLookup
+  DeferredResponseLookup(SavedModelResponseClaim)
+}
+
+///|
+fn model_entry_identity_text(
+  value : @canonical.CanonicalValue,
+  field : String,
+) -> String? {
+  match @canonical.object_field(value, field) {
+    Some(@canonical.String(text)) => Some(text)
+    _ => None
+  }
+}
+
+///|
+/// Authenticate the stored Entry wire only when an unsettled response could
+/// be recovered. Current dispatch and lease decisions stay with the Run owner.
+pub fn read_saved_model_response_admission(
+  entry : SavedModelCallEntry,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  fund : (Int64) -> Bool,
+) -> Result[SavedModelResponseAdmission, ModelCallEntryJournalIssue] {
+  let wire = entry.identity_wire
+  guard quote_model_entry_leaf(
+      @publication.run_evidence_value_json(entry.attempt),
+    )
+    is Some((attempt_retained, _)) &&
+    quote_model_entry_leaf(
+      @publication.run_evidence_value_json(entry.authority),
+    )
+    is Some((authority_retained, _)) &&
+    @relation.preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 1L,
+      scalar_words: 1L,
+      owned_utf16_units: wire.length().to_int64(),
+      owned_wire_bytes: 0L,
+    })
+    is Some(wire_retained) else {
+    return Err(Limit)
+  }
+  let retained = attempt_retained + authority_retained + wire_retained
+  let controls = @source.json_source_preflight_control_extent()
+  guard @relation.preparation_representation_cost({
+      record_headers: controls.record_headers,
+      reference_slots: controls.reference_slots,
+      scalar_words: controls.scalar_words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(preflight) &&
+    fund(retained + preflight) else {
+    return Err(Limit)
+  }
+  // The enclosing row is already bounded. Measure the actual sealed value
+  // before funding its construction, including variable approval claims.
+  guard @source.start_json_source_preflight(
+      wire,
+      {
+        max_input_bytes: MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES,
+        max_nodes: MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES,
+        max_depth: 64,
+      },
+      data_keys=true,
+    )
+    is Ok(cursor) else {
+    return Err(ForeignOriginal)
+  }
+  defer @source.cancel_json_source_preflight(cursor)
+  guard @source.advance_json_source_preflight(cursor, wire.length() + 1)
+    is Ok(@source.JsonSourceReady(geometry, ..)) else {
+    return Err(ForeignOriginal)
+  }
+  let bytes = geometry.input_bytes
+  let nodes = geometry.node_upper
+  let depth = geometry.depth_upper
+  guard @publication.model_capture_bundle_read_construction_inventory(
+      bytes, nodes, depth,
+    ).bind(quote_model_evidence_construction)
+    is Some((_, working)) &&
+    fund(retained + preflight + working) else {
+    return Err(Limit)
+  }
+  guard @publication.admit_run_evidence_value(
+      "model_journal_entry", wire, bytes, nodes, depth,
+    )
+    is Ok(identity) &&
+    @publication.run_evidence_value_identity(identity) == entry.identity_cid &&
+    @publication.model_invocation_scope_slot(scope, slot)
+    is Some((slot_cid, _, _)) else {
+    return Err(ForeignOriginal)
+  }
+  let value = @publication.run_evidence_value_data(identity)
+  let (run_id, definition_cid, _) = @publication.model_invocation_scope_run(
+    scope,
+  )
+  for
+    (field, expected) in [
+      ("run_id", run_id),
+      ("run_definition_cid", definition_cid),
+      (
+        "prepared_invocation_cid",
+        @publication.model_invocation_scope_prepared_cid(scope),
+      ),
+      ("scope_cid", @publication.model_invocation_scope_cid(scope)),
+      (
+        "provider_binding_cid",
+        @publication.model_invocation_scope_provider_cid(scope),
+      ),
+      (
+        "input_artifact_cid",
+        @publication.model_invocation_scope_input_cid(scope),
+      ),
+      ("slot_cid", slot_cid),
+      ("attempt_cid", @publication.run_evidence_value_identity(entry.attempt)),
+      (
+        "dispatch_authority_cid",
+        @publication.run_evidence_value_identity(entry.authority),
+      ),
+    ] {
+    guard model_entry_identity_text(value, field) == Some(expected) else {
+      return Err(ForeignOriginal)
+    }
+  }
+  let boundary = @publication.model_invocation_scope_boundary(scope)
+  for
+    (field, expected) in [
+      ("task_index", boundary.task_index.to_double()),
+      ("strategy_revision", boundary.strategy_revision.to_double()),
+      ("ordinal", slot.to_double()),
+      ("attempt_index", 1.0),
+    ] {
+    guard @canonical.object_field(value, field)
+      is Some(@canonical.Number(number)) &&
+      number == expected else {
+      return Err(ForeignOriginal)
+    }
+  }
+  let authority = @publication.run_evidence_value_data(entry.authority)
+  match
+    (
+      model_entry_identity_text(value, "provenance"),
+      model_entry_identity_text(authority, "basis"),
+    ) {
+    (Some("immediate"), Some("account_allow")) => Ok(ImmediateResponseLookup)
+    // Immediate Host permits never provided a resumable Checkpoint lookup.
+    (Some("immediate"), Some("host_permit")) => Ok(NoResponseLookup)
+    (Some("deferred"), Some("host_permit")) => {
+      guard @canonical.object_field(value, "deferred") is Some(deferred) &&
+        model_entry_identity_text(deferred, "required_artifact_cid") ==
+        Some(@publication.model_invocation_scope_cid(scope)) &&
+        model_entry_identity_text(deferred, "authority") ==
+        model_entry_identity_text(authority, "answering_authority") &&
+        model_entry_identity_text(deferred, "checkpoint_cid")
+        is Some(checkpoint_cid) &&
+        model_entry_identity_text(deferred, "intent_id") is Some(intent_id) &&
+        model_entry_identity_text(deferred, "claimant") is Some(claimant) &&
+        @canonical.object_field(deferred, "generation")
+        is Some(@canonical.Number(generation)) &&
+        model_entry_identity_text(deferred, "resolution_cid")
+        is Some(resolution_cid) else {
+        return Err(ForeignOriginal)
+      }
+      Ok(
+        DeferredResponseLookup({
+          checkpoint_cid,
+          intent_id,
+          claimant,
+          generation,
+          resolution_cid,
+        }),
+      )
+    }
+    _ => Err(ForeignOriginal)
+  }
 }

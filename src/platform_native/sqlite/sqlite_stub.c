@@ -916,9 +916,9 @@ static bool actql_initialize_schema(
     "CREATE TABLE IF NOT EXISTS actql_claims("
     ACTQL_CLAIMS_FIELDS
     ") STRICT;"
-    "PRAGMA user_version=3;"
-    "COMMIT;";
-  if (actql_exec(database, schema) != SQLITE_OK) {
+    ACTQL_LOCAL_SQLITE_ENSURE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX ";";
+  if (actql_exec(database, schema) != SQLITE_OK ||
+      actql_exec(database, "PRAGMA user_version=3;COMMIT;") != SQLITE_OK) {
     ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_EXEC, database->library->exec)(database->database, "ROLLBACK", NULL, NULL, NULL);
     return false;
   }
@@ -1915,7 +1915,13 @@ static int32_t actql_database_scan_after(
       namespace_length == sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES) - 1 &&
       memcmp(namespace_bytes, ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES,
              sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES) - 1) == 0) return -1;
-  bool reusable = extent_mode == 0 && database->library->reset != NULL &&
+  // The private owner cursor is used only for recovery. Point reads still
+  // observe the exact retired marker when they confirm the original owner.
+  static const char private_owner[] = ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_NAMESPACE;
+  bool private_effect_recovery = extent_mode == 0 && caller_body_limit < 0 &&
+    namespace_length == sizeof(private_owner) - 1 &&
+    memcmp(namespace_bytes, private_owner, sizeof(private_owner) - 1) == 0;
+  bool reusable = extent_mode == 0 && !private_effect_recovery && database->library->reset != NULL &&
     database->library->clear_bindings != NULL;
   if (reusable && database->record_read_in_use) {
     actql_replace_error_for(database->library, &database->error,
@@ -1928,6 +1934,7 @@ static int32_t actql_database_scan_after(
   if (statement == NULL) {
     code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
       database->database,
+      private_effect_recovery ? ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY :
       extent_mode == 1 ?
         "SELECT record_key, revision, length(body), typeof(body) = 'blob' FROM actql_records "
         "WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key COLLATE BINARY LIMIT 1" :

@@ -167,9 +167,12 @@ fn verify_node_values_original_finite_policy(
   )
   assert_eq(
     configured_policy.referenced_scope("sha256:" + @sha.hex(installed_scope)),
-    "current",
+    CurrentScope,
   )
-  assert_eq(configured_policy.referenced_scope(source_scope), "retained_source")
+  assert_eq(
+    configured_policy.referenced_scope(source_scope),
+    RetainedSourceScope,
+  )
   assert_false(configured_policy.retained_https_read_only())
   assert_true(configured_policy.allows_operation("submit-intent"))
   let retained_https = client_local_product_sdk_bootstrap_with_installed_account(
@@ -204,7 +207,7 @@ fn verify_node_values_original_finite_policy(
   ).unwrap()
   assert_true(read_only.retained_https_read_only())
   assert_eq(read_only.saved_policy().0, retained_https.profile)
-  assert_eq(read_only.referenced_scope(source_scope), "current")
+  assert_eq(read_only.referenced_scope(source_scope), CurrentScope)
   assert_true(read_only.allows_operation("read"))
   assert_true(read_only.allows_operation("reconcile"))
   for
@@ -241,7 +244,19 @@ fn verify_node_values_original_finite_policy(
   )
   assert_eq(
     configured_policy.referenced_scope("sha256:" + @sha.hex(different_scope)),
-    "foreign",
+    ForeignScope,
+  )
+  assert_true(RetainedSourceScope.read_action("wait") is CheckRetainedRunRead)
+  assert_true(
+    RetainedSourceScope.read_action("result-describe")
+    is CheckRetainedResultConnection,
+  )
+  assert_true(RetainedSourceScope.read_action("cancel") is DenyRetainedRead)
+  assert_true(CurrentScope.read_action("cancel") is CheckInstalledRead)
+  assert_true(ForeignScope.submission_action(true) is DenyReferencedSubmission)
+  assert_true(ForeignScope.submission_action(false) is CheckCurrentSubmission)
+  assert_true(
+    RetainedSourceScope.submission_action(true) is CheckRetainedSubmission,
   )
 
   assert_true(

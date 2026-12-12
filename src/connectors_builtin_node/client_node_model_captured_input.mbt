@@ -25,6 +25,7 @@ fn read_node_model_captured_input_original(
   storage : ClientNodeModelEvidenceStorage,
   cover : (Int64) -> Bool,
   observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
+  on_corrupt~ : () -> Unit = () => (),
 ) -> Bytes? {
   guard read_node_model_evidence_bytes(
       rows,
@@ -34,6 +35,7 @@ fn read_node_model_captured_input_original(
       cover,
       extent=@publication.ModelInput,
       observe_reference~,
+      on_corrupt~,
     )
     is Some(body) else {
     return None
@@ -200,6 +202,7 @@ pub fn client_read_node_model_captured_input(
 ) -> Result[Bytes, @node_journal.HostError] {
   let invalid = node_publication_coded_error("InvalidModelInputCustody")
   guard receipt.aad() is Some(aad) else { return Err(invalid) }
+  let mut corrupt = false
   journal
   .read((rows, _) => {
     read_node_model_captured_input_original(
@@ -208,11 +211,14 @@ pub fn client_read_node_model_captured_input(
       aad,
       storage,
       storage.fund,
+      on_corrupt=() => corrupt = true,
     )
   })
   .bind(value => {
     match value {
       Some(bytes) => Ok(bytes)
+      None if corrupt =>
+        Err(node_publication_coded_error("PublicationObjectCorrupt"))
       None => Err(invalid)
     }
   })

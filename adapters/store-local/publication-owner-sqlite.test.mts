@@ -10,15 +10,10 @@ import {fileURLToPath} from 'node:url';
 import {prepareCanonicalLocalPublicationOwnership, closePreparedLocalPublicationStoreOwnership,
   captureOriginalLocalExecutionOwner} from './prepared-publication-store-ownership.mjs';
 import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from './fixtures/publication-owner-lock.fixture.mjs';
+import {openStoreOwnerLease as openLease} from './publication-store-ownership.mjs';
 
 type Receipt = Readonly<{identity: string; token: string}>;
-type Lease = {current(): Receipt; priorStopped(identity: string, token: string): boolean; close(): boolean};
 type Outcome = {acquired: true; receipt: Receipt} | {acquired: false; code: string};
-
-const runtime = new URL('../../_build/js/release/build/platform_node/sqlite_scope/sqlite_scope.js', import.meta.url);
-const {clientOpenNodeStoreOwnerLease: openLease} = await import(runtime.href) as {
-  clientOpenNodeStoreOwnerLease(root: string): Lease;
-};
 
 const workerPath = process.argv[2] === '--hold-store-owner' ? process.argv[3] : undefined;
 if (workerPath !== undefined) {

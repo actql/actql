@@ -57,6 +57,7 @@ type PrepareEffectFreeCommitCheck = (start: StartEffectFreeCommitCheck,
 
 // Generated Common handles and raw Result variants stay opaque until their existing checks.
 type CommonPublicationValidationBindings = Readonly<{
+  strategyPublicationWorkQuantum(): number;
   clientProgramAdvanceValidation(validation: unknown, quantum: number): unknown;
   clientProgramCancelValidation(validation: unknown): undefined;
   clientProgramFinishValidation(validation: unknown): unknown;
@@ -115,11 +116,12 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
     try {
       requireCurrent?.();
       checked(moon.clientProgramStartValidation(validation));
+      const quantum = moon.strategyPublicationWorkQuantum();
       while (true) {
         signal?.throwIfAborted();
         requireCurrent?.();
         const progress = tuplePair(checked(
-          moon.clientProgramAdvanceValidation(validation, 256)));
+          moon.clientProgramAdvanceValidation(validation, quantum)));
         if (!Array.isArray(progress) || progress.length !== 2 ||
             typeof progress[0] !== 'boolean' ||
             !Number.isSafeInteger(progress[1]) || progress[1] < 0) {
@@ -146,10 +148,11 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
     validation: unknown, requireCurrent: () => unknown, consume: () => Value,
   ): Promise<Value> => {
     try {
+      const quantum = moon.strategyPublicationWorkQuantum();
       while (true) {
         requireCurrent();
         const progress = tuplePair(checked(
-          moon.clientStoreAdvanceOriginalValidation(validation, 256)));
+          moon.clientStoreAdvanceOriginalValidation(validation, quantum)));
         if (!Array.isArray(progress) || progress.length !== 2 ||
             typeof progress[0] !== 'boolean' ||
             !Number.isSafeInteger(progress[1]) || progress[1] < 0) {
@@ -172,9 +175,10 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
     signal?: ValidationSignal,
   ) => {
     try {
+      const quantum = moon.strategyPublicationWorkQuantum();
       while (true) {
         signal?.throwIfAborted();
-        const progress = advance(preparation, 256);
+        const progress = advance(preparation, quantum);
         if (progress === -1) return false;
         if (progress === 1) {
           signal?.throwIfAborted();

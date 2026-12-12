@@ -59,11 +59,9 @@ fn native_delivery_all(
 }
 
 ///|
-fn native_payload_fixture(
+fn native_payload_test_location(
   label : String,
-  capacity_bytes : Int64,
-  max_record_bytes~ : Int64 = 65536L,
-) -> (Store, String, @sqlite.Library, String)? {
+) -> (String, @sqlite.Library, String)? {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
     is Some(library_path) else {
     return None
@@ -85,6 +83,19 @@ fn native_payload_fixture(
   parent.create_directory(token).unwrap() |> ignore
   parent.close().unwrap()
   let selected = root + "/" + token
+  Some((authority, library, selected))
+}
+
+///|
+fn native_payload_fixture(
+  label : String,
+  capacity_bytes : Int64,
+  max_record_bytes~ : Int64 = 65536L,
+) -> (Store, String, @sqlite.Library, String)? {
+  guard native_payload_test_location(label)
+    is Some((authority, library, selected)) else {
+    return None
+  }
   let store = open_store(
     library, selected, authority, capacity_bytes, 8L, max_record_bytes,
   ).unwrap()

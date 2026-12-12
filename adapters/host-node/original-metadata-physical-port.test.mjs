@@ -11,7 +11,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
 import {openContinuationEvidence} from './local-continuation-evidence.mjs';
-import {openNodeStoreOwnerLease} from '../host-common/sqlite-transaction.mjs';
+import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
 import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
   from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
@@ -95,7 +95,7 @@ test('selected Model bytes use the actual Store opening clamp without ordinary f
   const selected = await f.evidence.openOriginalModelState('model-meta', f.acquisition);
   await assert.rejects(selected.bytes('original_model_state', cid),
     {code: 'PublicationStoreBootstrapEntriesLimit'});
-  assert.equal(openNodeStoreOwnerLease(join(f.state, 'private-store')).close(), true);
+  assert.equal(openStoreOwnerLease(join(f.state, 'private-store')).close(), true);
   // A refused selected opening did not corrupt the existing encrypted holding.
   const ordinary = await f.evidence.open('model-meta');
   assert.equal((await ordinary.bytes('original_model_state', cid)).toString('utf8'), wire);
@@ -129,7 +129,7 @@ test('selected Store opening rechecks original Scope after await and releases on
   prototype.read = read;
   await closing;
   await assert.rejects(original.read(), {code: 'ERR_DIR_CLOSED'});
-  assert.equal(openNodeStoreOwnerLease(path).close(), true);
+  assert.equal(openStoreOwnerLease(path).close(), true);
   assert.equal(f.operation.cleanupPending(), true);
   assert.strictEqual(f.operation.originalResourceParkCurrent(f.park), f.park);
   assert.equal(f.sends(), 0);
@@ -181,7 +181,7 @@ test('selected Store failed Dir close remains in the original queue until same-h
   assert.equal(failure.cleanupHandle.status().pending, false);
   await assert.rejects(original.read(), {code: 'ERR_DIR_CLOSED'});
   assert.equal(owner.isOpen, false);
-  assert.equal(openNodeStoreOwnerLease(store).close(), true);
+  assert.equal(openStoreOwnerLease(store).close(), true);
   assert.equal(f.sends(), 0);
 });
 

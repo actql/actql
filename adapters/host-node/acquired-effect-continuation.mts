@@ -73,12 +73,14 @@ type Gate = Readonly<{
   assertCurrent(): SynchronousRuntimeData;
   close(): boolean;
 }>;
-type Checkpoints = Readonly<{
+type Checkpoints = SourceCaptureStore & Readonly<{
   journal: SourceJournal;
   computationSourceAuthorization(options: Readonly<{
     runId: string; runDefinitionCid: string; unitId: string; occurrence: SourceScope; declaredResults: readonly string[];
     beforeDefer(): Promise<void>; continuation(): Promise<string>; journalPort?: SourceJournal;
   }>): Awaitable<Gate>;
+}>;
+export type SourceCaptureStore = Readonly<{
   retainComputationSource(runId: string, runDefinitionCid: string, wire: string): Awaitable<string>;
   computationSourceReferences(view: View): Awaitable<readonly string[]>;
   readComputationSource(view: View, captureCid: string, maxBytes: number): Awaitable<Buffer>;
@@ -155,7 +157,7 @@ type Runtime = Readonly<{
 }>;
 type Definition = Readonly<{identity: string; wire: string}>;
 type Options = Readonly<{
-  checkpoints?: Checkpoints; moon: Runtime;
+  checkpoints?: Checkpoints; sourceCaptures?: SourceCaptureStore; moon: Runtime;
   acquired: Readonly<{
     kind?: string; prepared: unknown; requestIdentity: unknown; runDefinition: Definition;
     control: Readonly<{runDefinitionRunId(definition: Definition): string}>;
@@ -189,11 +191,13 @@ const bindingFor = (runDefinitionCid: string, scope: SourceScope, acquisition: u
   version: CAPTURE, run_definition_cid: runDefinitionCid, scope,
   acquisition: acquisition ?? null, source_evidence_wire: sourceEvidenceWire});
 
-export function acquiredEffectContinuation({checkpoints, moon, acquired,
+export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkpoints, moon, acquired,
   submission, declaredResults, principalId, unitId, resume, restore,
   signal, currentRun = () => true, assertUpdateSelectionCurrent, assertContinuationCurrent}: Options) {
-  if (checkpoints === undefined) return undefined;
+  if (sourceCaptures === undefined) return undefined;
   if (resume !== undefined && restore !== undefined) fail('ConflictingSourceContinuation');
+  if (resume !== undefined && checkpoints === undefined) fail('SourceCurrentAuthorityUnavailable');
+  const captures = sourceCaptures;
   const runDefinitionCid = acquired.runDefinition.identity;
   const runId = acquired.control.runDefinitionRunId(acquired.runDefinition);
   // These remain the original nominal constructor inputs, not restored DATA.
@@ -229,7 +233,7 @@ export function acquiredEffectContinuation({checkpoints, moon, acquired,
   };
   const currentApproval = (checkpointCid: string | undefined) => {
     if (checkpointCid === undefined) return true;
-    try { return checkpoints!.journal.committedApprovalAt(checkpointCid).current === true; }
+    try { return checkpoints?.journal.committedApprovalAt(checkpointCid).current === true; }
     catch { return false; }
   };
   const sourceOriginalCurrent = (state: State) => {
@@ -258,7 +262,7 @@ export function acquiredEffectContinuation({checkpoints, moon, acquired,
         ...(state.captureCid === undefined ? {} : {capture_cid: state.captureCid})})),
     });
   };
-  const nextJournal = resume === undefined ? undefined : {
+  const nextJournal = resume === undefined || checkpoints === undefined ? undefined : {
     ...checkpoints.journal,
     persistCheckpoint: (checkpoint: Checkpoint) => resume.active
       ? checkpoints.journal.completeResume(resume.claim as Parameters<Journal['completeResume']>[0],
@@ -277,7 +281,8 @@ export function acquiredEffectContinuation({checkpoints, moon, acquired,
   const ensureGate = async (state: PreparedState) => {
     current();
     if (state.gate !== undefined) return state.gate;
-    state.gate = await checkpoints!.computationSourceAuthorization({runId,
+    const authorization = checkpoints ?? fail('SourceCurrentAuthorityUnavailable');
+    state.gate = await authorization.computationSourceAuthorization({runId,
       runDefinitionCid, unitId: `${unitId}-source-${state.scope.task}`,
       occurrence: state.scope, declaredResults,
       beforeDefer: async () => {
@@ -365,7 +370,7 @@ export function acquiredEffectContinuation({checkpoints, moon, acquired,
       capture_started_at: startedAt, capture_completed_at: completedAt};
     const wire = canonicalJson(record);
     if (Buffer.byteLength(wire) > 2_000_000) fail('SourceCaptureRetentionLimitExceeded');
-    state.captureCid = await checkpoints!.retainComputationSource(runId, runDefinitionCid, wire);
+    state.captureCid = await captures.retainComputationSource(runId, runDefinitionCid, wire);
     sourceCurrent(state);
     state.record = record;
   }
@@ -422,11 +427,11 @@ export function acquiredEffectContinuation({checkpoints, moon, acquired,
       // Model/Effect evidence and their original cleanup remain independent.
       if (restore !== undefined && states.size === 0 &&
           moon.clientProgramEffectAcquisitionCount(acquired.prepared) === 0) return;
-      const references = await checkpoints.computationSourceReferences(restoring.view);
+      const references = await captures.computationSourceReferences(restoring.view);
       current();
       if (references.length > states.size) fail('DuplicateRetainedSourceCapture');
       for (const captureCid of references) {
-        const bytes = await checkpoints.readComputationSource(restoring.view, captureCid, 2_000_000);
+        const bytes = await captures.readComputationSource(restoring.view, captureCid, 2_000_000);
         current();
         const record = JSON.parse(bytes.toString('utf8')) as CaptureRecord;
         const state = states.get(record.scope?.task);
@@ -457,7 +462,7 @@ export function acquiredEffectContinuation({checkpoints, moon, acquired,
     async beforeRead(source: Source) {
       current();
       const state = sourceState(source);
-      const gate = await ensureGate(state);
+      const gate = checkpoints !== undefined || state.record === undefined ? await ensureGate(state) : undefined;
       sourceCurrent(state);
       if (state.record !== undefined) {
         // Source authority is revalidated before consuming retained data,
@@ -470,6 +475,7 @@ export function acquiredEffectContinuation({checkpoints, moon, acquired,
         return {retained: state.record};
       }
       if (restore !== undefined) fail('SourceCaptureCustodyUnavailable');
+      if (gate === undefined) return fail('SourceCurrentAuthorityUnavailable');
       const resumed = resume !== undefined &&
         source.occurrence.task === resume.continuation.pending_task;
       const decision = resumed ? await gate.resume({resumption: {claim: {
@@ -626,7 +632,7 @@ export function acquiredEffectContinuation({checkpoints, moon, acquired,
       }
       live = false;
       for (const state of states.values()) state.gate?.close();
-      await checkpoints.retireComputationSources(runId);
+      await captures.retireComputationSources(runId);
     },
   });
 }

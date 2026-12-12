@@ -73,7 +73,8 @@ type CaptureOwner = Readonly<{evaluationInventory(): Pick<CaptureBundle, 'calls'
   usageInventory?(current: () => void): UsageInventory | undefined;
   beginUsage?(maxBytes: number, current: () => void): unknown}>;
 type Continuation = Readonly<{evidenceRunId: string; preparedEvidenceDecision?: PreparedDecision;
-  evaluationInventory(): Inventory | undefined; entry(slot: number): Entry | undefined}>;
+  evaluationInventory(): Inventory | undefined; entry(slot: number): Entry | undefined;
+  evidenceEntry?(slot: number): Entry | undefined}>;
 type PreparedDecision = Readonly<{scope: InferEvidenceCaptureScope; configuration: object; allowed: boolean}>;
 type CaptureRecord = Readonly<{model_call_slot_cid: string; semantic_request_cid: string;
   structured_response: unknown; evidence?: Readonly<{model_call_slot_cid: string;
@@ -325,7 +326,8 @@ export async function projectInferEvidence({configuration, moon, control, prepar
       }
       const policy = control.compiledInferEvaluationPolicy(plan.compiled);
       if (policy === undefined) throw Object.assign(new Error('RequiredEvidenceUnavailable'), {code: 'RequiredEvidenceUnavailable'});
-      const entries = inventory.calls.map((call, slot) => call.entry ?? continuation?.entry(slot));
+      const entryFor = continuation?.evidenceEntry ?? continuation?.entry;
+      const entries = inventory.calls.map((call, slot) => call.entry ?? entryFor?.(slot));
       const scope = captureScope(configured, continuation?.evidenceRunId, subject, target, policy,
         inventory.calls.map((call, slot) => Object.freeze({modelCallSlotCid: call.slotCid,
           ...(entries[slot]?.slotCid !== call.slotCid ? {} : {attemptCid: entries[slot].attemptCid})})));
@@ -400,7 +402,7 @@ export async function projectInferEvidence({configuration, moon, control, prepar
         }
         try {
           checkOriginalCurrent();
-          const currentEntry = call.entry ?? continuation?.entry(slot);
+          const currentEntry = call.entry ?? entryFor?.(slot);
           if (currentEntry?.slotCid !== entry?.slotCid || currentEntry?.attemptCid !== entry?.attemptCid) {
             throw Object.assign(new Error('EvidenceSubjectMismatch'), {code: 'EvidenceSubjectMismatch'});
           }
@@ -622,7 +624,7 @@ async function projectInferUsage({configured, moon, plan, captureOwner, continua
           observe(action, 'retained');
         } else if (kind === 'authorize') {
           const slot = moon.clientProgramOriginalInferUsageActionSlot(action);
-          const entry = continuation?.entry(slot!);
+          const entry = (continuation?.evidenceEntry ?? continuation?.entry)?.(slot!);
           check();
           if (typeof entry?.slotCid !== 'string' || typeof entry?.attemptCid !== 'string' ||
               !moon.clientProgramOriginalInferUsageBindingMatches(usage, action, entry.slotCid, entry.attemptCid)) {
@@ -634,7 +636,7 @@ async function projectInferUsage({configured, moon, plan, captureOwner, continua
           if (scope === undefined) {
             scope = captureScope(configured, continuation?.evidenceRunId, subject, target, policy,
               inventory.calls.map((call, index) => {
-                const original = continuation?.entry(index);
+                const original = (continuation?.evidenceEntry ?? continuation?.entry)?.(index);
                 return Object.freeze({modelCallSlotCid: call.slotCid,
                   ...(original?.slotCid === call.slotCid && typeof original.attemptCid === 'string'
                     ? {attemptCid: original.attemptCid} : {})});

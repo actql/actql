@@ -39,7 +39,7 @@ const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 // native Files/Store operations registered by initialize_local_files.
 const directoryImageExports = Object.freeze([
   'open', 'next', 'current', 'close',
-  'openFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
+  'openFileRoot', 'openLockedFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
   'fileRootStat', 'fileRootNext', 'fileRootRead', 'fileRootClose',
   'fileRootEntryKind', 'openRootFileWriter', 'fileRootWrite', 'fileRootPublish',
   'localFileWriteConstructionProfile',

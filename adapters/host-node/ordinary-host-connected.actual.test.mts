@@ -11,7 +11,6 @@ import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, ver
 import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
-import {isDeepStrictEqual} from 'node:util';
 import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -2335,7 +2334,7 @@ for (const [cut, title] of [
 
     const ref = JSON.parse(await readFile(reference, 'utf8'));
     if (cut === 'race') {
-      await raceApprovedMockRecovery(t, project.directory, options, ref, data);
+      await raceApprovedMockRecovery(project.directory, options, ref, data);
       return;
     }
     const rename = fs.rename;
@@ -2370,7 +2369,7 @@ for (const [cut, title] of [
   });
 }
 
-async function raceApprovedMockRecovery(t: TestContext, directory: string,
+async function raceApprovedMockRecovery(directory: string,
   options: Parameters<typeof connectEmbeddedLocal>[0], ref: RunReference, data: string) {
   const worker = `
     import {once} from 'node:events';
@@ -2441,11 +2440,7 @@ async function raceApprovedMockRecovery(t: TestContext, directory: string,
   };
   const busy = {kind: 'busy', sends: 0};
   const receipt = {kind: 'opened', status: 'succeeded', sends: 1, ids: ['001Acme']};
-  let outcomes = await recover(2);
-  if (isDeepStrictEqual(outcomes, [busy, busy])) {
-    t.diagnostic('Both cold opens refused SQLite ownership before sending. Repeating the concurrent open once.');
-    outcomes = await recover(2);
-  }
+  const outcomes = await recover(2);
   assert.deepEqual(outcomes.sort((left, right) =>
     (left as {kind: string}).kind.localeCompare((right as {kind: string}).kind)),
   [busy, receipt]);

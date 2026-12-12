@@ -165,15 +165,18 @@ pub fn prepare_client_recovered_direct_model_stop(
   at : String,
   result_names : Array[String],
   fund : (Int64, Int64) -> Bool,
+  unresolved~ : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue] {
   guard saved.can_observe_recovered_local_stop() is Ok(true) else {
     return Err(OriginalUnavailable)
   }
   let (_, run) = saved.run()
-  let outcome : @publication.RunOutcomeStatus = if run.cancellation_requested() {
-    Cancelled
+  let outcome : @publication.RunOutcomeStatus? = if unresolved {
+    None
+  } else if run.cancellation_requested() {
+    Some(Cancelled)
   } else {
-    Failed
+    Some(Failed)
   }
   prepare_client_recovered_execution_stop(
     saved,
@@ -182,7 +185,7 @@ pub fn prepare_client_recovered_direct_model_stop(
     at,
     result_names,
     outcome,
-    if outcome is Failed {
+    if outcome is Some(Failed) {
       Some("The Model response violated its execution contract.")
     } else {
       None
@@ -217,7 +220,7 @@ pub fn prepare_client_recovered_values_stop(
     prior_stopped,
     at,
     result_names,
-    Failed,
+    Some(Failed),
     None,
     fund,
   )
@@ -230,7 +233,7 @@ fn prepare_client_recovered_execution_stop(
   prior_stopped : (ClientLocalExecutionOwnerOriginal) -> Bool,
   at : String,
   result_names : Array[String],
-  outcome : @publication.RunOutcomeStatus,
+  outcome : @publication.RunOutcomeStatus?,
   failure_message : String?,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue] {
@@ -254,7 +257,8 @@ fn prepare_client_recovered_execution_stop(
       65536,
       8192,
       64,
-      observed_terminal_outcome=Some(outcome),
+      observed_terminal_outcome=outcome,
+      execution_unknown=outcome is None,
       failure_message~,
     )
     is Ok(wire) else {
