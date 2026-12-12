@@ -208,6 +208,7 @@ pub fn client_open_node_target_read_resume(
         (bytes, nodes, depth) => {
           access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
         },
+        peak => access.fund_saved_task(peak),
         stage => {
           client_fund_node_submitted_journal_decode(stage, fund_submission)
         },

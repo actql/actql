@@ -88,6 +88,23 @@ pub struct ClientEffectResumeSubmission {
   definition : @publication.PublicationContract
   intent : ClientSubmittedIntent
   materials : ClientEffectMaterialJournalPacket
+  result_policy : ClientEffectResumeResultPolicy?
+}
+
+///|
+pub struct ClientEffectResumeResultPolicy {
+  cid : String
+  wire : String
+}
+
+///|
+fn client_effect_resume_result_policy(
+  body : @publication.CapturedEffectDependencyBody,
+) -> ClientEffectResumeResultPolicy {
+  {
+    cid: @publication.captured_effect_dependency_body_cid(body),
+    wire: @publication.captured_effect_dependency_body_json(body),
+  }
 }
 
 ///|
@@ -98,6 +115,7 @@ pub fn[E] ClientEffectClosedOriginal::read_resume_submission(
     E,
   ],
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_policy : (Int64) -> Result[Unit, E],
   before_decode : (ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -150,11 +168,19 @@ pub fn[E] ClientEffectClosedOriginal::read_resume_submission(
         materials.matches_submission(saved.record) else {
         return Err(changed)
       }
-      Ok({
+      let policy = match run.publication_policy_originals {
+        None => Ok(None)
+        Some(wire) =>
+          read_client_run_result_policy(wire, fund_policy, changed).map(body => {
+            Some(client_effect_resume_result_policy(body))
+          })
+      }
+      policy.map(result_policy => {
         request: run.request,
         definition: run.definition,
         intent: saved.record.intent,
         materials,
+        result_policy,
       })
     })
   })

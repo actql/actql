@@ -4629,10 +4629,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       catch (cause) {if (returned) throw cause;}
     }
   }
+  const needsEffectResultPolicy = (prepared: unknown) =>
+    moon.clientProgramEffectAcquisitionCount(prepared) === 0 &&
+    (inferSelections.has(prepared as object) ||
+      moon.clientProgramEffectSerializationOccurrences(prepared).length !== 0);
   const effectResultPolicy: NonNullable<EffectRunInstallation['resultPolicyOriginalFor']> = prepared => {
-    if (moon.clientProgramEffectAcquisitionCount(prepared) !== 0 ||
-        !inferSelections.has(prepared as object) &&
-          moon.clientProgramEffectSerializationOccurrences(prepared).length === 0) return undefined;
+    if (!needsEffectResultPolicy(prepared)) return undefined;
     if (installedResultDataPolicy === undefined) throw new TypeError('MissingHostResultDataPolicyOriginal');
     return installedResultDataPolicy;
   };
@@ -5123,6 +5125,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type EffectResumeOriginal = Readonly<{
       request: unknown; definition: unknown; intent: RetainEffectInputArgs[1];
       materials: Readonly<{materials_cid: string; materials_wire: string; submission_reference: string}>;
+      result_policy: unknown;
     }>;
     function selectCombinedEffectTarget(facts: Pick<TargetReadFacts, 'prepared' | 'compilation'>) {
       const updateTargetSelections = updateTargetOriginals?.selectionsOf(facts.prepared);
@@ -5179,6 +5182,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const submitted = {intent: original.intent, referenceWire: original.materials.submission_reference, assertCurrent};
       const restore = (prepared: object, compilation: unknown) => updateTargetOriginals.restoreEffectMaterials(
         original.materials.materials_wire, runDefinition, identity, compilation, prepared);
+      const retainedPolicy: NonNullable<EffectRunInstallation['resultPolicyOriginalFor']> = prepared => {
+        if (!needsEffectResultPolicy(prepared)) return undefined;
+        const policy = runtimeUnboxedReferenceOption(original.result_policy) as
+          Readonly<{cid: string; wire: string}> | undefined;
+        if (policy === undefined) throw clientOperationError('EffectRecoveryOriginalSelectionUnavailable');
+        return {kind: 'data_policy', cid: policy.cid, wire: policy.wire};
+      };
       // An installed Model input is a one-use operation. Its resume borrows
       // the saved immutable material through a fresh computation owner.
       const live = modelResume === undefined
@@ -5193,18 +5203,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const {queryTime, queryTimePreparation} = effectCompiler!.restoreQueryTime(effectCompiler!.queryTimeRequired(live.prepared),
           live.prepared, allowed, definition, identity);
         return {managed: live, identity: live.request, runDefinition, originalSubmittedIntent: submitted,
-          resultPolicyOriginal: effectResultPolicy(live.prepared), queryTime, queryTimePreparation,
+          resultPolicyOriginal: retainedPolicy(live.prepared), queryTime, queryTimePreparation,
           publicationCapacity: originalMaterials.publicationCapacity,
           materials: originalMaterials.materials, prepared: live.prepared, compilation, allowed, definition};
       }
       if (effectCompiler === undefined) throw clientOperationError('ClientProgramUnsupported');
       return withRetainedEffectPreparation(moon.clientRequestCallerId(identity), signal, original.intent,
         original.materials.materials_wire, async prepared => {
-          const restored = restore(prepared, effectCompiler.compile(prepared));
+          const resultPolicyOriginal = retainedPolicy(prepared);
+          const restored = restore(prepared, effectCompiler.compile(prepared, () => resultPolicyOriginal));
           const {allowed, compilation, definition} = restored;
           const {queryTime, queryTimePreparation} = effectCompiler.restoreQueryTime(effectCompiler.queryTimeRequired(prepared),
             prepared, allowed, definition, identity);
-          const resultPolicyOriginal = effectResultPolicy(prepared);
           const modelCompiled = inferSelections.has(prepared) ? control.adoptCheckedClientEffectInferRun(
             allowed, runDefinition, resultPolicyOriginal, localContractLimits) : undefined;
           assertCurrent();
