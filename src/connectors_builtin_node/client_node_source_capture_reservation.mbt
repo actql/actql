@@ -1549,7 +1549,7 @@ pub fn client_begin_node_source_capture_retirement(
   let (needs_publication, original) = match
     saved.model_original_retirement_preimage(source_capture=true) {
     Some(_) => (false, original)
-    None if cold &&
+    None if (cold || saved.published_effect_preview() is Some(_)) &&
       saved.published_source_capture_retirement_preimage() is Some(_) =>
       (true, original)
     None if run.checkpoint is None && !pruned_suffix =>

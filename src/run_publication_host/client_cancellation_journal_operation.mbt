@@ -361,7 +361,8 @@ pub fn client_cancel_paused_checkpoint(
             body: pending.body,
           },
         }),
-        checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation,
+        checkpoint.artifact.checkpoint.kind
+        is (@checkpoint.ModelInvocation | @checkpoint.EffectSet),
       ),
     ),
   )

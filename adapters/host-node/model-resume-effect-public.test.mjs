@@ -4,11 +4,14 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {access, mkdtemp, readFile, rm, stat} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import {createRequire} from 'node:module';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {connect} from '../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
@@ -16,7 +19,10 @@ import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {salesforceEffectSiteHooks} from '../connectors/salesforce/host/installed-salesforce-effect-hooks.mjs';
 import {installedEffect, accountConfiguration, recordEntry} from
   '../connectors/salesforce/test/installed-salesforce-effect.fixture.mjs';
-import {modelConfiguration, registerCompositionModel} from '../../scripts/fixtures/composed-infer-effect-input.mjs';
+import {compositionExpectations, compositionProgram, databaseRows, modelConfiguration, publicFixtureEnvironment,
+  registerCompositionModel} from '../../scripts/fixtures/composed-infer-effect-input.mjs';
+import {installTwoSourceFixtures, loadTwoSourceFixtures, observeTwoSourceProvider} from
+  '../../scripts/fixtures/two-source-public-query.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {graphResultDataPolicy} from '../../scripts/fixtures/graph-infer-effect-input.mjs';
 
@@ -44,7 +50,7 @@ const programFor = mapping => ({version: 'actql/0.1', id: 'public-model-effect',
     from: {result: 'rows'}, id: 'id', set: {Name: {field: 'next_name'}}}}}}],
   results: {answer: {from: {stage: 'classify', result: 'rows'}}}});
 
-test('public Model approval leaves downstream Effect writes at zero until its own approval', async t => {
+async function modelEffectFixture(t, sourceBacked = false) {
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
   const sessions = new Set();
@@ -67,8 +73,10 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
     // Neither permission approves the Model call or downstream Effect write.
     {entry_id: 'host-run-answer-read', outcome: 'allow', principal: {any_of: [owner]},
       connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/answer', 'run']},
+      resource: {any_of: sourceBacked ? ['result/updates', 'run'] : ['result/answer', 'run']},
       operation: {any_of: ['read']}, exclusions: []},
+    ...(sourceBacked ? [{entry_id: 'cancel-run', outcome: 'allow', principal: {any_of: [owner]},
+      connection: {all: true}, resource: {any_of: ['run']}, operation: {any_of: ['cancel']}, exclusions: []}] : []),
     {entry_id: 'run-acceptance', outcome: 'allow', principal: {all: true},
       connection: {all: true}, resource: {all: true}, operation: {any_of: ['write']}, exclusions: []},
     {entry_id: 'model-invocation', outcome: 'delegate', principal: {all: true},
@@ -77,8 +85,23 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
   ]);
   const installed = await installedEffect(t, {principalId: owner,
     accountConfigurationWire: account,
+    ...(sourceBacked ? {connectorId: 'crm-main'} : {}),
     writes: [{resource: 'Test_Record__c', kind: 'update', fields: ['Name']}]});
-  const model = await modelConfiguration(JSON.parse(installed.baseEnvironmentWire));
+  const baseEnvironment = JSON.parse(installed.baseEnvironmentWire);
+  const model = await modelConfiguration(baseEnvironment);
+  let sources, sourceObserver;
+  if (sourceBacked) {
+    const duckdb = createRequire(new URL('../connectors/duckdb/node/package.json', import.meta.url))('@duckdb/node-api');
+    const fixture = await loadTwoSourceFixtures(fileURLToPath(new URL('./fixtures/two-source', import.meta.url)));
+    fixture.rows = {...databaseRows, equal_content: databaseRows.left};
+    for (const side of ['left', 'right']) {
+      fixture.environments[side] = await publicFixtureEnvironment(fixture.environments[side],
+        baseEnvironment.host_policy_profile);
+    }
+    sources = await installTwoSourceFixtures({root: join(root, 'sources'), fixture, duckdb});
+    sourceObserver = observeTwoSourceProvider(duckdb, sources.databases);
+    t.after(() => sourceObserver.restore());
+  }
   const reviewer = generateKeyPairSync('ed25519');
   const hostKey = generateKeyPairSync('ed25519');
   const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
@@ -96,6 +119,7 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
     const host = await openInstalledRemoteHttpHost({directory: join(root, 'state'),
       authenticate: header => header === 'Bearer fixture-owner' ? owner : undefined,
       effectInstallation: site, modelInstallation: model.installation,
+      ...(sources === undefined ? {} : {sourceProfilePaths: [sources.profiles.left, sources.profiles.right]}),
       llm: {transport: moon => registerCompositionModel(moon, model.taskCid,
         score => modelInputs.push(score), {installation: model.installation,
           runtimeSource, publicationControl: runtimeCore(moon).publicationControl})},
@@ -124,18 +148,25 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
     return session;
   };
   installed.onClose(async () => { for (const session of [...sessions]) await session.close(); });
-  const waitFor = async check => {
+  const waitFor = async (check, boundary = 'Run state') => {
     const deadline = Date.now() + 20_000;
     do {
       const value = await check();
       if (value) return value;
       await new Promise(resolve => setTimeout(resolve, 25));
     } while (Date.now() < deadline);
-    throw new Error(`ModelEffectBoundaryTimeout: ${JSON.stringify(observations.slice(-12))}`);
+    throw new Error(`ModelEffectBoundaryTimeout (${boundary}): ${JSON.stringify(observations.slice(-12))}`);
   };
+  return {root, modelInputs, writes, open, waitFor, signer, sourceObserver, program() {
+    return sourceBacked ? compositionProgram(mapping.mappingRef) : programFor(mapping);
+  }};
+}
+
+test('public Model approval leaves downstream Effect writes at zero until its own approval', async t => {
+  const {modelInputs, writes, open, waitFor, signer, program} = await modelEffectFixture(t);
   let session = await open();
   const submissionRef = session.client.newSubmission({nonce: 'public-model-effect'});
-  let run = await session.client.start(programFor(mapping), {submissionRef});
+  let run = await session.client.start(program(), {submissionRef});
   const ref = run.ref;
   const modelCheckpoint = await waitFor(async () =>
     (await session.client.checkpoints()).items.find(item => item.kind === 'model_invocation'));
@@ -162,7 +193,7 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
   assert.equal(writes().length, 0, 'A repeated Model resolution still grants no Effect authority');
   await session.close();
   session = await open();
-  run = await session.client.start(programFor(mapping), {submissionRef});
+  run = await session.client.start(program(), {submissionRef});
   assert.deepEqual(run.ref, ref);
   assert.deepEqual(modelInputs, [100, 200], 'Effect waiting restart must not rerun Model calls');
   assert.equal(writes().length, 0);
@@ -184,3 +215,92 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
   assert.equal(writes().length, 1);
   await session.close();
 });
+
+function sourceCustody(root, runId) {
+  const db = new DatabaseSync(join(root, 'state', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const row = db.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`).get(runId);
+    const capacity = db.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects
+      FROM actql_capacity_usage WHERE namespace = 'client_model_resource_cut'`).get();
+    return {reservation: row === undefined ? undefined : Buffer.from(row.body),
+      bytes: capacity?.bytes ?? 0, objects: capacity?.objects ?? 0};
+  } finally { db.close(); }
+}
+
+for (const outcome of ['succeeded', 'cancelled']) {
+  test(`public Source and Model: Effect ${outcome} releases captured input before Host close`, async t => {
+    const {root, modelInputs, writes, open, waitFor, signer, program, sourceObserver} = await modelEffectFixture(t, true);
+    const {client} = await open();
+    const run = await client.start(program(), {submissionRef: client.newSubmission({nonce: `source-model-effect-${outcome}`})});
+    const checkpoint = kind => waitFor(async () => (await client.checkpoints()).items.find(item => item.kind === kind));
+    const model = await checkpoint('model_invocation');
+    const runId = model.subject.runId;
+    const sourceReads = () => {
+      const {sourceReadSessions, sourceReadCommands, sourceProviderOpens} = sourceObserver.snapshot();
+      return {sourceReadSessions, sourceReadCommands, sourceProviderOpens};
+    };
+    const beforeModel = sourceReads();
+    assert.equal(beforeModel.sourceReadSessions, 2);
+    assert.deepEqual(modelInputs, []);
+    assert.equal(writes().length, 0);
+    const modelAnswer = await client.resolveCheckpoints([{checkpoint: model, decision: 'approved'}], {signer});
+    assert.equal(modelAnswer.results[0].status, 'committed');
+    const effect = await checkpoint('effect_set');
+    assert.equal(effect.subject.runId, runId);
+    assert.deepEqual(modelInputs, compositionExpectations.modelInputs);
+    assert.equal(writes().length, 0);
+    assert.deepEqual(sourceReads(), beforeModel);
+
+    const held = sourceCustody(root, runId);
+    const {reservation} = held;
+    assert.ok(reservation);
+    assert.equal(reservation.readUInt32LE(0), 2);
+    const directory = join(root, 'state', 'checkpoints');
+    const capture = join(directory, 'attempts', `effect-${runId}.json`);
+    const ledger = JSON.parse(await readFile(capture, 'utf8'));
+    assert.equal(ledger.holdings.length, 2);
+    const originals = await Promise.all(ledger.holdings.map(async item => {
+      const holding = join(directory, 'private-store', 'physical-holdings', `${item.holding_cid.slice(7)}.json`);
+      const original = JSON.parse(await readFile(holding, 'utf8'));
+      assert.equal(original.objects.length, 1);
+      const object = join(directory, 'private-store', 'objects', original.objects[0].cid.slice(7));
+      return {holding, object, bytes: (await stat(object)).size};
+    }));
+    assert.equal(reservation.readUInt32LE(4), originals.reduce((bytes, original) => bytes + original.bytes, 0));
+
+    if (outcome === 'succeeded') {
+      const answer = await client.resolveCheckpoints([{checkpoint: effect, decision: 'approved'}],
+        {signer: {...signer, authorityScopeCid: run.ref.authorityScopeCid}});
+      assert.equal(answer.results[0].status, 'committed');
+    } else {
+      assert.equal((await run.cancel()).kind, 'accepted');
+    }
+    const terminal = await waitFor(async () => {
+      const state = await run.status();
+      return state.status === outcome ? state : undefined;
+    });
+    assert.equal(terminal.run_id, runId);
+    if (outcome === 'succeeded') {
+      assert.deepEqual(await run.result('updates').all(), compositionExpectations.updates);
+    }
+    const released = await waitFor(() => {
+      const current = sourceCustody(root, runId);
+      return current.reservation === undefined ? current : undefined;
+    }, 'Source capture reservation retirement');
+    assert.equal(held.bytes - released.bytes, reservation.readUInt32LE(4));
+    assert.equal(held.objects - released.objects, reservation.readUInt32LE(0));
+    for (const path of [capture, ...originals.flatMap(({holding, object}) => [holding, object])]) {
+      await waitFor(async () => access(path).then(() => false, error => {
+        if (error.code !== 'ENOENT') throw error;
+        return true;
+      }));
+    }
+    assert.deepEqual(sourceReads(), beforeModel);
+    assert.deepEqual(modelInputs, compositionExpectations.modelInputs);
+    assert.deepEqual(writes().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body)})),
+      outcome === 'succeeded' ? compositionExpectations.writes : []);
+    t.diagnostic(`Source capacity before and after retirement: ${held.bytes} → ${released.bytes} bytes, ` +
+      `${held.objects} → ${released.objects} objects`);
+  });
+}

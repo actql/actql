@@ -5358,11 +5358,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (policy === undefined) throw clientOperationError('EffectRecoveryOriginalSelectionUnavailable');
         return {kind: 'data_policy', cid: policy.cid, wire: policy.wire};
       };
-      // An installed Model input is a one-use operation. Its resume borrows
-      // the saved immutable material through a fresh computation owner.
-      const live = modelResume === undefined
-        ? preparation.retainedEffectManagedPlan(moon, identity, runDefinition) : undefined;
-      if (live !== undefined) {
+      // A Model resume borrows the saved input through a fresh preparation.
+      // The claimed dispatch retires the old one before running it.
+      const live = preparation.retainedEffectManagedPlan(moon, identity, runDefinition);
+      if (live !== undefined && modelResume === undefined) {
         const {allowed, definition, compilation} = live.definitionOriginal!;
         const originalMaterials = liveEffectMaterials.get(live.prepared);
         if (originalMaterials?.cid !== original.materials.materials_cid ||
@@ -5373,7 +5372,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           live.prepared, allowed, definition, identity);
         return {managed: live, identity: live.request, runDefinition, originalSubmittedIntent: submitted,
           resultPolicyOriginal: retainedPolicy(live.prepared), queryTime, queryTimePreparation,
-          publicationCapacity: originalMaterials.publicationCapacity,
+          publicationCapacity: originalMaterials.publicationCapacity, retirePriorModelPreparation: undefined,
           materials: originalMaterials.materials, prepared: live.prepared, compilation, allowed, definition};
       }
       if (effectCompiler === undefined) throw clientOperationError('ClientProgramUnsupported');
@@ -5389,9 +5388,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           assertCurrent();
           const {publicationCapacity} = await prepareCombinedEffectDefinition(Object.freeze({prepared, identity, compilation, allowed, definition, runDefinition,
             resultPolicyOriginal, modelCompiled, queryTime, queryTimePreparation}));
+          if (publicationCapacity !== undefined) {
+            liveEffectMaterials.set(prepared, {cid: original.materials.materials_cid,
+              materials: restored.materials as object, publicationCapacity});
+          }
           return {managed: preparation.effectManagedPlanRun(moon, prepared, identity as object),
             identity, runDefinition, originalSubmittedIntent: submitted, ...restored,
-            queryTime, queryTimePreparation, resultPolicyOriginal, publicationCapacity};
+            queryTime, queryTimePreparation, resultPolicyOriginal, publicationCapacity,
+            retirePriorModelPreparation: live === undefined ? undefined : () => {
+              preparation.retireManagedComputeRun(live.prepared!)?.();
+            }};
         });
     }
     async function prepareOrdinaryEffect(submission: NodeValuesSubmissionOriginal['request'],
@@ -7025,11 +7031,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             facts: selection as unknown as Parameters<typeof runRecoveredJournalEffect>[0]['facts'],
             release,
             retainExecution(owner) {
-              physical.retainExecution(owner, receipt => {
+              physical.retainExecution(owner, async receipt => {
                 if (!matchesSettledDispatchExecution(receipt, owner)) {
                   throw clientOperationError('ClientRunStopCleanupOriginalUnavailable');
                 }
-                return observeRun({ref, principalId: local.principal, connection}, undefined, undefined, undefined, opened.input);
+                const stopped = await observeRun({ref, principalId: local.principal, connection},
+                  undefined, undefined, undefined, opened.input);
+                queueSourceCaptureRetirement(ref);
+                return stopped;
               });
               owned = true;
             },
@@ -7301,7 +7310,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             const dataPolicyCid = runtimeField(selectedPublication, 2) as string;
             const binding = installNodeValuesPublicationBinding(moon, local.publisher.view, namespaceId)(metadata.definition);
             const original = nodeResumedModelJournalOriginal(moon, accepted, binding);
-            const sourceCaptures = moon.clientProgramAcquisitionCount(prepared) === 0 ? undefined
+            const acquisitionCount = effect === undefined ? moon.clientProgramAcquisitionCount(prepared)
+              : moon.clientProgramEffectAcquisitionCount(effect.prepared);
+            const sourceCaptures = acquisitionCount === 0 ? undefined
               : bindSourceCapturesForRun(ref, {...original, current: currentRun, fundBody: body, fundRun: run}, assertCurrent);
             const resume = bindNodeModelResumeAuthorization(moon, local.journal, target, heldLease, fixed.scopeCid, clock, access);
             const runEvidence = bindNodeModelRunEvidence(moon, local.journal, original, {current: currentRun, fundBody: body, fundRun: run},
@@ -7366,6 +7377,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               run: async physical => {
                 stopped = physical.signal;
                 if (effect !== undefined) {
+                  effect.retirePriorModelPreparation?.();
                   const result = await withCombinedCheckpointDecision(checkpointInstallation(authorization!), checkpointSigning!,
                     local.principal, authority => {
                       if (authority.binding.authorizationContextCid !== resumeBinding.authorization_context_cid ||
@@ -8182,9 +8194,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             dispatch.operation(request.ref) === undefined,
-            closedWaitingModel => {
+            closedWaitingCheckpoint => {
               dispatch.cancel(request.ref);
-              if (closedWaitingModel) queueSourceCaptureRetirement(request.ref);
+              if (closedWaitingCheckpoint) queueSourceCaptureRetirement(request.ref);
             });
           if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
             const {ref, revision} = receipt.cancellation;
