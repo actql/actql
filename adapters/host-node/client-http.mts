@@ -186,6 +186,7 @@ function responseCode(error: ErrorCode | null | undefined) {
       error?.code === 'StaticExplanationEncodingRejected') return 422;
   if (error?.code === 'CheckpointReviewTooLarge') return 413;
   if (error?.code === 'ClientRequestIntentConflict' ||
+      error?.code === 'ResumeClaimStale' ||
       error?.code === 'ClientSubmittedIntentConflict' ||
       error?.code === 'ClientCancellationIntentConflict' ||
       error?.code === 'ClientCancellationRevisionConflict' ||

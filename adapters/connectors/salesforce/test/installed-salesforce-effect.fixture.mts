@@ -5,14 +5,21 @@
 // installed Effect path; the factory under test receives only them.
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
+import {once} from 'node:events';
+import {createServer} from 'node:https';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import type {TestContext} from 'node:test';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {connect, type Client} from '../../../../packages/sdk/index.mjs';
 import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
+import {openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import {createInstalledEffectSite} from '../../../host-node/installed-effect-site.mjs';
+import {salesforceEffectSiteHooks} from '../host/installed-salesforce-effect-hooks.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {effectHost as createRowEffectHost} from '../../../host-node/fixtures/installed-row-effect.fixture.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION, checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect,
@@ -26,10 +33,15 @@ import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 import {createInstalledLoaderParent} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
+import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {retainInstalledHostServiceInstallation, beginInstalledSourceInitialization,
   bindInstalledSourceConstruction, finishInstalledSourceInitialization,
   retainBoundInstalledSourceFailure, withInstalledSourceLoading} from '../../../host-node/installed-host-services.mjs';
 
+
+type Installed = Awaited<ReturnType<typeof installedEffect>>;
+type EffectSiteOptions = Parameters<typeof createInstalledEffectSite>[0];
+type CaptureHook = Parameters<typeof salesforceEffectSiteHooks>[0];
 
 type EffectLoadOptions = Parameters<typeof loadInstalledSalesforceEffect>[1];
 type SourceLoadOptions = Parameters<typeof loadInstalledSalesforceSource>[1];
@@ -74,6 +86,40 @@ export const recordEntry = (orgId: string, operation: string, outcome = 'allow',
   outcome, exclusions: [], principal: {all: true},
   connection: {any_of: [`salesforce:${orgId}`]},
   resource: {any_of: [resource]}, operation: {any_of: [operation]}});
+
+async function loadProvider<Profile, Selected extends LoaderOptions,
+  Checked extends {connectorId: string; version: string}, Loaded extends {close(): unknown}>(
+  loaderParents: LoaderParent[], profile: Profile, selected: Selected, role: 'source' | 'effect',
+  check: (profile: Profile) => Checked,
+  loader: (profile: Checked, options: Selected & {construction: Construction}) => Promise<Loaded>,
+) {
+  // Keep the actual provider loader and its explicit fault/runtime ports.
+  // Its original Source constructor now belongs to this real installation
+  // parent, as it does in the common installed loader. No scope is mocked.
+  const parent = createInstalledLoaderParent(selected);
+  loaderParents.push(parent);
+  parent.open();
+  return parent.load((profile, originalOptions) => withInstalledSourceLoading(parent.services!, async () => {
+    const originalProfile = check(profile);
+    const entry = installedConnectors.find(entry => entry[role]?.profileVersion === originalProfile.version);
+    assert(entry);
+    const services = parent.services!;
+    retainInstalledHostServiceInstallation(services,entry,originalOptions.runtimeBundleCid);
+    const initialization = beginInstalledSourceInitialization(services,entry,
+      originalProfile.connectorId,originalOptions.baseEnvironmentWire,role);
+    let adapter: Loaded | undefined;
+    try {
+      adapter = await loader(originalProfile,{...originalOptions,
+        construction:bindInstalledSourceConstruction(services,initialization!,originalProfile, undefined) as Construction});
+      finishInstalledSourceInitialization(initialization,adapter);
+      return adapter;
+    } catch (cause) {
+      const failure = await retainBoundInstalledSourceFailure(initialization!,cause,adapter);
+      finishInstalledSourceInitialization(initialization,adapter,failure,true);
+      throw failure;
+    }
+  }),profile,selected) as Promise<Loaded>;
+}
 
 // The local org, the installed Site profile, and a published Effect profile
 // for `writes`. `load` installs the Effect as a Host start would; `publish`
@@ -139,46 +185,13 @@ export async function installedEffect(t: TestContext, {writes, writeOperation = 
   const publish = (overrides: Partial<typeof profile> = {}, publishOptions: Partial<Parameters<typeof publishInstalledSalesforceEffect>[1]> = {}) =>
     publishInstalledSalesforceEffect({...profile, ...overrides},
       {...options, ...publishOptions});
-  const loadProvider = async <Profile, Selected extends LoaderOptions,
-    Checked extends {connectorId: string; version: string}, Loaded extends {close(): unknown}>(
-    profile: Profile, selected: Selected, role: 'source' | 'effect',
-    check: (profile: Profile) => Checked,
-    loader: (profile: Checked, options: Selected & {construction: Construction}) => Promise<Loaded>,
-  ) => {
-    // Keep the actual provider loader and its explicit fault/runtime ports.
-    // Its original Source constructor now belongs to this real installation
-    // parent, as it does in the common installed loader. No scope is mocked.
-    const parent = createInstalledLoaderParent(selected);
-    loaderParents.push(parent);
-    parent.open();
-    return parent.load((profile, originalOptions) => withInstalledSourceLoading(parent.services!, async () => {
-      const originalProfile = check(profile);
-      const entry = installedConnectors.find(entry => entry[role]?.profileVersion === originalProfile.version);
-      assert(entry);
-      const services = parent.services!;
-      retainInstalledHostServiceInstallation(services,entry,originalOptions.runtimeBundleCid);
-      const initialization = beginInstalledSourceInitialization(services,entry,
-        originalProfile.connectorId,originalOptions.baseEnvironmentWire,role);
-      let adapter: Loaded | undefined;
-      try {
-        adapter = await loader(originalProfile,{...originalOptions,
-          construction:bindInstalledSourceConstruction(services,initialization!,originalProfile, undefined) as Construction});
-        finishInstalledSourceInitialization(initialization,adapter);
-        return adapter;
-      } catch (cause) {
-        const failure = await retainBoundInstalledSourceFailure(initialization!,cause,adapter);
-        finishInstalledSourceInitialization(initialization,adapter,failure,true);
-        throw failure;
-      }
-    }),profile,selected) as Promise<Loaded>;
-  };
   const load = (overrides: Partial<typeof profile> = {},
     loadOptions: Partial<Omit<EffectLoadOptions, 'construction' | 'moon'>> = {}) => loadProvider(
-    {...profile, ...overrides}, {...options, ledgerRoot, ...loadOptions},
+    loaderParents, {...profile, ...overrides}, {...options, ledgerRoot, ...loadOptions},
     'effect', checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect);
   const loadSource = (sourceProfile: Parameters<typeof checkInstalledSalesforceSourceProfile>[0],
     loadOptions: Partial<Omit<SourceLoadOptions, 'construction' | 'moon'>> = {}) => loadProvider(
-    sourceProfile, {...options, providerMoon: salesforceMoon, ...loadOptions},
+    loaderParents, sourceProfile, {...options, providerMoon: salesforceMoon, ...loadOptions},
     'source', checkInstalledSalesforceSourceProfile, loadInstalledSalesforceSource);
   const published = await publish();
   return {org, root, profile, siteDocument, writeSite, published, publish,
@@ -204,4 +217,100 @@ export async function effectHost(t: HostFixture[0], installation: Installation, 
   // the concrete Salesforce installation still owns the returned mappings.
   return createRowEffectHost(t, installation as HostFixture[1], state, {...options, managed: true,
     unitOf: salesforceEffectUnit} as RowHostOptions) as unknown as Promise<Host>;
+}
+
+export function installedSalesforceValues(t: TestContext, options: FixtureOptions) {
+  const orgId = '00D000000000001EAA';
+  const owner = userInfo().username;
+  const account = accountConfiguration([
+    recordEntry(orgId, 'effect', 'delegate'), recordEntry(orgId, 'read'),
+    {entry_id: 'host-fixture-submit', outcome: 'allow', exclusions: [], principal: {all: true},
+      connection: {any_of: ['actql-remote-host']}, resource: {any_of: ['source-free-values']},
+      operation: {any_of: ['write']}},
+    {entry_id: 'host-fixture-read', outcome: 'allow', exclusions: [], principal: {all: true},
+      connection: {any_of: ['actql-remote-host']}, resource: {any_of: ['result/answer', 'run']},
+      operation: {any_of: ['read']}},
+  ]);
+  return installedEffect(t, {...options, principalId: owner, accountConfigurationWire: account});
+}
+
+type ValuesInstallation = Pick<Installed, 'root' | 'profile' | 'load'>;
+type ChildInstallation = Pick<Installed, 'root' | 'profile' | 'ledgerRoot'> &
+  {options: Pick<Installed['options'], 'principalId' | 'runtimeBundleCid' | 'baseEnvironmentWire'>};
+type SigningKeyPair = {privateKey: import('node:crypto').KeyObject; publicKey: import('node:crypto').KeyObject};
+type RecoveryStage = Awaited<ReturnType<ReturnType<typeof salesforceEffectSiteHooks>['prepareRecovered']>>;
+
+export function loadSalesforceValuesInWorker({root, profile, ledgerRoot, options}: ChildInstallation) {
+  return {root, profile,
+    load: () => loadProvider([], profile, {...options, root, moon, salesforceMoon,
+      ledgerRoot, resolveSecret: async () => 'test-only-secret'},
+      'effect', checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect),
+  } satisfies ValuesInstallation;
+}
+
+export async function openSalesforceValuesHost(installation: ValuesInstallation,
+  keys: {host: SigningKeyPair; reviewer: SigningKeyPair},
+  {leaseMs, checkpointTtlMs, afterRecoveredPreparation, observe}: {leaseMs: number;
+    checkpointTtlMs: number;
+    afterRecoveredPreparation?(stage: RecoveryStage): void;
+    observe?(event: string, detail: unknown): void}) {
+  const owner = userInfo().username;
+  const installed = await installation.load();
+  const hooks = salesforceEffectSiteHooks(installed as CaptureHook);
+  const effectInstallation = createInstalledEffectSite({
+    ...hooks,
+    leaseMs,
+    async prepareJournalRecovery(facts: Parameters<typeof hooks.prepareJournalRecovery>[0]) {
+      const stage = await hooks.prepareJournalRecovery(facts);
+      afterRecoveredPreparation?.(stage);
+      return stage;
+    },
+  } as unknown as EffectSiteOptions);
+  const tlsRoot = await mkdtemp(join(installation.root, 'host-tls-'));
+  const {ca, cert, key} = await fixtureCertificates(tlsRoot);
+  const previousTrust = getCACertificates('default');
+  let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
+  let server: ReturnType<typeof createServer> | undefined;
+  let client: Client | undefined;
+  let closing: Promise<void> | undefined;
+  const close = () => closing ??= closeHost();
+  async function closeHost() {
+    try {
+      try {
+        await client?.close();
+      } finally {
+        if (server?.listening) {
+          const closed = once(server, 'close');
+          server.close();
+          server.closeAllConnections();
+          await closed;
+        }
+        await host?.close();
+      }
+    } finally {
+      setDefaultCACertificates(previousTrust);
+    }
+  }
+  try {
+    host = await openInstalledRemoteHttpHost({directory: join(installation.root, 'host'),
+      workspaceId: 'salesforce-values', effectInstallation,
+      authenticate: header => header === 'Bearer salesforce-fixture' ? owner : undefined,
+      authorization: {accountConfiguration: installation.profile.accountConfigurationWire,
+        reviewReaders: [owner], leaseMs, checkpointTtlMs, observe,
+        reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: owner,
+          publicKey: keys.reviewer.publicKey.export({format: 'pem', type: 'spki'})}],
+        hostKey: {keyId: 'host', privateKey: keys.host.privateKey.export({format: 'pem', type: 'pkcs8'})}}});
+    setDefaultCACertificates([...previousTrust, ca.toString('utf8')]);
+    server = createServer({cert, key}, host.handler);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    assert(address && typeof address === 'object');
+    client = await connect(`actql://127.0.0.1:${address.port}/salesforce-values`,
+      {token: 'salesforce-fixture'});
+    return {client, close};
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }

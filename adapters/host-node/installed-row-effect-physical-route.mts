@@ -1,7 +1,7 @@
 import {invokeDeclaredRowUpdate} from '../host-common/owned-invocation-context.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 
@@ -134,6 +134,7 @@ type JournalDispatchRuntime = Readonly<{
   clientDriveNodeEffectDispatchBatch(journal: Journal, resume: object, claims: readonly EffectDispatchClaim[],
     dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
     mockSource: boolean, send: RowDispatchWork['send']): Promise<unknown>;
+  clientNodeEffectDispatchResumeClaimStale(issue: unknown): boolean;
   clientUseNodeEffectBatchResponse(batch: unknown,
     recorded: (dispatches: readonly unknown[], physical: ObservedEffectResponse) => Promise<boolean>,
     retained: () => Promise<boolean>): Promise<boolean>;
@@ -176,14 +177,29 @@ function recoveredJournalEffectProgress(result: unknown): JournalEffectProgress 
     targetGuards: work => checked(original.target_guards(work)), recorded: original.recorded};
 }
 
+class EffectJournalResumeClaimStale extends Error {
+  readonly code = 'ResumeClaimStale';
+}
+
+export function isEffectJournalResumeClaimStale(cause: unknown): boolean {
+  return cause instanceof EffectJournalResumeClaimStale;
+}
+
 export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, resume: object,
     dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint, mockSource: boolean,
     recorded?: (entries: readonly unknown[]) => void) {
   const runtime = moon as JournalDispatchRuntime;
   const record = recordJournalOutcome(runtime, journal, resume, recordAccess, recorded);
   return async (work: RowDispatchWork): Promise<Readonly<{claimed: boolean}>> => {
-    const batch = checked(await runtime.clientDriveNodeEffectDispatchBatch(
-      journal, resume, [work.claim], dispatchAccess, recordAccess, clock, mockSource, work.send));
+    const result = await runtime.clientDriveNodeEffectDispatchBatch(
+      journal, resume, [work.claim], dispatchAccess, recordAccess, clock, mockSource, work.send);
+    if (runtimeIsError(result)) {
+      const cause = runtimeField(result, 0);
+      if (runtime.clientNodeEffectDispatchResumeClaimStale(cause)) {
+        throw new EffectJournalResumeClaimStale('ResumeClaimStale', {cause});
+      }
+    }
+    const batch = checked(result);
     const claimed = await runtime.clientUseNodeEffectBatchResponse(batch, async (dispatches, physical) => {
       const {projected, confirmation} = work.project(physical);
       const result = confirmation === undefined ? projected : await confirmation;
