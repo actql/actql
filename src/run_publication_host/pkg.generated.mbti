@@ -1966,6 +1966,8 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSave
 
 pub async fn[Cause] client_read_saved_run_plan(String, String, String, (Int32, Int32, Int32), ClientRunPlanReadPorts[Cause]) -> Result[String, ClientRunPlanReadIssue[Cause]]
 
+pub async fn[Value, Cause] client_read_static_explanation(Double, Double, Double, ClientStaticExplanationPorts[Value, Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]
+
 pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
 
 pub fn client_relation_sample_adoption_extent(Bytes, ClientRelationSamplePayload?) -> Int64
@@ -9144,6 +9146,35 @@ pub(all) enum ClientStageOwnerIssue {
 }
 
 type ClientStaticEffectExplanationOriginal
+
+pub(all) struct ClientStaticExplanationFacets {
+  plan : String?
+  facts : String?
+  context : String?
+}
+
+pub(all) enum ClientStaticExplanationIssue[Cause] {
+  StaticExplanationReadLimit
+  StaticExplanationOriginalUnavailable
+  StaticExplanationAccessDenied
+  StaticExplanationEncodingRejected
+  StaticExplanationHostFailure(Cause)
+}
+
+pub(all) struct ClientStaticExplanationOriginal[Cause] {
+  has_current : Bool
+  read_facets : () -> Result[ClientStaticExplanationFacets, Cause]
+  current : () -> Result[Bool, Cause]
+}
+
+pub(all) struct ClientStaticExplanationPorts[Value, Cause] {
+  authorize : async () -> Result[Bool, Cause]
+  require_live : () -> Result[Unit, Cause]
+  authorize_egress : () -> Result[Bool, Cause]
+  authorize_debug : () -> Result[Bool, Cause]
+  with_original : async (async (ClientStaticExplanationOriginal[Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]) -> Result[Value, Cause]
+  deliver : async (String) -> Result[Value, Cause]
+}
 
 #derive(@debug.Debug)
 pub(all) enum ClientStaticExplanationSourceIssue {
