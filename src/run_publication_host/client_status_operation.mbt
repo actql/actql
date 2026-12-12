@@ -180,6 +180,15 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
     return check().map(_ => wire)
   }
   if read_only {
+    if observed.manifest is None &&
+      current.stopped is None &&
+      client_submitted_intent_execution_profile(original.record.intent) == Debug {
+      // Inspect needs the exact Run revision in the projected control. Its
+      // current-only read must not persist a pending Debug observation.
+      return check().map(_ => {
+        client_saved_run_state_update_candidate_wire(update.update)
+      })
+    }
     return Err(StatusObservationChanged)
   }
   if @async.is_being_cancelled() {

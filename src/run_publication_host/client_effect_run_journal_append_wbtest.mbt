@@ -277,6 +277,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     authority_scope_cid: scope,
     local_source_scope: None,
     account: OriginalConfiguration,
+    accountless_checkpoints: false,
     retained_https_read_only: false,
     published_result_required: false,
   }

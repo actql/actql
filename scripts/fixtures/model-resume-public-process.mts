@@ -42,6 +42,7 @@ type FixtureArguments = {
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after'; legacyFence?: boolean;
+  accountlessAnswer?: 'approved' | 'rejected';
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
 };
 type Run = Awaited<ReturnType<Client['attach']>>;
@@ -94,7 +95,7 @@ if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined) {
   }
   syncBuiltinESMExports();
 }
-const assertJournalOpens = options.resumeAfterAnswer === false
+const assertJournalOpens = options.resumeAfterAnswer === false || options.accountlessAnswer !== undefined
   ? observeLegacyModelDatabaseOpens(join(options.root, 'host', 'state', 'client.sqlite3')) : undefined;
 // Source and packed acceptance supply ordinary public entry points explicitly.
 // A missing installation is an error, never a fallback to checkout internals.
@@ -833,7 +834,9 @@ const execute = async () => { try {
       {code: 'SubmissionEpochUnavailable'});
     assert.deepEqual(observations.filter(event => event.name === 'submission_epoch_unavailable')
       .map(event => event.detail), [{reason: 'account_missing'}]);
-    output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength});
+    const resolution = options.accountlessAnswer === undefined ? undefined :
+      await client!.resolveCheckpoints([{checkpoint: summary, decision: options.accountlessAnswer}], {signer});
+    output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength, resolution});
     return;
   }
   if (phase === 'evidence-capacity') {
@@ -967,7 +970,7 @@ const execute = async () => { try {
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
     if (options.signBeforeExpiry) save('expired-model-signed.json', [await signCheckpointAnswer(summary, 'approved', signer)]);
     const reviewWire = new TextDecoder().decode((await client!.reviewCheckpoint(summary)).bytes);
-    if (options.legacyFence && transport === 'https') {
+    if (transport === 'https' && (options.legacyFence || options.accountlessAnswer !== undefined)) {
       save('original-model-review.json', reviewWire);
     }
     const review = JSON.parse(reviewWire);

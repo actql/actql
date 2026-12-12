@@ -749,7 +749,7 @@ pub(all) struct ClientNodeEffectCheckpointScope {
 ///|
 pub(all) struct ClientNodeEffectResolutionInput {
   scope : ClientNodeEffectCheckpointScope
-  resume_binding : @checkpoint.ResumeBinding
+  waiting_binding : @publication_host.ClientEffectWaitingBinding
   checkpoint_cid : String
   resolution_wire : String
   approval_evidence_wire : String
@@ -1359,7 +1359,7 @@ fn read_node_configured_checkpoint_resolution(
     input.scope,
     checkpoint_id,
     access,
-    effect_binding=@publication_host.ExactResumeBinding(input.resume_binding),
+    effect_binding=input.waiting_binding,
     close_cancelled_model=storage is None,
   ).bind(original => {
     match original {
@@ -2253,6 +2253,71 @@ pub(all) struct ClientNodeEffectAnswerInput {
 }
 
 ///|
+fn client_node_checkpoint_refusal(
+  issue : ClientNodeEffectResolutionIssue,
+) -> (String, String) {
+  match issue {
+    ConflictingAnswer => ("conflicting", "CheckpointResolutionConflict")
+    ExpiredAnswer => ("expired", "CheckpointExpired")
+    NotFound => ("invalid", "CheckpointNotFound")
+    InvalidProof | Resolution(@publication_host.ReviewerActorMismatch) =>
+      ("invalid", "ResolutionAuthenticationFailed")
+    Resolution(@publication_host.ReviewerRefused) =>
+      ("invalid", "AnswerPrincipalMismatch")
+    Resolution(
+      @publication_host.Resolution(
+        @checkpoint.CheckpointBindingMismatch("checkpoint_cid"),
+      ),
+    ) => ("invalid", "ResolutionCheckpointMismatch")
+    Loan(cause) | Commit(cause) => {
+      @node_journal.abort_write(cause)
+      panic()
+    }
+    _ => ("invalid", "InvalidResolution")
+  }
+}
+
+///|
+/// Admit a signed answer against an installation that has no persisted Runs.
+/// An absent original cannot authenticate or commit the answer.
+#export_name("clientResolveNodeCheckpointWithoutOriginal")
+pub fn client_resolve_node_checkpoint_without_original(
+  answer : ClientNodeEffectAnswerInput,
+  at : String,
+  current : () -> Bool,
+  fund_input : (Int32, Int32, Int32) -> Bool,
+  select_reviewer : (String) -> @publication_host.ClientEffectResolutionReviewer?,
+) -> String {
+  let no_original : Result[
+    @publication_host.ClientConfiguredResolutionOriginal,
+    ClientNodeEffectResolutionIssue,
+  ] = Err(NotFound)
+  let result = @publication_host.prepare_client_configured_checkpoint_resolution(
+    answer.checkpointCid,
+    answer.resolutionWire,
+    Some(answer.approvalEvidenceWire),
+    at,
+    current,
+    @checkpoint.installed_checkpoint_wire_limits(),
+    fund_input,
+    select_reviewer,
+    _ => no_original,
+    issue => Resolution(issue),
+    actor_after_original=true,
+  )
+  let (status, reason) = match result {
+    Err(issue) => client_node_checkpoint_refusal(issue)
+    Ok(_) => ("invalid", "InvalidResolution")
+  }
+  (
+    {
+      "checkpointCid": Json(answer.checkpointCid),
+      "status": Json(status),
+      "reason": Json(reason),
+    } : Json).stringify()
+}
+
+///|
 pub(all) struct ClientNodeEffectLiveMaterials {
   cid : String
   materials : @publication_host.ClientEffectRunMaterials
@@ -2623,10 +2688,11 @@ pub fn client_resolve_node_checkpoint(
   store_authority_cid : String,
   device : UInt64,
   inode : UInt64,
-  resume_binding : @checkpoint.ResumeBinding,
+  resume_binding : @checkpoint.ResumeBinding?,
   answer : ClientNodeEffectAnswerInput,
   services : ClientNodeEffectResolutionServices,
   storage : ClientNodeModelEvidenceStorage?,
+  installed_policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
 ) -> ClientNodeEffectAnswer {
   let { checkpointCid, resolutionWire, approvalEvidenceWire, } = answer
   let store_binding = match
@@ -2657,6 +2723,15 @@ pub fn client_resolve_node_checkpoint(
       target_resume_target: None,
     }
   }
+  let answer_without_account = installed_policy.can_answer_without_account(
+    authority_scope_cid,
+  )
+  let waiting_binding = match resume_binding {
+    Some(binding) if !answer_without_account =>
+      @publication_host.ExactResumeBinding(binding)
+    None if answer_without_account => @publication_host.ConfiguredMetadata
+    _ => return refused("invalid", "InvalidResolution")
+  }
   fn answered(
     status : String,
     decision : @checkpoint.ResolutionDecision,
@@ -2681,9 +2756,21 @@ pub fn client_resolve_node_checkpoint(
     {
       wire,
       committed_run_definition_cid,
-      resume_target,
-      model_resume_target,
-      target_resume_target,
+      resume_target: if answer_without_account {
+        None
+      } else {
+        resume_target
+      },
+      model_resume_target: if answer_without_account {
+        None
+      } else {
+        model_resume_target
+      },
+      target_resume_target: if answer_without_account {
+        None
+      } else {
+        target_resume_target
+      },
     }
   }
   let limits = @checkpoint.installed_checkpoint_wire_limits()
@@ -2692,7 +2779,7 @@ pub fn client_resolve_node_checkpoint(
       journal,
       {
         scope,
-        resume_binding,
+        waiting_binding,
         checkpoint_cid: checkpointCid,
         resolution_wire: resolutionWire,
         approval_evidence_wire: approvalEvidenceWire,
@@ -2736,26 +2823,10 @@ pub fn client_resolve_node_checkpoint(
     }
     Ok(DuplicateEffect(decision, _, cid, effect, model, target)) =>
       answered("duplicate", decision, cid, None, effect, model, target)
-    Err(ConflictingAnswer) =>
-      refused("conflicting", "CheckpointResolutionConflict")
-    Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")
-    Err(NotFound) => refused("invalid", "CheckpointNotFound")
-    Err(InvalidProof | Resolution(@publication_host.ReviewerActorMismatch)) =>
-      refused("invalid", "ResolutionAuthenticationFailed")
-    Err(Resolution(@publication_host.ReviewerRefused)) =>
-      refused("invalid", "AnswerPrincipalMismatch")
-    Err(
-      Resolution(
-        @publication_host.Resolution(
-          @checkpoint.CheckpointBindingMismatch("checkpoint_cid"),
-        ),
-      ),
-    ) => refused("invalid", "ResolutionCheckpointMismatch")
-    Err(Loan(cause) | Commit(cause)) => {
-      @node_journal.abort_write(cause)
-      panic()
+    Err(issue) => {
+      let (status, reason) = client_node_checkpoint_refusal(issue)
+      refused(status, reason)
     }
-    Err(_) => refused("invalid", "InvalidResolution")
   }
 }
 

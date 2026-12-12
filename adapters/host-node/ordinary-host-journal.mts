@@ -16,7 +16,8 @@ import recipeModule from './host-journal-service-recipe.cjs';
 import {observeInstalledAccountBinding} from './local-account-config.mjs';
 import {admitFreshCanonicalHostRoot, canonicalHostEvidenceDirectory, noAccountOriginal,
   rejectCanonicalHostState, type CanonicalRootRoster} from './canonical-host-root.mjs';
-import {selectNodeValuesAccountSubject, type NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
+import {selectNodeRetainedHttpsCheckpointSubject, selectNodeValuesAccountSubject,
+  type NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
 
 export type HostJournalOriginals = Readonly<{
   host: object;
@@ -41,6 +42,7 @@ type ValuesSource = Readonly<{
   | Readonly<{profile: 'configured'; currentAuthorization: ValuesAuthorization; httpsScope?: string | undefined;
       retainedOtherTransportScope?: string;
       retainedSourceAdoption?: Readonly<{authorityScopeCid: string}>}>
+  | Readonly<{profile: 'retained-checkpoints'; connection: string; httpsScope: string}>
 );
 type ValuesState = ReturnType<typeof openOrdinaryValuesState>;
 type ValuesPublication = Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>;
@@ -354,10 +356,10 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     });
   }
   async function openValuesPublisherDatabase(state: ValuesState, prepared: object, options: unknown, moon: unknown,
-      selectedAuthority: string, journal: ValuesJournal, retainedHttpsReadOnly: boolean) {
+      selectedAuthority: string, journal: ValuesJournal, skipGeneratedContentRecovery: boolean) {
     const selectedOptions = Object.freeze({...options as object, storeAuthorityCid: selectedAuthority});
     const publisher = await openOrdinaryValuesPublisher(state.publisher, prepared, selectedOptions,
-      selectedAuthority, current, moon, journal.scopedFacts, retainedHttpsReadOnly);
+      selectedAuthority, current, moon, journal.scopedFacts, skipGeneratedContentRecovery);
     valuesPublisher = publisher;
     return publisher;
   }
@@ -416,10 +418,13 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     const {moon, principal: observedPrincipal, observedAt} = source;
     const selectedOptions = journalRecipe(epochOptions);
     const flight = prepareCanonicalRoot(source.rootRoster).then(async admission => {
+      if (source.profile === 'retained-checkpoints' && admission !== 'retained') noAccountOriginal();
       const configured = source.profile === 'configured' ? source.currentAuthorization : undefined;
       const observed = configured === undefined ? undefined :
         observeInstalledAccountBinding(moon, configured, construction) ?? noAccountOriginal();
-      const subject = selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
+      const subject = source.profile === 'retained-checkpoints'
+        ? selectNodeRetainedHttpsCheckpointSubject(moon, observedPrincipal, source.connection, source.httpsScope)
+        : selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
         {connection: configured.siteKey, account: observed!.account,
           httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource,
         admission === 'retained' && source.profile === 'configured' ? source.retainedOtherTransportScope : undefined);
@@ -442,14 +447,15 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
             original === undefined ? undefined : {...original, principal: observedPrincipal});
         }
       }
-      if (configured !== undefined && construction !== undefined) {
+      if ((configured !== undefined || source.profile === 'retained-checkpoints') && construction !== undefined) {
         construction.observe(frame => {
           selectProjectSource(frame);
           frame.hold();
           return undefined;
         });
       } else selectProjectSource();
-      let adoptedAuthorization = configured;
+      let adoptedAuthorization = source.profile === 'retained-checkpoints'
+        ? Object.freeze({siteKey: source.connection}) : configured;
       function selectStandardAuthorization(policy: NodeValuesInstalledPolicy): undefined {
         const accountConfig = join(root, policy.accountFile ?? noAccountOriginal());
         if (state.kind === 'retained' && lstatSync(accountConfig, {bigint: true, throwIfNoEntry: false})?.isFile() !== true) {
@@ -458,7 +464,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         adoptedAuthorization = Object.freeze({accountConfig, siteKey: policy.connection});
         return undefined;
       }
-      const requireInstalledPolicy = configured === undefined ? selectStandardAuthorization :
+      const requireInstalledPolicy = source.profile === 'standard' ? selectStandardAuthorization :
         retainedStandardSourceAdopted ? (policy: NodeValuesInstalledPolicy) => {
           if (!policy.namedResultAuthority) noAccountOriginal();
           return selectStandardAuthorization(policy);
@@ -477,7 +483,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       function openPublisher() {
         current();
         return valuesPublisherFlight ??= openValuesPublisherDatabase(
-          state, prepared, options, moon, selectedAuthority, journal, policy.retainedHttpsReadOnly);
+          state, prepared, options, moon, selectedAuthority, journal,
+          policy.retainedHttpsReadOnly || source.profile === 'retained-checkpoints');
       }
       return Object.freeze({openPublisher, journal, policy, authorityScopeCid, principal, connection,
         currentAuthorization: configured ?? adoptedAuthorization ?? noAccountOriginal(),

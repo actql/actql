@@ -20,6 +20,7 @@ pub(all) struct ClientRunJournalEncoding {
   effect_material_originals : String?
   task_materials_cid : String?
   checkpoint : String?
+  debug_park : ClientDebugPark?
 }
 
 ///|
@@ -88,6 +89,9 @@ fn client_run_journal_row_body_from_wires(
   if record.task_materials_cid is Some(cid) && !valid_client_request_cid(cid) {
     return Err(Encoding)
   }
+  if record.debug_park is Some(park) && !park.valid() {
+    return Err(Encoding)
+  }
   // Derive constructor geometry from immutable originals; this is not a new
   // allowance. Only the observation field may exceed the legacy row profile.
   let version = if checkpoint_companion {
@@ -99,6 +103,7 @@ fn client_run_journal_row_body_from_wires(
     .length()
     .to_int64() +
     version.length().to_int64() +
+    record.debug_park.map(ClientDebugPark::row_member_bound).unwrap_or(0L) +
     (if legacy_cancellation is Some(_) {
       // Bound the canonical old field by its longer Bool spelling.
       "\"cancellation_requested\":false".length().to_int64() -
@@ -280,6 +285,10 @@ fn write_original_client_run_journal_row(
   match record.checkpoint {
     Some(value) => @encode.string_value(writer, value)
     None => @encode.null_value(writer)
+  }
+  if record.debug_park is Some(park) {
+    @encode.key(writer, "debug_park")
+    write_client_debug_park(writer, park)
   }
   @encode.key(writer, "dispatch_reserved")
   @encode.bool_value(writer, record.dispatch_reserved)

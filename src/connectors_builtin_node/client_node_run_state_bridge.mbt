@@ -89,6 +89,7 @@ fn read_node_saved_status_original(
           },
           lost,
           waiting_stop=services.waiting_stop(),
+          debug_boundary=claim.debug_boundary,
           fund_run=Some(stage => {
             client_fund_node_run_journal_decode(stage, decode)
           }),

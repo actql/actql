@@ -1532,6 +1532,8 @@ pub fn retained_effectful_computation_result_count(RetainedEffectfulComputation)
 
 pub fn retained_effectful_final_issuance_inventory(RetainedEffectfulComputation, String, Array[String], Int32, Int32, Int32) -> EffectPreviewIdentityConstructionInventory?
 
+pub fn run_definition_compiled_plan_cid(PublicationContract) -> String?
+
 pub fn run_definition_has_empty_initial_input_artifact_set(PublicationContract) -> Bool
 
 pub fn run_definition_lifetime(PublicationContract) -> (String, String)?

@@ -179,7 +179,11 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
       let cancellation_head = { record_key, observed_revision, }
       let run_body = match
         client_run_journal_row_body(
-          { ..run, cancellation_head: Some(cancellation_head), },
+          {
+            ..run,
+            cancellation_head: Some(cancellation_head),
+            debug_park: None,
+          },
           local_run_policy_originals=Some(original.run_policy_wire),
           run_observation_originals=Some(original.run_observation_wire),
           before_construction=Some(fund_encode),

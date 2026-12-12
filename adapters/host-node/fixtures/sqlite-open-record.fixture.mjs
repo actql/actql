@@ -58,7 +58,7 @@ function runJournalOpens(paths, combinedPath) {
   };
 }
 
-export function observeCombinedRunJournal(root) {
+export function observeCombinedRunJournal(root, {requireCombined = true} = {}) {
   const physical = realpathSync(root);
   const directories = new Set([resolve(root), physical]);
   const firstOpen = sqliteOpens.length;
@@ -69,7 +69,7 @@ export function observeCombinedRunJournal(root) {
     }));
     const {legacy, combined} = runJournalOpens(paths, join(physical, 'state', 'client.sqlite3'));
     assert.deepEqual(legacy, [], 'no legacy Run database may be opened or created');
-    assert.ok(combined.length > 0, 'the Host must open the combined Run journal');
+    if (requireCombined) assert.ok(combined.length > 0, 'the Host must open the combined Run journal');
     return {combined: combined.length, legacy: legacy.length};
   };
 }

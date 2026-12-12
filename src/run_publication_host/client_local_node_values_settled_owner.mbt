@@ -10,6 +10,26 @@ struct ClientLocalNodeValuesSettledOwner {
 }
 
 ///|
+pub fn ClientLocalNodeValuesStartStep::accept_debug_boundary(
+  step : Self,
+  previous : ClientCombinedDebugTaskBoundary?,
+  boundary : ClientCombinedDebugTaskBoundary,
+) -> Bool {
+  let initial_revision = step.before.revision + 1L
+  let prior = boundary.replacement.original.row
+  let (revision, body) = match previous {
+    Some(previous) => (previous.replacement.revision, previous.replacement.body)
+    None => (initial_revision, step.body)
+  }
+  step.physical &&
+  boundary.start_revision.to_int64() == initial_revision &&
+  prior.key == step.before.key &&
+  prior.revision == revision &&
+  prior.body == body &&
+  boundary.replacement.revision == revision + 1L
+}
+
+///|
 pub fn[E] read_client_local_node_values_settled_owner(
   step : ClientLocalNodeValuesStartStep,
   receipt : ClientLocalNodeValuesExecutionOwnerReceipt,
@@ -17,6 +37,7 @@ pub fn[E] read_client_local_node_values_settled_owner(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   waiting_stop~ : ((ClientJournalPhysicalRow) -> Bool)? = None,
+  debug_boundary~ : ClientCombinedDebugTaskBoundary? = None,
   fund_run~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -41,15 +62,25 @@ pub fn[E] read_client_local_node_values_settled_owner(
     step.before.revision < 2147483647L else {
     return Err(custody_lost)
   }
-  let claimed_revision = step.before.revision + 1L
+  let (claimed_revision, claimed_body) = match debug_boundary {
+    None => (step.before.revision + 1L, step.body)
+    Some(boundary) => {
+      guard boundary.start_revision.to_int64() == step.before.revision + 1L &&
+        boundary.replacement.original.row.key == step.before.key else {
+        return Err(custody_lost)
+      }
+      (boundary.replacement.revision, boundary.replacement.body)
+    }
+  }
   let observed_revision = if waiting_stop is Some(matches) {
     guard original.companion is Effect(_) &&
+      debug_boundary is None &&
       claimed_revision < 2147483647L &&
       matches(run) else {
       return Err(custody_lost)
     }
     claimed_revision + 1L
-  } else if run.body == step.body {
+  } else if run.body == claimed_body {
     claimed_revision
   } else {
     guard current.inspection is Some(inspection) &&
@@ -58,13 +89,13 @@ pub fn[E] read_client_local_node_values_settled_owner(
       fund_run is Some(decode) &&
       fund_encode is Some(encode) &&
       decode_client_run_journal_row_with_observation_originals(
-        step.body,
+        claimed_body,
         before_construction=Some(decode),
       )
       is Ok((prior, policy, observation)) &&
       prior.cancellation_head is None &&
       client_run_journal_row_body(
-        { ..prior, cancellation_head: Some(head), },
+        { ..prior, cancellation_head: Some(head), debug_park: None, },
         local_run_policy_originals=policy,
         run_observation_originals=observation,
         before_construction=Some(encode),
