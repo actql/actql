@@ -589,7 +589,11 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
       }
       let invalid = ClientCheckpointJournalIssue::InvalidMaterial
       guard row.revision <= 2147483647L else { return Err(invalid) }
-      let stopped_revision = if self.completed_effect_checkpoint {
+      let stopped_revision = if self.completed_effect_checkpoint ||
+        (
+          state.status == @publication.WaitingCheckpoint &&
+          run.effect_material_originals is Some(_)
+        ) {
         match client_run_state_storage_retained_control(self.snapshot) {
           Ok(Some((revision, true))) if revision == row.revision =>
             Some(revision)
@@ -625,7 +629,25 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
       .map_err(_ => invalid)
       .bind(observed => {
         if stopped_revision is Some(revision) {
-          let original_key = if revision == row.revision {
+          // The checkpoint owns the waiting view. Its producer's separate
+          // Running observation records only the confirmed physical cleanup.
+          let original_key = if state.status == @publication.WaitingCheckpoint {
+            guard self.snapshot.state_original is Some(retained) &&
+              retained.resolve() is Ok(producer) &&
+              producer.status == @publication.Running &&
+              @publication.prepare_run_state_observation(
+                producer.state_wire(),
+                state.run_id,
+                revision,
+                65536,
+                8192,
+                64,
+              )
+              is Ok(original) else {
+              return Err(invalid)
+            }
+            original.key()
+          } else if revision == row.revision {
             observed.key()
           } else {
             guard @publication.prepare_run_state_observation(

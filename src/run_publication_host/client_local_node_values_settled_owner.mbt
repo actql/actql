@@ -16,6 +16,7 @@ pub fn[E] read_client_local_node_values_settled_owner(
   current : ClientSavedSubmissionSnapshot,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
+  waiting_stop~ : ((ClientJournalPhysicalRow) -> Bool)? = None,
   fund_run~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -41,7 +42,14 @@ pub fn[E] read_client_local_node_values_settled_owner(
     return Err(custody_lost)
   }
   let claimed_revision = step.before.revision + 1L
-  let observed_revision = if run.body == step.body {
+  let observed_revision = if waiting_stop is Some(matches) {
+    guard original.companion is Effect(_) &&
+      claimed_revision < 2147483647L &&
+      matches(run) else {
+      return Err(custody_lost)
+    }
+    claimed_revision + 1L
+  } else if run.body == step.body {
     claimed_revision
   } else {
     guard current.inspection is Some(inspection) &&
@@ -91,9 +99,18 @@ pub fn[E] read_client_local_node_values_settled_owner(
     Ok(value) => value == Some((run.revision, true))
     Err(_) => return Err(custody_lost)
   }
-  let advance = run.revision == observed_revision && !already_stopped
-  if !advance && !(already_stopped && run.revision == observed_revision + 1L) {
-    return Err(custody_lost)
+  // The waiting Write already advanced the Run and pinned this exact
+  // revision in the checkpoint locator. Record cleanup on the submitted
+  // row under all three guards without invalidating that locator.
+  let advance = if waiting_stop is Some(_) {
+    guard run.revision == observed_revision else { return Err(custody_lost) }
+    false
+  } else {
+    let fresh = run.revision == observed_revision && !already_stopped
+    if !fresh && !(already_stopped && run.revision == observed_revision + 1L) {
+      return Err(custody_lost)
+    }
+    fresh
   }
   let (target, body) = client_local_node_values_execution_owner_row(receipt)
   guard target.key == run.key else { return Err(custody_lost) }

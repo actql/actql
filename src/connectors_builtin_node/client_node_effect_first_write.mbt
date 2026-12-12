@@ -196,7 +196,14 @@ pub fn client_commit_node_effect_waiting(
   resumed : ClientNodeTargetCheckpointReplacement?,
   access : ClientNodeEffectJournalAccess?,
   clock : (() -> Int64)?,
-) -> (String, String, String, String, () -> Bool) {
+) -> (
+  String,
+  String,
+  String,
+  String,
+  () -> Bool,
+  (@publication_host.ClientJournalPhysicalRow) -> Bool,
+) {
   let original = match (claim, resumed) {
     (Some(started), None) => started.step.effect_capture_original()
     (None, Some(replacement)) => Some(replacement.capture)
@@ -511,7 +518,14 @@ pub fn client_commit_node_effect_waiting(
     })
     is Ok(true)
   }
-  (checkpoint_cid, checkpoint_id, run_id, wire, observe)
+  (
+    checkpoint_cid,
+    checkpoint_id,
+    run_id,
+    wire,
+    observe,
+    row => matches_effect_waiting_run(write, row),
+  )
 }
 
 ///|
@@ -532,7 +546,14 @@ pub fn client_commit_node_effect_target_waiting(
   max_reservations : Int64,
   resumed : ClientNodeTargetCheckpointReplacement?,
   clock : (() -> Int64)?,
-) -> (String, String, String, String, () -> Bool) {
+) -> (
+  String,
+  String,
+  String,
+  String,
+  () -> Bool,
+  (@publication_host.ClientJournalPhysicalRow) -> Bool,
+) {
   let invalid = node_effect_journal_error(
     "ClientEffectTargetCheckpointUnavailable",
   )
@@ -701,7 +722,21 @@ pub fn client_commit_node_effect_target_waiting(
     record.state.run_id,
     record.state.wire,
     observe,
+    row => matches_effect_waiting_run(write, row),
   )
+}
+
+///|
+fn matches_effect_waiting_run(
+  write : @publication_host.ClientJournalPhysicalWritePlan,
+  row : @publication_host.ClientJournalPhysicalRow,
+) -> Bool {
+  write.mutations.any(mutation => {
+    mutation.target.namespace_name == "client_runs" &&
+    mutation.target.key == row.key &&
+    mutation.successor_revision() == row.revision &&
+    mutation.body == row.body
+  })
 }
 
 ///|

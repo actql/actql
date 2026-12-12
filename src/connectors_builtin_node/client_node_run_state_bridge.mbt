@@ -9,6 +9,11 @@ extern "js" fn NodeStatusServices::effect_stop(
 ) -> ClientNodeEffectResumeAdmissionInput? = "(services) => services.effectStop"
 
 ///|
+extern "js" fn NodeStatusServices::waiting_stop(
+  self : Self,
+) -> ((@publication_host.ClientJournalPhysicalRow) -> Bool)? = "(services) => services.waitingStop"
+
+///|
 extern "js" fn NodeStatusServices::fund_body(self : Self) -> (Int64) -> Bool = "(services) => services.fundBody"
 
 ///|
@@ -83,6 +88,7 @@ fn read_node_saved_status_original(
             read.point(namespace_name, key, extent).map_err(_ => lost)
           },
           lost,
+          waiting_stop=services.waiting_stop(),
           fund_run=Some(stage => {
             client_fund_node_run_journal_decode(stage, decode)
           }),

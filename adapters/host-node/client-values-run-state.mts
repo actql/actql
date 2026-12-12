@@ -19,6 +19,7 @@ type SavedStatusSource = Readonly<{
   refusal<T>(cause: unknown, cancelled: () => T, denied: () => T, changed: () => T, failed: () => T): T;
   claim(): ReturnType<typeof borrowNodeValuesSettledStop> | undefined;
   effectStop?: object;
+  waitingStop?: NodeValuesSettledStop['waitingStop'];
   read(rows: Rows, stamp: DataStamp | undefined, sameStamp: (before: DataStamp, after: DataStamp) => boolean,
     acknowledged?: DataStamp): object;
   observe(snapshot: object, at: bigint): Promise<AvailableObservation>;
@@ -102,6 +103,7 @@ export function bindNodeValuesRunState(moon: unknown,
       },
       claim,
       effectStop,
+      waitingStop: settled?.waitingStop,
       read: (rows, stamp, sameStamp, acknowledged) => {
         if (saved !== undefined && stamp !== undefined) {
           // Common confirms this known COMMIT from the successor's stamp.
