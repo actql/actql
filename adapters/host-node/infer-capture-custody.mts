@@ -76,6 +76,7 @@ type PublicationFor<Value extends Publication> = (values: Readonly<{
 type CustodyOptions<Value extends Publication> = Readonly<{
   moon: Runtime; control: Control; operation: Operation; plan: Readonly<{runDefinition: unknown}>;
   store: Store | ModelEvidenceLimit; storeAuthorityCid: string; sourceEvidence?: readonly Evidence[];
+  originalRunEvidence?: NodeModelRunEvidence;
   replay?: boolean; faultInjection?: FaultInjection; publicationFor?: PublicationFor<Value>;
   durableCalls?: boolean; captureOnly?: boolean;
 }>;
@@ -111,7 +112,7 @@ const pending = () => Object.assign(new Error('ClientDispatchCleanupPending'),
 
 export function openNodeInferCaptureCustody<Value extends Publication>(options: CustodyOptions<Value>): CaptureCustody<Value>;
 export function openNodeInferCaptureCustody<Value extends Publication>({moon, control, operation, plan,
-  store, storeAuthorityCid, sourceEvidence = [] as readonly Evidence[] | undefined, replay = false, faultInjection,
+  store, storeAuthorityCid, sourceEvidence = [] as readonly Evidence[] | undefined, originalRunEvidence, replay = false, faultInjection,
   publicationFor, durableCalls = false, captureOnly = false}: RetirableOptions<Value>): CaptureCustody<Value> {
   if ((!captureOnly && typeof publicationFor !== 'function') ||
       captureOnly && !durableCalls || !Array.isArray(sourceEvidence)) {
@@ -436,7 +437,9 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
   }
   async function persistSourceObservation() {
     if (sourceStored) return;
-    if (runEvidence !== undefined) await runEvidence.retainSources(sourceEvidence!);
+    // A Run can stop after Source reads and before it selects a Model call scope.
+    const evidenceOwner = runEvidence ?? originalRunEvidence;
+    if (evidenceOwner !== undefined) await evidenceOwner.retainSources(sourceEvidence!);
     else {
       for (const [slot, evidence] of sourceEvidence!.entries()) {
         await hold('source_evidence', slot, evidence.wire, evidence.identity);

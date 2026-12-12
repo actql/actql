@@ -669,6 +669,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
           inferOperation = operation;
           inferCapture = openNodeInferCaptureCustody<InferPublication>({moon, control: acquired.control,
             operation, plan, store, storeAuthorityCid: acquired.storeAuthorityCid, durableCalls: true,
+            originalRunEvidence: selectModelJournal?.runEvidence,
             sourceEvidence: keyedFamily === undefined && restoredKeyedSource === undefined ? sourceEvidence
               : [...sourceEvidence, (keyedFamily?.evidence ?? restoredKeyedSource)!.source],
             faultInjection,

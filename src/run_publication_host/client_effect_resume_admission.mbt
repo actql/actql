@@ -287,7 +287,7 @@ pub fn ClientEffectClosedOriginal::prepare_unclaimed_target_read_refusal(
   ClientEffectResolutionOriginalIssue,
 ] {
   let checkpoint = self.checkpoint
-  guard self.pending_approved_target_run() is Some(_) &&
+  guard self.pending_approved_read_run() is Some(_) &&
     self.current is Some((row, (run, policy, observation))) &&
     checkpoint.resume_intent is Some(intent) &&
     intent.state == @checkpoint.ResumePending &&

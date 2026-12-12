@@ -22,7 +22,7 @@ function fixture({legacy = false} = {}) {
     };
     return {occurrence: {stage, input, task}, preparedSource, adapter};
   });
-  const checkpoints = {
+  const sourceCaptures = {
     async retainComputationSource(_run, _definition, wire) {
       const name = `capture-${records.size}`; records.set(name, wire); return name;
     },
@@ -40,7 +40,7 @@ function fixture({legacy = false} = {}) {
   const acquired = {runDefinition: {identity: 'original-definition'},
     control: {runDefinitionRunId: () => 'original-run'}};
   const make = restore => {
-    const owner = acquiredEffectContinuation({moon, checkpoints, acquired,
+    const owner = acquiredEffectContinuation({moon, sourceCaptures, acquired,
       submission: {requestId: 'original-submission'}, declaredResults: ['joined'],
       principalId: 'fixture', unitId: 'original-unit', restore});
     for (const source of sources) owner.accessFor({authorization: {
@@ -130,8 +130,8 @@ function sourceFreeModelRestoreFixture({checkedCount = 0, changeSaved} = {}) {
   const prepared = {}, submission = {requestId: 'same-original-submission'};
   let reads = 0;
   const unavailable = Object.assign(new Error('ContinuationEvidenceNotFound'), {code: 'ContinuationEvidenceNotFound'});
-  const checkpoints = {async computationSourceReferences() {reads++; throw unavailable;}};
-  const options = {checkpoints, moon: {clientProgramEffectAcquisitionCount(value) {
+  const sourceCaptures = {async computationSourceReferences() {reads++; throw unavailable;}};
+  const options = {sourceCaptures, moon: {clientProgramEffectAcquisitionCount(value) {
     assert.strictEqual(value, prepared); return checkedCount;
   }}, acquired: {prepared, runDefinition: {identity: 'same-definition'},
     control: {runDefinitionRunId: () => 'same-run'}}, submission, unitId: 'same-unit', declaredResults: []};
