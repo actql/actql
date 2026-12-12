@@ -51,6 +51,8 @@ type Runtime = Readonly<{
   clientSelectNodeSealedEffectSourcePayload(original: object, revision: number, body: Uint8Array,
     allocationRevision: number, allocation: Uint8Array, custodyRevision: number, custody: Uint8Array,
     reservedBytes: number): unknown;
+  clientSelectNodeSealedEffectDependencyPayload(original: object, revision: number, body: Uint8Array,
+    allocationRevision: number, allocation: Uint8Array, reservedBytes: number): unknown;
 }>;
 
 function fail(): never {
@@ -354,19 +356,25 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         if (acquired.name !== name) return fail();
         return Object.freeze({name, identity: area.confirmed(), acquireFile: () => acquireFile(area, acquired.row)});
       },
-      saveIntent() {
+      saveIntent(kind?: 'effectDependency') {
         const saved = commit('intent', rows => {
-          if (source !== undefined && rows.observe({kind: 'key', key}) !== undefined) {
+          if ((source !== undefined || kind === 'effectDependency') && rows.observe({kind: 'key', key}) !== undefined) {
             const row = read(rows, key);
             const area = read(rows, allocation);
-            const custody = read(rows, source.key, source.body.byteLength);
             const reservation = rows.reservation(key);
             if (reservation?.bytes !== BigInt(bytes) || reservation.objects !== 1n) return fail();
-            const generation = checked(runtime.clientSelectNodeSealedEffectSourcePayload(original,
-              physicalRevision(row.revision), row.body, physicalRevision(area.revision), area.body,
+            const originals = [{key, ...row}, {key: allocation, ...area}];
+            const payload = [original, physicalRevision(row.revision), row.body,
+              physicalRevision(area.revision), area.body] as const;
+            if (source === undefined) {
+              const generation = checked(runtime.clientSelectNodeSealedEffectDependencyPayload(
+                ...payload, bytes)) as SealedGeneration;
+              return {generation, row, originals};
+            }
+            const custody = read(rows, source.key, source.body.byteLength);
+            const generation = checked(runtime.clientSelectNodeSealedEffectSourcePayload(...payload,
               physicalRevision(custody.revision), custody.body, bytes)) as SealedGeneration;
-            return {generation, row,
-              originals: [{key, ...row}, {key: allocation, ...area}, {key: source.key, ...custody}]};
+            return {generation, row, originals: [...originals, {key: source.key, ...custody}]};
           }
           const payload = {key, revision: rows.insert(key, initialRecord), body: initialRecord};
           const originals = source === undefined ? [payload]

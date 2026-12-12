@@ -6200,11 +6200,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const store = await (await prepareEffectPrivateEvidence()).effectCapture();
               const owner = prepareEffectCaptureRecordHolding(store, control, control.describeNodeAdmittedRunDefinition(definition),
                 {identity: capturedRunCid}, wire, holding => reserve(effectCaptureLocator(holding)));
-              try {return effectCaptureLocator(await owner.commit());}
+              let confirmed: EffectCaptureLocator;
+              try {confirmed = effectCaptureLocator(await owner.commit());}
               catch (cause) {
                 await owner.abort().catch(reportEffectRetirementFailure);
                 throw cause;
               }
+              if (resumedModel !== undefined && typeof config.faultInjection === 'function') {
+                await config.faultInjection('effect_checkpoint_capture_persisted', {ref});
+              }
+              return confirmed;
             },
             source_shares: sourceShares, source_record_bytes: localContractLimits.maxWireBytes};
         },
