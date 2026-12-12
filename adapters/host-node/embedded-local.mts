@@ -7227,6 +7227,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 ports.push(port);
                 return port;
               }, {
+                runEvidence,
                 readRunScopes: () => readNodeModelScopes(moon, local.journal, ref.runDefinitionCid, body),
                 unresolved: () => ports.some(port => port.unresolved()),
               });
@@ -7861,6 +7862,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 selectedPorts.push(port);
                 return port;
               }, {
+                runEvidence,
                 readRunScopes: () => readNodeModelScopes(moon, local.journal, ref.runDefinitionCid, body),
                 restoredRunScopes: () => [fixed, ...otherInputs],
                 unresolved: () => selectedPorts.some(port => port.unresolved()),
