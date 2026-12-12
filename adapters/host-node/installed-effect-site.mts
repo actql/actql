@@ -142,6 +142,7 @@ type CapturedFacts = Facts & Readonly<{
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
   retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
+  readPreparedTableSource?: import('./effect-source-holdings.mjs').ReadPreparedTableSource;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
 }>;
@@ -808,6 +809,7 @@ export function createInstalledEffectSite({environmentWire,
         const gate = await authorization(facts, stage, async () => {
           facts.assertUpdateSelectionCurrent?.();
           if ('captureWire' in stage) {
+            facts.assertUpdateSelectionCurrent?.();
             facts.retainEffectCapture!(stage.captureWire, stage.apply.members.flatMap(member => member.claims),
               stage.computation.capturedRun.identity);
             return;

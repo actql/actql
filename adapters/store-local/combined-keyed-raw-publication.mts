@@ -121,12 +121,14 @@ export function bindCombinedKeyedRawPublication(
     });
   const readPhysicalSemantic = createPhysicalPublicationSemanticReader(configuration, activeSemanticReaders,
     physicalContentReadWindowBytes, {contractPath, objectPath});
-  const {preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence,
-    prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
-    confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} = createPrivatePublicationEvidence(configuration, [], {
+  const evidencePorts = {
     active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, ...holdingReaders, ...holding,
     materialRetentionCurrent, retainMaterialOperation, ...prepared, exactUtf8WireMatches,
-  });
+  };
+  const {preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence,
+    prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
+    confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} =
+    createPrivatePublicationEvidence(configuration, [], evidencePorts);
   function initialize() {
     active();
     return opening ??= (async () => {

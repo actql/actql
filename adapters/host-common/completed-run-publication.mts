@@ -1362,6 +1362,18 @@ async function recoverCompletedEffectfulComputationOwned(options: RecoveryOption
     fail('InvalidCompletedEffectfulRecoveryOptions');
   }
   const admittedRun = ownContract(control, runDefinition, contractLimits);
+  return withCompletedEffectfulCaptureRecord(store, control, admittedRun, beforeRead,
+    (read, record, captureHoldingCid, recordHoldingCid) =>
+      recoverCompletedEffectfulPlaintext(store, control, contractLimits, admittedRun,
+        captureHoldingCid, recordHoldingCid, record, read, recoveryResources, extent));
+}
+
+type PhysicalCaptureReadStore = Pick<CaptureStore, 'storeAuthorityCid' | 'inspectPhysicalHolding' | 'readPrivateEvidence'>;
+
+async function withCompletedEffectfulCaptureRecord<Value>(store: PhysicalCaptureReadStore, control: CaptureControl,
+  admittedRun: Contract, beforeRead: BeforeRead | undefined,
+  consume: (read: PrivateRead, record: InspectedHolding, captureHoldingCid: string,
+    recordHoldingCid: string) => Awaitable<Value>) {
   const captureHoldingCid = control.effectComputationCaptureHoldingCid(
     admittedRun, store.storeAuthorityCid);
   const recordHoldingCid = control.effectComputationRecordHoldingCid(
@@ -1384,8 +1396,7 @@ async function recoverCompletedEffectfulComputationOwned(options: RecoveryOption
       recordHoldingCid, (_plaintext, read) => {
         if (consuming) fail('InvalidCompletedEffectfulCaptureRecord');
         consuming = true;
-        return recoverCompletedEffectfulPlaintext(store, control, contractLimits, admittedRun,
-          captureHoldingCid, recordHoldingCid, record, read, recoveryResources, extent);
+        return consume(read, record, captureHoldingCid, recordHoldingCid);
       }, beforeRead);
     if (!consuming) fail('InvalidCompletedEffectfulCaptureRecord');
     return recovered;

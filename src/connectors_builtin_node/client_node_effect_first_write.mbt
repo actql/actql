@@ -128,6 +128,25 @@ pub(all) struct ClientNodeEffectCheckpointCapture {
 }
 
 ///|
+
+///|
+/// The existing continuation selects where its own authenticated capture lives.
+/// Installed Table keeps its private physical holding; row captures are inline.
+fn node_effect_is_table_capture(continuation : String) -> Bool {
+  let envelope = @json.parse(continuation, reject_duplicate_keys=true) catch {
+    _ => return false
+  }
+  guard envelope is Object(fields) &&
+    fields.get("version")
+    is Some(String("actql-installed-effect-continuation/0.1")) &&
+    fields.get("provider") is Some(Object(provider)) else {
+    return false
+  }
+  provider.get("version")
+  is Some(String("actql-installed-table-continuation/0.1"))
+}
+
+///|
 type NodeCheckpointEvidence = (
   @publication_host.ClientJournalPhysicalKey,
   String,
@@ -1723,14 +1742,167 @@ pub(all) struct ClientNodeEffectResumeMaterials {
 }
 
 ///|
-fn read_node_effect_captured_material(
+pub struct ClientNodeCatalogEffectOriginal {
+  scope : ClientNodeEffectCheckpointScope
+  checkpoint_id : String
+  checkpoint_cid : String
+  run : @publication_host.ClientJournalPhysicalRow
+  preview_cid : String
+  original : @publication_host.ClientEffectResumeSubmission
+  continuation : String
+  capture : ClientNodeEffectCaptureLocator
+  ledger : FixedArray[@effect.EffectLedgerEntry]
+  final_outcome : @publication_host.ClientCatalogEffectFinalOutcome?
+}
+
+///|
+fn read_node_catalog_effect_original(
+  loan : @node_sqlite.SqliteRecordLoan,
+  opened : ClientNodeCatalogEffectOriginal,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  @publication_host.ClientEffectClosedOriginal,
+  ClientNodeEffectResolutionIssue,
+] {
+  read_node_effect_checkpoint(
+    loan,
+    opened.scope,
+    opened.checkpoint_id,
+    access,
+    None,
+  ).bind(value => {
+    guard value is @publication_host.ClosedEffect(selected) &&
+      selected.matches_catalog_reconciliation(opened.checkpoint_cid, opened.run) else {
+      return Err(Changed)
+    }
+    Ok(selected)
+  })
+}
+
+///|
+fn read_node_effect_original_submission(
+  rows : @node_sqlite.SqliteRecordLoan,
+  selected : @publication_host.ClientEffectClosedOriginal,
+  access : ClientNodeEffectJournalAccess,
+  fund_submission : ClientNodeJournalDecodeFunding,
+) -> Result[
+  @publication_host.ClientEffectResumeSubmission,
+  ClientNodeEffectResolutionIssue,
+] {
+  let records = client_bind_node_publication_read(rows, access.fund_body, None)
+  selected.read_resume_submission(
+    target => {
+      records
+      .point(target.key.namespace_name, target.key.key, target.max_body_bytes)
+      .map_err(issue => Read(issue))
+    },
+    (bytes, nodes, depth) => {
+      access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
+    },
+    peak => access.fund_saved_task(peak),
+    phase => client_fund_node_submitted_journal_decode(phase, fund_submission),
+    Changed,
+    fund_material_read=Some(peak => access.fund_saved_task(peak)),
+  )
+}
+
+///|
+pub struct ClientNodeCatalogEffectSelection {
+  priv artifact : @checkpoint.SealedCheckpoint
+  priv run : @publication_host.ClientJournalPhysicalRow
+}
+
+///|
+/// Select the uncertain Effect on the existing authorized Read. The sealed
+/// continuation determines whether it has a Table Catalog.
+#export_name("clientSelectNodeCatalogEffect")
+pub fn client_select_node_catalog_effect(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+) -> Result[ClientNodeCatalogEffectSelection?, ClientNodeEffectResolutionIssue] {
+  guard saved.effect_reconciliation_checkpoint() is Some(artifact) else {
+    return Ok(None)
+  }
+  let (run, _) = saved.run()
+  Ok(Some({ artifact, run, }))
+}
+
+///|
+/// Reopen the exact uncertain Table Checkpoint and its Catalog operation.
+/// A row Effect or an unstarted attempt does not select a Catalog lookup.
+#export_name("clientOpenNodeCatalogEffectOriginal")
+pub fn client_open_node_catalog_effect_original(
+  journal : @node_journal.Journal,
+  original : ClientNodeCatalogEffectSelection,
+  namespace_id : String,
+  authority_scope_cid : String,
+  authority : String,
+  device : UInt64,
+  inode : UInt64,
+  access : ClientNodeEffectJournalAccess,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  storage : ClientNodeModelEvidenceStorage,
+) -> Result[ClientNodeCatalogEffectOriginal?, ClientNodeEffectResolutionIssue] {
+  guard @publication_host.client_publication_store_binding_body(
+      namespace_id, authority, device, inode,
+    )
+    is Ok(store_binding) else {
+    return Err(Changed)
+  }
+  let scope = { namespace_id, authority_scope_cid, store_binding, }
+  let { artifact, run, } = original
+  let checkpoint_id = artifact.checkpoint.checkpoint_id
+  let checkpoint_cid = artifact.checkpoint_cid
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let reader = rows.record_reader()
+    read_node_effect_checkpoint(reader, scope, checkpoint_id, access, None).bind(value => {
+        guard value is @publication_host.ClosedEffect(selected) &&
+          selected.matches_catalog_reconciliation(checkpoint_cid, run) else {
+          return Err(Changed)
+        }
+        read_node_effect_checkpoint_continuation(rows, artifact, storage).bind(bytes => {
+          let continuation = @utf8.decode(bytes) catch {
+            _ => return Err(Changed)
+          }
+          if !node_effect_is_table_capture(continuation) {
+            return Ok(None)
+          }
+          guard read_node_effect_capture_locator(rows, artifact, storage.fund)
+            is Some(capture) else {
+            return Err(Changed)
+          }
+          read_node_effect_original_submission(
+            reader, selected, access, fund_submission,
+          ).map(original => {
+            Some({
+              scope,
+              checkpoint_id,
+              checkpoint_cid,
+              run,
+              original,
+              continuation,
+              capture,
+              preview_cid: artifact.checkpoint.required_artifact_cid,
+              ledger: FixedArray::from_array(selected.checkpoint.effect_ledger),
+              final_outcome: None,
+            })
+          })
+        })
+      },
+    )
+  })
+  .map_err(cause => Loan(cause))
+  .bind(value => value)
+}
+
+///|
+fn read_node_effect_checkpoint_continuation(
   rows : @node_journal.ReadRows,
   checkpoint : @checkpoint.SealedCheckpoint,
   storage : ClientNodeModelEvidenceStorage,
-) -> Result[
-  (Bytes, ClientNodeEffectCaptureLocator),
-  ClientNodeEffectResolutionIssue,
-] {
+  selected~ : @publication_host.ClientJournalPointSelection? = None,
+) -> Result[Bytes, ClientNodeEffectResolutionIssue] {
   let cid = checkpoint.checkpoint_cid
   guard @publication.private_evidence_aad(
       "continuation_record",
@@ -1744,10 +1916,27 @@ fn read_node_effect_captured_material(
       aad,
       storage,
       storage.fund,
+      selected~,
     )
     is Ok(Some(continuation)) &&
     "sha256:" + @sha.hex(continuation) ==
-    checkpoint.checkpoint.continuation_state_cid &&
+    checkpoint.checkpoint.continuation_state_cid else {
+    return Err(Changed)
+  }
+  Ok(continuation)
+}
+
+///|
+fn read_node_effect_captured_material(
+  rows : @node_journal.ReadRows,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  storage : ClientNodeModelEvidenceStorage,
+) -> Result[
+  (Bytes, ClientNodeEffectCaptureLocator),
+  ClientNodeEffectResolutionIssue,
+] {
+  guard read_node_effect_checkpoint_continuation(rows, checkpoint, storage)
+    is Ok(continuation) &&
     read_node_effect_capture_locator(rows, checkpoint, storage.fund)
     is Some(capture) else {
     return Err(Changed)
@@ -1776,33 +1965,9 @@ pub fn client_admit_node_effect_resume(
       .admit_resume(input.intent_id, input.claim, input.resume_binding, clock())
       .map_err(issue => ResumeAdmission(issue))
       .bind(admission => {
-        let records = client_bind_node_publication_read(
-          reader,
-          access.fund_body,
-          None,
-        )
-        selected
-        .read_resume_submission(
-          target => {
-            records
-            .point(
-              target.key.namespace_name,
-              target.key.key,
-              target.max_body_bytes,
-            )
-            .map_err(issue => Read(issue))
-          },
-          (bytes, nodes, depth) => {
-            access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
-          },
-          peak => access.fund_saved_task(peak),
-          phase => {
-            client_fund_node_submitted_journal_decode(phase, fund_submission)
-          },
-          Changed,
-          fund_material_read=Some(peak => access.fund_saved_task(peak)),
-        )
-        .bind(original => {
+        read_node_effect_original_submission(
+          reader, selected, access, fund_submission,
+        ).bind(original => {
           read_node_effect_captured_material(
             rows,
             selected.checkpoint.artifact,
