@@ -351,7 +351,7 @@ pub fn ClientEffectClosedOriginal::prepare_unclaimed_target_read_refusal(
 }
 
 ///|
-pub struct ClientUnsentEffectRevalidationReceipt {
+pub struct ClientEffectRevalidationReceipt {
   set : @publication.PublicationContract
   members : Array[@publication.PublicationContract]
 }
@@ -372,7 +372,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_revalidation_refusal(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[
-  (ClientUnsentEffectRevalidationReceipt, ClientJournalPhysicalWritePlan)?,
+  (ClientEffectRevalidationReceipt, ClientJournalPhysicalWritePlan)?,
   ClientEffectResolutionOriginalIssue,
 ] {
   let checkpoint = self.checkpoint

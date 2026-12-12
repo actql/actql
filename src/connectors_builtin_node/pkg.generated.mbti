@@ -206,9 +206,9 @@ pub fn client_claim_node_model_resume(@journal.Journal, ClientNodeCheckpointResu
 
 pub fn client_close_node_catalog_effect_unpublished(@journal.Journal, ClientNodeCatalogEffectOriginal, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
 
-pub fn client_close_node_effect_unpublished_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
+pub fn client_close_node_effect_revalidation(@journal.Journal, ClientNodeEffectRevalidation, @run_publication.EffectPreviewIdentity, String, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientEffectRevalidationReceipt?, ClientNodeEffectResolutionIssue]
 
-pub fn client_close_node_unsent_effect_revalidation(@journal.Journal, ClientNodeUnsentEffectRevalidation, @run_publication.EffectPreviewIdentity, String, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientUnsentEffectRevalidationReceipt?, ClientNodeEffectResolutionIssue]
+pub fn client_close_node_effect_unpublished_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
 
 pub fn client_close_node_waiting_checkpoint(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Bool, ClientNodeEffectJournalAccess) -> Result[(Bool, Bool), ClientNodeEffectResolutionIssue]
 
@@ -9024,13 +9024,21 @@ pub(all) struct ClientNodeEffectResumeMaterials {
 
 pub struct ClientNodeEffectResumeSelection {
   opened : ClientNodeEffectOpenedResume?
-  revoked : ClientNodeUnsentEffectRevalidation?
+  revoked : ClientNodeEffectRevalidation?
 }
 
 pub(all) struct ClientNodeEffectRetirementCapture {
   definition : @run_publication.PublicationContract
   locator : ClientNodeEffectCaptureLocator
   request : @run_publication_host.ClientRequestIdentity
+}
+
+pub struct ClientNodeEffectRevalidation {
+  definition : @run_publication.PublicationContract
+  request : @run_publication_host.ClientRequestIdentity
+  locator : ClientNodeEffectCaptureLocator
+  stop_input : ClientNodeEffectResumeAdmissionInput?
+  // private fields
 }
 
 pub(all) struct ClientNodeEffectSigningOriginal {
@@ -9476,13 +9484,6 @@ pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
   prework_cancellation : Bool
-}
-
-pub struct ClientNodeUnsentEffectRevalidation {
-  definition : @run_publication.PublicationContract
-  request : @run_publication_host.ClientRequestIdentity
-  locator : ClientNodeEffectCaptureLocator
-  // private fields
 }
 
 pub(all) struct ClientNodeUnsettledEffectResponse {

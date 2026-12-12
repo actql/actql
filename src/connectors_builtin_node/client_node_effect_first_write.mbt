@@ -2894,10 +2894,11 @@ pub(all) struct ClientNodeEffectOpenedResume {
 }
 
 ///|
-pub struct ClientNodeUnsentEffectRevalidation {
+pub struct ClientNodeEffectRevalidation {
   definition : @publication.PublicationContract
   request : @publication_host.ClientRequestIdentity
   locator : ClientNodeEffectCaptureLocator
+  stop_input : ClientNodeEffectResumeAdmissionInput?
   priv original : @publication_host.ClientEffectClosedOriginal
   priv input : ClientNodeEffectResumeAdmissionInput
 }
@@ -2905,24 +2906,22 @@ pub struct ClientNodeUnsentEffectRevalidation {
 ///|
 pub struct ClientNodeEffectResumeSelection {
   opened : ClientNodeEffectOpenedResume?
-  revoked : ClientNodeUnsentEffectRevalidation?
+  revoked : ClientNodeEffectRevalidation?
 }
 
 ///|
-fn select_node_unsent_effect_revalidation(
+fn select_node_effect_revalidation(
   journal : @node_journal.Journal,
   input : ClientNodeEffectResumeAdmissionInput,
   access : ClientNodeEffectJournalAccess,
   storage : ClientNodeModelEvidenceStorage,
-) -> Result[
-  ClientNodeUnsentEffectRevalidation?,
-  ClientNodeEffectResolutionIssue,
-] {
+) -> Result[ClientNodeEffectRevalidation?, ClientNodeEffectResolutionIssue] {
   journal
   .read_snapshot(rows => {
     access.assert_current()
     read_node_effect_resume_original(rows.record_reader(), input, access).bind(original => {
       let checkpoint = original.checkpoint
+      let partial = original.has_partially_applied_effect()
       guard original.companion &&
         checkpoint.settlement_only &&
         checkpoint.binding != input.resume_binding &&
@@ -2930,8 +2929,11 @@ fn select_node_unsent_effect_revalidation(
         original.current is Some((_, (run, _, _))) &&
         !run.cancellation_requested() &&
         !checkpoint.effect_ledger.is_empty() &&
-        checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
-        checkpoint.unknown_effects.is_empty() else {
+        checkpoint.unknown_effects.is_empty() &&
+        (
+          checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) ||
+          partial
+        ) else {
         return Ok(None)
       }
       guard read_node_effect_capture_locator(
@@ -2947,6 +2949,11 @@ fn select_node_unsent_effect_revalidation(
           definition: run.definition,
           request: run.request,
           locator,
+          stop_input: if partial {
+            Some({ ..input, resume_binding: checkpoint.binding, })
+          } else {
+            None
+          },
           original,
           input,
         }),
@@ -2958,35 +2965,64 @@ fn select_node_unsent_effect_revalidation(
 }
 
 ///|
-/// A revoked claim borrows the original Preview to issue the failed receipt.
-/// The complete original Run and untouched ledger still guard the terminal Write.
-#export_name("clientCloseNodeUnsentEffectRevalidation")
-pub fn client_close_node_unsent_effect_revalidation(
+/// The revoked claim can only issue a failed receipt for the original Preview.
+/// The Run and its exact receipt witness still guard the terminal Write.
+#export_name("clientCloseNodeEffectRevalidation")
+pub fn client_close_node_effect_revalidation(
   journal : @node_journal.Journal,
-  selected : ClientNodeUnsentEffectRevalidation,
+  selected : ClientNodeEffectRevalidation,
   preview : @publication.EffectPreviewIdentity,
   definition_cid : String,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> Result[
-  @publication_host.ClientUnsentEffectRevalidationReceipt?,
+  @publication_host.ClientEffectRevalidationReceipt?,
   ClientNodeEffectResolutionIssue,
 ] {
   let mut receipt = None
-  let mut issue = None
+  let mut issue : ClientNodeEffectResolutionIssue? = None
   let outcome = journal.commit_run_write(
-    _ => {
+    rows => {
       let input = selected.input
-      match
-        selected.original.prepare_unsent_revalidation_refusal(
+      let original = selected.original
+      let fund = (bytes, nodes, depth) => {
+        access.fund_output(bytes, nodes, depth)
+      }
+      let planned = if selected.stop_input is Some(_) {
+        let records = client_bind_node_publication_read(
+          rows.record_reader(),
+          access.fund_body,
+          None,
+        )
+        original
+        .prepare_partial_revalidation_refusal(
+          definition_cid,
+          input.intent_id,
+          input.claim,
+          input.resume_binding,
+          preview,
+          clock,
+          (namespace_name, key, bound) => {
+            records.point(namespace_name, key, bound)
+          },
+          fund,
+        )
+        .map(value => Some(value))
+        .map_err(cause => ClientNodeEffectResolutionIssue::Dispatch(cause))
+      } else {
+        original
+        .prepare_unsent_revalidation_refusal(
           definition_cid,
           input.intent_id,
           input.claim,
           input.resume_binding,
           preview,
           clock(),
-          (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
-        ) {
+          fund,
+        )
+        .map_err(cause => Resolution(cause))
+      }
+      match planned {
         Ok(None) => None
         Ok(Some((issued, plan))) => {
           receipt = Some(issued)
@@ -3004,7 +3040,7 @@ pub fn client_close_node_unsent_effect_revalidation(
     () => access.assert_current(),
   )
   if issue is Some(cause) {
-    return Err(Resolution(cause))
+    return Err(cause)
   }
   @node_journal.attempt(() => {
     require_node_effect_journal_commit(outcome, "EffectTerminalCommitUnknown")
@@ -3119,30 +3155,31 @@ pub fn client_open_node_effect_resume(
           Ok(material) =>
             Ok(Some({ opened: Some({ input, material, }), revoked: None, }))
           Err(ResumeAdmission(@publication_host.ResumeSettlementOnly)) =>
-            select_node_unsent_effect_revalidation(
-              journal, input, access, storage,
-            ).bind(revoked => {
-              match revoked {
-                Some(_) => Ok(Some({ opened: None, revoked, }))
-                None =>
-                  refuse_node_unsent_effect_resume(
-                    journal,
-                    input,
-                    run_definition_cid,
-                    access,
-                    clock,
-                    Some(resume_binding),
-                  ).bind(status => {
-                    if status is Some(_) {
-                      Ok(None)
-                    } else {
-                      Err(
-                        ResumeAdmission(@publication_host.ResumeSettlementOnly),
-                      )
-                    }
-                  })
-              }
-            })
+            select_node_effect_revalidation(journal, input, access, storage).bind(revoked => {
+                match revoked {
+                  Some(_) => Ok(Some({ opened: None, revoked, }))
+                  None =>
+                    refuse_node_unsent_effect_resume(
+                      journal,
+                      input,
+                      run_definition_cid,
+                      access,
+                      clock,
+                      Some(resume_binding),
+                    ).bind(status => {
+                      if status is Some(_) {
+                        Ok(None)
+                      } else {
+                        Err(
+                          ResumeAdmission(
+                            @publication_host.ResumeSettlementOnly,
+                          ),
+                        )
+                      }
+                    })
+                }
+              },
+            )
           Err(issue) => Err(issue)
         }
       }

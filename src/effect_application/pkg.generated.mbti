@@ -155,7 +155,7 @@ pub fn effect_set_frontier_ready_member(EffectSetFrontier, Int32) -> Int32
 
 pub fn effect_set_frontier_ready_row(EffectSetFrontier, Int32) -> Int32
 
-pub fn issue_effect_member_receipt_from_recovered_rows(@run_publication.EffectPreviewIdentity, Int32, Array[EffectLedgerEntry?], Array[@run_publication.PublicationContract?], Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
+pub fn issue_effect_member_receipt_from_recovered_rows(@run_publication.EffectPreviewIdentity, Int32, Array[EffectLedgerEntry?], Array[@run_publication.PublicationContract?], Int32, Int32, Int32, allow_prepared? : Bool) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
 
 pub fn issue_effect_member_receipt_from_row_partition(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[LogicalItemLocator], Array[EffectDispatchKey], Array[EffectLedgerBasis], Array[EffectLedgerEntry?], Array[Bool], Array[@run_publication.PublicationContract?], Int32, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
 

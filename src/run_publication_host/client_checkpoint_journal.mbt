@@ -929,7 +929,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     return Err(invalid)
   }
   if refused_effect_revalidation &&
-    !effect_ledger.all(entry => entry.state is @effect.Prepared) {
+    !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+    !effect_is_partially_applied(heads.iter().map(item => item.1).collect()) {
     return Err(invalid)
   }
   if (state.status == Failed || state.status == NeedsReconciliation) &&
