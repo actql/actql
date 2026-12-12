@@ -5,16 +5,16 @@ import {openClientRequestJournal, observeOriginalClientRequestJournalCustody} fr
 import {prepareCanonicalLocalPublicationOwnership, prepareLocalPublicationStoreOwnership,
   closePreparedLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership}
   from '../store-local/prepared-publication-store-ownership.mjs';
-import {admitHostRootFormat, readHostRootAccountAdoption, rejectLegacyHostControlRoot} from './host-root-format.mjs';
+import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-format.mjs';
 import {preparePrivateEvidenceKeyInstallation} from './local-continuation-evidence.mjs';
 import {openFreshOrdinaryValuesState, openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
-import {prepareCanonicalStandardAccount, readUnadoptedStandardAccountId} from './ordinary-local-account.mjs';
+import {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import recipeModule from './host-journal-service-recipe.cjs';
 import {observeInstalledAccountBinding} from './local-account-config.mjs';
-import {admitFreshCanonicalHostRoot, canonicalHostEvidenceDirectory, noAccountOriginal,
+import {admitFreshCanonicalHostRoot, noAccountOriginal,
   rejectCanonicalHostState, type CanonicalRootRoster} from './canonical-host-root.mjs';
 import {selectNodeRetainedHttpsCheckpointSubject, selectNodeValuesAccountSubject,
   type NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
@@ -139,7 +139,6 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   let valuesState: ValuesState | undefined, valuesStateAttempted = false, valuesStateUnknown = false;
   let valuesPublisherFlight: Promise<ValuesPublication> | undefined, valuesPublisher: ValuesPublication | undefined;
   let canonicalRootFlight: Promise<CanonicalRootAdmission> | undefined;
-  let prepublishedRoot = false;
   let emptyState: Parameters<typeof openFreshOrdinaryValuesState>[3];
   let valuesInstallationFlight: Promise<ValuesInstallation> | undefined;
   let privateEvidenceInitialization: object | undefined, privateEvidenceStatus: (() => unknown) | undefined;
@@ -329,9 +328,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     valuesStateAttempted = true;
     try {
       const native = localProjectFilesystem();
-      const evidenceDirectory = canonicalHostEvidenceDirectory(root, prepublishedRoot);
-      valuesState = fresh ? openFreshOrdinaryValuesState(root, native, ownership, emptyState, evidenceDirectory)
-        : openOrdinaryValuesState(root, native, ownership, evidenceDirectory);
+      valuesState = fresh ? openFreshOrdinaryValuesState(root, native, ownership, emptyState)
+        : openOrdinaryValuesState(root, native, ownership);
       return valuesState;
     } catch (cause) {
       // A failed native close may be the only remaining holder. Keep it
@@ -372,37 +370,20 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     canonicalRootFlight = Promise.resolve().then(async () => {
       const {stateDirectory} = localSqliteFormat.storeLocation;
       const directory = join(root, stateDirectory);
-      const beforeOwnership = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
-      if (beforeOwnership === undefined) {
-        await rejectLegacyHostControlRoot(root);
-        current();
-      }
+      await rejectLegacyHostControlRoot(root);
+      current();
       await retainOwnership('canonical');
+      current();
+      await rejectLegacyHostControlRoot(root);
       current();
       const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
       if (selected !== undefined && !selected.isDirectory()) noAccountOriginal();
       if (selected === undefined || emptyDirectory(directory)) {
-        try {
-          prepublishedRoot = await admitFreshCanonicalHostRoot(root, selected === undefined ? undefined : stateDirectory,
-            roster, ownership!, current);
-        } catch (cause) {
-          const failure = cause as OpenFailure | undefined;
-          if (failure?.cleanupPending === true) {
-            openingFailure = cause;
-            openingCleanup = failure.cleanupHandle;
-            openingStatus = openingCleanup?.status;
-            openingRetry = openingCleanup?.retry;
-          }
-          throw cause;
-        }
+        admitFreshCanonicalHostRoot(root, selected === undefined ? undefined : stateDirectory,
+          roster, ownership!, current);
         current();
         if (selected !== undefined) emptyState = {device: selected.dev, inode: selected.ino};
         return 'fresh';
-      }
-      if (lstatSync(join(root, 'host-format.json'), {throwIfNoEntry: false}) !== undefined) {
-        if (await readHostRootAccountAdoption(root, ownership) !== undefined) noAccountOriginal();
-        prepublishedRoot = true;
-        current();
       }
       return 'retained';
     });
@@ -428,8 +409,6 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         {connection: configured.siteKey, account: observed!.account,
           httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource,
         admission === 'retained' && source.profile === 'configured' ? source.retainedOtherTransportScope : undefined);
-      const previousAccount = admission === 'fresh' && prepublishedRoot && configured === undefined
-        ? await readUnadoptedStandardAccountId(root, observedPrincipal) : undefined;
       current();
       const state = openValuesState(admission === 'fresh');
       const prepared = view.publicationOwnership();
@@ -438,7 +417,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         if (state.kind === 'fresh') {
           const subjects = source.profile === 'standard' ? source.subjects : undefined;
           const account = observed === undefined
-            ? prepareCanonicalStandardAccount(moon, observedPrincipal, subjects!, construction, previousAccount)
+            ? prepareCanonicalStandardAccount(moon, observedPrincipal, subjects!, construction)
             : {account: observed.account, accountOriginal: observed.wire};
           state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt, subjects?.controlConnection, frame);
         } else {

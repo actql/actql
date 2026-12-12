@@ -104,10 +104,18 @@ async function containsHostRootEntry(root: string, names: readonly string[]) {
 }
 
 export async function rejectLegacyHostControlRoot(root: string) {
-  // Canonical startup can share the state and publication names. Only the
-  // old control journals determine its format before ownership is acquired.
-  if (await containsHostRootEntry(root, legacyControlEntries) &&
-      !await entryExists(root, markerName)) {
+  const original = await observeRootEntry(root);
+  if (original === undefined) return;
+  if (!original.isDirectory()) throw formatError('UnknownHostRootFormat', root);
+  if (await containsHostRootEntry(root, ['requests', markerName])) {
+    throw formatError('LegacyHostRootFormat', root);
+  }
+  const checkpoints = join(root, 'checkpoints');
+  const publication = join(root, 'publication');
+  if (((await observeRootEntry(checkpoints))?.isDirectory() &&
+      await containsHostRootEntry(checkpoints, ['journal', 'combined'])) ||
+      ((await observeRootEntry(publication))?.isDirectory() &&
+      await containsHostRootEntry(publication, ['delivery-attempts.sqlite3', 'delivery-attempts-index.json']))) {
     throw formatError('LegacyHostRootFormat', root);
   }
 }
