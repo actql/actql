@@ -76,6 +76,7 @@ function fixture(t: TestContext, {pending = 3, advance, finish, inspect = identi
   const counts = {advance: 0, finish: 0, cancel: 0, yields: 0, timers: 0};
   const moon = {
     strategyPublicationEvidenceWorkspace: identity,
+    strategyPublicationWorkQuantum: () => 4096,
     strategyBeginOriginalEffectFreeCapturedRun(
       prepare: Parameters<CaptureBindings['strategyBeginOriginalEffectFreeCapturedRun']>[0],
     ) {
@@ -90,7 +91,7 @@ function fixture(t: TestContext, {pending = 3, advance, finish, inspect = identi
     strategyCapturedRunAdvance(value: unknown, quantum: number) {
       assert.strictEqual(this, moon);
       assert.strictEqual(value, preparation);
-      assert.equal(quantum, 256);
+      assert.equal(quantum, 4096);
       counts.advance++;
       return ok(advance ? advance(counts.advance) : counts.advance > pending);
     },
@@ -123,6 +124,7 @@ function fixture(t: TestContext, {pending = 3, advance, finish, inspect = identi
     cancel: ValidationBindings['strategyEffectFreeChainCheckCancel'], signal?: AbortSignal) => {
     const {effectFreeChainValid} = createPublicationValidationControls({
       strategyPublicationEvidenceWorkspace: identity,
+      strategyPublicationWorkQuantum: () => 4096,
       strategyBeginEffectFreeChainCheck: (prepare: Parameters<ValidationBindings['strategyBeginEffectFreeChainCheck']>[0]) => prepare(() => preparation,
         (count, at) => Array.from({length: count}, (_, index) => at(index))),
       strategyEffectFreeChainCheckAdvance: advance,
@@ -146,7 +148,7 @@ test('captured issuance yields by event-loop turns without delay timers',async t
 test('publication validation yields by event-loop turns without delay timers',async t=>{
   const f=fixture(t);let steps=0,finished=0,cancelled=0;
   assert.strictEqual(await f.validate((value,quantum)=>{
-    assert.strictEqual(value,f.preparation);assert.equal(quantum,256);return ++steps===4?1:0;
+    assert.strictEqual(value,f.preparation);assert.equal(quantum,4096);return ++steps===4?1:0;
   },value=>{assert.strictEqual(value,f.preparation);finished++;return true;},value=>{assert.strictEqual(value,f.preparation);cancelled++;}),true);
   assert.equal(steps,4);assert.equal(finished,1);assert.equal(cancelled,1);assert.equal(f.counts.yields,3);assert.equal(f.counts.timers,0);
 });
@@ -205,12 +207,13 @@ function snapshotFixture(t: TestContext,
   const snapshot=Object.freeze({original:'snapshot'}),result=Object.freeze({original:'snapshot result'});
   const counts={begin:0,advance:0,finish:0,cancel:0,yields:0,timers:0};
   const moon={
+    strategyPublicationWorkQuantum: () => 4096,
     clientProgramBeginSnapshot(actualPublication: unknown, actualOutput: unknown) {
       assert.strictEqual(this,moon);assert.strictEqual(actualPublication,publication);
       assert.strictEqual(actualOutput,output);counts.begin++;return ok(snapshot);
     },
     clientProgramAdvanceSnapshot(value: unknown, quantum: number) {
-      assert.strictEqual(this,moon);assert.strictEqual(value,snapshot);assert.equal(quantum,256);
+      assert.strictEqual(this,moon);assert.strictEqual(value,snapshot);assert.equal(quantum,4096);
       counts.advance++;return ok(advance ? advance(counts.advance) : [counts.advance > pending, 256]);
     },
     clientProgramFinishSnapshot(value: unknown) {
