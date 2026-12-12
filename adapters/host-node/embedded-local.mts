@@ -2786,8 +2786,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const ordinaryProjectSource = mode === 'local' && originalSourcePreparation !== undefined &&
     !mockSourceInstallation && checkpointModel === undefined && llm === undefined &&
     (checkpointRoute === undefined || checkpointRoute === 'combined' || checkpointRoute === 'combined-signed');
-  const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
-    (mode === 'local' || observationConnection === undefined || checkpointRoute === 'combined-signed')) &&
+  const canonicalAccount = (standardLocal || configuredAccount !== undefined) &&
     checkpointRoute !== 'legacy';
   const projectSourceModel = mode === 'local' && originalSourcePreparation !== undefined &&
     !mockSourceInstallation && checkpointModel !== undefined &&
@@ -7303,7 +7302,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           };
           const noSecondCheckpoint = (): never => {throw clientOperationError('InstalledEffectRepeatDeferralUnsupported');};
           let openReader: (() => ReturnType<typeof local.publisher.preparePayloadReader>) | undefined;
-          const facts = {...selected, view};
+          const facts = {...selected, view, observation};
           const readReceipts = ({apply}: JournalRecoveredStage) => {
             const {preview, requestScope, programId, nodeId, maxRows, maxRecoveryWork, ledger} = apply;
             const original = control.effectComputationPreviewLedgerIdentity(preview);

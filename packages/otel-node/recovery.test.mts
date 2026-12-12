@@ -3,7 +3,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
-import {existsSync} from 'node:fs';
 import {mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
@@ -16,9 +15,11 @@ import {records, attributes, field} from './test/otlp-fixture.mjs';
 import type {AddressInfo} from 'node:net';
 import type {CollectorPacket} from './test/otlp-fixture.mjs';
 
-type PhaseChanges = {unsampled?: boolean; immediate?: boolean; acquired?: boolean; expectBudgetLoss?: boolean};
+type PhaseChanges = {unsampled?: boolean; immediate?: boolean; acquired?: boolean; expectBudgetLoss?: boolean;
+  observeSourceModelBoundary?: boolean};
 type PhaseReport = {status: string; error?: unknown; calls: number; rows?: unknown;
-  source: {sourceReadSessions: number; sourceReads: number}; ref: {runDefinitionCid: string}};
+  source: {sourceReadSessions: number; sourceReads: number}; ref: {runDefinitionCid: string};
+  databases?: {combined: number; legacy: string[]}};
 type ObservationBudgetRow = {records: number; bytes: number};
 type Transport = 'local' | 'https';
 
@@ -30,6 +31,7 @@ const runtime = {
   contextManager: url('./node_modules/@opentelemetry/context-async-hooks/build/src/index.js'),
   inferFixture: url('../../scripts/fixtures/installed-infer-fixture.mjs'),
   providerFixture: url('../../scripts/fixtures/model-provider-binding-fixture.mjs'),
+  journalObserver: url('../../scripts/fixtures/packed-query-journal.mjs'),
   environment: fileURLToPath(new URL('../../spec/local-check-environment.json', import.meta.url)),
   sourceObserver: url('../../scripts/fixtures/two-source-public-query.mjs'),
   sourceEnvironment: fileURLToPath(new URL('../../adapters/host-node/fixtures/query-amount-environment.json', import.meta.url)),
@@ -57,18 +59,14 @@ async function phase(root: string, transport: Transport, endpoint: string,
   finally { clearTimeout(timeout); }
   const report = JSON.parse(await readFile(join(root, `${name}-result.json`), 'utf8'));
   assert.equal(report.error, undefined);
+  if (changes.observeSourceModelBoundary) assert.deepEqual(report.databases, {combined: 1, legacy: []});
   const status = JSON.parse(await readFile(join(root, `${name}-telemetry.json`), 'utf8'));
   if (changes.expectBudgetLoss) assert.ok(status.projection.budgetUnavailable > 0);
   else assert.equal(status.projection.budgetUnavailable, 0);
   return report;
 }
-function custody<Value>(root: string, transport: Transport, action: (database: DatabaseSync) => Value): Value {
-  const combined = join(root, 'host/state/client.sqlite3');
-  const legacy = join(root, 'host/requests/client-requests.sqlite3');
-  const usesCombined = transport === 'local';
-  assert.equal(existsSync(usesCombined ? legacy : combined), false,
-    'exactly one Journal owns the observation budget');
-  const database = new DatabaseSync(usesCombined ? combined : legacy);
+function custody<Value>(root: string, action: (database: DatabaseSync) => Value): Value {
+  const database = new DatabaseSync(join(root, 'host/state/client.sqlite3'));
   try { return action(database); } finally { database.close(); }
 }
 const transportRecords = (packets: readonly CollectorPacket[]) => records(packets, 'logs').filter(record =>
@@ -151,12 +149,12 @@ test(`public ${transport}: ${sampled ? 'sampled' : 'unsampled'} approval restart
       '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
     {cwd: root, stdio: 'ignore'});
     const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const flags = {unsampled: !sampled};
+    const flags = {unsampled: !sampled, observeSourceModelBoundary: true};
     const waiting = await phase(root, transport, endpoint, 'wait', flags);
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.equal(waiting.calls, 0);
     const waitingPackets = packets.splice(0);
-    const waitingBudget = custody(root, transport, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
+    const waitingBudget = custody(root, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
     assert.ok(waitingPackets.some(packet => packet.body.includes(Buffer.from('waiting_checkpoint'))));
     const approved = await phase(root, transport, endpoint, 'approve', flags);
     assert.deepEqual(approved.ref, waiting.ref);
@@ -174,7 +172,7 @@ test(`public ${transport}: ${sampled ? 'sampled' : 'unsampled'} approval restart
       assert.equal(attributes(calls[0], 6)['actql.run.definition_cid'], approved.ref.runDefinitionCid);
       assertNoInventedModelInterval(packets);
     }
-    const approvedBudget = custody(root, transport, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
+    const approvedBudget = custody(root, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
     assert.ok(approvedBudget.records > waitingBudget.records);
     assert.ok(approvedBudget.bytes > waitingBudget.bytes);
     assert.ok(packets.some(packet => packet.body.includes(Buffer.from('checkpoint_resolved'))));
@@ -192,12 +190,12 @@ test(`public ${transport}: ${sampled ? 'sampled' : 'unsampled'} approval restart
       assertNoInventedModelInterval(packets);
     }
     if (transport === 'local') {
-      custody(root, transport, db => db.exec('DELETE FROM client_observation_runs'));
+      custody(root, db => db.exec('DELETE FROM client_observation_runs'));
       const withoutBudget = await phase(root, transport, endpoint, 'resume-again',
         {...flags, expectBudgetLoss: true});
       assert.deepEqual(withoutBudget.rows, expectedRows);
       assert.equal(withoutBudget.calls, 1);
-      assert.equal(custody(root, transport, db => db.prepare('SELECT count(*) AS n FROM client_observation_runs').get()!.n), 0,
+      assert.equal(custody(root, db => db.prepare('SELECT count(*) AS n FROM client_observation_runs').get()!.n), 0,
         'lost consumption never mints a fresh observation budget');
     }
     if (!sampled) assert.equal([...waitingPackets, ...packets]

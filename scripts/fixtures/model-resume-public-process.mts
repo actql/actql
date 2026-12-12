@@ -44,6 +44,7 @@ type FixtureArguments = {
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after'; legacyFence?: boolean;
+  observeHost?: boolean;
   accountlessAnswer?: 'approved' | 'rejected';
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
 };
@@ -729,6 +730,15 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
 // Optional observation acceptance reuses this real public lifecycle. It does
 // not replace the Model/Checkpoint fixtures or manufacture any Owner facts.
 let telemetry: ReturnType<typeof createNodeHostObservability> | undefined, telemetryContext: TelemetryContext | undefined;
+const hostRecords: string[] = [];
+const hostObservation = options.observeHost === true ? await openHostObservation() : undefined;
+async function openHostObservation() {
+  const module = runtime.httpHost.startsWith('file:')
+    ? new URL('observation.mjs', runtime.httpHost).href : '@actql/local-node/observation';
+  const {createHostObservationConnection} = await import(module) as typeof import('@actql/local-node/observation');
+  return createHostObservationConnection({deliver(record) {hostRecords.push(record.event);}});
+}
+if (hostObservation !== undefined) installation.observation = hostObservation;
 if (options.observation !== undefined) {
   const {createNodeHostObservability} = await import(runtime.observation) as typeof import('@actql/otel-node');
   telemetry = createNodeHostObservability({endpoint: options.observation.endpoint,
@@ -1290,12 +1300,16 @@ const execute = async () => { try {
       ? {problem: submission.problem.code} : {})}});
   throw error;
 } finally {
+  if (options.observeHost === true && host !== undefined && client !== undefined) {
+    await until(() => hostRecords.includes('segment_ended'), {allowFailed: true});
+  }
   await client?.close();
   if (server !== undefined) {
     server.closeAllConnections();
     await new Promise(resolve => server!.close(resolve));
   }
   await host?.close();
+  if (host !== undefined && hostObservation !== undefined) assert.equal(hostObservation.status()?.closed, true);
   if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
       options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused')
     DatabaseSync.prototype.exec = originalSqliteExec;
