@@ -104,6 +104,10 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  before_receipt_encode~ : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[
   (FixedArray[@effect.EffectLedgerEntry], ClientJournalPhysicalWritePlan?),
   ClientEffectDispatchWriteIssue[E],
@@ -177,7 +181,13 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
   let scope = client_request_logical_scope(run.request)
   let limits = client_effect_receipt_wire_limits()
   let ledger = client_effect_ledger_wire_limits()
-  if before_encode(limits.max_wire_bytes, limits.max_nodes, limits.max_depth)
+  // The full receipt encoder envelope belongs to this Write. The measured
+  // receipt and retained terminal entry remain funded by the original caller.
+  if before_receipt_encode(
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
     is Err(_) {
     return Err(capacity)
   }
