@@ -7499,8 +7499,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             if (expiry > observedAt) scheduleModelRecovery(expiry);
             else {
               const ref = {...scope, runDefinitionCid: target.run_definition_cid};
-              checked(runtime.clientCloseNodeModelWaitingCheckpoint(local.journal.scopedFacts, target, at,
-                dispatch.operation(ref) === undefined, access));
+              if (checked(runtime.clientCloseNodeModelWaitingCheckpoint(local.journal.scopedFacts, target, at,
+                dispatch.operation(ref) === undefined, access)) === true) queueSourceCaptureRetirement(ref);
             }
           }
         } finally {workspace.close(work, undefined);}
@@ -7690,7 +7690,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             dispatch.operation(request.ref) === undefined,
-            () => {dispatch.cancel(request.ref);});
+            closedWaitingModel => {
+              dispatch.cancel(request.ref);
+              if (closedWaitingModel) queueSourceCaptureRetirement(request.ref);
+            });
           if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
             const {ref, revision} = receipt.cancellation;
             observation?.emit('run', 'cancellation_requested', {ref, revision});

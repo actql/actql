@@ -206,7 +206,7 @@ pub fn client_prepare_node_values_cancellation(
   fund_run : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
-) -> Result[(String, ClientNodeValuesCancellationWrite?, Bool), Int32] {
+) -> Result[(String, ClientNodeValuesCancellationWrite?, Bool, Bool), Int32] {
   guard current() && saved.supports_cancellation() else { return Err(1) }
   let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
@@ -260,7 +260,7 @@ pub fn client_prepare_node_values_cancellation(
     Ok(@publication_host.RetainedCancellation(original)) =>
       match
         @publication_host.client_cancellation_attempt_wire(original, attempt_id) {
-        Some(wire) => Ok((wire, None, false))
+        Some(wire) => Ok((wire, None, false, false))
         None => Err(2)
       }
     Ok(@publication_host.AppendCancellation(append)) => {
@@ -302,6 +302,7 @@ pub fn client_prepare_node_values_cancellation(
             retire: paused.map(pair => pair.1),
           }),
           original.action == @publication_host.AcceptCancellation,
+          paused.map_or(false, value => value.2),
         ),
       )
     }
@@ -320,7 +321,7 @@ pub fn client_prepare_node_values_cancellation(
         is Some(wire) else {
         return Err(2)
       }
-      Ok((wire, None, false))
+      Ok((wire, None, false, false))
     }
   }
 }

@@ -251,12 +251,19 @@ fn verify_local_saved_run_original(
       (@publication.Failed, Some(@checkpoint.ResumePending)),
       (@publication.Failed, Some(@checkpoint.ResumeClaimed)),
     ] {
-    let unresolved = { ..terminal, checkpoint_outcome: Some(outcome), }
+    let unresolved = {
+      ..terminal,
+      checkpoint_outcome: Some(
+        (outcome.0, outcome.1, @checkpoint.ModelInvocation),
+      ),
+    }
     assert_true(unresolved.model_original_retirement_preimage() is None)
   }
   let closed = {
     ..terminal,
-    checkpoint_outcome: Some((Failed, Some(@checkpoint.ResumeCompleted))),
+    checkpoint_outcome: Some(
+      (Failed, Some(@checkpoint.ResumeCompleted), @checkpoint.ModelInvocation),
+    ),
   }
   assert_true(closed.model_original_retirement_preimage() is Some(_))
   let state : Result[
