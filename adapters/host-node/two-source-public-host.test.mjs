@@ -185,6 +185,7 @@ test('combined Journal resumes and inspects the original configured Source witho
       ['local-one-source', 'combined-resume'],
       ['https-same-profile', 'combined-resume'],
       ['https-two-profiles', 'combined-resume'],
+      ['https-delegated-source', 'combined-resume'],
       ['local-changed-tuple', 'combined-refuse-tuple'],
       ['https-changed-tuple', 'combined-refuse-tuple'],
       ['https-same-profile-started', 'combined-resume'],

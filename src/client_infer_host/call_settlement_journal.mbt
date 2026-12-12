@@ -36,7 +36,11 @@ pub fn prepare_call_settlement_journal_write(
       run_row,
       entry_row,
       before_run,
-      Settlement,
+      if proof.settlement is Some(_) {
+        ObservedSettlement
+      } else {
+        StoppedSettlement
+      },
     )
     is Some((definition, authority, binding)) else {
     return Err(@model.ForeignOriginal)
@@ -189,7 +193,8 @@ fn matches_call_settlement_entry(
 
 ///|
 priv enum ModelEvidenceWriteKind {
-  Settlement
+  ObservedSettlement
+  StoppedSettlement
   StoppedEntry
 }
 
@@ -235,7 +240,12 @@ fn check_model_evidence_write_original(
     is Ok((record, _, _)) &&
     record.dispatch_reserved &&
     record.physical_start_claimed &&
-    (kind is StoppedEntry || !record.cancellation_requested()) &&
+    // An already accepted response may settle this exact Entry after
+    // cancellation. A stopped proof alone does not authorize settlement.
+    (match kind {
+      ObservedSettlement | StoppedEntry => true
+      StoppedSettlement => !record.cancellation_requested()
+    }) &&
     record.publication_binding == Some(binding) else {
     return None
   }

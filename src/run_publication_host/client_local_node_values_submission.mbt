@@ -185,7 +185,7 @@ fn[E] read_client_local_node_retained_submission(
   custody_lost : E,
 ) -> Result[(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow), E] {
   guard record.preparation_problem is None &&
-    policy.referenced_scope(scope_cid) != "foreign" else {
+    policy.referenced_scope(scope_cid) is (CurrentScope | RetainedSourceScope) else {
     return Err(custody_lost)
   }
   let reference = record.reference
@@ -286,6 +286,29 @@ pub fn client_local_node_values_submission_originals(
     _ => None
   }
   (snapshot, run)
+}
+
+///|
+/// Project a completed admission without adopting a Preparing row or
+/// refreshing its clock. The original bounded Read already authenticated
+/// the reference and selected the Run.
+pub fn client_local_node_values_replay_admission(
+  value : ClientLocalNodeValuesSubmission,
+  namespace_id : String,
+  authority_scope_cid : String,
+) -> Result[(String, String)?, ClientSavedSubmissionViewIssue] {
+  let snapshot = value.snapshot
+  guard snapshot.record.run_admission is Some(_) &&
+    snapshot.run is Some(_) &&
+    snapshot.inspection is Some(original) &&
+    @publication.run_definition_namespace(original.definition) ==
+    Some(namespace_id) &&
+    client_request_authority_scope_cid(original.request) == authority_scope_cid else {
+    return Ok(None)
+  }
+  client_saved_submission_admission_wire(snapshot).map(wire => {
+    Some((client_submitted_intent_cid(snapshot.record.intent), wire))
+  })
 }
 
 ///|

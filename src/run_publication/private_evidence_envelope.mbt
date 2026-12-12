@@ -51,6 +51,7 @@ pub(all) enum PrivateEvidenceExtent {
   EvidenceLeaf
   ModelInput
   OriginalModelState
+  SourceCapture
 }
 
 ///|
@@ -60,6 +61,8 @@ pub fn PrivateEvidenceExtent::limit(self : Self) -> Int32 {
     ModelInput => 3 * 1048576
     OriginalModelState =>
       (4 * 1048576 - private_evidence_envelope_fixed) / 4 * 3
+    // The existing Source continuation bounds the wire before encryption.
+    SourceCapture => 2_000_000
   }
 }
 
@@ -83,6 +86,12 @@ pub fn private_evidence_aad(name : String, cid : String) -> Bytes? {
 /// The existing continuation Store role for original Model state.
 pub fn original_model_state_evidence_aad(cid : String) -> Bytes? {
   private_evidence_role_aad("original_model_state", cid)
+}
+
+///|
+/// The existing Source capture role in the continuation Store.
+pub fn source_capture_evidence_aad(cid : String) -> Bytes? {
+  private_evidence_role_aad("source_capture", cid)
 }
 
 ///|

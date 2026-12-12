@@ -17,11 +17,12 @@ pub fn model_call_entry_journal_bound(
   call : @publication.RunEvidenceValue,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
+  entry_identity : @publication.RunEvidenceValue,
   maximum : Int64,
 ) -> Int32? {
   // Fixed syntax and the longest slot spelling. Every escaped UTF-16 unit
   // of a borrowed field occupies at most six bytes in the existing writer.
-  let fixed = "{\"attempt\":\"\",\"authority\":\"\",\"call\":\"\",\"entry_identity_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"slot\":2147483647,\"version\":\"actql-native-model-call-original/0.1\"}"
+  let fixed = "{\"attempt\":\"\",\"authority\":\"\",\"call\":\"\",\"entry_identity_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"entry_identity_wire\":\"\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"slot\":2147483647,\"version\":\"actql-native-model-call-original/0.1\"}"
     .length()
     .to_int64()
   let units = @publication.run_evidence_value_json(call).length().to_int64() +
@@ -29,7 +30,15 @@ pub fn model_call_entry_journal_bound(
     @publication.run_evidence_value_json(authority).length().to_int64() +
     @publication_host.client_request_scope_cid(request).length().to_int64() +
     @publication.publication_contract_identity(definition).length().to_int64()
-  guard @relation.checked_preparation_add_product(fixed, units, 6L)
+  guard @encode.quoted_string_construction_extent(
+      @publication.run_evidence_value_json(entry_identity),
+    )
+    is Some((identity_bytes, _)) &&
+    @relation.checked_preparation_add_product(
+      fixed + identity_bytes - 2L,
+      units,
+      6L,
+    )
     is Some(bound) &&
     bound > 0L &&
     bound < 2147483519L &&
@@ -68,6 +77,11 @@ pub fn encode_model_call_entry_journal(
     @encode.string_value(
       writer,
       @publication.run_evidence_value_identity(entry_identity),
+    )
+    @encode.key(writer, "entry_identity_wire")
+    @encode.string_value(
+      writer,
+      @publication.run_evidence_value_json(entry_identity),
     )
     @encode.key(writer, "request_scope_cid")
     @encode.string_value(
@@ -246,6 +260,12 @@ pub fn encode_model_call_settlement_journal(
 ///|
 /// The current Run row, owned Entry projection and existing Store key selected
 /// for a first write. No state here acknowledges the write or permits send.
+priv enum ModelCallEntryJournalOriginal {
+  LiveEntry(ModelCallEntryJournalProjection)
+  ReconciledEntry(ModelResponseReconciliation)
+}
+
+///|
 struct ModelCallEntryJournalWrite {
   original_run : @publication_host.ClientJournalPhysicalRow
   target : @publication_host.ClientJournalPhysicalKey
@@ -254,7 +274,8 @@ struct ModelCallEntryJournalWrite {
   slot : Int32
   count : Int32
   restored_prefix : ModelRestoredEntryPrefix?
-  projection : ModelCallEntryJournalProjection
+  body : Bytes
+  original : ModelCallEntryJournalOriginal
 }
 
 ///|
@@ -349,18 +370,6 @@ pub fn prepare_model_call_entry_journal_write(
   if !absent(target) {
     return Ok(None)
   }
-  guard model_call_entry_journal_bound(
-      request,
-      definition,
-      call,
-      attempt,
-      authority,
-      MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
-    )
-    is Some(bound) &&
-    before_construction(bound + target.key.length()) else {
-    return Err(Limit)
-  }
   // The Entry has its own timestamp and Run deadline inside this Write.
   // Account and egress send authorization belong to the invocation's gate.
   guard @publication_host.observe_client_infer_dispatch_time(entry.admission)
@@ -399,6 +408,19 @@ pub fn prepare_model_call_entry_journal_write(
     is Ok(entry_identity) else {
     return Err(ForeignOriginal)
   }
+  guard model_call_entry_journal_bound(
+      request,
+      definition,
+      call,
+      attempt,
+      authority,
+      entry_identity,
+      MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
+    )
+    is Some(bound) &&
+    before_construction(bound + target.key.length()) else {
+    return Err(Limit)
+  }
   project_model_call_entry_journal(
     entry,
     prepared,
@@ -420,8 +442,62 @@ pub fn prepare_model_call_entry_journal_write(
       slot,
       count,
       restored_prefix: prepared.owner.state.restored_entry_prefix,
-      projection,
+      body: projection.body,
+      original: LiveEntry(projection),
     })
+  })
+}
+
+///|
+/// A provider response may settle its saved Entry after restart. The original
+/// ordinal, attempt and authority are still required, and this proof cannot
+/// serve as the acknowledgement of a first Entry Write.
+pub fn prepare_reconciled_model_call_entry_journal_original(
+  prepared : ModelPreparedCallSet,
+  request : @publication_host.ClientRequestIdentity,
+  run : @publication_host.ClientJournalPhysicalRow,
+  saved_entry : @publication_host.ClientJournalPhysicalRow,
+  slot : Int32,
+  fund : (Int64) -> Bool,
+) -> Result[ModelCallEntryJournalWrite, ModelCallEntryJournalIssue] {
+  let state = prepared.owner.state
+  guard prepared_model_current(prepared) &&
+    prepared.scope is Some(scope) &&
+    prepared_model_call_count(prepared) is Some(count) &&
+    state.response_reconciliations.get(slot) is Some(token) &&
+    token.adopted &&
+    physical_equal(token.prepared, prepared) &&
+    run.key == @publication_host.client_request_scope_cid(request) else {
+    return Err(ForeignOriginal)
+  }
+  let saved = match
+    read_saved_model_call_entry(scope, slot, request, saved_entry, fund) {
+    Ok(saved) => saved
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.run_evidence_value_json(saved.attempt) ==
+    @publication.run_evidence_value_json(token.attempt) &&
+    @publication.run_evidence_value_json(saved.authority) ==
+    @publication.run_evidence_value_json(token.authority) else {
+    return Err(ForeignOriginal)
+  }
+  Ok({
+    original_run: run,
+    target: {
+      namespace_name: "client_model_call_originals",
+      key: saved_entry.key,
+    },
+    ordinal: {
+      target: model_call_entry_journal_ordinal_key(scope, slot),
+      expected_revision: None,
+      body: @utf8.encode(saved_entry.key),
+    },
+    meter_scope: @publication.model_invocation_scope_cid(scope),
+    slot,
+    count,
+    restored_prefix: state.restored_entry_prefix,
+    body: saved_entry.body,
+    original: ReconciledEntry(token),
   })
 }
 
@@ -436,11 +512,7 @@ pub fn model_call_entry_journal_write_rows(
 ) {
   (
     { namespace_name: "client_runs", row: selected.original_run, },
-    {
-      target: selected.target,
-      expected_revision: None,
-      body: selected.projection.body,
-    },
+    { target: selected.target, expected_revision: None, body: selected.body, },
     selected.ordinal,
   )
 }
@@ -454,9 +526,10 @@ pub fn model_call_entry_journal_write_matches_saved(
   prepared : ModelPreparedCallSet,
   row : @publication_host.ClientJournalPhysicalRow,
 ) -> Bool {
+  guard selected.original is LiveEntry(projection) else { return false }
   model_call_entry_journal_matches_saved(
-    selected.projection,
-    selected.projection.entry,
+    projection,
+    projection.entry,
     prepared,
     row,
   )
@@ -476,13 +549,26 @@ pub fn model_call_entry_journal_matches_settlement(
   scope_cid : String,
   attempt_cid : String,
 ) -> Bool {
-  model_call_settlement_slot(settlement) == Some(selected.slot) &&
-  matches_issued_model_call_entry(
-    selected,
-    settlement.owner,
-    scope_cid,
-    attempt_cid,
-  )
+  guard model_call_settlement_slot(settlement) == Some(selected.slot) else {
+    return false
+  }
+  match selected.original {
+    LiveEntry(_) =>
+      matches_issued_model_call_entry(
+        selected,
+        settlement.owner,
+        scope_cid,
+        attempt_cid,
+      )
+    ReconciledEntry(token) =>
+      physical_equal(settlement.owner, token.prepared.owner) &&
+      settlement.owner.state.response_reconciliations.get(selected.slot)
+      is Some(current) &&
+      physical_equal(token, current) &&
+      token.adopted &&
+      selected.meter_scope == scope_cid &&
+      selected.target.key == attempt_cid
+  }
 }
 
 ///|
@@ -510,7 +596,7 @@ pub fn stopped_model_call_entry_scope(
   execution : ModelExecution,
   selected : ModelCallEntryJournalWrite,
 ) -> @publication.BoundModelInvocationScope? {
-  let entry = selected.projection.entry
+  guard selected.original is LiveEntry({ entry, .. }) else { return None }
   guard !execution.state.reclaimed &&
     @bounded.session_stopped(execution.session) &&
     entry.prepared.scope is Some(scope) &&
@@ -532,7 +618,7 @@ fn matches_issued_model_call_entry(
   scope_cid : String,
   attempt_cid : String,
 ) -> Bool {
-  let entry = selected.projection.entry
+  guard selected.original is LiveEntry({ entry, .. }) else { return false }
   physical_equal(execution, entry.prepared.owner) &&
   execution.state.attempts.get(entry.slot) is Some(trace) &&
   physical_equal(trace, entry.trace) &&

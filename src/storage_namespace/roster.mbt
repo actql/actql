@@ -446,6 +446,13 @@ fn other_namespaces() -> Array[Namespace] {
       format_binding="ModelResourceCut",
     ),
     namespace_row(
+      "client_source_capture_reservations",
+      Run,
+      "Run ID",
+      "Source capture custody",
+      format_binding="SourceCaptureReservations",
+    ),
+    namespace_row(
       "client_local_signing",
       Run,
       "Checkpoint CID",

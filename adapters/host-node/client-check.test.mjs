@@ -5,7 +5,7 @@ import {clientCheckSourceEnvironment} from './fixtures/client-check-source-envir
 // nothing is read back from the implementation to build an expectation.
 import './client-check-composition.test.mjs';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
@@ -531,6 +531,74 @@ test('Local reopens a retained Source Run without an installed Source or a new a
     assert.equal(after[count], before[count]);
   }
   assertJournal(join(original.root, 'state'));
+});
+
+test('Local wait refuses a pre-start retained Source Run when the Source is absent', async t => {
+  const root = await mkdtemp(join(scratch, 'source-wait-before-start-'));
+  let withoutSource;
+  t.after(async () => {
+    await withoutSource?.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  const directory = join(root, 'state');
+  const accountConfig = join(root, 'account.json');
+  const receipt = join(root, 'accepted-run.json');
+  await writeFile(accountConfig, configuredSourceAccount);
+  const environment = selectInstalledHostEnvironment(moon,
+    (await readFile(join(repository, 'spec/local-check-environment.json'), 'utf8')).trimEnd());
+  const sourceProfilePath = await installedSource(root, {...configurations.allowed, seedAuthoringRows: true}, environment);
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {writeFileSync} from 'node:fs';
+    import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+    const [directory, accountConfig, sourceProfilePath, receipt] = process.argv.slice(1);
+    const entered = Promise.withResolvers();
+    const interrupted = Promise.withResolvers();
+    const client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+      directory, sourceProfilePath, authorization: {accountConfig,
+        faultInjection(point, {ref}) {
+          if (point !== 'dispatch_reserved') return;
+          entered.resolve(ref);
+          return interrupted.promise;
+        }},
+    }});
+    const run = await client.startSource('SELECT id FROM records ORDER BY id', {format: 'sql'});
+    assert.deepEqual(run.ref, await entered.promise);
+    writeFileSync(receipt, JSON.stringify(run.ref));
+    process.kill(process.pid, 'SIGKILL');
+  `, directory, accountConfig, sourceProfilePath, receipt], {encoding: 'utf8', timeout: 30_000});
+  assert.equal(child.signal, 'SIGKILL', child.stderr);
+  const ref = JSON.parse(await readFile(receipt, 'utf8'));
+  const execution = observeCheckOnly(t, root);
+  const acquisitionPoints = [];
+  withoutSource = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+    directory, authorization: {accountConfig, observe(point) {
+      if (point === 'acquisition_started') acquisitionPoints.push(point);
+    }},
+  }});
+  const run = await withoutSource.attach(ref);
+  const counts = execution.counts();
+  assert.equal(counts.runs, 1);
+  assert.equal(counts.dispatchReservations, 1);
+  assert.equal(counts.physicalReservations, 0);
+  const initial = await run.status();
+  assert.equal(initial.status, 'running');
+
+  let commits = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(sql, ...args) {
+    if (/^\s*COMMIT\b/iu.test(sql)) commits++;
+    return Reflect.apply(exec, this, [sql, ...args]);
+  });
+  await assert.rejects(run.wait({signal: AbortSignal.timeout(2_000)}),
+    {code: 'ClientOperationUnavailable', status: 501});
+  const retained = await run.status();
+  assert.equal(retained.status, initial.status);
+  assert.equal(retained.revision, initial.revision);
+  assert.equal(commits, 0);
+  assert.deepEqual(execution.counts(), counts);
+  assert.equal(counts.sourceOpens, 0);
+  assert.deepEqual(acquisitionPoints, []);
 });
 
 test('HTTPS gives a different principal the same denial for retained and absent Source references', async t => {

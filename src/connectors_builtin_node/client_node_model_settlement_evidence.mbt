@@ -117,6 +117,8 @@ fn read_node_model_evidence_bytes(
   cover : (Int64) -> Bool,
   extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
   observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
+  on_corrupt~ : () -> Unit = () => (),
+  before_read~ : (Int32) -> Unit = _ => (),
 ) -> Bytes? {
   let maximum = @publication.private_evidence_record_bytes(
       extent.limit(),
@@ -130,6 +132,8 @@ fn read_node_model_evidence_bytes(
       maximum,
       cover,
       observe_reference~,
+      on_corrupt~,
+      before_read~,
     )
     is Some(body) else {
     return None
