@@ -37,6 +37,7 @@ type FixtureArguments = {
   sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
   expectCaptureReleased?: boolean;
   countSourceRestoreReads?: boolean;
+  renewDuringSourceRestore?: boolean;
   finishWaitingModel?: 'cancel' | 'expire';
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
@@ -121,12 +122,29 @@ function observeSourceRestoreReads() {
     objects.add(join(store, 'objects', record.objects[0].cid.slice(7)));
   }
   const counts = {sources: holdings.size, roster: 0, holdings: 0, decryptions: 0};
+  const renewalCallbacks: (() => void)[] = [];
+  if (options.renewDuringSourceRestore) {
+    const schedule = globalThis.setInterval;
+    globalThis.setInterval = ((callback: () => void, delay: number) => {
+      if (delay === 1000) renewalCallbacks.push(callback);
+      return schedule(callback, delay);
+    }) as typeof globalThis.setInterval;
+  }
   let active = true, sourceCiphertext = false;
   const open = fs.promises.open, openSync = fs.openSync, decipher = crypto.createDecipheriv;
   fs.promises.open = (...args) => {
     const [file] = args;
     if (active && typeof file === 'string') {
-      if (file === rosterPath) counts.roster++;
+      if (file === rosterPath) {
+        counts.roster++;
+        if (options.renewDuringSourceRestore && counts.roster === 1) {
+          // The runtime has selected the Run before it opens this roster.
+          // Run the installed renewal callback while that original is held.
+          assert.equal(renewalCallbacks.length, 1);
+          renewalCallbacks[0]();
+          log('source-restore-renewal.jsonl', {rosterRead: counts.roster});
+        }
+      }
       if (holdings.has(file)) counts.holdings++;
     }
     return open(...args);
