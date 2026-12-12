@@ -108,6 +108,14 @@ export const occurrenceIdentity = (occurrence: CapturedOccurrence) => ({stage: o
 export const occurrenceKey = (occurrence: CapturedOccurrence) => occurrence.stage === undefined
   ? 'singular' : canonicalJson(occurrenceIdentity(occurrence));
 
+export function installedEffectApprovalClaims(requiredClaims: readonly string[] = []) {
+  if (!Array.isArray(requiredClaims) || requiredClaims.some(claim =>
+    !['effect_scope_approved', 'partial_application_accepted'].includes(claim))) {
+    fail('InvalidEffectApprovalClaims');
+  }
+  return Object.freeze([...requiredClaims]);
+}
+
 export function trustedReviewers(reviewers: readonly ReviewerInput[] | undefined) {
   if (!Array.isArray(reviewers) || reviewers.length === 0) {
     fail('InvalidCheckpointReviewers');

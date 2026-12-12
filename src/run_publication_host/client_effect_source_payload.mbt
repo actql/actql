@@ -121,6 +121,7 @@ pub(all) struct ClientEffectSourcePayload {
   digest : String
   custody : ClientJournalPhysicalMutation
   replay : () -> Result[PublicationOutputReplay, ClientEffectSourcePayloadIssue]
+  replay_current : () -> Bool
 }
 
 ///|
@@ -151,6 +152,14 @@ pub fn ClientEffectCaptureOriginal::prepare_effect_source_payload(
     Err(issue) => return Err(Source(issue))
   }
   let authority = self.publication.authority_cid
+  // Acquired units can already supply a fresh, independently checked
+  // physical export of the same semantic artifact. Only its original
+  // transferred receipt can use the replay held with Content custody.
+  let content_references = if physical_equal(artifact.export_receipt, receipt) {
+    artifact.content_references
+  } else {
+    None
+  }
   let (digest, bytes, _, _) = @execution.output_stream_identity(
     @execution.completed_relation_export_content(receipt),
   )
@@ -212,7 +221,15 @@ pub fn ClientEffectCaptureOriginal::prepare_effect_source_payload(
         limits.values,
         limits.payload_wire,
         limits.max_batch_bytes,
+        content_references?,
       ).map_err(issue => Replay(issue))
+    },
+    replay_current: () => {
+      match content_references {
+        None => @execution.completed_relation_export_receipt_live(receipt)
+        Some(content) =>
+          @execution.completed_content_replay_current(content, receipt)
+      }
     },
   })
 }

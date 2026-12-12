@@ -46,6 +46,24 @@ pub(all) struct DurableResultBindingRead {
 }
 
 ///|
+/// Facts used to verify the physical generation before resuming an Effect.
+pub fn durable_result_binding_capture_payload(
+  binding : PublicationContract,
+  run : PublicationContract,
+  authority : String,
+) -> Result[(String, String, Int64), DeliveryIssuanceIssue] {
+  guard binding.name == "durable_result_binding" &&
+    contract_string(binding, "run_definition_cid") == Some(run.identity) &&
+    contract_string(binding, "store_authority_cid") == Some(authority) &&
+    contract_string(binding, "material_generation_cid") is Some(material) &&
+    contract_string(binding, "physical_sha256") is Some(sha256) &&
+    contract_count(binding, "byte_count") is Some(bytes) else {
+    return Err(DeliveryIssuanceReferenceMismatch("binding.capture_payload"))
+  }
+  Ok((material, "sha256:" + sha256, bytes))
+}
+
+///|
 /// Exact durable references carried by one committed public index. This
 /// projection lets Store adapters retrieve bodies without interpreting the
 /// index contract themselves.

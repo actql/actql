@@ -64,6 +64,30 @@ fn run_profile_text(
 }
 
 ///|
+fn run_profile_windows(
+  bootstrap : ClientLocalProductBootstrapProfile,
+  effect : Bool,
+) -> (Double, Double) {
+  match (effect, bootstrap) {
+    (true, _) => (86400000.0, 90000000.0)
+    (false, ConfiguredHttpsHost) => (3600000.0, 7200000.0)
+    (false, StandardLocal | ConfiguredHost) => (86400000.0, 172800000.0)
+  }
+}
+
+///|
+fn retained_run_profile_is_https(wire : String) -> Bool {
+  guard run_profile_value(wire) is Some(value) else { return false }
+  let (available, deletion) = run_profile_windows(ConfiguredHttpsHost, false)
+  @canonical.object_field(value, "available_for_ms")
+  is Some(@canonical.Number(observed_available)) &&
+  observed_available == available &&
+  @canonical.object_field(value, "delete_after_ms")
+  is Some(@canonical.Number(observed_deletion)) &&
+  observed_deletion == deletion
+}
+
+///|
 fn run_profile_wire(
   policy : String,
   retention : String,
@@ -72,11 +96,7 @@ fn run_profile_wire(
   bootstrap : ClientLocalProductBootstrapProfile,
   effect~ : Bool = false,
 ) -> Result[String, ClientLocalRunPolicyProfileIssue] {
-  let (available, deletion) = match (effect, bootstrap) {
-    (true, _) => (86400000.0, 90000000.0)
-    (false, ConfiguredHttpsHost) => (3600000.0, 7200000.0)
-    (false, StandardLocal | ConfiguredHost) => (86400000.0, 172800000.0)
-  }
+  let (available, deletion) = run_profile_windows(bootstrap, effect)
   product_wire(
     product_object([
       ("version", Json::string("actql-local-run-policy-profile/0.1")),
