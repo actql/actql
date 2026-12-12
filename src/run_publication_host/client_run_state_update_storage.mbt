@@ -181,7 +181,7 @@ pub fn prepare_client_run_state_storage_stop(
     if stopped.advance && update.revision == update.prior_revision {
       return Err(OriginalUnavailable)
     }
-    Ok({ update, run, run_revision: revision, owner: Some(stopped.owner), })
+    Ok({ update, run, run_revision: revision, owner: stopped.owner, })
   })
 }
 

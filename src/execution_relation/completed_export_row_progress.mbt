@@ -256,8 +256,17 @@ fn advance_completed_export_row_frame(
               stream.column_admitted_depths[column],
               depth,
             )
-            let cell = completed_export_progress_cell(stream, cursor)
-            if cell is Null || cell is Captured(@admitted.Null) {
+            // The scalar cursor already holds the exact checked cell. The
+            // admitted cursor consumes its frames, so keep the original
+            // lookup for that branch.
+            let is_null = match wire.cursor {
+              ScalarWire(cell, _) => cell is Null
+              CapturedWire(_) =>
+                completed_export_progress_cell(stream, cursor)
+                is Captured(@admitted.Null)
+              TextWire(_) => false
+            }
+            if is_null {
               stream.column_null_rows[column] += 1
             }
             cursor.column += 1

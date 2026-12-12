@@ -741,6 +741,33 @@ pub fn number_value(w : Writer, value : Double) -> Unit raise EncodeFailure {
     fail(w, InvalidNumber)
   }
   value_start(w)
+  if w.output is MeasureOutput && value >= -999999.0 && value <= 999999.0 {
+    let integer = value.to_int()
+    if integer.to_double() == value {
+      // In this range the canonical spelling is plain signed decimal.
+      // Measuring needs its length without allocating the spelling.
+      let magnitude = Int32::abs(integer)
+      let digits = if magnitude < 10 {
+        1
+      } else if magnitude < 100 {
+        2
+      } else if magnitude < 1000 {
+        3
+      } else if magnitude < 10000 {
+        4
+      } else if magnitude < 100000 {
+        5
+      } else {
+        6
+      }
+      let bytes = digits + (if integer < 0 { 1 } else { 0 })
+      if bytes > w.remaining_bytes {
+        fail_output_bytes(w, bytes)
+      }
+      w.remaining_bytes -= bytes
+      return
+    }
+  }
   ascii(w, value.to_string())
 }
 
@@ -938,10 +965,7 @@ struct OrderedKeyEmitCursor {
 }
 
 ///|
-pub fn start_ordered_key(
-  w : Writer,
-  name : String,
-) -> OrderedKeyEmitCursor raise EncodeFailure {
+fn enter_ordered_key(w : Writer, name : String) -> String? raise EncodeFailure {
   idle(w)
   guard w.frames.last() is Some(OrderedObjectKey(previous, _)) else {
     fail(w, InvalidStructure)
@@ -960,6 +984,15 @@ pub fn start_ordered_key(
   construction_work_step(w, 1)
   w.string_active = true
   observe_construction_field(w)
+  previous
+}
+
+///|
+pub fn start_ordered_key(
+  w : Writer,
+  name : String,
+) -> OrderedKeyEmitCursor raise EncodeFailure {
+  let previous = enter_ordered_key(w, name)
   {
     writer: w,
     text: name,
@@ -972,6 +1005,18 @@ pub fn start_ordered_key(
     },
     done: false,
   }
+}
+
+///|
+fn finish_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
+  ascii(w, "\":")
+  let index = w.frames.length() - 1
+  guard index >= 0 && w.frames[index] is OrderedObjectKey(_, fields) else {
+    fail(w, InvalidStructure)
+  }
+  w.frames[index] = OrderedObjectValue(name, fields + 1)
+  w.string_active = false
+  observe_construction_text(w, name.length(), value=false)
 }
 
 ///|
@@ -1031,15 +1076,8 @@ pub fn advance_ordered_key(
         Int32::min(64, cursor.text.length() - cursor.position)
       cursor.position = quoted_contents(w, cursor.text, cursor.position, end)
       if cursor.position == cursor.text.length() {
-        ascii(w, "\":")
-        let index = w.frames.length() - 1
-        guard index >= 0 && w.frames[index] is OrderedObjectKey(_, fields) else {
-          fail(w, InvalidStructure)
-        }
-        w.frames[index] = OrderedObjectValue(cursor.text, fields + 1)
-        w.string_active = false
+        finish_ordered_key(w, cursor.text)
         cursor.done = true
-        observe_construction_text(w, cursor.text.length(), value=false)
         true
       } else {
         false
@@ -1058,8 +1096,22 @@ pub fn cancel_ordered_key(cursor : OrderedKeyEmitCursor) -> Unit {
 }
 
 ///|
-/// Draining form for bounded names. Resumable callers own the same cursor.
+/// Short keys can complete in one call. Work-controlled and long keys keep
+/// the same resumable ordering, quoting and work boundaries.
 pub fn ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
+  if name.length() <= 64 && !construction_work_active(w) {
+    let previous = enter_ordered_key(w, name)
+    if previous is Some(value) {
+      if name.lexical_compare(value) <= 0 {
+        fail(w, InvalidStructure)
+      }
+      ascii(w, ",")
+    }
+    ascii(w, "\"")
+    quoted_contents(w, name, 0, name.length()) |> ignore
+    finish_ordered_key(w, name)
+    return
+  }
   let cursor = start_ordered_key(w, name)
   while !advance_ordered_key(cursor) {
     ()

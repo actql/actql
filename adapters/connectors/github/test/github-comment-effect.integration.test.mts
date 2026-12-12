@@ -7,13 +7,13 @@ import assert from 'node:assert/strict';
 import {execFileSync, fork} from 'node:child_process';
 import {generateKeyPairSync, sign, verify, type KeyObject} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from
+import {mkdir, mkdtemp, readFile, rm, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
 import {realpathSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {userInfo} from 'node:os';
-import {basename, isAbsolute, join, relative, sep} from 'node:path';
+import {basename, join} from 'node:path';
 import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -22,9 +22,11 @@ import type {FixtureModelPorts} from '../../../../scripts/fixtures/source-multi-
 import {providerBindingOriginals} from '../../../../scripts/fixtures/model-provider-binding-fixture.mjs';
 import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
   '../../../../scripts/fixtures/installed-infer-fixture.mjs';
+import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
 import {observeHostSqlite} from '../../../host-node/fixtures/host-sqlite-observation.mjs';
+import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment,
@@ -223,31 +225,15 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const published = await publishInstalledEffect({effectProfilePath,
     directory: hostRoot, resolveEffectSecret: secret, hostCapacityPolicy: model?.hostCapacityPolicy}) as Published;
   const [mapping] = published.mappings;
-  // Alter the one durable Effect input body (named by the Store's
-  // `effect-source` holding manifest) while the Host is stopped.
+  // Alter the current generation of the held Effect input after the Host stops.
   const alterEffectInput = async () => {
-    const objects: string[] = [];
-    const walk = async (directory: string): Promise<void> => {
-      for (const item of await readdir(directory, {withFileTypes: true})) {
-        const path = join(directory, item.name);
-        if (item.isDirectory()) await walk(path);
-        else if (item.name.endsWith('.json') &&
-            directory.includes('physical-holdings')) {
-          const holding = JSON.parse(await readFile(path, 'utf8'));
-          const store = directory.slice(0,
-            directory.indexOf('physical-holdings'));
-          if (holding.namespace === 'effect-source') {
-            objects.push(...holding.objects.map((object: {cid: string}) =>
-              join(store, 'objects', object.cid.slice(7))));
-          }
-        }
-      }
-    };
-    await walk(hostRoot);
-    assert.equal(objects.length, 1, 'one durable Effect input');
-    const bytes = await readFile(objects[0]);
-    bytes[bytes.length - 1] ^= 0x01;
-    await writeFile(objects[0], bytes);
+    const input = observeEffectInput(hostRoot);
+    assert.equal(input.state, 'sealed');
+    const generation = join(hostRoot, 'results', 'payload-' + input.material.slice(7));
+    const bytes = await readFile(generation);
+    assert.ok(bytes.length > 0);
+    bytes[bytes.length - 1]! ^= 0x01;
+    await writeFile(generation, bytes);
   };
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) => readColdSaved({directory: hostRoot,
     effectProfilePath, authorization: checkpointAuthorization(configuration),
@@ -540,33 +526,29 @@ test('the SQLite observer faults only the used ledger and its original close can
   assert.equal(ledger.isOpen, false);
 });
 
-test('a recovered Ledger whose first close fails is retried by its Host owner, once',
+test('the Host retries the same Journal close after Effect recovery without resending',
   async t => {
     const setup = await installation(t);
     const first = await setup.openHost();
     const {execution} = await submitted(setup, first, 'comment-close-retry',
       [{node_id: 'I_7', comment: 'hello from actql'}]);
     await approvedAndStopped(setup, first, execution);
-    // Interrupt the physical close of the ledger the resumed Host used.
-    const root = realpathSync(setup.hostRoot);
-    const counts = {attempts: 0, closes: 0};
-    observeHostSqlite(t, path => {
-      const fromRoot = relative(root, path);
-      return !isAbsolute(fromRoot) && !fromRoot.split(sep).includes('..') &&
-        basename(path) === 'effect-ledger.sqlite3';
-    }, close => {
-      counts.attempts++;
-      if (counts.attempts === 1) throw new Error('InjectedLedgerCloseFailure');
-      close();
-      counts.closes++;
-    });
-    const {host, state} = await resumed(setup, execution);
+    const fault = failFirstCombinedJournalClose(realpathSync(setup.hostRoot), t.mock);
+    const {host, attached, state} = await resumed(setup, execution);
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    await waitFor(async () => counts.closes === 1);
-    await host.close();
-    // Sent once; the handle was closed once, by a retry of the failed close.
+    await waitFor(async () => (await attached.status()).control?.physical_stop === 'confirmed');
+    fault.arm();
+    let cleanup: {retry(): Promise<unknown>} | undefined;
+    await assert.rejects(host.close(), error => {
+      const shutdown = error as {code?: string; cleanupHandle: {retry(): Promise<unknown>}};
+      assert.equal(shutdown.code, 'InstalledHostCleanupPending');
+      cleanup = shutdown.cleanupHandle;
+      return true;
+    });
+    fault.assertPending();
+    await cleanup!.retry();
+    fault.assertClosed();
     assert.equal(commentSends(setup.api).length, 1);
-    assert.deepEqual(counts, {attempts: 2, closes: 1});
   });
 
 test('a pull request or another repository\'s Issue is refused before any approval or send',

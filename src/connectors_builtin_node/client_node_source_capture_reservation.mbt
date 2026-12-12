@@ -638,13 +638,21 @@ pub fn client_prepare_node_source_capture(
     }
     let original = @utf8.encode(wire)
     let semantic_cid = "sha256:" + @sha.hex(original)
-    if retained.any(holding => holding.semantic_cid == semantic_cid) {
+    if retained
+      .iter()
+      .find_first(holding => holding.semantic_cid == semantic_cid)
+      is Some(holding) {
       return client_authorize_node_source_capture_read(
           journal, run, run_id, definition_cid,
         )
         .bind(admitted => {
-          client_read_node_source_capture(
-            admitted, retained, private_store, semantic_cid, size, key,
+          read_node_source_capture_holding(
+            admitted,
+            private_store,
+            holding,
+            size,
+            key,
+            rows => read_node_source_capture_roster(rows, admitted, retained),
           )
         })
         .bind(bytes => {
@@ -942,47 +950,61 @@ fn read_node_source_capture_roster(
 }
 
 ///|
-#export_name("clientReadNodeSourceCaptureReferences")
-pub fn client_read_node_source_capture_references(
+pub struct ClientNodeSourceCaptureRoster {
+  priv admitted : ClientNodeSourceCaptureRead
+  priv holdings : FixedArray[SourceCaptureHolding]
+}
+
+///|
+#export_name("clientOpenNodeSourceCaptureRoster")
+pub fn client_open_node_source_capture_roster(
   admitted : ClientNodeSourceCaptureRead,
   retained : FixedArray[SourceCaptureHolding],
-  private_store : String,
-  key : Bytes,
-) -> Result[FixedArray[String], @node_journal.HostError] {
+) -> Result[ClientNodeSourceCaptureRoster, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
   )
-  let { journal, run, .. } = admitted
-  journal
+  admitted.journal
   .read_snapshot(rows => {
-    if read_node_source_capture_roster(rows, admitted, retained) &&
-      retained.all(holding => {
-        read_node_source_capture_file(
-          private_store,
-          holding,
-          key,
-          run.fund_body,
-        )
-        is Ok(_)
-      }) &&
-      (run.current)() {
-      Ok(retained.map(holding => holding.semantic_cid))
+    if read_node_source_capture_roster(rows, admitted, retained) {
+      Ok({ admitted, holdings: retained, })
     } else {
       Err(unavailable)
     }
   })
-  .bind(value => value)
+  .bind(result => result)
 }
 
 ///|
 #export_name("clientReadNodeSourceCapture")
 pub fn client_read_node_source_capture(
-  admitted : ClientNodeSourceCaptureRead,
-  retained : FixedArray[SourceCaptureHolding],
+  roster : ClientNodeSourceCaptureRoster,
   private_store : String,
-  semantic_cid : String,
+  index : Int32,
   max_bytes : Int32,
   key : Bytes,
+) -> Result[Bytes, @node_journal.HostError] {
+  guard index >= 0 && index < roster.holdings.length() else {
+    return Err(node_publication_coded_error("SourceCaptureCustodyUnavailable"))
+  }
+  read_node_source_capture_holding(
+    roster.admitted,
+    private_store,
+    roster.holdings[index],
+    max_bytes,
+    key,
+    rows => source_capture_read_is_current(rows, roster.admitted),
+  )
+}
+
+///|
+fn read_node_source_capture_holding(
+  admitted : ClientNodeSourceCaptureRead,
+  private_store : String,
+  holding : SourceCaptureHolding,
+  max_bytes : Int32,
+  key : Bytes,
+  current : (@node_journal.ReadRows) -> Bool,
 ) -> Result[Bytes, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
@@ -998,29 +1020,19 @@ pub fn client_read_node_source_capture(
   let { journal, run, .. } = admitted
   journal
   .read_snapshot(rows => {
-    guard read_node_source_capture_roster(rows, admitted, retained) &&
-      (run.current)() else {
+    guard current(rows) && holding.bytes <= max_envelope else {
       return Err(unavailable)
     }
-    for holding in retained {
-      if holding.semantic_cid == semantic_cid && holding.bytes <= max_envelope {
-        return read_node_source_capture_file(
-          private_store,
-          holding,
-          key,
-          run.fund_body,
-        ).bind(body => {
-          if body.length() <= max_bytes && (run.current)() {
-            Ok(body)
-          } else {
-            Err(unavailable)
-          }
-        })
-      }
-    }
-    Err(unavailable)
+    read_node_source_capture_file(private_store, holding, key, run.fund_body).bind(body => {
+        if body.length() <= max_bytes && (run.current)() {
+          Ok(body)
+        } else {
+          Err(unavailable)
+        }
+      },
+    )
   })
-  .bind(value => value)
+  .bind(result => result)
 }
 
 ///|
@@ -1218,7 +1230,8 @@ pub fn client_select_node_source_capture_cleanup(
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
-  let terminal = saved.model_original_retirement_preimage() is Some(_) ||
+  let terminal = saved.model_original_retirement_preimage(source_capture=true)
+    is Some(_) ||
     saved.published_source_capture_retirement_preimage() is Some(_)
   let (snapshot, _, _) = saved.originals()
   guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
@@ -1496,7 +1509,7 @@ pub fn client_begin_node_source_capture_retirement(
   let selected = cleanup.selection
   let { journal, original, target, point: before, reservation, current, .. } = selected
   let (needs_publication, original) = match
-    saved.model_original_retirement_preimage() {
+    saved.model_original_retirement_preimage(source_capture=true) {
     Some(_) => (false, original)
     None if cold &&
       saved.published_source_capture_retirement_preimage() is Some(_) =>

@@ -606,7 +606,9 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
       if (modelToken !== undefined) {
         restoredModelInput = {
           token: modelToken, snapshot: modelToken.snapshot!,
-          sendSlots: () => modelController!.state(modelRecord!.inventory).slots,
+          ...(modelRecord!.restored === undefined
+            ? {sendSlots: () => modelController!.state(modelRecord!.inventory).slots}
+            : {sendMask: modelRecord!.restored.sendMask}),
           savedScope: modelController!.savedScope(modelPlan!, acquired.prepared, infer!, modelToken),
         };
         current();
@@ -641,7 +643,9 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
       modelPlan = plan;
       const restoredInput = restoredModelInput ?? (modelToken === undefined ? undefined : {
         token: modelToken, snapshot: modelToken.snapshot!,
-        sendSlots: () => modelController!.state(modelRecord!.inventory).slots,
+        ...(modelRecord!.restored === undefined
+            ? {sendSlots: () => modelController!.state(modelRecord!.inventory).slots}
+            : {sendMask: modelRecord!.restored.sendMask}),
         savedScope: modelController!.savedScope(plan, acquired.prepared, infer, modelToken),
       });
       if (savedOriginal && multiple && checked(

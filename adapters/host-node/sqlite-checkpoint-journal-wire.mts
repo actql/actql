@@ -1,28 +1,9 @@
-import type {WireCheckpointSummary} from '../../packages/client-wire/index.d.ts';
-import type {AdmissionRow, CheckpointRow, PreparationRow} from './sqlite-checkpoint-journal-storage.mjs';
+import type {AdmissionRow, PreparationRow} from './sqlite-checkpoint-journal-storage.mjs';
 
 type ReviewerIdentity = Readonly<{keyId?: unknown; reviewerId?: unknown}>;
 export type ResumeBinding = Readonly<{authorizationContextCid?: unknown; environmentBindingCid?: unknown}>;
 type CoreResult<Result extends object> = Readonly<{ok: true}> & Result;
 type CoreFailure = Readonly<{ok: false; detail?: unknown; issue: string}>;
-
-// Shape of the wire already admitted by checkpoint_runtime before projection.
-// Retain its original snake_case fields until the inspection view is built.
-export type CheckpointArtifact = Readonly<{
-  checkpoint_id: string; checkpoint_cid: string;
-  continuation_state_cid: string; review_projection_cid: string;
-  required_artifact: Readonly<{artifact_type: string; artifact_cid: string}>;
-  phase: WireCheckpointSummary['phase']; kind: WireCheckpointSummary['kind'];
-  requirements: readonly string[]; reason_code: string; human_summary: string;
-  created_at: string; expires_at: string;
-}> & (Readonly<{
-  run_id?: never; run_definition_cid?: never;
-  subject: Readonly<{kind: 'prepare_attempt'; prepare_attempt_id: string; continuation: 'start_run'}>;
-}> | Readonly<{
-  run_id: string; run_definition_cid: string;
-  subject: Readonly<{kind: 'run_unit'; run_id: string; unit_id: string;
-    continuation: 'resume_unit'; prepare_attempt_id?: never}>;
-}>);
 
 export const fail: (code: string, cause?: unknown) => never = (code, cause) => {
   throw Object.assign(new Error(code, {cause}), {code});
@@ -136,42 +117,6 @@ export function configurationBinding(value: unknown) {
     fail('InvalidConfigurationBinding');
   }
   return value;
-}
-
-// Safe inspection view: identities, the review subject reference, and the
-// non-restricted metadata sealed in the Checkpoint. No review projection
-// contents, evidence, or Host authority configuration are returned.
-export function checkpointView(
-  wire: string,
-  row: Pick<CheckpointRow, 'decision_subject_cid' | 'requested_claims_json' | 'closure' | 'resolution_cid'>,
-) {
-  const artifact = JSON.parse(wire) as CheckpointArtifact;
-  return Object.freeze({
-    checkpointCid: artifact.checkpoint_cid,
-    checkpointId: artifact.checkpoint_id,
-    runId: artifact.run_id ?? null,
-    runDefinitionCid: artifact.run_definition_cid ?? null,
-    prepareAttemptId: artifact.subject.prepare_attempt_id ?? null,
-    subject: Object.freeze({...artifact.subject}),
-    phase: artifact.phase,
-    kind: artifact.kind,
-    requiredArtifact: Object.freeze({
-      type: artifact.required_artifact.artifact_type,
-      cid: artifact.required_artifact.artifact_cid,
-    }),
-    reviewProjectionCid: artifact.review_projection_cid,
-    continuationStateCid: artifact.continuation_state_cid,
-    requirements: Object.freeze([...artifact.requirements]),
-    reasonCode: artifact.reason_code,
-    humanSummary: artifact.human_summary,
-    createdAt: artifact.created_at,
-    expiresAt: artifact.expires_at,
-    decisionSubjectCid: row.decision_subject_cid === '' ? null :
-      row.decision_subject_cid,
-    requestedClaims: Object.freeze(JSON.parse(row.requested_claims_json) as string[]),
-    closure: row.closure,
-    resolutionCid: row.resolution_cid === '' ? null : row.resolution_cid,
-  });
 }
 
 export function preparationView(row: PreparationRow) {

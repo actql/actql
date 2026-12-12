@@ -78,6 +78,7 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
   'adapters/connectors/salesforce/test/salesforce-effect-site.fixture.mjs',
   'scripts/fixtures/client-effect-cancellation.child.mjs',
   'adapters/site-node/https-exchange-fixture.mjs',
+  'adapters/site-node/combined-journal-close.fixture.mjs',
   'scripts/owned-scratch.mjs',
   'packages/sdk/fixtures/values.json',
   'packages/sdk/fixtures/values.environment.json',

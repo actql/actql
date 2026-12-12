@@ -9,7 +9,8 @@ pub struct ClientNodeTargetReadResume {
 
 ///|
 pub(all) struct ClientNodeTargetCheckpointReplacement {
-  opened : ClientNodeTargetReadResume
+  opened : ClientNodeTargetReadResume?
+  model : ClientNodeModelEffectReplacement?
   capture : @publication_host.ClientEffectCaptureOriginal
 }
 
@@ -207,6 +208,7 @@ pub fn client_open_node_target_read_resume(
         (bytes, nodes, depth) => {
           access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
         },
+        peak => access.fund_saved_task(peak),
         stage => {
           client_fund_node_submitted_journal_decode(stage, fund_submission)
         },
@@ -356,6 +358,79 @@ fn prepare_node_target_checkpoint_replacement(
     prepared.write_plan(clock()).map(plan => (plan, prepared.next))
   })
   .map_err(issue => Replacement(issue))
+}
+
+///|
+fn prepare_node_effect_checkpoint_replacement(
+  loan : @node_sqlite.SqliteRecordLoan,
+  replacement : ClientNodeTargetCheckpointReplacement,
+  next : @checkpoint.SealedCheckpoint,
+  next_binding : @checkpoint.ResumeBinding,
+  approval : @publication_host.ClientEffectCheckpointAuthorization,
+  claims : FixedArray[@publication_host.ClientEffectDispatchClaim],
+  at : String,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[
+  (
+    @publication_host.ClientJournalPhysicalWritePlan,
+    @publication_host.ClientCheckpointJournalRecord,
+  ),
+  ClientNodeEffectResolutionIssue,
+] {
+  match (replacement.opened, replacement.model) {
+    (Some(opened), None) =>
+      prepare_node_target_checkpoint_replacement(
+        loan,
+        opened,
+        replacement.capture,
+        next,
+        approval,
+        claims,
+        at,
+        access,
+        clock,
+      )
+    (None, Some(model)) => {
+      let target = model.target
+      let read = node_checkpoint_reader(loan, access)
+      let locator_key = @publication_host.client_checkpoint_locator_key(
+        target.scope.authority_scope_cid,
+        target.checkpoint_id,
+      )
+      guard read("client_checkpoint_id_index", locator_key) is Ok(Some(row)) &&
+        @publication_host.decode_client_checkpoint_locator(row) is Ok(locator) &&
+        locator.checkpoint_cid == target.checkpoint_cid &&
+        read(
+          "client_runs",
+          @publication_host.client_request_scope_cid(locator.request),
+        )
+        is Ok(Some(run)) else {
+        return Err(Changed)
+      }
+      @publication_host.prepare_client_checkpoint_replacement(
+        run,
+        row,
+        model.lease.claim,
+        model.binding,
+        target.scope.store_binding,
+        clock(),
+        next,
+        at,
+        access.fund_nested,
+        stage => client_fund_node_run_journal_decode(stage, access.fund_run),
+        effect_authorization=Some(approval),
+        model_lease=Some(model.lease),
+        next_binding=Some(next_binding),
+        target_capture=Some((replacement.capture, claims)),
+      )
+      .bind(prepared => {
+        prepared.write_plan(clock()).map(plan => (plan, prepared.next))
+      })
+      .map_err(issue => Replacement(issue))
+    }
+    _ => Err(Changed)
+  }
 }
 
 ///|

@@ -122,6 +122,7 @@ pub fn client_restore_node_values_start(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  reopen_debug : Bool,
 ) -> Result[(ClientNodePendingStart, ClientNodeValuesPublication), String] {
   if !current() {
     return Err("ClientRunStartDenied")
@@ -148,6 +149,7 @@ pub fn client_restore_node_values_start(
       }
     },
     2,
+    reopen_debug~,
   )
   if !current() {
     return Err("ClientRunStartDenied")
@@ -185,6 +187,7 @@ fn prepare_node_values_start_step(
   fund_decode : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  debug_entry~ : @publication_host.ClientCombinedDebugAcceptedEntry? = None,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesStartStep,
   @publication_host.ClientLocalNodeValuesStartIssue[Int32],
@@ -220,6 +223,7 @@ fn prepare_node_values_start_step(
     },
     2,
     dispatch~,
+    debug_entry~,
   )
   if !current() {
     return Err(@publication_host.Observation(1))
@@ -355,6 +359,44 @@ pub fn client_observe_node_values_dispatch_step(
 struct ClientNodeValuesPhysicalClaim {
   step : @publication_host.ClientLocalNodeValuesStartStep
   receipt : @publication_host.ClientLocalNodeValuesExecutionOwnerReceipt
+  sample_start : @publication_host.ClientJournalPhysicalMutation?
+  mut debug_boundary : @publication_host.ClientCombinedDebugTaskBoundary?
+}
+
+///|
+#export_name("clientNodeValuesDispatchRevision")
+pub fn client_node_values_dispatch_revision(
+  dispatch : @publication_host.ClientLocalNodeValuesObservedStartStep,
+) -> Int64 {
+  dispatch.revision()
+}
+
+///|
+#export_name("clientRecordNodeValuesDebugBoundary")
+pub fn client_record_node_values_debug_boundary(
+  claim : ClientNodeValuesPhysicalClaim,
+  boundary : @publication_host.ClientCombinedDebugTaskBoundary,
+) -> Bool {
+  guard claim.sample_start is Some(_) &&
+    claim.step.accept_debug_boundary(claim.debug_boundary, boundary) else {
+    return false
+  }
+  claim.debug_boundary = Some(boundary)
+  true
+}
+
+///|
+#export_name("clientNodeValuesPhysicalSampleRevision")
+pub fn client_node_values_physical_sample_revision(
+  claim : ClientNodeValuesPhysicalClaim,
+) -> Int32 {
+  match claim.sample_start {
+    Some(sample) =>
+      @publication_host.decode_client_relation_sample_start(sample.body)
+      .map(start => start.start_revision)
+      .unwrap_or(0)
+    None => 0
+  }
 }
 
 ///|
@@ -373,6 +415,8 @@ pub fn client_prepare_node_values_physical_claim(
   fund_decode : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  debug_entry : @publication_host.ClientCombinedDebugAcceptedEntry?,
+  sample_profile : @client_local_host.ClientCheckedRelationSampleProfile?,
 ) -> Result[
   ClientNodeValuesPhysicalClaim,
   @publication_host.ClientLocalNodeValuesStartIssue[Int32],
@@ -403,11 +447,32 @@ pub fn client_prepare_node_values_physical_claim(
     fund_decode,
     fund_encode,
     current,
+    debug_entry~,
   ).bind(step => {
+    let sample_start = match sample_profile {
+      None => None
+      Some(profile) => {
+        let (admission, resolved, _, compiled, _) = @client_local_host.installed_relation_sample_profile_start_original(
+          profile,
+        )
+        guard debug_entry is Some(_) &&
+          @publication_host.client_local_node_values_sample_start(
+            step, compiled, admission, resolved, fund_encode,
+          )
+          is Some(sample) &&
+          current() else {
+          return Err(@publication_host.ChangedOriginal)
+        }
+        Some(sample)
+      }
+    }
+    guard debug_entry is None || sample_start is Some(_) else {
+      return Err(@publication_host.ChangedOriginal)
+    }
     @publication_host.prepare_client_local_node_values_execution_owner_receipt(
       step, owner,
     )
-    .map(receipt => { step, receipt, })
+    .map(receipt => { step, receipt, sample_start, debug_boundary: None, })
     .map_err(_ => @publication_host.ChangedOriginal)
   })
 }
@@ -429,7 +494,18 @@ pub fn client_visit_node_values_physical_claim_storage(
     None,
     body,
     mutation,
-  )
+  ) &&
+  (match claim.sample_start {
+    None => true
+    Some(sample) =>
+      client_visit_node_submission_mutation(
+        sample.target.namespace_name,
+        sample.target.key,
+        None,
+        sample.body,
+        mutation,
+      )
+  })
 }
 
 ///|

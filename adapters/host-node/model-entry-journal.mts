@@ -5,7 +5,7 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
-import type {SourceCaptureStore} from './acquired-effect-continuation.mjs';
+import type {OpenedSourceCaptures, SourceCaptureStore} from './acquired-effect-continuation.mjs';
 import type {openSourceCaptureFiles, SourceCaptureFileHolding} from './local-continuation-evidence.mjs';
 import {createInferEntryPersistenceGate, type ModelCallReceipt} from './infer-entry-persistence.mjs';
 import type {ModelCallJournal, SelectNodeModelJournal} from './installed-model-continuation.mjs';
@@ -177,10 +177,8 @@ type SourceCaptureRuntime = Readonly<{
   clientNodeSourceCaptureCiphertext(prepared: object): unknown;
   clientConfirmNodeSourceCaptureRoster(prepared: object, synced: readonly SourceCaptureFileHolding[]): unknown;
   clientConfirmNodeSourceCapture(prepared: object, retained: readonly SourceCaptureFileHolding[], directory: string): unknown;
-  clientReadNodeSourceCaptureReferences(admitted: object, retained: readonly SourceCaptureFileHolding[], directory: string,
-    key: Uint8Array): unknown;
-  clientReadNodeSourceCapture(admitted: object, retained: readonly SourceCaptureFileHolding[], directory: string,
-    captureCid: string, maxBytes: number, key: Uint8Array): unknown;
+  clientOpenNodeSourceCaptureRoster(admitted: object, retained: readonly SourceCaptureFileHolding[]): unknown;
+  clientReadNodeSourceCapture(roster: object, directory: string, index: number, maxBytes: number, key: Uint8Array): unknown;
 }>;
 
 type SourceCaptureFiles = ReturnType<typeof openSourceCaptureFiles>;
@@ -206,7 +204,9 @@ function sourceCaptureUnavailable() {
 
 export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
   run: Omit<Run, 'fundEntry'>, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
-  assertOwnerCurrent: () => void, physicalClaim?: object): Omit<SourceCaptureStore, 'retireComputationSources'> {
+  assertOwnerCurrent: () => void, physicalClaim?: object): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
+    openComputationSources(view: Readonly<{runId: string; runDefinitionCid: string}>): Promise<OpenedSourceCaptures>;
+  }> {
   const runtime = moon as SourceCaptureRuntime;
   const original = modelRunOriginal({...run, current() {assertOwnerCurrent(); return run.current();}});
   function current() {
@@ -240,21 +240,14 @@ export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Jo
       const synced = await files.read(runId, keyId, definitionCid, current);
       return receive<string>(runtime.clientConfirmNodeSourceCapture(prepared, synced.retained, files.privateStore));
     },
-    async computationSourceReferences({runId, runDefinitionCid}) {
+    async openComputationSources({runId, runDefinitionCid}) {
       const {keyId, retained, admitted} = await read(runId, runDefinitionCid);
-      return withKey(({key}) => {
+      const roster = receive<object>(runtime.clientOpenNodeSourceCaptureRoster(admitted, retained));
+      return {references: retained.map(holding => holding.semantic_cid), read: (index, maxBytes) => withKey(({key}) => {
         current();
         if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
-        return receive<readonly string[]>(runtime.clientReadNodeSourceCaptureReferences(admitted, retained, files.privateStore, key));
-      });
-    },
-    async readComputationSource({runId, runDefinitionCid}, captureCid, maxBytes) {
-      const {keyId, retained, admitted} = await read(runId, runDefinitionCid);
-      return withKey(({key}) => {
-        current();
-        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
-        return Buffer.from(receive<Uint8Array>(runtime.clientReadNodeSourceCapture(admitted, retained, files.privateStore, captureCid, maxBytes, key)));
-      });
+        return Buffer.from(receive<Uint8Array>(runtime.clientReadNodeSourceCapture(roster, files.privateStore, index, maxBytes, key)));
+      })};
     },
   });
 }

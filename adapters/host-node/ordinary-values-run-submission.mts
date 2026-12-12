@@ -13,7 +13,7 @@ import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {NodeValuesSourceSubmissionOriginal, NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
-import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
+import type {installNodeClientDispatchOwner, RetainedDebugEntry} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
@@ -49,7 +49,8 @@ type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
       prepareSources(): Promise<PreparedSources>}>
 );
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
-type RetainedRun = Readonly<{saved: object; definitionWire: string; valuesRetention?: object}>;
+type RetainedRun = Readonly<{saved: object; definitionWire: string; valuesRetention?: object;
+  debug?: {entry: RetainedDebugEntry; profile: string}}>;
 type EffectFirstWrite = Parameters<NodeValuesSubmissionOriginal['effectFirstWrite']>[0];
 type EffectCheckpointGate = Readonly<{
   body: object | string;
@@ -69,7 +70,8 @@ type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: strin
 type PersistEffectTargetCheckpoint = (input: EffectCheckpointGate, continuation: string,
   review: string) => Promise<EffectCheckpointReceipt>;
 type PhysicalEffect = Parameters<NodeValuesPhysicalContinuation<unknown>>;
-type TargetCheckpointReplacement = Readonly<{opened: object; capture: object}>;
+type EffectCheckpointReplacement = Readonly<{capture: object} &
+  ({opened: object; model?: never} | {opened?: never; model: object})>;
 type EffectWaitFunding = Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody' | 'fundRun' | 'fundEncode'>;
 type EffectWaitAccess = Readonly<{current(): boolean; fund_body(bytes: bigint): boolean;
   fund_run: NodeValuesSubmissionOriginal['fundRun']; fund_nested: NodeValuesSubmissionOriginal['fundEncode']}>;
@@ -79,7 +81,7 @@ type EffectWaitingRuntime = Readonly<{
     at: string, access: EffectWaitAccess,
     approval: string, continuation: string, review: string,
     storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
-    maxReservations: bigint, resumed: TargetCheckpointReplacement | undefined, clock: (() => bigint) | undefined): SynchronousRuntimeData;
+    maxReservations: bigint, resumed: EffectCheckpointReplacement | undefined, clock: (() => bigint) | undefined): SynchronousRuntimeData;
   clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1] | undefined,
     body: string, binding: Readonly<{authorization_context_cid: string; environment_binding_cid: string}>,
     at: string, fundRun: NodeValuesSubmissionOriginal['fundRun'],
@@ -88,7 +90,7 @@ type EffectWaitingRuntime = Readonly<{
     assertCurrent: () => void, approval: string, continuation: string, review: unknown,
     storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
     maxReservations: bigint, capture: EffectCheckpointCapture,
-    resumed: TargetCheckpointReplacement | undefined, access: EffectWaitAccess | undefined,
+    resumed: EffectCheckpointReplacement | undefined, access: EffectWaitAccess | undefined,
     clock: (() => bigint) | undefined): SynchronousRuntimeData;
 }>;
 type EffectStart = Readonly<{
@@ -125,6 +127,7 @@ type Installation = Readonly<{
   now(): string;
   observeAdmission?(ref: Reference, requestId: string): void;
   authorizeAdmission?(submission: Submission): void;
+  debugProfile?(submission: Submission, intent: object): Readonly<{profile: string; current(): boolean}> | undefined;
   prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSourceSubmissionOriginal,
     retained?: Omit<RetainedRun, 'saved'>): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
@@ -200,13 +203,17 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
   }
 
   function admitAndStart(submission: Submission, prepared: NodeValuesSourceSubmissionOriginal, bound: BoundPlan,
-      policy: InstalledPolicy, sources?: PreparedSources, retained?: Readonly<{saved: object; ref: Reference}>) {
+      policy: InstalledPolicy, sources?: PreparedSources, retained?: RetainedRun & {ref: Reference},
+      debugEntry?: ReturnType<NonNullable<Installation['debugProfile']>>) {
     const {plan, requested, managedRun} = bound;
     const definition = plan.runDefinition;
     if (!isDispatchDefinition(definition) ||
         prepared.current() !== true) throw unavailable();
     const {referenceWire, intent, authorityScopeCid, observedAt, maxRecords,
       current, fundBody, fundSubmission, fundRun, fundEncode} = prepared;
+    const currentAdmission = debugEntry === undefined ? current : () =>
+      current() === true && debugEntry.current();
+    const sampleProfile = debugEntry?.profile ?? retained?.debug?.profile;
     const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid: definition.identity});
     if (retained !== undefined && (retained.ref.namespaceId !== ref.namespaceId ||
         retained.ref.authorityScopeCid !== ref.authorityScopeCid || retained.ref.runDefinitionCid !== ref.runDefinitionCid)) {
@@ -223,7 +230,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const {sourceOriginals, ...dispatchSources} = sources ?? {};
     const admission = {
       request: requested, intent, referenceWire, scope: authorityScopeCid,
-      submissionObservedAt: observedAt, maxRecords, current,
+      submissionObservedAt: observedAt, maxRecords, current: currentAdmission,
       selectPublicationBinding, fundBody, fundDecode: fundSubmission, fundConstruction: fundEncode,
       sourceOriginals: sourceOriginals?.(),
     };
@@ -235,7 +242,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       const restore = (compiled: object, original: object, retention?: object) =>
         restoreNodeValuesStart(moon, journal.store, retained.saved, compiled, original,
           requested, selectPublicationBinding(original), policy.original, admission.sourceOriginals?.originals,
-          retention, fundBody, fundEncode, current);
+          retention, fundBody, fundEncode, current, retained.debug !== undefined);
       if ('capturedTask' in bound) {
         restored = control.withNodeCapturedTaskJournalOriginals(bound.plan.compiled, definition, restore);
       } else {
@@ -276,7 +283,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
       ...dispatchOriginal, plan, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
       fundDecode: fundRun, fundEncode, bindSourceCaptures,
-      authorizeRunStart: selected => authorizeStart(submission, selected),
+      authorizeRunStart: selected => retained?.debug === undefined ? authorizeStart(submission, selected) :
+        retained.debug.entry.assertCurrent(),
       ...(publication === undefined ? {} : {observePublication: publication.observe}),
       allowPreworkCancellation: original.allowPreworkCancellation,
       ...(original.settle === undefined ? {} : {
@@ -289,6 +297,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       reserved => original.failPreDispatch!(submission, reserved, current, policy));
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...dispatchSources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
+        ...(sampleProfile === undefined ? {} : {combinedDebugEntry: true, sampleProfile,
+          retainedDebugEntry: retained?.debug?.entry}),
         ...(publication === undefined ? {} :
           {completePublication: publication.complete,
             completeModelPublication: bound.model === true ? publication.completeModelPublication : undefined,
@@ -315,10 +325,19 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       return observeFailure(error);
     }
     const {bound, policy} = selected;
+    let debugEntry: ReturnType<NonNullable<Installation['debugProfile']>>;
+    try {
+      debugEntry = original.debugProfile?.(submission, prepared.intent);
+      if (debugEntry !== undefined && (!('compilation' in bound) || 'prepareSources' in bound)) {
+        throw Object.assign(new Error('ClientProgramUnsupported'), {code: 'ClientProgramUnsupported'});
+      }
+    } catch (error) {
+      return observeFailure(error);
+    }
     if (bound.model === true && original.bindModelJournal === undefined) throw unavailable();
     return 'prepareSources' in bound && bound.prepareSources !== undefined
       ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources), observeFailure)
-      : admitAndStart(submission, prepared, bound, policy);
+      : admitAndStart(submission, prepared, bound, policy, undefined, undefined, debugEntry);
   }
 
   async function resumeRetainedRun(prepared: NodeValuesSourceSubmissionOriginal, ref: Reference, retained: RetainedRun) {
@@ -337,14 +356,14 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const {bound, policy} = selected;
     if (bound.model === true || bound.terminal === true) throw unavailable();
     const sources = 'capturedTask' in bound ? await bound.prepareSources() : undefined;
-    await admitAndStart(request, prepared, bound, policy, sources, {saved: retained.saved, ref});
+    await admitAndStart(request, prepared, bound, policy, sources, {...retained, ref});
   }
 
   function bindEffectCheckpoint({current, fundBody, fundRun, fundEncode}: EffectWaitFunding,
       claim: PhysicalEffect[1] | undefined, assertSameOwner: () => void, fundEvidence: (bytes: bigint) => boolean,
-      resumed?: TargetCheckpointReplacement, clock?: () => bigint) {
+      resumed?: EffectCheckpointReplacement, clock?: () => bigint) {
     const runtime = moon as EffectWaitingRuntime;
-    let confirmed: Readonly<{cid: string; observe(): boolean}> | undefined;
+    let confirmed: Readonly<{cid: string; observe(): boolean; matchesRun(row: object): boolean}> | undefined;
     const checkpointInput = (gate: EffectCheckpointGate) => {
       const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
       return {
@@ -371,7 +390,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const receiptOf = (receipt: SynchronousRuntimeData) => {
       const runStateWire = runtimeField(receipt, 3) as string;
       const checkpointCid = runtimeField(receipt, 0) as string;
-      confirmed = {cid: checkpointCid, observe: runtimeField(receipt, 4) as () => boolean};
+      confirmed = {cid: checkpointCid, observe: runtimeField(receipt, 4) as () => boolean,
+        matchesRun: runtimeField(receipt, 5) as (row: object) => boolean};
       return Object.freeze({checkpointCid,
         checkpointId: runtimeField(receipt, 1) as string, runId: runtimeField(receipt, 2) as string,
         runState: JSON.parse(runStateWire) as WireRunState, runStateWire});
@@ -389,14 +409,14 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         access, approval, continuation, review, {...evidence, fund: fundEvidence}, evidenceLimit, resumed, clock));
     });
     return {persist, persistTarget, observe(checkpointCid: string) {
-      return confirmed?.cid === checkpointCid ? confirmed.observe() : undefined;
+      return confirmed?.cid === checkpointCid ? confirmed.observe() && confirmed.matchesRun : undefined;
     }};
   }
 
   return Object.freeze(Object.assign(submit, {
     resumeRetainedRun,
     selectPublicationBinding,
-    bindTargetResumeCheckpoint(funding: EffectWaitFunding, resumed: TargetCheckpointReplacement,
+    bindResumedEffectCheckpoint(funding: EffectWaitFunding, resumed: EffectCheckpointReplacement,
         fundEvidence: (bytes: bigint) => boolean, clock: () => bigint) {
       return bindEffectCheckpoint(funding, undefined, () => {}, fundEvidence, resumed, clock);
     },
@@ -434,7 +454,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
               persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget, retainExecution(execution) {
                 const observe = bindStop(execution, waiting.observe);
                 scope.retainExecution(execution, (receipt, outcome) => {
-                  if (checkpoint !== undefined) return observe(receipt, {checkpoint});
+                  if (checkpoint !== undefined) return observe(receipt, {checkpoint,
+                    causes: {...stopFacts(ref, false), failureObserved: false}});
                   const failureObserved = outcome === 'failed';
                   return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved}});
                 });

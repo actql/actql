@@ -1242,9 +1242,7 @@ test('public HTTP Client resumes an installed Salesforce Effect after restart',
     const acquiredEffectLookup = await ownerClient.lookupSubmission(acquiredEffectSubmissionRef);
     assert.equal(acquiredEffectLookup.kind, 'ready');
     assert.deepEqual(acquiredEffectLookup.admission.ref, admitted.ref);
-    await waitFor(() => diagnostics.some(item =>
-      item.name === 'effect_start_failed'));
-    assert.equal((await admitted.status()).status, 'failed');
+    await waitFor(async () => (await admitted.status()).status === 'failed');
     assert.equal(setup.queries().length, queriesBefore + 1);
     assert.equal(setup.org.seen.filter(item => item.method === 'PATCH')
       .length, 0);

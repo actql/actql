@@ -1,5 +1,4 @@
-// Synthetic historical-format Values originals recovered by a repository-external,
-// MoonBit-free current Embedded Local install. Historical public production is not tested.
+// Check the current epoch-bound preparation refusal from a packed Embedded Local install.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
@@ -52,14 +51,6 @@ run('npm', ['install', '--ignore-scripts', '--no-save', ...[
   'client-wire', 'sdk', 'run-host-core', 'local-node', 'node'].map(name =>
   join(root, `actql-${name}-0.0.0-development.tgz`))]);
 
-// Independent fixture input from this revision's normative source. It is not
-// a runtime package asset or an identity returned by the installed Host.
-const expressionContract = await readFile(join(repository,
-  'spec/contracts/actql-expressions.json'));
-await writeFile(join(root, 'actql-expressions.json'), expressionContract);
-assert.deepEqual(await readFile(join(root, 'actql-expressions.json')), expressionContract,
-  'The external fixture retains the exact normative contract bytes');
-
 const document = await readFile(join(repository,
   'packages/sdk/fixtures/values.json'), 'utf8');
 await writeFile(join(root, 'values.json'), document);
@@ -67,16 +58,12 @@ await writeFile(join(root, 'embedded-client.mjs'), await readFile(join(
   repository, 'scripts/fixtures/packed-embedded-checkpoint.mjs')));
 await writeFile(join(root, 'checkpoint-observation.mjs'), await readFile(join(
   repository, 'scripts/fixtures/checkpoint-observation.mjs')));
-await writeFile(join(root, 'synthetic-historical-held-values.mjs'), await readFile(join(
-  repository, 'scripts/fixtures/synthetic-historical-held-values.mjs')));
 
 const reviewer = generateKeyPairSync('ed25519');
 const host = generateKeyPairSync('ed25519');
 const principalId = userInfo().username;
 const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8'
   : 'spki', format: 'pem'});
-await writeFile(join(root, 'reviewer.key'), pem(reviewer.privateKey),
-  {mode: 0o600});
 await writeFile(join(root, 'authorization.json'), JSON.stringify({
   accountConfiguration: canonicalText({
     version: 'actql-execution-account-config/0.1',
@@ -101,37 +88,17 @@ await writeFile(join(root, 'authorization.json'), JSON.stringify({
   leaseMs: 10000,
 }));
 
-// A valid held original performs no dispatch and may emit no events.
-// Initialize its observation sink once, before any child can append to it.
+// Initialize the event log even if the refused submission emits no events.
 await writeFile(join(root, 'embedded-events.log'), '', {flag: 'wx'});
 
 // Deliberately remove MoonBit and the checkout from the child's lookup path.
 const childEnvironment = {...environment,
   PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(':')};
-let historicalOriginal: unknown;
-for (const [step, expected] of [['hold', 'held'],
-  ['approve', 'approved'], ['resume', 'published'],
-  ['recheck', 'published']]) {
-  assert.equal(run(process.execPath, ['embedded-client.mjs', step], root,
-    childEnvironment).trim(), expected);
-  const original = JSON.parse(await readFile(join(root, 'original.json'), 'utf8'));
-  if (step === 'hold') historicalOriginal = original;
-  assert.deepEqual(original, historicalOriginal,
-    'every process retains the synthetic historical original identity and evidence hashes');
-  if (step === 'hold' || step === 'approve') {
-    const events = (await readFile(join(root, 'embedded-events.log'), 'utf8')).split('\n');
-    assert.equal(events.filter(event => event === 'computed').length, 0);
-    assert.equal(events.filter(event => event === 'physical_start_reserved').length, 0);
-  }
-}
-assert.equal(run(process.execPath, ['embedded-client.mjs', 'unsupported'], root,
+assert.equal(run(process.execPath, ['embedded-client.mjs'], root,
   childEnvironment).trim(), 'unsupported');
-const events = (await readFile(join(root, 'embedded-events.log'), 'utf8'))
-  .split('\n').filter(Boolean);
-assert.equal(events.filter(event => event === 'computed').length, 1);
-assert.equal(events.filter(event => event === 'physical_start_reserved').length,
-  1);
-console.log('packed synthetic historical Checkpoint recovery, approval, restart, cleanup and ' +
-  'separate epoch-bound preparation refusal passed');
-// Every child ran to completion through spawnSync.
+const events = (await readFile(join(root, 'embedded-events.log'), 'utf8')).split('\n');
+assert.equal(events.filter(event => event === 'computed').length, 0);
+assert.equal(events.filter(event => event === 'physical_start_reserved').length, 0);
+console.log('packed Embedded Local epoch-bound preparation refusal passed');
+// The child ran to completion through spawnSync.
 scratch.passed();

@@ -504,6 +504,8 @@ pub async fn[Selected, Started, Prepared, Receipt, Issue] drive_result_delivery_
 
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
 
+pub fn durable_result_binding_capture_payload(PublicationContract, PublicationContract, String) -> Result[(String, String, Int64), DeliveryIssuanceIssue]
+
 pub fn durable_result_row_frame_growth(DurableResultRowFrames, Int32) -> Result[Int32, DurableResultRowFrameIssue]
 
 pub fn effect_apply_receipt_row_attempt_sequence(PublicationContract, String) -> Int64?
@@ -1530,6 +1532,8 @@ pub fn retained_effectful_computation_result_count(RetainedEffectfulComputation)
 
 pub fn retained_effectful_final_issuance_inventory(RetainedEffectfulComputation, String, Array[String], Int32, Int32, Int32) -> EffectPreviewIdentityConstructionInventory?
 
+pub fn run_definition_compiled_plan_cid(PublicationContract) -> String?
+
 pub fn run_definition_has_empty_initial_input_artifact_set(PublicationContract) -> Bool
 
 pub fn run_definition_lifetime(PublicationContract) -> (String, String)?
@@ -1912,6 +1916,8 @@ pub(all) enum CommittedPublicationAcknowledgement {
 
 type CommittedPublicationConfirmation
 pub fn[E] CommittedPublicationConfirmation::compare(Self, (CommittedPublicationIssue) -> E, (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
+pub fn CommittedPublicationConfirmation::prepare_run_state(Self, String) -> Result[(PublicationContract, PublicationContract, String), ObservedPublicationRunStateIssue]
+pub fn CommittedPublicationConfirmation::publication_request(Self) -> PublicationContract
 
 #derive(Eq)
 type CommittedPublicationHead

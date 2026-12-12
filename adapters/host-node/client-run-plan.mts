@@ -95,10 +95,8 @@ type SampleNextSelection = SampleScope & Readonly<{revision: number; nextStepId:
 type SampleReserve = (bytes: number) => undefined;
 type SampleReadInstallation<Definition extends Readonly<{identity: string}>, Extent extends Readonly<{storedBytes: number}>> = Readonly<{
   authorize(request: SampleRequest): boolean | PromiseLike<boolean>;
-  probeOriginal(ref: WireRunRef): Extent | undefined;
-  lookupOriginal(ref: WireRunRef, extent: Extent): SavedRunPlanOriginal | undefined;
   readRetained(ref: WireRunRef, selected: SampleScope & SampleProducer,
-    custody: Readonly<{current: () => boolean; reserve: SampleReserve}>): SampleRetained;
+    custody: Readonly<{current: () => boolean; reserve: SampleReserve}>, request: SampleRequest): SampleRetained;
   readNextRetained?(request: SampleRequest, selected: SampleNextSelection, current: () => boolean,
     reserve: SampleReserve, bindProducer: (producer: SampleProducer) => boolean): SampleRetained;
   observeNext?(request: SampleRequest, current: () => boolean): {revision: number; nextStepId?: string} | undefined;
@@ -108,7 +106,12 @@ type SampleReadInstallation<Definition extends Readonly<{identity: string}>, Ext
     close(request: SampleRequest, failure: unknown): unknown;
   }>;
   control: SampleReadControl<Definition>;
-}>;
+}> & (Readonly<{
+  probeOriginal(ref: WireRunRef): Extent | undefined;
+  lookupOriginal(ref: WireRunRef, extent: Extent): SavedRunPlanOriginal | undefined;
+}> | Readonly<{
+  selectOriginal(request: SampleRequest, current: () => boolean): () => SavedRunPlanOriginal | undefined;
+}>);
 type SampleReadControl<Definition> = Readonly<{
   admit(kind: 'run_definition', wire: string, limits: SampleRequest): Definition;
   sameStoredRunPlanOriginal(original: SavedRunPlanOriginal, current: SavedRunPlanOriginal): boolean;
@@ -118,9 +121,18 @@ type SampleReadControl<Definition> = Readonly<{
 type SampleSink<Value> = (view: WireRunSample) => Value | PromiseLike<Value>;
 
 export function installClientRunSample<Definition extends Readonly<{identity: string}>,
-  Extent extends Readonly<{storedBytes: number}>>({authorize, probeOriginal, lookupOriginal,
-  readRetained, readNextRetained, observeNext, readWorkspace, control}: SampleReadInstallation<Definition, Extent>) {
-  if (![authorize, probeOriginal, lookupOriginal, readRetained, readWorkspace?.begin,
+  Extent extends Readonly<{storedBytes: number}>>(installation: SampleReadInstallation<Definition, Extent>) {
+  const {authorize, readRetained, readNextRetained, observeNext, readWorkspace, control} = installation;
+  const lookup = (request: SampleRequest, current: () => boolean) => {
+    if ('selectOriginal' in installation) return installation.selectOriginal(request, current);
+    const extent = installation.probeOriginal(request.ref);
+    if (extent === undefined || !current()) return undefined;
+    readWorkspace.metadata(request, 2 * extent.storedBytes);
+    if (!current()) return undefined;
+    return () => installation.lookupOriginal(request.ref, extent);
+  };
+  if (![authorize, ...('selectOriginal' in installation ? [installation.selectOriginal]
+    : [installation.probeOriginal, installation.lookupOriginal]), readRetained, readWorkspace?.begin,
     readWorkspace?.metadata, readWorkspace?.close, control?.admit, control?.readStoredRunPlanOriginal,
     control?.sameStoredRunPlanOriginal].every(method => typeof method === 'function')) {
     throw new TypeError('InvalidClientRunSampleInstallation');
@@ -153,12 +165,9 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
     // The Journal charges variable Sample material from its actual extent.
     readWorkspace.metadata(request, 1024);
     if (!current()) return await consume(forbidden);
-    const extent = probeOriginal(ref);
+    const readOriginal = lookup(request, current);
     if (!current()) return await consume(forbidden);
-    if (extent === undefined) return await reply(unavailable('not_retained'));
-    readWorkspace.metadata(request, 2 * extent.storedBytes);
-    if (!current()) return await consume(forbidden);
-    const original = lookupOriginal(ref, extent);
+    const original = readOriginal?.();
     if (original === undefined) return await reply(unavailable('not_retained'));
     const inline = original.admissionEvidenceWire === undefined ? undefined :
       (JSON.parse(original.admissionEvidenceWire) as {logicalPlanOriginal?: PlanOriginal}).logicalPlanOriginal;
@@ -203,7 +212,7 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
       } else {
         if (producerStep === undefined || producerPort === undefined) throw failure('ForeignClientRunSampleOutput');
         stored = readRetained(ref, {...scope, stepId: producerStep.step_id, outputPortId: producerPort.port_id,
-          carrierContractCid: producerPort.carrier_contract_cid}, {current, reserve});
+          carrierContractCid: producerPort.carrier_contract_cid}, {current, reserve}, request);
       }
     } catch (issue) {
       const error = issue as {code?: string; outcome?: string} | undefined;
@@ -218,7 +227,7 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
     if (!current()) return await consume(forbidden);
     // A final current read of the same bounded Plan owner joins egress. An
     // unrelated Run or same-sized metadata replacement cannot redirect it.
-    const retained = lookupOriginal(ref, extent);
+    const retained = readOriginal?.();
     if (retained === undefined || control.sameStoredRunPlanOriginal(original, retained) !== true) {
       throw failure('ForeignClientRunSampleOutput');
     }

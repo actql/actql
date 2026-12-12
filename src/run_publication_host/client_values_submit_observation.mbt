@@ -95,3 +95,26 @@ pub fn client_values_submit_admission_matches(
   admitted_scope == authority_scope_cid &&
   exact_revision
 }
+
+///|
+pub fn client_values_submit_needs_first_preparation(
+  retained : Bool,
+  refused : Bool,
+) -> Bool {
+  !retained && !refused
+}
+
+///|
+/// Only an inert original refusal proves that a first preparation did not
+/// accept work. A Provider callback can leave the submission uncertain.
+pub fn client_values_first_model_refusal_is_definite(
+  acquisitions : Int32,
+  has_serialization : () -> Bool,
+  has_installed_selection : () -> Bool,
+  consume_original_refusal : () -> Bool,
+) -> Bool {
+  acquisitions == 0 &&
+  !has_serialization() &&
+  !has_installed_selection() &&
+  consume_original_refusal()
+}

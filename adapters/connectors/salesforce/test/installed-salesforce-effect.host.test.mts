@@ -32,6 +32,8 @@ import {recordCheckpointApproval} from '../../../host-common/checkpoint-approval
 import {releaseCompletedRunPreparedPayloads, isCompletedEffectfulPublicationCleanupFailure} from
   '../../../host-common/completed-run-publication.mjs';
 import {completeInterruptedEffectRun} from '../../../host-node/effect-run-completion.mjs';
+import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from
+  '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type FixtureOptions = NonNullable<Parameters<typeof installedEffect>[1]>;
@@ -43,8 +45,13 @@ type ExecuteFacts = Parameters<EffectSite['execute']>[0];
 type ResumeFacts = Parameters<EffectSite['resume']>[0];
 type ExecutionResult = Awaited<ReturnType<EffectSite['execute']>>;
 type ExecutionCustody = Parameters<ExecuteFacts['retainExecution']>[0];
-type CapturedStage = NonNullable<Awaited<ReturnType<EffectHooks['prepareCaptured']>>>;
+type SiteCapture = Awaited<ReturnType<EffectHooks['prepareCaptured']>>;
+type CapturedStage = Extract<SiteCapture, {receipt: unknown}>;
 type HookFacts = Parameters<EffectHooks['prepareCaptured']>[0];
+function capturedReceiptStage(stage: SiteCapture): CapturedStage {
+  assert.ok(stage !== undefined && 'receipt' in stage);
+  return stage;
+}
 type RefreshInput = Parameters<CapturedStage['apply']['refreshPreflight']>[0];
 type StoredResultOwner = CapturedStage['storedResults']['results'][number]['prepared'];
 type PublicationExecution = NonNullable<CapturedStage['publication']['execution']>;
@@ -68,7 +75,7 @@ type Decide = NonNullable<NonNullable<Parameters<typeof createAuthorizationGate>
 type DecisionCall = {view: Parameters<Decide>[0]; signal: AbortSignal; settle(value: unknown): void};
 type RemoteOptions = Partial<Pick<HostOptions, 'beforeDispatch'>> &
   {decide?: Decide; resumeAfterAnswer?: boolean; configuration?: string; loseResolveReply?: boolean;
-    decisionOptions?: Partial<HostAuthorization>; instrument?: SiteFault};
+    decisionOptions?: Partial<HostAuthorization>; instrument?: SiteFault; combinedSite?: boolean};
 type Client = Awaited<ReturnType<typeof connect>>;
 type ReplyDecision = Extract<Parameters<Client['resolveCheckpoints']>[0][number], {decision: string}>['decision'];
 type SignedAnswers = Awaited<ReturnType<Client['resolveCheckpoints']>>['signed'];
@@ -147,7 +154,7 @@ const tokens = new Map([['owner-token', owner],
 // One Host process over `directory` with the installed Effect as loaded now.
 async function remoteHost(t: TestContext, installation: Installation, directory: string, {configuration,
   resumeAfterAnswer = true, beforeDispatch, decide, loseResolveReply = false,
-  decisionOptions = {}, instrument}: RemoteOptions = {}) {
+  decisionOptions = {}, instrument, combinedSite = false}: RemoteOptions = {}) {
   // The Host and its installed Site run under the same account text.
   const effect = await installation.load({
     accountConfigurationWire: configuration});
@@ -157,7 +164,7 @@ async function remoteHost(t: TestContext, installation: Installation, directory:
   // replace the Result constructor's independently selected original key.
   const site = createInstalledEffectSite({
     ...(instrument?.hooks?.(hooks) ?? hooks)} as unknown as Parameters<typeof createInstalledEffectSite>[0]);
-  const effectInstallation = {...site,
+  const effectInstallation = combinedSite ? site : {...site,
     async execute(facts: ExecuteFacts) {
       try {
         const result = await site.execute(instrument?.facts?.(facts, 'execute') ?? facts);
@@ -180,7 +187,8 @@ async function remoteHost(t: TestContext, installation: Installation, directory:
     directory: join(directory, 'state'),
     authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
     beforeDispatch, effectInstallation,
-    authorization: {accountConfiguration: configuration, reviewers, decide,
+    authorization: {accountConfiguration: configuration, reviewers,
+      ...(combinedSite ? {} : {decide}),
       ...decisionOptions,
       observe: (name: string, detail: unknown) => diagnostics.push({name,
         detail: (detail as ObservedFailure | undefined)?.stack ?? (detail as ObservedFailure | undefined)?.code ?? detail}),
@@ -266,9 +274,9 @@ async function setup(t: TestContext, {targets = ['Test_Record__c'], org = {}, ..
 }
 
 // Submit and wait until the whole Set's commit Checkpoint is held.
-async function heldSet(t: TestContext, x: Setup, requestId: string) {
+async function heldSet(t: TestContext, x: Setup, requestId: string, combinedSite = false) {
   const host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration});
+    {configuration: x.configuration, combinedSite});
   const client = await host.as('owner-token');
   const execution = await client.startSource(x.program, {format: 'json',
     submissionRef: client.newSubmission({nonce: requestId})});
@@ -282,9 +290,9 @@ async function heldSet(t: TestContext, x: Setup, requestId: string) {
 }
 
 async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
-  decision: ReplyDecision, authorityScopeCid: string) {
+  decision: ReplyDecision, authorityScopeCid: string, combinedSite = false) {
   const host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, resumeAfterAnswer: false});
+    {configuration: x.configuration, resumeAfterAnswer: false, combinedSite});
   const reviewer = await host.as('reviewer-token');
   const answered = await reviewer.resolveCheckpoints([{checkpoint,
     decision}], {signer: {...signer, authorityScopeCid}});
@@ -292,17 +300,20 @@ async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
   await host.close();
 }
 
-async function approvedSetResumes(t: TestContext, targets: string[]) {
+async function approvedSetResumes(t: TestContext, targets: string[], combinedSite = false) {
     const x = await setup(t, {targets});
+    const root = join(x.directory, 'state');
+    const verifyOpens = combinedSite ? observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')) : undefined;
+    if (verifyOpens !== undefined) t.after(verifyOpens);
     x.installation.org.setTargetName('observed-before');
-    const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-a');
+    const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-a', combinedSite);
     // Previewed, read and held: nothing written before approval.
     assert.equal(writesOf(x.installation.org).length, 0);
     await answer(t, x, checkpoint, 'approved',
-      execution.ref.authorityScopeCid);
+      execution.ref.authorityScopeCid, combinedSite);
     assert.equal(writesOf(x.installation.org).length, 0);
     const resumed = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration});
+      {configuration: x.configuration, combinedSite});
     const attached = await (await resumed.as('owner-token'))
       .attach(execution.ref);
     await waitFor(async () => (await attached.status()).status ===
@@ -315,15 +326,43 @@ async function approvedSetResumes(t: TestContext, targets: string[]) {
     await resumed.close();
     // Another restart: the same published Run, no further write.
     const again = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration});
+      {configuration: x.configuration, combinedSite});
     const final = await (await again.as('owner-token')).attach(execution.ref);
     assert.equal((await final.status()).status, 'succeeded');
     assert.equal(writesOf(x.installation.org).length, 2 * targets.length);
     await again.close();
+    if (combinedSite) await assertNoLegacyModelDatabases(root);
 }
 
 test('an approved Salesforce Effect Set resumes after a restart and publishes once',
   t => approvedSetResumes(t, ['Test_Record__c']));
+
+test('an immediate Salesforce Effect permit publishes once without a review', async t => {
+  const x = await setup(t, {commit: 'allow'});
+  const open = () => remoteHost(t, x.installation, x.directory,
+    {configuration: x.configuration, combinedSite: true});
+  const host = await open();
+  const owner = await host.as('owner-token');
+  const run = await owner.startSource(x.program, {format: 'json',
+    submissionRef: owner.newSubmission({nonce: 'salesforce-direct-permit'})});
+  await waitFor(async () => {
+    const {status} = await run.status();
+    assert.notEqual(status, 'waiting_checkpoint');
+    assert.notEqual(status, 'failed');
+    return status === 'succeeded';
+  });
+  assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
+  assert.equal(writesOf(x.installation.org).length, ids.length);
+  await host.close();
+  const again = await open();
+  const saved = await (await again.as('owner-token')).attach(run.ref);
+  assert.deepEqual(await saved.result('answer').all(), ids.map(id => ({id})));
+  assert.equal(writesOf(x.installation.org).length, ids.length);
+  await again.close();
+});
+
+test('an injected Salesforce Effect Site resumes its approved Set through the combined Journal',
+  t => approvedSetResumes(t, resources, true));
 
 // One approval of the complete Set covers its two independent Resource
 // tuples; each tuple still has to pass its current account decision.
@@ -853,7 +892,7 @@ function integratedFault(t: TestContext, selected: string) {
   return Object.assign(state, {hooks: (hooks: EffectHooks) => ({...hooks,
     async prepareCaptured(facts: HookFacts) {
       state.phase = 'captured'; state.captures++;
-      return stageOf((await hooks.prepareCaptured(facts))!);
+      return stageOf(capturedReceiptStage(await hooks.prepareCaptured(facts)));
     },
     async prepareRecovered(facts: Parameters<EffectHooks['prepareRecovered']>[0]) {
       state.phase = 'recovered'; state.recoveries++;
@@ -1197,7 +1236,7 @@ for (const boundary of ['pre-send-abort', 'refresh-io', 'published']) {
         observeFailure(error) { state.failure = error as CleanupFailure; },
         observeResult(result) { state.result = result; },
         hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
-          const stage = (await hooks.prepareCaptured(facts))!;
+          const stage = capturedReceiptStage(await hooks.prepareCaptured(facts));
           state.captures++;
           state.stage = stage;
           assert.ok(state.prepared.length > 0);
@@ -1367,7 +1406,7 @@ test('a captured Checkpoint cannot switch an already retained payload owner to r
   const x = await setup(t);
   let captured: {stage: CapturedStage | undefined; control: HookFacts['control']} | undefined;
   const instrument: SiteFault = {hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
-    captured = {stage: await hooks.prepareCaptured(facts), control: facts.control};
+    captured = {stage: capturedReceiptStage(await hooks.prepareCaptured(facts)), control: facts.control};
     return captured.stage;
   }})};
   const host = await remoteHost(t, x.installation, x.directory,
@@ -1408,7 +1447,7 @@ test('an interrupted captured Run keeps transferred custody after repeated recei
       }}) as unknown as T;
     },
     hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
-      const stage = (await hooks.prepareCaptured(facts))!;
+      const stage = capturedReceiptStage(await hooks.prepareCaptured(facts));
       state.prepared = stage.storedResults.results.map(result => result.prepared);
       state.stage = {...stage,
         releaseInputs() {
