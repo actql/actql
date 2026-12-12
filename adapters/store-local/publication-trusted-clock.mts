@@ -26,10 +26,13 @@ export function createPublicationTrustedClock(
   active: () => unknown,
   cidHex: (value: unknown) => string,
   syncDirectory: (path: string) => unknown,
+  {materialRetentionCurrent, retainMaterialOperation}: Readonly<{
+    materialRetentionCurrent(): Promise<unknown>;
+    retainMaterialOperation(operation: Promise<unknown>): void;
+  }>,
 ) {
   const durablyConfirmedClocks = new Map<string, string>();
   const durablyConfirmedClockFiles = new Map<string, BigIntStats>();
-  let clockObservationBusy: Promise<unknown> = Promise.resolve();
   let clockObservationsPending = 0;
   const clockObservationPath = (cid: string) =>
     resolve(clocksDirectory, `${cidHex(cid)}.json`);
@@ -161,7 +164,9 @@ export function createPublicationTrustedClock(
       fail('InvalidPublicationClockObservation');
     }
     clockObservationsPending++;
-    const operation = clockObservationBusy.then(async () => {
+    // The clock and physical holding records share the Store's exclusive
+    // metadata writer. Join its existing order before selecting the floor.
+    const operation = materialRetentionCurrent().then(async () => {
       for (const writer of activePhysicalRecordWriters) {
         if (writer.failed) fail('PublicationStoreCleanupPending');
       }
@@ -248,7 +253,7 @@ export function createPublicationTrustedClock(
       durablyConfirmedClockFiles.set(clockContractCid, current.state);
       return current.value;
     });
-    clockObservationBusy = operation.catch(() => {});
+    retainMaterialOperation(operation.catch(() => {}));
     return operation.finally(() => { clockObservationsPending--; });
   };
   const observeTrustedClock = (clockContractCid: string, observedAt: unknown) =>
