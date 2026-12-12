@@ -7087,7 +7087,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           };
           const noSecondCheckpoint = (): never => {throw clientOperationError('InstalledEffectRepeatDeferralUnsupported');};
           let openReader: (() => ReturnType<typeof local.publisher.preparePayloadReader>) | undefined;
-          const facts = {...selected, view};
+          const facts = {...selected, view, observation};
           const readReceipts = ({apply}: JournalRecoveredStage) => {
             const {preview, requestScope, programId, nodeId, maxRows, maxRecoveryWork, ledger} = apply;
             const original = control.effectComputationPreviewLedgerIdentity(preview);

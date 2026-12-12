@@ -588,7 +588,7 @@ export type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | '
   assertRequestedStopCurrent?: Current;
 }>;
 
-export async function runRecoveredJournalEffect<Value>({
+export async function runRecoveredJournalEffect<Value extends Readonly<{status: string}>>({
   facts, prepare, authorize, complete, interrupted, retainExecution, beginPhysicalWork, release,
 }: Readonly<{
   facts: Facts;
@@ -628,10 +628,13 @@ export async function runRecoveredJournalEffect<Value>({
     let observed;
     try {observed = await interrupted(stage, cause);}
     catch (completion) {throw interruptedCompletionFailure(cause, completion);}
-    if (observed !== undefined) return observed;
-    throw cause;
+    if (observed === undefined) throw cause;
+    projectEffectApplication(facts.observation, facts.ref, observed);
+    return observed;
   }
-  return complete(stage, progress);
+  const result = await complete(stage, progress);
+  projectEffectApplication(facts.observation, facts.ref, result);
+  return result;
 }
 
 function recordUnknown(facts: Facts, result: Result, stage: OwnedStage) {
