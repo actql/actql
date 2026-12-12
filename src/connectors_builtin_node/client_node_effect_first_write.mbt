@@ -1712,6 +1712,7 @@ pub fn client_admit_node_effect_resume(
           (bytes, nodes, depth) => {
             access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
           },
+          peak => access.fund_saved_task(peak),
           phase => {
             client_fund_node_submitted_journal_decode(phase, fund_submission)
           },

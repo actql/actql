@@ -183,7 +183,7 @@ export function installNodeEffectCompiler({moon, control, validateInstallation, 
   };
   const compilations = new WeakMap<object, unknown>();
   const contentPolicies = new WeakMap<object, ResultPolicy>();
-  const compile = (prepared: unknown) => {
+  const compile = (prepared: unknown, policyFor = resultPolicyOriginalFor) => {
     if (prepared === null || typeof prepared !== 'object') throw denied();
     let compilation = compilations.get(prepared) ?? updateTargetOriginals?.compilationFor(prepared);
     if (compilation !== undefined) {
@@ -195,7 +195,7 @@ export function installNodeEffectCompiler({moon, control, validateInstallation, 
     if (infer === undefined && typeof moon.clientProgramEffectSerializationOccurrences === 'function' &&
         moon.clientProgramEffectAcquisitionCount(prepared) === 0 &&
         moon.clientProgramEffectSerializationOccurrences(prepared).length > 0) {
-      contentPolicy = resultPolicyOriginalFor?.(prepared);
+      contentPolicy = policyFor?.(prepared);
     }
     let outcome;
     if (contentPolicy !== undefined) {
