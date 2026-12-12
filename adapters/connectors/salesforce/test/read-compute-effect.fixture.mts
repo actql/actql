@@ -47,7 +47,7 @@ type RecordInput = NonNullable<SiteFixtureOptions['storedRecords']>[number];
 type SetupOptions = {org?: Partial<SiteFixtureOptions>; records?: readonly RecordInput[];
   sourceRead?: string; effect?: string; writes?: readonly unknown[]};
 type OpenOptions = {accountConfiguration?: string; authorization?: Partial<Authorization>; diagnostics?: Diagnostic[]};
-type EmbeddedOptions = {accountConfiguration?: string; resultName?: string;
+type EmbeddedOptions = {sweepPage?: number; accountConfiguration?: string; resultName?: string;
   failCombinedClose?: boolean; transport?: 'local' | 'https'};
 type ChildProcessFacts = {step: string; pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null};
 type Progress = Partial<ChildProcessFacts> & {step: string; stage: string; code?: unknown};
@@ -342,14 +342,14 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
   // `resultName` is the Named Result a resumed step reads; `failCombinedClose`
   // makes the combined Journal's first close fail in the resume process.
   const embedded = async (requestId: string, program: ProgramInput, {accountConfiguration =
-    hostAccountConfiguration(org.orgId), resultName, failCombinedClose, transport = 'local'}: EmbeddedOptions = {}) => {
+    hostAccountConfiguration(org.orgId), resultName, failCombinedClose, sweepPage, transport = 'local'}: EmbeddedOptions = {}) => {
     assert.ok(['local', 'https'].includes(transport));
     const path = join(root, `embedded-${requestId}.json`);
     await writeFile(path, JSON.stringify({directory: hostRoot,
       sourceProfilePath, effectProfilePath, program, requestId, resultName, transport,
       hostTls: {keyPath: join(tlsRoot, 'host.key'), certificatePath: join(tlsRoot, 'host.crt')},
       reviewerPrivateKey: pem(reviewerKeys.privateKey),
-      authorization: {...checkpointAuthorization(accountConfiguration),
+      authorization: {...checkpointAuthorization(accountConfiguration), sweepPage,
         reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
           principalId: owner, publicKey: pem(reviewerKeys.publicKey)}],
         reviewReaders: [owner]}} satisfies EmbeddedInput));
