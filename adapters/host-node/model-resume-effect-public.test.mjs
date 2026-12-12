@@ -44,7 +44,13 @@ const programFor = mapping => ({version: 'actql/0.1', id: 'public-model-effect',
     from: {result: 'rows'}, id: 'id', set: {Name: {field: 'next_name'}}}}}}],
   results: {answer: {from: {stage: 'classify', result: 'rows'}}}});
 
-test('public Model approval leaves downstream Effect writes at zero until its own approval', async t => {
+test('public Model approval leaves downstream Effect writes at zero until its own approval',
+  t => checkModelEffect(t, 'delegate'));
+
+test('the same Run handle observes a directly allowed Effect after Model approval and reopens without replay',
+  t => checkModelEffect(t, 'allow'));
+
+async function checkModelEffect(t, effectPermission) {
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
   const sessions = new Set();
@@ -62,7 +68,7 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
   const cert = await readFile(join(root, 'host.crt'));
   setDefaultCACertificates([...originalCertificates, cert.toString()]);
   const account = accountConfiguration([
-    recordEntry(orgId, 'read'), recordEntry(orgId, 'effect', 'delegate'),
+    recordEntry(orgId, 'read'), recordEntry(orgId, 'effect', effectPermission),
     // Host observation and this named Result have their own read tuples.
     // Neither permission approves the Model call or downstream Effect write.
     {entry_id: 'host-run-answer-read', outcome: 'allow', principal: {any_of: [owner]},
@@ -146,6 +152,32 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
   const modelAnswer = await session.client.resolveCheckpoints([
     {checkpoint: modelCheckpoint, decision: 'approved'}], {signer});
   assert.equal(modelAnswer.results[0].status, 'committed');
+  if (effectPermission === 'allow') {
+    const terminal = await waitFor(async () => {
+      const state = await run.status();
+      return ['queued', 'running', 'resuming', 'waiting_checkpoint'].includes(state.status)
+        ? undefined : state;
+    });
+    assert.equal(terminal.status, 'succeeded');
+    assert.equal(terminal.run_id, modelCheckpoint.subject.runId);
+    assert.deepEqual(await run.result('answer').all(), expectedRows);
+    assert.deepEqual((await session.client.checkpoints()).items, []);
+    assert.deepEqual(writes().map(item => ({path: item.path, body: JSON.parse(item.body)})), expectedWrites);
+    assert.deepEqual(modelInputs, [100, 200]);
+    const providerRequests = installed.org.seen.length;
+    await session.close();
+    session = await open();
+    run = await session.client.attach(ref);
+    assert.deepEqual(run.ref, ref);
+    const reopened = await run.status();
+    assert.equal(reopened.status, 'succeeded');
+    assert.equal(reopened.run_id, terminal.run_id);
+    assert.deepEqual(await run.result('answer').all(), expectedRows);
+    assert.deepEqual(modelInputs, [100, 200]);
+    assert.equal(installed.org.seen.length, providerRequests);
+    await session.close();
+    return;
+  }
   const effectCheckpoint = await waitFor(async () =>
     (await session.client.checkpoints()).items.find(item => item.kind === 'effect_set'));
   assert.equal(effectCheckpoint.subject.runId, modelCheckpoint.subject.runId);
@@ -183,4 +215,4 @@ test('public Model approval leaves downstream Effect writes at zero until its ow
   assert.equal(again.results[0].status, 'duplicate');
   assert.equal(writes().length, 1);
   await session.close();
-});
+}

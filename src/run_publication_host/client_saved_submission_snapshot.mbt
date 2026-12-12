@@ -9,6 +9,7 @@ pub struct ClientSavedSubmissionSnapshot {
   run : ClientJournalPhysicalRow?
   inspection : ClientRunJournalInspection?
   physical_start_unclaimed : Bool
+  effect_start_without_checkpoint : Bool
   state_original : ClientRetainedRunStateOriginal?
   task_materials : String?
   physically_unstarted : Bool
@@ -371,6 +372,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
     run,
     inspection,
     physical_start_unclaimed: false,
+    effect_start_without_checkpoint: false,
     state_original,
     task_materials,
     physically_unstarted: false,

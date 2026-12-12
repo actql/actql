@@ -318,6 +318,9 @@ pub fn[E] inspect_client_local_saved_run_reference(
           snapshot: {
             ..snapshot,
             physical_start_unclaimed: !run.physical_start_claimed,
+            effect_start_without_checkpoint: saved_effect_start_without_checkpoint(
+              owner_required, run,
+            ),
             physically_unstarted: !run.physical_start_claimed &&
             (
               owner_required is Some(SavedSourceOwnerRequired) ||
@@ -775,7 +778,15 @@ pub fn ClientLocalSavedRunOriginal::claimed_effect_without_checkpoint(
   self : Self,
 ) -> Bool {
   let (_, run) = self.run()
-  self.owner_required is Some(SavedEffectOwnerRequired) &&
+  saved_effect_start_without_checkpoint(self.owner_required, run)
+}
+
+///|
+fn saved_effect_start_without_checkpoint(
+  owner_required : ClientLocalSavedRunSupport?,
+  run : ClientRunJournalEncoding,
+) -> Bool {
+  owner_required is Some(SavedEffectOwnerRequired) &&
   run.physical_start_claimed &&
   run.checkpoint is None
 }
