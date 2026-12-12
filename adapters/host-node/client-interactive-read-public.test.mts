@@ -3,7 +3,7 @@ import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
-import {access, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {Server} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -14,6 +14,7 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {createHostObservationConnection} from '@actql/local-node/observation';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
+import {observeCombinedRunJournal, registerSqliteOpenRecorder} from './fixtures/sqlite-open-record.fixture.mjs';
 import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-read-program.mjs';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
 import type {HostObservationConnection, ObservationRecord} from '../../packages/local-node/observation.js';
@@ -706,6 +707,13 @@ for (const installation of ['Local file Account', 'HTTPS file Account', 'HTTPS r
     }
 
     const checkpoint = join(directory, 'checkpoints', 'journal', 'checkpoint-journal.sqlite3');
+    let assertJournalOpens;
+    if (installation !== 'HTTPS retained Checkpoint Journal') {
+      await mkdir(directory);
+      const recorder = registerSqliteOpenRecorder();
+      t.after(() => recorder.deregister());
+      assertJournalOpens = observeCombinedRunJournal(directory);
+    }
     if (installation === 'Local file Account') {
       const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
         installation: {directory, authorization: fileAuthorization}});
@@ -721,8 +729,16 @@ for (const installation of ['Local file Account', 'HTTPS file Account', 'HTTPS r
       await access(checkpoint);
       await withHttps({accountConfiguration, ...signing}, assertDebug);
     }
-    await access(checkpoint);
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-    await assert.rejects(access(join(directory, stateDirectory, journalDatabaseFile)), {code: 'ENOENT'});
+    const combined = join(directory, stateDirectory, journalDatabaseFile);
+    if (installation === 'HTTPS retained Checkpoint Journal') {
+      await access(checkpoint);
+      await assert.rejects(access(combined), {code: 'ENOENT'});
+    } else {
+      await access(combined);
+      await assert.rejects(access(checkpoint), {code: 'ENOENT'});
+      assert(assertJournalOpens);
+      t.diagnostic(JSON.stringify(assertJournalOpens()));
+    }
   });
 }

@@ -2739,18 +2739,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const configuredSourceModel = configuredSources && configuredModel && !existsSync(join(root, 'host-format.json'));
   const combinedSource = configuredSourceOnly || configuredSourceModel;
   const retainedEffectRoot = selectedEffectPaths.length !== 0 && hasCanonicalHostDatabase(root);
-  let checkpointRoute = checkpointAuthorization == null ? undefined :
+  const selectedCheckpointRoute = checkpointAuthorization == null ? undefined :
     await selectInstalledCheckpointRoute(checkpointAuthorization, checkpointModel, {
       configuredSourceOnly, retainedCombinedEffect: retainedEffectRoot, standardLocal,
+      sourceFree: selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
+        originalSourcePreparation === undefined && effectInstallation === undefined && !configuredModel,
       async requiresOriginalPreparation(wire) {
         const runtime = await import(runtimeUrl.href);
-        return runtime.clientNodeAccountRequiresOriginalPreparation(runtime.executionAuthorizationAdmit(wire),
+        const account = wire === undefined ? observeInstalledAccount(runtime, checkpointAuthorization)
+          : runtime.executionAuthorizationAdmit(wire);
+        return runtime.clientNodeAccountRequiresOriginalPreparation(account,
           mode === 'local' ? principalId : undefined, checkpointAuthorization.siteKey ?? 'actql-remote-host', REALIZATION_KEY,
           hasInstalledHostDecider(checkpointAuthorization));
       },
     });
+  const signedFileAccount = selectedCheckpointRoute === 'combined-file-signed';
+  let checkpointRoute = signedFileAccount ? 'combined-signed' : selectedCheckpointRoute;
   // Stage 4b moves the pre-Run holds of an already installed legacy Host.
-  if (!standardLocal && checkpointRoute === 'combined-signed' && await hasRetainedLegacyCheckpointJournal(root)) {
+  if (!signedFileAccount && !standardLocal && checkpointRoute === 'combined-signed' &&
+      await hasRetainedLegacyCheckpointJournal(root)) {
     rejectCanonicalHostState(root);
     checkpointRoute = 'legacy';
   }
@@ -4824,7 +4831,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
       principalId: principal, ...scope, observation, matchesReadScope});
     const combinedDebugEnabled = checkpointRoute === 'combined-signed' && checkpointSigning !== undefined &&
-      (mode === 'local' || observationConnection !== undefined);
+      (mode === 'local' || observationConnection !== undefined || signedFileAccount);
     const authorizeCombinedDebugResume = (request: HostConnectionInput & Readonly<{ref: WireRunRef}>) =>
       hostConnection(request) && readAuthorization.resumeImmediate({
         principalId: request.principalId, indexKey: request.ref,

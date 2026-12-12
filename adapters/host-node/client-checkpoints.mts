@@ -182,10 +182,10 @@ export function installedCheckpointServices(authorization: Authorization) {
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {configuredSourceOnly, retainedCombinedEffect, standardLocal, requiresOriginalPreparation}: Readonly<{
-      configuredSourceOnly: boolean; retainedCombinedEffect: boolean;
+    {configuredSourceOnly, retainedCombinedEffect, sourceFree, standardLocal, requiresOriginalPreparation}: Readonly<{
+      configuredSourceOnly: boolean; retainedCombinedEffect: boolean; sourceFree: boolean;
       standardLocal: boolean;
-      requiresOriginalPreparation(wire: string): Promise<boolean>;
+      requiresOriginalPreparation(wire?: string): Promise<boolean>;
     }>) {
   const services = installedCheckpointServices(authorization);
   if (services === 'none') return 'combined';
@@ -201,10 +201,13 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
   if (retainedCombinedEffect) return 'combined';
-  // A configured decider owns immediate preparation on the combined Host.
-  // Other file-backed configurations keep their existing selection here.
   const {accountConfig, accountConfiguration} = authorization;
-  if (accountConfig != null) return hasInstalledHostDecider(authorization) ? 'combined-signed' : 'legacy';
+  if (accountConfig != null) {
+    if (hasInstalledHostDecider(authorization)) return 'combined-signed';
+    // The source-free installation can use the combined Debug owner when the
+    // current Account needs no original preparation service.
+    return sourceFree && !await requiresOriginalPreparation() ? 'combined-file-signed' : 'legacy';
+  }
   return typeof accountConfiguration !== 'string' ||
     await requiresOriginalPreparation(accountConfiguration) ? 'legacy' : 'combined-signed';
 }
