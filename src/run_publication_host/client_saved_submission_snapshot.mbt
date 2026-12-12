@@ -119,7 +119,7 @@ pub fn[E] confirm_client_saved_submission_cancellation(
     original.request,
     original.definition,
     row.revision,
-    value.record,
+    () => Ok(value.record),
     read,
     custody_lost,
   ).map(_ => true)

@@ -6148,8 +6148,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       sourceReadJournal?: Pick<EffectAuthorizationJournal, 'admitResume' | 'enterResumedDispatch'>;
       sourceApprovalCurrent?: SourceContinuationOptions['sourceApprovalCurrent'];
     }>) {
-      const {ref, signal, persistCheckpoint, persistTargetCheckpoint, retainExecution, beginPhysicalWork,
-        observePreEffectFailure, observeCommitTimeout, selectModelJournal} = flight;
+      const {ref, signal, cancellationRequested, persistCheckpoint, persistTargetCheckpoint, retainExecution,
+        beginPhysicalWork, observePreEffectFailure, observeCommitTimeout, observeUncertainCancellation, selectModelJournal} = flight;
       const {binding, configurationCid} = authority;
       let directHandoffCommitted = false;
       const assertDirectCurrent = (): undefined => {
@@ -6285,7 +6285,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               maxWorkspace: number, sources: readonly unknown[]): unknown;
           }>;
           const access = {fund_body: fund.body, fund_run: fund.run, fund_nested: fund.nested,
-            fund_construction: fund.construction, current: () => {assertCurrent(); return true;}};
+            fund_submission: fund.submission, fund_construction: fund.construction,
+            current: () => {assertCurrent(); return true;}};
           // The response belongs to the acknowledged physical writer even
           // if the sending grant changes while the provider is responding.
           const record = {...access, with_dispatch_original: direct.withDispatchOriginal, current: () => {
@@ -6317,9 +6318,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }
           const application = runtimeCore(moon).effectApplicationControl;
           const heads = new Map<string, unknown>();
-          const physical = bindDirectJournalEffectRowDispatch(moon, prepared, access, record, mockSourceInstallation, entries => {
-            for (const entry of entries) heads.set(application.ledgerEntryLocatorCid(entry), entry);
-          });
+          const physical = bindDirectJournalEffectRowDispatch(moon, prepared, access, record, mockSourceInstallation,
+            cancellationRequested, () => {observeUncertainCancellation?.();}, entries => {
+              for (const entry of entries) heads.set(application.ledgerEntryLocatorCid(entry), entry);
+            });
           await applyDirect(physical,
             (members, work) => {
               const claims = members.map(member => member.claims);
@@ -6698,6 +6700,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const stop = settled === undefined ? undefined : {
                 failure_observed: settled.causes.failureObserved,
                 unresolved_model_calls: settled.causes.unresolvedModelCalls,
+                unresolved_effects: settled.causes.unresolvedEffects,
                 prework_cancellation: settled.preworkCancellation,
               };
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,

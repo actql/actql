@@ -116,6 +116,7 @@ type EffectStart = Readonly<{
     persistCheckpoint: PersistEffectCheckpoint;
     persistTargetCheckpoint: PersistEffectTargetCheckpoint;
     selectModelJournal?: SelectModelJournal;
+    observeUncertainCancellation?(): void;
     retainExecution(execution: Parameters<PhysicalEffect[0]>[0]): void;
   }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>; status?: string}> | undefined>;
   observePublication(ref: Reference): boolean | Promise<boolean>;
@@ -481,14 +482,17 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
             const waiting = bindEffectCheckpoint(prepared, originalClaim, assertSameOwner,
               bytes => original.fundModelEvidence(prepared, bytes));
             let checkpoint: Readonly<{checkpointCid: string}> | undefined;
+            let unresolvedEffect = false;
             const result = await effect.run({...scope, ref, claim: originalClaim, selectModelJournal: modelJournal,
-              persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget, retainExecution(execution) {
+              persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget,
+              observeUncertainCancellation() {unresolvedEffect = true;}, retainExecution(execution) {
                 const observe = bindStop(execution, waiting.observe);
                 scope.retainExecution(execution, (receipt, outcome) => {
                   if (checkpoint !== undefined) return observe(receipt, {checkpoint,
                     causes: {...stopFacts(ref, false), failureObserved: false}});
                   const failureObserved = outcome === 'failed';
-                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved}});
+                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved,
+                    unresolvedEffects: unresolvedEffect}});
                 });
               },
             });

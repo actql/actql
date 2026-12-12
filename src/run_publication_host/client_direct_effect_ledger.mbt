@@ -404,6 +404,108 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
 }
 
 ///|
+/// Retry an already prepared response or Unknown write after an accepted
+/// cancellation. No caller may use the updated Run to admit another dispatch.
+pub fn[E] ClientDirectEffectLedgerPlan::prepare_cancelled_record_retry(
+  self : Self,
+  next : Self,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  fund_run : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  fund_submission : (ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  fund_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+  changed : E,
+) -> Result[ClientJournalPhysicalWritePlan, E] {
+  let before = self.run_row
+  let write = next.write
+  guard self.anchor_cid == next.anchor_cid &&
+    !self.run.cancellation_requested() &&
+    self.run.checkpoint is None &&
+    self.run.physical_start_claimed &&
+    before.revision < 2147483647L &&
+    write.exact_replacement is Some(ledger) &&
+    ledger.original.namespace_name == "client_effect_custody" &&
+    ledger.original.row.key == self.witness.key &&
+    ledger.original.row.revision == self.witness.revision &&
+    ledger.original.row.body == self.witness.body else {
+    return Err(changed)
+  }
+  fn original_run(guarded : ClientJournalPhysicalExactRow) -> Bool {
+    guarded.namespace_name == "client_runs" &&
+    guarded.row.key == before.key &&
+    guarded.row.revision == before.revision &&
+    guarded.row.body == before.body
+  }
+  guard write.guards.iter().any(original_run) else { return Err(changed) }
+  let current = match read("client_runs", before.key) {
+    Ok(Some(row)) => row
+    Err(issue) => return Err(issue)
+    Ok(None) => return Err(changed)
+  }
+  guard current.key == before.key &&
+    current.revision == before.revision + 1L &&
+    @publication.run_definition_namespace(self.run.definition)
+    is Some(namespace_id) &&
+    decode_client_run_journal_row_with_retained_identity(
+      current.body,
+      self.run.request,
+      self.run.definition,
+      require_retained_identity=true,
+      before_construction=Some(fund_run),
+    )
+    is Ok((run, policy, observation)) &&
+    run.cancellation_head is Some(head) &&
+    head.observed_revision == current.revision &&
+    client_run_journal_row_body(
+      { ..run, cancellation_head: None, },
+      local_run_policy_originals=policy,
+      run_observation_originals=observation,
+      before_construction=Some(fund_encode),
+    ) ==
+    Ok(before.body) else {
+    return Err(changed)
+  }
+  confirm_client_cancellation_head_original(
+    head,
+    namespace_id,
+    run.request,
+    run.definition,
+    current.revision,
+    () => {
+      let request_id = client_request_caller_id(run.request)
+      match read("client_submitted_intents", request_id) {
+        Ok(Some(row)) if row.key == request_id && row.revision >= 0L =>
+          decode_client_submitted_journal_row(
+            row.body,
+            before_construction=Some(fund_submission),
+          ).map_err(_ => changed)
+        Err(issue) => Err(issue)
+        _ => Err(changed)
+      }
+    },
+    read,
+    changed,
+  ).map(_ => {
+    ..write,
+    guards: write.guards.map(guarded => {
+      if original_run(guarded) {
+        { ..guarded, row: current, }
+      } else {
+        guarded
+      }
+    }),
+  })
+}
+
+///|
 /// Record the provider reply under its existing response keys. An expected
 /// Run revision and the witness's exact before-image protect the same write.
 pub fn[E] ClientDirectEffectLedgerPlan::prepare_response(

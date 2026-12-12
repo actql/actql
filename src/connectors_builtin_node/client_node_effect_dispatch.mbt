@@ -1393,12 +1393,17 @@ pub fn client_drive_node_direct_effect_batch(
   dispatch_access : ClientNodeEffectJournalAccess,
   record_access : ClientNodeEffectJournalAccess,
   mock_source : Bool,
+  cancellation_requested : () -> Bool,
+  observe_uncertain_cancellation : () -> Unit,
   send : () -> @js_async.Promise[JsEffectSendValue],
 ) -> @js_async.Promise[
   Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue],
 ] {
   @js_async.Promise::from_async(() => {
     fn unknown(dispatches, cause) {
+      if cancellation_requested() {
+        observe_uncertain_cancellation()
+      }
       let _ = client_record_node_direct_effect_unknown(
         prepared, dispatches, record_access,
       )
@@ -1451,7 +1456,7 @@ pub fn client_drive_node_direct_effect_batch(
       },
       unknown,
       (dispatches, cause) => {
-        if mock_source {
+        if mock_source || cancellation_requested() {
           unknown(dispatches, cause)
         } else {
           Err(Transport(cause))

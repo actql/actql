@@ -190,6 +190,7 @@ type Start = (submission: Submission, requested: unknown, accepted: DispatchAdmi
 type FailureFields = Partial<Record<typeof dispatchFailureFields[number], unknown>>;
 type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0] & {
   ref: Ref; abort: AbortController; settled: boolean; requestId?: string;
+  cancellationRequested?: boolean;
   acceptedForObservation?: ReturnType<typeof bindNodeValuesDispatch>['acceptedForObservation'];
   reserved?: boolean; physicalStarted?: boolean; physicalStartClaimAttempted?: boolean;
   physicalWorkMayHaveStarted?: boolean; computeStartAttempted?: boolean; stopObserved?: boolean;
@@ -922,6 +923,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
   const cancel = (ref: Ref) => {
     const entry = current(ref);
     if (entry === undefined) return;
+    entry.cancellationRequested = true;
     entry.abort.abort(new Error('ClientRunCancellationRequested'));
     if (entry.retryStopAfterCancellation?.() === true) {
       // The original owner proved that its failed stop Write never committed.

@@ -17,6 +17,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {connect, getSubmissionOutcome, type CheckpointSummary, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {submittedRequestId} from '../../../host-node/fixtures/submitted-request-id.mjs';
 import {openInstalledRemoteHttpHost} from
   '../../../host-node/embedded-local.mjs';
 import {createInstalledEffectSite} from
@@ -424,6 +425,58 @@ test('an immediate Salesforce Effect permit publishes once without a review', as
   assert.equal(writesOf(x.installation.org).length, ids.length);
   await again.close();
 });
+
+for (const cancellation of ['run', 'request'] as const) {
+  test(`cancel by ${cancellation} stops an immediate Salesforce Effect after its first PATCH`, async t => {
+    let loseHeldReply: (() => void) | undefined;
+    const x = await setup(t, {commit: 'allow', org: {statefulRecords: true, holdWrites: [1],
+      onHeldWrite(sequence, loseReply) {
+        assert.equal(sequence, 1);
+        loseHeldReply = loseReply;
+      }}});
+    const open = () => remoteHost(t, x.installation, x.directory,
+      {configuration: x.configuration, combinedSite: true});
+    const host = await open();
+    const client = await host.as('owner-token');
+    const run = await client.startSource(x.program, {format: 'json',
+      submissionRef: client.newSubmission({nonce: `cancel-direct-salesforce-${cancellation}`})});
+    const loseReply = await waitFor(() => loseHeldReply);
+    try {
+      assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
+      if (cancellation === 'run') {
+        const receipt = await run.cancel();
+        assert.equal(receipt.kind, 'accepted');
+        assert.deepEqual(await run.lookupCancellation(receipt.cancellation.cancelRef),
+          {kind: 'found', cancellation: receipt.cancellation});
+      } else {
+        const requestId = submittedRequestId(run);
+        const receipt = await client.cancelRequest(requestId);
+        assert.equal(receipt.kind, 'accepted');
+        assert.deepEqual(receipt.ref, run.ref);
+      }
+      assert.equal((await run.status()).control?.cancellation_requested, true);
+      assert.equal(writesOf(x.installation.org).length, 1);
+    } catch (error) {
+      const state = await run.status().catch(() => undefined);
+      t.diagnostic(JSON.stringify({status: state?.status,
+        cancellationRequested: state?.control?.cancellation_requested,
+        sends: writesOf(x.installation.org).length}));
+      throw error;
+    } finally {
+      loseReply();
+    }
+    await waitFor(async () => (await run.status()).status === 'needs_reconciliation');
+    await host.close();
+    const again = await open();
+    const restored = await (await again.as('owner-token')).attach(run.ref);
+    const saved = await restored.status();
+    assert.equal(saved.control?.cancellation_requested, true);
+    assert.equal(saved.status, 'needs_reconciliation');
+    assert.equal((await restored.reconcile()).status, 'needs_reconciliation');
+    assert.equal(writesOf(x.installation.org).length, 1);
+    await again.close();
+  });
+}
 
 test('an expired Effect Checkpoint retires the captured payload', async t => {
   const x = await setup(t);

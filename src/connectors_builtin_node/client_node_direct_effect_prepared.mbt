@@ -455,7 +455,7 @@ fn[Value] commit_direct_effect_record(
     (Value, @publication_host.ClientDirectEffectLedgerPlan?),
     @node_journal.HostError,
   ],
-  assert_current : () -> Unit,
+  access : ClientNodeEffectJournalAccess,
 ) -> Result[Value, @node_journal.HostError] {
   let invalid = node_effect_journal_error(
     "ClientEffectDispatchOriginalUnavailable",
@@ -463,17 +463,23 @@ fn[Value] commit_direct_effect_record(
   guard prepared.available else { return Err(invalid) }
   prepared.available = false
   let mut proposed = None
+  let assert_current = () => access.assert_current()
+  fn require_execution(
+    write : @publication_host.ClientJournalPhysicalWritePlan,
+  ) -> @publication_host.ClientJournalPhysicalWritePlan {
+    {
+      ..write,
+      guards: FixedArray::from_array(
+        Array::from_iter(write.guards.iter()) + [prepared.execution],
+      ),
+    }
+  }
   let outcome = prepared.journal.commit_run_write(
     rows => {
       match select(rows.record_reader()) {
         Ok((value, plan)) => {
           proposed = Some((value, plan))
-          plan.map(plan => {
-            ..plan.write,
-            guards: FixedArray::from_array(
-              Array::from_iter(plan.write.guards.iter()) + [prepared.execution],
-            ),
-          })
+          plan.map(plan => require_execution(plan.write))
         }
         Err(cause) => {
           @node_journal.abort_write(cause)
@@ -483,6 +489,46 @@ fn[Value] commit_direct_effect_record(
     },
     assert_current,
   )
+  let outcome = match (outcome, proposed) {
+    (@publication_host.Conflict(cause), Some((_, Some(next)))) =>
+      prepared.journal.commit_run_write(
+        rows => {
+          let records = client_bind_node_publication_read(
+            rows.record_reader(),
+            access.fund_body,
+            None,
+          )
+          let read = (table, key) => {
+            guard node_values_cancellation_record_bound(table) is Some(extent) else {
+              return Err(cause)
+            }
+            records.point(table, key, extent).map_err(_ => cause)
+          }
+          let fund_submission = access
+            .submission_decoder()
+            .unwrap_or(_ => Err(@publication_host.CustodyLost))
+          match
+            prepared.ledger.prepare_cancelled_record_retry(
+              next,
+              read,
+              stage => {
+                client_fund_node_run_journal_decode(stage, access.fund_run)
+              },
+              fund_submission,
+              (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+              cause,
+            ) {
+            Ok(write) => Some(require_execution(write))
+            Err(issue) => {
+              @node_journal.abort_write(issue)
+              None
+            }
+          }
+        },
+        assert_current,
+      )
+    _ => outcome
+  }
   match (outcome, proposed) {
     (@publication_host.Committed(_), Some((value, plan))) => {
       if plan is Some(next) {
@@ -535,7 +581,7 @@ pub fn client_record_node_direct_effect_response(
       .map(plan => ((), plan))
       .map_err(_ => invalid)
     },
-    () => access.assert_current(),
+    access,
   )
 }
 
@@ -560,7 +606,7 @@ fn client_record_node_direct_effect_unknown(
         node_effect_journal_error("ClientEffectUnknownOriginalUnavailable")
       })
     },
-    () => access.assert_current(),
+    access,
   )
 }
 
@@ -634,7 +680,7 @@ fn commit_node_direct_effect_outcomes(
       )
       .map_err(_ => invalid)
     },
-    () => access.assert_current(),
+    access,
   )
 }
 
