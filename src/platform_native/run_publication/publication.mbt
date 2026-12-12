@@ -1018,7 +1018,11 @@ fn assemble_native_effect_free_publication_owned(
       }
       let mut done = false
       while !done {
-        match @local.advance_program_capture(capture, 256) {
+        match
+          @local.advance_program_capture(
+            capture,
+            @publication.PUBLICATION_WORK_QUANTUM,
+          ) {
           Ok((ready, _)) => done = ready
           Err(issue) => {
             @local.cancel_program_capture(capture)

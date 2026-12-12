@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createServer} from 'node:https';
@@ -157,6 +157,34 @@ async function installedFixture(t, entrance, {loseSubmissionReply = false, outco
 }
 
 for (const entrance of ['local', 'https']) {
+  test(`${entrance}: combined control history reads the selected Run after reconnect`, async t => {
+    const f = await installedFixture(t, entrance, {observeAdmission: true});
+    const run = await f.client.startSource('SELECT 1 AS n', {format: 'sql'});
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    await f.close();
+    await f.open();
+    const restored = await f.client.attach(run.ref);
+    const operationRef = {run_ref: run.ref, operation_id: 'unissued-resume',
+      command_cid: 'sha256:' + 'a'.repeat(64), accepted_from_revision: 0};
+    const before = f.storedAdmissionCounts();
+    assert.deepEqual(before, {intents: 1, issued: 1, requests: 1});
+    assert.deepEqual(await restored.lookupControlOperation(operationRef),
+      {state: 'unknown', reason: 'control_operation_unobserved'});
+    await assert.rejects(restored.lookupControlOperation({...operationRef,
+      run_ref: {...run.ref, runDefinitionCid: 'sha256:' + 'b'.repeat(64)}}),
+      {code: 'InvalidRunControlOperationRef'});
+    const stopped = AbortSignal.abort(new Error('stop control history'));
+    await assert.rejects(restored.lookupControlOperation(operationRef, {signal: stopped}));
+    const reconciled = await restored.reconcile();
+    assert.equal(reconciled.status, 'succeeded');
+    assert.deepEqual(await restored.result('main').all(), [{n: 1}]);
+    assert.deepEqual(f.storedAdmissionCounts(), before);
+    assert.equal(f.computes, 1);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    await access(join(f.root, 'host', stateDirectory, journalDatabaseFile));
+    await assert.rejects(access(join(f.root, 'host/requests/client-requests.sqlite3')), {code: 'ENOENT'});
+  });
+
   test(`${entrance}: preparation authorization denial retains the accepted original submission`, async t => {
     const f = await installedFixture(t, entrance, {outcome: 'deny', observeAdmission: true});
     const submissionRef = f.client.newSubmission({nonce: 'denied-invocation'});

@@ -67,13 +67,26 @@ pub fn[E] read_client_local_node_values_submission(
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
-  guard clock.validity is (Admissible | Expired) &&
+  guard clock.validity is (Admissible | Expired) else {
+    return Err(custody_lost)
+  }
+  let construction_refused = Ref(false)
+  let record = match
     decode_client_submitted_journal_row(
       submission.body,
-      before_construction=Some(fund_submission),
-    )
-    is Ok(record) &&
-    client_submission_reference_record_wire(record.reference) ==
+      before_construction=Some(stage => {
+        let funded = fund_submission(stage)
+        construction_refused.val = funded is Err(_)
+        funded
+      }),
+    ) {
+    Ok(record) => record
+    // A malformed original leaves public history unresolved. An allocation
+    // or current-authority refusal from the observer still fails the read.
+    Err(_) if lookup_only && !construction_refused.val => return Ok(None)
+    Err(_) => return Err(custody_lost)
+  }
+  guard client_submission_reference_record_wire(record.reference) ==
     client_submission_reference_record_wire(reference) else {
     return Err(custody_lost)
   }
@@ -172,7 +185,7 @@ fn[E] read_client_local_node_retained_submission(
   custody_lost : E,
 ) -> Result[(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow), E] {
   guard record.preparation_problem is None &&
-    client_local_node_values_installed_scope_cid(policy) == scope_cid else {
+    policy.referenced_scope(scope_cid) is (CurrentScope | RetainedSourceScope) else {
     return Err(custody_lost)
   }
   let reference = record.reference
@@ -273,6 +286,29 @@ pub fn client_local_node_values_submission_originals(
     _ => None
   }
   (snapshot, run)
+}
+
+///|
+/// Project a completed admission without adopting a Preparing row or
+/// refreshing its clock. The original bounded Read already authenticated
+/// the reference and selected the Run.
+pub fn client_local_node_values_replay_admission(
+  value : ClientLocalNodeValuesSubmission,
+  namespace_id : String,
+  authority_scope_cid : String,
+) -> Result[(String, String)?, ClientSavedSubmissionViewIssue] {
+  let snapshot = value.snapshot
+  guard snapshot.record.run_admission is Some(_) &&
+    snapshot.run is Some(_) &&
+    snapshot.inspection is Some(original) &&
+    @publication.run_definition_namespace(original.definition) ==
+    Some(namespace_id) &&
+    client_request_authority_scope_cid(original.request) == authority_scope_cid else {
+    return Ok(None)
+  }
+  client_saved_submission_admission_wire(snapshot).map(wire => {
+    Some((client_submitted_intent_cid(snapshot.record.intent), wire))
+  })
 }
 
 ///|

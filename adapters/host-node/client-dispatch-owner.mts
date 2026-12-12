@@ -26,6 +26,7 @@ import {prepareInstalledLogicalObservation} from './logical-task-observation.mjs
 import {bindClientSourceOperation} from './client-source-operation.mjs';
 import {ledgerUsageDiagnostic} from '../host-common/runtime-core.mjs';
 import {isModelCredentialRefusal} from './infer-operation.mjs';
+import type {SourceCaptureStore} from './acquired-effect-continuation.mjs';
 import {closeDebugControl, closeSampleAdoption, createClientDispatchCleanup,
   releaseDispatchPreparationHost, retainDispatchPreparationHost, returnSampleProfileObservation}
   from './client-dispatch-cleanup.mjs';
@@ -220,6 +221,7 @@ type PrepareLedger = (facts: Readonly<{preparedProgram: unknown; plan: Plan; sou
   capacity?: Capacity & Keyed['capacity']; capturedContent?: boolean}>) => unknown;
 type InferDispatch = Omit<PhysicalDispatch, 'store'> & Readonly<{preparationHolder?: unknown;
   acquiredInfer?: unknown; acquiredContent?: unknown; originalPreparation?: unknown;
+  sourceCaptures?: SourceCaptureStore;
   selectModelJournal?: SelectNodeModelJournal;
   completeModelPublication?: Held['completeModelPublication'];
   submission: Readonly<Record<string, unknown>>}>;
@@ -1243,7 +1245,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
               connectorId: installedSource.connectorBindings[0].connectorId,
               connectorRegistration: installedSource.connectorRegistration,
               connectorRevision: installedSource.connectorRevision,
-              bindingCid: installedSource.connectorBindings[0].bindingCid}})}) ?? installedSource!.sourceAccess;
+              bindingCid: installedSource.connectorBindings[0].bindingCid}})}) ??
+          held!.preparedSourceAccess ?? installedSource!.sourceAccess;
         const preparedSource = directAccess === held!.preparedSourceAccess ? held!.preparedSource! :
           await requireInstalledJournal().prepareAcquisition(preparedProgram, directAccess, directOccurrence,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
@@ -1401,7 +1404,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           throw new Error('InstalledContentAcquiredDispatchUnavailable');
         }
         const access = checkpoints?.acquisitionAccess(submission!.requestId,
-          installedSource!.sourceAccess) ?? installedSource!.sourceAccess;
+          installedSource!.sourceAccess) ?? held!.preparedSourceAccess ?? installedSource!.sourceAccess;
         if (held!.preparedSourceAccess !== access) {
           held!.preparedSource = await requireInstalledJournal().prepareAcquisition(preparedProgram, access, undefined,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
@@ -1425,7 +1428,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         !inferring && !serializing;
       if (singleAccounted) {
         const access = checkpoints?.acquisitionAccess(submission!.requestId,
-          installedSource!.sourceAccess) ?? installedSource!.sourceAccess;
+          installedSource!.sourceAccess) ?? held!.preparedSourceAccess ?? installedSource!.sourceAccess;
         if (held!.preparedSourceAccess !== access) {
           held!.preparedSource = await requireInstalledJournal().prepareAcquisition(preparedProgram, access, undefined,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
@@ -1522,6 +1525,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         }
       }
       let physicalStarted;
+      let sourceCaptures: SourceCaptureStore | undefined;
       let taskControl: Parameters<Published>[10];
       {
         const originalHeld = held;
@@ -1672,6 +1676,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           const physical = valuesDispatch.claim();
           physicalStarted = physical.kind === 'entered';
           if (physical.kind === 'entered') {
+            sourceCaptures = physical.sourceCaptures;
             const valuesStop = entry.valuesStop!;
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
@@ -1779,7 +1784,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
       await step('physical_start_reserved', {ref: accepted!.ref});
       const sourceAccess = checkpoints?.acquisitionAccess(
         submission!.requestId, installedSource?.sourceAccess) ??
-        installedSource?.sourceAccess;
+        held!.preparedSourceAccess ?? installedSource?.sourceAccess;
       if (keyedSelection !== undefined) {
         if (acquireKeyedSources === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
         const keyed = await acquireKeyedSources(entry, preparedProgram, keyedSelection, held!.plan as PreparedPlan, actual);
@@ -1996,7 +2001,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
       }
       if (inferring) {
         const completeModelPublication = held!.completeModelPublication;
-        const invoke: InferDispatch = {preparedProgram, plan: held!.plan!, completeModelPublication,
+        const invoke: InferDispatch = {preparedProgram, plan: held!.plan!, completeModelPublication, sourceCaptures,
           preparationHolder: entry.preparationHostBorrow,
           ...(held!.selectModelJournal === undefined ? {} : {selectModelJournal: held!.selectModelJournal}),
           acquiredInfer, acquiredContent,
@@ -2205,6 +2210,14 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return physical;
   };
 
+  function observeRetainedStop(ref: Ref, authorized: () => boolean) {
+    const entry = current(ref);
+    if (entry?.settled !== true || !entry.stopObservationPending ||
+        entry.ref.namespaceId !== ref.namespaceId || entry.ref.authorityScopeCid !== ref.authorityScopeCid) return;
+    if (!authorized()) throw Object.assign(new Error('RunStateAccessDenied'), {code: 'RunStateAccessDenied'});
+    return settleRetainedEntry(entry);
+  }
+
   const {track, settleCredentialRefusal, drain: drainTracked} = createClientDispatchTracking({
     entries, keyOf, current, beforeDispatch, acquireSource, retainDispatchPrimaryFailure,
     settleCleanup, settleRetainedEntry, retire, credentialRefusalPending, diagnostic,
@@ -2223,7 +2236,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return drainTracked(waitForDeliveries);
   };
   return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
-    acceptedForObservation,
+    acceptedForObservation, observeRetainedStop,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,
     readDebugNextSample, observeDebugInspect});
 }

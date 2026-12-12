@@ -179,7 +179,7 @@ fn stage_node_checkpoint_evidence(
 #export_name("clientCommitNodeEffectWaiting")
 pub fn client_commit_node_effect_waiting(
   journal : @node_journal.Journal,
-  claim : ClientNodeValuesPhysicalClaim,
+  claim : ClientNodeValuesPhysicalClaim?,
   checkpoint_body : String,
   resume_binding : @checkpoint.ResumeBinding,
   at : String,
@@ -193,10 +193,21 @@ pub fn client_commit_node_effect_waiting(
   storage : ClientNodeModelEvidenceStorage,
   max_reservations : Int64,
   capture : ClientNodeEffectCheckpointCapture,
+  resumed : ClientNodeTargetCheckpointReplacement?,
+  access : ClientNodeEffectJournalAccess?,
+  clock : (() -> Int64)?,
 ) -> (String, String, String, String, () -> Bool) {
-  let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
-    claim.receipt,
-  )
+  let original = match (claim, resumed) {
+    (Some(started), None) => started.step.effect_capture_original()
+    (None, Some(replacement)) => Some(replacement.capture)
+    _ => None
+  }
+  guard original is Some(original) else {
+    @node_journal.abort_write(
+      node_effect_journal_error("ClientEffectRunJournalOriginalUnavailable"),
+    )
+    panic()
+  }
   let mut receipt = None
   let outcome = journal.commit_run_write(
     rows => {
@@ -230,44 +241,85 @@ pub fn client_commit_node_effect_waiting(
           panic()
         }
       }
-      let step = match
-        claim.step.prepare_effect_waiting(
-          checkpoint,
-          resume_binding,
-          at,
-          effect_authorization=Some(approval),
-          claims=capture.claims,
-          before_decode=Some(stage => {
-            client_fund_node_run_journal_decode(stage, fund_run)
-          }),
-          before_encode=Some((bytes, nodes, depth, held) => {
-            if fund_encoding(bytes, nodes, depth, held) {
-              Ok(())
-            } else {
-              Err(@publication_host.CapacityExceeded)
-            }
-          }),
-        ) {
-        Ok(step) => step
-        Err(issue) => {
-          @node_journal.abort_write(
-            node_effect_journal_error(
-              match issue {
+      let (plan, checkpoint_id, checkpoint_cid, state, execution) = match
+        (claim, resumed, access, clock) {
+        (Some(claim), None, _, _) => {
+          let step = match
+            claim.step.prepare_effect_waiting(
+              checkpoint,
+              resume_binding,
+              at,
+              effect_authorization=Some(approval),
+              claims=capture.claims,
+              before_decode=Some(stage => {
+                client_fund_node_run_journal_decode(stage, fund_run)
+              }),
+              before_encode=Some((bytes, nodes, depth, held) => {
+                if fund_encoding(bytes, nodes, depth, held) {
+                  Ok(())
+                } else {
+                  Err(@publication_host.CapacityExceeded)
+                }
+              }),
+            ) {
+            Ok(step) => step
+            Err(issue) => {
+              let code = match issue {
                 @publication_host.Encoding(@publication_host.CapacityExceeded) =>
                   "ClientEffectRunJournalCapacityUnavailable"
                 _ => "ClientEffectRunJournalOriginalUnavailable"
-              },
+              }
+              @node_journal.abort_write(node_effect_journal_error(code))
+              panic()
+            }
+          }
+          let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
+            claim.receipt,
+          )
+          let execution : @publication_host.ClientJournalPhysicalExactRow = {
+            namespace_name: key.namespace_name,
+            row: { key: key.key, revision: 0L, body, },
+          }
+          let (cid, id, state) = step.receipt()
+          (step.write_plan(), id, cid, state, [execution])
+        }
+        (None, Some(replacement), Some(access), Some(clock)) => {
+          guard prepare_node_target_checkpoint_replacement(
+              rows.record_reader(),
+              replacement.opened,
+              replacement.capture,
+              checkpoint,
+              approval,
+              capture.claims,
+              at,
+              access,
+              clock,
+            )
+            is Ok((plan, record)) else {
+            @node_journal.abort_write(
+              node_effect_journal_error(
+                "ClientEffectRunJournalOriginalUnavailable",
+              ),
+            )
+            panic()
+          }
+          (
+            plan,
+            record.artifact.checkpoint.checkpoint_id,
+            record.artifact.checkpoint_cid,
+            record.state,
+            [],
+          )
+        }
+        _ => {
+          @node_journal.abort_write(
+            node_effect_journal_error(
+              "ClientEffectRunJournalOriginalUnavailable",
             ),
           )
           panic()
         }
       }
-      let plan = step.write_plan()
-      let execution : @publication_host.ClientJournalPhysicalExactRow = {
-        namespace_name: key.namespace_name,
-        row: { key: key.key, revision: 0L, body, },
-      }
-      let (checkpoint_cid, checkpoint_id, state) = step.receipt()
       let maximum = @publication.private_evidence_plaintext_limit(
         storage.max_record_bytes,
       )
@@ -277,7 +329,7 @@ pub fn client_commit_node_effect_waiting(
         capture_extent <= storage.max_record_bytes &&
         @publication.private_evidence_record_bytes(continuation.length())
         is Some(continuation_extent) &&
-        claim.step.effect_checkpoint_review_body(checkpoint, review, maximum, review_length => {
+        original.effect_checkpoint_review_body(checkpoint, review, maximum, review_length => {
           guard @publication.private_evidence_record_bytes(review_length)
             is Some(review_extent) else {
             return false
@@ -357,9 +409,8 @@ pub fn client_commit_node_effect_waiting(
       let source_shares : Array[@publication_host.ClientJournalPhysicalMutation] = []
       let shared_materials : Set[String] = Set([])
       for share in capture.source_shares {
-        guard claim.step.effect_source_original()
-          is Some((definition, authority)) &&
-          @client_local_run.observe_local_sdk_effect_source_payload(
+        let (definition, authority) = original.effect_source_original()
+        guard @client_local_run.observe_local_sdk_effect_source_payload(
             definition,
             share.original,
             authority,
@@ -421,13 +472,11 @@ pub fn client_commit_node_effect_waiting(
       let count = plan.mutations.length()
       let write = {
         ..plan,
-        guards: FixedArray::makei(2 + capture.originals.length(), index => {
-          match index {
-            0 => plan.guards[0]
-            1 => execution
-            _ => capture.originals[index - 2]
-          }
-        }),
+        guards: FixedArray::from_array(
+          Array::from_iter(plan.guards.iter()) +
+          execution +
+          Array::from_iter(capture.originals.iter()),
+        ),
         mutations: FixedArray::makei(
           count + holdings.length() + source_shares.length(),
           index => {
@@ -463,6 +512,196 @@ pub fn client_commit_node_effect_waiting(
     is Ok(true)
   }
   (checkpoint_cid, checkpoint_id, run_id, wire, observe)
+}
+
+///|
+/// A Target read can suspend the claimed Run before it has any Effect
+/// capture or ledger entries. Only its review and continuation are retained.
+#export_name("clientCommitNodeEffectTargetWaiting")
+pub fn client_commit_node_effect_target_waiting(
+  journal : @node_journal.Journal,
+  claim : ClientNodeValuesPhysicalClaim?,
+  checkpoint_body : String,
+  resume_binding : @checkpoint.ResumeBinding,
+  at : String,
+  access : ClientNodeEffectJournalAccess,
+  authorization : String,
+  continuation_wire : String,
+  review_wire : String,
+  storage : ClientNodeModelEvidenceStorage,
+  max_reservations : Int64,
+  resumed : ClientNodeTargetCheckpointReplacement?,
+  clock : (() -> Int64)?,
+) -> (String, String, String, String, () -> Bool) {
+  let invalid = node_effect_journal_error(
+    "ClientEffectTargetCheckpointUnavailable",
+  )
+  let limit = @publication.private_evidence_plaintext_limit(
+    storage.max_record_bytes,
+  )
+  let mut saved = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      guard (access.current)() &&
+        @publication_host.admit_client_effect_target_checkpoint_gate(
+          checkpoint_body,
+          authorization,
+          continuation_wire,
+          limit,
+          extent => {
+            guard @publication.private_evidence_record_bytes(extent)
+              is Some(envelope) else {
+              return false
+            }
+            (storage.fund)(
+              4L * extent.to_int64() + 3L * envelope.to_int64() + 512L,
+            )
+          },
+          access.fund_nested,
+        )
+        is Ok((checkpoint, approval, continuation)) else {
+        @node_journal.abort_write(invalid)
+        return None
+      }
+      let (plan, record, execution) = match (claim, resumed, clock) {
+        (Some(claim), None, _) => {
+          guard claim.step.prepare_effect_target_waiting(
+              checkpoint,
+              approval,
+              resume_binding,
+              at,
+              stage => {
+                client_fund_node_run_journal_decode(stage, access.fund_run)
+              },
+              (bytes, nodes, depth, held) => {
+                access.fund_output(bytes + held, nodes, depth)
+              },
+            )
+            is Ok((plan, record)) else {
+            @node_journal.abort_write(invalid)
+            panic()
+          }
+          let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
+            claim.receipt,
+          )
+          let execution : @publication_host.ClientJournalPhysicalExactRow = {
+            namespace_name: key.namespace_name,
+            row: { key: key.key, revision: 0L, body, },
+          }
+          (plan, record, [execution])
+        }
+        (None, Some(replacement), Some(clock)) => {
+          guard prepare_node_target_checkpoint_replacement(
+              rows.record_reader(),
+              replacement.opened,
+              replacement.capture,
+              checkpoint,
+              approval,
+              [],
+              at,
+              access,
+              clock,
+            )
+            is Ok((plan, record)) else {
+            @node_journal.abort_write(invalid)
+            panic()
+          }
+          (plan, record, [])
+        }
+        _ => {
+          @node_journal.abort_write(invalid)
+          panic()
+        }
+      }
+      guard @publication.private_evidence_record_bytes(continuation.length())
+        is Some(continuation_extent) &&
+        @publication_host.client_effect_target_checkpoint_review_body(
+          checkpoint,
+          review_wire,
+          limit,
+          extent => {
+            guard @publication.private_evidence_record_bytes(extent)
+              is Some(envelope) else {
+              return false
+            }
+            (storage.fund)(
+              4L * (continuation.length().to_int64() + extent.to_int64()) +
+              3L * (continuation_extent.to_int64() + envelope.to_int64()) +
+              512L,
+            )
+          },
+        )
+        is Ok(review_body) &&
+        @publication.private_evidence_record_bytes(review_body.length())
+        is Some(review_extent) &&
+        reserve_node_checkpoint_evidence(
+          rows,
+          storage,
+          (continuation_extent.to_int64() + review_extent.to_int64(), 2L),
+          max_reservations,
+        )
+        is Ok(_) else {
+        @node_journal.abort_write(invalid)
+        return None
+      }
+      let cid = checkpoint.checkpoint_cid
+      guard stage_node_checkpoint_evidence(rows, storage.key, [
+          (
+            effect_checkpoint_continuation_key(cid),
+            effect_checkpoint_continuation_reservation(cid),
+            "continuation_record",
+            checkpoint.checkpoint.continuation_state_cid,
+            continuation,
+            continuation_extent,
+          ),
+          (
+            checkpoint_review_key(cid),
+            checkpoint_review_reservation(cid),
+            "review_projection",
+            cid,
+            review_body,
+            review_extent,
+          ),
+        ])
+        is Some(holdings) else {
+        @node_journal.abort_write(invalid)
+        return None
+      }
+      let write = {
+        ..plan,
+        guards: FixedArray::from_array(
+          Array::from_iter(plan.guards.iter()) + execution,
+        ),
+        mutations: FixedArray::from_array(
+          Array::from_iter(plan.mutations.iter()) + holdings,
+        ),
+      }
+      saved = Some((record, write))
+      Some(write)
+    },
+    () => access.assert_current(),
+  )
+  require_node_effect_journal_commit(
+    outcome, "ClientEffectTargetCheckpointCommitUnknown",
+  )
+  let (record, write) = saved.unwrap()
+  let observe = () => {
+    journal.read((rows, _) => {
+      access.assert_current()
+      let reader = rows.record_reader()
+      write.matches_successor((namespace_name, key, revision, body) => {
+        reader.matches(namespace_name, key, Some({ revision, body, }))
+      })
+    })
+    is Ok(true)
+  }
+  (
+    record.artifact.checkpoint_cid,
+    record.artifact.checkpoint.checkpoint_id,
+    record.state.run_id,
+    record.state.wire,
+    observe,
+  )
 }
 
 ///|
@@ -577,11 +816,16 @@ fn decode_node_effect_waiting_run(
 fn node_checkpoint_reader(
   loan : @node_sqlite.SqliteRecordLoan,
   access : ClientNodeEffectJournalAccess,
+  selected? : @publication_host.ClientJournalPointSelection,
 ) -> (String, String) -> Result[
   @publication_host.ClientJournalPhysicalRow?,
   ClientNodeEffectResolutionIssue,
 ] {
-  let records = client_bind_node_publication_read(loan, access.fund_body, None)
+  let records = client_bind_node_publication_read(
+    loan,
+    access.fund_body,
+    selected,
+  )
   (namespace_name, key) => {
     let run_bound = @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
     let bound = if namespace_name == "client_checkpoint_id_index" {
@@ -935,6 +1179,30 @@ pub fn client_read_node_checkpoint_review(
         }
         artifact
       }
+      TargetReadReview(selected) => {
+        let checkpoint = match selected {
+          PendingEffect(waiting) => waiting.checkpoint
+          ClosedEffect(closed) if closed.checkpoint.resolution_cid is Some(_) =>
+            closed.checkpoint
+          ClosedEffect(_) => return Err(denied)
+        }
+        guard checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
+          access.fund_output(
+            3 * bytes.length(),
+            bytes.length().min(limits.max_nodes),
+            limits.max_depth,
+          )
+          is Ok(_) else {
+          return Err(unavailable)
+        }
+        let wire = @utf8.decode(bytes) catch { _ => return Err(unavailable) }
+        guard @sha.text_hex(wire) is Ok(digest) &&
+          "sha256:" + digest ==
+          checkpoint.artifact.checkpoint.review_projection_cid else {
+          return Err(unavailable)
+        }
+        checkpoint.artifact.checkpoint.review_projection_cid
+      }
       ClosedModelReview(_) => return Err(unavailable)
       ModelReview(model) => {
         let (_, record) = @publication_host.client_model_waiting_originals(
@@ -989,8 +1257,31 @@ fn read_node_configured_checkpoint(
   @publication_host.ClientCheckpointReviewOriginal?,
   ClientNodeEffectResolutionIssue,
 ] {
+  read_node_configured_checkpoint_from_loan(
+    rows.record_reader(),
+    scope,
+    checkpoint_id,
+    access,
+    effect_binding,
+    close_cancelled_model,
+  )
+}
+
+///|
+fn read_node_configured_checkpoint_from_loan(
+  loan : @node_sqlite.SqliteRecordLoan,
+  scope : ClientNodeEffectCheckpointScope,
+  checkpoint_id : String,
+  access : ClientNodeEffectJournalAccess,
+  effect_binding : @publication_host.ClientEffectWaitingBinding,
+  close_cancelled_model : Bool,
+  selected? : @publication_host.ClientJournalPointSelection,
+) -> Result[
+  @publication_host.ClientCheckpointReviewOriginal?,
+  ClientNodeEffectResolutionIssue,
+] {
   let { namespace_id, authority_scope_cid, store_binding, } = scope
-  let read = node_checkpoint_reader(rows.record_reader(), access)
+  let read = node_checkpoint_reader(loan, access, selected?)
   let key = @publication_host.client_checkpoint_locator_key(
     authority_scope_cid, checkpoint_id,
   )
@@ -1022,7 +1313,7 @@ fn read_node_configured_checkpoint_resolution(
   input : ClientNodeEffectResolutionInput,
   checkpoint_id : String,
   access : ClientNodeEffectJournalAccess,
-  storage : ClientNodeModelEvidenceStorage,
+  storage : ClientNodeModelEvidenceStorage?,
   limits : @checkpoint.WireLimits,
 ) -> Result[
   @publication_host.ClientConfiguredResolutionOriginal,
@@ -1034,22 +1325,30 @@ fn read_node_configured_checkpoint_resolution(
     checkpoint_id,
     access,
     effect_binding=@publication_host.ExactResumeBinding(input.resume_binding),
+    close_cancelled_model=storage is None,
   ).bind(original => {
     match original {
       Some(EffectReview(effect)) =>
         Ok(@publication_host.EffectResolutionOriginal(effect))
+      Some(TargetReadReview(target)) =>
+        Ok(@publication_host.TargetReadResolutionOriginal(target))
       Some(ClosedModelReview(closed)) =>
-        Ok(
-          @publication_host.ClosedModelResolutionOriginal(
-            closed.request,
-            closed.checkpoint,
-          ),
-        )
+        if storage is Some(_) {
+          Ok(
+            @publication_host.ClosedModelResolutionOriginal(
+              closed.request,
+              closed.checkpoint,
+            ),
+          )
+        } else {
+          Err(Changed)
+        }
       Some(ModelReview(waiting)) => {
         let (_, record) = @publication_host.client_model_waiting_originals(
           waiting,
         )
-        guard record.artifact.checkpoint_cid == input.checkpoint_cid &&
+        guard storage is Some(storage) &&
+          record.artifact.checkpoint_cid == input.checkpoint_cid &&
           read_node_model_checkpoint_input(
             rows,
             record.artifact,
@@ -1098,20 +1397,9 @@ pub fn client_prepare_node_checkpoint_resolution(
     id => {
       journal
       .read_snapshot(rows => {
-        match storage {
-          Some(storage) =>
-            read_node_configured_checkpoint_resolution(
-              rows, input, id, access, storage, limits,
-            )
-          None =>
-            read_node_effect_checkpoint(
-              rows.record_reader(),
-              input.scope,
-              id,
-              access,
-              Some(input.resume_binding),
-            ).map(effect => @publication_host.EffectResolutionOriginal(effect))
-        }
+        read_node_configured_checkpoint_resolution(
+          rows, input, id, access, storage, limits,
+        )
       })
       .map_err(cause => Loan(cause))
       .bind(result => result)
@@ -1202,6 +1490,7 @@ pub(all) enum ClientNodeEffectResolutionReply {
     @checkpoint.ResolutionDecision,
     String,
     String,
+    ClientNodeCheckpointResumeTarget?,
     ClientNodeCheckpointResumeTarget?,
     ClientNodeCheckpointResumeTarget?,
   )
@@ -1330,6 +1619,8 @@ fn read_node_effect_captured_material(
       storage.fund,
     )
     is Ok(Some(continuation)) &&
+    "sha256:" + @sha.hex(continuation) ==
+    checkpoint.checkpoint.continuation_state_cid &&
     @publication.private_evidence_aad("effect_capture", cid)
     is Some(capture_aad) &&
     read_node_private_evidence_bytes(
@@ -1874,6 +2165,7 @@ fn client_submit_node_checkpoint_resolution(
             resolution,
             original.pending_approved_resume().map(resume_target),
             original.pending_model_resume().map(resume_target),
+            original.pending_target_resume().map(resume_target),
           ),
         )
       }
@@ -1935,6 +2227,7 @@ pub(all) struct ClientNodeModelResumeCandidate {
 ///|
 pub(all) struct ClientNodeCheckpointResumePage {
   effects : FixedArray[ClientNodeCheckpointResumeTarget]
+  targets : FixedArray[ClientNodeCheckpointResumeTarget]
   models : FixedArray[ClientNodeModelResumeCandidate]
   waiting_models : FixedArray[ClientNodeModelResumeCandidate]
   next : String
@@ -1978,6 +2271,7 @@ pub fn client_read_node_checkpoint_resume_page(
       access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
     }
     let effects = []
+    let targets = []
     let models = []
     let waiting_models = []
     for key in keys {
@@ -2049,6 +2343,16 @@ pub fn client_read_node_checkpoint_resume_page(
               run_definition_cid,
             })
           }
+        Ok(Some(@publication_host.TargetReadReview(ClosedEffect(closed)))) =>
+          if closed.pending_approved_target_run()
+            is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) {
+            targets.push({
+              scope,
+              checkpoint_id,
+              checkpoint_cid,
+              run_definition_cid,
+            })
+          }
         Ok(Some(@publication_host.ClosedModelReview(closed))) => {
           let checkpoint = closed.checkpoint
           if checkpoint.state.status == @publication.Resuming &&
@@ -2100,6 +2404,7 @@ pub fn client_read_node_checkpoint_resume_page(
         ""
       },
       effects: FixedArray::from_array(effects),
+      targets: FixedArray::from_array(targets),
       models: FixedArray::from_array(models),
       waiting_models: FixedArray::from_array(waiting_models),
     })
@@ -2228,6 +2533,7 @@ pub(all) struct ClientNodeEffectAnswer {
   committed_run_definition_cid : String?
   resume_target : ClientNodeCheckpointResumeTarget?
   model_resume_target : ClientNodeCheckpointResumeTarget?
+  target_resume_target : ClientNodeCheckpointResumeTarget?
 }
 
 ///|
@@ -2272,6 +2578,7 @@ pub fn client_resolve_node_checkpoint(
       committed_run_definition_cid: None,
       resume_target: None,
       model_resume_target: None,
+      target_resume_target: None,
     }
   }
   fn answered(
@@ -2281,6 +2588,7 @@ pub fn client_resolve_node_checkpoint(
     committed_run_definition_cid : String?,
     resume_target : ClientNodeCheckpointResumeTarget?,
     model_resume_target : ClientNodeCheckpointResumeTarget?,
+    target_resume_target : ClientNodeCheckpointResumeTarget?,
   ) -> ClientNodeEffectAnswer {
     let disposition = if decision == @checkpoint.Approved {
       "approved"
@@ -2294,7 +2602,13 @@ pub fn client_resolve_node_checkpoint(
         "decision": Json(disposition),
         "resolutionCid": Json(cid),
       } : Json).stringify()
-    { wire, committed_run_definition_cid, resume_target, model_resume_target, }
+    {
+      wire,
+      committed_run_definition_cid,
+      resume_target,
+      model_resume_target,
+      target_resume_target,
+    }
   }
   let limits = @checkpoint.installed_checkpoint_wire_limits()
   match
@@ -2322,26 +2636,30 @@ pub fn client_resolve_node_checkpoint(
         checkpoint_cid: receipt.verified.checkpoint_cid,
         run_definition_cid,
       })
-      let model = receipt.checkpoint_kind == @checkpoint.ModelInvocation
       answered(
         "committed",
         receipt.verified.decision,
         receipt.verified.resolution_cid,
         Some(run_definition_cid),
-        if model {
-          None
-        } else {
+        if receipt.checkpoint_kind == @checkpoint.EffectSet {
           target
+        } else {
+          None
         },
-        if model {
+        if receipt.checkpoint_kind == @checkpoint.ModelInvocation {
+          target
+        } else {
+          None
+        },
+        if receipt.checkpoint_kind == @checkpoint.ReadAccess {
           target
         } else {
           None
         },
       )
     }
-    Ok(DuplicateEffect(decision, _, cid, effect, model)) =>
-      answered("duplicate", decision, cid, None, effect, model)
+    Ok(DuplicateEffect(decision, _, cid, effect, model, target)) =>
+      answered("duplicate", decision, cid, None, effect, model, target)
     Err(ConflictingAnswer) =>
       refused("conflicting", "CheckpointResolutionConflict")
     Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")

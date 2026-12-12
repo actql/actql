@@ -123,6 +123,7 @@ pub fn[E] read_client_pending_run_checkpoint(
       custody_lost,
       fund,
       ConfiguredMetadata,
+      kind=effect_run_checkpoint_kind(run, location),
     ).map(original => {
       match original {
         Some(PendingEffect(waiting)) =>
@@ -161,6 +162,7 @@ pub fn[E] read_client_pending_run_checkpoint(
 ///|
 pub(all) enum ClientCheckpointReviewOriginal {
   EffectReview(ClientEffectCheckpointOriginal)
+  TargetReadReview(ClientEffectCheckpointOriginal)
   ModelReview(ClientModelWaitingOriginal)
   ClosedModelReview(ClientClosedModelCheckpointOriginal)
 }
@@ -189,10 +191,29 @@ pub fn[E] read_client_checkpoint_review_original(
     guard selected is Some((location, row, decoded)) else { return Ok(None) }
     let (run, _, _, _) = decoded
     if run.effect_material_originals is Some(_) {
+      let kind = effect_run_checkpoint_kind(run, location)
       return read_selected_effect_checkpoint(
-        namespace_id, authority_scope_cid, store_binding, locator, location, row,
-        decoded, read, custody_lost, fund, effect_binding,
-      ).map(original => original.map(value => EffectReview(value)))
+        namespace_id,
+        authority_scope_cid,
+        store_binding,
+        locator,
+        location,
+        row,
+        decoded,
+        read,
+        custody_lost,
+        fund,
+        effect_binding,
+        kind~,
+      ).map(original => {
+        original.map(value => {
+          if kind == @checkpoint.ReadAccess {
+            TargetReadReview(value)
+          } else {
+            EffectReview(value)
+          }
+        })
+      })
     }
     if location.state is ActiveCheckpointLocator &&
       run.cancellation_requested() &&
@@ -272,6 +293,19 @@ pub fn[E] read_client_checkpoint_review_original(
       fund_task_read=Some(fund_task_read),
     ).map(original => Some(ModelReview(original)))
   })
+}
+
+///|
+fn effect_run_checkpoint_kind(
+  run : ClientRunJournalEncoding,
+  locator : ClientCheckpointLocator,
+) -> @checkpoint.CheckpointKind {
+  if @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
+    locator.checkpoint_id.has_prefix(run_id + "-target-") {
+    @checkpoint.ReadAccess
+  } else {
+    @checkpoint.EffectSet
+  }
 }
 
 ///|

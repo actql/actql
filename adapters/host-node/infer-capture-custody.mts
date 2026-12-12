@@ -26,7 +26,8 @@ type ObserveEntry = (entry: ModelEntry) => Awaitable<EntryObservation | undefine
 type ReadEntry = (slot: number) => ModelEntry | undefined;
 export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture?: Readonly<{
   settlement: unknown; exporter: unknown; wire: string;
-}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure' | 'StoppedWriteRefused'; reportRecoveredFailure?(): void}>>;
+}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure' | 'StoppedWriteRefused';
+  bundleCid?: string; reportRecoveredFailure?(): void}>>;
 export type RetainStoppedModelEvidence = (operation: Operation, entry: ModelEntry) => Promise<void>;
 type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry; runEvidence?: NodeModelRunEvidence;
   persistOriginalSettlement?: PersistOriginalModelSettlement;

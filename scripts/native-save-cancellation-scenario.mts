@@ -645,21 +645,19 @@ export async function runNativeSaveBeforeAllocationCancellationScenario({root, b
   const db = new DatabaseSync(database, {readOnly: true});
   const writes = db.prepare(`SELECT count(*) AS count FROM (${resultMaterialKeys})`);
   const mark = db.prepare("SELECT revision, record_key FROM actql_records WHERE namespace = 'client_cancellable_save'");
-  const saving = stoppedNative(binary, args, project, headerRace ? {...environment,
+  // A journal reader can still see revision zero while the writer is in an
+  // uncommitted allocation transaction. Park after the probe SELECT instead,
+  // before opening the checked snapshot or taking an allocation Write.
+  const saving = stoppedNative(binary, args, project, {...environment,
     ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: 'save-header-race',
-  } : environment, headerRace);
+  }, true);
   try {
     const deadline = Date.now() + 120_000;
     let entry;
     while (Date.now() < deadline && saving.child.exitCode === null && saving.child.signalCode === null) {
-      if (headerRace) {
-        if (saving.stderrText().includes('ACTQL_NATIVE_SAVE_HEADER_PROBED\n')) {
-          entry = mark.get();
-          break;
-        }
-      } else {
+      if (saving.stderrText().includes('ACTQL_NATIVE_SAVE_HEADER_PROBED\n')) {
         entry = mark.get();
-        if (entry?.revision === 0 && saving.child.kill('SIGSTOP')) break;
+        break;
       }
       await pause(1);
     }

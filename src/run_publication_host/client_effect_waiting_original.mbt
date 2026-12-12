@@ -58,6 +58,7 @@ fn[E] read_client_waiting_effect_original_with_binding(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   binding : ClientEffectWaitingBinding,
   companion : Bool,
+  kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   let original : Ref[
     (
@@ -131,8 +132,14 @@ fn[E] read_client_waiting_effect_original_with_binding(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
-          checkpoint.artifact.checkpoint.phase == @checkpoint.Commit &&
+        guard checkpoint.artifact.checkpoint.kind == kind &&
+          (if kind == @checkpoint.ReadAccess {
+            checkpoint.artifact.checkpoint.phase == @checkpoint.Preflight &&
+            checkpoint.effect_authorization is Some(_) &&
+            !companion
+          } else {
+            checkpoint.artifact.checkpoint.phase == @checkpoint.Commit
+          }) &&
           checkpoint.artifact.checkpoint.subject
           is @checkpoint.RunUnit(run_definition_cid~, ..) &&
           run_definition_cid == definition_cid &&
@@ -179,16 +186,18 @@ fn[E] read_client_waiting_effect_original_with_binding(
     materials.matches_submission(record) else {
     return Err(custody_lost)
   }
-  match
-    confirm_client_unsent_effect_ledger_witness(
-      run.request,
-      run.definition,
-      checkpoint,
-      read,
-      custody_lost,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  if kind == @checkpoint.EffectSet {
+    match
+      confirm_client_unsent_effect_ledger_witness(
+        run.request,
+        run.definition,
+        checkpoint,
+        read,
+        custody_lost,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
   }
   let artifact = checkpoint.artifact
   let key = client_checkpoint_locator_key(
@@ -286,6 +295,7 @@ fn[E] read_active_effect_waiting(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   binding : ClientEffectWaitingBinding,
   companion~ : Bool = false,
+  kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   read_client_waiting_effect_original_with_binding(
     namespace_id,
@@ -305,6 +315,7 @@ fn[E] read_active_effect_waiting(
     fund,
     binding,
     companion,
+    kind~,
   )
 }
 
@@ -421,7 +432,9 @@ fn write_client_run_checkpoint_summary(
   prepared_invocation_cid : String?,
 ) -> Bool raise {
   match (artifact.checkpoint.kind, artifact.checkpoint.phase) {
-    (EffectSet, Commit) | (ModelInvocation, Preflight) =>
+    (EffectSet, Commit)
+    | (ModelInvocation, Preflight)
+    | (ReadAccess, Preflight) =>
       write_client_checkpoint_summary(
         artifact,
         writer,
@@ -627,6 +640,7 @@ fn[E] read_selected_effect_checkpoint(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   waiting_binding : ClientEffectWaitingBinding,
+  kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
 ) -> Result[ClientEffectCheckpointOriginal?, E] {
   let { request, waiting_revision, state, .. } = location
   let (run, _, _, compact_run) = decoded
@@ -650,19 +664,12 @@ fn[E] read_selected_effect_checkpoint(
       custody_lost,
       fund,
       waiting_binding,
-      companion=compact_run,
+      companion=kind == @checkpoint.EffectSet && compact_run,
+      kind~,
     ).map(original => Some(PendingEffect(original)))
   }
   read_closed_client_checkpoint(
-    locator,
-    location,
-    row,
-    decoded,
-    read,
-    custody_lost,
-    fund,
-    waiting_binding,
-    @checkpoint.EffectSet,
+    locator, location, row, decoded, read, custody_lost, fund, waiting_binding, kind,
   ).map(original => {
     let (checkpoint, approval, current, companion) = original
     Some(ClosedEffect({ request, current, checkpoint, companion, approval, }))
@@ -728,7 +735,7 @@ fn[E] read_closed_client_checkpoint(
   }
   guard checkpoint.artifact.checkpoint.kind == kind &&
     checkpoint.state.status != @publication.WaitingCheckpoint &&
-    !((companion || (kind == @checkpoint.ModelInvocation && current is Some(_))) &&
+    !((companion || (kind != @checkpoint.EffectSet && current is Some(_))) &&
     checkpoint.is_unapproved_cancellation() &&
     !run.cancellation_requested()) &&
     (match waiting_binding {

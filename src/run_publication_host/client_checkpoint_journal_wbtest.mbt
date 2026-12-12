@@ -467,6 +467,104 @@ test "portable checkpoint row retains complete original envelope and canonical f
 }
 
 ///|
+test "a Run target read admits its own authorization without granting an Effect commit" {
+  let (original, definition) = checkpoint_journal_test_original()
+  let limits = client_checkpoint_journal_limits()
+  let review = "{\"scope\":{\"operation\":\"read\"}}"
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..original.artifact.checkpoint,
+      checkpoint_id: "run-target-0",
+      phase: @checkpoint.Preflight,
+      kind: @checkpoint.ReadAccess,
+      review_projection_cid: "sha256:" + @sha.text_hex(review).unwrap(),
+      requirements: [@checkpoint.InvocationScopeApproved],
+    },
+    limits,
+  ).unwrap()
+  let authorization : ClientEffectCheckpointAuthorization = {
+    authorities: [{ key_id: "target-key", reviewer_id: "target-reviewer", }],
+    decision_subject_cid: "sha256:" + "a".repeat(64),
+    requested_claims: [@checkpoint.InvocationScopeApproved],
+    configuration_cid: None,
+  }
+  let (record, body) = stage_client_waiting_checkpoint_record(
+    definition,
+    artifact,
+    original.declared_results,
+    [],
+    original.binding,
+    original.updated_at,
+    limits,
+    effect_authorization=Some(authorization),
+  ).unwrap()
+  let restored = decode_client_checkpoint_journal_row(body, definition, limits).unwrap()
+  assert_eq(restored.artifact, artifact)
+  assert_eq(restored.effect_authorization, Some(authorization))
+  assert_eq(
+    @checkpoint.checkpoint_artifact_type(restored.artifact.checkpoint.kind),
+    "read_scope",
+  )
+  assert_eq(client_checkpoint_journal_row_body(restored), Ok(body))
+
+  assert_eq(
+    client_effect_target_checkpoint_review_body(artifact, review, 65536, _ => {
+      true
+    }),
+    Ok(@utf8.encode("run-target-0\n" + review)),
+  )
+  assert_true(
+    client_effect_target_checkpoint_review_body(artifact, review + " ", 65536, _ => {
+      true
+    })
+    is Err(InvalidMaterial),
+  )
+  assert_true(
+    client_effect_target_checkpoint_review_body(artifact, review, 65536, _ => {
+      false
+    })
+    is Err(InvalidMaterial),
+  )
+  let foreign = {
+    ..authorization,
+    requested_claims: [@checkpoint.EffectScopeApproved],
+  }
+  let changed = client_checkpoint_journal_row_body({
+    ..record,
+    effect_authorization: Some(foreign),
+  }).unwrap()
+  assert_true(
+    decode_client_checkpoint_journal_row(changed, definition, limits)
+    is Err(InvalidMaterial),
+  )
+  let mixed = client_checkpoint_journal_row_body({
+    ..record,
+    unknown_effects: ["sha256:" + "e".repeat(64)],
+  }).unwrap()
+  assert_true(
+    decode_client_checkpoint_journal_row(mixed, definition, limits)
+    is Err(InvalidMaterial),
+  )
+
+  let cursor = client_checkpoint_cursor(body).unwrap()
+  let object = @decode.open_object(cursor).unwrap()
+  let approval = @decode.lookup(object, "effect_authorization").unwrap()
+  assert_true(
+    decode_client_checkpoint_authorization(approval, original.artifact) is None,
+  )
+  let preparation = @checkpoint.seal_checkpoint(
+    {
+      ..artifact.checkpoint,
+      subject: @checkpoint.PrepareAttempt(prepare_attempt_id="target-prepare"),
+    },
+    limits,
+  ).unwrap()
+  assert_true(
+    decode_client_checkpoint_authorization(approval, preparation) is None,
+  )
+}
+
+///|
 test "portable checkpoint row refuses changed original authority state and absent resume material" {
   let (original, definition) = checkpoint_journal_test_original()
   let limits : @checkpoint.WireLimits = {

@@ -449,3 +449,156 @@ fn read_configured_control_history(
   }
   Ok(@publication.ControlOperationReceiptRetained(receipt))
 }
+
+///|
+/// The caller has already authorized and selected the original Saved Run.
+#export_name("clientReadNodeCombinedControlHistory")
+pub fn client_read_node_combined_control_history(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  scope : String,
+  operation_wire : String,
+  current : () -> Bool,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, String] {
+  let (_, run) = saved.run()
+  @publication_host.read_client_combined_control_history(
+    run.definition,
+    scope,
+    operation_wire,
+    current,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  ).map_err(issue => {
+    match issue {
+      @publication.ControlHistoryReadDenied => "RunObservationAccessDenied"
+      @publication.InvalidControlHistoryLookup =>
+        "InvalidClientHostControlOperationLookup"
+      @publication.ControlHistoryReadLimit => "RunControlReadLimit"
+      @publication.CorruptControlHistoryReceipt => "ClientRunDebugEntryCorrupt"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.ForeignControlHistoryRun,
+      ) => "RunObservationAccessDenied"
+    }
+  })
+}
+
+///|
+#export_name("clientSelectNodeCombinedReconciliation")
+pub fn client_select_node_combined_reconciliation(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  wire : String,
+  current : () -> Bool,
+  construction : (Int64) -> Bool,
+) -> Result[String, String] {
+  guard current() else { return Err("RunStateAccessDenied") }
+  guard @publication_host.client_saved_run_state_update_construction_capacity()
+    is Some((retained, working)) &&
+    construction(retained + working) else {
+    return Err("RunStateObservationUnavailable")
+  }
+  let value = @json.parse(wire, reject_duplicate_keys=true) catch {
+    _ => return Err("RunStateObservationUnavailable")
+  }
+  guard @publication.decode_run_state_wire(value) is Ok(state) else {
+    return Err("RunStateObservationUnavailable")
+  }
+  match
+    @publication_host.select_client_combined_reconciliation(
+      saved, state, current,
+    ) {
+    Ok(@publication.NoReconciliationObservation) => Ok("none")
+    Ok(@publication.ObserveOriginalPhysicalStop) => Ok("physical_stop")
+    Ok(@publication.ObserveRecordedEffectOutcome) => Ok("recorded_effect")
+    Err(@publication_host.CombinedReconciliationNotCurrent) =>
+      Err("RunStateAccessDenied")
+    Err(@publication_host.CombinedReconciliationRunState(_)) =>
+      Err("RunStateObservationUnavailable")
+  }
+}
+
+///|
+/// Commit under the existing Publisher lease and Journal write order. Both
+/// publication absence and every before-image are checked in this Write.
+#export_name("clientReconcileNodeStoppedValues")
+pub fn client_reconcile_node_stopped_values(
+  journal : @node_journal.Journal,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  result_names : FixedArray[String],
+  at : String,
+  fund_body : (Int64) -> Bool,
+  assert_current : () -> Unit,
+  prior_stopped : (String, String) -> Bool,
+  fund_state : (Int64, Int64) -> Bool,
+) -> Result[Unit, @node_journal.HostError] {
+  let (_, run) = saved.run()
+  guard @publication.run_definition_namespace(run.definition)
+    is Some(namespace_id) &&
+    @publication.publication_index_scope_storage_key(
+      namespace_id,
+      @publication_host.client_request_authority_scope_cid(run.request),
+      @publication.publication_contract_identity(run.definition),
+      262144,
+      65536,
+      64,
+    )
+    is Ok(storage_key) else {
+    return Err(node_publication_coded_error("RunStateObservationUnavailable"))
+  }
+  let (key, extent) = @publication_host.client_local_node_values_execution_owner_point(
+    run.request,
+  )
+  let result = journal.commit_run_write(
+    rows => {
+      let records = rows.record_reader()
+      if !records.matches(
+          @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+          storage_key,
+          None,
+        ) ||
+        !records.matches("metadata_deletion_fences", storage_key, None) {
+        return None
+      }
+      let read = client_bind_node_publication_read(records, fund_body, None)
+      let owner = match read.point(key.namespace_name, key.key, extent) {
+        Ok(Some(row)) => row
+        Ok(None) => return None
+        Err(_) => {
+          @node_journal.abort_write(
+            node_publication_coded_error("RunStateObservationUnavailable"),
+          )
+          return None
+        }
+      }
+      let stopped = @publication_host.prepare_client_recovered_values_stop(
+        saved,
+        owner,
+        prior => prior_stopped(prior.token, prior.anchor_identity),
+        at,
+        Array::from_iter(result_names.iter()),
+        fund_state,
+      )
+      match stopped {
+        Ok(update) =>
+          Some(@publication_host.client_run_state_storage_update_plan(update))
+        Err(@publication_host.OriginalUnavailable) => None
+        Err(_) => {
+          @node_journal.abort_write(
+            node_publication_coded_error("RunStateObservationUnavailable"),
+          )
+          None
+        }
+      }
+    },
+    assert_current,
+  )
+  match result {
+    Committed(_) => Ok(())
+    OutcomeUnknown(_, _) =>
+      Err(node_publication_coded_error("RunStateOutcomeUnknown"))
+    Unavailable(cause) | Conflict(cause) | DefinitelyNotCommitted(cause) =>
+      Err(cause)
+  }
+}

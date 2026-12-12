@@ -53,9 +53,17 @@ pub fn client_install_node_values_publisher(
 }
 
 ///|
+#export_name("clientNodeEffectCaptureOriginal")
+pub fn client_node_effect_capture_original(
+  claim : ClientNodeValuesPhysicalClaim,
+) -> @publication_host.ClientEffectCaptureOriginal? {
+  claim.step.effect_capture_original()
+}
+
+///|
 #export_name("clientInstallNodeEffectCapturePublisher")
 pub fn client_install_node_effect_capture_publisher(
-  claim : ClientNodeValuesPhysicalClaim,
+  capture : @publication_host.ClientEffectCaptureOriginal,
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -68,7 +76,7 @@ pub fn client_install_node_effect_capture_publisher(
   @publication.PublicationPublisherPort,
   @publication.PublicationPublisherIssue,
 ] {
-  claim.step.install_effect_capture_publisher(
+  capture.install_publisher(
     store,
     request,
     attempt,

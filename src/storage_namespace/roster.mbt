@@ -446,6 +446,13 @@ fn other_namespaces() -> Array[Namespace] {
       format_binding="ModelResourceCut",
     ),
     namespace_row(
+      "client_source_capture_reservations",
+      Run,
+      "Run ID",
+      "Source capture custody",
+      format_binding="SourceCaptureReservations",
+    ),
+    namespace_row(
       "client_local_signing",
       Run,
       "Checkpoint CID",
@@ -514,6 +521,12 @@ fn other_namespaces() -> Array[Namespace] {
       ArtifactIndex,
       "Same material identity as publication_payload",
       "Node payload allocation writer",
+    ),
+    namespace_row(
+      "publication_result_staging",
+      ArtifactIndex,
+      "Result material generation CID",
+      "Native Result staging and publication recovery",
     ),
     namespace_row(
       "metadata_deletion_fences",

@@ -148,6 +148,9 @@ export async function openOrdinaryValuesPublisher(
       };
     }
     const withCheckpointEvidenceKey = evidenceLoan(selectCheckpointEvidenceKey);
+    const sourceCaptureStorage = state.sourceCaptureDirectory === undefined ? undefined :
+      Object.freeze({directory: state.sourceCaptureDirectory, withKey: withCheckpointEvidenceKey,
+        assertCurrent: assertOwnerCurrent});
     let originalStateFiles: object | undefined;
     let retirementFiles: object | undefined;
     function bindModelResourceCutEvidenceKey(modelKey: Uint8Array | undefined): NodeModelResourceCutEvidenceLoan {
@@ -174,6 +177,7 @@ export async function openOrdinaryValuesPublisher(
     prepared.phase = 'adopted';
     prepared.recoveryReady = true;
     return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage, withCheckpointEvidenceKey,
+      sourceCaptureStorage,
       bindModelResourceCutEvidenceKey,
       prepareOriginalModelRetirement(fund: (bytes: bigint) => boolean) {
         return checked(runtime.clientBorrowNodeOriginalModelRetirementFiles(journal,

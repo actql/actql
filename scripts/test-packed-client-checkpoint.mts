@@ -313,6 +313,7 @@ const installation = {
     resumeAfterAnswer: process.env.RESUME_AFTER_ANSWER !== '0',
     leaseMs: Number(process.env.LEASE_MS ?? 10000),
     checkpointTtlMs: Number(process.env.TTL_MS ?? 86400000),
+    ...(process.env.HISTORICAL_SOURCE === '1' ? {sweepPage: 100} : {}),
     faultInjection: mark,
   },
 };
@@ -459,6 +460,7 @@ const steps = {
   async replayed() {
     const owner = await as('owner-token');
     const submissionRef = owner.newSubmission({nonce: requestId});
+    save('submitted-' + requestId, submissionRef);
     const first = await owner.startSource(text, {format: 'json', submissionRef});
     assert.equal((await first.wait()).status, 'succeeded');
     assert.deepEqual(await first.result('answer').all(), expected);
@@ -516,14 +518,29 @@ const steps = {
       assert.equal(Object.hasOwn(outcome, 'admission'), false);
       return true;
     });
-    if (process.env.LOOKUP === 'denied') {
-      // Missing Account configuration also withholds the independent Run read.
-      // The original preparation failure never grants a later Journal lookup.
-      await assert.rejects(owner.lookupSubmission(submissionRef),
-        {code: 'ClientConnectionDenied'});
-    } else {
-      assert.deepEqual(await owner.lookupSubmission(submissionRef), outcome);
+    assert.deepEqual(await owner.lookupSubmission(submissionRef), outcome);
+    assert.deepEqual((await owner.checkpoints()).items, []);
+  },
+  async missingAccount() {
+    const owner = await as('owner-token');
+    const previous = load('submitted-epoch-replay');
+    const real = globalThis.fetch;
+    const submissions = [];
+    globalThis.fetch = (url, init) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith('/submit-intent')) submissions.push(path);
+      return real(url, init);
+    };
+    try {
+      const unavailable = {code: 'SubmissionEpochUnavailable'};
+      assert.throws(() => owner.newSubmission({nonce: requestId}), unavailable);
+      await assert.rejects(owner.startSource(text, {format: 'json'}), unavailable);
+      await assert.rejects(owner.startSource(text, {format: 'json', submissionRef: previous}), unavailable);
+    } finally {
+      globalThis.fetch = real;
     }
+    assert.deepEqual(submissions, []);
+    await assert.rejects(owner.lookupSubmission(previous), {code: 'ClientConnectionDenied'});
     assert.deepEqual((await owner.checkpoints()).items, []);
   },
   async hold() { save('held-' + requestId, await held()); },
@@ -879,13 +896,12 @@ if (!recoveryOnly) {
   await withHost('epoch-replay', {OUTCOME: 'allow'}, started =>
     client(started, 'replayed', ['epoch-replay']));
   assert.deepEqual(await counts('epoch-replay'), ran());
-  for (const [outcome, code, lookup] of [
-    ['deny', 'ACTQL_E_ACCOUNT_DENIED', 'allowed'],
-    ['missing', 'ACTQL_E_ACCOUNT_CONFIG_INVALID', 'denied']]) {
-    await withHost(outcome, {OUTCOME: outcome}, started =>
-      client(started, 'refused', [`${outcome}-a`], {CODE: code, LOOKUP: lookup}));
-    assert.deepEqual(await counts(outcome), none, outcome);
-  }
+  await withHost('deny', {OUTCOME: 'deny'}, started =>
+    client(started, 'refused', ['deny-a'], {CODE: 'ACTQL_E_ACCOUNT_DENIED'}));
+  assert.deepEqual(await counts('deny'), none);
+  await withHost('missing', {OUTCOME: 'missing'}, started =>
+    client(started, 'missingAccount', ['missing-a']));
+  assert.deepEqual(await counts('missing'), none);
 
   // 2. delegate with an immediate Host permit or reject.
   await withHost('permit', {DECIDE: 'permit'}, started =>
@@ -1012,7 +1028,7 @@ if (!recoveryOnly) {
   // answered later from another process, and resumed by a restarted Host to
   // Results computed from the real DuckDB table. The source is read once.
   // The run itself is allowed, so the only hold is the source read.
-  const readOnly = {ACQUIRED: '1', OUTCOME: 'allow'};
+  const readOnly = {ACQUIRED: '1', HISTORICAL_SOURCE: '1', OUTCOME: 'allow'};
   const readHeld = ran({acquisition_started: 1, acquisition_completed: 1});
   await approvedAndStopped('acq-held', 'acq-held', readOnly);
   assert.deepEqual(await counts('acq-held'), none);

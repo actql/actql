@@ -275,6 +275,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     read: configured.read,
     adoption_cid: "sha256:" + "b".repeat(64),
     authority_scope_cid: scope,
+    local_source_scope: None,
     account: OriginalConfiguration,
     published_result_required: false,
   }
@@ -658,6 +659,98 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   }
   assert_true(
     node_dispatch.prepare_effect_waiting(artifact, resume_binding, at)
+    is Err(ForeignOriginal),
+  )
+  let target = @checkpoint.seal_checkpoint(
+    {
+      ..artifact.checkpoint,
+      checkpoint_id: "first-effect-run-target-0",
+      phase: Preflight,
+      kind: ReadAccess,
+      requirements: [InvocationScopeApproved],
+    },
+    cp_limits,
+  ).unwrap()
+  let target_approval : ClientEffectCheckpointAuthorization = {
+    authorities: [{ key_id: "target-key", reviewer_id: "reviewer", }],
+    decision_subject_cid: "sha256:" + "b".repeat(64),
+    requested_claims: [],
+    configuration_cid: Some("sha256:" + "5".repeat(64)),
+  }
+  let (target_plan, target_waiting) = node_claim
+    .prepare_effect_target_waiting(
+      target,
+      target_approval,
+      resume_binding,
+      at,
+      _ => Ok(()),
+      (_, _, _, _) => Ok(()),
+    )
+    .unwrap()
+  assert_eq(target_waiting.artifact, target)
+  assert_eq(target_waiting.effect_authorization, Some(target_approval))
+  assert_true(target_waiting.effect_ledger.is_empty())
+  assert_eq(target_plan.guards.length(), 1)
+  assert_eq(target_plan.guards[0].row.body, claim_body)
+  let namespaces = Array::from_iter(
+    target_plan.mutations.iter().map(mutation => mutation.target.namespace_name),
+  )
+  assert_eq(namespaces, [
+    "client_runs",
+    "client_checkpoint_id_index",
+    client_checkpoint_pending_namespace(scope),
+  ])
+  let second_target = @checkpoint.seal_checkpoint(
+    {
+      ..target.checkpoint,
+      checkpoint_id: @checkpoint.effect_target_read_checkpoint_id(
+        "first-effect-run", 1,
+      ),
+      required_artifact_cid: "sha256:" + "7".repeat(64),
+    },
+    cp_limits,
+  ).unwrap()
+  let target_claim : @checkpoint.ResumeClaim = {
+    claimant: "target-restart",
+    generation: 1L,
+  }
+  let target_locator : ClientJournalPhysicalRow = {
+    key: target_plan.mutations[1].target.key,
+    revision: 0L,
+    body: target_plan.mutations[1].body,
+  }
+  let unauthorized_replacement = prepare_client_checkpoint_replacement(
+    inventory_row(
+      key,
+      target_plan.mutations[0].body,
+      revision=target_plan.guards[0].row.revision + 2L,
+    ),
+    target_locator,
+    target_claim,
+    resume_binding,
+    binding,
+    1600L,
+    second_target,
+    at,
+    (_, _, _) => true,
+    _ => Ok(()),
+    effect_authorization=Some(target_approval),
+    target_capture=Some((node_claim.effect_capture_original().unwrap(), [])),
+  )
+  assert_true(unauthorized_replacement is Err(ReplacementOriginalChanged))
+  assert_true(
+    node_claim.prepare_effect_waiting(target, resume_binding, at)
+    is Err(Checkpoint(UnsupportedReview)),
+  )
+  assert_true(
+    node_dispatch.prepare_effect_target_waiting(
+      target,
+      target_approval,
+      resume_binding,
+      at,
+      _ => Ok(()),
+      (_, _, _, _) => Ok(()),
+    )
     is Err(ForeignOriginal),
   )
   let node_waiting = node_claim

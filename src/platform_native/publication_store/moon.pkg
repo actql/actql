@@ -36,6 +36,7 @@ import {
 #cfg(target="native")
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
 } for "wbtest"
 
 #cfg(target="native")

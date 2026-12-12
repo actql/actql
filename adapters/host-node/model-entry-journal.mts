@@ -5,6 +5,8 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {SourceCaptureStore} from './acquired-effect-continuation.mjs';
+import type {openSourceCaptureFiles, SourceCaptureFileHolding} from './local-continuation-evidence.mjs';
 import {createInferEntryPersistenceGate, type ModelCallReceipt} from './infer-entry-persistence.mjs';
 import type {ModelCallJournal, SelectNodeModelJournal} from './installed-model-continuation.mjs';
 
@@ -54,12 +56,17 @@ type SavedModelCall = Readonly<{
     bundle_cid: string;
   }>;
 }>;
+type RestoredModelResponseAdmission = Readonly<{
+  checkpoint_cid: string; intent_id: string; claimant: string; generation: number; resolution_cid: string;
+}>;
+type RestoredModelAttempt = Readonly<{attempt_wire: string; authority_wire: string; authority_cid: string;
+  deferred?: RestoredModelResponseAdmission}>;
 export type RestoredModelCall = Readonly<{
   slot: number;
   attemptCid: string;
-}> & (Readonly<{state: 'EnteredUnknown'}> | Readonly<{state: SavedModelSettlement; bundleCid: string}>);
+}> & (Readonly<{state: 'EnteredUnknown'; original?: RestoredModelAttempt}> | Readonly<{state: SavedModelSettlement; bundleCid: string}>);
 type RestoredModelCallData = Readonly<{attempt_cid: string; state: RestoredModelCall['state'];
-  bundle_cid?: string; stopped?: object}>;
+  bundle_cid?: string; stopped?: object; original?: RestoredModelAttempt}>;
 type SettlementCapture = Readonly<{exporter: object; wire: string}>;
 type ModelRawStore = Pick<ReturnType<typeof bindCombinedKeyedRawPublication>, 'readModelRawResponseDescriptor'>;
 type ModelRawHolding = Readonly<{semantic_cid: string; holding_cid: string}>;
@@ -114,16 +121,17 @@ type Runtime = Readonly<{
   clientReadNodeModelCallEntry(journal: Journal['scopedFacts'], run: OriginalRun,
     prepared: object, slot: number): object;
   clientReadNodeModelCallSlot(journal: Journal['scopedFacts'], run: OriginalRun, prepared: object,
-    publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined): object;
+    publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined,
+    beforeRead: (bytes: number) => void): object;
   clientReadNodeModelSettlementRawHolding(journal: Journal['scopedFacts'], run: OriginalRun, prepared: object,
     publisher: object, slot: number, evidence: EvidenceStorage): unknown;
   clientAdmitNodeModelRawHolding(wire: string, semanticCid: string, fund: EvidenceStorage['fund']): unknown;
   clientRestoreNodeModelCall(journal: Journal['scopedFacts'], run: OriginalRun, prepared: object,
     publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
-    active: object, prepared: object, entry: object, publisher: object,
+    active: object, prepared: object, entry: object | undefined, publisher: object,
     exporter: object | undefined, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage,
-    retainRefusedStop: ((proof: object) => undefined) | undefined): () => unknown;
+    retainRefusedStop: ((proof: object) => undefined) | undefined, restoredSlot?: number): () => unknown;
   clientRetainNodeStoppedUnknownModelEvidence(journal: Journal['scopedFacts'], run: OriginalRun, active: object,
     entry: object, publisher: object, evidence: EvidenceStorage): unknown;
   clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: NodeModelJournalOriginal, prepared: object,
@@ -153,10 +161,150 @@ function bindWrite<Value>(value: object) {
   return {save: () => receive<Value>(save()), observeCommitted: () => receive<boolean>(recover())};
 }
 
-function modelRunOriginal(run: Run): OriginalRun {
+function modelRunOriginal(run: Omit<Run, 'fundEntry'>): OriginalRun {
   return {compiled: run.compiled, request: run.request, definition: run.definition,
     current: run.current, fund_body: run.fundBody, fund_run: run.fundRun,
     max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
+}
+
+type SourceCaptureRuntime = Readonly<{
+  clientAuthorizeNodeSourceCaptureRead(journal: Journal['scopedFacts'], run: OriginalRun,
+    runId: string, definitionCid: string): unknown;
+  clientSelectNodeSourceCaptureRetainedPrefix(admitted: object,
+    logical: Readonly<SourceCaptureRetirement['logical']>, writing: boolean): unknown;
+  clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: OriginalRun, claim: object,
+    retained: readonly SourceCaptureFileHolding[], directory: string, key: Uint8Array, wire: string): unknown;
+  clientNodeSourceCaptureCiphertext(prepared: object): unknown;
+  clientConfirmNodeSourceCaptureRoster(prepared: object, synced: readonly SourceCaptureFileHolding[]): unknown;
+  clientConfirmNodeSourceCapture(prepared: object, retained: readonly SourceCaptureFileHolding[], directory: string): unknown;
+  clientReadNodeSourceCaptureReferences(admitted: object, retained: readonly SourceCaptureFileHolding[], directory: string,
+    key: Uint8Array): unknown;
+  clientReadNodeSourceCapture(admitted: object, retained: readonly SourceCaptureFileHolding[], directory: string,
+    captureCid: string, maxBytes: number, key: Uint8Array): unknown;
+}>;
+
+type SourceCaptureFiles = ReturnType<typeof openSourceCaptureFiles>;
+type SourceCaptureRetirement = NonNullable<Awaited<ReturnType<SourceCaptureFiles['readRetirement']>>>;
+type SourceCaptureExecutionOwner = Readonly<{token: string; anchor_identity: string}>;
+type SourceCaptureRetirementRuntime = Readonly<{
+  clientSelectNodeSourceCaptureCleanup(journal: Journal['scopedFacts'], saved: object,
+    fund: Run['fundBody'], current: () => boolean, stopped: (token: string, identity: string) => boolean,
+    drained: SourceCaptureExecutionOwner | undefined): unknown;
+  clientInspectNodeSourceCaptureCleanup(cleanup: object, logical: SourceCaptureRetirement['logical'],
+    held: SourceCaptureRetirement['held'], fund: Run['fundBody']): unknown;
+  clientBeginNodeSourceCaptureRetirement(cleanup: object, namespaceId: string, cold: boolean,
+    prunedSuffix: boolean, logical: SourceCaptureRetirement['logical'], held: SourceCaptureRetirement['held'], fund: Run['fundBody']): unknown;
+  clientCheckNodeSourceCaptureRetirementObject(selected: object, holding: SourceCaptureFileHolding,
+    directory: string, key: Uint8Array, deletionRecorded: boolean, fund: Run['fundBody']): unknown;
+  clientFinishNodeSourceCaptureRetirement(selected: object, removed: SourceCaptureRetirement['logical']): unknown;
+  clientReleaseNodeEmptySourceCapture(cleanup: object): unknown;
+}>;
+
+function sourceCaptureUnavailable() {
+  return Object.assign(new Error('SourceCaptureCustodyUnavailable'), {code: 'SourceCaptureCustodyUnavailable'});
+}
+
+export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
+  run: Omit<Run, 'fundEntry'>, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
+  assertOwnerCurrent: () => void, physicalClaim?: object): Omit<SourceCaptureStore, 'retireComputationSources'> {
+  const runtime = moon as SourceCaptureRuntime;
+  const original = modelRunOriginal({...run, current() {assertOwnerCurrent(); return run.current();}});
+  function current() {
+    if (!original.current()) throw sourceCaptureUnavailable();
+  }
+  async function read(runId: string, definitionCid: string, writing = false) {
+    current();
+    const admitted = receive<object>(runtime.clientAuthorizeNodeSourceCaptureRead(scopedFacts, original, runId, definitionCid));
+    const keyId = await withKey(({key}) => files.keyId(key));
+    const retained = await files.read(runId, keyId, definitionCid, current, logical =>
+      receive<number>(runtime.clientSelectNodeSourceCaptureRetainedPrefix(admitted, logical, writing)));
+    return {...retained, keyId, admitted};
+  }
+
+  return Object.freeze({
+    async retainComputationSource(runId, definitionCid, wire) {
+      if (physicalClaim === undefined) throw sourceCaptureUnavailable();
+      const {keyId, ledger, retained} = await read(runId, definitionCid, true);
+      const selectedCapture = await withKey(({key}) => {
+        current();
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        return receive<object>(runtime.clientPrepareNodeSourceCapture(scopedFacts, original, physicalClaim,
+          retained, files.privateStore, key, wire));
+      });
+      const prepared = runtimeUnboxedReferenceOption(runtimeField(selectedCapture, 0)) as object | undefined;
+      if (prepared === undefined) return runtimeField(selectedCapture, 1) as string;
+      const cipher = receive<object>(runtime.clientNodeSourceCaptureCiphertext(prepared));
+      const selected = runtimeField(cipher, 0) as SourceCaptureFileHolding;
+      await files.publish(runId, keyId, definitionCid, ledger, selected, runtimeField(cipher, 1) as Uint8Array, current,
+        synced => {receive(runtime.clientConfirmNodeSourceCaptureRoster(prepared, synced));});
+      const synced = await files.read(runId, keyId, definitionCid, current);
+      return receive<string>(runtime.clientConfirmNodeSourceCapture(prepared, synced.retained, files.privateStore));
+    },
+    async computationSourceReferences({runId, runDefinitionCid}) {
+      const {keyId, retained, admitted} = await read(runId, runDefinitionCid);
+      return withKey(({key}) => {
+        current();
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        return receive<readonly string[]>(runtime.clientReadNodeSourceCaptureReferences(admitted, retained, files.privateStore, key));
+      });
+    },
+    async readComputationSource({runId, runDefinitionCid}, captureCid, maxBytes) {
+      const {keyId, retained, admitted} = await read(runId, runDefinitionCid);
+      return withKey(({key}) => {
+        current();
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        return Buffer.from(receive<Uint8Array>(runtime.clientReadNodeSourceCapture(admitted, retained, files.privateStore, captureCid, maxBytes, key)));
+      });
+    },
+  });
+}
+
+export async function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
+  saved: object, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
+  fund: Run['fundBody'], current: () => boolean, namespaceId: string, cold: boolean,
+  stopped: (token: string, identity: string) => boolean, drained?: SourceCaptureExecutionOwner) {
+  const runtime = moon as SourceCaptureRetirementRuntime;
+  function requireCurrent() {
+    if (!current()) throw sourceCaptureUnavailable();
+  }
+  const admitted = runtimeUnboxedReferenceOption(receive(runtime.clientSelectNodeSourceCaptureCleanup(
+    scopedFacts, saved, fund, current, stopped, drained)));
+  if (admitted === undefined) return;
+  const cleanup = runtimeField(admitted, 0) as object;
+  const runId = runtimeField(admitted, 1) as string;
+  const definitionCid = runtimeField(admitted, 2) as string;
+  const keyId = await withKey(({key}) => files.keyId(key));
+  let original = await files.readRetirement(runId, keyId, definitionCid, requireCurrent);
+  const decision = receive<object>(runtime.clientInspectNodeSourceCaptureCleanup(
+    cleanup, original?.logical ?? [], original?.held ?? [], fund));
+  const suffix = runtimeUnboxedReferenceOption(runtimeField(decision, 0)) as string | undefined;
+  if (suffix !== undefined) {
+    if (original === undefined) throw sourceCaptureUnavailable();
+    await files.discardUnchargedHolding(original.ledger, suffix, requireCurrent);
+  }
+  if (runtimeField(decision, 1) === true) {
+    receive(runtime.clientReleaseNodeEmptySourceCapture(cleanup));
+    return;
+  }
+  if (suffix !== undefined) original = await files.readRetirement(runId, keyId, definitionCid, requireCurrent);
+  const selected = runtimeUnboxedReferenceOption(receive(runtime.clientBeginNodeSourceCaptureRetirement(cleanup,
+    namespaceId, cold, suffix !== undefined, original?.logical ?? [], original?.held ?? [], fund))) as object | undefined;
+  if (selected === undefined) return;
+  if (original === undefined) throw sourceCaptureUnavailable();
+  try {
+    const removed = await files.retire(original.ledger, async (entry, recorded) => {
+      await withKey(({key}) => {
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        receive(runtime.clientCheckNodeSourceCaptureRetirementObject(selected, entry, files.privateStore, key, recorded, fund));
+      });
+    }, requireCurrent);
+    receive(runtime.clientFinishNodeSourceCaptureRetirement(selected, removed));
+    await files.finishRetirement(original.ledger, requireCurrent);
+  } catch (cause) {
+    // Only selected physical retirement transfers cleanup to Host close.
+    throw Object.assign(new Error('PublicationStoreCleanupPending', {cause}),
+      {code: 'PublicationStoreCleanupPending'});
+  }
 }
 
 function modelInputOriginal(run: CapturedInputRun): CapturedInputOriginal {
@@ -267,6 +415,16 @@ export function bindNodeModelResumeAuthorization(moon: unknown, {scopedFacts}: J
 export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal, run: Run) {
   const runtime = moon as Runtime;
   const original = modelRunOriginal(run);
+  function saveSettlement(active: object, prepared: object, entry: object | undefined, publisher: object,
+      capture: SettlementCapture | undefined, fund: Run['fundEntry'], evidence: EvidenceStorage,
+      retainRefusedStop?: (proof: object) => undefined, restoredSlot?: number) {
+    const save = runtime.clientBindNodeModelSettlementWrite(
+      scopedFacts, original, active, prepared, entry, publisher, capture?.exporter, capture?.wire ?? '',
+      fund, evidence, retainRefusedStop, restoredSlot);
+    const saved = receive<object>(save());
+    return {state: runtimeField(saved, 0) as SavedModelSettlement | 'StoppedWriteRefused',
+      reportRecoveredFailure: runtimeUnboxedReferenceOption(runtimeField(saved, 1)) as (() => void) | undefined};
+  }
   function entryWrite(entry: object, prepared: object, resume?: ModelEntryResume) {
     const write = bindWrite<object>(runtime.clientBindNodeModelEntryWrite(
       scopedFacts, original, entry, prepared, run.fundEntry, resume));
@@ -290,26 +448,25 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
           throw new Error('ModelCallEntryJournalOriginalUnavailable');
         }
         settlementSelected = true;
-        const save = runtime.clientBindNodeModelSettlementWrite(
-          scopedFacts, original, active, prepared, confirmedEntry, publisher, capture?.exporter, capture?.wire ?? '',
-          fundIndex, evidence, retainRefusedStop);
-        const saved = receive<object>(save());
-        return {state: runtimeField(saved, 0) as SavedModelSettlement | 'StoppedWriteRefused',
-          reportRecoveredFailure: runtimeUnboxedReferenceOption(runtimeField(saved, 1)) as (() => void) | undefined};
+        return saveSettlement(active, prepared, confirmedEntry, publisher, capture, fundIndex, evidence, retainRefusedStop);
       },
     });
   }
   return Object.freeze({
     entryWrite,
+    settleRestoredResponse(active: object, prepared: object, slot: number, publisher: object,
+        capture: SettlementCapture, fund: Run['fundEntry'], evidence: EvidenceStorage) {
+      return saveSettlement(active, prepared, undefined, publisher, capture, fund, evidence, undefined, slot);
+    },
     readEntry(preparedCallSet: object, slot: number): SavedModelCallEntry | undefined {
       return runtimeUnboxedReferenceOption(receive(
         runtime.clientReadNodeModelCallEntry(scopedFacts, original, preparedCallSet, slot),
       )) as SavedModelCallEntry | undefined;
     },
     readSlot(preparedCallSet: object, publisher: object, slot: number, evidence: EvidenceStorage,
-        raw?: object): SavedModelCall | undefined {
+        raw?: object, beforeRead: (bytes: number) => void = () => {}): SavedModelCall | undefined {
       return runtimeUnboxedReferenceOption(receive(runtime.clientReadNodeModelCallSlot(
-        scopedFacts, original, preparedCallSet, publisher, slot, evidence, raw))) as SavedModelCall | undefined;
+        scopedFacts, original, preparedCallSet, publisher, slot, evidence, raw, beforeRead))) as SavedModelCall | undefined;
     },
   });
 }
@@ -369,7 +526,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
   const runtime = moon as Runtime;
   const bound = bindNodeModelEntryJournal(moon, journal, run);
   const runOriginal = modelRunOriginal(run);
-  let restoredUnknown = false;
+  const restoredUnknown = new Map<number, string>();
   let retainedRaw = 0n;
   const rawBySlot = new Map<number, object>();
   const fundRead: EvidenceStorage['fund'] = bytes => fundEvidence(retainedRaw + bytes);
@@ -429,11 +586,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
       await withEvidence(storage => rawHolding(slot, {...storage, fund: fundRead}));
     const raw = await savedRaw(slot, holding, beforeRead);
     return withEvidence(storage => {
-      const read = bound.readSlot(preparedCallSet, publisher, slot, {...storage,
-        fund(bytes) {
-          beforeRead?.(Number(bytes));
-          return fundRead(bytes);
-        }}, raw);
+      const read = bound.readSlot(preparedCallSet, publisher, slot, {...storage, fund: fundRead}, raw, beforeRead);
       const settlement = read?.settlement;
       if (settlement === undefined) throw unavailable();
       try {
@@ -469,8 +622,10 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
           }
           const {state, attempt_cid: attemptCid, bundle_cid: bundleCid} = saved;
           if (state === 'EnteredUnknown') {
-            restoredUnknown = true;
-            restored.push({slot, attemptCid, state});
+            restoredUnknown.set(slot, attemptCid);
+            const original = runtimeUnboxedReferenceOption(saved.original) as RestoredModelAttempt | undefined;
+            restored.push({slot, attemptCid, state, original: original === undefined ? undefined : {...original,
+              deferred: runtimeUnboxedReferenceOption(original.deferred) as RestoredModelResponseAdmission | undefined}});
           } else {
             restored.push({slot, attemptCid, state, bundleCid: bundleCid!});
           }
@@ -513,12 +668,24 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
           active, publisher, {...storage, fund: fundEvidence})));
     },
     async persistOriginalSettlement(operation, receipt, capture) {
-      const selected = original(receipt);
-      if (selected.settlement !== undefined) return selected.settlement;
+      const restored = restoredUnknown.get(receipt.ordinal);
+      const selected = restored === undefined ? original(receipt) : undefined;
+      if (selected?.settlement !== undefined) return selected.settlement;
       const exported = capture === undefined ? undefined :
         {exporter: capture.exporter as object, wire: capture.wire};
       const bundleCid = exported === undefined ? undefined : runtime.clientProgramInferCaptureExportIdentity(exported.exporter);
       if (exported !== undefined && bundleCid === undefined) throw unavailable();
+      if (selected === undefined) {
+        if (restored !== receipt.attemptCid || receipt.scopeCid !== scopeCid ||
+            capture === undefined || exported === undefined) throw unavailable();
+        const saved = await withEvidence(storage =>
+          operation.withCurrentModelSettlement(capture.settlement, active =>
+            bound.settleRestoredResponse(active, preparedCallSet, receipt.ordinal, publisher,
+              exported, fundIndex, {...storage, fund: fundEvidence})));
+        if (saved.state === 'StoppedWriteRefused') throw unavailable();
+        restoredUnknown.delete(receipt.ordinal);
+        return {...saved, bundleCid};
+      }
       const saved = await withEvidence(storage =>
         operation.withCurrentModelSettlement(capture?.settlement, active => selected.write.settlement(
           active, publisher, exported, fundIndex, {...storage, fund: fundEvidence},
@@ -540,7 +707,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
       return readBundle(receipt.ordinal, {state: known.state, bundleCid: known.bundleCid}, beforeRead);
     },
     unresolved() {
-      if (restoredUnknown) return true;
+      if (restoredUnknown.size !== 0) return true;
       for (const [ordinal, entry] of entries) {
         if (entry.settlement !== undefined || entry.refusedStop !== undefined) continue;
         if (entry.admitted) return true;
