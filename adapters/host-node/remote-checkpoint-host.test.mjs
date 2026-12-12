@@ -55,6 +55,8 @@ import {observeSourceRequestJournal} from './fixtures/source-request-journal-obs
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
   from '../../scripts/fixtures/two-source-public-query.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {observeConfiguredSourceJournal} from './fixtures/configured-source-journal.fixture.mjs';
+import {tableCatalogFixture} from './fixtures/table-catalog-public.fixture.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const scratch = join(repository, '_build', 'remote-checkpoint-host');
@@ -927,7 +929,7 @@ test('Remote Host fixture selects the seeded replacement once and retains it thr
 });
 
 async function remoteHost(t, authorization, {directory,
-  effectInstallation, sourceProfilePath, sourceProfilePaths, resolveSourceSecret, beforeDispatch,
+  effectInstallation, effectProfilePath, connectorTable, sourceProfilePath, sourceProfilePaths, resolveSourceSecret, beforeDispatch,
   hostCapacityPolicy, httpObserver, observation, singleRequestConnections = false} = {}) {
   const root = directory ?? await mkdtemp(join(scratch, 'host-'));
   let dispatches = 0;
@@ -938,7 +940,7 @@ async function remoteHost(t, authorization, {directory,
       dispatches++;
       await beforeDispatch?.(ref);
     },
-    authorization, effectInstallation, sourceProfilePath, sourceProfilePaths, resolveSourceSecret,
+    authorization, effectInstallation, effectProfilePath, connectorTable, sourceProfilePath, sourceProfilePaths, resolveSourceSecret,
     hostCapacityPolicy, observation,
   });
   let host = await openHost().catch(error => {
@@ -1134,6 +1136,105 @@ async function waitFor(check) {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   throw new Error('Timeout');
+}
+
+for (const terminalStatus of ['succeeded', 'failed']) {
+  const catalogTest = 'HTTPS reconciles the original Table Catalog reply without resending: ' + terminalStatus;
+  test(catalogTest, async t => {
+    const resumeDirectory = process.env.ACTQL_TEST_TABLE_CATALOG_RECOVERY;
+    const directory = resumeDirectory ?? await mkdtemp(join(scratch, 'table-catalog-'));
+    if (resumeDirectory === undefined) t.after(() => rm(directory, {recursive: true, force: true}));
+    const assertCombinedJournal = observeConfiguredSourceJournal(t);
+    const {document, connectorTable, effectProfilePath, accountConfiguration, catalogReceipt, sentRequests, lookups} =
+      await tableCatalogFixture(directory, owner, terminalStatus);
+    async function withHost(resumeAfterAnswer, action, installTable = true) {
+      const host = await remoteHost(t, protectedHost(undefined, {
+        accountConfiguration, resumeAfterAnswer, reviewReaders: ['reviewer-principal'],
+      }), {directory, ...(installTable ? {connectorTable, effectProfilePath} : {})});
+      const clients = [];
+      try {
+        return await action(async token => {
+          const client = await host.as(token);
+          clients.push(client);
+          return client;
+        });
+      } finally {
+        try {await Promise.all(clients.map(client => client.close()));}
+        finally {await host.close();}
+      }
+    }
+
+    const refPath = join(directory, 'table-run-ref.json');
+    if (resumeDirectory !== undefined) {
+      const ref = JSON.parse(await readFile(refPath, 'utf8'));
+      await withHost(true, async as => {
+        const run = await (await as('owner-token')).attach(ref);
+        assert.deepEqual(run.ref, ref);
+        await waitFor(async () => (await run.status()).status === 'needs_reconciliation');
+      });
+      assert.ok((await catalogReceipt()).result.request_cid);
+      assertCombinedJournal(join(directory, 'state'));
+      assert.deepEqual(lookups, []);
+      return;
+    }
+
+    // Open the combined root before installing the Effect provider.
+    await withHost(false, as => as('owner-token'), false);
+    const {ref, checkpoint} = await withHost(false, async as => {
+      const client = await as('owner-token');
+      const run = await client.startSource(document, {
+        format: 'json', submissionRef: client.newSubmission({nonce: 'original-table-catalog'}),
+      });
+      await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+      const reviewer = await as('reviewer-token');
+      const [checkpoint] = (await reviewer.checkpoints()).items;
+      assert.equal(checkpoint.kind, 'effect_set');
+      assert.ok((await reviewer.reviewCheckpoint(checkpoint)).bytes.byteLength);
+      return {ref: run.ref, checkpoint};
+    });
+    await withHost(false, async as => {
+      const reviewer = await as('reviewer-token');
+      const answered = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+        {signer: {...signer, authorityScopeCid: ref.authorityScopeCid}});
+      assert.deepEqual(answered.results.map(result => result.status), ['committed']);
+    });
+    await assert.rejects(catalogReceipt(), {code: 'ENOENT'});
+    await assert.rejects(sentRequests(), {code: 'ENOENT'});
+    await writeFile(refPath, JSON.stringify(ref), {flag: 'wx'});
+    const {NODE_TEST_CONTEXT: _outerContext, ...environment} = process.env;
+    const resumed = spawnSync(process.execPath, nodeTestArguments(['--test-name-pattern',
+      '^' + catalogTest + '$', fileURLToPath(import.meta.url)]), {
+      cwd: repository, encoding: 'utf8', timeout: 60_000,
+      env: {...environment, ACTQL_TEST_TABLE_CATALOG_RECOVERY: directory},
+    });
+    assert.ifError(resumed.error);
+    assert.equal(resumed.status, 0, resumed.stdout + resumed.stderr);
+    const sent = await catalogReceipt();
+    assert.deepEqual(lookups, []);
+
+    await withHost(true, async as => {
+      const run = await (await as('owner-token')).attach(ref);
+      assert.deepEqual(run.ref, ref);
+      const replies = await Promise.all([run.reconcile(), run.reconcile()]);
+      assert.deepEqual(replies.map(state => state.status), [terminalStatus, terminalStatus]);
+      if (terminalStatus === 'succeeded') assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
+      else await assert.rejects(run.result('answer').all());
+    });
+    if (terminalStatus === 'failed') {
+      assert.deepEqual(await readdir(join(directory, 'state', 'publication', 'physical-holdings')), []);
+    }
+    await withHost(true, async as => {
+      const run = await (await as('owner-token')).attach(ref);
+      assert.equal((await run.reconcile()).status, terminalStatus);
+    });
+    assert.deepEqual(await sentRequests(), [sent.result.request_cid]);
+    assert.deepEqual(lookups, [sent.result.request_cid]);
+    assert.deepEqual(await catalogReceipt(), sent);
+    assertCombinedJournal(join(directory, 'state'));
+    const files = await readdir(join(directory, 'state'), {recursive: true});
+    assert.deepEqual(files.filter(name =>
+      /(?:^|\/)(?:client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(name)), []);
+  });
 }
 
 async function assertPreparationRefused(client, text, submissionRef, code, options = {}) {
