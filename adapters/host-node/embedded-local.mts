@@ -2780,8 +2780,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
     (mode === 'local' || observationConnection === undefined || checkpointRoute === 'combined-signed')) &&
     checkpointRoute !== 'legacy';
+  const projectSourceModel = mode === 'local' && originalSourcePreparation !== undefined &&
+    !mockSourceInstallation && checkpointModel !== undefined &&
+    selectedSourcePaths.length === 0 && !configuredEffectProfile && effectInstallation === undefined;
   const useCanonicalResult = retainedHttpsCheckpoints || mockSourceInstallation || canonicalAccount &&
-    (usesCombinedEffectSite || (originalSourcePreparation === undefined || ordinaryProjectSource) &&
+    (usesCombinedEffectSite || (originalSourcePreparation === undefined || ordinaryProjectSource || projectSourceModel) &&
       (selectedSourcePaths.length === 0 || combinedSource) &&
       effectInstallation === undefined);
   async function admitExistingStoreLayout() {
@@ -4980,7 +4983,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const workspace = preparation.resultReadWorkspace(moon);
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
     const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
-    const originalSourceAdmission = combinedSource || ordinaryProjectSource;
+    const originalSourceAdmission = combinedSource || ordinaryProjectSource || projectSourceModel;
     const retainsOrdinarySource = originalSourceAdmission || local.retainedStandardSourceAdopted;
     const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
