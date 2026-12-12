@@ -482,6 +482,35 @@ fn encode_client_run_policy_originals(
 }
 
 ///|
+fn[E] read_client_run_result_policy(
+  wire : String,
+  fund : (Int64) -> Result[Unit, E],
+  custody_lost : E,
+) -> Result[@publication.CapturedEffectDependencyBody, E] {
+  let mut refusal = None
+  let policies = read_client_run_policy_originals(
+    wire,
+    fund=Some(stage => {
+      guard client_task_policy_construction_capacity(stage)
+        is Some((retained, working)) else {
+        return false
+      }
+      match fund(retained + working) {
+        Ok(_) => true
+        Err(issue) => {
+          refusal = Some(issue)
+          false
+        }
+      }
+    }),
+  )
+  guard policies is Ok(policies) && policies.get(0) is Some(policy) else {
+    return Err(refusal.unwrap_or(custody_lost))
+  }
+  Ok(policy)
+}
+
+///|
 pub fn read_client_run_policy_originals(
   wire : String,
   fund~ : ((ClientTaskPolicyConstructionStage) -> Bool)? = None,

@@ -313,7 +313,9 @@ export function acquiredEffectModelGroup({moon, acquired, infer, originalModelCo
         if (savedSources === undefined) savedSources = snapshot.sourceContinuation;
         else if (canonicalJson(savedSources) !== canonicalJson(snapshot.sourceContinuation)) throw new Error('ModelSourceClosureMismatch');
         child.restoredInput = {token: child.token, snapshot,
-          sendSlots: () => modelController.state(child.record!.inventory).slots,
+          ...(child.record.restored === undefined
+            ? {sendSlots: () => modelController.state(child.record!.inventory).slots}
+            : {sendMask: child.record.restored.sendMask}),
           savedScope: modelController.savedScope(plan, acquired.prepared, child.selection, child.token)};
       }
       if (matched.size !== records.length) throw new Error('ModelResumeForeignInventory');

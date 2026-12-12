@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {realpathSync} from 'node:fs';
+import {existsSync, realpathSync} from 'node:fs';
 import {createRequire, registerHooks} from 'node:module';
 import {basename, dirname, join, resolve, sep} from 'node:path';
 import {DatabaseSync as NativeDatabaseSync} from 'node:sqlite';
@@ -35,12 +35,17 @@ export function observePackedQueryJournal() {
     createRequire(import.meta.url)('node:sqlite'), process.getBuiltinModule('node:sqlite')!,
   ]);
   const oldOpens = new Map<string, number>();
+  const combinedOpenAttempts = new Set<string>();
   const opened = new Set<string>();
   const begun = new Map<string, number>();
+  const writes = new Map<string, number>();
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const countBegin = (db: NativeDatabaseSync, sql: string) => {
     const path = db.location();
     if (path !== null && /^BEGIN(?:\s|;|$)/iu.test(sql.trimStart())) {
       begun.set(path, (begun.get(path) ?? 0) + 1);
+      if (/^BEGIN\s+IMMEDIATE(?:\s|;|$)/iu.test(sql.trimStart()))
+        writes.set(path, (writes.get(path) ?? 0) + 1);
     }
   };
   const execHost = NativeDatabaseSync.prototype.exec;
@@ -65,6 +70,7 @@ export function observePackedQueryJournal() {
       const file = requestedPath(path);
       oldOpens.set(file, (oldOpens.get(file) ?? 0) + 1);
     }
+    if (basename(path) === journalDatabaseFile) combinedOpenAttempts.add(requestedPath(path));
   };
   const originals = [...bindings].map(binding => {
     const original = binding.DatabaseSync;
@@ -81,7 +87,6 @@ export function observePackedQueryJournal() {
   function counts(directory: string, requireCombined = false) {
     const root = realpathSync(directory);
     const legacy = join(root, 'requests', 'client-requests.sqlite3');
-    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
     const combined = join(root, stateDirectory, journalDatabaseFile);
     const candidates = [combined, legacy].filter(path => opened.has(path));
     assert.equal(candidates.length, 1,
@@ -114,11 +119,28 @@ export function observePackedQueryJournal() {
 
   return {
     counts,
+    assertNoJournal(directory: string) {
+      const root = realpathSync(directory);
+      const combined = join(root, stateDirectory, journalDatabaseFile);
+      assert.equal(combinedOpenAttempts.has(combined) || opened.has(combined) || existsSync(combined),
+        false, 'accountless HTTPS must leave the combined Journal unopened and uncreated');
+      assert.deepEqual([...oldOpens.keys()].filter(file => file.startsWith(root + sep)), [],
+        'accountless HTTPS must leave all four old Journals unopened');
+    },
+    databaseFiles(directory: string) {
+      const root = realpathSync(directory);
+      return {
+        combined: Number(opened.has(join(root, stateDirectory, journalDatabaseFile))),
+        legacy: [...oldOpens.keys()].filter(file => file.startsWith(root + sep)).map(file => basename(file)).sort(),
+      };
+    },
     transactionCount(directory: string) {
-      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
       const root = realpathSync(directory);
       const paths = [join(root, stateDirectory, journalDatabaseFile), join(root, 'requests', 'client-requests.sqlite3')];
       return paths.reduce((total, path) => total + (begun.get(path) ?? 0), 0);
+    },
+    writeCount(directory: string) {
+      return writes.get(join(realpathSync(directory), stateDirectory, journalDatabaseFile)) ?? 0;
     },
     restore() {
       esm.deregister();

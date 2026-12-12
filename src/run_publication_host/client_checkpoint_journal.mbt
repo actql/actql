@@ -45,6 +45,15 @@ fn ClientCheckpointJournalRecord::is_unapproved_cancellation(
 }
 
 ///|
+fn ClientCheckpointJournalRecord::is_pending_target_resume(self : Self) -> Bool {
+  self.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+  self.effect_authorization is Some(_) &&
+  self.state.status == @publication.Resuming &&
+  self.resume_intent.map(intent => intent.state) ==
+  Some(@checkpoint.ResumePending)
+}
+
+///|
 fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
   { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 64, }
 }
@@ -171,6 +180,9 @@ fn decode_client_checkpoint_authorization(
 ) -> ClientEffectCheckpointAuthorization? {
   let has_reviewer = match checkpoint.checkpoint.kind {
     @checkpoint.EffectSet | @checkpoint.ModelInvocation => true
+    // This is a Run's Target read. Preparation reads have their own owner.
+    @checkpoint.ReadAccess =>
+      checkpoint.checkpoint.subject is @checkpoint.RunUnit(..)
     _ => false
   }
   guard has_reviewer &&
@@ -235,6 +247,54 @@ pub fn admit_client_effect_checkpoint_gate(
   (@checkpoint.SealedCheckpoint, ClientEffectCheckpointAuthorization, Bytes),
   ClientEffectWaitingStepIssue,
 ] {
+  admit_client_run_checkpoint_gate(
+    @checkpoint.EffectSet,
+    body,
+    authorization,
+    continuation,
+    continuation_limit,
+    fund_continuation,
+    fund,
+  )
+}
+
+///|
+/// Decode a Target review separately from the Effect commit review.
+pub fn admit_client_effect_target_checkpoint_gate(
+  body : String,
+  authorization : String,
+  continuation : String,
+  continuation_limit : Int32,
+  fund_continuation : (Int32) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[
+  (@checkpoint.SealedCheckpoint, ClientEffectCheckpointAuthorization, Bytes),
+  ClientEffectWaitingStepIssue,
+] {
+  admit_client_run_checkpoint_gate(
+    @checkpoint.ReadAccess,
+    body,
+    authorization,
+    continuation,
+    continuation_limit,
+    fund_continuation,
+    fund,
+  )
+}
+
+///|
+fn admit_client_run_checkpoint_gate(
+  kind : @checkpoint.CheckpointKind,
+  body : String,
+  authorization : String,
+  continuation : String,
+  continuation_limit : Int32,
+  fund_continuation : (Int32) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[
+  (@checkpoint.SealedCheckpoint, ClientEffectCheckpointAuthorization, Bytes),
+  ClientEffectWaitingStepIssue,
+] {
   let limits = client_checkpoint_journal_limits()
   guard @scalar.admit_utf8_length(body, limits.max_wire_bytes) is Ok(body_bytes) &&
     @scalar.admit_utf8_length(authorization, 262144) is Ok(approval_bytes) else {
@@ -246,7 +306,7 @@ pub fn admit_client_effect_checkpoint_gate(
     return Err(Encoding(CapacityExceeded))
   }
   guard @checkpoint.seal_checkpoint_body(body, limits) is Ok(checkpoint) &&
-    checkpoint.checkpoint.kind == @checkpoint.EffectSet &&
+    checkpoint.checkpoint.kind == kind &&
     client_checkpoint_cursor(authorization) is Some(cursor) &&
     decode_client_checkpoint_authorization(cursor, checkpoint) is Some(gate) else {
     return Err(Waiting(InvalidMaterial))
@@ -562,6 +622,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       Some(authorization)
     }
   }
+  let target_read = artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    effect_authorization is Some(_)
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
     artifact.checkpoint.run_id() == Some(run_id) &&
     artifact.checkpoint.run_definition_cid() ==
@@ -597,7 +659,10 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             (
               state.status == Failed ||
               (
-                artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+                (
+                  artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+                  target_read
+                ) &&
                 state.status == Cancelled
               ) ||
               (
@@ -620,6 +685,15 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     @decode.boolean(settlement) is Ok(settlement_only) else {
     return Err(invalid)
   }
+  if target_read &&
+    (
+      companion ||
+      settlement_only ||
+      !ledger_wires.is_empty() ||
+      !unknown_effects.is_empty()
+    ) {
+    return Err(invalid)
+  }
   if (resume_intent_id is Some(_)) != (resume_intent is Some(_)) ||
     (
       settlement_only &&
@@ -636,7 +710,10 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     (None, None) if (
         companion ||
         (
-          artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+          (
+            artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+            target_read
+          ) &&
           ledger_wires.is_empty()
         )
       ) &&
@@ -684,7 +761,10 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               limits,
             )
           } else if state.status == Cancelled &&
-            artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+            (
+              artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+              target_read
+            ) &&
             effect_authorization is Some(_) &&
             !settlement_only &&
             ledger_wires.is_empty() &&

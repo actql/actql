@@ -11,9 +11,16 @@ pub fn client_program_effect_command_content_prepare_artifact(
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   max_fields : Int32,
   max_work : Int32,
+  retain_replay : Bool,
 ) -> Result[Unit, @publication_host.ClientEffectCommandContentIssue] {
   @publication_host.prepare_client_effect_command_content_artifact(
-    owner, inputs, member_index, artifact, max_fields, max_work,
+    owner,
+    inputs,
+    member_index,
+    artifact,
+    max_fields,
+    max_work,
+    retain_replay~,
   )
 }
 

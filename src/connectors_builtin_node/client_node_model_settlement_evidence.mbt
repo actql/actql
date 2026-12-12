@@ -117,6 +117,8 @@ fn read_node_model_evidence_bytes(
   cover : (Int64) -> Bool,
   extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
   observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
+  on_corrupt~ : () -> Unit = () => (),
+  before_read~ : (Int32) -> Unit = _ => (),
 ) -> Bytes? {
   let maximum = @publication.private_evidence_record_bytes(
       extent.limit(),
@@ -130,6 +132,8 @@ fn read_node_model_evidence_bytes(
       maximum,
       cover,
       observe_reference~,
+      on_corrupt~,
+      before_read~,
     )
     is Some(body) else {
     return None
@@ -146,6 +150,7 @@ fn read_node_private_evidence_bytes(
   storage : ClientNodeModelEvidenceStorage,
   cover : (Int64) -> Bool,
   extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
+  selected~ : @publication_host.ClientJournalPointSelection? = None,
 ) -> Result[Bytes?, Unit] {
   let maximum = @publication.private_evidence_record_bytes(
       extent.limit(),
@@ -156,7 +161,7 @@ fn read_node_private_evidence_bytes(
   let read = client_bind_node_publication_read(
     rows.record_reader(),
     extent => cover(7L * extent + 512L),
-    None,
+    selected,
   )
   let row = match
     read.point(original.namespace_name, original.key, maximum.to_int64()) {

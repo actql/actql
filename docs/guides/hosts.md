@@ -223,26 +223,42 @@ approves or rejects it, and `deny` rejects immediately. `run_policy` does the
 same for decisions about the Run as a whole. These apply only to delegated
 decisions: they never override an account `deny`.
 
-A decider can also be your own code. An embedded Host calls the `decide`
-option of `connect()` with the exact decision subject — for an Effect, the
-Preview of what would change — and it answers permit, reject or defer. The
-classic routing is by size:
+A decider can also be your own code. Set `installation.authorization.decide`
+on an embedded Host. The callback receives the boundary and the exact
+decision subject. For an Effect commit, `subjectArtifactCid` identifies the
+Preview of what would change. Return the original `subject` in the answer.
+Permit and reject answers also name an authority in `answeringAuthorities`.
+If a permit requires claims, supply the claims the policy has verified.
 
 ```ts
 const client = await connect({
-  mode: 'local', installation: {directory: '.actql'},
-  decide: async (decision) => {
-    if (decision.kind !== 'effect_set') return 'permit';          // reads and model calls go through
-    if (decision.preview.items.length <= 100) return 'permit';    // small updates: a rule approves
-    return 'defer';                                               // larger ones wait for a person
+  mode: 'local',
+  installation: {
+    directory: '.actql',
+    authorization: {
+      ...hostAuthorization, // Account, Host key, and registered reviewers
+      answeringAuthorities: ['host-policy'],
+      decide: ({boundary, subject, requiredClaims}: {
+        boundary: string; subject: Readonly<Record<string, string>>;
+        requiredClaims: readonly string[];
+      }) => {
+        if (boundary === 'effect_commit' || boundary === 'activation') {
+          return {decision: 'defer', subject};
+        }
+        if (requiredClaims.length === 0) {
+          return {decision: 'permit', subject, authority: 'host-policy'};
+        }
+        return {decision: 'reject', subject, authority: 'host-policy'};
+      },
+    },
   },
 });
 ```
 
-Whatever the decider is, it can only decide. It cannot change what is written,
-and an unanswered or failing decider means nothing is dispatched. See
-[Effects and approvals](effects-and-approvals.md) for the Checkpoint that a
-deferred decision creates.
+The decider authorizes the operation with its prepared content. An unanswered
+or failing decider stops dispatch. A `defer` answer can create a Checkpoint at the
+`activation` and `effect_commit` boundaries. See
+[Effects and approvals](effects-and-approvals.md).
 
 ### Signers
 

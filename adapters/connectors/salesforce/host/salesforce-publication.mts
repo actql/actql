@@ -216,7 +216,7 @@ export async function publishSalesforceGeneration({site, path, connectorId,
 // Select the evidence and identity assertions from a saved publication. The
 // returned fields are inputs to declaration construction; they grant no Read
 // authority and carry no assertion that a Site is current.
-function projectSalesforcePublication({generation, connectorId, resources}: PublishedTargets) {
+export function projectSalesforcePublication({generation, connectorId, resources}: PublishedTargets) {
   const targets = targetSet(connectorId, resources);
   if (generation === null || typeof generation !== 'object' ||
       Array.isArray(generation) ||

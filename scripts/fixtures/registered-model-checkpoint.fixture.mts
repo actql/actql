@@ -504,9 +504,9 @@ try {
   // synthetic provider key or inflate the selected transport's acquisition count.
   delete process.env.OPENAI_API_KEY;
   process.env = originalEnv;
-  const lockRuntime = await import(new URL('../platform_node/sqlite_scope/sqlite_scope.js',
-    import.meta.resolve('@actql/local-node/runtime')).href);
-  const openStoreLock = () => lockRuntime.clientOpenNodeStoreOwnerLease(resolve('.state/publication'));
+  const {openStoreOwnerLease} = await import(new URL('./adapters/store-local/publication-store-ownership.mjs',
+    import.meta.resolve('@actql/local-node')).href);
+  const openStoreLock = () => openStoreOwnerLease(resolve('.state/publication'));
   if (approve && (leaseExpired || lostCut !== undefined)) {
     assert.equal(firstClose, 'ClientCleanupPending');
     assert.throws(() => openStoreLock().close(), {code: 'PublicationStoreBusy'});

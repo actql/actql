@@ -286,7 +286,48 @@ pub fn Store::save_effect_capture_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _retain : (EffectCaptureCustody) -> Unit,
+  results~ : Array[
+    (
+      @publication.CapturedResultSnapshot,
+      @publication.PublicationContract,
+      String,
+    ),
+  ] = [],
+  journal_owner~ : (String, String)? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  ignore(results)
+  ignore(journal_owner)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::effect_result_payload_construction(
+  _self : Store,
+  _snapshot : @publication.CapturedResultSnapshot,
+) -> PrivateEvidenceCustodyConstruction? {
+  None
+}
+
+///|
+pub fn Store::recover_private_results_in_original_read(
+  _self : Store,
+  _quote : (@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_effect_result_payload(
+  _self : NativePublicationRead,
+  _run : @publication.PublicationContract,
+  _captured : @publication.PublicationContract,
+  _snapshot : @publication.CapturedResultSnapshot,
+  _ordering : @publication.PublicationContract,
+  _codec : String,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _limits : @checkpoint.WireLimits,
+) -> Result[@publication.CapturedResultSnapshot, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

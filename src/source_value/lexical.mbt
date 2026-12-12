@@ -210,6 +210,15 @@ fn Parser::parse_number(
   path : Array[PathSegment],
 ) -> Node raise ParseAbort {
   let start = self.point()
+  let number = self.parse_number_value(path)
+  { value: Number(number), span: self.span(start), }
+}
+
+///|
+fn Parser::parse_number_value(
+  self : Parser,
+  path : Array[PathSegment],
+) -> Double raise ParseAbort {
   let start_offset = self.offset
   if self.peek() == Some(0x2D) {
     self.consume_ascii(path)
@@ -254,7 +263,7 @@ fn Parser::parse_number(
   if self.literal_json {
     self.check_json_number_precision(start_offset, number, path)
   }
-  { value: Number(number), span: self.span(start), }
+  number
 }
 
 ///|

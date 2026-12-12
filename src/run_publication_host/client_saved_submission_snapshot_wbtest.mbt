@@ -601,6 +601,7 @@ test "attached Saved data requires an equal mark and the earlier physical Read r
     effect_material_originals: None,
     task_materials_cid: None,
     checkpoint: None,
+    debug_park: None,
   }).unwrap()
   rows[2] = ("client_runs", { ..row, body: wire, })
   let snapshot = saved_snapshot_inspect(rows).unwrap().unwrap()

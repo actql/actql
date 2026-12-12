@@ -193,16 +193,17 @@ fn commit_cursor_index_probe(
 ) -> PublicationContract {
   let inventory = @json.object_field(index.value, "durable_result_binding_cids").unwrap()
   let inventory = canonical_value_wire(inventory, 65536, 4096, 32).unwrap()
-  let wire = index.wire.replace(
+  let wire = publication_contract_json(index).replace(
     old="\"durable_result_binding_cids\":" + inventory,
     new="\"durable_result_binding_cids\":" + entries,
   )
   {
     name: index.name,
     identity_field: index.identity_field,
+    replay_wire_digest: None,
     wire_usage: None,
     identity: index.identity,
-    wire,
+    wire: Some(wire),
     value: parse_contract_wire(wire, 65536, 4096, 32).unwrap(),
   }
 }

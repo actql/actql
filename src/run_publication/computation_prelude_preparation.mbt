@@ -190,7 +190,7 @@ fn ComputationPreludePreparation::continue_after(
       }
       self.check(
         manifest,
-        Wire(inputs.manifest.wire),
+        Wire(publication_contract_json(inputs.manifest)),
         Manifest,
         EvidenceReferenceMismatch("result_manifest"),
       )
@@ -466,7 +466,7 @@ fn ComputationPreludePreparation::step(
       }
       return self.check(
         value,
-        Wire(inputs.receipt.wire),
+        Wire(publication_contract_json(inputs.receipt)),
         Capture,
         EvidenceReferenceMismatch("receipt"),
       )

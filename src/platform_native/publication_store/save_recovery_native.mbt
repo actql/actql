@@ -33,7 +33,11 @@ pub fn Store::reclaim_cancelled_save(
       Err(issue) => return Err(issue)
     }
     let mut cursor = ""
-    let mut selected = 0
+    let mut selected = match
+      self.recover_result_staging(write, run=definition_cid) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     while true {
       let entry = match
         read.scan_after(@payload.PUBLICATION_PAYLOAD_NAMESPACE, cursor) {

@@ -40,6 +40,9 @@ for (const variant of [
     format: 'json', bytes: '{"id":1}\n{"id":2}\n{"id":3}\n'},
   {name: 'signed JSON rejection', decision: 'rejected', source: jsonSource, format: 'json'},
   {name: 'approved one-row', decision: 'approved', source, bytes: '{"id":1}\n'},
+  {name: 'approved file listing', decision: 'approved', input: 'row\n',
+    source: source.replace('SELECT 1 AS id', "SELECT size_bytes AS id FROM LIST_FILES(local) WHERE path = 'input.txt'"),
+    bytes: '{"id":4}\n'},
   {name: 'approved multirow single file', decision: 'approved',
     source: source.replace('SELECT 1 AS id', 'SELECT id FROM (SELECT 3 AS id UNION ALL SELECT 1 AS id UNION ALL SELECT 2 AS id)'),
     bytes: '{"id":1}\n{"id":2}\n{"id":3}\n'},
@@ -51,6 +54,7 @@ for (const variant of [
       prefix: 'ordinary-project-store-', label: 'ordinary Project STORE'});
     const directory = scratch.path, data = join(directory, 'data');
     await mkdir(data);
+    if (variant.input !== undefined) await writeFile(join(data, 'input.txt'), variant.input);
     await writeFile(join(directory, 'actql.config.json'), JSON.stringify({version: 'actql-config/0.1',
       connectors: 'connectors.json'}));
     await writeFile(join(directory, 'connectors.json'), JSON.stringify({version: 'actql-connectors/0.1',
@@ -80,8 +84,8 @@ for (const variant of [
       directory: join(directory, 'host'), authorization,
       // Source-free generation needs the original explicit unknown-provenance
       // policy. This is not an Effect permission or a capacity allowance.
-      resultDataPolicy: {kind: 'data_policy', wire: policyWire,
-        cid: 'sha256:' + createHash('sha256').update(policyWire).digest('hex')},
+      ...(variant.input === undefined ? {resultDataPolicy: {kind: 'data_policy', wire: policyWire,
+        cid: 'sha256:' + createHash('sha256').update(policyWire).digest('hex')}} : {}),
     }};
     let client, phase = 'connect', primary;
     const previous = process.cwd(); process.chdir(directory);
@@ -132,9 +136,12 @@ for (const variant of [
           const client = await connectEmbeddedLocal(saved.options);
           try {
             const run = await client.attach(saved.ref);
+            assert.deepEqual(run.ref, saved.ref);
             assert.equal((await run.status()).status, saved.expectedStatus);
             if (saved.expectedStatus === 'succeeded') assert.deepEqual(await run.result('answer').all(), saved.rows);
-          } finally {await client.close();}
+          } finally {
+            await client.close();
+          }
         `], {cwd: directory, timeout: 20_000}));
       if (expectedStatus === 'succeeded') {
         const after = await stat(join(data, 'copy.jsonl'), {bigint: true});
@@ -142,7 +149,13 @@ for (const variant of [
           [before.dev, before.ino, before.size, before.mtimeNs], 'Saved must not rewrite the file');
         assert.deepEqual(await readFile(join(data, 'copy.jsonl')), expected);
       }
-      assert.deepEqual(await readdir(data), expectedStatus === 'succeeded' ? ['copy.jsonl'] : [],
+      if (variant.input !== undefined) {
+        assert.equal(await readFile(join(data, 'input.txt'), 'utf8'), variant.input);
+      }
+      assert.deepEqual((await readdir(data)).sort(), [
+        ...(expectedStatus === 'succeeded' ? ['copy.jsonl'] : []),
+        ...(variant.input === undefined ? [] : ['input.txt']),
+      ],
         'closed writers leave no temporary files and rejected/Saved Runs never write');
     } catch (cause) {
       primary = cause;

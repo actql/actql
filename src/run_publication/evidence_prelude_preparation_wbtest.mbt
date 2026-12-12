@@ -227,7 +227,7 @@ test "publication root traverses long names and exact Artifact wires without inv
     ..issued,
     manifest: admit_publication_contract(
       "result_manifest",
-      issued.manifest.wire,
+      publication_contract_json(issued.manifest),
       65536,
       4096,
       32,

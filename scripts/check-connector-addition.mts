@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import type {BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
+import {buildNodeDirectoryNative} from './build-node-directory-native.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
@@ -218,6 +219,8 @@ for (const target of ['js', 'wasm', 'native'] as const) {
     throw new Error(`Both independent connector cases were not executed on ${target}`);
   }
 }
+// Use the Local Node package output path. MoonBit owns the isolated root's _build/native.
+buildNodeDirectoryNative({root: isolated});
 tests.node = run('standard-node', ['--test', '--test-name-pattern=standard native and broad Node Hosts',
   'adapters/connectors/duckdb/node/test/standard-host.test.mjs'], process.execPath);
 assertConnectorAdditionHostSource(isolated, commonHostInputs);

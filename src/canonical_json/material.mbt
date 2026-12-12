@@ -74,10 +74,18 @@ fn CanonicalMaterial::append(
 pub fn material_begin_object(
   material : CanonicalMaterial,
 ) -> Unit raise @encode.EncodeFailure {
+  material_begin_object_with_capacity(material, 0)
+}
+
+///|
+fn material_begin_object_with_capacity(
+  material : CanonicalMaterial,
+  fields : Int32,
+) -> Unit raise @encode.EncodeFailure {
   errdefer cancel_material(material)
   material.idle()
   @encode.begin_ordered_object(material.writer)
-  material.frames.push(MaterialObject([], None))
+  material.frames.push(MaterialObject(Array(capacity=fields), None))
 }
 
 ///|
@@ -150,6 +158,60 @@ pub fn material_value(
   errdefer cancel_material(material)
   material.idle()
   material.pending = MaterialValue(start_emit(value, material.writer), value)
+}
+
+///|
+/// Attach one verified row directly to its final owner. No source tree or
+/// decoded row copy sits between the token reader and the material builder.
+pub fn material_replay_canonical_object(
+  material : CanonicalMaterial,
+  row : String,
+  limits : @source.ParseLimits,
+  declared_fields : Int32,
+) -> Unit raise @encode.EncodeFailure {
+  errdefer cancel_material(material)
+  material.idle()
+  let outer_depth = material.frames.length()
+  @source.replay_canonical_object(row, limits, token => {
+    match token {
+      OpenObject =>
+        if material.frames.length() == outer_depth {
+          material_begin_object_with_capacity(
+            material,
+            declared_fields.min(limits.max_nodes - 1).max(0),
+          )
+        } else {
+          material_begin_object(material)
+        }
+      OpenArray => material_begin_array(material)
+      CloseObject => material_end_object(material)
+      CloseArray => material_end_array(material)
+      Name(name) => {
+        material_key(material, name)
+        while !advance_material(material) {
+
+        }
+      }
+      Text(value) => {
+        material_text(material, value)
+        while !advance_material(material) {
+
+        }
+      }
+      NumberValue(value) => {
+        @encode.number_value(material.writer, value)
+        material.append(Number(value))
+      }
+      BooleanValue(value) => {
+        @encode.bool_value(material.writer, value)
+        material.append(Bool(value))
+      }
+      NullValue => {
+        @encode.null_value(material.writer)
+        material.append(Null)
+      }
+    }
+  })
 }
 
 ///|

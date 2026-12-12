@@ -20,6 +20,7 @@ function liveCapture(vector: readonly number[] = Object.values(originalLimits), 
     const retained = new WeakMap<object, unknown>();
     const moon = {
         strategyPublicationEvidenceWorkspace: identity,
+        strategyPublicationWorkQuantum: () => 4096,
         strategyBeginEffectfulCapturedRun(...args: Parameters<CaptureBindings['strategyBeginEffectfulCapturedRun']>) {
             assert(args.includes(ownedPreview)); return ok(original);
         },
@@ -34,7 +35,7 @@ function liveCapture(vector: readonly number[] = Object.values(originalLimits), 
             assert.equal(value, original); calls.push('limits'); return ok(vector);
         },
         strategyCapturedRunAdvance(value: unknown, quantum: number): FixtureResult {
-            assert.equal(value, original); assert.equal(quantum, 256); calls.push('advance'); return ok(true);
+            assert.equal(value, original); assert.equal(quantum, 4096); calls.push('advance'); return ok(true);
         },
         strategyCapturedRunFinishRetained(value: unknown) {
             assert.equal(value, original); calls.push('finishRetained'); return ok(contract);
@@ -135,7 +136,7 @@ async function liveValidation() {
     };
     function advance(preparation: unknown, quantum: number) {
         assert.equal(preparation, next);
-        assert.equal(quantum, 256);
+        assert.equal(quantum, 4096);
         return 1;
     }
     function finish(preparation: unknown) {
@@ -146,6 +147,7 @@ async function liveValidation() {
         assert.equal(preparation, next);
     }
     const bindings = {
+        strategyPublicationWorkQuantum: () => 4096,
         strategyPublicationEvidenceWorkspace(nodes: number) {
             events.push(['workspace', nodes]);
             return nodes + 1;

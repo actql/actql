@@ -9,7 +9,7 @@ struct NativeClientValuesWork {
   definition : @publication.PublicationContract
   normalization : @host.ClientLocalNormalization
   run : @strategy.CapturedDAG
-  execution : @local.LocalValuesExecution
+  mut execution : @local.LocalValuesExecution?
   mut requirements : @local.ClientLocalRequirements?
   current : () -> Bool
   original_access : NativeLocalValuesOriginalAccess?
@@ -328,7 +328,7 @@ fn open_native_client_local_values_work(
     definition,
     normalization,
     run,
-    execution,
+    execution: Some(execution),
     requirements: Some(requirements),
     current,
     original_access,
@@ -411,19 +411,24 @@ pub fn NativeClientValuesWork::prepare_result_export(
   max_entries : Int32,
   max_name_bytes : Int32,
   limits : @host.PublicationOutputExportLimits,
+  borrow_original~ : Bool = false,
 ) -> Result[@local.LocalValuesResultExport, NativeClientValuesWorkIssue] {
   match self.require_current() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  guard self.execution is Some(execution) else {
+    return Err(Export(@local.MissingOutput))
+  }
   let output = match
-    self.execution.prepare_result_export(
+    execution.prepare_result_export(
       result_index,
       row_limits,
       max_entries,
       max_name_bytes,
       limits,
       publication=self.publication,
+      borrow_original~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Export(issue))
@@ -495,11 +500,27 @@ pub fn NativeClientValuesWork::close(self : NativeClientValuesWork) -> Bool {
   if !values_original_cleanup_entered(self.original_access) {
     return false
   }
-  if !self.execution.close() {
+  if self.execution is Some(execution) && !execution.close() {
     return false
   }
   self.requirements = None
   true
+}
+
+///|
+fn NativeClientValuesWork::retire_sealed_terminal_execution(
+  self : NativeClientValuesWork,
+) -> Unit {
+  guard self.execution is Some(execution) &&
+    values_original_cleanup_entered(self.original_access) &&
+    @strategy.captured_source_free_outputs_can_retire(self.run) else {
+    return
+  }
+  // Keep the existing cleanup owner and its retry path until the same
+  // provider and physical Task release acknowledgements have arrived.
+  if execution.close() && !@strategy.captured_task_retirement_pending(self.run) {
+    self.execution = None
+  }
 }
 
 ///|

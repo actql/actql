@@ -230,3 +230,50 @@ test "completed two-column snapshot reserves observed capacity within the origin
   assert_true(unknown.estimate is None)
   assert_eq(unknown.for_reservation(), unknown.upper_bound)
 }
+
+///|
+test "sealed numeric Result prices the bounded replay without whole-row admission" {
+  let number = @contract.primitive(NumberType, nullable=false)
+  let fields = Array::makei(15, index => {
+    (@schema.Unqualified("c" + index.to_string()), number)
+  })
+  let schema = @schema.from_fields(fields, max_fields=15, max_name_bytes=64).unwrap()
+  let bytes = 13655529
+  let nodes = 1600003
+  let rows = 100000
+  let legacy = completed_snapshot_capacity_estimate(
+      schema, bytes, nodes, rows, 3,
+    )
+    .unwrap()
+    .for_reservation()
+  let replayed = completed_snapshot_capacity_estimate(
+      schema,
+      bytes,
+      nodes,
+      rows,
+      3,
+      sealed_replay=true,
+    )
+    .unwrap()
+    .for_reservation()
+  let window = sealed_snapshot_replay_workspace(
+    schema, bytes, nodes, rows, 3, 240, 65536,
+  ).unwrap()
+  let empty = completed_snapshot_capacity_estimate(
+      schema,
+      30,
+      3,
+      0,
+      2,
+      sealed_replay=true,
+    )
+    .unwrap()
+    .for_reservation()
+  assert_true(replayed.0 < legacy.0)
+  assert_eq(replayed.0, empty.0)
+  assert_eq(legacy.1 - replayed.1, 1776000752L)
+  assert_true(window > 0L)
+  assert_true(
+    replayed.1 + window + publication_projection_execution < 536870912L,
+  )
+}

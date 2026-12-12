@@ -70,7 +70,7 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
         sourceFiles: [source, 'adapters/host-node/native/napi-filesystem-helpers.inc',
           'adapters/connectors/local/site/root-filesystem-platform.inc',
           'adapters/connectors/local/site/root-filesystem.inc',
-          'adapters/connectors/local/site/root-file-writer.inc'],
+          'adapters/connectors/local/site/root-file-writer.inc', 'src/platform_native/filesystem/filesystem_reclaim.inc'],
         build: 'scripts/build-node-directory-native.mjs', package: 'local-node',
         target, qualification: 'native-build-input-reference-only'});
     }

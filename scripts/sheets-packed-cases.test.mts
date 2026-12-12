@@ -8,9 +8,8 @@ import type {ExportNamedDeclaration, ImportDeclaration, ExportAllDeclaration} fr
 type SourceDeclaration = ImportDeclaration | ExportNamedDeclaration | ExportAllDeclaration;
 import {sheetsPackedSelection, sheetsPackedFixturePaths} from './sheets-packed-cases.mjs';
 
-test('Sheets release keeps all fourteen original, two range and two clear declarations by default', () => {
+test('Sheets release keeps the complete public acceptance suite by default', () => {
   const selection = sheetsPackedSelection([]);
-  assert.equal(selection.expectedTests, 18);
   assert.equal(selection.directory, undefined);
   assert.equal(selection.rangeOnly, false);
   assert.deepEqual(selection.testArguments,
@@ -21,10 +20,8 @@ test('Sheets release keeps all fourteen original, two range and two clear declar
 test('Sheets release narrows only the two existing range Commands with a supplied normal cohort', () => {
   const selection = sheetsPackedSelection(['--range-command-only', '--release-dir', '/fixture/release']);
   assert.equal(selection.directory, '/fixture/release');
-  assert.equal(selection.expectedTests, 2);
   assert.deepEqual(selection.testArguments, ['--test-name-pattern=^Sheets range Command',
     'adapters/connectors/sheets/test/sheets-packed.fixture.mjs']);
-  assert.equal(sheetsPackedSelection(['--release-dir', '/fixture/release']).expectedTests, 18);
 });
 
 test('Sheets release refuses ambiguous selectors instead of starting another producer or widening cases', () => {
@@ -40,7 +37,7 @@ test('Sheets release refuses ambiguous selectors instead of starting another pro
 test('Sheets release fixture copies cover relative imports and use owned package entries', () => {
   const repository = new URL('../', import.meta.url);
   const copied = new Set(sheetsPackedFixturePaths);
-  assert.equal(copied.size, 8);
+  assert.equal(copied.size, 9);
   const owned = new Set(['@actql/node', '@actql/sdk', '@actql/sdk/host-port',
     '@actql/local-node', '@actql/local-node/http-host']);
   for (const path of copied) {

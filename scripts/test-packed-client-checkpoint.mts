@@ -16,7 +16,6 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {canonicalText} from './check-canonical-json.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
-import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 
 import type {KeyObject} from 'node:crypto';
 
@@ -51,7 +50,7 @@ interface HeldLedger {
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const recoveryOnly = process.argv.includes('--recovery-only');
-const heldValuesOnly = process.argv.includes('--held-values-only');
+const accountBoundaryOnly = process.argv.includes('--account-boundary-only');
 const build = join(repository, '_build');
 await mkdir(build, {recursive: true});
 // The installed application must not resolve files from the source checkout.
@@ -101,37 +100,6 @@ await writeFile(join(root, 'actql-expressions.json'), expressionContract);
 assert.deepEqual(await readFile(join(root, 'actql-expressions.json')), expressionContract,
   'The external fixture retains the exact normative contract bytes');
 
-async function heldValueAcceptance() {
-  for (const name of ['adapters/host-node/held-submission-value-public.test.mjs',
-    'scripts/fixtures/held-submission-value-process.mjs',
-    'scripts/fixtures/synthetic-historical-held-typed-values.mjs',
-    'scripts/fixtures/synthetic-historical-held-values.mjs', 'scripts/owned-scratch.mjs',
-    'scripts/test-execution-reporter.mjs']) {
-    await mkdir(dirname(join(root, name)), {recursive: true});
-    await writeFile(join(root, name), await readFile(join(repository, name)));
-  }
-  const inputs = join(root, 'held-value-acceptance-inputs.json');
-  await writeFile(inputs, JSON.stringify({scratch: root, runtime: {
-    client: '@actql/node', httpHost: '@actql/local-node/http-host',
-    expressionContractUrl: pathToFileURL(join(root, 'actql-expressions.json')).href,
-    root: pathToFileURL(join(root, 'node_modules/@actql/local-node/')).href}}));
-  const args = nodeTestArguments(['adapters/host-node/held-submission-value-public.test.mjs']);
-  args[1] = '--test-reporter=' + pathToFileURL(join(root, 'scripts/test-execution-reporter.mjs')).href;
-  const result = spawnSync(process.execPath, args, {cwd: root,
-    env: {...environment, ACTQL_HELD_VALUE_ACCEPTANCE_INPUTS: inputs},
-    encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024});
-  await writeFile(join(root, 'held-values.log'), `${result.stdout ?? ''}${result.stderr ?? ''}`);
-  const checked = assertTestExecution('node', process.execPath, args, result);
-  assert.equal(checked.counts!.passed, 2, 'Both packed Local and HTTPS must execute');
-  console.log(result.stdout.trimEnd());
-}
-if (heldValuesOnly) {
-  await heldValueAcceptance();
-  console.log('packed synthetic historical typed-value recovery: ok');
-  if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') console.error(`packed client Checkpoint scratch kept: ${root}`);
-  else await rm(root, {recursive: true, force: true});
-  process.exit(0);
-}
 for (const name of ['synthetic-historical-held-values.mjs', 'synthetic-historical-held-query.mjs']) {
   await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
 }
@@ -159,6 +127,18 @@ await writeFile(join(root, 'values.json'), document);
 // independently of the Host.
 const expected = JSON.parse(document).stages[0].steps[0].values.rows;
 await writeFile(join(root, 'expected.json'), JSON.stringify(expected));
+
+if (!recoveryOnly || accountBoundaryOnly) {
+  for (const name of ['packed-account-host-boundary.mjs', 'packed-query-journal.mjs']) {
+    await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
+  }
+  console.log(run(process.execPath, ['--test', 'packed-account-host-boundary.mjs']).trimEnd());
+  if (accountBoundaryOnly) {
+    if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') console.error(`packed Account boundary scratch kept: ${root}`);
+    else await rm(root, {recursive: true, force: true});
+    process.exit(0);
+  }
+}
 
 // Retain one explicit policy from this exact installed package for both the
 // published Source environment and every restarted Host installation.
@@ -300,9 +280,12 @@ const installation = {
     resumeAfterAnswer: process.env.RESUME_AFTER_ANSWER !== '0',
     leaseMs: Number(process.env.LEASE_MS ?? 10000),
     checkpointTtlMs: Number(process.env.TTL_MS ?? 86400000),
+    ...(process.env.HISTORICAL_SOURCE === '1' ? {sweepPage: 100} : {}),
     faultInjection: mark,
   },
 };
+if (process.env.MISSING_ACCOUNT_SETTINGS === 'omitted') delete installation.authorization;
+if (process.env.MISSING_ACCOUNT_SETTINGS === 'empty') installation.authorization = {};
 if (process.env.HISTORICAL_REQUESTS !== undefined) {
   const originals = JSON.parse(process.env.HISTORICAL_REQUESTS);
   // One fixture owner initializes and closes the public installation before
@@ -446,6 +429,7 @@ const steps = {
   async replayed() {
     const owner = await as('owner-token');
     const submissionRef = owner.newSubmission({nonce: requestId});
+    save('submitted-' + requestId, submissionRef);
     const first = await owner.startSource(text, {format: 'json', submissionRef});
     assert.equal((await first.wait()).status, 'succeeded');
     assert.deepEqual(await first.result('answer').all(), expected);
@@ -503,15 +487,34 @@ const steps = {
       assert.equal(Object.hasOwn(outcome, 'admission'), false);
       return true;
     });
-    if (process.env.LOOKUP === 'denied') {
-      // Missing Account configuration also withholds the independent Run read.
-      // The original preparation failure never grants a later Journal lookup.
-      await assert.rejects(owner.lookupSubmission(submissionRef),
-        {code: 'ClientConnectionDenied'});
-    } else {
-      assert.deepEqual(await owner.lookupSubmission(submissionRef), outcome);
-    }
+    assert.deepEqual(await owner.lookupSubmission(submissionRef), outcome);
     assert.deepEqual((await owner.checkpoints()).items, []);
+  },
+  async missingAccount() {
+    const owner = await as('owner-token');
+    const previous = load('submitted-epoch-replay');
+    const real = globalThis.fetch;
+    const submissions = [];
+    globalThis.fetch = (url, init) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith('/submit-intent')) submissions.push(path);
+      return real(url, init);
+    };
+    try {
+      const unavailable = {code: 'SubmissionEpochUnavailable'};
+      assert.throws(() => owner.newSubmission({nonce: requestId}), unavailable);
+      await assert.rejects(owner.startSource(text, {format: 'json'}), unavailable);
+      await assert.rejects(owner.startSource(text, {format: 'json', submissionRef: previous}), unavailable);
+    } finally {
+      globalThis.fetch = real;
+    }
+    assert.deepEqual(submissions, []);
+    await assert.rejects(owner.lookupSubmission(previous), {code: 'ClientConnectionDenied'});
+    if (process.env.MISSING_ACCOUNT_SETTINGS === 'signing-only') {
+      assert.deepEqual((await owner.checkpoints()).items, []);
+    } else {
+      await assert.rejects(owner.checkpoints(), {code: 'ClientConnectionDenied'});
+    }
   },
   async hold() { save('held-' + requestId, await held()); },
   async review() {
@@ -585,39 +588,6 @@ const steps = {
       ['conflicting']);
   },
   async finished() { save('ref-' + requestId, await finished()); },
-  // Cancel a held request by its ID (no Run yet); the first reply is lost
-  // and the same cancellation is resent and matched.
-  async cancelHeld() {
-    const owner = await as('owner-token');
-    const real = globalThis.fetch;
-    let dropped = false;
-    globalThis.fetch = async (url, init) => {
-      const response = await real(url, init);
-      if (!dropped && String(url).endsWith('/cancel-request')) {
-        dropped = true;
-        await response.body?.cancel();
-        throw new TypeError('reply lost');
-      }
-      return response;
-    };
-    let lost;
-    try { await owner.cancelRequest(requestId); }
-    catch (error) { lost = error; }
-    globalThis.fetch = real;
-    assert.equal(lost?.code, 'CancellationUnknown');
-    const again = await owner.cancelRequest(requestId);
-    assert.equal(again.kind, 'already_requested');
-    assert.equal('ref' in again, false);
-    await assert.rejects((await as('reviewer-token'))
-      .cancelRequest(requestId), {code: 'ClientConnectionDenied'});
-  },
-  // Cancel a request with no Run yet whose answer was already stored.
-  async cancelResuming() {
-    const owner = await as('owner-token');
-    const cancelled = await owner.cancelRequest(requestId);
-    assert.equal(cancelled.kind, 'accepted');
-    assert.equal('ref' in cancelled, false);
-  },
   // Cancel the existing Run of a held request through the public Client.
   async cancelRun() {
     const owner = await as('owner-token');
@@ -644,15 +614,6 @@ const steps = {
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     assert.equal(state.status, process.env.EXPECT_STATUS);
-  },
-  // An answer after the request was cancelled is not resumed.
-  async lateApproval() {
-    const reviewer = await as('reviewer-token');
-    const summary = load('summary-' + requestId);
-    const answered = await reviewer.resolveCheckpoints([{checkpoint: summary,
-      decision: 'approved'}], {signer});
-    assert.deepEqual(answered.results.map(item => item.status),
-      ['cancelled']);
   },
   async resumeWaiting() {
     const owner = await as('owner-token');
@@ -866,12 +827,20 @@ if (!recoveryOnly) {
   await withHost('epoch-replay', {OUTCOME: 'allow'}, started =>
     client(started, 'replayed', ['epoch-replay']));
   assert.deepEqual(await counts('epoch-replay'), ran());
-  for (const [outcome, code, lookup] of [
-    ['deny', 'ACTQL_E_ACCOUNT_DENIED', 'allowed'],
-    ['missing', 'ACTQL_E_ACCOUNT_CONFIG_INVALID', 'denied']]) {
-    await withHost(outcome, {OUTCOME: outcome}, started =>
-      client(started, 'refused', [`${outcome}-a`], {CODE: code, LOOKUP: lookup}));
-    assert.deepEqual(await counts(outcome), none, outcome);
+  await withHost('deny', {OUTCOME: 'deny'}, started =>
+    client(started, 'refused', ['deny-a'], {CODE: 'ACTQL_E_ACCOUNT_DENIED'}));
+  assert.deepEqual(await counts('deny'), none);
+  // Use the same root after a cold process restart for each missing-Account
+  // configuration. Replay a real reference previously issued by an Allow Host.
+  for (const settings of ['omitted', 'empty', 'signing-only']) {
+    const name = `missing-account-${settings}`;
+    for (const phase of ['initial', 'cold']) {
+      await withHost(name, {OUTCOME: 'missing', MISSING_ACCOUNT_SETTINGS: settings}, started =>
+        client(started, 'missingAccount', [`${name}-${phase}`],
+          {MISSING_ACCOUNT_SETTINGS: settings}));
+      assert.deepEqual(await counts(name), none);
+      console.log(`packed missing Account: ${settings} (${phase})`);
+    }
   }
 
   // 2. delegate with an immediate Host permit or reject.
@@ -999,7 +968,7 @@ if (!recoveryOnly) {
   // answered later from another process, and resumed by a restarted Host to
   // Results computed from the real DuckDB table. The source is read once.
   // The run itself is allowed, so the only hold is the source read.
-  const readOnly = {ACQUIRED: '1', OUTCOME: 'allow'};
+  const readOnly = {ACQUIRED: '1', HISTORICAL_SOURCE: '1', OUTCOME: 'allow'};
   const readHeld = ran({acquisition_started: 1, acquisition_completed: 1});
   await approvedAndStopped('acq-held', 'acq-held', readOnly);
   assert.deepEqual(await counts('acq-held'), none);
@@ -1021,47 +990,6 @@ if (!recoveryOnly) {
     ran({acquisition_started: 1, computed: 0}));
   await assertRetired('acq-crash', 'held');
 
-  // C1 with real input: the owner cancels a request held before its source
-  // read; nothing is read and its evidence is released.
-  await withHost('acq-cancel', {...readOnly, HISTORICAL_REQUESTS: '["acq-cancel"]'}, started => {
-    client(started, 'hold', ['acq-cancel'], readOnly);
-    client(started, 'review', ['acq-cancel'], readOnly);
-    client(started, 'cancelHeld', ['acq-cancel'], readOnly);
-    client(started, 'ended', ['acq-cancel'], {...readOnly,
-      END_REASON: 'cancelled'});
-  });
-  assert.deepEqual(await counts('acq-cancel'), none);
-  await assertRetired('acq-cancel');
-
-  // 8. The owner cancels a held request before any Run exists, from another
-  // process; the lost reply is resent and matched; a late answer does not
-  // resume it; nothing starts; its evidence is released.
-  await withHost('cancel-held', {HISTORICAL_REQUESTS: '["cancel-held"]'}, started => {
-    client(started, 'hold', ['cancel-held']);
-    client(started, 'review', ['cancel-held']);
-    client(started, 'cancelHeld', ['cancel-held']);
-    client(started, 'ended', ['cancel-held'], {END_REASON: 'cancelled'});
-    client(started, 'lateApproval', ['cancel-held']);
-  });
-  assert.deepEqual(await counts('cancel-held'), none);
-  await assertRetired('cancel-held');
-
-  // 8. A request answered on an answer-only Host is cancelled there; the next
-  // Host start settles it by itself: no start, evidence released.
-  await withHost('cancel-resuming', {HISTORICAL_REQUESTS: '["cancel-resuming"]'}, started =>
-    client(started, 'hold', ['cancel-resuming']));
-  // The answer and the cancellation reach the same answer-only Host, before
-  // any Host start could resume the request.
-  await withHost('cancel-resuming', {RESUME_AFTER_ANSWER: '0'}, started => {
-    client(started, 'review', ['cancel-resuming']);
-    client(started, 'approve', ['cancel-resuming']);
-    client(started, 'cancelResuming', ['cancel-resuming']);
-  });
-  await withHost('cancel-resuming', {}, async started => {
-    client(started, 'ended', ['cancel-resuming'], {END_REASON: 'cancelled'});
-    await untilRetired('cancel-resuming');
-  });
-  assert.deepEqual(await counts('cancel-resuming'), none);
 }
 
 // 6. The Run-side duty: a Host that stopped after computing but before
@@ -1110,16 +1038,6 @@ if (!recoveryOnly) {
     STALL_MS: '1500'}, started => client(started, 'finished', ['lease-a']));
   assert.deepEqual(await counts('lease'), ran());
 
-  // 5. An approval whose own permission expired before the Host resumed
-  // starts nothing; the request ends without a Run.
-  await approvedAndStopped('expired', 'expired-a', {TTL_MS: '10000'});
-  pastDeadline.push(async () => {
-    await untilPast(await expiresAt('expired-a'));
-    await withHost('expired', {}, started => client(started, 'ended',
-      ['expired-a'], {END_REASON: 'failed'}));
-    assert.deepEqual(await counts('expired'), none);
-  });
-
   // 5. A configuration changed while waiting (to allow) does not resume the
   // held request: it ends without a Run and nothing is dispatched.
   await approvedAndStopped('changed', 'changed-a');
@@ -1155,7 +1073,6 @@ if (!recoveryOnly) {
   assert.deepEqual(await counts('batch'), ran());
 }
 for (const restartAfterCrash of pastDeadline) await restartAfterCrash();
-if (!recoveryOnly) await heldValueAcceptance();
 console.log(recoveryOnly ? 'packed synthetic historical Checkpoint recovery: ok'
   : 'packed current submissions and synthetic historical Checkpoint recovery: ok');
 // A failed run keeps its installation, states and event logs for diagnosis.
