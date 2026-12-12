@@ -7253,6 +7253,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const work: HostRequest<'wait'> = {ref, signal, connection, principalId: local.principal, until: null, since: null};
       workspace.begin(work);
       let failure: unknown, owned = false;
+      let renewal: ReturnType<typeof setInterval> | undefined;
+      const leaseMs = installedEffectResumeLeaseMs(effectInstallation);
       const release = () => workspace.close(work, failure);
       try {
         const grant = () => {
@@ -7279,6 +7281,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             claimant: string, leaseMs: bigint, binding: object, services: typeof access, fund: typeof submission,
             evidence: object, clock: () => bigint): unknown;
           clientDescribeNodeEffectResume(opened: OpenedEffect): unknown;
+          clientRenewNodeEffectResume(journal: typeof local.journal.scopedFacts, input: OpenedEffect['input'],
+            clock: () => bigint, leaseMs: bigint, services: typeof access): unknown;
           clientReadNodeEffectCaptureGenerations(journal: typeof local.journal.scopedFacts, opened: OpenedEffect,
             sources: readonly unknown[], capture: object,
             dependencies: readonly Readonly<{artifact_cid: string; physical_cid: string; byte_count: bigint}>[],
@@ -7298,14 +7302,38 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
             environment_binding_cid: authority.binding.environmentBindingCid};
           const opened = await withCheckpointEvidenceKey(evidence => checked(runtime.clientOpenNodeEffectResume(
-            local.journal.scopedFacts, target, effectClaimant, BigInt(installedEffectResumeLeaseMs(effectInstallation)),
-            binding, access,
+            local.journal.scopedFacts, target, effectClaimant, BigInt(leaseMs), binding, access,
             submission, {...evidence, fund: construction}, clock)) as OpenedEffect | undefined);
           if (opened === undefined) return;
           const saved = checked(runtime.clientDescribeNodeEffectResume(opened)) as EffectResumeDescription;
           const view = checkpointView(saved.checkpoint_wire, {closure: 'resolved', resolution_cid: saved.resolution_cid,
             decision_subject_cid: saved.decision_subject_cid, requested_claims_json: JSON.stringify(saved.requested_claims)});
           const assertResumeCurrent = (): undefined => {grant(); authority.assertCurrent();};
+          const renewalInput = opened.input;
+          let leaseExpiresMs = Number(saved.lease_expires_ms);
+          function renew() {
+            const renewalWork = {...work};
+            try {
+              assertResumeCurrent();
+              workspace.begin(renewalWork);
+              let cause: unknown;
+              try {
+                const funding = bindNodeJournalReadFunding(workspace, renewalWork);
+                leaseExpiresMs = Number(checked(runtime.clientRenewNodeEffectResume(
+                  local.journal.scopedFacts, renewalInput, clock, BigInt(leaseMs),
+                  {...access, fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
+                    fund_construction: funding.construction, fund_submission: funding.submission,
+                    with_dispatch_original: (write: Parameters<typeof workspace.withEffectDispatchOriginal>[1]) =>
+                      workspace.withEffectDispatchOriginal(renewalWork, write)})));
+              } catch (error) {cause = error; throw error;}
+              finally {workspace.close(renewalWork, cause);}
+            } catch (cause) {
+              clearInterval(renewal);
+              diagnostic('effect_resume_renewal_failed', {ref, cause});
+            }
+          }
+          renewal = setInterval(renew, Math.max(1, Math.floor(leaseMs / 3)));
+          renewal.unref();
           const restored = await restoreApprovedEffect(opened.material.original, assertResumeCurrent, signal);
           retainProjectEffectJournalRun(restored, assertResumeCurrent);
           const identity = opened.material.original.request;
@@ -7326,7 +7354,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const claim = {intentId: saved.intent_id, claimant: saved.claimant, generation: Number(saved.generation)};
           const decision = {...claim, kind: view.kind, checkpointCid: view.checkpointCid, resolutionCid: saved.resolution_cid,
             runId: view.runId, prepareAttemptId: view.prepareAttemptId, verifiedResolutionCid: saved.verified_resolution_cid,
-            leaseExpiresMs: Number(saved.lease_expires_ms), approvalExpiresAt: saved.approval_expires_at ?? null,
+            approvalExpiresAt: saved.approval_expires_at ?? null,
             admittedAt: saved.admitted_at,
             decisionSubjectCid: saved.decision_subject_cid, requiredArtifactCid: view.requiredArtifact.cid,
             configurationCid: saved.configuration_cid ?? null, authority: saved.reviewer_id,
@@ -7335,7 +7363,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             assertResumeCurrent();
             if (presented.intentId !== claim.intentId || presented.claimant !== claim.claimant ||
                 presented.generation !== claim.generation) throw clientOperationError('ResumeClaimStale');
-            return decision;
+            return {...decision, leaseExpiresMs};
           };
           const noSecondCheckpoint = (): never => {throw clientOperationError('InstalledEffectRepeatDeferralUnsupported');};
           let openReader: (() => ReturnType<typeof local.publisher.preparePayloadReader>) | undefined;
@@ -7354,7 +7382,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               local.journal.scopedFacts, opened.input, receipts, record, clock))) as Unpublished['status'] | undefined;
             if (status !== undefined) return {status};
           };
-          return runRecoveredJournalEffect<Unpublished | Readonly<{status: 'published'}>>({
+          return await runRecoveredJournalEffect<Unpublished | Readonly<{status: 'published'}>>({
             facts: facts as unknown as Parameters<typeof runRecoveredJournalEffect>[0]['facts'],
             release,
             retainExecution(owner) {
@@ -7509,7 +7537,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           });
         });
       } catch (cause) {failure = cause; throw cause;}
-      finally {if (!owned) release();}
+      finally {
+        clearInterval(renewal);
+        if (!owned) release();
+      }
     }
     type ModelResumeTarget = EffectResumeTarget & Readonly<{
       scope: Readonly<{store_binding: string}>;

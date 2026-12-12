@@ -64,6 +64,65 @@ pub fn ClientEffectClosedOriginal::admit_resume(
 }
 
 ///|
+/// Renew the live Effect claim without changing its generation, approval, or
+/// execution evidence. The complete before-image remains the Write guard.
+pub fn ClientEffectClosedOriginal::renew_effect_resume(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  now_ms : Int64,
+  lease_ms : Int64,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[
+  (Int64, ClientJournalPhysicalWritePlan?),
+  ClientEffectResolutionOriginalIssue,
+] {
+  if lease_ms <= 0L || lease_ms > 86_400_000L {
+    return Err(Resume(@checkpoint.InvalidLease))
+  }
+  if now_ms < 0L || now_ms > 9_007_199_254_740_991L - lease_ms {
+    return Err(Resume(@checkpoint.InvalidClock))
+  }
+  guard self.checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    self.current is Some((row, (run, policy, observation))) else {
+    return Err(InvalidOriginal)
+  }
+  let admitted = match self.admit_resume(intent_id, claim, binding, now_ms) {
+    Ok(admitted) => admitted
+    Err(ResumeClaimStale) => return Err(ResumeFenceStale)
+    Err(_) => return Err(InvalidOriginal)
+  }
+  let expires = now_ms + lease_ms
+  if expires <= admitted.lease_expires_ms {
+    return Ok((admitted.lease_expires_ms, None))
+  }
+  let next = effect_resume_claimed_checkpoint(
+    self.checkpoint,
+    claim,
+    expires,
+    self.checkpoint.settlement_only,
+  )
+  encode_effect_checkpoint_on_run(
+    run,
+    policy,
+    observation,
+    next,
+    Some(fund),
+    companion=self.companion,
+  ).map(body => {
+    (
+      expires,
+      Some(
+        effect_run_checkpoint_plan(row, body, [
+          { namespace_name: "client_runs", row, },
+        ]),
+      ),
+    )
+  })
+}
+
+///|
 /// Retaining the result of a physical send does not extend its lease. The
 /// claimed generation must still own the Run when the observation is stored.
 pub fn ClientEffectClosedOriginal::owns_resume_claim(
