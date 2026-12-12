@@ -1140,6 +1140,29 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     )
     is Ok(EffectResumeBusy),
   )
+  let target_active = {
+    ..active,
+    companion: false,
+    checkpoint: {
+      ..active.checkpoint,
+      artifact: target,
+      effect_authorization: Some(target_approval),
+    },
+  }
+  fn stopped_read(original : ClientEffectClosedOriginal, claim, sampled) {
+    original.prepare_stopped_read_resume("original-intent", claim, sampled, (
+      _,
+      _,
+      _,
+    ) => Ok(()))
+  }
+  assert_true(stopped_read(active, current, 1999L) is Err(InvalidOriginal))
+  assert_true(
+    stopped_read(target_active, previous, 1999L) is Err(InvalidOriginal),
+  )
+  assert_true(
+    stopped_read(target_active, current, 2000L) is Err(ResumeFenceStale),
+  )
   let snapshot = { ..hosted_waiting.submission, run: Some(waiting), }
   let stop_binding = active.checkpoint.binding
   assert_true(

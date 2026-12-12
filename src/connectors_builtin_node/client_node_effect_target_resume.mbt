@@ -20,7 +20,7 @@ pub(all) struct ClientNodeTargetCheckpointReplacement {
 fn read_node_closed_read_checkpoint(
   loan : @node_sqlite.SqliteRecordLoan,
   target : ClientNodeCheckpointResumeTarget,
-  binding : @checkpoint.ResumeBinding,
+  binding : @publication_host.ClientEffectWaitingBinding,
   access : ClientNodeEffectJournalAccess,
   selected? : @publication_host.ClientJournalPointSelection,
 ) -> Result[
@@ -51,7 +51,7 @@ fn read_node_closed_target_by_locator(
   scope : ClientNodeEffectCheckpointScope,
   checkpoint_id : String,
   run_definition_cid : String,
-  binding : @checkpoint.ResumeBinding,
+  binding : @publication_host.ClientEffectWaitingBinding,
   access : ClientNodeEffectJournalAccess,
   selected? : @publication_host.ClientJournalPointSelection,
 ) -> Result[
@@ -82,7 +82,7 @@ fn read_node_closed_read_by_locator(
   scope : ClientNodeEffectCheckpointScope,
   checkpoint_id : String,
   run_definition_cid : String,
-  binding : @checkpoint.ResumeBinding,
+  binding : @publication_host.ClientEffectWaitingBinding,
   access : ClientNodeEffectJournalAccess,
   selected? : @publication_host.ClientJournalPointSelection,
 ) -> Result[
@@ -94,7 +94,7 @@ fn read_node_closed_read_by_locator(
     scope,
     checkpoint_id,
     access,
-    @publication_host.ExactResumeBinding(binding),
+    binding,
     false,
     selected?,
   ).bind(value => {
@@ -165,21 +165,46 @@ pub fn client_open_node_target_read_resume(
   clock : () -> Int64,
 ) -> Result[ClientNodeTargetReadResume?, ClientNodeEffectResolutionIssue] {
   let mut reserved = None
+  let mut failure = None
   let outcome = journal.commit_run_write(
     rows => {
       let sampled_at = clock()
       guard read_node_closed_read_checkpoint(
           rows.record_reader(),
           target,
-          binding,
+          @publication_host.ConfiguredMetadata,
           access,
         )
-        is Ok(Some((closed, _))) &&
+        is Ok(Some((closed, kind))) &&
         closed.pending_approved_read_run() is Some(_) &&
         closed.approval is Some(approval) &&
         @admitted.epoch_milliseconds_timestamp(sampled_at) is Some(at) &&
-        @checkpoint.resumed_approval_current(approval, at) &&
-        closed.prepare_resume(claimant, sampled_at, lease_ms, binding, (
+        @checkpoint.resumed_approval_current(approval, at) else {
+        return None
+      }
+      if closed.checkpoint.binding != binding {
+        if kind != "target" {
+          return None
+        }
+        match
+          closed.prepare_unclaimed_target_read_refusal(
+            claimant,
+            sampled_at,
+            lease_ms,
+            binding,
+            (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+          ) {
+          Ok(plan) => return plan
+          Err(issue) => {
+            failure = Some(issue)
+            @node_journal.abort_write(
+              node_effect_journal_error("CheckpointResumeOriginalUnavailable"),
+            )
+            panic()
+          }
+        }
+      }
+      guard closed.prepare_resume(claimant, sampled_at, lease_ms, binding, (
           bytes,
           nodes,
           depth,
@@ -205,6 +230,9 @@ pub fn client_open_node_target_read_resume(
     },
     () => access.assert_current(),
   )
+  if failure is Some(issue) {
+    return Err(Resolution(issue))
+  }
   @node_journal.attempt(() => {
     require_node_effect_journal_commit(outcome, "TargetReadResumeCommitUnknown")
   })
@@ -218,7 +246,7 @@ pub fn client_open_node_target_read_resume(
       guard read_node_closed_read_checkpoint(
           rows.record_reader(),
           target,
-          binding,
+          @publication_host.ExactResumeBinding(binding),
           access,
           selected=points,
         )
@@ -402,7 +430,7 @@ fn advance_node_source_read(
         read_node_closed_read_checkpoint(
           reader,
           target,
-          input.resume_binding,
+          @publication_host.ExactResumeBinding(input.resume_binding),
           access,
         )
         is Ok(Some((closed, "source"))) else {
@@ -458,7 +486,7 @@ fn advance_node_source_read(
         read_node_closed_read_checkpoint(
           reader,
           target,
-          input.resume_binding,
+          @publication_host.ExactResumeBinding(input.resume_binding),
           access,
           selected=points,
         )
@@ -544,7 +572,7 @@ pub fn client_select_node_source_approval(
         scope,
         checkpoint_id,
         run_definition_cid,
-        binding,
+        @publication_host.ExactResumeBinding(binding),
         access,
         selected~,
       )
@@ -618,6 +646,66 @@ pub fn client_node_active_source_approval_current(
 }
 
 ///|
+#export_name("clientRecordStoppedNodeTargetReadResume")
+pub fn client_record_stopped_node_target_read_resume(
+  journal : @node_journal.Journal,
+  opened : ClientNodeTargetReadResume,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[Unit, ClientNodeEffectResolutionIssue] {
+  let input = opened.input
+  let target = {
+    scope: input.scope,
+    checkpoint_id: input.checkpoint_id,
+    checkpoint_cid: input.checkpoint_cid,
+    run_definition_cid: @publication.publication_contract_identity(
+      opened.original.definition,
+    ),
+  }
+  let mut issue = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      let proposed = read_node_closed_read_checkpoint(
+        rows.record_reader(),
+        target,
+        @publication_host.ExactResumeBinding(input.resume_binding),
+        access,
+      ).bind(closed => {
+        guard closed is Some((original, kind)) && kind == opened.kind else {
+          return Err(Changed)
+        }
+        original
+        .prepare_stopped_read_resume(input.intent_id, input.claim, clock(), (
+          bytes,
+          nodes,
+          depth,
+        ) => access.fund_output(bytes, nodes, depth))
+        .map_err(cause => Resolution(cause))
+      })
+      match proposed {
+        Ok(plan) => plan
+        Err(failure) => {
+          issue = Some(failure)
+          @node_journal.abort_write(
+            node_effect_journal_error("TargetReadResumeStopUnavailable"),
+          )
+          None
+        }
+      }
+    },
+    () => access.assert_current(),
+  )
+  if issue is Some(cause) {
+    return Err(cause)
+  }
+  @node_journal.attempt(() => {
+    require_node_effect_journal_commit(
+      outcome, "TargetReadResumeStopCommitUnknown",
+    )
+  }).map_err(cause => Commit(cause))
+}
+
+///|
 #export_name("clientBindNodeTargetEffectCapture")
 pub fn client_bind_node_target_effect_capture(
   journal : @node_journal.Journal,
@@ -646,7 +734,7 @@ pub fn client_bind_node_target_effect_capture(
     guard read_node_closed_read_checkpoint(
         rows.record_reader(),
         target,
-        input.resume_binding,
+        @publication_host.ExactResumeBinding(input.resume_binding),
         access,
       )
       is Ok(Some((closed, kind))) &&
@@ -838,7 +926,7 @@ pub fn client_read_node_target_approval(
         scope,
         @checkpoint.effect_target_read_checkpoint_id(run_id, index),
         run_definition_cid,
-        binding,
+        @publication_host.ExactResumeBinding(binding),
         access,
         selected=points,
       ) {

@@ -742,7 +742,11 @@ pub fn client_prepare_node_source_capture(
       .find_first(holding => holding.semantic_cid == semantic_cid)
       is Some(holding) {
       return client_authorize_node_source_capture_read(
-          journal, run, run_id, definition_cid,
+          journal,
+          run,
+          run_id,
+          definition_cid,
+          None,
         )
         .bind(admitted => {
           read_node_source_capture_holding(
@@ -904,7 +908,10 @@ fn source_capture_read_original(
   run : ClientNodeSourceCaptureRun,
   run_id : String,
   definition_cid : String,
-) -> @publication_host.ClientJournalPhysicalRow? {
+) -> (
+  @publication_host.ClientJournalPhysicalRow,
+  @publication_host.ClientRunJournalEncoding,
+)? {
   guard client_node_source_capture_run_identity(run)
     is Ok((original_id, original_cid)) &&
     original_id == run_id &&
@@ -923,10 +930,10 @@ fn source_capture_read_original(
         client_fund_node_run_journal_decode(stage, run.fund_run)
       }),
     )
-    is Ok(_) else {
+    is Ok((record, _, _)) else {
     return None
   }
-  Some(original)
+  Some((original, record))
 }
 
 ///|
@@ -942,7 +949,7 @@ fn read_node_source_capture_original(
   journal
   .read_snapshot(rows => {
     guard source_capture_read_original(rows, run, run_id, definition_cid)
-      is Some(original) else {
+      is Some((original, _)) else {
       return Err(unavailable)
     }
     Ok(original)
@@ -957,6 +964,14 @@ pub struct ClientNodeSourceCaptureRead {
   priv original : @publication_host.ClientJournalPhysicalRow
   priv run_id : String
   priv reservation : @node_sqlite.SqliteRecordPoint?
+  priv resumption : ClientNodeSourceCaptureResume?
+}
+
+///|
+pub(all) struct ClientNodeSourceCaptureResume {
+  lease : @publication_host.ClientModelResumeLease
+  scope_cid : String
+  clock : () -> Int64
 }
 
 ///|
@@ -983,6 +998,7 @@ pub fn client_authorize_node_source_capture_read(
   run : ClientNodeSourceCaptureRun,
   run_id : String,
   definition_cid : String,
+  resumption : ClientNodeSourceCaptureResume?,
 ) -> Result[ClientNodeSourceCaptureRead, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
@@ -990,7 +1006,7 @@ pub fn client_authorize_node_source_capture_read(
   journal
   .read_snapshot(rows => {
     guard source_capture_read_original(rows, run, run_id, definition_cid)
-      is Some(original) else {
+      is Some((original, _)) else {
       return Err(unavailable)
     }
     read_source_capture_point(rows, run_id, run.fund_body).map(reservation => {
@@ -999,6 +1015,7 @@ pub fn client_authorize_node_source_capture_read(
       original,
       run_id,
       reservation,
+      resumption,
     })
   })
   .bind(result => result)
@@ -1009,19 +1026,46 @@ fn source_capture_read_is_current(
   rows : @node_journal.ReadRows,
   admitted : ClientNodeSourceCaptureRead,
 ) -> Bool {
-  (admitted.run.current)() &&
+  guard (admitted.run.current)() &&
+    rows
+    .record_reader()
+    .matches(
+      @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE,
+      admitted.run_id,
+      admitted.reservation,
+    ) else {
+    return false
+  }
+  if rows.matches_exact(
+      "client_runs",
+      admitted.original.key,
+      admitted.original.revision,
+      admitted.original.body,
+    ) {
+    return true
+  }
+  // A renewal can advance the Run after the roster was loaned. Read at most
+  // once in this snapshot and keep the reservation and live resume fence.
+  guard admitted.resumption is Some(resumption) &&
+    source_capture_read_original(
+      rows,
+      admitted.run,
+      admitted.run_id,
+      @publication.publication_contract_identity(admitted.run.definition),
+    )
+    is Some((original, record)) &&
+    resumption.lease.permits_entry(
+      record,
+      resumption.scope_cid,
+      (resumption.clock)(),
+    ) else {
+    return false
+  }
   rows.matches_exact(
     "client_runs",
-    admitted.original.key,
-    admitted.original.revision,
-    admitted.original.body,
-  ) &&
-  rows
-  .record_reader()
-  .matches(
-    @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE,
-    admitted.run_id,
-    admitted.reservation,
+    original.key,
+    original.revision,
+    original.body,
   )
 }
 

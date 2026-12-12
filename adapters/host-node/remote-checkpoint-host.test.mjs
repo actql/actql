@@ -1425,6 +1425,42 @@ test('allow runs without a Checkpoint; an explicit Account denial starts nothing
     await reviewer.close();
   });
 
+test('observed HTTPS with an Account publishes and reopens the same Run', async t => {
+  const directory = await mkdtemp(join(scratch, 'observed-account-'));
+  const physicalDirectory = await realpath(directory);
+  const recorder = registerSqliteOpenRecorder();
+  t.after(() => recorder.deregister());
+  const firstOpen = sqliteOpens.length;
+  const authorization = {accountConfiguration: runAcceptanceConfiguration('allow')};
+  const records = [];
+  const observation = createHostObservationConnection({deliver: record => records.push(record)});
+  const first = await remoteHost(t, authorization, {directory, observation});
+  t.after(async () => { await first.close(); await rm(directory, {recursive: true, force: true}); });
+  const client = await first.as('owner-token');
+  const plan = await client.plan('SELECT 17 AS id', {format: 'sql'});
+  assert.ok(plan.compiled_plan_cid);
+  const run = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+  assert.equal((await run.wait()).status, 'succeeded');
+  assert.deepEqual(await run.result('answer').all(), [{id: 17}]);
+  await waitFor(() => records.some(record => record.event === 'segment_ended' &&
+    record.attributes['http.response.status_code'] === 200));
+  await client.close();
+  await first.close();
+  assert.equal(observation.status().closed, true);
+  const reopened = await remoteHost(t, authorization, {directory,
+    observation: createHostObservationConnection({deliver() {}})});
+  const again = await reopened.as('owner-token');
+  const attached = await again.attach(run.ref);
+  assert.deepEqual(attached.ref, run.ref);
+  assert.deepEqual(await attached.result('answer').all(), [{id: 17}]);
+  assert.equal(first.dispatches() + reopened.dispatches(), 1);
+  await again.close();
+  await reopened.close();
+  const paths = sqliteOpens.slice(firstOpen).filter(path => path.startsWith(physicalDirectory + '/'));
+  assert(paths.includes(join(physicalDirectory, 'state', 'state', 'client.sqlite3')));
+  assert.deepEqual(paths.filter(path => /\/(client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
+});
+
 test('HTTPS without an Account does not issue an epoch or send a submission', async t => {
   const allowed = await remoteHost(t, protectedHost('allow'));
   const issuer = await allowed.as('owner-token');
@@ -4925,7 +4961,7 @@ async function stalledHost(t, {stallAt, extra = {}} = {}) {
   let stall = stallAt !== undefined;
   let released;
   const stalled = new Promise(resolve => { released = resolve; });
-  const host = await remoteHost(t, protectedHost('delegate', {leaseMs: 1000,
+  const host = await remoteHost(t, protectedHost('delegate', {
     ...extra,
     async faultInjection(name) {
       steps.push(name);
@@ -5005,7 +5041,7 @@ for (const [label, stallAt, withRun] of [
   ['after the dispatch reservation', 'dispatch_reserved', true],
 ]) {
   test(`C3: a request cancelled ${label} never starts`, async t => {
-    const x = await stalledHost(t, {stallAt});
+    const x = await stalledHost(t, {stallAt, extra: {leaseMs: 1000}});
     await heldRequests(x.client, ['race-a']);
     await approveAll(x.reviewer, await allCheckpoints(x.reviewer));
     await waitFor(() => x.steps.includes(stallAt));
@@ -5145,7 +5181,7 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
       prepareManagedPlan: managed.prepareManagedPlan,
       environmentWire: fixture.environmentWire,
       privateEvidenceKey: Buffer.alloc(32, 74),
-      leaseMs: 1000,
+      ...(constructorFailure ? {} : {leaseMs: 1000}),
       targetReadAuthorization: {accountConfiguration: effectCommitConfiguration(),
         context: {principal: owner, contextCid: contentCid({targetFixture: directory})}},
       targetReadInventory: () => {
@@ -5305,7 +5341,8 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
         phase === 'recover' && refusal === 'read' ? 'deny' : 'allow',
         phase === 'recover' && refusal === 'commit' ? 'deny' : 'delegate'),
       checkpointTtlMs: refusal === 'answer_deadline' ? 3000 : 30000,
-      leaseMs: 1000, resumeAfterAnswer: false,
+      ...(constructorFailure ? {} : {leaseMs: 1000}),
+      resumeAfterAnswer: false,
       observe: (name, detail) => diagnostics.push({name, detail}),
     });
     if (phase === 'seed' || constructorFailure) {

@@ -81,6 +81,65 @@ pub fn ClientEffectClosedOriginal::owns_resume_claim(
 }
 
 ///|
+/// Retain the stopped ReadAccess continuation for reconciliation. Its owner
+/// has returned, but no Effect Set was admitted after the commit decision.
+pub fn ClientEffectClosedOriginal::prepare_stopped_read_resume(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  now_ms : Int64,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[
+  ClientJournalPhysicalWritePlan?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let checkpoint = self.checkpoint
+  guard self.current is Some((row, (run, policy, observation))) &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    checkpoint.effect_authorization is Some(_) &&
+    checkpoint.resume_intent_id == Some(intent_id) &&
+    checkpoint.resume_intent is Some(intent) &&
+    intent.claimant == claim.claimant &&
+    intent.generation == claim.generation else {
+    return Err(InvalidOriginal)
+  }
+  if intent.state == @checkpoint.ResumeCompleted {
+    return Ok(None)
+  }
+  guard self.owns_resume_claim(intent_id, claim) &&
+    @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
+    @checkpoint.FenceCurrent &&
+    @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
+    return Err(ResumeFenceStale)
+  }
+  let limits = client_checkpoint_journal_limits()
+  guard client_resume_reconciliation_wire(
+      checkpoint.state.run_id,
+      at,
+      checkpoint.declared_results,
+      limits,
+    )
+    is Ok(wire) &&
+    @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) else {
+    return Err(InvalidOriginal)
+  }
+  let next = {
+    ..checkpoint,
+    updated_at: at,
+    state,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  }
+  encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
+      Some(
+        effect_run_checkpoint_plan(row, body, [
+          { namespace_name: "client_runs", row, },
+        ]),
+      )
+    },
+  )
+}
+
+///|
 /// The original submitted input and compilation packet retained with a
 /// resumed Checkpoint. The host still owns the authenticated computation.
 pub struct ClientEffectResumeSubmission {
@@ -208,6 +267,87 @@ pub(all) enum ClientEffectUnsentRefusal {
   ClosedUnsentEffect(@checkpoint.RunStateView)
   EffectAlreadyEntered
   EffectNoLongerResuming
+}
+
+///|
+/// Finish an approved Target read whose authorization binding changed before
+/// any claim. An earlier claimant may have entered physical acquisition.
+pub fn ClientEffectClosedOriginal::prepare_unclaimed_target_read_refusal(
+  self : Self,
+  claimant : String,
+  now_ms : Int64,
+  lease_ms : Int64,
+  current_binding : @checkpoint.ResumeBinding,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  ClientJournalPhysicalWritePlan?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let checkpoint = self.checkpoint
+  guard self.pending_approved_read_run() is Some(_) &&
+    self.current is Some((row, (run, policy, observation))) &&
+    checkpoint.resume_intent is Some(intent) &&
+    intent.state == @checkpoint.ResumePending &&
+    checkpoint.effect_ledger.is_empty() &&
+    checkpoint.unknown_effects.is_empty() else {
+    return Ok(None)
+  }
+  let generation = match
+    @checkpoint.decide_resume_claim(
+      intent,
+      claimant,
+      now_ms,
+      lease_ms,
+      checkpoint.binding,
+      current_binding,
+    ) {
+    Ok(@checkpoint.ClaimInvalidated(generation)) => generation
+    Ok(_) => return Ok(None)
+    Err(issue) => return Err(Resume(issue))
+  }
+  guard @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
+    return Err(ResumeFenceStale)
+  }
+  let limits = client_checkpoint_journal_limits()
+  @checkpoint.issue_revalidation_failed_run_state(
+    checkpoint.state.run_id,
+    at,
+    checkpoint.declared_results,
+    [],
+    limits,
+  )
+  .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+  .map_err(issue => ClientEffectResolutionOriginalIssue::State(issue))
+  .bind(state => {
+    let successor = {
+      ..checkpoint,
+      updated_at: at,
+      state,
+      resume_intent: Some({
+        state: @checkpoint.ResumeCompleted,
+        generation,
+        claimant,
+        lease_expires_ms: now_ms + lease_ms,
+      }),
+    }
+    encode_effect_checkpoint_on_run(
+      run,
+      policy,
+      observation,
+      successor,
+      Some(before_encode),
+      companion=self.companion,
+    ).map(body => {
+      Some(
+        effect_run_checkpoint_plan(row, body, [
+          { namespace_name: "client_runs", row, },
+        ]),
+      )
+    })
+  })
 }
 
 ///|

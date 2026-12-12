@@ -171,9 +171,15 @@ function modelRunOriginal(run: Omit<Run, 'fundEntry'>): OriginalRun {
 type SourceCaptureRun = CapturedInputRun & Pick<Run, 'request' | 'definition'>;
 type ScopedSourceCaptureRun = Pick<OriginalRun, 'request' | 'definition' |
   'current' | 'fund_body' | 'fund_run' | 'max_reservations'>;
+type SourceCaptureResume = ModelEntryClock & Readonly<{scope_cid: string}>;
+type SourceCaptureResumption = Readonly<{
+  read?: SourceCaptureResume;
+  write?: Readonly<{current(): object; clock(): bigint}>;
+}>;
+
 type SourceCaptureRuntime = Readonly<{
   clientAuthorizeNodeSourceCaptureRead(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun,
-    runId: string, definitionCid: string): unknown;
+    runId: string, definitionCid: string, resume: SourceCaptureResume | undefined): unknown;
   clientSelectNodeSourceCaptureRetainedPrefix(admitted: object,
     logical: Readonly<SourceCaptureRetirement['logical']>, writing: boolean): unknown;
   clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun, claim: object | undefined,
@@ -210,7 +216,7 @@ function sourceCaptureUnavailable() {
 export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
   run: SourceCaptureRun, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
   assertOwnerCurrent: () => void, physicalClaim?: object,
-  resumption?: Readonly<{current(): object; clock(): bigint}>): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
+  resumption?: SourceCaptureResumption): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
     openComputationSources(view: Readonly<{runId: string; runDefinitionCid: string}>): Promise<OpenedSourceCaptures>;
   }> {
   const runtime = moon as SourceCaptureRuntime;
@@ -225,7 +231,8 @@ export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal
   }
   async function read(runId: string, definitionCid: string, writing = false) {
     current();
-    const admitted = receive<object>(runtime.clientAuthorizeNodeSourceCaptureRead(scopedFacts, original, runId, definitionCid));
+    const admitted = receive<object>(runtime.clientAuthorizeNodeSourceCaptureRead(
+      scopedFacts, original, runId, definitionCid, resumption?.read));
     const keyId = await withKey(({key}) => files.keyId(key));
     const retained = await files.read(runId, keyId, definitionCid, current, logical =>
       receive<number>(runtime.clientSelectNodeSourceCaptureRetainedPrefix(admitted, logical, writing)));
@@ -234,13 +241,13 @@ export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal
 
   return Object.freeze({
     async retainComputationSource(runId, definitionCid, wire) {
-      if (physicalClaim === undefined && resumption === undefined) throw sourceCaptureUnavailable();
+      if (physicalClaim === undefined && resumption?.write === undefined) throw sourceCaptureUnavailable();
       const {keyId, ledger, retained} = await read(runId, definitionCid, true);
       const selectedCapture = await withKey(({key}) => {
         current();
         if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
         return receive<object>(runtime.clientPrepareNodeSourceCapture(scopedFacts, original, physicalClaim,
-          retained, files.privateStore, key, wire, resumption?.current(), resumption?.clock));
+          retained, files.privateStore, key, wire, resumption?.write?.current(), resumption?.write?.clock));
       });
       const prepared = runtimeUnboxedReferenceOption(runtimeField(selectedCapture, 0)) as object | undefined;
       if (prepared === undefined) return runtimeField(selectedCapture, 1) as string;

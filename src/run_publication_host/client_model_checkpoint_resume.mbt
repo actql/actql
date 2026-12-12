@@ -373,7 +373,7 @@ pub fn ClientClosedModelCheckpointOriginal::publication_original(
 }
 
 ///|
-fn client_model_resume_reconciliation_wire(
+fn client_resume_reconciliation_wire(
   run_id : String,
   at : String,
   results : Array[String],
@@ -455,7 +455,7 @@ pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(
   }
   let limits = client_checkpoint_journal_limits()
   let state = if unresolved {
-    guard client_model_resume_reconciliation_wire(
+    guard client_resume_reconciliation_wire(
         checkpoint.state.run_id,
         at,
         checkpoint.declared_results,
