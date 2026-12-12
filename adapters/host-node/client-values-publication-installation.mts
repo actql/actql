@@ -436,7 +436,7 @@ export function bindNodeValuesPublicationInstallation(
       signal?.throwIfAborted();
       assertCurrent();
       enteredOutputs.add(output);
-      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits));
+      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits, signal));
       signal?.throwIfAborted();
       assertCurrent();
       return sealed;

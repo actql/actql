@@ -11,8 +11,10 @@ import {
   storeCompletedOutputPayload,
   storeCompletedResultPayload,
   storeCompletedResultPublicationPayload,
+  retainCompletedResultPublicationPayload,
 } from './durable-result-payload.mjs';
 import {runtimeCore} from './runtime-core.mjs';
+import {withNodeInferResult} from '../host-node/infer-result-custody.mjs';
 import {openLocalPublicationStore} from
   '../store-local/publication-store.mjs';
 
@@ -170,6 +172,74 @@ test('exact Result occurrence streams through the same bounded Store path',
     assert.equal(stored.physical.cid, digest(text));
     assert.equal(stored.orderedRows.orderedRowsCid, digest(text));
   });
+
+test('aborted INFER publication holds its Result until Store cleanup acknowledges stop', async () => {
+  const abort = new AbortController();
+  const reason = new Error('publication stopped');
+  const events: string[] = [];
+  const handle = {};
+  let closed = false, allowClose = false;
+  const cleanup = Object.freeze({
+    status: () => ({pending: !closed}),
+    async retry() {
+      if (allowClose) {
+        closed = true;
+        events.push('store closed');
+      }
+    },
+  });
+  const output = { ...exportFixture([], '[{"answer":1}]', {
+    cancelled: () => {events.push('export cancelled');},
+  }), beginResult() {return handle;}, issueResultEvidence() {return {derivation: {}, ordering: {}};}};
+  const publication: PublicationOptions = {
+    control: {
+      issueResultArtifact() {return {};},
+      admitCompletedResultSnapshot() {return {};},
+      issueDurableResultBinding() {assert.fail('aborted Result must not be bound');},
+    },
+    runDefinition: {identity: cid('b')}, definition: {}, invocation: {}, retention: {}, evidenceContext: {},
+    limits: {maxWireBytes: 4096, maxNodes: 100, maxDepth: 10},
+  };
+  const run = withNodeInferResult({
+    binding: {}, result: 0, signal: abort.signal,
+    moon: {
+      clientProgramInferPublicationBegin: () => ({$tag: 1, _0: {}}),
+      clientProgramInferPublicationAdvance: () => ({$tag: 1, _0: {_0: true}}),
+      clientProgramInferPublicationSelection: () => ({}),
+      clientProgramInferPublicationFinish: () => ({$tag: 1, _0: handle}),
+      clientProgramInferPublicationStoreExport: () => ({$tag: 1, _0: handle}),
+      clientProgramInferPublicationCancel() {events.push('INFER cancelled'); return true;},
+      clientProgramInferPublicationRelease() {events.push('INFER released'); return true;},
+    },
+    consume: ({signal}) => retainCompletedResultPublicationPayload(output, handle, 0, {
+      ...limits, maxResultFields: 10, maxResultMappingWork: 100,
+      maxResultOrderWork: 100, maxResultWorkspaceEntries: 10,
+    }, publication, async actual => {
+      assert.equal(actual, handle);
+      abort.abort(reason);
+      assert.equal(signal?.reason, reason);
+      await Promise.resolve();
+      assert.deepEqual(events, []);
+      throw Object.assign(reason, {cleanupPending: true, cleanupHandle: cleanup});
+    }, signal),
+  });
+  let retained: Readonly<{status(): {pending: boolean}; retry(): Promise<boolean>}> | undefined;
+  await assert.rejects(run, error => {
+    const failure = error as {cleanupPending?: boolean; cleanupHandle?: typeof retained};
+    retained = failure.cleanupHandle;
+    return failure.cleanupPending === true;
+  });
+  assert.deepEqual(events, []);
+  assert.ok(retained);
+  await assert.rejects(retained.retry(), {code: 'ClientDispatchCleanupPending'});
+  assert.equal(retained.status().pending, true);
+  assert.deepEqual(events, []);
+  allowClose = true;
+  assert.equal(await retained.retry(), true);
+  assert.equal(retained.status().pending, false);
+  assert.equal(await retained.retry(), false);
+  assert.deepEqual(events, ['store closed', 'export cancelled', 'INFER released']);
+});
 
 test('Result evidence is issued before its durable payload becomes visible',
   async t => {
