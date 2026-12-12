@@ -62,9 +62,9 @@ await mkdir(externalScratch, {recursive: true});
 const root = await mkdtemp(join(externalScratch, 'actql-packed-salesforce-'));
 // Narrow the existing ordinary Source/Effect positive and admission cases;
 // do not construct another product route or weaken their prerequisites.
-const effectCommitRefusalOnly = process.argv.includes('--effect-commit-refusal-only');
 const admissionHttpsOnly = process.argv.includes('--admission-https-only');
 const admissionOnly = admissionHttpsOnly || process.argv.includes('--admission-only');
+const effectCommitRefusalOnly = process.argv.includes('--effect-commit-refusal-only');
 const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
 const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
@@ -75,7 +75,7 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
-const targetReadApprovalEnabled = !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
+const targetReadApprovalEnabled = !effectCommitRefusalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
 const optionalCases = effectCommitRefusalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
 const compositionCases = effectCommitRefusalOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']

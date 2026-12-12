@@ -1010,6 +1010,10 @@ test('admission-only flags narrow the existing Source case without ordinary Effe
       targetReadApprovalEnabled: false, compositionCases: ['source'], optionalCases: [],
     });
   }
+  assert.deepEqual(fixtureSelection(script, ['--effect-commit-refusal-only'],
+    '{targetReadApprovalEnabled, compositionCases, optionalCases}'), {
+    targetReadApprovalEnabled: false, compositionCases: [], optionalCases: [],
+  });
 });
 
 // Pure fixture observation controls. These execute no Client, Host or Journal.
