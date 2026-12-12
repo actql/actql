@@ -4,7 +4,6 @@ import {bindDeliveryStorageRead, decodeJournalWord64, encodeJournalWord64}
 import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {WireSubmissionEpoch} from '../../packages/client-wire/index.js';
-import {maxEpochTtlMs} from './client-request-journal-format.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 
 type Runtime = Readonly<{
@@ -32,6 +31,7 @@ type Original = Readonly<{
   revision: bigint;
   body: Uint8Array;
 }>;
+export const maxEpochTtlMs = 7 * 24 * 60 * 60 * 1000;
 const authorityTarget = Object.freeze({namespace: 'client_submission_epoch', key: 'authority'});
 
 export function bindNodeSubmissionEpochCustody(moon: unknown) {

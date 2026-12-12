@@ -1,3 +1,4 @@
+import {createJournalPrimaryConnection} from './client-values-journal-bootstrap.mjs';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {existsSync, lstatSync} from 'node:fs';
@@ -7,7 +8,7 @@ import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
-import {boundedJournalWalFrames, boundedPrimarySql, createJournalPrimaryConnection}
+import {boundedJournalWalFrames, boundedPrimarySql}
   from './client-request-journal-sql.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';

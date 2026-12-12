@@ -2,6 +2,8 @@
 // native module and its complete lifetime before creating this private view.
 // Neither an operation table nor these support bounds issues resource credit.
 import {Buffer} from 'node:buffer';
+import {closeSync, fsyncSync, openSync} from 'node:fs';
+import {inspectJournalDirectory} from '../host-common/sqlite-format-inspection.mjs';
 import {TextDecoder, types} from 'node:util';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
@@ -147,4 +149,23 @@ export function inspectHostJournalDirectoryFirstEntry(inspector: unknown, direct
   assertHostJournalDirectoryInspector(inspector, 1);
   const original: InspectorRecord | undefined = apply(weakGet, inspectors, [inspector]);
   return apply(original!.first, undefined, [directory]);
+}
+
+// This is an inspection-work ceiling, not a stored-request limit, format
+// rule, physical capacity supplier or permission. Never materialize a complete
+// unbounded listing before checking it. Preserve the exact full-name snapshot
+// (including unrelated retained entries) for the existing currentness check.
+export function journalDirectoryEntries(directory: string, maxInspectionEntries: number, primaryDirectoryInspection: unknown) {
+  if (primaryDirectoryInspection !== undefined) {
+    return inspectHostJournalDirectory(primaryDirectoryInspection, directory, maxInspectionEntries);
+  }
+  return inspectJournalDirectory(directory, {maxEntries: maxInspectionEntries,
+    unavailableCode: 'ClientRequestJournalInspectionUnavailable',
+    cleanupCode: 'ClientRequestJournalInspectionCleanupPending'});
+}
+
+export function syncDirectory(path: string) {
+  const descriptor = openSync(path, 'r');
+  try { fsyncSync(descriptor); }
+  finally { closeSync(descriptor); }
 }
