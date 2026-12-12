@@ -8,7 +8,9 @@ import {parse} from 'acorn';
 import test from 'node:test';
 
 const prefix = readFileSync(new URL('./node-public-initial-control-bootstrap.cjs', import.meta.url), 'utf8');
-const capture = parse(prefix, {ecmaVersion: 'latest', sourceType: 'script'}).body
+const statements = parse(prefix, {ecmaVersion: 'latest', sourceType: 'script'}).body;
+const capture = statements
+  .flatMap<(typeof statements)[number]>(node => node.type === 'BlockStatement' ? node.body : [node])
   .filter(node => node.type === 'FunctionDeclaration' && node.id!.name === 'captureJournalNativeBindings');
 assert.equal(capture.length, 1);
 const captureBody = prefix.slice(capture[0].start, capture[0].end);
