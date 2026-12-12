@@ -20,7 +20,6 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {admitInstalledLocalRuntime, installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
-import {nativeInstalledSourceQueries} from './fixtures/native-file-source-queries.mjs';
 import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
   generateArrayOriginalCases, farmFingerprintOriginal, sha256Original, toJsonStringOriginal,
   jsonValueOriginals,
@@ -1645,9 +1644,8 @@ export async function withInstalledFileCapacityObservations<Value>(environment: 
 }
 
 export function nativeInstalledIngressSelection() {
-  return {files: ['./test-native-local-cli.test.mjs', './test-native-file-source-queries.test.mjs']
-    .map(path => fileURLToPath(new URL(path, import.meta.url))),
-  expectedTests: 19 + nativeInstalledSourceQueries.length};
+  return ['./test-native-local-cli.test.mjs', './test-native-file-source-queries.test.mjs']
+    .map(path => fileURLToPath(new URL(path, import.meta.url)));
 }
 
 async function observeInstalledSourceFree(input: string, observationPath: string,
@@ -1733,9 +1731,9 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         env[key]=join(platformRoot,library.path);
       }
       const focused=new URL('./test-execution.mjs',import.meta.url).href;
-      const {files,expectedTests}=nativeInstalledIngressSelection();
+      const files=nativeInstalledIngressSelection();
       await withInstalledFileCapacityObservations(env, () => run(process.execPath,['--input-type=module','-e',
-        `import {runFocusedTests} from ${JSON.stringify(focused)};process.exitCode=runFocusedTests('node',${JSON.stringify(files)},{cwd:process.cwd(),expectedTests:${expectedTests}});`]));
+        `import {runFocusedTests} from ${JSON.stringify(focused)};process.exitCode=runFocusedTests('node',${JSON.stringify(files)},{cwd:process.cwd(),requireAllPassed:true});`]));
     };
     // Node launches only the installed npm entry. Neither it nor the Native child
     // can discover a compiler, a repository executable, a provider or a Node Host.

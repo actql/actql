@@ -318,7 +318,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
         true,
         access,
       )
-      is Ok(true)
+      is Ok((true, _))
     },
   )
 }
@@ -703,7 +703,7 @@ pub fn client_close_node_waiting_checkpoint(
   at : String,
   physical_stop_confirmed : Bool,
   access : ClientNodeEffectJournalAccess,
-) -> Result[Bool, ClientNodeEffectResolutionIssue] {
+) -> Result[(Bool, Bool), ClientNodeEffectResolutionIssue] {
   let selected = journal
     .read_snapshot(rows => {
       access.assert_current()
@@ -733,6 +733,16 @@ pub fn client_close_node_waiting_checkpoint(
               },
               (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
             )
+            .map(exit => {
+              exit.map(pair => {
+                (
+                  pair.0,
+                  pair.1,
+                  checkpoint.artifact.checkpoint.kind ==
+                  @checkpoint.ModelInvocation,
+                )
+              })
+            })
             .map_err(_ => Changed)
           }
           _ => Ok(None)
@@ -742,7 +752,9 @@ pub fn client_close_node_waiting_checkpoint(
     .map_err(cause => Loan(cause))
     .bind(value => value)
   selected.bind(expiry => {
-    guard expiry is Some((plan, pending)) else { return Ok(false) }
+    guard expiry is Some((plan, pending, closed_model)) else {
+      return Ok((false, false))
+    }
     @node_journal.attempt(() => {
       let outcome = journal.commit_run_write(
         _ => Some(plan),
@@ -750,12 +762,12 @@ pub fn client_close_node_waiting_checkpoint(
         retire=Some(pending),
       )
       match outcome {
-        Conflict(_) => false
+        Conflict(_) => (false, false)
         _ => {
           require_node_effect_journal_commit(
             outcome, "CheckpointExitCommitUnknown",
           )
-          true
+          (true, closed_model)
         }
       }
     }).map_err(cause => Commit(cause))

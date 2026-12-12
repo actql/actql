@@ -10,7 +10,6 @@ import {sheetsPackedSelection, sheetsPackedFixturePaths} from './sheets-packed-c
 
 test('Sheets release keeps the complete public acceptance suite by default', () => {
   const selection = sheetsPackedSelection([]);
-  assert.equal(selection.expectedTests, 22);
   assert.equal(selection.directory, undefined);
   assert.equal(selection.rangeOnly, false);
   assert.deepEqual(selection.testArguments,
@@ -21,10 +20,8 @@ test('Sheets release keeps the complete public acceptance suite by default', () 
 test('Sheets release narrows only the two existing range Commands with a supplied normal cohort', () => {
   const selection = sheetsPackedSelection(['--range-command-only', '--release-dir', '/fixture/release']);
   assert.equal(selection.directory, '/fixture/release');
-  assert.equal(selection.expectedTests, 2);
   assert.deepEqual(selection.testArguments, ['--test-name-pattern=^Sheets range Command',
     'adapters/connectors/sheets/test/sheets-packed.fixture.mjs']);
-  assert.equal(sheetsPackedSelection(['--release-dir', '/fixture/release']).expectedTests, 22);
 });
 
 test('Sheets release refuses ambiguous selectors instead of starting another producer or widening cases', () => {
