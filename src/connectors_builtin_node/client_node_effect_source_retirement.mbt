@@ -44,6 +44,268 @@ pub fn client_read_node_effect_source_retirement_page(
 }
 
 ///|
+#export_name("clientReadNodeEffectCaptureRetirementPage")
+pub fn client_read_node_effect_capture_retirement_page(
+  journal : @node_journal.Journal,
+  after : String,
+) -> Result[ClientNodeEffectSourceRetirementPage, @node_journal.HostError] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  guard after == "" || after.length() == node_effect_capture_key_bytes else {
+    return Err(pending)
+  }
+  journal.read((rows, _) => {
+    let keys = rows
+      .record_reader()
+      .keys_after(
+        node_effect_capture_custody,
+        after,
+        NODE_EFFECT_CUSTODY_PAGE_SIZE,
+        max_key_bytes=node_effect_capture_key_bytes,
+      )
+    {
+      holdings: keys,
+      next: if keys.length() == NODE_EFFECT_CUSTODY_PAGE_SIZE {
+        Some(keys[NODE_EFFECT_CUSTODY_PAGE_SIZE - 1])
+      } else {
+        None
+      },
+    }
+  })
+}
+
+///|
+struct ClientNodeEffectCaptureRetirement {
+  run : NodeEffectSourceRetirementRun
+  row : @publication_host.ClientJournalPhysicalRow
+}
+
+///|
+pub(all) struct ClientNodeEffectCaptureRetirementSelection {
+  original : ClientNodeEffectCaptureRetirement
+  locator : ClientNodeEffectCaptureLocator
+  definition : @publication.PublicationContract
+  request : @publication_host.ClientRequestIdentity
+}
+
+///|
+#export_name("clientSelectNodeEffectCaptureRetirement")
+pub fn client_select_node_effect_capture_retirement(
+  journal : @node_journal.Journal,
+  key : String,
+  scope : ClientNodeEffectSourceRetirementScope,
+  access : ClientNodeEffectJournalAccess,
+  originals : ClientNodeEffectSourceRetirementOriginals,
+) -> Result[
+  ClientNodeEffectCaptureRetirementSelection?,
+  @node_journal.HostError,
+] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  guard key.length() == node_effect_capture_key_bytes && key[36] == ':' else {
+    return Err(pending)
+  }
+  let run_id = key[0:36].to_owned()
+  let cid = key[37:].to_owned()
+  guard @publication.valid_contract_cid(cid) else { return Err(pending) }
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let loan = rows.record_reader()
+    let read = client_bind_node_publication_read(loan, access.fund_body, None)
+    guard read.point(node_effect_capture_custody, key, 72L) is Ok(Some(row)) &&
+      ClientNodeEffectCaptureLocator::decode(row.body) is Some(locator) else {
+      return Err(pending)
+    }
+    client_select_node_source_capture_recovery(
+      loan,
+      scope.authority_scope_cid,
+      run_id,
+      access.fund_body,
+      originals.fund_submission,
+    ).bind(definition => {
+      guard definition is Some(definition) else { return Ok(None) }
+      read_node_effect_capture_retirement_run(
+        loan,
+        definition,
+        scope.namespace_id,
+        scope.authority_scope_cid,
+        scope.installed,
+        access,
+        originals.fund_submission,
+        originals.live,
+        owner => originals.execution_stopped(owner),
+      ).bind(value => {
+        guard value is Some(run) else { return Ok(None) }
+        match (row.revision, run.status) {
+          (0L | 2L, @publication_host.UntransferredEffectInput) => ()
+          (1L | 2L, @publication_host.TerminalEffectInput(checkpoint)) if checkpoint.checkpoint_cid ==
+            cid &&
+            checkpoint.checkpoint.run_id() == Some(run_id) => ()
+          _ => return Ok(None)
+        }
+        let (_, admitted) = run.original.run()
+        Ok(
+          Some({
+            original: { run, row, },
+            locator,
+            definition: admitted.definition,
+            request: admitted.request,
+          }),
+        )
+      })
+    })
+  })
+  .bind(value => value)
+}
+
+///|
+/// Decide whether reclamation still needs the authenticated capture. A
+/// restarted deletion may already have retired the original physical holding.
+#export_name("clientNodeEffectCaptureRetirementNeedsOriginal")
+pub fn client_node_effect_capture_retirement_needs_original(
+  selected : ClientNodeEffectCaptureRetirementSelection,
+  observed : ClientNodeEffectCaptureLocator?,
+) -> Result[Bool, @node_journal.HostError] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  match (selected.original.row.revision, observed) {
+    (2L, Some(actual)) if !client_match_node_effect_capture_locator(
+        selected.locator,
+        actual,
+      ) => Err(pending)
+    (2L, _) | (0L, None) => Ok(false)
+    (0L | 1L, Some(_)) => Ok(true)
+    _ => Err(pending)
+  }
+}
+
+///|
+fn effect_capture_retirement_current(
+  loan : @node_sqlite.SqliteRecordLoan,
+  run : NodeEffectSourceRetirementRun,
+  originals : ClientNodeEffectSourceRetirementOriginals,
+) -> Bool {
+  client_node_journal_points_match(loan, run.selection) &&
+  effect_source_publication_absent(loan, run.publication_key) &&
+  !(originals.live)(run.definition_cid) &&
+  originals.execution_stopped(run.owner)
+}
+
+///|
+#export_name("clientBeginNodeEffectCaptureRetirement")
+pub fn client_begin_node_effect_capture_retirement(
+  journal : @node_journal.Journal,
+  selected : ClientNodeEffectCaptureRetirement,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  scope : ClientNodeEffectSourceRetirementScope,
+  access : ClientNodeEffectJournalAccess,
+  originals : ClientNodeEffectSourceRetirementOriginals,
+) -> ClientNodeEffectCaptureRetirement {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  let { run, row, } = selected
+  let (_, saved) = run.original.run()
+  let exact : @publication_host.ClientJournalPhysicalExactRow = {
+    namespace_name: node_effect_capture_custody,
+    row,
+  }
+  if row.revision == 2L {
+    guard journal.read_snapshot(rows => {
+        access.assert_current()
+        let loan = rows.record_reader()
+        effect_capture_retirement_current(loan, run, originals) &&
+        loan.matches(
+          node_effect_capture_custody,
+          row.key,
+          Some({ revision: row.revision, body: row.body, }),
+        )
+      })
+      is Ok(true) else {
+      @node_journal.abort_write(pending)
+      panic()
+    }
+    return selected
+  }
+  let outcome = journal.commit_run_write(
+    rows => {
+      let loan = rows.record_reader()
+      guard effect_capture_retirement_current(loan, run, originals) else {
+        @node_journal.abort_write(pending)
+        return None
+      }
+      let read = client_bind_node_publication_read(loan, access.fund_body, None)
+      for source in sources {
+        let key = @publication.captured_effect_source_holding_cid(source)
+        guard read_node_effect_source_custody_original(
+            read,
+            key,
+            scope.store_authority_cid,
+            scope.max_record_bytes,
+          )
+          is Ok(original) &&
+          original.custody.cleanup_complete &&
+          original.custody.run_wire ==
+          @publication.publication_contract_json(saved.definition) else {
+          @node_journal.abort_write(pending)
+          return None
+        }
+      }
+      Some({
+        guards: [exact],
+        mutations: [],
+        exact_replacement: Some({
+          original: exact,
+          revision: 2L,
+          body: row.body,
+        }),
+      })
+    },
+    () => access.assert_current(),
+  )
+  require_node_effect_journal_commit(
+    outcome, "ClientEffectCaptureRetirementUnknown",
+  )
+  { run, row: { ..row, revision: 2L, }, }
+}
+
+///|
+#export_name("clientFinishNodeEffectCaptureRetirement")
+pub fn client_finish_node_effect_capture_retirement(
+  journal : @node_journal.Journal,
+  retiring : ClientNodeEffectCaptureRetirement,
+  access : ClientNodeEffectJournalAccess,
+  originals : ClientNodeEffectSourceRetirementOriginals,
+) -> Unit {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  guard retiring.row.revision == 2L else {
+    @node_journal.abort_write(pending)
+    return
+  }
+  let outcome = journal.drive_write(
+    (rows, _) => {
+      access.assert_current()
+      guard effect_capture_retirement_current(
+          rows.record_reader(),
+          retiring.run,
+          originals,
+        ) &&
+        rows
+        .record_writer()
+        .remove_exact(node_effect_capture_custody, retiring.row.key, {
+          revision: retiring.row.revision,
+          body: retiring.row.body,
+        }) else {
+        @node_journal.abort_write(pending)
+        return
+      }
+      access.assert_current()
+    },
+    () => (),
+    cause => @node_journal.JournalFailed(cause),
+  )
+  require_node_effect_journal_commit(
+    outcome, "ClientEffectCaptureRetirementUnknown",
+  )
+}
+
+///|
 /// An unavailable holding remains scheduled for recovery. It cannot prevent
 /// the other holdings in this page from being checked under their own scope.
 #export_name("clientRunNodeEffectSourceRetirementPage")
@@ -144,10 +406,39 @@ fn read_node_effect_source_retirement_run(
     is Ok(definition) else {
     return Err(pending)
   }
-  let definition_cid = @publication.publication_contract_identity(definition)
   if custody.cleanup_complete ||
-    @publication.run_definition_namespace(definition) != Some(namespace_id) ||
-    live(definition_cid) {
+    @publication.run_definition_namespace(definition) != Some(namespace_id) {
+    return Ok(None)
+  }
+  read_node_effect_capture_retirement_run(
+    loan,
+    @publication.publication_contract_identity(definition),
+    namespace_id,
+    authority_scope_cid,
+    installed,
+    access,
+    fund_submission,
+    live,
+    stopped,
+    expected_run_wire=Some(custody.run_wire),
+  )
+}
+
+///|
+fn read_node_effect_capture_retirement_run(
+  loan : @node_sqlite.SqliteRecordLoan,
+  definition_cid : String,
+  namespace_id : String,
+  authority_scope_cid : String,
+  installed : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  access : ClientNodeEffectJournalAccess,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  live : (String) -> Bool,
+  stopped : (@publication_host.ClientLocalExecutionOwnerOriginal) -> Bool,
+  expected_run_wire~ : String? = None,
+) -> Result[NodeEffectSourceRetirementRun?, @node_journal.HostError] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  if live(definition_cid) {
     return Ok(None)
   }
   guard @publication.publication_index_scope_storage_key(
@@ -202,8 +493,8 @@ fn read_node_effect_source_retirement_run(
     return Ok(None)
   }
   let (_, run) = saved.run()
-  guard @publication.publication_contract_json(run.definition) ==
-    custody.run_wire else {
+  if expected_run_wire is Some(wire) &&
+    @publication.publication_contract_json(run.definition) != wire {
     return Err(pending)
   }
   let (owner_point, extent) = @publication_host.client_local_node_values_execution_owner_point(
@@ -467,11 +758,11 @@ pub(all) struct ClientNodeEffectSourceRetirementOriginals {
   features : FixedArray[Bool]
   fund_submission : ClientNodeJournalDecodeFunding
   with_captured_sources : (
-    Bytes,
+    ClientNodeEffectCaptureLocator,
     @publication.PublicationContract,
     (FixedArray[@publication.CapturedEffectSourceArtifact]) -> Unit,
   ) -> Unit
-  storage : ClientNodeModelEvidenceStorage
+  fund_capture : (Int64) -> Bool
   live : (String) -> Bool
   stopped : (@publication_host.ClientLocalExecutionOwnerOriginal) -> Bool
   drained_owner : @publication_host.ClientLocalExecutionOwnerOriginal?
@@ -495,6 +786,8 @@ fn admitted_untransferred_effect_source(
   original : @publication_host.ClientLocalSavedRunOriginal,
   custody : @publication.EffectSourceCustodyWire,
   features : FixedArray[Bool],
+  read : ClientNodePublicationRead,
+  fund : (Int64) -> Bool,
 ) -> Bool {
   let (_, run) = original.run()
   let definition_cid = @publication.publication_contract_identity(
@@ -502,7 +795,26 @@ fn admitted_untransferred_effect_source(
   )
   guard features.length() == 7 &&
     run.effect_material_originals is Some(wire) &&
-    @publication_host.read_client_effect_material_journal_packet(wire)
+    @publication_host.read_client_effect_material_journal_packet(
+      wire,
+      (namespace_name, key) => {
+        guard @publication_host.client_saved_run_reference_point_extent(
+            namespace_name, 0L,
+          )
+          is Some(bound) else {
+          return Err(PublisherChanged)
+        }
+        read.point(namespace_name, key, bound)
+      },
+      PublisherChanged,
+      fund_workspace=Some(bytes => {
+        if fund(bytes) {
+          Ok(())
+        } else {
+          Err(EvidenceReservationRefused)
+        }
+      }),
+    )
     is Ok(packet) &&
     client_program_admit_effect_run_materials(
       packet.materials_wire,
@@ -594,30 +906,21 @@ fn node_effect_source_retirement_group(
           run.original,
           custody,
           originals.features,
+          read,
+          originals.fund_capture,
         ) else {
         return Err(pending)
       }
       Ok({ peers: [], last: true, })
     }
     @publication_host.TerminalEffectInput(checkpoint) => {
-      let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
-        checkpoint.checkpoint_cid,
-      )
-      guard @publication.private_evidence_aad(
-          "effect_capture",
-          checkpoint.checkpoint_cid,
-        )
-        is Some(aad) &&
-        read_node_private_evidence_bytes(
+      guard read_node_effect_capture_locator(
           rows,
-          capture_key,
-          capture_reservation,
-          aad,
-          originals.storage,
-          originals.storage.fund,
-          selected=Some(run.selection),
+          checkpoint,
+          originals.fund_capture,
+          selected=run.selection,
         )
-        is Ok(Some(capture)) &&
+        is Some(capture) &&
         @publication.admit_publication_contract(
           "effect_source_artifact",
           custody.source_wire,
@@ -813,6 +1116,91 @@ fn complete_node_effect_source_earlier_holding(
 }
 
 ///|
+pub(all) struct ClientNodeEffectRetirementCapture {
+  definition : @publication.PublicationContract
+  locator : ClientNodeEffectCaptureLocator
+  request : @publication_host.ClientRequestIdentity
+}
+
+///|
+#export_name("clientReadNodeEffectRetirementCapture")
+pub fn client_read_node_effect_retirement_capture(
+  journal : @node_journal.Journal,
+  holding : String,
+  scope : ClientNodeEffectSourceRetirementScope,
+  access : ClientNodeEffectJournalAccess,
+  originals : ClientNodeEffectSourceRetirementOriginals,
+) -> Result[ClientNodeEffectRetirementCapture?, @node_journal.HostError] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    select_node_effect_source_retirement(
+      rows, holding, scope, access, originals,
+    ).bind(value => {
+      guard value is Some((_, run)) &&
+        run.status is @publication_host.TerminalEffectInput(checkpoint) else {
+        return Ok(None)
+      }
+      guard read_node_effect_capture_locator(
+          rows,
+          checkpoint,
+          originals.fund_capture,
+          selected=run.selection,
+        )
+        is Some(locator) else {
+        return Err(pending)
+      }
+      let (_, original) = run.original.run()
+      Ok(
+        Some({
+          definition: original.definition,
+          request: original.request,
+          locator,
+        }),
+      )
+    })
+  })
+  .bind(value => value)
+}
+
+///|
+fn select_node_effect_source_retirement(
+  rows : @node_journal.ReadRows,
+  holding : String,
+  scope : ClientNodeEffectSourceRetirementScope,
+  access : ClientNodeEffectJournalAccess,
+  originals : ClientNodeEffectSourceRetirementOriginals,
+) -> Result[
+  (NodeEffectSourceCustodyOriginal, NodeEffectSourceRetirementRun)?,
+  @node_journal.HostError,
+] {
+  let loan = rows.record_reader()
+  let read = client_bind_node_publication_read(loan, access.fund_body, None)
+  read_node_effect_source_custody_original(
+    read,
+    holding,
+    scope.store_authority_cid,
+    scope.max_record_bytes,
+  ).bind(candidate => {
+    if candidate.row.revision == NODE_EFFECT_CUSTODY_PUBLISHED {
+      return Ok(None)
+    }
+    read_node_effect_source_retirement_run(
+      loan,
+      candidate.custody,
+      scope.namespace_id,
+      scope.authority_scope_cid,
+      scope.installed,
+      access,
+      originals.fund_submission,
+      originals.live,
+      owner => originals.execution_stopped(owner),
+    ).map(value => value.map(run => (candidate, run)))
+  })
+}
+
+///|
 #export_name("clientRetireNodeEffectSourceHolding")
 pub fn client_retire_node_effect_source_holding(
   journal : @node_journal.Journal,
@@ -828,39 +1216,24 @@ pub fn client_retire_node_effect_source_holding(
   journal
   .read_snapshot(rows => {
     current()
-    let loan = rows.record_reader()
-    let read = client_bind_node_publication_read(loan, access.fund_body, None)
-    read_node_effect_source_custody_original(
-      read,
-      holding,
-      scope.store_authority_cid,
-      scope.max_record_bytes,
-    ).bind(candidate => {
-      if candidate.row.revision == NODE_EFFECT_CUSTODY_PUBLISHED {
-        return Ok(None)
-      }
-      read_node_effect_source_retirement_run(
-        loan,
-        candidate.custody,
-        scope.namespace_id,
-        scope.authority_scope_cid,
-        scope.installed,
-        access,
-        originals.fund_submission,
-        originals.live,
-        owner => originals.execution_stopped(owner),
-      ).bind(value => {
-        guard value is Some(run) else { return Ok(None) }
-        node_effect_source_retirement_group(
-          rows, read, candidate, run, scope, originals,
-        ).bind(group => {
-          prepare_node_effect_source_reclamation(
-            read,
-            candidate,
-            group,
-            scope.max_record_bytes,
-          ).map(selected => Some((run, group.last, selected)))
-        })
+    let read = client_bind_node_publication_read(
+      rows.record_reader(),
+      access.fund_body,
+      None,
+    )
+    select_node_effect_source_retirement(
+      rows, holding, scope, access, originals,
+    ).bind(value => {
+      guard value is Some((candidate, run)) else { return Ok(None) }
+      node_effect_source_retirement_group(
+        rows, read, candidate, run, scope, originals,
+      ).bind(group => {
+        prepare_node_effect_source_reclamation(
+          read,
+          candidate,
+          group,
+          scope.max_record_bytes,
+        ).map(selected => Some((run, group.last, selected)))
       })
     })
   })

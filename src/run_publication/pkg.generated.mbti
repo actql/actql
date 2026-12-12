@@ -1246,6 +1246,8 @@ pub fn prepared_effect_preview_dispatch_usage(PreparedEffectPreviewDispatch) -> 
 
 pub fn private_evidence_aad(String, String) -> Bytes?
 
+pub fn private_evidence_physical_record_bytes(Int32, Int32) -> Int32?
+
 pub fn private_evidence_plaintext_limit(Int32) -> Int32
 
 pub fn private_evidence_record_bytes(Int32, extent? : PrivateEvidenceExtent) -> Int32?

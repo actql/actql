@@ -18,6 +18,7 @@ const fixtureMembers = [
   'scripts/fixtures/packed-project-file-store-inventory.mjs',
   'scripts/fixtures/project-file-store-inventory-cases.mjs',
   'scripts/fixtures/project-file-store-ledger-observation.mjs',
+  'scripts/fixtures/model-resource-cut.fixture.mjs',
   'scripts/fixtures/project-file-store-progress-observation.mjs',
   'scripts/fixtures/project-effect-dependency-observation.mjs',
   'scripts/fixtures/record-approval/scoped-fds.fixture.mjs',

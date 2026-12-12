@@ -138,7 +138,7 @@ type EffectAuthorization = RunUnit & Readonly<{
   targetReads?: Readonly<{authorize(scope: AuthorizationArguments[1], options?: AuthorizationArguments[2]): Decision | PromiseLike<Decision>}>;
   requestedStop?: unknown; assertRequestedStopCurrent?(): unknown;
   projectReview?: (policy: Readonly<{authorityScopeCid: string; approvalClaims: readonly string[]; redactionPolicyCid: string}>,
-    limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>) => Readonly<{wire: string; identity: string}>;
+    limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>) => ReturnType<ContractControl['admitRunEvidence']>;
   journalPort?: EffectJournalPort;
 }>;
 type TargetAuthorization = RunUnit & Readonly<{
@@ -293,14 +293,13 @@ export async function openInstalledEffectCheckpointAuthorization({
     'actql-remote-review-redaction/0.1', redacted: []});
   const originalReview = (subjectCid: string | undefined, claims: readonly string[]) => {
     if (typeof projectReview !== 'function') fail('OriginalEffectReviewUnavailable');
-    const {wire, identity} = projectReview(Object.freeze({authorityScopeCid,
+    const review = projectReview(Object.freeze({authorityScopeCid,
       approvalClaims: Object.freeze([...claims]),
       redactionPolicyCid: reviewPolicyCid}), reviewLimits);
-    const review = contractControl.admitRunEvidence('review_projection',
-      wire, reviewLimits);
-    if (review.identity !== identity || review.wire !== wire ||
-        !contractControl.effectCheckpointReviewMatches(review, subjectCid,
-          authorityScopeCid, claims, reviewPolicyCid)) {
+    // Only the same runtime's already sealed value carries an evidence token.
+    // Keep the policy comparison while borrowing its admitted original.
+    if (!contractControl.effectCheckpointReviewMatches(review, subjectCid,
+          authorityScopeCid, claims, reviewPolicyCid, reviewLimits)) {
       fail('EffectReviewProjectionMismatch');
     }
     return review;

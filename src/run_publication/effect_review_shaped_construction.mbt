@@ -180,6 +180,7 @@ fn review_original_inventory_for_geometry(
         output_geometry.nodes,
         output_geometry.depth,
         geometry=Some(output_geometry),
+        retained_review_copies=if debug_scope { 2L } else { 1L },
       )
     }
     None => {

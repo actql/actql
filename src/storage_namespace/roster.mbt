@@ -574,7 +574,7 @@ fn other_namespaces() -> Array[Namespace] {
     namespace_row(
       "effect_capture_custody",
       Run,
-      "Checkpoint CID",
+      "Run ID:Checkpoint CID",
       "Node Effect Checkpoint first write",
       unify_formats=true,
     ),

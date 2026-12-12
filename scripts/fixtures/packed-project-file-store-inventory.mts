@@ -11,7 +11,7 @@ import {open} from '@actql/node';
 import type {CheckpointSummary, RunReference, RunState} from '@actql/sdk';
 import {projectFileStoreRows101, projectFileStoreMembers17,
   projectFileStoreInventoryAcceptance} from './project-file-store-inventory-cases.mjs';
-import {observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
+import {assertCombinedProjectFileStore, observeProjectFileStoreOpens, observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
   observeProjectFileStoreSourceAcquisitions}
   from './project-file-store-ledger-observation.mjs';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
@@ -176,6 +176,7 @@ const selected = (caseId === 'rows101' ? projectFileStoreRows101() : projectFile
 const timing = projectFileStoreProgressObservation({stateDir, destinationRoot,
   expectedFiles: selected.expectedFiles, instrumented: process.env.ACTQL_TEST_FILE_PROGRESS === '1'});
 report.phaseTiming = timing.data;
+let observeJournal: (() => void) | undefined;
 const work = workflowWorkObservation({trackOriginal: true});
 let original!: Handoff;
 let client: Awaited<ReturnType<typeof open>> | undefined;
@@ -236,6 +237,7 @@ try {
   const budget = projectFileStoreInventoryAcceptance.budgetBytes;
   report.requestMemory = {retainedBytes: budget, executionBytes: budget};
   timing.stamp('open-begin');
+  observeJournal = observeProjectFileStoreOpens(stateDir);
   client = await open({stateDir, installation: {observation: work.connection, authorization: {...original.authorization,
     observe(name: string, detail: unknown) {
       if (['dispatch_failed', 'effect_preflight_failed', 'effect_start_failed', 'local_compute_failed'].includes(name)
@@ -341,6 +343,7 @@ try {
     report.firstCloseCalls++; await client.close(); report.firstClose = 'returned';
   } catch (error) {report.firstClose = 'threw'; cleanup.push(error);}
   finally {timing.stamp('close-end');}
+  try {observeJournal?.();} catch (error) {cleanup.push(error);}
   if (report.firstClose === 'returned') try {
     const roots = [stateDir, sourceRoot, destinationRoot];
     const before = await observeRecordApprovalDescriptors(roots); await delay(100);
@@ -358,6 +361,7 @@ try {
     assert.equal(totals.sourceAcquisitionStarts, report.sourceStarts);
     if (phase === 'capture' && caseId === 'rows101') assert.equal(report.sourceStarts, 1);
     else assert.equal(report.sourceStarts, 0, 'Cold approval and Saved never reacquire completed Sources');
+    assertCombinedProjectFileStore(stateDir);
     const attempts = observeProjectFileStoreAttempts(stateDir, original.ref!);
     // The optional request-Journal table records remote job originals. Local
     // File lookup attempts live in the authenticated captured dependency DAG.

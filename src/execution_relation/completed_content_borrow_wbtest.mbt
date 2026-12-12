@@ -14,6 +14,13 @@ fn content_borrow_export_fixture(
 fn content_borrow_export(
   source : CompletedOutput,
 ) -> CompletedRelationExportReceipt {
+  content_borrow_export_stream(source).1
+}
+
+///|
+fn content_borrow_export_stream(
+  source : CompletedOutput,
+) -> (CompletedOutputExport, CompletedRelationExportReceipt) {
   let stream = prepare_completed_relation_export(
     source,
     4,
@@ -27,7 +34,7 @@ fn content_borrow_export(
     ()
   }
   let (receipt, _) = finish_completed_relation_export(stream).unwrap()
-  receipt
+  (stream, receipt)
 }
 
 ///|
@@ -81,9 +88,54 @@ test "Content inventory moves once from the exact export and retires with bounde
   assert_eq(original_backing.workspace.live, 0)
   assert_true(view.original is None)
   assert_true(copied.original.unwrap().references is None)
-  assert_true(copied.original.unwrap().fields is None)
-  assert_true(copied.original.unwrap().schema is None)
+  assert_true(copied.original.unwrap().receipt is None)
+  assert_true(copied.original.unwrap().replay is None)
   assert_true(advance_release_completed_content_references(view, 1))
+}
+
+///|
+test "the moved Content inventory issues one replay for its original export" {
+  let (source, _, _) = reference_export_fixture(false, Ref(true), Ref(true))
+  let (stream, receipt) = content_borrow_export_stream(source)
+  let (foreign_stream, foreign_receipt) = content_borrow_export_stream(source)
+  let content = take_completed_relation_content_references(
+    receipt,
+    retain_replay=true,
+  ).unwrap()
+  let values = stream_value_limits()
+  let wire = row_wire_limits()
+  assert_true(
+    replay_completed_relation_export(stream, receipt, values, wire, 4096)
+    is Err(Closed),
+  )
+  assert_true(
+    replay_completed_content_export(
+      content, foreign_stream, foreign_receipt, values, wire, 4096,
+    )
+    is Err(Closed),
+  )
+  assert_false(completed_content_replay_current(content, receipt))
+  let replay = replay_completed_content_export(
+    content, stream, receipt, values, wire, 4096,
+  ).unwrap()
+  assert_true(
+    replay_completed_content_export(
+      content, stream, receipt, values, wire, 4096,
+    )
+    is Err(Closed),
+  )
+  while next_completed_output_export(replay).unwrap() is Some(_) {
+    ()
+  }
+  let (actual, _) = finish_completed_output_export(replay).unwrap()
+  assert_eq(
+    output_stream_identity(completed_export_content(actual)),
+    output_stream_identity(completed_relation_export_content(receipt)),
+  )
+  cancel_completed_export_receipt(actual)
+  assert_true(completed_content_replay_current(content, receipt))
+  assert_true(advance_release_completed_content_references(content, 1000))
+  assert_false(completed_content_replay_current(content, receipt))
 }
 
 ///|

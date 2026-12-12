@@ -10,7 +10,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {open} from '@actql/node';
 import {projectFileDependencyBoundary} from './project-file-dependency-boundary-cases.mjs';
 import {observeProjectEffectDependencies, dependencyBoundaryFailureData as diagnostic} from './project-effect-dependency-observation.mjs';
-import {observeProjectFileStoreLedger, observeProjectFileStoreAttempts}
+import {assertCombinedProjectFileStore, observeProjectFileStoreOpens, observeProjectFileStoreLedger, observeProjectFileStoreAttempts}
   from './project-file-store-ledger-observation.mjs';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
 import {workflowWorkObservation} from '../../adapters/host-node/fixtures/work-observation.fixture.mjs';
@@ -108,6 +108,7 @@ const assertCensus = async (original: Handoff) => {
   }
   report.dependencies = observed.summary;
 };
+let observeJournal: (() => void) | undefined;
 const work = workflowWorkObservation({trackOriginal: true});
 let original: Handoff | undefined, client: Client | undefined, primary: Failure | undefined;
 let attemptsBefore: Attempts | undefined, ledgerBefore: Ledger | undefined;
@@ -153,6 +154,7 @@ try {
   }
   await progress('open');
   const policyWire = '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}';
+  observeJournal = observeProjectFileStoreOpens(stateDir);
   client = await open({stateDir, installation: {observation: work.connection,
     authorization: {...original.authorization, observe(name: string, detail: unknown) {
       if (report.diagnostics.length < 32) report.diagnostics.push({name, detail: diagnostic(detail)});
@@ -233,6 +235,7 @@ try {
   if (client) try {
     report.firstCloseCalls++; await client.close(); report.firstClose = 'returned';
   } catch (error) {report.firstClose = 'threw'; cleanup.push(error as Failure);}
+  try {observeJournal?.();} catch (error) {cleanup.push(error as Failure);}
   if (report.firstClose === 'returned') try {
     const roots = [stateDir, sourceRoot, destinationRoot];
     const before = await observeRecordApprovalDescriptors(roots); await delay(100);
@@ -248,6 +251,7 @@ try {
     assert.equal(report.workObservation.sourceAcquisitionStarts, phase === 'capture' ? 1 : 0);
     assert.equal((report.workObservation as ReturnType<typeof work.forOriginal>).totals.sourceAcquisitionStarts,
       report.workObservation.sourceAcquisitionStarts);
+    assertCombinedProjectFileStore(stateDir);
     const attempts = observeProjectFileStoreAttempts(stateDir, original!.ref!);
     if (phase !== 'capture') assert.deepEqual(attempts, attemptsBefore);
     const ledger = await observeProjectFileStoreLedger(stateDir, selected.expectedFiles,

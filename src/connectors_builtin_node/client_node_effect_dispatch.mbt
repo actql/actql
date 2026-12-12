@@ -706,42 +706,76 @@ fn[Reply] commit_node_effect_write_original(
       ("EffectOutcomeOriginalUnavailable", "EffectOutcomeCommitUnknown")
   }
   let mut proposal = None
-  let outcome = journal.commit_run_write(
-    rows => {
-      let loan = rows.record_reader()
-      let result = read_node_effect_resume_original(loan, input, access).bind(original => {
-        match write {
-          IssueDispatch(clock) =>
-            if original.admit_resume(
-                input.intent_id,
-                input.claim,
-                input.resume_binding,
-                clock(),
-              )
-              is Err(issue) {
-              return Err(ResumeAdmission(issue))
+  let commit = (fund_original : (() -> Bool) -> Bool) => {
+    journal.commit_run_write(
+      rows => {
+        let loan = rows.record_reader()
+        let funding = {
+          ..access,
+          fund_body: bytes => fund_original(() => (access.fund_body)(bytes)),
+          fund_construction: access.fund_construction.map(fund => {
+            bytes => fund_original(() => fund(bytes))
+          }),
+          fund_run: (phase, bytes, low, high, nodes, depth) => {
+            fund_original(() => {
+              (access.fund_run)(phase, bytes, low, high, nodes, depth)
+            })
+          },
+          fund_submission: access.fund_submission.map(fund => {
+            (phase, bytes, low, high, nodes, depth) => {
+              fund_original(() => fund(phase, bytes, low, high, nodes, depth))
             }
-          _ =>
-            if !original.owns_resume_claim(input.intent_id, input.claim) {
-              return Err(ResumeAdmission(@publication_host.ResumeClaimStale))
-            }
+          }),
+          fund_nested: (bytes, nodes, depth) => {
+            fund_original(() => (access.fund_nested)(bytes, nodes, depth))
+          },
         }
-        prepare(
-          original,
-          client_bind_node_publication_read(loan, access.fund_body, None),
+        let result = read_node_effect_resume_original(loan, input, funding).bind(original => {
+            match write {
+              IssueDispatch(clock) =>
+                if original.admit_resume(
+                    input.intent_id,
+                    input.claim,
+                    input.resume_binding,
+                    clock(),
+                  )
+                  is Err(issue) {
+                  return Err(ResumeAdmission(issue))
+                }
+              _ =>
+                if !original.owns_resume_claim(input.intent_id, input.claim) {
+                  return Err(
+                    ResumeAdmission(@publication_host.ResumeClaimStale),
+                  )
+                }
+            }
+            prepare(
+              original,
+              client_bind_node_publication_read(loan, funding.fund_body, None),
+            )
+          },
         )
-      })
-      proposal = Some(result)
-      match result {
-        Ok((_, plan)) => plan
-        Err(_) => {
-          @node_journal.abort_write(node_effect_journal_error(refusal))
-          None
+        proposal = Some(result)
+        match result {
+          Ok((_, plan)) => plan
+          Err(_) => {
+            @node_journal.abort_write(node_effect_journal_error(refusal))
+            None
+          }
         }
-      }
-    },
-    () => access.assert_current(),
-  )
+      },
+      () => access.assert_current(),
+    )
+  }
+  let outcome = match access.with_dispatch_original {
+    None => commit(reserve => reserve())
+    Some(with_original) => {
+      let mut completed = None
+      with_original(fund_original => completed = Some(commit(fund_original)))
+      guard completed is Some(outcome) else { return Err(Changed) }
+      outcome
+    }
+  }
   if proposal is Some(Err(issue)) {
     return Err(issue)
   }

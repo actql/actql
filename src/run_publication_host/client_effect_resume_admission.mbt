@@ -103,6 +103,7 @@ pub fn[E] ClientEffectClosedOriginal::read_resume_submission(
     ClientJournalDecodingIssue,
   ],
   changed : E,
+  fund_material_read~ : ((Int64) -> Result[Unit, E])? = None,
 ) -> Result[ClientEffectResumeSubmission, E] {
   guard self.current is Some((row, (run, _, _))) &&
     run.task_materials_cid is None &&
@@ -110,8 +111,24 @@ pub fn[E] ClientEffectClosedOriginal::read_resume_submission(
     return Err(changed)
   }
   fund_client_run_nested_originals(None, Some(wire), fund).bind(_ => {
-    guard read_client_effect_material_journal_packet(wire) is Ok(materials) &&
-      materials.matches_run(
+    let materials = match
+      read_client_effect_material_journal_packet(
+        wire,
+        (namespace_name, key) => {
+          read_submission({
+            key: { namespace_name, key, },
+            max_body_bytes: CLIENT_TASK_MATERIAL_SLOT_BYTES.to_int64(),
+          })
+        },
+        changed,
+        fund_workspace=Some(
+          fund_material_read.unwrap_or(bytes => fund(bytes.to_int(), 1, 1)),
+        ),
+      ) {
+      Ok(materials) => materials
+      Err(issue) => return Err(issue)
+    }
+    guard materials.matches_run(
         row.key,
         @publication.publication_contract_identity(run.definition),
       ) &&

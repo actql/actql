@@ -36,6 +36,7 @@ test "Native original Effect admission forwards the same epoch and acceptance op
   let record = host.journal.retained(request).unwrap().unwrap()
   let packet = read_effect_material_original_packet(
     record.effect_material_originals.unwrap(),
+    host.database,
   ).unwrap()
   assert_eq(packet.submission_reference, reference.wire)
   assert_eq(
@@ -227,6 +228,7 @@ test "Native Host commits original Effect packet and Submission Run together the
   }
   let packet = read_effect_material_original_packet(
     record.effect_material_originals.unwrap(),
+    host.database,
   ).unwrap()
   // A different packet must not replace accepted custody, even if its outer
   // Run/request/intent remain equal. Exercise the same private commit seam.
@@ -240,10 +242,10 @@ test "Native Host commits original Effect packet and Submission Run together the
       host.authority_scope_cid("operator", "cli", epoch_test_crypto()).unwrap(),
       true,
       effect_material_originals=Some(
-        effect_material_original_packet_wire({
+        prepare_effect_material_original_packet({
           ..packet,
           materials_wire: packet.materials_wire + " ",
-        }).unwrap(),
+        }).unwrap().0,
       ),
       operations=standalone_journal_access(host.journal.database),
     )
@@ -469,6 +471,7 @@ test "Native original packet lookup refuses tampering foreign context and replac
     let before = host.journal.retained(request).unwrap().unwrap()
     let packet = read_effect_material_original_packet(
       before.effect_material_originals.unwrap(),
+      host.database,
     ).unwrap()
     let changed = match mutation {
       "wire" => { ..packet, materials_wire: packet.materials_wire + " ", }
@@ -484,7 +487,7 @@ test "Native original packet lookup refuses tampering foreign context and replac
       .save({
         ..before,
         effect_material_originals: Some(
-          effect_material_original_packet_wire(changed).unwrap(),
+          prepare_effect_material_original_packet(changed).unwrap().0,
         ),
       })
       .map(_ => ())
@@ -616,7 +619,7 @@ test "Native first original packet acceptance rechecks current authority before 
       issued,
       request=Some(request),
     ).unwrap()
-    let wire = effect_material_original_packet_wire({
+    let (wire, material_chunks) = prepare_effect_material_original_packet({
       intent_cid: preparation.intent_cid,
       materials_cid: @host.client_effect_normalization_materials_cid(materials).unwrap(),
       materials_wire: @host.client_effect_issued_normalization_materials_wire(
@@ -653,6 +656,7 @@ test "Native first original packet acceptance rechecks current authority before 
         authority.scope,
         true,
         effect_material_originals=Some(wire),
+        effect_material_chunks=material_chunks,
         current_fence=Some(current),
         operations=standalone_journal_access(host.journal.database),
       )
