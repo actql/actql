@@ -2,7 +2,7 @@
 // local fixture; authorization, Model/Core issuance, journal and Store are real.
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
-import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import fs, {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import type {CheckpointSummary, CheckpointSigner, Client, EmbeddedHostInstallation, RunReference}
@@ -10,7 +10,7 @@ import type {CheckpointSummary, CheckpointSigner, Client, EmbeddedHostInstallati
 import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-node/http-host';
 import type {createNodeHostObservability} from '@actql/otel-node';
 import type {observeTwoSourceProvider} from './two-source-public-query.mjs';
-import {createRequire} from 'node:module';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {spawnSync} from 'node:child_process';
@@ -22,13 +22,19 @@ import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './m
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
-    'contextManager', string>;
+    'contextManager' | 'journalObserver', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
-  changeSource?: boolean; usageOverflow?: boolean;
+  changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
+  observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
+  sourceCaptureStop?: 'preparing' | 'ledger' | 'holding' | 'roster' | 'ciphertext-staged' |
+    'ciphertext-linked' | 'ciphertext' | 'retained' | 'terminal';
+  sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
+  expectCaptureReleased?: boolean;
+  signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   permitCancellation?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
@@ -60,6 +66,32 @@ type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
   manager: import('@opentelemetry/api').ContextManager; parent: import('@opentelemetry/api').Context};
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
+let sourceCaptureFilesOpened = 0;
+const probeLegacySourceRead = options.phase === 'legacy-source-read';
+const undoCaptureReads: (() => void)[] = [];
+if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined) {
+  const directory = join(options.root, 'host', 'checkpoints');
+  const count = (file: unknown) => {
+    const name = file instanceof URL ? fileURLToPath(file) : Buffer.isBuffer(file) ? file.toString() : file;
+    if (typeof name === 'string' && (name === directory || name.startsWith(directory + '/')))
+      sourceCaptureFilesOpened++;
+  };
+  for (const key of ['open', 'openSync', 'readFile', 'readFileSync'] as const) {
+    const original = fs[key];
+    Object.defineProperty(fs, key, {value: new Proxy(original, {apply(target, receiver, args) {
+      count(args[0]); return Reflect.apply(target, receiver, args);
+    }})});
+    undoCaptureReads.push(() => Object.defineProperty(fs, key, {value: original}));
+  }
+  for (const key of ['open', 'readFile'] as const) {
+    const original = fs.promises[key];
+    Object.defineProperty(fs.promises, key, {value: new Proxy(original, {apply(target, receiver, args) {
+      count(args[0]); return Reflect.apply(target, receiver, args);
+    }})});
+    undoCaptureReads.push(() => Object.defineProperty(fs.promises, key, {value: original}));
+  }
+  syncBuiltinESMExports();
+}
 const assertJournalOpens = options.resumeAfterAnswer === false
   ? observeLegacyModelDatabaseOpens(join(options.root, 'host', 'state', 'client.sqlite3')) : undefined;
 // Source and packed acceptance supply ordinary public entry points explicitly.
@@ -67,17 +99,121 @@ const assertJournalOpens = options.resumeAfterAnswer === false
 const {runtime} = options;
 assert.ok(runtime && typeof runtime.client === 'string' &&
   typeof runtime.httpHost === 'string' && typeof runtime.environment === 'string');
+const captureStage = options.sourceCaptureStop;
+function stopSourceCapture(runId: string, revision: number, ledgerExists: boolean) {
+  const boundary = {runId, revision, ledgerExists, boundary: captureStage};
+  writeFileSync(join(options.root, 'source-capture-stopped.json'), JSON.stringify(boundary));
+  output(boundary);
+  process.exit(77);
+}
+if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 'ciphertext' ||
+    captureStage === 'ciphertext-staged' || captureStage === 'ciphertext-linked') {
+  const checkpoint = join(options.root, 'host', 'checkpoints');
+  const attempts = join(checkpoint, 'attempts');
+  const storage = join(checkpoint, 'private-store');
+  const held = join(storage, 'physical-holdings');
+  function lastSourceHolding() {
+    if (!existsSync(attempts)) return undefined;
+    for (const name of readdirSync(attempts)) {
+      const runId = /^effect-([a-f0-9-]{36})\.json$/u.exec(name)?.[1];
+      if (runId === undefined) continue;
+      const roster = JSON.parse(readFileSync(join(attempts, name), 'utf8'));
+      const entry = roster.holdings.at(-1);
+      if (entry?.name === 'source_capture') return {runId, entry};
+    }
+    return undefined;
+  }
+  if (captureStage === 'ciphertext-staged') {
+    const link = fs.promises.link;
+    fs.promises.link = async (from, to) => {
+      if (typeof to === 'string' && to.startsWith(join(storage, 'objects') + '/')) {
+        const last = lastSourceHolding();
+        if (last !== undefined) stopSourceCapture(last.runId, 1, true);
+      }
+      await link(from, to);
+    };
+  } else if (captureStage === 'ciphertext') {
+    const unlink = fs.promises.unlink;
+    fs.promises.unlink = async function(file) {
+      await unlink(file);
+      if (typeof file !== 'string' || !file.startsWith(join(storage, 'staging') + '/')) return;
+      const last = lastSourceHolding();
+      if (last === undefined) return;
+      const metadata = join(held, last.entry.holding_cid.slice(7) + '.json');
+      if (!existsSync(metadata)) return;
+      const record = JSON.parse(readFileSync(metadata, 'utf8'));
+      if (existsSync(join(storage, 'objects', record.objects[0].cid.slice(7)))) stopSourceCapture(last.runId, 1, true);
+    };
+  } else {
+    const open = fs.promises.open;
+    fs.promises.open = async function(file, flags, mode) {
+      const handle = await open(file, flags, mode);
+      const selected = captureStage === 'ledger' ? attempts : captureStage === 'holding' ? held : join(storage, 'objects');
+      if (file !== selected) return handle;
+      const close = handle.close.bind(handle);
+      handle.close = async () => {
+        await close();
+        const last = lastSourceHolding();
+        if (last === undefined) return;
+        const metadata = join(held, last.entry.holding_cid.slice(7) + '.json');
+        if (captureStage === 'ledger' || captureStage === 'holding' && existsSync(metadata)) {
+          stopSourceCapture(last.runId, 0, true);
+        } else if (captureStage === 'ciphertext-linked' && existsSync(metadata)) {
+          const record = JSON.parse(readFileSync(metadata, 'utf8'));
+          if (existsSync(join(storage, 'objects', record.objects[0].cid.slice(7)))) stopSourceCapture(last.runId, 1, true);
+        }
+      };
+      return handle;
+    };
+  }
+  syncBuiltinESMExports();
+}
 // The real request Journal retains its physical exec original when opening.
 // Install this fixture fault before that capture, then arm only the selected
 // final cancellation transaction without replacing a live connection method.
 const originalSqliteExec = DatabaseSync.prototype.exec;
 const originalSqlitePrepare = DatabaseSync.prototype.prepare;
 let cancellationCommitFault: typeof originalSqliteExec | undefined;
-if (options.commitLoss !== undefined) DatabaseSync.prototype.exec = function(sql) {
+let sourceCaptureReplyLost = false;
+if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
+    options.sourceCaptureStop !== undefined) DatabaseSync.prototype.exec = function(sql) {
+  if ((captureStage === 'preparing' || captureStage === 'roster' || captureStage === 'retained' || captureStage === 'terminal') &&
+      /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
+      this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
+      originalSqlitePrepare.call(this, "SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined) {
+    const stage = captureStage;
+    const revision = stage === 'preparing' ? 0 : stage === 'roster' ? 1 : 2;
+    const point = originalSqlitePrepare.call(this, `SELECT record_key AS runId, revision FROM actql_records
+      WHERE namespace = 'client_source_capture_reservations' AND hex(substr(body, 9, 1)) = ?
+      AND revision = ? AND (? = 1 OR EXISTS (SELECT 1 FROM actql_records WHERE namespace = 'committed_result'))`)
+      .get(stage === 'terminal' || stage === 'retained' ? '01' : '00', revision, Number(stage !== 'terminal'));
+    if (point !== undefined) {
+      const ledgerExists = existsSync(join(options.root, 'host', 'checkpoints', 'attempts', `effect-${point.runId}.json`));
+      assert.equal(ledgerExists, stage !== 'preparing');
+      originalSqliteExec.call(this, sql);
+      stopSourceCapture(point.runId as string, point.revision as number, ledgerExists);
+    }
+  }
+  if (options.sourceCaptureCommitLoss === true && !sourceCaptureReplyLost &&
+      /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
+      this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
+      originalSqlitePrepare.call(this, "SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined) {
+    const capture = originalSqlitePrepare.call(this, `SELECT record_key AS runId, revision FROM actql_records
+      WHERE namespace = 'client_source_capture_reservations' AND hex(substr(body, 9, 1)) = '01'`).get();
+    if (capture !== undefined) {
+      originalSqliteExec.call(this, sql);
+      sourceCaptureReplyLost = true;
+      save('source-capture-commit-reply-lost.json', capture);
+      throw new Error('FixtureRetainedSourceCaptureReplyLost');
+    }
+  }
   return (cancellationCommitFault ?? originalSqliteExec).call(this, sql);
 };
+const journal = options.observeSourceModelBoundary
+  ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
+  : undefined;
 const {connect} = await import(runtime.client) as typeof import('@actql/node');
-const {getSubmissionAttempt} = await import('@actql/sdk');
+const {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {canonical, cid, configuration} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {providerBindingOriginals} = await import(runtime.providerFixture) as typeof import('./model-provider-binding-fixture.mjs');
@@ -231,7 +367,7 @@ if (acquired) {
     acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
     checkEnvironmentWire: canonical(source), accountConfigurationWire: canonical({
       version: 'actql-execution-account-config/0.1', account_id: 'public-model-source',
-      entries: [entry('read-source', 'read', 'allow')]}),
+      entries: [entry('read-source', 'read', options.sourceDeny ? 'deny' : 'allow')]}),
   }));
 }
 
@@ -243,7 +379,11 @@ let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
 const observations: Observation[] = [];
 const output = (value: object) => save(`${phase}-result.json`, {...value, calls: calls().length,
-  observations, source: sourceObservation?.snapshot(), ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
+  observations, source: sourceObservation?.snapshot(),
+  ...(journal === undefined ? {} : {databases: journal.databaseFiles(path('host')),
+    ...(probeLegacySourceRead ? {} : {journal: journal.counts(path('host'))}),
+    ...(probeLegacySourceRead || options.sourceCaptureReadAs !== undefined ? {sourceCaptureFilesOpened} : {})}),
+  ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
 const crash = (boundary: string, detail: unknown, runId?: string) => {
   output({boundary, detail, runId});
   process.exit(77);
@@ -573,12 +713,68 @@ const execute = async () => { try {
     server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable',
-      endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`, token: 'fixture-owner',
+      endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
+      token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (options.expectCaptureReleased) {
+    const stopped = read<{runId: string}>('source-capture-stopped.json');
+    const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const reservation = audit.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?");
+      await until(() => reservation.get(stopped.runId) === undefined);
+    } finally {audit.close();}
+  }
+  if (probeLegacySourceRead) {
+    const original = read<CheckpointSummary>('model_invocation-summary.json');
+    await client!.reviewCheckpoint(original);
+    assert.fail('An old Checkpoint reader opened a combined Host root');
+  }
+  if (options.sourceCaptureReadAs !== undefined) {
+    assert.ok(journal);
+    if (options.sourceCaptureReadAs === 'foreign-principal') assert.equal(transport, 'https');
+    const original = read<RunReference>('run.json');
+    const submission = read<SubmissionReference>('submission-ref.json');
+    const foreignScope = 'sha256:' + '0'.repeat(64);
+    const scopeChanged = options.sourceCaptureReadAs === 'foreign-scope';
+    const runRef = scopeChanged ? {...original, authorityScopeCid: foreignScope} : original;
+    const submissionRef = scopeChanged
+      ? {...submission, epoch: {...submission.epoch, authorityScopeCid: foreignScope}} : submission;
+    const writesBefore = journal.writeCount(path('host'));
+    sourceCaptureFilesOpened = 0;
+    const attempt = async (action: () => Promise<unknown>) => {
+      try {await action(); return 'accepted';}
+      catch (cause) {return (cause as ErrorDetail).code ?? (cause as ErrorDetail).message;}
+    };
+    const codes = {
+      submission: await attempt(() => client!.lookupSubmission(submissionRef)),
+      result: await attempt(async () => (await client!.attach(runRef)).result('answer').all()),
+    };
+    const writes = journal.writeCount(path('host')) - writesBefore;
+    output({codes, writes});
+    assert.equal(sourceCaptureFilesOpened, 0);
+    assert.equal(writes, 0);
+    assert.deepEqual(codes, {
+      submission: scopeChanged && transport === 'https' ? 'ClientHostFailure' : 'ClientConnectionDenied',
+      result: 'ClientConnectionDenied',
+    });
+    return;
+  }
+  if (phase === 'probe-expired-source-model-approval') {
+    const saved = await client!.attach(read<RunReference>('run.json'));
+    const resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('expired-model-signed.json'));
+    const state = await until(async () => {
+      const original = await saved.status();
+      return original.status === 'cancelled' ? original : undefined;
+    });
+    output({runId: state.run_id, status: state.status, resolution});
+    assert.equal(calls().length, 0);
+    assert.notEqual(resolution.results[0].status, 'committed');
+    return;
+  }
   if (phase === 'missing-account-review') {
     assert.equal(transport, 'https');
     const original = read<CheckpointSummary>('model_invocation-summary.json');
@@ -725,6 +921,7 @@ const execute = async () => { try {
   if (phase === 'wait') {
     const expectedKind = 'model_invocation';
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
+    if (options.signBeforeExpiry) save('expired-model-signed.json', [await signCheckpointAnswer(summary, 'approved', signer)]);
     const reviewWire = new TextDecoder().decode((await client!.reviewCheckpoint(summary)).bytes);
     if (options.legacyFence && transport === 'https') {
       save('original-model-review.json', reviewWire);
@@ -937,8 +1134,11 @@ const execute = async () => { try {
   const state = phase === 'cancel-recovery-commit-refused' ? await run?.status().catch(statusError => ({
     error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
   })) : await run?.status();
+  const submission = options.observeSourceModelBoundary ? getSubmissionOutcome(error) : undefined;
   output({state, error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
-    cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? '')}});
+    cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? ''),
+    ...(submission?.kind === 'preparation_failed' || submission?.kind === 'not_accepted'
+      ? {problem: submission.problem.code} : {})}});
   throw error;
 } finally {
   await client?.close();
@@ -947,7 +1147,8 @@ const execute = async () => { try {
     await new Promise(resolve => server!.close(resolve));
   }
   await host?.close();
-  if (options.commitLoss !== undefined || phase === 'cancel-recovery-commit-refused')
+  if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
+      options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused')
     DatabaseSync.prototype.exec = originalSqliteExec;
   if (phase === 'refuse-stopped-settlement' || options.recoveryCommitMode === 'unreadable')
     DatabaseSync.prototype.prepare = originalSqlitePrepare;
@@ -957,7 +1158,12 @@ const execute = async () => { try {
     telemetryContext!.context.disable();
     telemetryContext!.manager.disable();
   }
+  journal?.restore();
   sourceObservation?.restore();
+  if (probeLegacySourceRead) {
+    for (const undo of undoCaptureReads) undo();
+    syncBuiltinESMExports();
+  }
   if (assertJournalOpens !== undefined) {
     assertJournalOpens();
     await assertNoLegacyModelDatabases(path('host'));
