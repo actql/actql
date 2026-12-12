@@ -5572,6 +5572,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       return selection;
     }
+    function recordUnstartedRunRefusal(submission: object,
+        ref: WireRunRef, record: (fund: ReturnType<typeof bindNodeJournalReadFunding>) => unknown) {
+      const {principalId, connection} = requireSubmissionWork(submission).request;
+      const work = Object.freeze({principalId, connection, ref});
+      workspace.begin(work);
+      let failure: unknown;
+      try {checked(record(bindNodeJournalReadFunding(workspace, work)));}
+      catch (cause) {failure = cause; throw cause;}
+      finally {workspace.close(work, failure);}
+    }
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
       allowPreworkCancellation: checkpointRoute === 'combined-signed' ? true : undefined,
@@ -5762,17 +5772,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           unresolvedModelCalls: false, unresolvedEffects: false, reconciliationRequired: false, failureObserved};
       },
       failPreDispatch(submission, {ref, dispatch: reserved}, current, policy, at = now()) {
-        const {principalId, connection} = requireSubmissionWork(submission).request;
-        const work = Object.freeze({principalId, connection, ref});
-        workspace.begin(work);
-        let failure: unknown;
-        try {
-          const {body, run, submission: fundSubmission, construction, nested} = bindNodeJournalReadFunding(workspace, work);
-          checked(moon.clientRecordNodeRunPreDispatchRefusal(local.journal.scopedFacts, reserved,
+        recordUnstartedRunRefusal(submission, ref, fund =>
+          moon.clientRecordNodeRunPreDispatchRefusal(local.journal.scopedFacts, reserved,
             ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, policy.original, at, current,
-            body, fundSubmission, run, construction, nested));
-        } catch (cause) {failure = cause; throw cause;}
-        finally {workspace.close(work, failure);}
+            fund.body, fund.submission, fund.run, fund.construction, fund.nested));
+      },
+      async failEffectDispatchBarrier(submission, {ref, pending}, current, policy) {
+        const original = requireSubmissionWork(submission);
+        await original.returned;
+        original.releaseFunding();
+        recordUnstartedRunRefusal(submission, ref, fund =>
+          moon.clientRecordNodeEffectDispatchBarrierRefusal(local.journal.scopedFacts, pending,
+            ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, policy.original, now(), current,
+            fund.body, fund.submission, fund.run, fund.construction, fund.nested));
       },
       async settle(submission, stopped) {
         const original = requireSubmissionWork(submission);
@@ -6075,7 +6087,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             } catch (cause) {failure = cause; throw cause;}
             finally {workspace.close(work, failure);}
           },
-          observeBeforeStart: () => undefined,
           run: flight => withCombinedEffectDecision(checkpointInstallation(config), checkpointSigning?.trusted,
             authority => {
               if (authority.binding.authorizationContextCid !== binding.authorizationContextCid ||

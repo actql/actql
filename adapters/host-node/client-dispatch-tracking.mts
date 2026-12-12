@@ -16,7 +16,7 @@ type TrackedEntry<Ref extends DispatchRef> = {
   ref: Ref;
   settled: boolean;
   abort: AbortController;
-  observeStopped?: (outcome: Outcome) => unknown;
+  observeStopped?: (outcome: Outcome, beforeStart: boolean) => unknown;
   retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   physicalStarted?: boolean;
@@ -51,7 +51,7 @@ type DispatchRun = Readonly<{
 }>;
 type TrackingOptions = Readonly<{
   run(scope: DispatchRun): unknown;
-  observeStopped(outcome: Outcome): unknown;
+  observeStopped(outcome: Outcome, beforeStart: boolean): unknown;
   barrierFailureOutcome?: Outcome;
   returnsAfterConfirmedStop?(cause: unknown): boolean;
   retryStopAfterCancellation?(): boolean;

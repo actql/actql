@@ -796,6 +796,8 @@ pub fn issue_computed_input_relation(ResultOrderingEvidence, PublicationContract
 
 pub fn issue_confirmed_cancelled_unpublished_run_state_wire(String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
+pub fn issue_confirmed_dispatch_barrier_failure_run_state_wire(String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
+
 pub fn issue_content_model_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[BoundModelSlotCapture], Array[BoundContentGeneration], Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]
 
 pub fn issue_content_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[BoundContentGeneration], Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]

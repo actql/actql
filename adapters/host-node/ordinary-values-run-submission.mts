@@ -3,7 +3,7 @@ import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding, re
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim, nodeValuesPendingStart}
   from './client-values-dispatch-reservation.mjs';
 import type {BindNodeSourceCaptures, NodeValuesDispatchReservation, NodeValuesPhysicalContinuation,
-  NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
+  NodeValuesPendingStart, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, sourceFreeValuesPolicyOriginal, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJournalOriginal,
@@ -118,7 +118,6 @@ type EffectStart = Readonly<{
     selectModelJournal?: SelectModelJournal;
     retainExecution(execution: Parameters<PhysicalEffect[0]>[0]): void;
   }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>; status?: string}> | undefined>;
-  observeBeforeStart: TrackOptions['observeStopped'];
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
 type PublisherSelection =
@@ -167,6 +166,8 @@ type Installation = Readonly<{
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
   failPreDispatch?(submission: Submission, reserved: NodeValuesDispatchReservation,
     current: () => boolean, policy: InstalledPolicy, at?: string): void;
+  failEffectDispatchBarrier(submission: Submission, committed: NodeValuesPendingStart,
+    current: () => boolean, policy: InstalledPolicy): Promise<void>;
 }> & PublisherSelection;
 
 const isDispatchDefinition = (definition: BoundPlan['plan']['runDefinition']): definition is DispatchDefinition =>
@@ -497,7 +498,12 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
           if (entered.kind !== 'entered') throw unavailable();
           return entered.output;
         },
-        observeStopped: effect.observeBeforeStart,
+        barrierFailureOutcome: 'failed',
+        observeStopped(outcome, beforeStart) {
+          if (beforeStart && outcome === 'failed') {
+            return original.failEffectDispatchBarrier(submission, committed, current, policy);
+          }
+        },
       });
       return Object.freeze({ref, durability: 'durable' as const, revision: 0});
     },

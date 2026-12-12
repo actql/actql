@@ -15,7 +15,7 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
-import {connect, getSubmissionOutcome, type CheckpointSummary, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import {connect, getSubmissionOutcome, type CheckpointSummary, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {openInstalledRemoteHttpHost} from
   '../../../host-node/embedded-local.mjs';
@@ -351,6 +351,7 @@ for (const denied of [false, true]) {
     const release = Promise.withResolvers<void>();
     let entered = false;
     let captures = 0;
+    let refused: RunReference | undefined;
     const host = await remoteHost(t, x.installation, x.directory, {
       configuration: x.configuration, combinedSite: true,
       async beforeDispatch() {
@@ -381,9 +382,21 @@ for (const denied of [false, true]) {
       assert.deepEqual(writesOf(x.installation.org).map(item => item.path!.split('/').at(-1)),
         denied ? [] : ids);
       if (!denied) assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
+      else refused = run.ref;
     } finally {
       release.resolve();
       await host.close();
+    }
+    if (refused !== undefined) {
+      const reopened = await remoteHost(t, x.installation, x.directory,
+        {configuration: x.configuration, combinedSite: true});
+      try {
+        const saved = await (await reopened.as('owner-token')).attach(refused);
+        assert.equal((await saved.status()).status, 'failed');
+        assert.deepEqual(writesOf(x.installation.org), []);
+      } finally {
+        await reopened.close();
+      }
     }
   });
 }
