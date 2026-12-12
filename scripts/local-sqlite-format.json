@@ -103,6 +103,12 @@
       "namespace": "client_model_resource_cut",
       "maxWireBytes": 3145728
     },
+    "sourceCaptureReservations": {
+      "store": "journal",
+      "namespace": "client_source_capture_reservations",
+      "keyBytes": 36,
+      "bodyBytes": 41
+    },
     "adoption": {
       "store": "journal",
       "namespace": "client_local_adoption",

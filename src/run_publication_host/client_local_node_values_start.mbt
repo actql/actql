@@ -225,21 +225,14 @@ pub fn[E] restore_client_local_node_values_start(
   let acquisition_count = prepared_client_acquisition_count(compiled.owner)
   let original_source = match (saved_retention, proposed, retained) {
     (None, Some(source), None) if acquisition_count ==
-      source.acquisitions.length() => {
-      let saved_source = match
-        read_client_saved_source_acquisition_original(saved, read, custody_lost) {
-        Ok(value) => value
-        Err(issue) => return Err(Observation(issue))
-      }
+      source.acquisitions.length() =>
       match
-        encode_client_source_acquisition_originals(
-          request, definition, source, before_construction,
+        confirm_client_saved_source_acquisition_original(
+          saved, source, read, before_construction, custody_lost,
         ) {
-        Ok(body) if body == saved_source.row.body => Some(saved_source)
-        Ok(_) => return Err(ChangedOriginal)
-        Err(issue) => return Err(Encoding(issue))
+        Ok(row) => Some(row)
+        Err(issue) => return Err(issue)
       }
-    }
     (Some(policy), None, Some(retention)) if acquisition_count == 0 &&
       @publication.publication_contract_identity(retention) ==
       @publication.publication_contract_identity(policy) =>
@@ -721,6 +714,24 @@ pub fn ClientLocalNodeValuesStartStep::retained_reservation(
   self : Self,
 ) -> Bool {
   self.retained_reservation
+}
+
+///|
+/// Borrow the immutable Source acquisition selected by this Run's physical
+/// start. The caller must compare the row inside the capture's Write.
+pub fn ClientLocalNodeValuesStartStep::source_capture_original(
+  self : Self,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> ClientJournalPhysicalExactRow? {
+  guard self.physical &&
+    client_request_identity_relation(request, self.pending.request)
+    is SameRequest &&
+    @publication.publication_contract_identity(definition) ==
+    @publication.publication_contract_identity(self.pending.definition) else {
+    return None
+  }
+  self.pending.source_original
 }
 
 ///|

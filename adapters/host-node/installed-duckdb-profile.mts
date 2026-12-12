@@ -22,6 +22,7 @@ type InstallationIdentity = Readonly<{root: string; principalId: string}>;
 type GateOptions = NonNullable<Parameters<typeof createAuthorizationGate>[0]>;
 type InstallationOptions = InstallationIdentity & Readonly<{
   runtime?: GateOptions['runtime'];
+  decider?: Pick<GateOptions, 'decide' | 'answeringAuthorities' | 'decisionTimeoutMs' | 'decisionBudget' | 'decideInChildScope'>;
   retainAuthorization?: (gate: ReturnType<typeof createAuthorizationGate>) => void;
 }>;
 
@@ -88,14 +89,14 @@ export function checkInstalledDuckDBSourceProfile(profile: unknown, runtime: unk
 // Install one original checked profile on the selected Host runtime. The
 // bound Source owner retains this gate before another fallible constructor.
 export async function installDuckDBSourceProfile(profile: unknown,
-  {root, principalId, runtime, retainAuthorization}: InstallationOptions) {
+  {root, principalId, runtime, decider, retainAuthorization}: InstallationOptions) {
   const checkedProfile = checkInstalledDuckDBSourceProfile(profile,
     runtime ?? await loadExecutionAuthorizationRuntime());
   const acquisitionPlanning = checkedProfile.acquisitionPlanning;
   const context = Object.freeze({principal: principalId,
     contextCid: cid({version: 'actql-installed-source-context/0.1',
       root, principalId})});
-  const options = {configuration: checkedProfile.accountConfigurationWire, context};
+  const options = {...decider, configuration: checkedProfile.accountConfigurationWire, context};
   const authorization = runtime === undefined
     ? await createNodeAuthorizationGate(options)
     : createAuthorizationGate({...options, runtime});

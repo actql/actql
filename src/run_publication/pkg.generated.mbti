@@ -1614,6 +1614,10 @@ pub fn select_run_reconciliation_observation(RunStateWire, PublicationContract, 
 
 pub fn[E] select_stored_committed_result(CommittedPublicationHead, PublicationRequestContext, String, String, Bytes, (String, String) -> Result[Bytes?, E], (String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E) -> Result[CommittedResultSelection, E]
 
+pub fn source_capture_evidence_aad(String) -> Bytes?
+
+pub fn source_capture_holding_cid(String, String) -> String?
+
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
 
 pub fn source_unit_metadata_construction_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int32], PublicationContract, Int32, Int32, Int32, include_union? : Bool) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], AcquisitionRelationIssue]
@@ -2884,6 +2888,7 @@ pub(all) enum PrivateEvidenceExtent {
   EvidenceLeaf
   ModelInput
   OriginalModelState
+  SourceCapture
 }
 pub fn PrivateEvidenceExtent::limit(Self) -> Int32
 

@@ -39,6 +39,15 @@ pub const CLIENT_MODEL_RESOURCE_CUT_NAMESPACE : String = "client_model_resource_
 pub const CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES : Int32 = 3145728
 
 ///|
+pub const CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE : String = "client_source_capture_reservations"
+
+///|
+pub const CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES : Int32 = 36
+
+///|
+pub const CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES : Int32 = 41
+
+///|
 const CLIENT_EFFECT_RUN_EXPLANATION_NAMESPACE : String = "client_effect_run_explanation"
 
 ///|

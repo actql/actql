@@ -1,13 +1,14 @@
 // Independent application run from an installed package directory.
 import assert from 'node:assert/strict';
 import type {FixtureEnvironment, FixtureModelPorts} from './source-multi-infer-evidence.mjs';
-import {scopedModelHolding} from './model-custody-fixture.mjs';
+import {readCombinedModelEvidence} from './model-custody-fixture.mjs';
 import {providerBindingOriginals} from './model-provider-binding-fixture.mjs';
 import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createDecipheriv, createHash, generateKeyPairSync} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
 import {canonical, cid, configuration, expected} from
   './installed-acquired-infer-fixture.mjs';
@@ -15,6 +16,8 @@ import {canonical, cid, configuration, expected} from
 const mode = process.argv[2];
 assert.ok(['success', 'cancel', 'capture', 'replay'].includes(mode));
 const root = resolve(mode === 'replay' ? 'capture' : mode);
+const hostRoot = join(root, 'host');
+const sourceRef = 'connector://crm/main/r#v';
 mkdirSync(root, {recursive: true});
 const base = JSON.parse(readFileSync('base-environment.json', 'utf8'));
 const environment: FixtureEnvironment = JSON.parse(readFileSync('source-environment.json', 'utf8'));
@@ -100,6 +103,61 @@ let cancelled = false;
 let run: Awaited<ReturnType<import('@actql/sdk').Client['start']>>;
 let started!: () => void;
 const startedRun = new Promise<void>(resolve => { started = resolve; });
+
+function readSourceOriginal(ref: typeof run.ref, inspectCapture: boolean) {
+  const db = new DatabaseSync(join(hostRoot, 'state', 'client.sqlite3'), {readOnly: true});
+  let runId: string | undefined;
+  try {
+    const acquisitions = db.prepare(`SELECT revision, body FROM actql_records
+      WHERE namespace = 'client_source_acquisition_originals'`).all();
+    assert.equal(acquisitions.length, 1);
+    const [selected] = acquisitions;
+    assert.equal(selected.revision, 0);
+    assert(selected?.body instanceof Uint8Array);
+    const original = JSON.parse(Buffer.from(selected.body).toString('utf8'));
+    assert.equal(original.authority_scope_cid, ref.authorityScopeCid);
+    assert.equal(original.run_definition_cid, ref.runDefinitionCid);
+    assert.deepEqual(original.acquisitions.map((source: {source_ref: string}) => source.source_ref), [sourceRef]);
+    if (inspectCapture) {
+      const captures = db.prepare(`SELECT record_key FROM actql_records
+        WHERE namespace = 'client_source_capture_reservations'`).all();
+      assert.equal(captures.length, 1);
+      assert.equal(typeof captures[0].record_key, 'string');
+      runId = captures[0].record_key as string;
+    }
+  } finally { db.close(); }
+  if (runId === undefined) return;
+
+  const checkpoint = join(hostRoot, 'checkpoints');
+  const roster = JSON.parse(readFileSync(join(checkpoint, 'attempts', `effect-${runId}.json`), 'utf8'));
+  assert.equal(roster.request_cid, ref.runDefinitionCid);
+  assert.equal(roster.holdings.length, 1);
+  const [holding] = roster.holdings;
+  assert.equal(holding.name, 'source_capture');
+  const physical = JSON.parse(readFileSync(join(checkpoint, 'private-store', 'physical-holdings',
+    `${holding.holding_cid.slice(7)}.json`), 'utf8'));
+  assert.equal(physical.holding_cid, holding.holding_cid);
+  assert.equal(physical.manifest_cid, holding.semantic_cid);
+  assert.equal(physical.objects.length, 1);
+  const [object] = physical.objects;
+  const bytes = readFileSync(join(checkpoint, 'private-store', 'objects', object.cid.slice(7)));
+  assert.equal(bytes.byteLength, object.byte_count);
+  assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`, object.cid);
+  const envelope = JSON.parse(bytes.toString('utf8'));
+  assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
+  const key = readFileSync(join(checkpoint, 'private-evidence.key'));
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
+    decipher.setAAD(Buffer.from(`${envelope.version}\0source_capture\0${holding.semantic_cid}`));
+    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+    const plaintext = Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
+    assert.equal(`sha256:${createHash('sha256').update(plaintext).digest('hex')}`, holding.semantic_cid);
+    const original = JSON.parse(plaintext.toString('utf8'));
+    assert.equal(original.run_definition_cid, ref.runDefinitionCid);
+    assert.equal(JSON.parse(original.source_evidence_wire).source_ref, sourceRef);
+  } finally { key.fill(0); }
+}
+
 const authorization = {
   accountConfiguration,
   hostKey: {keyId: 'host', privateKey: keys.privateKey},
@@ -110,7 +168,12 @@ const authorization = {
         name === 'infer_execution_advanced') {
       cancelled = true;
       await startedRun;
+      readSourceOriginal(run.ref, true);
       await run.cancel();
+    }
+    if ((mode === 'capture' || mode === 'success') && name === 'infer_capture_committed') {
+      await startedRun;
+      readSourceOriginal(run.ref, true);
     }
     if (mode === 'capture' && name === 'infer_capture_committed') {
       assert.equal(calls, 1);
@@ -177,54 +240,21 @@ try {
   if (mode === 'cancel') await assert.rejects(run.result('answer').all());
   else assert.deepEqual(await run.result('answer').all(), expected);
   assert.equal(calls, mode === 'replay' ? 0 : 1);
-  const hostRoot = join(root, 'host');
   const storeCid = `sha256:${createHash('sha256').update(JSON.stringify({
-    version: 'actql-local-store-owner/0.1', root: hostRoot,
+    version: 'actql-local-store-owner/0.1', root: join(hostRoot, 'source', 'results'),
     principalId: userInfo().username})).digest('hex')}`;
-  for (const role of ['source_evidence', 'model_attempt_accounting',
-    'model_attempt_outcome', 'model_dispatch_authority']) {
-    const holding: string = mode === 'cancel' && role !== 'source_evidence'
-      ? scopedModelHolding(hostRoot, run.ref.runDefinitionCid, storeCid, role)
-      : cid({role, slot: 0,
-      run_definition_cid: run.ref.runDefinitionCid,
-      store_authority_cid: storeCid,
-      version: 'actql-model-private-holding/0.1'});
-    const record = JSON.parse(readFileSync(join(hostRoot, 'publication',
-      'physical-holdings', `${holding.slice(7)}.json`), 'utf8'));
-    assert.equal(record.holding_cid, holding);
-    assert.equal(record.namespace, 'publication-private');
-    assert.equal(record.objects.length, 1);
-    const object = record.objects[0];
-    const bytes = readFileSync(join(hostRoot, 'publication', 'objects',
-      object.cid.slice(7)));
-    assert.equal(bytes.byteLength, object.byte_count);
-    assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`,
-      object.cid);
-    const envelope = JSON.parse(bytes.toString());
-    assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
-    const key = readFileSync(join(hostRoot, 'checkpoints', 'private-evidence.key'));
-    let evidence;
-    try {
-      const decipher = createDecipheriv('aes-256-gcm', key,
-        Buffer.from(envelope.nonce, 'base64'));
-      decipher.setAAD(Buffer.from(
-        `actql-private-publication-evidence/0.1\0${role}\0${record.manifest_cid}`));
-      decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-      evidence = JSON.parse(Buffer.concat([
-        decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
-        decipher.final()]).toString());
-    } finally { key.fill(0); }
-    if (role === 'source_evidence') {
-      assert.equal(evidence.source_ref, 'connector://crm/main/r#v');
-    } else if (role === 'model_attempt_accounting') {
-      assert.equal(evidence.input_tokens, 1);
-      assert.equal(evidence.output_tokens, 2);
-      assert.equal(evidence.cost_units, null);
-      assert.ok(evidence.cumulative_work > 0);
-    } else if (role === 'model_attempt_outcome' && mode === 'cancel') {
-      assert.equal(evidence.category, 'ok');
-      assert.equal(evidence.failure, null);
-    }
+  readSourceOriginal(run.ref, false);
+  const evidence = readCombinedModelEvidence(hostRoot, run.ref.runDefinitionCid, storeCid,
+    ['model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority']);
+  const accounting = evidence.get('model_attempt_accounting');
+  assert.equal(accounting.input_tokens, 1);
+  assert.equal(accounting.output_tokens, 2);
+  assert.equal(accounting.cost_units, null);
+  assert.ok(accounting.cumulative_work > 0);
+  if (mode === 'cancel') {
+    const outcome = evidence.get('model_attempt_outcome');
+    assert.equal(outcome.category, 'ok');
+    assert.equal(outcome.failure, null);
   }
   console.log(JSON.stringify({mode, status: terminal.status, calls,
     evidenceHoldings: 4}));

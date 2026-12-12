@@ -114,6 +114,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
   }
   const lease = openLocalSqliteStateDirectory(native, root, identity);
   const fields = {kind, root, identity: lease.identity, assertCurrent: lease.assertCurrent};
+  const checkpointDirectory = join(root, 'checkpoints');
   let project: ProjectSource | undefined;
   let selectedAccount: JournalAccount | undefined;
   let journal: NodeValuesJournal | undefined;
@@ -124,10 +125,11 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     selectedAccount = original;
   }
   const publisher = Object.freeze({...fields,
+    sourceCaptureDirectory: evidenceDirectory === checkpointDirectory ? checkpointDirectory : undefined,
     prepareContentEvidenceKey(runtime: unknown, authorityCid: string, mode = kind): Promise<Uint8Array> {
       if (journal === undefined) return fail();
       const {installation} = journal.publisherInstallation(runtime);
-      const parent = join(root, 'checkpoints');
+      const parent = checkpointDirectory;
       const original = evidenceDirectory === parent ? undefined : lstatSync(parent, {bigint: true});
       if (original !== undefined && !original.isDirectory()) return fail();
       return openNodeEvidenceKey(evidenceDirectory, authorityCid, {mode}, () => {

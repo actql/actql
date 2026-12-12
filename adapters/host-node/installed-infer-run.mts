@@ -194,7 +194,7 @@ type InstallOptions = Pick<Composed, 'registry' | 'values' | 'fragment' | 'order
   computeConfigurations?: Composed['computeConfigurations'];
 }>;
 type RunInput = Pick<Composed, 'principalId' | 'signal' |
-  'replay' | 'submission' | 'existingModel' | 'modelClaim' | 'selectModelJournal' | 'acceptedRetention'> & Readonly<{
+  'replay' | 'submission' | 'existingModel' | 'modelClaim' | 'selectModelJournal' | 'acceptedRetention' | 'sourceCaptures'> & Readonly<{
   preparedProgram: Generate['preparedProgram']; store: Store | ModelEvidenceLimit;
   retainExecution(owner: Releasable): void;
   plan: Plan; acquiredInfer?: Acquired; acquiredContent?: Content; beginPhysicalWork?(): void;
@@ -225,12 +225,13 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
   const control = core.publicationControl;
   const run = async ({preparedProgram, plan, store, principalId, signal,
     retainExecution, acquiredInfer, acquiredContent, replay = false, beginPhysicalWork = () => {},
-    submission, existingModel, modelClaim, selectModelJournal, completeModelPublication, acceptedRetention: restoredRetention, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
+    submission, existingModel, modelClaim, selectModelJournal, sourceCaptures = checkpoints,
+    completeModelPublication, acceptedRetention: restoredRetention, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
     const selected = selections.get(preparedProgram);
     if (selected === undefined || selected.graph !== plan.inferGraph) {
       throw new Error('InstalledInferSelectionMissing');
     }
-    const journalSelection = selectModelJournal === undefined ? {} : {selectModelJournal};
+    const journalSelection = {selectModelJournal, sourceCaptures};
     const borrowRetention = (owner: PublicationInputs['managedPublication']) =>
       borrowNodeModelFirstWriteRetention(plan, owner?.value, preparedProgram, owner?.request);
     let computeSuffix = selected.computeSuffix;
@@ -683,7 +684,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         if (sourceCount !== 1 || !Array.isArray(coordinates) || coordinates.length !== 1 ||
             !Array.isArray(coordinates[0]) || coordinates[0].length !== 3 ||
             coordinates[0].some(part => !Number.isSafeInteger(part) || part < 0) ||
-            saved === undefined || checkpoints === undefined ||
+            saved === undefined || sourceCaptures === undefined ||
             typeof prepareRetainedAcquisition !== 'function' || typeof restoredRequestModel.prepareSource !== 'function' ||
             typeof sourceAccessFor !== 'function' ||
             typeof sourceAdapterFor !== 'function') {
@@ -703,7 +704,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         // any asynchronous authorization/preparation can fail. SavedInputScope
         // already owns this Model input; consuming it still needs current
         // permission for its original installed Source.
-        sourceContinuation = acquiredEffectContinuation({checkpoints, moon,
+        sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
           acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
           submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
           currentRun: () => {try {current(); return true;} catch {return false;}},
@@ -744,7 +745,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       directRequestModel.retain();
       // The configured original view is retained here only after selecting its capture.
       const occurrence = acquiredInfer!.occurrence ?? acquiredInfer!.preparedSource?.occurrence;
-      if (checkpoints === undefined || acquiredInfer!.preparedSource === undefined || acquiredInfer!.adapter === undefined ||
+      if (sourceCaptures === undefined || acquiredInfer!.preparedSource === undefined || acquiredInfer!.adapter === undefined ||
           occurrence === undefined || (['stage', 'input', 'task'] as const).some(name =>
             !Number.isSafeInteger(occurrence[name]) || occurrence[name] < 0)) {
         throw new Error('ModelSourceClosureCustodyUnavailable');
@@ -759,7 +760,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         (_, index) => moon.clientProgramResultName(preparedProgram, index));
       // Retain this SAME already captured Source before the Model checkpoint
       // stores its input. No acquisition, replacement capture or new grant.
-      sourceContinuation = acquiredEffectContinuation({checkpoints, moon,
+      sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
         acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
         submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
         currentRun: () => {try {current();return true;} catch {return false;}}})!;

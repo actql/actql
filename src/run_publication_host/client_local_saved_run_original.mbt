@@ -15,6 +15,7 @@ struct ClientLocalSavedRunOriginal {
   cancellable_checkpoint : ClientCheckpointJournalRecord?
   effect_retirement_checkpoint : @checkpoint.SealedCheckpoint?
   published_effect_preview : String?
+  published_captured_model : Bool
   owner_required : ClientLocalSavedRunSupport?
 }
 
@@ -191,6 +192,13 @@ pub fn[E] inspect_client_local_saved_run_reference(
     value.state.status == @publication.Succeeded &&
     value.resume_intent.map(intent => intent.state) ==
     Some(@checkpoint.ResumeCompleted)
+  let published_captured_model = published_model &&
+    client_request_input_cid(run.request) !=
+    source_free_caller_input_intent_cid()
+  if published_captured_model &&
+    !captured_task_input_matches_submission(run.request, intent) {
+    return Err(custody_lost)
+  }
   // The Model or Effect terminal record and publication share one Write.
   // The saved reader opens and verifies the selected publication as usual.
   let owner_required : ClientLocalSavedRunSupport? = if published_effect_preview
@@ -318,6 +326,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
           cancellable_checkpoint,
           effect_retirement_checkpoint,
           published_effect_preview,
+          published_captured_model,
           owner_required,
         })
       Ok(false) => Err(custody_lost)
@@ -447,6 +456,26 @@ pub fn ClientLocalSavedRunOriginal::publication_binding(
 }
 
 ///|
+/// A completed Model Checkpoint and its captured Result are published in one
+/// Write. The submission observation can still be from execution. Source
+/// capture retirement must confirm the published head before using these rows.
+pub fn ClientLocalSavedRunOriginal::published_source_capture_retirement_preimage(
+  self : Self,
+) -> ClientOriginalModelRetirementPreimage? {
+  guard self.published_captured_model &&
+    self.snapshot.state_original is Some(state) &&
+    state.original.status is (@publication.Running | @publication.Resuming) &&
+    client_saved_submission_run_row(self.snapshot) is Some(run) else {
+    return None
+  }
+  Some({
+    run,
+    submission: client_saved_submission_row(self.snapshot),
+    policy: self.policy,
+  })
+}
+
+///|
 pub fn ClientLocalSavedRunOriginal::published_effect_preview(
   self : Self,
 ) -> String? {
@@ -517,9 +546,7 @@ fn ClientLocalSavedRunOriginal::can_observe_recovered_local_stop(
   self : Self,
 ) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
   let (_, run) = self.run()
-  if client_request_input_cid(run.request) !=
-    source_free_caller_input_intent_cid() ||
-    !run.dispatch_reserved ||
+  if !run.dispatch_reserved ||
     !run.physical_start_claimed ||
     (
       self.snapshot.state_original is Some(state) &&

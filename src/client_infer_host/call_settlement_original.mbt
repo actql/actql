@@ -4,6 +4,7 @@
 pub struct ModelCallSettlementOriginal {
   settlement : @model.ModelCallSettlement?
   prepared : @model.ModelPreparedCallSet
+  scope : @publication.BoundModelInvocationScope
   slot : Int32
   count : Int32
   scope_cid : String
@@ -28,19 +29,13 @@ pub(all) enum ModelCallSettlementOriginalIssue {
 pub fn prepare_call_settlement_original(
   active : Execution,
   prepared : @model.ModelPreparedCallSet,
-  scope : @publication.BoundModelInvocationScope,
 ) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue] {
   guard active.run_binding is Some(run) &&
-    active.model is Some(model) &&
-    @model.prepared_model_matches(prepared, model) &&
-    @model.prepared_model_scope(prepared) is Some(bound) &&
-    physical_equal(bound, scope) &&
     call_settlement(active) is Some(settlement) &&
-    @model.model_call_settlement_slot(settlement) is Some(slot) &&
-    @model.prepared_model_call_count(prepared) is Some(count) &&
+    @model.pending_model_call_settlement_original(prepared, settlement)
+    is Some((scope, slot, count, call)) &&
     @publication.model_invocation_scope_slot(scope, slot)
     is Some((slot_cid, _, _)) &&
-    @model.prepared_model_call_at(prepared, slot) is Some(call) &&
     @publication.run_evidence_value_identity(call) == slot_cid else {
     return Err(ForeignOriginal)
   }
@@ -109,6 +104,7 @@ pub fn prepare_call_settlement_original(
   Ok({
     settlement: Some(settlement),
     prepared,
+    scope,
     slot,
     count,
     scope_cid: @publication.model_invocation_scope_cid(scope),
@@ -170,6 +166,7 @@ pub fn prepare_stopped_call_settlement_original(
   Ok({
     settlement: None,
     prepared,
+    scope,
     slot,
     count,
     scope_cid: @publication.model_invocation_scope_cid(scope),

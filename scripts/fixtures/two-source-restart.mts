@@ -117,6 +117,7 @@ if (action.startsWith('combined-')) {
   const profilePath = resolve(root, `${caseName}.profile.json`);
   const sameProfile = caseName.includes('same-profile');
   const distinctProfiles = caseName.includes('two-profiles');
+  const delegated = caseName === 'https-delegated-source';
   const single = !sameProfile && !distinctProfiles;
   const program = JSON.parse(single ? fixture.leftOnly : fixture.program);
   if (sameProfile) {
@@ -126,6 +127,7 @@ if (action.startsWith('combined-')) {
   const document = JSON.stringify(program);
   const crashFirst = caseName.endsWith('started');
   let submissionRef: SubmissionRef;
+  let decisions = 0;
   function journalRows() {
     const db = new DatabaseSync(journalPath, {readOnly: true});
     try {
@@ -139,6 +141,7 @@ if (action.startsWith('combined-')) {
     // Keep authorization independent of the tuple CID comparison.
     const database = installation.databases.left;
     account.entries[0].resource = {any_of: [database, database + '-alternate-resource']};
+    if (delegated) account.entries[0].outcome = 'delegate';
     profile.accountConfigurationWire = canonical(account);
     await writeFile(profilePath, canonical(profile));
   } else if (action === 'combined-refuse-tuple') {
@@ -160,7 +163,12 @@ if (action.startsWith('combined-')) {
         .run(Buffer.from(JSON.stringify(saved)), original.namespace, original.record_key).changes, 1);
     } finally {db.close();}
   }
-  const authorization = {...baseAuthorization,
+  const authorization: PublicHostInput['authorization'] = {...baseAuthorization,
+    ...(delegated ? {answeringAuthorities: ['host-policy'],
+      decide(view: {subject: Readonly<Record<string, string>>}) {
+      decisions++;
+      return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
+    }} : {}),
     async faultInjection(name: string, detail: ObservationDetail) {
     if (action !== 'combined-crash' || (crashFirst
       ? name !== 'acquisition_completed' || detail.task !== 0 : name !== 'dispatch_reserved')) return;
@@ -175,6 +183,7 @@ if (action.startsWith('combined-')) {
     assert.equal(source.acquisitions.length, single ? 1 : 2);
     if (crashFirst) assert.equal(provider.snapshot().sourceReadSessions, 1);
     else noIo();
+    if (delegated) assert.equal(decisions, 1);
     writeFileSync(reportPath, JSON.stringify({ref: detail.ref, submissionRef,
       requestId: JSON.parse(state.request).caller_request_id, provider: provider.snapshot()}));
     process.kill(process.pid, 'SIGKILL');
@@ -219,6 +228,16 @@ if (action.startsWith('combined-')) {
       if (crashFirst) {
         noIo();
         if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'started_unknown');
+        const state = await run.reconcile();
+        assert.equal(state.status, 'needs_reconciliation');
+        assert.equal(state.control?.physical_stop, 'unknown');
+        noIo();
+      } else if (delegated) {
+        const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+        assert.equal(state.status, 'failed');
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        assert.equal(decisions, 0, 'replay must use the original admission without asking again');
+        noIo();
       } else {
         assert.equal((await run.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
         const result = await run.result(single ? 'single_source' : 'joined').all();
