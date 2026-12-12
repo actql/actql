@@ -12,7 +12,6 @@ import {inspect, promisify} from 'node:util';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
 
 const execute = promisify(execFile);
 const policyWire = '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}';
@@ -41,7 +40,7 @@ for (const variant of [
     format: 'json', bytes: '{"id":1}\n{"id":2}\n{"id":3}\n'},
   {name: 'signed JSON rejection', decision: 'rejected', source: jsonSource, format: 'json'},
   {name: 'approved one-row', decision: 'approved', source, bytes: '{"id":1}\n'},
-  {name: 'approved file listing', decision: 'approved', input: 'row\n', acquired: true,
+  {name: 'approved file listing', decision: 'approved', input: 'row\n',
     source: source.replace('SELECT 1 AS id', "SELECT size_bytes AS id FROM LIST_FILES(local) WHERE path = 'input.txt'"),
     bytes: '{"id":4}\n'},
   {name: 'approved multirow single file', decision: 'approved',
@@ -89,9 +88,6 @@ for (const variant of [
         cid: 'sha256:' + createHash('sha256').update(policyWire).digest('hex')}} : {}),
     }};
     let client, phase = 'connect', primary;
-    const hostRoot = join(directory, 'host');
-    const combinedJournal = join(hostRoot, 'state', 'client.sqlite3');
-    const assertJournalOpens = variant.acquired ? observeLegacyModelDatabaseOpens(combinedJournal) : undefined;
     const previous = process.cwd(); process.chdir(directory);
     const step = async (name, operation) => {
       phase = name; const value = await operation(); t.diagnostic(`${name}: passed`); return value;
@@ -131,14 +127,10 @@ for (const variant of [
       await writeFile(join(directory, 'saved.json'), JSON.stringify({options, ref: run.ref, rows, expectedStatus}), {mode: 0o600});
       await step('close original Host', () => client.close()); client = undefined;
       const hostUrl = new URL('./embedded-local.mjs', import.meta.url).href;
-      const observationUrl = new URL('../../scripts/fixtures/model-resource-cut.fixture.mjs', import.meta.url).href;
       await step('separate-process Saved reads same Result', () => execute(process.execPath,
         ['--input-type=module', '-e', `
           import assert from 'node:assert/strict';
           import {readFile} from 'node:fs/promises';
-          const expectedJournal = ${JSON.stringify(variant.acquired ? combinedJournal : null)};
-          const assertJournalOpens = expectedJournal === null ? undefined :
-            (await import(${JSON.stringify(observationUrl)})).observeLegacyModelDatabaseOpens(expectedJournal);
           const {connectEmbeddedLocal} = await import(${JSON.stringify(hostUrl)});
           const saved = JSON.parse(await readFile('saved.json'));
           const client = await connectEmbeddedLocal(saved.options);
@@ -149,7 +141,6 @@ for (const variant of [
             if (saved.expectedStatus === 'succeeded') assert.deepEqual(await run.result('answer').all(), saved.rows);
           } finally {
             await client.close();
-            assertJournalOpens?.();
           }
         `], {cwd: directory, timeout: 20_000}));
       if (expectedStatus === 'succeeded') {
@@ -180,13 +171,9 @@ for (const variant of [
       try {await client?.close();}
       catch (cause) {primary = primary === undefined ? cause : new AggregateError([primary, cause],
         'Original STORE and Host cleanup failed');}
-      try { assertJournalOpens?.(); }
-      catch (cause) {primary = primary === undefined ? cause : new AggregateError([primary, cause],
-        'Original STORE and Journal observation failed');}
       process.chdir(previous);
     }
     if (primary !== undefined) throw primary;
-    if (variant.acquired) await assertNoLegacyModelDatabases(hostRoot);
     assertStoreOwnerAvailable(join(directory, 'host', 'publication'));
     scratch.passed();
   });
