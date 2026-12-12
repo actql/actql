@@ -138,6 +138,7 @@ fn verify_node_values_original_finite_policy(
   let (installed_store, installed_adoption) = install(
     installed_account, installed_bytes,
   )
+  let source_scope = "sha256:" + @sha.hex(@utf8.encode("local-source-scope"))
   let (configured_policy, _) = select_client_local_node_values_installed_policy(
     installed_store,
     installed_sdk.original.common,
@@ -149,6 +150,7 @@ fn verify_node_values_original_finite_policy(
     Some(connection),
     installed_adoption,
     bootstrap=ConfiguredHost,
+    local_source_scope=Some(source_scope),
     current_account=Some(live_account),
   ).unwrap()
   let installed_adoption_cid = "sha256:" + @sha.hex(installed_adoption)
@@ -163,10 +165,98 @@ fn verify_node_values_original_finite_policy(
       "sha256:" + @sha.hex(installed_scope),
     ),
   )
+  assert_eq(
+    configured_policy.referenced_scope("sha256:" + @sha.hex(installed_scope)),
+    CurrentScope,
+  )
+  assert_eq(
+    configured_policy.referenced_scope(source_scope),
+    RetainedSourceScope,
+  )
+  assert_false(configured_policy.retained_https_read_only())
+  assert_true(configured_policy.allows_operation("submit-intent"))
+  let retained_https = client_local_product_sdk_bootstrap_with_installed_account(
+    root + "/source",
+    issued,
+    installed_account,
+    installed_bytes,
+    principal,
+    connection,
+    ConfiguredHttpsHost,
+  ).unwrap()
+  let profile = client_local_run_policy_profile_wire(retained_https.profile)
+  let sdk_read = @utf8.encode(
+    @publication.local_sdk_result_read_selection_wire(retained_https.read),
+  )
+  let select_for_local_read = (wire, reader, site, current) => {
+    select_client_local_node_values_installed_policy(
+      installed_store,
+      retained_https.original.common,
+      @utf8.encode(wire),
+      sdk_read,
+      reader,
+      Some(site),
+      installed_adoption,
+      bootstrap=ConfiguredHost,
+      retained_other_transport_scope=Some(source_scope),
+      current_account=Some(current),
+    )
+  }
+  let (read_only, _) = select_for_local_read(
+    profile, principal, connection, live_account,
+  ).unwrap()
+  assert_true(read_only.retained_https_read_only())
+  assert_eq(read_only.saved_policy().0, retained_https.profile)
+  assert_eq(read_only.referenced_scope(source_scope), CurrentScope)
+  assert_true(read_only.allows_operation("read"))
+  assert_true(read_only.allows_operation("reconcile"))
+  for
+    operation in [
+      "submit-intent", "submit-named-intent", "restart-intent", "resolve", "cancel",
+    ] {
+    assert_false(read_only.allows_operation(operation))
+  }
+  assert_false(
+    client_local_node_values_allows_submission(
+      read_only, live_account, "source-free-values",
+    ),
+  )
+  assert_true(
+    select_for_local_read(profile, "foreign", connection, live_account)
+    is Err(InvalidOriginal),
+  )
+  assert_true(
+    select_for_local_read(profile, principal, "foreign", live_account)
+    is Err(InvalidOriginal),
+  )
+  assert_true(
+    select_for_local_read(profile, principal, connection, account)
+    is Err(InvalidOriginal),
+  )
+  assert_true(
+    select_for_local_read(profile + " ", principal, connection, live_account)
+    is Err(ForeignProfile),
+  )
   assert_false(
     configured_policy.matches_configured_run_scope(
       "sha256:" + @sha.hex(different_scope),
     ),
+  )
+  assert_eq(
+    configured_policy.referenced_scope("sha256:" + @sha.hex(different_scope)),
+    ForeignScope,
+  )
+  assert_true(RetainedSourceScope.read_action("wait") is CheckRetainedRunRead)
+  assert_true(
+    RetainedSourceScope.read_action("result-describe")
+    is CheckRetainedResultConnection,
+  )
+  assert_true(RetainedSourceScope.read_action("cancel") is DenyRetainedRead)
+  assert_true(CurrentScope.read_action("cancel") is CheckInstalledRead)
+  assert_true(ForeignScope.submission_action(true) is DenyReferencedSubmission)
+  assert_true(ForeignScope.submission_action(false) is CheckCurrentSubmission)
+  assert_true(
+    RetainedSourceScope.submission_action(true) is CheckRetainedSubmission,
   )
 
   assert_true(

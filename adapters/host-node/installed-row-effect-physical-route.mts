@@ -122,7 +122,7 @@ type JournalDispatchRuntime = Readonly<{
     members: readonly (readonly EffectDispatchClaim[])[], access: JournalDispatchAccess): unknown;
   clientDriveNodeEffectDispatchBatch(journal: Journal, resume: object, claims: readonly EffectDispatchClaim[],
     dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
-    send: RowDispatchWork['send']): Promise<unknown>;
+    mockSource: boolean, send: RowDispatchWork['send']): Promise<unknown>;
   clientUseNodeEffectBatchResponse(batch: unknown,
     recorded: (dispatches: readonly unknown[], physical: ObservedEffectResponse) => Promise<boolean>,
     retained: () => Promise<boolean>): Promise<boolean>;
@@ -151,13 +151,13 @@ function recordJournalOutcome(runtime: JournalDispatchRuntime, journal: Journal,
 }
 
 export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, resume: object,
-    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
+    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint, mockSource: boolean,
     recorded?: (entries: readonly unknown[]) => void) {
   const runtime = moon as JournalDispatchRuntime;
   const record = recordJournalOutcome(runtime, journal, resume, recordAccess, recorded);
   return async (work: RowDispatchWork): Promise<Readonly<{claimed: boolean}>> => {
     const batch = checked(await runtime.clientDriveNodeEffectDispatchBatch(
-      journal, resume, [work.claim], dispatchAccess, recordAccess, clock, work.send));
+      journal, resume, [work.claim], dispatchAccess, recordAccess, clock, mockSource, work.send));
     const claimed = await runtime.clientUseNodeEffectBatchResponse(batch, async (dispatches, physical) => {
       const {projected, confirmation} = work.project(physical);
       const result = confirmation === undefined ? projected : await confirmation;
@@ -170,7 +170,7 @@ export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, re
 
 export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, opened: Readonly<{input: object}>,
     dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
-    confirmSources: RunJournalEffectRecovery['confirmSources']): RunJournalEffectRecovery {
+    mockSource: boolean, confirmSources: RunJournalEffectRecovery['confirmSources']): RunJournalEffectRecovery {
   type Progress = ReturnType<RunJournalEffectRecovery['prepare']>;
   const runtime = moon as JournalDispatchRuntime & Readonly<{
     clientRecoverNodeEffectProgress(opened: object, preview: unknown, program: string, node: string,
@@ -186,7 +186,7 @@ export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, op
         targetGuards: work => checked(original.target_guards(work)), recorded: original.recorded};
     },
     dispatch: recorded => bindJournalEffectRowDispatch(moon, journal, opened.input,
-      dispatchAccess, recordAccess, clock, recorded),
+      dispatchAccess, recordAccess, clock, mockSource, recorded),
     async recover({members, preview, signal}, recorded, project) {
       const responses = checked(runtime.clientReadNodeUnsettledEffectResponses(journal, opened.input,
         members.map(member => member.claims), dispatchAccess)) as readonly SavedJournalResponse[];

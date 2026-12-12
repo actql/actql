@@ -61,8 +61,7 @@ type DynamicRow = Awaited<ReturnType<ReturnType<Execution['result']>['all']>>[nu
 type SerializedRow = DynamicRow & {name: string; media_type: string; row_count: number; size_bytes: number;
   content: {$actql_ref: string; content_ref_cid: string; metadata: {size_bytes: number; truncated: boolean; content_cid: string}}};
 
-async function readOriginal(client: Client, ref: RunRef, root: string, variant: Variant,
-    fixture: ResultFixture = cases[variant]) {
+async function readOriginal(client: Client, ref: RunRef, root: string, fixture: ResultFixture) {
   const hash = createHash('sha256').update(fixture.bytes).digest('hex');
   const run = await client.attach(ref);
   assert.deepEqual(run.ref, ref);
@@ -78,11 +77,6 @@ async function readOriginal(client: Client, ref: RunRef, root: string, variant: 
   assert.equal(row.size_bytes, fixture.bytes.byteLength);
   assert.equal(row.content.metadata.content_cid, 'sha256:' + hash);
   const state = join(root, 'state');
-  if (variant === 'join') {
-    // This installed Local Source still publishes through its original Store.
-    assert.deepEqual(await readFile(join(state, 'publication', 'objects', hash)), fixture.bytes);
-    return;
-  }
   const journal = new DatabaseSync(join(state, 'state', 'client.sqlite3'), {readOnly: true});
   try {
     const stored = journal.prepare(`SELECT record_key, revision, body FROM actql_records
@@ -119,7 +113,7 @@ async function control(client: Client, variant: Variant, root: string) {
     "SELECT 1 AS id |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'control.jsonl') |> RESULT file",
     {format: 'aql'});
   assert.equal((await run.wait()).status, 'succeeded');
-  await readOriginal(client, run.ref, root, variant, {bytes: Buffer.from('{"id":1}\n'), rowCount: 1, name: 'control.jsonl'});
+  await readOriginal(client, run.ref, root, {bytes: Buffer.from('{"id":1}\n'), rowCount: 1, name: 'control.jsonl'});
 }
 
 async function runCase(variant: Variant, mode?: string) {
@@ -155,7 +149,7 @@ async function runCase(variant: Variant, mode?: string) {
       const input: NonNullable<Parameters<Client['startSource']>[1]> = {format: variant === 'join' ? 'sql' : 'aql', requestId: 'ordinary-acquired-serialize-' + variant};
       const original = await client.startSource(fixture.query, input);
       assert.equal((await original.wait()).status, 'succeeded');
-      await readOriginal(client, original.ref, root, variant);
+      await readOriginal(client, original.ref, root, fixture);
       assert.equal(observer.snapshot().sourceAcquisitionStarts - afterControl, fixture.sourceStarts);
       originalRef = original.ref;
       await writeFile(originalFile, JSON.stringify(originalRef));
@@ -185,7 +179,7 @@ if (mode === '--restore') {
   const observer = workflowWorkObservation();
   const client = await openObserved(root, variant, observer);
   try {
-    await readOriginal(client, JSON.parse(await readFile(originalFile, 'utf8')), root, variant);
+    await readOriginal(client, JSON.parse(await readFile(originalFile, 'utf8')), root, cases[variant]);
   } finally {await client.close();}
   const restoredWork = observer.snapshot();
   assert.equal(restoredWork.complete, true, 'Incomplete diagnostics cannot establish zero cold work');

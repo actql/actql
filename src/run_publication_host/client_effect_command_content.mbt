@@ -109,6 +109,7 @@ pub fn prepare_client_effect_command_content_artifact(
   artifact : ClientEffectLocalResultArtifact,
   max_fields : Int32,
   max_work : Int32,
+  retain_replay~ : Bool = false,
 ) -> Result[Unit, ClientEffectCommandContentIssue] {
   if max_fields < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -163,6 +164,7 @@ pub fn prepare_client_effect_command_content_artifact(
   let references = match
     @execution.take_completed_relation_content_references(
       artifact.export_receipt,
+      retain_replay~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Export(issue))

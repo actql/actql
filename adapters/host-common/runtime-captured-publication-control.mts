@@ -82,6 +82,7 @@ type CommonCaptureBindings = Readonly<{
   strategyBeginOriginalEffectFreeCapturedRun(prepare: (begin: StartEffectFreeCapture,
     contracts: CaptureInputArray, snapshots: CaptureInputArray, advances: CaptureInputArray,
     evidence: CaptureInputArray, generations: CaptureInputArray) => unknown): unknown;
+  strategyPublicationWorkQuantum(): number;
   strategyCapturedRunAdvance(preparation: unknown, quantum: number): unknown;
   strategyCapturedRunCancel(preparation: unknown): undefined;
   strategyCapturedRunFinish(preparation: unknown): unknown;
@@ -140,13 +141,14 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
     let finished = false;
     try {
       const limits = capturedPreparationLimits(preparation);
+      const quantum = moon.strategyPublicationWorkQuantum();
       while (true) {
         signal?.throwIfAborted();
         const done = dependencyOriginal === undefined
-          ? checked(moon.strategyCapturedRunAdvance(preparation, 256))
+          ? checked(moon.strategyCapturedRunAdvance(preparation, quantum))
           : checked(moon.clientProgramInstalledEffectDependencyCaptureAdvance(
             dependencyOriginal.parent, dependencyOriginal.prepared, dependencyOriginal.request,
-            dependencyOriginal.plan, preparation, 256));
+            dependencyOriginal.plan, preparation, quantum));
         dependencyOriginal?.current();
         if (done) break;
         await new Promise(resolve => typeof setImmediate === 'function'
@@ -174,10 +176,11 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
     const snapshot = checked(moon.clientProgramBeginSnapshot(publication, output));
     let finished = false;
     try {
+      const quantum = moon.strategyPublicationWorkQuantum();
       while (true) {
         signal?.throwIfAborted();
         const progress = tuplePair(checked(
-          moon.clientProgramAdvanceSnapshot(snapshot, 256)));
+          moon.clientProgramAdvanceSnapshot(snapshot, quantum)));
         if (!Array.isArray(progress) || progress.length !== 2 ||
             typeof progress[0] !== 'boolean' ||
             !Number.isSafeInteger(progress[1]) || progress[1] < 0) {
@@ -217,10 +220,11 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
     try {
       checked(moon.clientProgramStartCapture(capture));
       const limits = programCaptureLimits(capture);
+      const quantum = moon.strategyPublicationWorkQuantum();
       while (true) {
         signal?.throwIfAborted();
         const progress = tuplePair(checked(
-          moon.clientProgramAdvanceCapture(capture, 256)));
+          moon.clientProgramAdvanceCapture(capture, quantum)));
         if (!Array.isArray(progress) || progress.length !== 2 ||
             typeof progress[0] !== 'boolean' ||
             !Number.isSafeInteger(progress[1]) || progress[1] < 0) {
@@ -266,10 +270,11 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
         outputLimits.maxLogicalWireNodes, outputLimits.maxLogicalWireDepth));
       let finished = false;
       try {
+        const quantum = moon.strategyPublicationWorkQuantum();
         while (true) {
           signal?.throwIfAborted();
           if (checked(moon.strategyHostOutputSnapshotAdvance(
-            preparation, 256))) break;
+            preparation, quantum))) break;
           await new Promise(resolve => setTimeout(resolve, 0));
         }
         signal?.throwIfAborted();

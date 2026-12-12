@@ -255,7 +255,7 @@ fn prepare_node_publication_payload(
 ///|
 #export_name("clientPrepareNodeEffectSourcePayload")
 pub fn client_prepare_node_effect_source_payload(
-  claim : ClientNodeValuesPhysicalClaim,
+  capture : @publication_host.ClientEffectCaptureOriginal,
   publisher : @publication.PublicationPublisherPort,
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -276,7 +276,7 @@ pub fn client_prepare_node_effect_source_payload(
     Err(issue) => return Err(Publisher(issue))
   }
   let selected = match
-    claim.step.prepare_effect_source_payload(
+    capture.prepare_effect_source_payload(
       inputs,
       member_index,
       artifact,
@@ -295,8 +295,7 @@ pub fn client_prepare_node_effect_source_payload(
     selected.request,
     selected.digest,
     observed_digest => {
-      observed_digest == selected.digest &&
-      @execution.completed_relation_export_receipt_live(receipt)
+      observed_digest == selected.digest && (selected.replay_current)()
     },
     () => (selected.replay)().map_err(issue => EffectSource(issue)),
     None,
@@ -319,7 +318,7 @@ pub fn client_prepare_node_effect_source_payload(
 ///|
 #export_name("clientPrepareNodeEffectDependencyPayload")
 pub fn client_prepare_node_effect_dependency_payload(
-  claim : ClientNodeValuesPhysicalClaim,
+  capture : @publication_host.ClientEffectCaptureOriginal,
   publisher : @publication.PublicationPublisherPort,
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -338,7 +337,7 @@ pub fn client_prepare_node_effect_dependency_payload(
     Err(issue) => return Err(Publisher(issue))
   }
   let (payload, digest, replay) = match
-    claim.step.prepare_effect_dependency_payload(
+    capture.prepare_effect_dependency_payload(
       inputs,
       local_result,
       artifact,

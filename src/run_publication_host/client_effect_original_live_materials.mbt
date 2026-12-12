@@ -61,6 +61,7 @@ pub fn bind_prepared_client_effect_original_materials(
     }
     let materials : ClientEffectRunMaterials = {
       normalization: Some(custody),
+      original_materials_cid: Some(custody.materials_cid),
       prepared,
       compilation: allowed.compilation,
       allowed,
@@ -88,6 +89,7 @@ pub fn bind_prepared_client_effect_original_materials(
   prepared.normalization_custody = Some(custody)
   Ok({
     normalization: Some(custody),
+    original_materials_cid: Some(custody.materials_cid),
     prepared,
     compilation: allowed.compilation,
     allowed,

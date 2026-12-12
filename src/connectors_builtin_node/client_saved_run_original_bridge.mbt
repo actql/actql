@@ -29,9 +29,11 @@ pub fn client_read_journal_saved_run_original(
   fund_task_materials : (Int64) -> Bool,
   fund_nested : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  observe_run_rows : ((Int32) -> Unit)?,
 ) -> Result[NodeSavedRunSelection, ClientNodeSavedRunIssue] {
   guard current() else { return Err(SavedRunNotCurrent) }
   let installed = selected_policy.saved_policy()
+  let run_observation = observe_run_rows.map(observe => (observe, Ref(0)))
   fn read(namespace_name, key) {
     guard @publication_host.client_saved_run_reference_point_extent(
         namespace_name,
@@ -41,7 +43,14 @@ pub fn client_read_journal_saved_run_original(
       return Err(SavedRunCustodyLost)
     }
     match physical_read.point(namespace_name, key, extent) {
-      Ok(row) => Ok(row)
+      Ok(row) => {
+        if run_observation is Some((_, returned)) &&
+          namespace_name == "client_runs" &&
+          row is Some(_) {
+          returned.val += 1
+        }
+        Ok(row)
+      }
       Err(ReadRefused(issue)) => Err(SavedRunPointReadFailed(issue))
       Err(
         PublisherChanged
@@ -92,6 +101,9 @@ pub fn client_read_journal_saved_run_original(
   }
   guard current() else { return Err(SavedRunNotCurrent) }
   original.map(saved => {
+    if run_observation is Some((observe, returned)) && returned.val > 0 {
+      observe(returned.val)
+    }
     let (snapshot, _, _) = saved.originals()
     let (row, run) = saved.run()
     (saved, snapshot, run.definition, row.revision)
@@ -183,7 +195,7 @@ pub fn client_journal_saved_run_metadata(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   effect_read : ClientNodePublicationRead?,
 ) -> Result[
-  (String, String, String, String, (String, String)?)?,
+  (String, String, String, String, (String, String)?, Bool)?,
   @node_journal.HostError,
 ] {
   let (_, run) = saved.run()
@@ -212,6 +224,7 @@ pub fn client_journal_saved_run_metadata(
         @publication.run_evidence_value_json(observation.prepared()),
         @publication.run_evidence_value_json(observation.authorization()),
         plan,
+        run.debug_park is Some(_),
       ),
     ),
   )

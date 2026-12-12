@@ -3,7 +3,8 @@ import {readdirSync} from 'node:fs';
 import {basename} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import type {MockTracker} from 'node:test';
-import {openNodeStoreOwnerLease, isNodeStoreOwnerArtifact} from '../../host-common/sqlite-transaction.mjs';
+import {isNodeStoreOwnerArtifact} from '../../host-common/sqlite-transaction.mjs';
+import {openStoreOwnerLease} from '../publication-store-ownership.mjs';
 
 export function observeStoreOwnerAcquisitions(mock: MockTracker) {
   const acquired: DatabaseSync[] = [];
@@ -21,7 +22,7 @@ export function observeStoreOwnerAcquisitions(mock: MockTracker) {
 export function assertStoreOwnerHeld(root: string) {
   assert.throws(() => {
     // Close even an unexpected successful acquisition before the test fails.
-    openNodeStoreOwnerLease(root).close();
+    openStoreOwnerLease(root).close();
   }, {code: 'PublicationStoreBusy'});
 }
 
@@ -29,5 +30,5 @@ export function assertStoreOwnerAvailable(root: string) {
   let names: string[];
   try { names = readdirSync(root); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return; throw cause; }
-  if (names.some(isNodeStoreOwnerArtifact)) assert.equal(openNodeStoreOwnerLease(root).close(), true);
+  if (names.some(isNodeStoreOwnerArtifact)) assert.equal(openStoreOwnerLease(root).close(), true);
 }

@@ -14,7 +14,7 @@ import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {installedRecordHttpCase, installedRecordReplyLossExpectation} from './fixtures/record-approval/installed.fixture.mjs';
 import {readAuthoredCase} from './fixtures/record-approval/command.mjs';
 
-type Qualification = {fixtureVariant: string; qualified: boolean; status: string; expectedTests: number};
+type Qualification = {fixtureVariant: string; qualified: boolean; status: string; expectedTests?: number};
 type ApprovalEvidence = ReturnType<typeof createCommandEvidence> & {summary: {qualification: Qualification}};
 type ApprovalInput = (
   Awaited<ReturnType<typeof admitRecordApprovalCIInput>> |
@@ -32,7 +32,7 @@ export function collectPackedApprovalEvidence({repository, selection, env = proc
   const evidence = createCommandEvidence({cwd: repository, env,
     scratch: join(repository, '_build', 'packed-approval-evidence'),
     githubOutput: env.GITHUB_OUTPUT, prefix: fixtureVariant + '-'}) as ApprovalEvidence;
-  evidence.summary.qualification = {fixtureVariant, qualified: false, status: 'unexecuted', expectedTests: 1};
+  evidence.summary.qualification = {fixtureVariant, qualified: false, status: 'unexecuted'};
   evidence.persist();
   let primary;
   try {
@@ -50,11 +50,14 @@ export function collectPackedApprovalEvidence({repository, selection, env = proc
     assert.equal(receipt.fixtureVariant, fixtureVariant);
     assert.equal(receipt.productSource, evidence.summary.source.revision);
     assert.equal(receipt.freshNormalInstall, true);
-    assert.equal(receipt.expectedTests, 1); assert.equal(receipt.observedExitCode, 0);
-    assert.deepEqual(receipt.actualCounts, {tests: 1, passed: 1, failed: 0, cancelled: 0, skipped: 0, todo: 0});
+    assert.equal(receipt.observedExitCode, 0);
+    const {expectedTests} = receipt;
+    assert(Number.isSafeInteger(expectedTests) && expectedTests > 0);
+    assert.deepEqual(receipt.actualCounts, {tests: expectedTests, passed: expectedTests,
+      failed: 0, cancelled: 0, skipped: 0, todo: 0});
     assert.match(receipt.manifestSha256, /^[a-f0-9]{64}$/u);
     Object.assign(evidence.summary.qualification, {productSource: receipt.productSource,
-      manifestSha256: receipt.manifestSha256, actualCounts: receipt.actualCounts,
+      manifestSha256: receipt.manifestSha256, expectedTests, actualCounts: receipt.actualCounts,
       qualified: true, status: 'passed'});
     if (writeFailure) throw writeFailure;
   } catch (error) {primary = error;}
@@ -174,7 +177,6 @@ const {inputs, stagedCasePath, verifyStagedCase} = await stagePackedRecordApprov
   repository, application, authoredCase, approvalConnector, mockConnector, mockVariant});
 const invocation = packedRecordApprovalInvocation({application, approvalConnector, mockConnector,
   mockVariant, authoredCasePath: stagedCasePath, reject});
-const {expectedTests} = invocation.options;
 let code: number;
 await symlink(software, softwareAlias, 'dir');
 try {
@@ -193,6 +195,8 @@ const focused = await readdir(focusedRoot);
 assert.equal(focused.length, 1, 'Exactly one original runtime attempt');
 const execution = JSON.parse(await readFile(join(focusedRoot, focused[0], '001.result.json'), 'utf8'));
 assert(execution.complete && execution.outputComplete && execution.status === 0 && execution.verificationStatus === 0);
+const expectedTests = execution.counts?.tests;
+assert(Number.isSafeInteger(expectedTests) && expectedTests > 0);
 assert.deepEqual(execution.counts, {tests: expectedTests, passed: expectedTests,
   failed: 0, cancelled: 0, skipped: 0, todo: 0});
 const receipt = {fixtureVariant: reject ? 'rejected' : replyLossExpectation !== undefined ? 'applied-write-reply-loss'

@@ -553,6 +553,7 @@ pub fn client_prepare_node_resumed_effect_publication(
       depth,
     )
     is Ok(computation) &&
+    computation.matches_source_holdings(sources) &&
     @publication.issue_retained_effectful_final_run_from_outcomes(
       computation,
       capture.derivations.iter().collect(),

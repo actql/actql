@@ -81,3 +81,15 @@ test "original Model state retains the continuation holding CID" {
     assert_true(original_model_state_holding_cid(foreign, cid) is None)
   }
 }
+
+///|
+test "Source capture retains the existing continuation holding CID" {
+  let cid = "sha256:e6c6b87dc82a5b9e10b90e5546e57cf6d805875584df7cd796f8a61608350967"
+  assert_eq(
+    source_capture_holding_cid("state-run", cid),
+    Some(
+      "sha256:33b2dc649d0e602bfaf001f18c3173615b5668b4cb13fedd19e18a7416689c7a",
+    ),
+  )
+  assert_true(source_capture_holding_cid("../state-run", cid) is None)
+}

@@ -22,6 +22,17 @@ import {createPublicationContractControlFixture} from
 import {openLocalPublicationStore} from
   '../store-local/publication-store.mjs';
 
+// This supported installation still owns the separate Checkpoint and request
+// Journals. Keep testing faults at those actual durable lifecycle boundaries
+// after fresh accountless HTTPS stops opening those Journals.
+const checkpointJournalSettings = Object.freeze({sweepPage: 100});
+const requestJournalKeys = generateKeyPairSync('ed25519');
+const requestJournalSettings = Object.freeze({...checkpointJournalSettings,
+  reviewers: [{keyId: 'request-journal-reviewer', reviewerId: 'reviewer', principalId: 'reviewer',
+    publicKey: requestJournalKeys.publicKey.export({type: 'spki', format: 'pem'})}],
+  hostKey: {keyId: 'request-journal-host',
+    privateKey: requestJournalKeys.privateKey.export({type: 'pkcs8', format: 'pem'})}});
+
 test('observation read cleanup retains its retry phase and never closes a successful phase twice',async()=>{
   let closes=0;
   const shutdown=createInstalledHostShutdown({stop:()=>{},drain:()=>{},retire:()=>{},checkpoint:()=>{},
@@ -177,6 +188,7 @@ for (const phase of ['schema', 'prepare']) {
       // failure, pending cleanup and repeated retry. No Model/Provider runs.
       let registrations=0;
       const options = {directory, authenticate: () => 'owner',
+        authorization: requestJournalSettings,
         llm: {transport: ()=>{registrations++;return [];}}};
       if (phase === 'prepare') {
         const initial = await openInstalledRemoteHttpHost(options);
@@ -367,7 +379,7 @@ test('installed Host retains a failed Checkpoint initialization close',
     const directory = await mkdtemp(join(root, 'checkpoint-commit-'));
     t.after(() => rm(directory, {recursive: true, force: true}));
     const keys = generateKeyPairSync('ed25519');
-    const authorization = {reviewers: [{keyId: 'reviewer-key',
+    const authorization = {...checkpointJournalSettings, reviewers: [{keyId: 'reviewer-key',
       reviewerId: 'reviewer', principalId: 'reviewer',
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
     hostKey: {keyId: 'host-key', privateKey: keys.privateKey.export({
@@ -653,7 +665,7 @@ test('installed Host refuses requests after a failed physical close',
     const injectedFailure = new Error('InjectedHostJournalCloseFailure');
     const fault = failRequestJournalClose(t, injectedFailure);
     const host = await openInstalledRemoteHttpHost({directory,
-      authenticate: () => 'owner'});
+      authenticate: () => 'owner', authorization: requestJournalSettings});
     fault.arm();
     let pending;
     await assert.rejects(host.close(), error => {
@@ -673,7 +685,7 @@ test('installed Host refuses requests after a failed physical close',
       false);
     assert.equal(fault.calls(), 2); fault.assertClosed();
     const reopened = await openInstalledRemoteHttpHost({directory,
-      authenticate: () => 'owner'});
+      authenticate: () => 'owner', authorization: requestJournalSettings});
     await reopened.close();
   });
 
@@ -931,7 +943,7 @@ for (const kind of ['frozen', 'undefined']) {
       const directory = await mkdtemp(join(root, 'checkpoint-shutdown-'));
       t.after(() => rm(directory, {recursive: true, force: true}));
       const keys = generateKeyPairSync('ed25519');
-      const authorization = {reviewers: [{keyId: 'reviewer-key',
+      const authorization = {...checkpointJournalSettings, reviewers: [{keyId: 'reviewer-key',
         reviewerId: 'reviewer', principalId: 'reviewer',
         publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
       hostKey: {keyId: 'host-key', privateKey: keys.privateKey.export({

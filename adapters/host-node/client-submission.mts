@@ -34,7 +34,7 @@ type JournalSubmitPort = Readonly<{
 }>;
 type Retained = NonNullable<ReturnType<Journal['lookupSubmittedIntent']>>;
 type Scope = Readonly<{authorityScopeCid: string; namespaceId: string; currentAuthorization: true;
-  preparationProblem?: ProblemOutcome['problem']}>;
+  preparationProblem?: ProblemOutcome['problem']; retainedReference?: true}>;
 type ScopeCandidate = Readonly<{authorityScopeCid?: unknown; namespaceId?: unknown;
   preparationProblem?: ProblemOutcome['problem']}> | undefined;
 type Actor = Readonly<{principalId: string; connection: WireConnection}>;
@@ -114,6 +114,7 @@ export type NodeValuesSubmissionOriginal = NodeValuesSourceSubmissionOriginal & 
 type ValuesLookupInstallation = Pick<Installation, 'authorizedScope' | 'preparationCustody' | 'bindOwnedRequest' | 'checkSubmissionInput'> & Readonly<{
   moon: unknown;
   authorizeRetainedRun(input: Actor & Readonly<{ref: WireRunRef}>): MaybePromise<boolean>;
+  authorizeReferencedScope?(input: LookupRequest): MaybePromise<ScopeCandidate | null>;
   values: Readonly<{
     journal: ReturnType<typeof openNodeValuesJournal>;
     operation(request: Actor, scope: Scope): Omit<ValuesPreparing, 'reference' | 'intent' | 'reauthorize'>;
@@ -129,6 +130,9 @@ type ValuesInstallation = ValuesLookupInstallation &
   finishNamedPreparation?(request: NamedRequest): void;
   preparationObservation?: Readonly<{kind: 'original' | 'local-selector';
     observe: NonNullable<Installation['observeOriginalPreparationFailure']>}>;
+  validateBeforeFirstAdmission?(prepared: object): ProblemOutcome['problem'] | undefined;
+  authorizePreparedSubmission?(request: AttemptRequest, requestId: string,
+    prepared: unknown, intent: ValuesPreparing['intent']): Promise<ProblemOutcome['problem'] | undefined>;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
   resumeRetainedRun?(request: AttemptRequest, ref: WireRunRef,
     prepare: () => Promise<NodeValuesSourceSubmissionOriginal>): Promise<void>;
@@ -323,7 +327,7 @@ export function installNodeClientSubmission(options: Installation | ValuesInstal
 }
 
 function installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun,
-  preparationCustody, bindOwnedRequest, checkSubmissionInput}: ValuesLookupInstallation) {
+  authorizeReferencedScope, preparationCustody, bindOwnedRequest, checkSubmissionInput}: ValuesLookupInstallation) {
   const {clientProjectSubmissionLookupMiss: unresolved} = moon as SubmissionLookupPort;
   const submission = installNodeValuesSubmission(moon, values.journal);
   const pendingRequestTimes = new Map<string, string>();
@@ -349,6 +353,11 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
   };
   const observation = (value: LookupRequest, scope: Scope): ValuesObservation =>
     ({...operation(value, scope), referenceWire: JSON.stringify(value.submissionRef)});
+  async function referencedScope(value: LookupRequest): Promise<Scope | undefined> {
+    const selected = await authorizeReferencedScope?.(value);
+    if (selected === null) fail('ClientConnectionDenied');
+    return selected === undefined ? undefined : {...scopeFields(selected), retainedReference: true};
+  }
   const sameRun = (left: WireRunRef, right: WireRunRef) =>
     left.namespaceId === right.namespaceId && left.authorityScopeCid === right.authorityScopeCid &&
     left.runDefinitionCid === right.runDefinitionCid;
@@ -405,12 +414,19 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
       requestObservedAt});
     return ready(value, retained.intentCid, completed.admissionWire, retained.unresolvedHistory);
   }
+  function observeRetainedReady(value: LookupRequest, scope: Scope): Ready | undefined {
+    const retained = submission.observeRetainedReplay(observation(value, scope));
+    return retained === undefined ? undefined
+      : ready(value, retained.intentCid, retained.admissionWire, retained.unresolvedHistory);
+  }
   async function lookupSubmission(request: LookupRequest): Promise<WireSubmissionLookup> {
     const raw = snapshot(request);
     const value = preparationCustody === undefined ? raw : preparationCustody.capture(raw) as LookupRequest;
     try {
       if (bindOwnedRequest?.(request, value) !== undefined) fail('SourceManagedPreparationUnavailable');
       if (!validSubmissionRef(value.submissionRef)) fail('InvalidClientRequest');
+      const referenced = await referencedScope(value);
+      if (referenced !== undefined) return observeRetainedReady(value, referenced) ?? unresolved(value.submissionRef);
       const scope = scopeFields(await authorizedScope(value));
       const retained = submission.lookup(observation(value, scope));
       if (retained === undefined) return unresolved(value.submissionRef);
@@ -422,13 +438,16 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
     return submission.lookupRequest({...operation(actor, scope), requestId: key.requestId});
   }});
   return {submission, observation, reauthorize, assertScope, ready, observeOutcome, lookupSubmission, lookupRequest,
-    operation, retainRequestTime, discloseOutcome};
+    operation, retainRequestTime, discloseOutcome, referencedScope, observeRetainedReady};
 }
 
 type ValuesSubmitObservationPort = Readonly<{
+  clientNodeRetainedSubmissionAttemptAction(observed: boolean, matches: () => boolean):
+    'denied' | 'conflict' | 'already_satisfied';
   clientValuesSubmitAfterUnusedFlight(retained: boolean, outcome: WireSubmissionAttempt, requested: string): boolean;
   clientValuesSubmitObserved(point: 'joined' | 'dispatch', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied';
   clientValuesSubmitObserved(point: 'retained' | 'lost_reply', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied' | undefined;
+  clientValuesSubmitNeedsFirstPreparation(retained: boolean, refused: boolean): boolean;
   clientValuesSubmitDispatchOriginal(original: ValuesRetained | undefined, intentCid: string):
     Readonly<{retained: ValuesRetained; observe: boolean}>;
   clientValuesSubmitAdmission(reply: WireSubmitReply, namespaceId: string, authorityScopeCid: string):
@@ -436,9 +455,11 @@ type ValuesSubmitObservationPort = Readonly<{
 }>;
 
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
+  authorizeReferencedScope,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
   finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedRun, checkSubmissionInput,
-  observeOriginalPreparationFailure, preparationObservation}: ValuesInstallation): ValuesSubmissionService {
+  observeOriginalPreparationFailure, preparationObservation, validateBeforeFirstAdmission,
+  authorizePreparedSubmission}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -446,9 +467,9 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     installOwnedSubmissionRequests({bindOwnedRequest, preparationCustody, prepareSubmit});
   const record = installNodeValuesPreparing(moon, values.journal);
   const {submission, observation, reauthorize, assertScope, ready, observeOutcome, lookupSubmission, lookupRequest,
-    operation, retainRequestTime, discloseOutcome} =
+    operation, retainRequestTime, discloseOutcome, referencedScope, observeRetainedReady} =
     installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun, preparationCustody,
-      bindOwnedRequest, checkSubmissionInput});
+      authorizeReferencedScope, bindOwnedRequest, checkSubmissionInput});
   const decisions = moon as Core & ValuesSubmitObservationPort;
   const flights = new Map<string, Promise<WireSubmissionAttempt>>();
   const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: Disclosed) => {
@@ -517,14 +538,30 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         value.attemptRef.operation !== 'submit') {
       fail('InvalidClientSubmissionAttempt');
     }
-    const authorized = await authorizedScope(value);
+    const referenced = await referencedScope(value);
+    const authorized = referenced ?? await authorizedScope(value);
     if (authorized === undefined) return immutable({kind: 'refused', reason: 'authorization',
       attemptRef: {operation: 'submit', attemptId: value.attemptRef.attemptId}, guarantee: 'attempt_uncommitted_unconsumed'});
-    const scope = scopeFields(authorized);
-    const preparationProblem = authorized.preparationProblem;
     const intent = submittedIntentOriginal(value);
     if (typeof intent !== 'object' || intent === null || Reflect.has(intent, 'then') ||
         moon.clientSubmittedIntentCid(intent) !== value.intentCid) fail('InvalidClientSubmittedIntent');
+    if (referenced !== undefined) {
+      // Only a complete admission can be replayed across Local Scopes.
+      // Do not open the preparing or dispatch paths for a retained reference.
+      const outcome = observeRetainedReady(value, referenced);
+      const action = decisions.clientNodeRetainedSubmissionAttemptAction(outcome !== undefined, () =>
+        validSubmissionOutcome(outcome!, value.connection, value.submissionRef, value.intentCid, value.unresolvedHistory));
+      switch (action) {
+        case 'denied': fail('ClientConnectionDenied');
+        case 'conflict':
+          return immutable({kind: 'conflict', reason: 'intent',
+            attemptRef: {operation: 'submit', attemptId: value.attemptRef.attemptId},
+            submissionRef: value.submissionRef, intentCid: value.intentCid});
+        case 'already_satisfied': return projectAttempt(value, action, outcome!);
+      }
+    }
+    const scope = scopeFields(authorized);
+    const preparationProblem = authorized.preparationProblem;
     const originalIntent = intent as ValuesPreparing['intent'];
     const restart = {actorId: value.principalId, unresolvedHistory: value.unresolvedHistory};
     const check = () => submission.checkAttempt({...observation(value, scope), reference: value.submissionRef,
@@ -559,6 +596,21 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
       let firstPreparationProblem: ProblemOutcome['problem'] | undefined;
+      if (validateBeforeFirstAdmission !== undefined && preparation?.kind === 'prepared' &&
+          decisions.clientValuesSubmitNeedsFirstPreparation(retained !== undefined, problem !== undefined)) {
+        firstPreparationProblem = validateBeforeFirstAdmission(preparedValue(preparation.value) as object);
+        problem = firstPreparationProblem;
+      }
+      if (problem === undefined && preparation?.kind === 'prepared' && authorizePreparedSubmission !== undefined) {
+        try {
+          problem = await authorizePreparedSubmission(value, requestId, preparedValue(preparation.value), originalIntent);
+        } catch (error) {
+          const code = (error as Failure)?.code;
+          if (code === undefined || !isClientSubmitRejection(code) ||
+              (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
+          problem = {code, classification: classification(code)};
+        }
+      }
       let originalObservation: WireCheckOutcome | null = null;
       let observeCheck: (() => Promise<WireCheckOutcome | null>) | undefined;
       if (preparation?.kind === 'failed') {
@@ -651,7 +703,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       try {
         reply = await submit(submitted, Object.freeze({...original, journal: values.journal,
           request: submitted, intent: originalIntent,
-          observeUnadmittedPreparationFailure: checkSubmissionInput === undefined ? undefined : (error: unknown): never => {
+          observeUnadmittedPreparationFailure(error: unknown): never {
             unadmittedFailure = {error};
             throw error;
           },

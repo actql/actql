@@ -230,13 +230,14 @@ test('NULL refusal asserts a guaranteed nullable property without changing Graph
   assert.equal(program.stages[0].steps[0].values!.rows[0].note, null);
 });
 
-function graphCleanupObservation(events: ReturnType<typeof graphCleanupEvents>, {offset = 0} = {}) {
+function graphCleanupObservation(events: ReturnType<typeof graphCleanupEvents>, {offset = 0,
+  policy = {run_admission_evidence_json: JSON.stringify({resultPolicyOriginal: savedResultPolicy})},
+}: {offset?: number; policy?: Record<string, unknown>} = {}) {
   const runDefinitionCid = 'fixture-original';
   return observeGraphCompositionAcceptance({installedSourceProfiles: 0, custodyBefore: offset,
     retainedNamedResults: [{name:'classified', rows:2}, {name:'updates', rows:1}], runDefinitionCid,
     readCustody: async () => events.map(event => JSON.stringify(event)).join('\n') + '\n',
-    readJournal: () => [{run_definition_cid: runDefinitionCid,
-      run_admission_evidence_json: JSON.stringify({resultPolicyOriginal: savedResultPolicy})}],
+    readJournal: () => [{run_definition_cid: runDefinitionCid, ...policy}],
   });
 }
 
@@ -256,6 +257,15 @@ test('packed Graph cleanup preserves the shared Request reservation after tempor
     'keep the complete original snapshot without a baseline subtraction or zeroing');
   assert.deepEqual(result.namedResultRetention, [{name:'classified', rows:2}, {name:'updates', rows:1}]);
   assert.deepEqual(result.resultPolicyOriginal, savedResultPolicy);
+});
+
+test('packed Graph checks the exact accepted Result Policy in the combined Run', async () => {
+  const {kind, cid, wire} = savedResultPolicy;
+  const observe = (body: string) => graphCleanupObservation(graphCleanupEvents(), {policy: {
+    publication_policy_originals: JSON.stringify({root_policy_cid: cid, bodies: [{kind, cid, body}]}),
+  }});
+  assert.deepEqual((await observe(wire)).resultPolicyOriginal, savedResultPolicy);
+  await assert.rejects(observe('{}'), /restart uses the exact accepted Policy original/);
 });
 
 test('packed Graph cleanup rejects live holdings, missing current owner release and refunded work', async () => {

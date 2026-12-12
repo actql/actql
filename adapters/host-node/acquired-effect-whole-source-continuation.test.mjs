@@ -7,7 +7,7 @@ import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
 
 const ok = value => ({$tag: 1, _0: value});
 
-function fixture() {
+function fixture(separateCaptureStore = false) {
   const prepared = {}, capacity = {}, ledger = {}, owner = {}, input = {}, read = {}, identity = {}, dag = {}, borrowedInput = {};
   const sourceIdentity = ['original-program', 'original-parameters', '0', '1', '1', 'original-source'];
   const rows = ['{"id":3}'];
@@ -76,7 +76,8 @@ function fixture() {
     },
   };
   const make = restore => {
-    const continuation = acquiredEffectContinuation({moon, checkpoints,
+    const continuation = acquiredEffectContinuation({moon,
+      ...(separateCaptureStore ? {sourceCaptures: checkpoints} : {checkpoints}),
       acquired: {prepared, runDefinition: {identity: 'original-definition'},
         control: {runDefinitionRunId: () => 'original-run'}},
       submission: {request: 'original-request'}, declaredResults: [], principalId: 'original-principal',
@@ -141,6 +142,22 @@ test('Whole continuation rejects a mixed, malformed or substituted capture varia
     assert.equal(f.calls.includes('restore-whole'), false, fault);
     await restored.close();
   }
+});
+
+test('Retained Source uses the capture store and checks current Source authority without a Checkpoint journal', async () => {
+  const f = fixture(true), {saved} = await f.save();
+  const {restored, record} = await f.cold(saved);
+  assert.equal(restored.restore(f.source, record, f.ledger).captured.inputKind, 'whole-input');
+  assert.deepEqual(f.calls, ['export-whole', 'current-authorize', 'restore-whole']);
+  await restored.close();
+  assert.deepEqual(f.calls.slice(-2), ['close', 'retire']);
+});
+
+test('A capture store alone cannot restore Source data that names a Checkpoint approval', async () => {
+  const f = fixture(true), {saved} = await f.save();
+  [...f.records.values()][0].checkpoint_cid = 'unverified-approval';
+  await assert.rejects(f.cold(saved), {code: 'HeldAcquisitionChanged'});
+  assert.deepEqual(f.calls, ['export-whole']);
 });
 
 test('Whole persistence requires the same installed Whole capacity rather than the capture kind alone', async () => {

@@ -60,15 +60,25 @@ pub(all) enum JournalFailure[Issue] {
   JournalFailed(Issue)
 }
 
+pub struct NodeRelationSampleOriginal {
+  reader : ReadRows
+  key : String
+  point : @sqlite_scope.SqliteRecordHeader
+  header : @run_publication_host.ClientRelationSampleAdoptionHeader
+}
+
 #external
 pub type ReadRows
 pub fn ReadRows::matches_exact(Self, String, String, Int64, Bytes) -> Bool
+pub fn ReadRows::observe_relation_sample(Self, String, String, String, (Int64) -> Bool) -> Result[NodeRelationSampleOriginal?, @sqlite_scope.SqlitePointIssue]
 pub fn ReadRows::read_pending_checkpoints(Self, @run_publication_host.ClientCheckpointPendingPage, (Int64, Int32) -> Bool) -> Result[FixedArray[@run_publication_host.ClientCheckpointPendingRow], @sqlite_scope.SqlitePointIssue]
+pub fn ReadRows::read_relation_sample_wires(Self, NodeRelationSampleOriginal, Bool, (Int64) -> Bool) -> Result[Bytes, @sqlite_scope.SqlitePointIssue]
 pub fn ReadRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
 
 #external
 pub type WriteRows
 pub fn WriteRows::insert(Self, String, String, Bytes) -> Unit
+pub fn WriteRows::insert_relation_sample(Self, String, @run_publication_host.ClientRelationSampleAdoption, Bytes, @run_publication_host.ClientRelationSamplePayload, Int64, Int64, () -> Bool, (Int64) -> Bool) -> Result[Unit, @sqlite_scope.SqlitePointIssue]
 pub fn WriteRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
 pub fn WriteRows::record_writer(Self) -> @sqlite_scope.SqliteRecordWriteLoan
 

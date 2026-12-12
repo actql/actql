@@ -292,6 +292,7 @@ fn private_result_test_run_wire(
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    debug_park: None,
     checkpoint,
   }).unwrap()
 }
@@ -460,5 +461,200 @@ test "private Effect Result recovery distinguishes preapproval death, pending pu
     assert_eq(reopened.recover().unwrap().reclaimed, 0)
     assert_true(reopened.close().unwrap())
     crypto.close_checked().unwrap()
+  }
+}
+
+///|
+extern "C" fn effect_recovery_sql_steps(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
+
+///|
+async fn assert_private_result_index_fixture(
+  path : String,
+  count : String,
+) -> Unit {
+  let inspect =
+    #| import assert from 'node:assert/strict';
+    #| import {DatabaseSync} from 'node:sqlite';
+    #| const db = new DatabaseSync(process.argv[1], {readOnly: true});
+    #| assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+    #| const index = db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='index' AND name='actql_private_effect_result_recovery'");
+    #| assert.equal(index.get().n, Number(process.argv[2]));
+    #| db.close();
+  let result = @process.run("node", [
+    "--input-type=module", "-e", inspect, path, count,
+  ])
+  assert_eq(result.exit_code, 0)
+}
+
+///|
+async test "opening an index-free version 3 standalone Store enables private Result recovery" {
+  let label = "private-result-recovery-existing-store"
+  guard native_payload_test_location(label) is Some((authority, library, root)) else {
+    return
+  }
+  let directory = @filesystem.open_root(root).unwrap()
+  admit_store_format(directory, root, true).unwrap()
+  directory.close().unwrap()
+  let path = root + "/.actql-publication.sqlite3"
+  let create =
+    #| import {DatabaseSync} from 'node:sqlite';
+    #| const db = new DatabaseSync(process.argv[1]);
+    #| // Existing-only open compares the retained table DDL byte for byte.
+    #| db.exec('PRAGMA journal_mode=WAL;'
+    #|   + 'CREATE TABLE actql_records(namespace TEXT NOT NULL,record_key TEXT NOT NULL,'
+    #|   + 'revision INTEGER NOT NULL CHECK(revision >= 0),body BLOB NOT NULL,'
+    #|   + 'PRIMARY KEY(namespace, record_key)) STRICT;'
+    #|   + 'CREATE TABLE actql_capacity(namespace TEXT NOT NULL,reservation_key TEXT NOT NULL,'
+    #|   + 'reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),'
+    #|   + 'reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0),'
+    #|   + 'PRIMARY KEY(namespace, reservation_key)) STRICT;'
+    #|   + 'CREATE TABLE actql_claims(namespace TEXT NOT NULL,claim_key TEXT NOT NULL,'
+    #|   + 'ordinal INTEGER NOT NULL CHECK(ordinal > 0),PRIMARY KEY(namespace, claim_key),'
+    #|   + 'UNIQUE(namespace, ordinal)) STRICT;'
+    #|   + 'PRAGMA user_version=3;');
+    #| db.close();
+  let created = @process.run("node", ["--input-type=module", "-e", create, path])
+  assert_eq(created.exit_code, 0)
+  let request = native_payload_request(authority, label, 1024L)
+  let generation = @payload.publication_payload_material_identity(request)
+  // The existing-only SQLite opener supplies a Database for point access.
+  // The normal publication Store opener owns admission and recovery.
+  let existing = library.open_existing_database(path, 65536L).unwrap()
+  let write = existing.enter_store_operation(None).unwrap()
+  register_private_result_intent(
+    write,
+    request,
+    native_payload_cid(label + "-definition"),
+    (
+      native_payload_cid(label + "-uncommitted-run"),
+      native_payload_cid(label + "-checkpoint"),
+    ),
+  ).unwrap()
+  existing.close_checked().unwrap()
+  assert_private_result_index_fixture(path, "0")
+
+  let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+  assert_eq(reopened.recover().unwrap().reclaimed, 1)
+  assert_eq(
+    reopened.database.read(EFFECT_RESULT_OWNER_NAMESPACE, generation).unwrap().body,
+    b"retired",
+  )
+  assert_eq(reopened.recover().unwrap().reclaimed, 0)
+  assert_true(reopened.close().unwrap())
+  assert_private_result_index_fixture(path, "1")
+}
+
+///|
+test "private Effect Result recovery visits live owners regardless of retired history" {
+  for retired in [0, 100, 1000] {
+    let label = "private-result-recovery-index-\{retired}"
+    guard native_payload_fixture(label, 65536L)
+      is Some((store, authority, _, _)) else {
+      return
+    }
+    let fixture = native_commit_fixture(store, authority, label)
+    let request = private_result_test_request(fixture, label)
+    let run_key = @run_host.client_request_scope_cid(request)
+    let run_definition_cid = @publication.publication_contract_identity(
+      fixture.run_definition,
+    )
+    let run_id = @publication.run_definition_run_id(fixture.run_definition).unwrap()
+    let checkpoint = private_result_test_checkpoint(
+      fixture.run_definition,
+      run_id,
+    )
+    let waiting = @checkpoint.prepare_waiting_run_state_body(
+      checkpoint,
+      "2026-09-20T00:00:02.000Z",
+      ["answer"],
+      private_result_test_limits,
+    ).unwrap()
+    let body = private_result_test_run_wire(
+      request,
+      fixture.run_definition,
+      checkpoint,
+      Some(waiting),
+    )
+    store.database.insert("client_runs", run_key, body).unwrap() |> ignore
+    for i in 0..<retired {
+      let key = native_payload_cid("retired-private-result-\{i}")
+      store.database
+      .insert(EFFECT_RESULT_OWNER_NAMESPACE, key, b"staged")
+      .unwrap()
+      |> ignore
+      store.database
+      .compare_exchange(EFFECT_RESULT_OWNER_NAMESPACE, key, 0L, b"retired")
+      .unwrap()
+      |> ignore
+    }
+    for i in 0..<2 {
+      let label = label + "-owner-\{i}"
+      let private_request = native_payload_request(authority, label, 1024L)
+      store
+      .with_write(write => {
+        register_private_result_intent(
+          write,
+          private_request,
+          run_definition_cid,
+          (run_key, checkpoint.checkpoint_cid),
+        )
+      })
+      .unwrap()
+    }
+    let measure = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+    let scan_and_recover = store
+      .with_write(write => {
+        let read = write.read_access()
+        let before_scan = effect_recovery_sql_steps(2)
+        let first = read.scan_after(EFFECT_RESULT_OWNER_NAMESPACE, "")
+        let (ordered, exhausted) = if first is Ok(first) &&
+          read.scan_after(EFFECT_RESULT_OWNER_NAMESPACE, first.key) is Ok(next) {
+          (
+            first.key < next.key,
+            read.scan_after(EFFECT_RESULT_OWNER_NAMESPACE, next.key)
+            is Err(@sqlite.NotFound),
+          )
+        } else {
+          (false, false)
+        }
+        let owner_steps = effect_recovery_sql_steps(2) - before_scan
+        let before_recovery = effect_recovery_sql_steps(2)
+        let recovered = recover_private_effect_results(store, write, None)
+        let total_steps = effect_recovery_sql_steps(2) - before_recovery
+        Ok((ordered, exhausted, owner_steps, total_steps, recovered))
+      })
+      .unwrap()
+    let (ordered, exhausted, owner_steps, total_steps, recovered) = scan_and_recover
+    assert_true(ordered && exhausted)
+    assert_true(recovered is Ok(0))
+    if measure {
+      assert_eq(owner_steps, 3L)
+      assert_eq(total_steps - owner_steps, 2L)
+      println(
+        "private_result_recovery retired=\{retired} fetched=2 run_reads=\{total_steps - owner_steps}",
+      )
+    }
+
+    // Only an exact, revision-one tombstone is a valid exclusion.
+    store.database
+    .insert(EFFECT_RESULT_OWNER_NAMESPACE, "invalid-owner", b"staged")
+    .unwrap()
+    |> ignore
+    store.database
+    .compare_exchange(
+      EFFECT_RESULT_OWNER_NAMESPACE,
+      "invalid-owner",
+      0L,
+      b"invalid",
+    )
+    .unwrap()
+    |> ignore
+    assert_true(
+      store.with_write(write => {
+        recover_private_effect_results(store, write, None)
+      })
+      is Err(StateCollision),
+    )
+    private_result_test_crash(store)
   }
 }

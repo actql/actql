@@ -180,7 +180,13 @@ test('the original Model HTTP Common suite keeps whole-file coverage after the s
 for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${status === 0 ? 'success' : 'failure'} and the original Common input`, () => {
   const env = Object.freeze({ACTQL_METADATA_COMMON_RUNTIME: '/original/host/connectors_builtin_node.js'});
   const calls: {kind: string; args: readonly string[]; options: RestRunOptions}[] = [];
-  assert.equal(runRestActualCommon({env, run: (kind, args, options) => {
+  const discovery: {files: readonly string[]; pattern: RegExp}[] = [];
+  assert.equal(runRestActualCommon({env, discover: (files, pattern, options) => {
+    discovery.push({files, pattern});
+    assert.equal(options.cwd, root);
+    assert.equal(options.env, env);
+    return 9;
+  }, run: (kind, args, options) => {
     calls.push({kind, args, options});return status;
   }}), status);
   assert.equal(calls.length, 1);
@@ -207,7 +213,9 @@ for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${st
     'REST actual Common codec identity capacity retains the same request',
     'metadata control without bindControl refuses credential HTTP before claim or send',
   ]);
-  assert.equal(options.expectedTests, selected.length);
+  assert.deepEqual(discovery, [{files, pattern: new RegExp(pattern, 'u')}]);
+  assert.equal(options.expectedTests, 9);
+  assert.equal(options.requireAllPassed, true);
   assert(options.timeout! > 0 && options.timeout! <= 120000);
   assert.equal(options.cwd, root);assert.equal(options.env, env);
 });
@@ -759,7 +767,7 @@ test('packed Source approval preserves the credential Site account identity', ()
   const setup = script.slice(script.lastIndexOf('const authorization = JSON.parse(readFileSync', end), end);
   const actual = JSON.parse(runInNewContext(setup + '\nJSON.stringify(authorization)', {
     readFileSync: () => JSON.stringify({accountConfiguration}),
-    sourceReadApproval: true, modelApproval: false,
+    sourceReadApproval: true, modelApproval: false, targetReadCombined: false,
     process: {env: {}, argv: ['node', 'packed-fixture']},
   }));
   assert.equal(actual.accountConfiguration, accountConfiguration,
@@ -771,10 +779,13 @@ test('packed Source approval preserves the credential Site account identity', ()
 test('packed Effect target reads keep distinct approval phases and independent provider counts', () => {
   const script = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
   const select = (flags: ScriptSelection) => fixtureSelection(script, flags,
-    '{targetReadApprovalEnabled, compositionCases, optionalCases}');
+    '{targetReadApprovalEnabled, targetReadModes, compositionCases, optionalCases}');
   assert.equal(select([]).targetReadApprovalEnabled, true);
+  assert.deepEqual(select([]).targetReadModes, ['legacy', 'combined']);
   assert.deepEqual(select(['--target-read-approval']), {
-    targetReadApprovalEnabled: true, compositionCases: [], optionalCases: []});
+    targetReadApprovalEnabled: true, targetReadModes: ['legacy'], compositionCases: [], optionalCases: []});
+  assert.deepEqual(select(['--target-read-combined']), {
+    targetReadApprovalEnabled: true, targetReadModes: ['combined'], compositionCases: [], optionalCases: []});
   assert.equal(select(['--two-source-read-approval']).targetReadApprovalEnabled, false);
   assert.deepEqual(select([]).compositionCases,
     ['source', 'infer', 'infer-model-approval', 'infer-text', 'infer-graph-node', 'infer-graph-edge', 'read-approval']);
@@ -906,7 +917,7 @@ test('three-Source packed approval publishes three distinct bound input names', 
   }
   const {files, options} = packedRecordApprovalInvocation({...packedSelection, env: {}});
   assert.deepEqual(files, ['scripts/fixtures/packed-record-approval-mock.mjs']);
-  assert.equal(options.expectedTests, 1);
+  assert.equal(options.requireAllPassed, true);
   assert.equal((options.env as NodeJS.ProcessEnv).ACTQL_RECORD_APPROVAL_MOCK_VARIANT, 'three-source');
   assert.equal((options.env as NodeJS.ProcessEnv).ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS, '1');
 });

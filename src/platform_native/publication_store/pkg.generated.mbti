@@ -302,6 +302,11 @@ pub(all) struct NativeSavedResultMaterialLease {
   release : () -> Result[Unit, NativePublicationStoreIssue]
 }
 
+type NativeStagedResult
+pub fn NativeStagedResult::append(Self, Bytes) -> Result[Unit, NativePublicationStoreIssue]
+pub fn NativeStagedResult::cancel(Self) -> Result[Unit, NativePublicationStoreIssue]
+pub fn NativeStagedResult::seal(Self, @publication_payload.PublicationPayloadRequest, String, Int32, Int32, observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue]) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
+
 type PayloadCleanupOwner
 pub fn PayloadCleanupOwner::pending(Self) -> Bool
 pub fn PayloadCleanupOwner::retry(Self) -> Result[Bool, NativePublicationStoreIssue]
@@ -340,6 +345,7 @@ type Store
 pub fn Store::acquire_payload_cleanup(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadCleanupOwner, NativePublicationStoreIssue]
 pub fn Store::begin_payload(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadWriter, NativePublicationStoreIssue]
 pub fn Store::begin_result_delivery(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int64, evidence? : NativePublicationFirstDeliveryEvidence?) -> Result[ResultDelivery, NativePublicationStoreIssue]
+pub fn Store::begin_result_staging(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int64) -> Result[NativeStagedResult, NativePublicationStoreIssue]
 pub fn Store::begin_run_payload(Self, @publication_payload.PublicationPayloadRequest, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[PayloadWriter, NativePublicationStoreIssue]
 pub fn Store::capacity_usage(Self) -> Result[@sqlite.NativeCapacityUsage, NativePublicationStoreIssue]
 pub fn Store::capture_wire_replay_in_write(Self) -> Bool
@@ -361,6 +367,7 @@ pub fn Store::journal_publication_current(Self, @sqlite.Database) -> Result[Unit
 pub fn Store::lookup_raw_custody_construction_inventory(Self, Int32, @run_publication.PublicationContract) -> @execution_relation.PreparationRepresentationUnits?
 pub fn Store::matches_original_operation(Self, @sqlite.NativeStoreOperationOriginal) -> Bool
 pub fn Store::model_raw_evidence_custody_construction(Self, @run_publication.BoundModelRawResponse) -> PrivateEvidenceCustodyConstruction?
+pub fn Store::note_result_publication_acknowledgement(Self, Array[String], String) -> Unit
 pub fn Store::observe_allocation(Self, (String) -> Unit) -> Unit
 pub fn[Issue] Store::observe_original_result_status(Self, @sqlite.NativeStoreWrite, String, String, String, String, String, @run_publication.CommittedPublicationLimits, (@run_publication.StoredCommittedResult) -> Result[Unit, Issue]) -> Result[Result[(@run_publication.PublicationContract, String)?, Issue], NativePublicationStoreIssue]
 pub fn Store::observe_publication_payload_facts(Self, Array[@run_publication.PublicationContract], Array[String], Int32, Int32, Int32) -> Result[Unit, NativePublicationStoreIssue]
