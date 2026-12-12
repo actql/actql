@@ -60,6 +60,15 @@ pub fn client_node_effect_model_journal_original(
 }
 
 ///|
+#export_name("clientNodeEffectCaptureModelJournalOriginal")
+pub fn client_node_effect_capture_model_journal_original(
+  capture : @publication_host.ClientEffectCaptureOriginal,
+  compiled : @publication_host.ClientCompiledRun,
+) -> @publication_host.ClientLocalNodeModelJournalOriginal? {
+  capture.model_journal_original(compiled)
+}
+
+///|
 type NodeModelCapacity = @model.ModelCallEntryJournalCapacity
 
 ///|

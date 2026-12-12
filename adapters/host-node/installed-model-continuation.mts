@@ -140,6 +140,7 @@ export type SelectNodeModelJournal = ((original: Readonly<{
   review: ReturnType<Control['admitRunEvidence']>;
   coversCapturedInputWorkspace(bytes: bigint): boolean;
 }>) => SelectedModelContinuationJournalPort) & Readonly<{
+  runEvidence?: NodeModelRunEvidence;
   readRunScopes(): ReturnType<typeof readNodeModelScopes>;
   restoredRunScopes?(): readonly SourceInventory[];
   unresolved(): boolean;

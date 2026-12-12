@@ -575,7 +575,7 @@ test('original composed Model binds only after the same completed keyed Source c
     assert.equal(context.capturedInput, capturedInput); return result;
   }};
   const run = new Function('p', `const {infer,captures,evidence,keyedFamily,
-    originalPreparation,originalModelComponent,acquired,originalModelSelection}=p;
+    originalPreparation,originalModelComponent,acquired,originalModelSelection,selectModelJournal}=p;
     let modelPlan=p.modelPlan;
     const current=()=>{},sourceFree=false,multiple=true,contentFamily=undefined;
     const restoredModelInput=undefined,modelToken=undefined,modelController=undefined;
@@ -585,7 +585,7 @@ test('original composed Model binds only after the same completed keyed Source c
     ${source.slice(prepare.start, prepare.end)}
     return prepareInferComponent();`);
   const inputs = {infer,captures,evidence,keyedFamily,modelPlan,originalPreparation,
-    originalModelComponent,acquired,originalModelSelection:selected};
+    originalModelComponent,acquired,originalModelSelection:selected,selectModelJournal:undefined};
   assert.equal(run(inputs), result); assert.deepEqual({admissions,binds}, {admissions:1,binds:1});
   refuse = true;
   assert.throws(() => run(inputs), error => error === primary);
@@ -825,7 +825,7 @@ test('acquired Model Source rechecks current after evidence preparation before t
 function inferOriginalComponentFixture({refusal} = {}) {
   const captures = [{logicalInput: {}}, {logicalInput: {}}], originals = [{}, {}];
   const evidence = originals.map(sourceEvidence => ({sourceEvidence}));
-  const occurrence = {}, admitted = {}, compiled = {}, operation = {}, custody = {};
+  const occurrence = {}, admitted = {}, compiled = {}, operation = {}, custody = {}, runEvidence = {};
   const calls = [];
   const control = {admitComposedInferSources(actual, sources, values, scope, start, end) {
     assert.strictEqual(actual, occurrence); assert.strictEqual(sources, captures);
@@ -842,7 +842,9 @@ function inferOriginalComponentFixture({refusal} = {}) {
     modelToken: undefined, restoredModelInput: undefined, originalModelSelection: undefined,
     originalPreparation: undefined, principalId: 'principal', signal: undefined, now: () => 'now', store: {},
     modelController: undefined, modelRecord: undefined, faultInjection: undefined,
+    selectModelJournal: {runEvidence},
     openNodeInferCaptureCustody(facts) {
+      assert.strictEqual(facts.originalRunEvidence, runEvidence);
       assert.strictEqual(facts.operation, operation); assert.strictEqual(facts.sourceEvidence[0], originals[0]);
       assert.strictEqual(facts.sourceEvidence[1], originals[1]); calls.push('retain'); return custody;
     }, openNodeComposedInferProvider(context) {

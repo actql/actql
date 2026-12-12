@@ -4,19 +4,25 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {access, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import {createRequire} from 'node:module';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {connect} from '../../packages/sdk/index.mjs';
-import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
+import {openInstalledRemoteHttpHost, publishInstalledEffect} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {salesforceEffectSiteHooks} from '../connectors/salesforce/host/installed-salesforce-effect-hooks.mjs';
 import {installedEffect, accountConfiguration, recordEntry} from
   '../connectors/salesforce/test/installed-salesforce-effect.fixture.mjs';
-import {modelConfiguration, registerCompositionModel} from '../../scripts/fixtures/composed-infer-effect-input.mjs';
+import {compositionExpectations, compositionProgram, databaseRows, modelConfiguration, publicFixtureEnvironment,
+  registerCompositionModel} from '../../scripts/fixtures/composed-infer-effect-input.mjs';
+import {installTwoSourceFixtures, loadTwoSourceFixtures, observeTwoSourceProvider} from
+  '../../scripts/fixtures/two-source-public-query.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {graphResultDataPolicy} from '../../scripts/fixtures/graph-infer-effect-input.mjs';
 
@@ -44,13 +50,8 @@ const programFor = mapping => ({version: 'actql/0.1', id: 'public-model-effect',
     from: {result: 'rows'}, id: 'id', set: {Name: {field: 'next_name'}}}}}}],
   results: {answer: {from: {stage: 'classify', result: 'rows'}}}});
 
-test('public Model approval leaves downstream Effect writes at zero until its own approval',
-  t => checkModelEffect(t, false));
-
-test('public Model resume reuses a sealed Effect source after one authorization failure',
-  t => checkModelEffect(t, true));
-
-async function checkModelEffect(t, failFirstCommit) {
+async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [],
+  configuredEffect = false, includeModel = true, failFirstCommit = false, leaseMs} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
   const sessions = new Set();
@@ -73,8 +74,10 @@ async function checkModelEffect(t, failFirstCommit) {
     // Neither permission approves the Model call or downstream Effect write.
     {entry_id: 'host-run-answer-read', outcome: 'allow', principal: {any_of: [owner]},
       connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/answer', 'run']},
+      resource: {any_of: sourceBacked ? ['result/updates', 'run'] : ['result/answer', 'run']},
       operation: {any_of: ['read']}, exclusions: []},
+    ...(sourceBacked ? [{entry_id: 'cancel-run', outcome: 'allow', principal: {any_of: [owner]},
+      connection: {all: true}, resource: {any_of: ['run']}, operation: {any_of: ['cancel']}, exclusions: []}] : []),
     {entry_id: 'run-acceptance', outcome: 'allow', principal: {all: true},
       connection: {all: true}, resource: {all: true}, operation: {any_of: ['write']}, exclusions: []},
     {entry_id: 'model-invocation', outcome: 'delegate', principal: {all: true},
@@ -83,8 +86,42 @@ async function checkModelEffect(t, failFirstCommit) {
   ]);
   const installed = await installedEffect(t, {principalId: owner,
     accountConfigurationWire: account,
+    ...(sourceBacked ? {connectorId: 'crm-main'} : {}),
     writes: [{resource: 'Test_Record__c', kind: 'update', fields: ['Name']}]});
-  const model = await modelConfiguration(JSON.parse(installed.baseEnvironmentWire));
+  const directory = join(root, 'state');
+  const effectProfilePath = join(installed.root, 'effect-profile.json');
+  const resolveEffectSecret = installed.options.resolveSecret;
+  let mapping;
+  if (configuredEffect) {
+    await writeFile(effectProfilePath, JSON.stringify(installed.profile));
+    const {mappings} = await publishInstalledEffect({
+      directory: join(root, 'publication-authoring'), effectProfilePath, resolveEffectSecret,
+    });
+    [mapping] = mappings;
+    await assert.rejects(access(join(directory, 'state', 'client.sqlite3')), {code: 'ENOENT'});
+  }
+  const baseEnvironment = JSON.parse(installed.baseEnvironmentWire);
+  const model = await modelConfiguration(baseEnvironment);
+  let sources, sourceObserver;
+  if (sourceBacked) {
+    const duckdb = createRequire(new URL('../connectors/duckdb/node/package.json', import.meta.url))('@duckdb/node-api');
+    const fixture = await loadTwoSourceFixtures(fileURLToPath(new URL('./fixtures/two-source', import.meta.url)));
+    fixture.rows = {...databaseRows, equal_content: databaseRows.left};
+    for (const side of ['left', 'right']) {
+      fixture.environments[side] = await publicFixtureEnvironment(fixture.environments[side],
+        baseEnvironment.host_policy_profile);
+    }
+    sources = await installTwoSourceFixtures({root: join(root, 'sources'), fixture, duckdb});
+    for (const side of delegatedSources) {
+      const profile = JSON.parse(await readFile(sources.profiles[side], 'utf8'));
+      const sourceAccount = JSON.parse(profile.accountConfigurationWire);
+      sourceAccount.entries[0].outcome = 'delegate';
+      profile.accountConfigurationWire = JSON.stringify(sourceAccount);
+      await writeFile(sources.profiles[side], JSON.stringify(profile));
+    }
+    sourceObserver = observeTwoSourceProvider(duckdb, sources.databases);
+    t.after(() => sourceObserver.restore());
+  }
   const reviewer = generateKeyPairSync('ed25519');
   const hostKey = generateKeyPairSync('ed25519');
   const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
@@ -93,21 +130,24 @@ async function checkModelEffect(t, failFirstCommit) {
   const observations = [];
   let failedEffectCommit = 0;
   const writes = () => installed.org.seen.filter(item => ['PATCH', 'POST'].includes(item.method));
-  let mapping;
   const runtimeSource = await readFile(new URL('./infer-operation.mjs', import.meta.url));
   const open = async () => {
-    const effect = await installed.load({accountConfigurationWire: account});
-    mapping ??= effect.mappings[0];
-    const site = createInstalledEffectSite({...salesforceEffectSiteHooks(effect),
-      privateEvidenceKey: Buffer.alloc(32, 7)});
-    const host = await openInstalledRemoteHttpHost({directory: join(root, 'state'),
+    const effect = configuredEffect ? undefined : await installed.load({accountConfigurationWire: account});
+    mapping ??= effect?.mappings[0];
+    const effectOptions = effect === undefined ? {effectProfilePath, resolveEffectSecret} : {
+      effectInstallation: createInstalledEffectSite({...salesforceEffectSiteHooks(effect),
+        privateEvidenceKey: Buffer.alloc(32, 7)}),
+    };
+    const host = await openInstalledRemoteHttpHost({directory,
       authenticate: header => header === 'Bearer fixture-owner' ? owner : undefined,
-      effectInstallation: site, modelInstallation: model.installation,
+      ...effectOptions,
+      ...(sources === undefined ? {} : {sourceProfilePaths: [sources.profiles.left, sources.profiles.right]}),
+      ...(includeModel ? {modelInstallation: model.installation,
       llm: {transport: moon => registerCompositionModel(moon, model.taskCid,
         score => modelInputs.push(score), {installation: model.installation,
-          runtimeSource, publicationControl: runtimeCore(moon).publicationControl})},
+          runtimeSource, publicationControl: runtimeCore(moon).publicationControl})}} : {}),
       resultDataPolicy: graphResultDataPolicy,
-      authorization: {accountConfiguration: account, leaseMs: 1000,
+      authorization: {accountConfiguration: account, ...(leaseMs === undefined ? {} : {leaseMs}),
         reviewers: [{keyId: signer.keyId, reviewerId: signer.reviewerId,
           principalId: owner, publicKey: pem(reviewer.publicKey)}], reviewReaders: [owner],
         hostKey: {keyId: 'host-key', privateKey: pem(hostKey.privateKey)},
@@ -132,25 +172,51 @@ async function checkModelEffect(t, failFirstCommit) {
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
       await host.close();
-      effect.close();
+      effect?.close();
       sessions.delete(session);
     }};
     sessions.add(session);
     return session;
   };
   installed.onClose(async () => { for (const session of [...sessions]) await session.close(); });
-  const waitFor = async check => {
+  const waitFor = async (check, boundary = 'Run state') => {
     const deadline = Date.now() + 20_000;
     do {
       const value = await check();
       if (value) return value;
       await new Promise(resolve => setTimeout(resolve, 25));
     } while (Date.now() < deadline);
-    throw new Error(`ModelEffectBoundaryTimeout: ${JSON.stringify(observations.slice(-12))}`);
+    // TAP may truncate long Error messages. Emit each event in order to keep the first failure.
+    for (const observation of observations) t.diagnostic(JSON.stringify(observation));
+    throw new Error(`ModelEffectBoundaryTimeout (${boundary}): ${observations.length} observations recorded`);
   };
+  return {root, modelInputs, writes, open, waitFor, signer, sourceObserver,
+    failedEffectCommits: () => failedEffectCommit, providerRequests: () => installed.org.seen.length, program() {
+    if (!sourceBacked) return programFor(mapping);
+    const program = compositionProgram(mapping.mappingRef);
+    if (!includeModel) {
+      const stage = program.stages.find(stage => stage.id === 'classify');
+      stage.steps = [stage.steps[0], stage.steps[1],
+        {derive: {risk: {literal: 'high'}}},
+        {filter: {eq: [{field: 'id'}, {literal: 2}]}},
+        {select: ['id', 'left_amount', 'right_amount', 'risk'], as: 'ordered'}];
+    }
+    return program;
+  }};
+}
+
+test('public Model approval leaves downstream Effect writes at zero until its own approval',
+  t => checkModelEffect(t, false));
+
+test('public Model resume reuses a sealed Effect source after one authorization failure',
+  t => checkModelEffect(t, true));
+
+async function checkModelEffect(t, failFirstCommit) {
+  const {modelInputs, writes, open, waitFor, signer, program, failedEffectCommits, providerRequests} =
+    await modelEffectFixture(t, {failFirstCommit, leaseMs: failFirstCommit ? 1_000 : undefined});
   let session = await open();
   const submissionRef = session.client.newSubmission({nonce: 'public-model-effect'});
-  let run = await session.client.start(programFor(mapping), {submissionRef});
+  let run = await session.client.start(program(), {submissionRef});
   const ref = run.ref;
   const modelCheckpoint = await waitFor(async () =>
     (await session.client.checkpoints()).items.find(item => item.kind === 'model_invocation'));
@@ -163,7 +229,7 @@ async function checkModelEffect(t, failFirstCommit) {
   assert.equal(modelAnswer.results[0].status, 'committed');
   const effectCheckpoint = await waitFor(async () =>
     (await session.client.checkpoints()).items.find(item => item.kind === 'effect_set'));
-  assert.equal(failedEffectCommit, failFirstCommit ? 1 : 0);
+  assert.equal(failedEffectCommits(), failFirstCommit ? 1 : 0);
   assert.equal(effectCheckpoint.subject.runId, modelCheckpoint.subject.runId);
   assert.equal(effectCheckpoint.subject.runDefinitionCid, ref.runDefinitionCid);
   assert.notEqual(effectCheckpoint.checkpointCid, modelCheckpoint.checkpointCid);
@@ -178,7 +244,7 @@ async function checkModelEffect(t, failFirstCommit) {
   assert.equal(writes().length, 0, 'A repeated Model resolution still grants no Effect authority');
   await session.close();
   session = await open();
-  run = await session.client.start(programFor(mapping), {submissionRef});
+  run = await session.client.start(program(), {submissionRef});
   assert.deepEqual(run.ref, ref);
   assert.deepEqual(modelInputs, [100, 200], 'Effect waiting restart must not rerun Model calls');
   assert.equal(writes().length, 0);
@@ -200,13 +266,183 @@ async function checkModelEffect(t, failFirstCommit) {
   assert.equal(writes().length, 1);
   await session.close();
   if (failFirstCommit) {
-    const requests = installed.org.seen.length;
+    const requests = providerRequests();
     session = await open();
     run = await session.client.attach(ref);
     assert.equal((await run.status()).run_id, terminal.run_id);
     assert.deepEqual(await run.result('answer').all(), expectedRows);
-    assert.equal(installed.org.seen.length, requests);
+    assert.equal(providerRequests(), requests);
     assert.equal(writes().length, 1);
     await session.close();
   }
 }
+
+function sourceCustody(root, runId) {
+  const db = new DatabaseSync(join(root, 'state', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const row = db.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`).get(runId);
+    const capacity = db.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects
+      FROM actql_capacity_usage WHERE namespace = 'client_model_resource_cut'`).get();
+    return {reservation: row === undefined ? undefined : Buffer.from(row.body),
+      bytes: capacity?.bytes ?? 0, objects: capacity?.objects ?? 0};
+  } finally { db.close(); }
+}
+
+for (const outcome of ['succeeded', 'cancelled']) {
+  test(`public Source and Model: Effect ${outcome} releases captured input before Host close`, async t => {
+    const {root, modelInputs, writes, open, waitFor, signer, program, sourceObserver} =
+      await modelEffectFixture(t, {sourceBacked: true, leaseMs: outcome === 'cancelled' ? 1_000 : undefined});
+    const {client} = await open();
+    const run = await client.start(program(), {submissionRef: client.newSubmission({nonce: `source-model-effect-${outcome}`})});
+    const checkpoint = kind => waitFor(async () => (await client.checkpoints()).items.find(item => item.kind === kind));
+    const model = await checkpoint('model_invocation');
+    const runId = model.subject.runId;
+    const sourceReads = () => {
+      const {sourceReadSessions, sourceReadCommands, sourceProviderOpens} = sourceObserver.snapshot();
+      return {sourceReadSessions, sourceReadCommands, sourceProviderOpens};
+    };
+    const beforeModel = sourceReads();
+    assert.equal(beforeModel.sourceReadSessions, 2);
+    assert.deepEqual(modelInputs, []);
+    assert.equal(writes().length, 0);
+    const modelAnswer = await client.resolveCheckpoints([{checkpoint: model, decision: 'approved'}], {signer});
+    assert.equal(modelAnswer.results[0].status, 'committed');
+    const effect = await checkpoint('effect_set');
+    assert.equal(effect.subject.runId, runId);
+    assert.deepEqual(modelInputs, compositionExpectations.modelInputs);
+    assert.equal(writes().length, 0);
+    assert.deepEqual(sourceReads(), beforeModel);
+
+    const held = sourceCustody(root, runId);
+    const {reservation} = held;
+    assert.ok(reservation);
+    assert.equal(reservation.readUInt32LE(0), 2);
+    const directory = join(root, 'state', 'checkpoints');
+    const capture = join(directory, 'attempts', `effect-${runId}.json`);
+    const ledger = JSON.parse(await readFile(capture, 'utf8'));
+    assert.equal(ledger.holdings.length, 2);
+    const originals = await Promise.all(ledger.holdings.map(async item => {
+      const holding = join(directory, 'private-store', 'physical-holdings', `${item.holding_cid.slice(7)}.json`);
+      const original = JSON.parse(await readFile(holding, 'utf8'));
+      assert.equal(original.objects.length, 1);
+      const object = join(directory, 'private-store', 'objects', original.objects[0].cid.slice(7));
+      return {holding, object, bytes: (await stat(object)).size};
+    }));
+    assert.equal(reservation.readUInt32LE(4), originals.reduce((bytes, original) => bytes + original.bytes, 0));
+
+    if (outcome === 'succeeded') {
+      const answer = await client.resolveCheckpoints([{checkpoint: effect, decision: 'approved'}],
+        {signer: {...signer, authorityScopeCid: run.ref.authorityScopeCid}});
+      assert.equal(answer.results[0].status, 'committed');
+    } else {
+      assert.equal((await run.cancel()).kind, 'accepted');
+    }
+    const terminal = await waitFor(async () => {
+      const state = await run.status();
+      return state.status === outcome ? state : undefined;
+    });
+    assert.equal(terminal.run_id, runId);
+    if (outcome === 'succeeded') {
+      assert.deepEqual(await run.result('updates').all(), compositionExpectations.updates);
+    }
+    const released = await waitFor(() => {
+      const current = sourceCustody(root, runId);
+      return current.reservation === undefined ? current : undefined;
+    }, 'Source capture reservation retirement');
+    assert.equal(held.bytes - released.bytes, reservation.readUInt32LE(4));
+    assert.equal(held.objects - released.objects, reservation.readUInt32LE(0));
+    for (const path of [capture, ...originals.flatMap(({holding, object}) => [holding, object])]) {
+      await waitFor(async () => access(path).then(() => false, error => {
+        if (error.code !== 'ENOENT') throw error;
+        return true;
+      }));
+    }
+    assert.deepEqual(sourceReads(), beforeModel);
+    assert.deepEqual(modelInputs, compositionExpectations.modelInputs);
+    assert.deepEqual(writes().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body)})),
+      outcome === 'succeeded' ? compositionExpectations.writes : []);
+    t.diagnostic(`Source capacity before and after retirement: ${held.bytes} → ${released.bytes} bytes, ` +
+      `${held.objects} → ${released.objects} objects`);
+  });
+}
+
+for (const includeModel of [true, false]) test(includeModel
+  ? 'public Source approval survives reopen and still requires separate Model and Effect approvals'
+  : 'public approval of two Sources survives reopen before a separate Effect approval', async t => {
+  const {root, modelInputs, writes, open, waitFor, sourceObserver, signer, program} =
+    await modelEffectFixture(t, {sourceBacked: true, delegatedSources: includeModel ? ['right'] : ['left', 'right'],
+      configuredEffect: true, includeModel});
+  let session = await open();
+  const submissionRef = session.client.newSubmission({nonce: 'delegated-right-source'});
+  let run = await session.client.start(program(), {submissionRef});
+  const ref = run.ref;
+  const reopen = async () => {
+    await session.close();
+    session = await open();
+    run = await session.client.start(program(), {submissionRef});
+    assert.deepEqual(run.ref, ref);
+  };
+  const checkpoint = (kind, after) => waitFor(async () => {
+    const {items} = await session.client.checkpoints();
+    const item = items.find(row => row.kind === kind && row.checkpointCid !== after);
+    if (item !== undefined) return item;
+    const state = await run.status();
+    assert.ok(!['failed', 'cancelled', 'succeeded'].includes(state.status), JSON.stringify(state));
+  }, kind);
+  const approval = (item, options = signer) => session.client.resolveCheckpoints(
+    [{checkpoint: item, decision: 'approved'}], {signer: options});
+  const reads = () => sourceObserver.snapshot().sourceReadCommands.map(({database}) => database.split('/').at(-1));
+  const first = await checkpoint('read_access');
+  let source = first;
+  assert.equal(source.subject.runDefinitionCid, ref.runDefinitionCid);
+  if (!includeModel) {
+    assert.deepEqual(reads(), []);
+    await reopen();
+    assert.equal((await approval(first)).results[0].status, 'committed');
+    source = await checkpoint('read_access', first.checkpointCid);
+    assert.equal(source.subject.runId, first.subject.runId);
+  }
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.deepEqual(modelInputs, []);
+  assert.equal(writes().length, 0);
+
+  await reopen();
+  assert.equal((await approval(source)).results[0].status, 'committed');
+  let effect;
+  if (includeModel) {
+    const model = await checkpoint('model_invocation');
+    assert.equal(model.subject.runId, source.subject.runId);
+    assert.deepEqual(reads(), ['left.duckdb', 'right.duckdb']);
+    assert.deepEqual(modelInputs, []);
+    assert.equal(writes().length, 0);
+    await reopen();
+    assert.equal((await approval(model)).results[0].status, 'committed');
+    effect = await checkpoint('effect_set');
+  } else {
+    effect = await checkpoint('effect_set');
+    await reopen();
+  }
+  const expectedModelInputs = includeModel ? compositionExpectations.modelInputs : [];
+  assert.deepEqual(reads(), ['left.duckdb', 'right.duckdb']);
+  assert.equal(effect.subject.runId, source.subject.runId);
+  assert.deepEqual(modelInputs, expectedModelInputs);
+  assert.equal(writes().length, 0);
+  assert.equal((await approval(effect, {...signer, authorityScopeCid: ref.authorityScopeCid})).results[0].status,
+    'committed');
+  const terminal = await waitFor(async () => {
+    const state = await run.status();
+    return ['failed', 'cancelled', 'succeeded'].includes(state.status) ? state : undefined;
+  }, 'Source, Model and Effect completion');
+  assert.equal(terminal.status, 'succeeded', JSON.stringify(terminal));
+  assert.equal(terminal.run_id, source.subject.runId);
+  await reopen();
+  assert.deepEqual(await run.result('updates').all(), compositionExpectations.updates);
+  assert.deepEqual(reads(), ['left.duckdb', 'right.duckdb']);
+  assert.deepEqual(modelInputs, expectedModelInputs);
+  assert.deepEqual(writes().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body)})),
+    compositionExpectations.writes);
+  const files = await readdir(join(root, 'state'), {recursive: true});
+  assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')).sort(),
+    [join('publication', '.actql-publication-owner.sqlite3'), join('state', 'client.sqlite3')]);
+});

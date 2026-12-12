@@ -2,10 +2,12 @@
 // The installed Source reader and Journal still own physical entry and cleanup.
 import {recordCheckpointApproval} from '../host-common/checkpoint-approval.mjs';
 import {contentCid} from './local-account-config.mjs';
-import {capturedValueCid, computationSourceCheckpointId, fail, IDENTIFIER, occurrenceIdentity, occurrenceKey} from './client-checkpoint-admission-inputs.mjs';
+import {capturedValueCid, fail, IDENTIFIER, occurrenceIdentity, occurrenceKey} from './client-checkpoint-admission-inputs.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 
 import type {CapturedOccurrence} from './client-checkpoint-admission-inputs.mjs';
 import type {createCheckpointHeldRecovery} from './client-checkpoint-held-recovery.mjs';
+import type {EffectAuthorizationJournal} from './client-checkpoints.mjs';
 import type {createLocalAuthorizationGate as installGate} from './local-account-config.mjs';
 import type {openContinuationEvidence} from './local-continuation-evidence.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
@@ -18,9 +20,11 @@ type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
 type View = NonNullable<ReturnType<Journal['inspect']>>;
 type SourceCaptureView = Pick<View, 'prepareAttemptId' | 'runId' | 'runDefinitionCid'> & Readonly<{kind: string}>;
 type Deferral = NonNullable<Options['deferral']>;
-type AuthorizationInput = Readonly<{
+export type ComputationSourceAuthorization = Readonly<{
   runId: string; runDefinitionCid: string; unitId: string; occurrence: CapturedOccurrence;
   declaredResults: readonly string[]; continuation(): Promise<string> | string; beforeDefer(): unknown;
+}>;
+type AuthorizationInput = ComputationSourceAuthorization & Readonly<{
   journalPort?: Pick<Journal, 'persistCheckpoint' | 'submitResolution'>;
 }>;
 type Ports = Readonly<{
@@ -52,93 +56,114 @@ export function createCheckpointSourceSelection<Installed extends Source>({sourc
   return installedSource;
 }
 
-export function createCheckpointComputationSource({installedSource, createLocalAuthorizationGate,
-  journal, evidence, accountConstruction, decisionOptions, decide, answeringAuthorities,
-  authorities, binding, authorityScopeCid, ownerPrincipal, now, maxReviewBytes, checkpointTtlMs}: Ports) {
-  return {
-    // A Source read inside an admitted Effect Run uses the same durable
-    // Run-unit owner as Effect commit, but its own Source account and exact
-    // acquisition occurrence. An Effect answer is never a read permit.
-    async computationSourceAuthorization({runId, runDefinitionCid, unitId,
-      occurrence, declaredResults, continuation, beforeDefer, journalPort = journal}: AuthorizationInput) {
-      // The checked Program/Plan owns Source cardinality. This original port's
-      // ordinal is not a second Host limit on the number of acquired Sources.
-      if (!IDENTIFIER.test(runId ?? '') || !IDENTIFIER.test(unitId ?? '') ||
-          typeof runDefinitionCid !== 'string' ||
-          typeof continuation !== 'function' || typeof beforeDefer !== 'function' ||
-          !Array.isArray(declaredResults) ||
-          ![occurrence?.stage, occurrence?.input, occurrence?.task]
-            .every(value => Number.isSafeInteger(value) && value! >= 0)) {
-        fail('InvalidComputationSourceContinuation');
-      }
-      occurrence = JSON.parse(JSON.stringify(occurrence));
-      const freeze = (value: unknown) => {
-        if (value !== null && typeof value === 'object') {
-          for (const item of Object.values(value)) freeze(item);
-          Object.freeze(value);
+type SourceAuthorizationOwner = Omit<Ports, 'journal' | 'evidence'> & Readonly<{
+  journalPort: NonNullable<AuthorizationInput['journalPort']> | EffectAuthorizationJournal;
+  runValidUntil?: string;
+  hold(runId: string, runDefinitionCid: string, reviewWire: string, continuationWire: string):
+    PromiseLike<readonly string[]>;
+}>;
+
+// A Source authorizes its own acquisition tuple and occurrence on the
+// admitted Run. The Journal owner supplies the exact persistence operation.
+export async function openComputationSourceAuthorization({installedSource,
+  createLocalAuthorizationGate, journalPort, hold, accountConstruction, decisionOptions,
+  decide, answeringAuthorities, authorities, binding, authorityScopeCid, ownerPrincipal,
+  now, maxReviewBytes, checkpointTtlMs, runValidUntil}: SourceAuthorizationOwner,
+  {runId, runDefinitionCid, unitId, occurrence, declaredResults,
+    continuation, beforeDefer}: ComputationSourceAuthorization) {
+  // The checked Program/Plan owns Source cardinality. This original port's
+  // ordinal is not a second Host limit on the number of acquired Sources.
+  if (!IDENTIFIER.test(runId ?? '') || !IDENTIFIER.test(unitId ?? '') ||
+      typeof runDefinitionCid !== 'string' ||
+      typeof continuation !== 'function' || typeof beforeDefer !== 'function' ||
+      !Array.isArray(declaredResults) ||
+      ![occurrence?.stage, occurrence?.input, occurrence?.task]
+        .every(value => Number.isSafeInteger(value) && value! >= 0)) {
+    fail('InvalidComputationSourceContinuation');
+  }
+  occurrence = JSON.parse(JSON.stringify(occurrence));
+  const freeze = (value: unknown) => {
+    if (value !== null && typeof value === 'object') {
+      for (const item of Object.values(value)) freeze(item);
+      Object.freeze(value);
+    }
+    return value;
+  };
+  freeze(occurrence);
+  declaredResults = Object.freeze([...declaredResults]);
+  const {configuration, gate: current} = installedSource(occurrence);
+  const scope = Object.freeze({version: 'actql-effect-source-read-scope/0.1',
+    run_definition_cid: runDefinitionCid, unit_id: unitId,
+    authority_scope_cid: authorityScopeCid,
+    principal_id: ownerPrincipal, occurrence});
+  const scopeCid = contentCid(scope);
+  const read = await createLocalAuthorizationGate({accountConstruction,
+    accountConfiguration: configuration.accountConfiguration,
+    context: configuration.context, ...decisionOptions, decide,
+    answeringAuthorities: answeringAuthorities ?? authorities.map(item => item.reviewerId),
+    deferral: {journal: journalPort as typeof journalPort & Deferral['journal'], authorities, binding,
+      async describe(view) {
+        if (view.boundary !== 'acquisition' ||
+            view.subject.subject_cid !== scopeCid) {
+          fail('InvalidComputationSourceCheckpointBoundary');
         }
-        return value;
-      };
-      freeze(occurrence);
-      declaredResults = Object.freeze([...declaredResults]);
-      const {configuration, gate: current} = installedSource(occurrence);
-      const scope = Object.freeze({version: 'actql-effect-source-read-scope/0.1',
-        run_definition_cid: runDefinitionCid, unit_id: unitId,
-        authority_scope_cid: authorityScopeCid,
-        principal_id: ownerPrincipal, occurrence});
-      const scopeCid = contentCid(scope);
-      const read = await createLocalAuthorizationGate({accountConstruction,
-        accountConfiguration: configuration.accountConfiguration,
-        context: configuration.context, ...decisionOptions, decide,
-        answeringAuthorities: answeringAuthorities ?? authorities.map(item => item.reviewerId),
-        deferral: {journal: journalPort as typeof journalPort & Deferral['journal'], authorities, binding,
-          async describe(view) {
-            if (view.boundary !== 'acquisition' ||
-                view.subject.subject_cid !== scopeCid) {
-              fail('InvalidComputationSourceCheckpointBoundary');
-            }
-            // The acquisition owner confirms durable custody before the
-            // continuation may refer to any earlier completed Source.
-            await beforeDefer();
-            const wire = await continuation();
-            if (typeof wire !== 'string') fail('InvalidComputationSourceContinuation');
-            const reviewWire = JSON.stringify({scope,
-              configuration_cid: current.configurationCid,
-              context_cid: current.contextCid});
-            if (Buffer.byteLength(reviewWire) > maxReviewBytes) fail('CheckpointReviewTooLarge');
-            const refs = await evidence.hold(`effect-${runId}`, runDefinitionCid, [
-              {name: 'review_projection', wire: reviewWire},
-              {name: 'continuation_record', wire},
-            ]);
-            const created = now();
-            return {priorStatus: 'running', declaredResults, body: {
-              checkpoint_id: computationSourceCheckpointId(runId, scopeCid),
-              run_id: runId, run_definition_cid: runDefinitionCid,
-              continuation_state_cid: refs[1],
-              subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
-                continuation: 'resume_unit'},
-              kind: 'read_access',
-              required_artifact: {artifact_type: 'read_scope', artifact_cid: scopeCid},
-              review_projection_cid: refs[0],
-              human_summary: `Read ${occurrence.checkedSource.sourceRef} for Run ${runId}`,
-              created_at: new Date(created).toISOString(),
-              expires_at: new Date(created + checkpointTtlMs).toISOString(),
-            }};
-          },
-        }});
-      if (read.configurationCid !== current.configurationCid ||
-          read.contextCid !== current.contextCid) {
-        read.close();
-        fail('SourceCheckpointConfigurationChanged');
-      }
-      return Object.freeze({scopeCid,
-        assertCurrent: () => read.assertConfigurationCurrent(),
-        authorize: (options?: Parameters<Gate['authorize']>[2]) => read.authorize('acquisition', occurrence.readTuple,
-          {...options, subjectCid: scopeCid}),
-        resume: (options?: Parameters<Gate['resume']>[2]) => read.resume('acquisition', occurrence.readTuple,
-          {...options, subjectCid: scopeCid}),
-        close: () => read.close(),
-      });
+        const runtime = await loadCheckpointRuntime();
+        const checkpointId = runtime.effectSourceReadCheckpointId(runId, scopeCid);
+        if (checkpointId === undefined) fail('InvalidComputationSourceContinuation');
+        // The acquisition owner confirms durable custody before the
+        // continuation may refer to any earlier completed Source.
+        await beforeDefer();
+        const wire = await continuation();
+        if (typeof wire !== 'string') fail('InvalidComputationSourceContinuation');
+        const reviewWire = JSON.stringify({scope,
+          configuration_cid: current.configurationCid,
+          context_cid: current.contextCid});
+        if (Buffer.byteLength(reviewWire) > maxReviewBytes) fail('CheckpointReviewTooLarge');
+        const refs = await hold(runId, runDefinitionCid, reviewWire, wire);
+        const created = now();
+        const expires = runValidUntil === undefined ? created + checkpointTtlMs
+          : Math.min(created + checkpointTtlMs, Date.parse(runValidUntil) - 1);
+        if (!Number.isFinite(expires) || expires <= created) fail('RequestedEffectStopLifetimeUnavailable');
+        return {priorStatus: 'running', declaredResults, body: {
+          checkpoint_id: checkpointId,
+          run_id: runId, run_definition_cid: runDefinitionCid,
+          continuation_state_cid: refs[1],
+          subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
+            continuation: 'resume_unit'},
+          kind: 'read_access',
+          required_artifact: {artifact_type: 'read_scope', artifact_cid: scopeCid},
+          review_projection_cid: refs[0],
+          human_summary: `Read ${occurrence.checkedSource.sourceRef} for Run ${runId}`,
+          created_at: new Date(created).toISOString(),
+          expires_at: new Date(expires).toISOString(),
+        }};
+      },
+    }});
+  if (read.configurationCid !== current.configurationCid ||
+      read.contextCid !== current.contextCid) {
+    read.close();
+    fail('SourceCheckpointConfigurationChanged');
+  }
+  return Object.freeze({scopeCid,
+    assertCurrent: () => read.assertConfigurationCurrent(),
+    authorize: (options?: Parameters<Gate['authorize']>[2]) => read.authorize('acquisition', occurrence.readTuple,
+      {...options, subjectCid: scopeCid}),
+    resume: (options?: Parameters<Gate['resume']>[2]) => read.resume('acquisition', occurrence.readTuple,
+      {...options, subjectCid: scopeCid}),
+    close: () => read.close(),
+  });
+}
+
+export function createCheckpointComputationSource({journal, evidence, ...owner}: Ports) {
+  return {
+    computationSourceAuthorization({journalPort = journal, ...source}: AuthorizationInput) {
+      return openComputationSourceAuthorization({...owner, journalPort,
+        hold: (runId, runDefinitionCid, reviewWire, continuationWire) =>
+          evidence.hold(`effect-${runId}`, runDefinitionCid, [
+            {name: 'review_projection', wire: reviewWire},
+            {name: 'continuation_record', wire: continuationWire},
+          ]),
+      }, source);
     },
     async retainComputationSource(runId: string, runDefinitionCid: string, wire: string) {
       if (!IDENTIFIER.test(runId ?? '') || typeof runDefinitionCid !== 'string') {

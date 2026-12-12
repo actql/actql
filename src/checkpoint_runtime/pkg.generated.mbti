@@ -56,6 +56,8 @@ pub fn decide_resume_fence(ResumeIntentView, ResumeClaim, Int64) -> ResumeFenceA
 
 pub fn effect_settlement_completion_allowed(@run_publication.RunOutcomeStatus) -> Bool
 
+pub fn effect_source_read_checkpoint_id(String, String) -> String?
+
 pub fn effect_target_read_checkpoint_id(String, Int32) -> String
 
 pub fn inspect_stored_checkpoint_decision(String, WireLimits) -> Result[StoredCheckpointDecision, ResolutionIssue]
@@ -121,6 +123,8 @@ pub fn resolution_run_status(ResolutionDecision) -> @run_publication.RunOutcomeS
 pub fn resume_completion_allowed(@run_publication.RunOutcomeStatus) -> Bool
 
 pub fn resume_intent_id(String, String, WireLimits) -> String?
+
+pub fn resume_lease_deadline(Int64, Int64) -> Result[Int64, ResumeIssue]
 
 pub fn resumed_approval(String, WireLimits) -> Result[ResumedApproval, ResolutionIssue]
 

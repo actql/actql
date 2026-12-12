@@ -40,6 +40,7 @@ pub fn prepare_client_checkpoint_replacement(
     ClientEffectCaptureOriginal,
     FixedArray[ClientEffectDispatchClaim],
   )? = None,
+  source_review? : String,
 ) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue] {
   let (run, policy, observation) = match
     decode_client_run_journal_row_with_observation_originals(
@@ -98,9 +99,21 @@ pub fn prepare_client_checkpoint_replacement(
     return Err(ReplacementOriginalChanged)
   }
   let authorized = match model_lease {
-    None =>
+    None => {
+      let source = source_read_identity_matches(previous.artifact)
+      let source_entered = source &&
+        previous.source_read_entered_generation == Some(claim.generation) &&
+        approval
+        .map(decision => @checkpoint.resumed_approval_current(decision, at))
+        .unwrap_or(false)
       @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
-      @checkpoint.FenceCurrent
+      @checkpoint.FenceCurrent &&
+      (!source || source_entered) &&
+      (
+        next_binding is None ||
+        (source_entered && next.checkpoint.kind == @checkpoint.ModelInvocation)
+      )
+    }
     Some(lease) =>
       claim == lease.claim &&
       (
@@ -214,15 +227,37 @@ pub fn prepare_client_checkpoint_replacement(
         next: step.record,
       })
     }
-    guard claims.is_empty() &&
-      next.checkpoint.kind == @checkpoint.ReadAccess &&
-      next.checkpoint.phase == @checkpoint.Preflight &&
+    let subject_current = if is_source_read_checkpoint_id(
+        next.checkpoint.checkpoint_id,
+      ) {
+      let limits = client_checkpoint_journal_limits()
+      guard source_review is Some(review) &&
+        effect_authorization is Some(authorization) &&
+        @scalar.admit_utf8_length(review, limits.max_wire_bytes) is Ok(bytes) else {
+        return Err(ReplacementOriginalChanged)
+      }
+      if !fund(4 * bytes, bytes.min(limits.max_nodes), limits.max_depth) {
+        return Err(ReplacementCapacityExceeded)
+      }
+      matches_client_effect_source_read_review(
+        run.request,
+        capture.materials,
+        next,
+        authorization,
+        review,
+      )
+    } else {
       validate_client_effect_checkpoint_subject(
         capture.materials.allowed,
         run.definition,
         next,
       )
-      is Ok(_) &&
+      is Ok(_)
+    }
+    guard claims.is_empty() &&
+      next.checkpoint.kind == @checkpoint.ReadAccess &&
+      next.checkpoint.phase == @checkpoint.Preflight &&
+      subject_current &&
       validate_client_effect_checkpoint_lifetime(
         capture.materials.allowed,
         run.definition,
@@ -242,7 +277,7 @@ pub fn prepare_client_checkpoint_replacement(
       next,
       previous.declared_results,
       [],
-      binding,
+      next_binding.unwrap_or(binding),
       at,
       limits,
       effect_authorization~,

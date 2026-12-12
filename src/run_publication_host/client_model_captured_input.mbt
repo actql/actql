@@ -159,6 +159,24 @@ pub fn ClientLocalNodeValuesStartStep::effect_model_journal_original(
 }
 
 ///|
+pub fn ClientEffectCaptureOriginal::model_journal_original(
+  self : Self,
+  compiled : ClientCompiledRun,
+) -> ClientLocalNodeModelJournalOriginal? {
+  guard compiled.compilation is Effects(allowed) &&
+    physical_equal(allowed, self.materials.allowed) &&
+    client_compiled_run_has_infers(compiled) else {
+    return None
+  }
+  Some({
+    compiled,
+    request: self.request,
+    definition: self.materials.run_definition,
+    publication: self.publication,
+  })
+}
+
+///|
 pub fn client_model_captured_input_receipt(
   run_id : String,
   run_definition_cid : String,

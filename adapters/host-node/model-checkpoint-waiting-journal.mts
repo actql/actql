@@ -29,9 +29,8 @@ type Authority = Pick<Run, 'current'> & Readonly<{
   fund_construction: Run['fundEvidence'];
 }>;
 type Storage = Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund: Run['fundEvidence']};
-type Predecessor = Readonly<{
-  previous_id: string; store_binding: string; lease: object; clock(): bigint;
-}>;
+type Predecessor = Readonly<{previous_id: string; store_binding: string; clock(): bigint}> &
+  (Readonly<{lease: object; source_read?: never}> | Readonly<{source_read(): object; lease?: never}>);
 type Input = Pick<Run, 'compiled' | 'request' | 'definition' | 'scope' | 'review'> &
   Pick<GateBody, 'continuation' | 'at' | 'authorities' | 'binding'> & Readonly<{
     body: string; decision_subject_cid: string; configuration_cid?: string; replaces?: Predecessor;

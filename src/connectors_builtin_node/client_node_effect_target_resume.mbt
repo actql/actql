@@ -3,8 +3,10 @@ pub struct ClientNodeTargetReadResume {
   input : ClientNodeEffectResumeAdmissionInput
   original : @publication_host.ClientEffectResumeSubmission
   continuation : String
+  kind : String
   priv admission : @publication_host.ClientEffectResumeAdmission
   priv points : @publication_host.ClientJournalPointSelection
+  priv source_entered : Bool
 }
 
 ///|
@@ -15,17 +17,17 @@ pub(all) struct ClientNodeTargetCheckpointReplacement {
 }
 
 ///|
-fn read_node_closed_target_checkpoint(
+fn read_node_closed_read_checkpoint(
   loan : @node_sqlite.SqliteRecordLoan,
   target : ClientNodeCheckpointResumeTarget,
   binding : @checkpoint.ResumeBinding,
   access : ClientNodeEffectJournalAccess,
   selected? : @publication_host.ClientJournalPointSelection,
 ) -> Result[
-  @publication_host.ClientEffectClosedOriginal?,
+  (@publication_host.ClientEffectClosedOriginal, String)?,
   ClientNodeEffectResolutionIssue,
 ] {
-  read_node_closed_target_by_locator(
+  read_node_closed_read_by_locator(
     loan,
     target.scope,
     target.checkpoint_id,
@@ -33,11 +35,12 @@ fn read_node_closed_target_checkpoint(
     binding,
     access,
     selected?,
-  ).bind(closed => {
+  ).bind(selection => {
+    let (closed, _) = selection
     if closed.checkpoint.artifact.checkpoint_cid != target.checkpoint_cid {
       Err(Changed)
     } else {
-      Ok(Some(closed))
+      Ok(Some(selection))
     }
   })
 }
@@ -55,6 +58,37 @@ fn read_node_closed_target_by_locator(
   @publication_host.ClientEffectClosedOriginal,
   ClientNodeEffectResolutionIssue,
 ] {
+  read_node_closed_read_by_locator(
+    loan,
+    scope,
+    checkpoint_id,
+    run_definition_cid,
+    binding,
+    access,
+    selected?,
+  ).bind(selection => {
+    let (closed, kind) = selection
+    if kind == "target" {
+      Ok(closed)
+    } else {
+      Err(Changed)
+    }
+  })
+}
+
+///|
+fn read_node_closed_read_by_locator(
+  loan : @node_sqlite.SqliteRecordLoan,
+  scope : ClientNodeEffectCheckpointScope,
+  checkpoint_id : String,
+  run_definition_cid : String,
+  binding : @checkpoint.ResumeBinding,
+  access : ClientNodeEffectJournalAccess,
+  selected? : @publication_host.ClientJournalPointSelection,
+) -> Result[
+  (@publication_host.ClientEffectClosedOriginal, String),
+  ClientNodeEffectResolutionIssue,
+] {
   read_node_configured_checkpoint_from_loan(
     loan,
     scope,
@@ -64,13 +98,17 @@ fn read_node_closed_target_by_locator(
     false,
     selected?,
   ).bind(value => {
-    guard value is Some(TargetReadReview(ClosedEffect(closed))) &&
-      closed.checkpoint.artifact.checkpoint.subject
+    let (closed, kind) = match value {
+      Some(TargetReadReview(ClosedEffect(closed))) => (closed, "target")
+      Some(SourceReadReview(ClosedEffect(closed))) => (closed, "source")
+      _ => return Err(Changed)
+    }
+    guard closed.checkpoint.artifact.checkpoint.subject
       is @checkpoint.RunUnit(run_definition_cid=actual, ..) &&
       actual == run_definition_cid else {
       return Err(Changed)
     }
-    Ok(closed)
+    Ok((closed, kind))
   })
 }
 
@@ -130,14 +168,14 @@ pub fn client_open_node_target_read_resume(
   let outcome = journal.commit_run_write(
     rows => {
       let sampled_at = clock()
-      guard read_node_closed_target_checkpoint(
+      guard read_node_closed_read_checkpoint(
           rows.record_reader(),
           target,
           binding,
           access,
         )
-        is Ok(Some(closed)) &&
-        closed.pending_approved_target_run() is Some(_) &&
+        is Ok(Some((closed, _))) &&
+        closed.pending_approved_read_run() is Some(_) &&
         closed.approval is Some(approval) &&
         @admitted.epoch_milliseconds_timestamp(sampled_at) is Some(at) &&
         @checkpoint.resumed_approval_current(approval, at) &&
@@ -177,14 +215,14 @@ pub fn client_open_node_target_read_resume(
     .read_snapshot(rows => {
       access.assert_current()
       let points = @publication_host.new_client_journal_point_selection()
-      guard read_node_closed_target_checkpoint(
+      guard read_node_closed_read_checkpoint(
           rows.record_reader(),
           target,
           binding,
           access,
           selected=points,
         )
-        is Ok(Some(closed)) &&
+        is Ok(Some((closed, kind))) &&
         closed.admit_resume(input.intent_id, input.claim, binding, clock())
         is Ok(admission) else {
         return Err(Changed)
@@ -217,7 +255,15 @@ pub fn client_open_node_target_read_resume(
       )
       .bind(original => {
         read_node_target_continuation(rows, closed.checkpoint.artifact, storage).map(continuation => {
-            Some({ input, original, continuation, admission, points, })
+            Some({
+              input,
+              original,
+              continuation,
+              kind,
+              admission,
+              points,
+              source_entered: false,
+            })
           },
         )
       })
@@ -232,31 +278,343 @@ pub fn client_open_node_target_read_resume(
 /// match them under a fresh Read and recheck the lease and approval clock.
 #export_name("clientNodeTargetReadResumeCurrent")
 pub fn client_node_target_read_resume_current(
-  journal : @node_journal.Journal,
+  rows : @node_sqlite.SqliteRecordLoan,
   opened : ClientNodeTargetReadResume,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> @node_journal.HostError? {
-  match
-    journal.read_snapshot(rows => {
-      let sampled = clock()
-      if sampled >= opened.admission.lease_expires_ms {
-        return Some(node_effect_journal_error("ResumeClaimStale"))
-      }
-      guard @admitted.epoch_milliseconds_timestamp(sampled) is Some(at) else {
-        return Some(node_effect_journal_error("ResumeClaimStale"))
-      }
-      node_target_approval_current_issue(
-        rows.record_reader(),
-        opened.points,
-        opened.admission.approval,
-        at,
-        access.current,
-      )
-    }) {
-    Ok(issue) => issue
-    Err(cause) => Some(cause)
+  let sampled = clock()
+  if sampled >= opened.admission.lease_expires_ms {
+    return Some(node_effect_journal_error("ResumeClaimStale"))
   }
+  guard @admitted.epoch_milliseconds_timestamp(sampled) is Some(at) else {
+    return Some(node_effect_journal_error("ResumeClaimStale"))
+  }
+  node_target_approval_current_issue(
+    rows,
+    opened.points,
+    opened.admission.approval,
+    at,
+    access.current,
+  )
+}
+
+///|
+pub(all) struct ClientNodeSourceReadApproval {
+  intent_id : String
+  claimant : String
+  generation : Int64
+  checkpoint_cid : String
+  resolution_cid : String
+  verified_resolution_cid : String
+  scope_cid : String
+  decision_subject_cid : String
+  configuration_cid : String?
+  reviewer_id : String
+  requested_claims : FixedArray[String]
+  observed_claims : FixedArray[String]
+  lease_expires_ms : Int64
+  approval_expires_at : String?
+  admitted_at : String
+}
+
+///|
+/// Project only the checked Source claim's original admission to the gate.
+#export_name("clientNodeSourceReadApproval")
+pub fn client_node_source_read_approval(
+  opened : ClientNodeTargetReadResume,
+) -> Result[ClientNodeSourceReadApproval, ClientNodeEffectResolutionIssue] {
+  guard opened.kind == "source" else { return Err(Changed) }
+  let { admission, input, .. } = opened
+  let approval = admission.approval
+  Ok({
+    intent_id: admission.intent_id,
+    claimant: admission.claim.claimant,
+    generation: admission.claim.generation,
+    checkpoint_cid: input.checkpoint_cid,
+    resolution_cid: approval.resolution_cid,
+    verified_resolution_cid: approval.verified_resolution_cid,
+    scope_cid: admission.checkpoint.checkpoint.required_artifact_cid,
+    decision_subject_cid: admission.authorization.decision_subject_cid,
+    configuration_cid: admission.authorization.configuration_cid,
+    reviewer_id: approval.reviewer_id,
+    requested_claims: FixedArray::from_array(
+      admission.authorization.requested_claims.map(
+        @checkpoint.checkpoint_requirement_token,
+      ),
+    ),
+    observed_claims: FixedArray::from_array(approval.claims),
+    lease_expires_ms: admission.lease_expires_ms,
+    approval_expires_at: approval.expires_at,
+    admitted_at: admission.admitted_at,
+  })
+}
+
+///|
+/// Fence the protected Source read in a Write. Unknown commit stays a
+/// refusal. Only a confirmed successor can be used by the provider.
+#export_name("clientEnterNodeSourceRead")
+pub fn client_enter_node_source_read(
+  journal : @node_journal.Journal,
+  opened : ClientNodeTargetReadResume,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue] {
+  advance_node_source_read(journal, opened, access, clock, None)
+}
+
+///|
+#export_name("clientRenewNodeSourceRead")
+pub fn client_renew_node_source_read(
+  journal : @node_journal.Journal,
+  opened : ClientNodeTargetReadResume,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+  lease_ms : Int64,
+) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue] {
+  advance_node_source_read(journal, opened, access, clock, Some(lease_ms))
+}
+
+///|
+fn advance_node_source_read(
+  journal : @node_journal.Journal,
+  opened : ClientNodeTargetReadResume,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+  renewal : Int64?,
+) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue] {
+  guard opened.kind == "source" else { return Err(Changed) }
+  let input = opened.input
+  let target = {
+    scope: input.scope,
+    checkpoint_id: input.checkpoint_id,
+    checkpoint_cid: input.checkpoint_cid,
+    run_definition_cid: @publication.publication_contract_identity(
+      opened.original.definition,
+    ),
+  }
+  let invalid = node_effect_journal_error("SourceReadAdmissionUnavailable")
+  let mut written = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      let reader = rows.record_reader()
+      guard client_node_journal_points_match(reader, opened.points) &&
+        read_node_closed_read_checkpoint(
+          reader,
+          target,
+          input.resume_binding,
+          access,
+        )
+        is Ok(Some((closed, "source"))) else {
+        @node_journal.abort_write(invalid)
+        return None
+      }
+      let fund = (bytes, nodes, depth) => {
+        access.fund_output(bytes, nodes, depth)
+      }
+      let sampled = clock()
+      let plan = match renewal {
+        None =>
+          closed.prepare_source_read_entry(
+            input.intent_id,
+            input.claim,
+            input.resume_binding,
+            sampled,
+            fund,
+          )
+        Some(lease) =>
+          closed.renew_source_read(
+            input.intent_id,
+            input.claim,
+            input.resume_binding,
+            sampled,
+            lease,
+            fund,
+          )
+      }
+      guard plan is Ok(plan) else {
+        @node_journal.abort_write(invalid)
+        return None
+      }
+      written = Some(plan)
+      Some(plan)
+    },
+    () => access.assert_current(),
+  )
+  @node_journal.attempt(() => {
+    require_node_effect_journal_commit(outcome, "SourceReadEntryCommitUnknown")
+  })
+  .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
+  .bind(_ => {
+    guard written is Some(plan) else { return Err(Changed) }
+    journal
+    .read_snapshot(rows => {
+      let reader = rows.record_reader()
+      let points = @publication_host.new_client_journal_point_selection()
+      guard (access.current)() &&
+        plan.matches_successor((namespace_name, key, revision, body) => {
+          reader.matches(namespace_name, key, Some({ revision, body, }))
+        }) &&
+        read_node_closed_read_checkpoint(
+          reader,
+          target,
+          input.resume_binding,
+          access,
+          selected=points,
+        )
+        is Ok(Some((closed, "source"))) &&
+        closed.checkpoint.source_read_entered_generation ==
+        (if renewal is None || opened.source_entered {
+          Some(input.claim.generation)
+        } else {
+          None
+        }) &&
+        closed.admit_resume(
+          input.intent_id,
+          input.claim,
+          input.resume_binding,
+          clock(),
+        )
+        is Ok(admission) else {
+        return Err(Changed)
+      }
+      Ok({
+        ..opened,
+        admission,
+        points,
+        source_entered: renewal is None || opened.source_entered,
+      })
+    })
+    .map_err(cause => Loan(cause))
+    .bind(result => result)
+  })
+}
+
+///|
+fn ClientNodeTargetReadResume::source_capture_current(
+  self : Self,
+  rows : @node_sqlite.SqliteRecordLoan,
+  current : () -> Bool,
+  sampled_at : Int64,
+) -> Bool {
+  self.source_entered &&
+  sampled_at < self.admission.lease_expires_ms &&
+  @admitted.epoch_milliseconds_timestamp(sampled_at) is Some(at) &&
+  node_target_approval_current_issue(
+    rows,
+    self.points,
+    self.admission.approval,
+    at,
+    current,
+  )
+  is None
+}
+
+///|
+pub struct ClientNodeRetainedSourceApproval {
+  priv approval : @checkpoint.ResumedApproval
+  priv locator : @publication_host.ClientJournalPointSelection
+}
+
+///|
+/// Reopen the same original Run and Source scope once. Only the immutable
+/// archived locator is a witness after the Run advances to another checkpoint.
+#export_name("clientSelectNodeSourceApproval")
+pub fn client_select_node_source_approval(
+  journal : @node_journal.Journal,
+  scope : ClientNodeEffectCheckpointScope,
+  run_id : String,
+  run_definition_cid : String,
+  checkpoint_cid : String,
+  scope_cid : String,
+  binding : @checkpoint.ResumeBinding,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> ClientNodeRetainedSourceApproval? {
+  guard @checkpoint.effect_source_read_checkpoint_id(run_id, scope_cid)
+    is Some(checkpoint_id) else {
+    return None
+  }
+  journal
+  .read_snapshot(rows => {
+    let selected = @publication_host.new_client_journal_point_selection()
+    guard (access.current)() &&
+      read_node_closed_read_by_locator(
+        rows.record_reader(),
+        scope,
+        checkpoint_id,
+        run_definition_cid,
+        binding,
+        access,
+        selected~,
+      )
+      is Ok((closed, "source")) &&
+      closed.current is None &&
+      closed.checkpoint.source_read_entered_generation is Some(_) &&
+      closed.checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
+      closed.approval is Some(approval) &&
+      @admitted.epoch_milliseconds_timestamp(clock()) is Some(at) &&
+      @checkpoint.resumed_approval_current(approval, at) else {
+      return None
+    }
+    let locator = @publication_host.new_client_journal_point_selection()
+    let key = @publication_host.client_checkpoint_locator_key(
+      scope.authority_scope_cid,
+      checkpoint_id,
+    )
+    let found = Ref(false)
+    selected.matches((target, row) => {
+      if target.namespace_name == "client_checkpoint_id_index" &&
+        target.key == key &&
+        row is Some(_) {
+        locator.retain(target, row)
+        found.val = true
+      }
+      true
+    })
+    |> ignore
+    if found.val {
+      Some({ approval, locator, })
+    } else {
+      None
+    }
+  })
+  .unwrap_or(None)
+}
+
+///|
+#export_name("clientNodeRetainedSourceApprovalCurrent")
+pub fn client_node_retained_source_approval_current(
+  rows : @node_sqlite.SqliteRecordLoan,
+  selected : ClientNodeRetainedSourceApproval,
+  current : () -> Bool,
+  clock : () -> Int64,
+) -> Bool {
+  @admitted.epoch_milliseconds_timestamp(clock()) is Some(at) &&
+  node_target_approval_current_issue(
+    rows,
+    selected.locator,
+    selected.approval,
+    at,
+    current,
+  )
+  is None
+}
+
+///|
+#export_name("clientNodeActiveSourceApprovalCurrent")
+pub fn client_node_active_source_approval_current(
+  rows : @node_sqlite.SqliteRecordLoan,
+  opened : ClientNodeTargetReadResume,
+  checkpoint_cid : String,
+  scope_cid : String,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Bool {
+  opened.kind == "source" &&
+  opened.input.checkpoint_cid == checkpoint_cid &&
+  opened.admission.checkpoint.checkpoint.required_artifact_cid == scope_cid &&
+  client_node_target_read_resume_current(rows, opened, access, clock) is None
 }
 
 ///|
@@ -285,13 +643,14 @@ pub fn client_bind_node_target_effect_capture(
   journal
   .read_snapshot(rows => {
     access.assert_current()
-    guard read_node_closed_target_checkpoint(
+    guard read_node_closed_read_checkpoint(
         rows.record_reader(),
         target,
         input.resume_binding,
         access,
       )
-      is Ok(Some(closed)) &&
+      is Ok(Some((closed, kind))) &&
+      kind == opened.kind &&
       closed.target_capture_original(
         input.intent_id,
         input.claim,
@@ -322,6 +681,7 @@ fn prepare_node_target_checkpoint_replacement(
   at : String,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
+  source_review? : String,
 ) -> Result[
   (
     @publication_host.ClientJournalPhysicalWritePlan,
@@ -354,6 +714,7 @@ fn prepare_node_target_checkpoint_replacement(
     stage => client_fund_node_run_journal_decode(stage, access.fund_run),
     effect_authorization=Some(approval),
     target_capture=Some((capture, claims)),
+    source_review?,
   )
   .bind(prepared => {
     prepared.write_plan(clock()).map(plan => (plan, prepared.next))
@@ -372,6 +733,7 @@ fn prepare_node_effect_checkpoint_replacement(
   at : String,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
+  source_review? : String,
 ) -> Result[
   (
     @publication_host.ClientJournalPhysicalWritePlan,
@@ -391,6 +753,7 @@ fn prepare_node_effect_checkpoint_replacement(
         at,
         access,
         clock,
+        source_review?,
       )
     (None, Some(model)) => {
       let target = model.target

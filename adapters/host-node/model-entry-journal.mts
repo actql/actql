@@ -145,6 +145,7 @@ type Runtime = Readonly<{
   clientNodeModelJournalOriginal(first: object): unknown;
   clientNodeResumedModelJournalOriginal(resumed: object, publication: object): unknown;
   clientNodeEffectModelJournalOriginal(claim: object, compiled: object): unknown;
+  clientNodeEffectCaptureModelJournalOriginal(capture: object, compiled: object): unknown;
   clientReadNodeModelScopes(journal: Journal['scopedFacts'], definitionCid: string, fund: Run['fundBody']): object;
   clientProgramInferCaptureExportIdentity(exporter: object): string | undefined;
   clientProgramReleaseInferCaptureBundle(bundle: object): void;
@@ -167,13 +168,17 @@ function modelRunOriginal(run: Omit<Run, 'fundEntry'>): OriginalRun {
     max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
 }
 
+type SourceCaptureRun = CapturedInputRun & Pick<Run, 'request' | 'definition'>;
+type ScopedSourceCaptureRun = Pick<OriginalRun, 'request' | 'definition' |
+  'current' | 'fund_body' | 'fund_run' | 'max_reservations'>;
 type SourceCaptureRuntime = Readonly<{
-  clientAuthorizeNodeSourceCaptureRead(journal: Journal['scopedFacts'], run: OriginalRun,
+  clientAuthorizeNodeSourceCaptureRead(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun,
     runId: string, definitionCid: string): unknown;
   clientSelectNodeSourceCaptureRetainedPrefix(admitted: object,
     logical: Readonly<SourceCaptureRetirement['logical']>, writing: boolean): unknown;
-  clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: OriginalRun, claim: object,
-    retained: readonly SourceCaptureFileHolding[], directory: string, key: Uint8Array, wire: string): unknown;
+  clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun, claim: object | undefined,
+    retained: readonly SourceCaptureFileHolding[], directory: string, key: Uint8Array, wire: string,
+    resumed: object | undefined, clock: (() => bigint) | undefined): unknown;
   clientNodeSourceCaptureCiphertext(prepared: object): unknown;
   clientConfirmNodeSourceCaptureRoster(prepared: object, synced: readonly SourceCaptureFileHolding[]): unknown;
   clientConfirmNodeSourceCapture(prepared: object, retained: readonly SourceCaptureFileHolding[], directory: string): unknown;
@@ -202,13 +207,19 @@ function sourceCaptureUnavailable() {
   return Object.assign(new Error('SourceCaptureCustodyUnavailable'), {code: 'SourceCaptureCustodyUnavailable'});
 }
 
-export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
-  run: Omit<Run, 'fundEntry'>, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
-  assertOwnerCurrent: () => void, physicalClaim?: object): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
+export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
+  run: SourceCaptureRun, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
+  assertOwnerCurrent: () => void, physicalClaim?: object,
+  resumption?: Readonly<{current(): object; clock(): bigint}>): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
     openComputationSources(view: Readonly<{runId: string; runDefinitionCid: string}>): Promise<OpenedSourceCaptures>;
   }> {
   const runtime = moon as SourceCaptureRuntime;
-  const original = modelRunOriginal({...run, current() {assertOwnerCurrent(); return run.current();}});
+  const original: ScopedSourceCaptureRun = {
+    request: run.request, definition: run.definition,
+    current() {assertOwnerCurrent(); return run.current();},
+    fund_body: run.fundBody, fund_run: run.fundRun,
+    max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit),
+  };
   function current() {
     if (!original.current()) throw sourceCaptureUnavailable();
   }
@@ -223,13 +234,13 @@ export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Jo
 
   return Object.freeze({
     async retainComputationSource(runId, definitionCid, wire) {
-      if (physicalClaim === undefined) throw sourceCaptureUnavailable();
+      if (physicalClaim === undefined && resumption === undefined) throw sourceCaptureUnavailable();
       const {keyId, ledger, retained} = await read(runId, definitionCid, true);
       const selectedCapture = await withKey(({key}) => {
         current();
         if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
         return receive<object>(runtime.clientPrepareNodeSourceCapture(scopedFacts, original, physicalClaim,
-          retained, files.privateStore, key, wire));
+          retained, files.privateStore, key, wire, resumption?.current(), resumption?.clock));
       });
       const prepared = runtimeUnboxedReferenceOption(runtimeField(selectedCapture, 0)) as object | undefined;
       if (prepared === undefined) return runtimeField(selectedCapture, 1) as string;
@@ -324,6 +335,13 @@ export function nodeEffectModelJournalOriginal(moon: unknown,
   claim: object, compiled: unknown): NodeModelJournalOriginal {
   return control.withNodeEffectCompiledRun(compiled, original =>
     modelJournalOriginal((moon as Runtime).clientNodeEffectModelJournalOriginal(claim, original)));
+}
+
+export function nodeEffectCaptureModelJournalOriginal(moon: unknown,
+  control: Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'withNodeEffectCompiledRun'>,
+  capture: object, compiled: unknown): NodeModelJournalOriginal {
+  return control.withNodeEffectCompiledRun(compiled, original =>
+    modelJournalOriginal((moon as Runtime).clientNodeEffectCaptureModelJournalOriginal(capture, original)));
 }
 
 export function readNodeModelScopes(moon: unknown, {scopedFacts}: Journal, definitionCid: string, fund: Run['fundBody']) {

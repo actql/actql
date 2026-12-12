@@ -208,6 +208,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       ports.push(selected);
       return selected;
     }, {
+      runEvidence,
       readRunScopes: () => readNodeModelScopes(moon, journal, ref.runDefinitionCid, inputRun.fundBody),
       unresolved: () => ports.some(port => port.unresolved()),
     });

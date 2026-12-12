@@ -448,7 +448,8 @@ export function acquiredEffectModelGroup({moon, acquired, infer, originalModelCo
           retainOperation(operation) {
             child.operation = operation;
             child.capture = openNodeInferCaptureCustody({moon, control: acquired.control, operation, plan, store,
-              storeAuthorityCid: acquired.storeAuthorityCid, sourceEvidence: keyedFamily === undefined && restoredKeyed === undefined ? sourceEvidence
+              storeAuthorityCid: acquired.storeAuthorityCid, originalRunEvidence: selectModelJournal?.runEvidence,
+              sourceEvidence: keyedFamily === undefined && restoredKeyed === undefined ? sourceEvidence
                 : [...sourceEvidence, (keyedFamily?.evidence ?? restoredKeyed)!.source], faultInjection, durableCalls: true, captureOnly: true});
           }, retainCompleted: () => retainCompleted(child)} as Bind & {moon: Runtime});
       }

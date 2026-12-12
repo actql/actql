@@ -407,6 +407,27 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     node_claim,
   )
   assert_eq((predecessor.revision, predecessor.body), (1L, dispatch_body))
+  let source_capture_run = node_claim
+    .effect_source_capture_original(request, definition)
+    .unwrap()
+  assert_eq(
+    (
+      source_capture_run.key,
+      source_capture_run.revision,
+      source_capture_run.body,
+    ),
+    (predecessor.key, predecessor.revision + 1L, claim_body),
+  )
+  assert_true(
+    node_dispatch.effect_source_capture_original(request, definition) is None,
+  )
+  assert_true(
+    node_claim.effect_source_capture_original(
+      { ..request, caller_request_id: "another-request", },
+      definition,
+    )
+    is None,
+  )
   let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
     claim_body,
   ).unwrap()
@@ -698,7 +719,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     configuration_cid: Some("sha256:" + "5".repeat(64)),
   }
   let (target_plan, target_waiting) = node_claim
-    .prepare_effect_target_waiting(
+    .prepare_effect_read_waiting(
       target,
       target_approval,
       resume_binding,
@@ -763,7 +784,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     is Err(Checkpoint(UnsupportedReview)),
   )
   assert_true(
-    node_dispatch.prepare_effect_target_waiting(
+    node_dispatch.prepare_effect_read_waiting(
       target,
       target_approval,
       resume_binding,
@@ -1065,6 +1086,60 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_false(active.owns_resume_claim("original-intent", previous))
   assert_false(active.owns_resume_claim("another-intent", current))
   assert_true(active.owns_resume_claim("original-intent", current))
+  let source_original = hosted_waiting.checkpoint.artifact.checkpoint
+  let source = @checkpoint.seal_checkpoint(
+    {
+      ..source_original,
+      checkpoint_id: @checkpoint.effect_source_read_checkpoint_id(
+        resumed.run_id,
+        source_original.required_artifact_cid,
+      ).unwrap(),
+      kind: @checkpoint.ReadAccess,
+      phase: @checkpoint.Preflight,
+      requirements: [@checkpoint.InvocationScopeApproved],
+    },
+    cp_limits,
+  ).unwrap()
+  let before_source_read = {
+    ..active,
+    checkpoint: {
+      ..active.checkpoint,
+      artifact: source,
+      effect_ledger: [],
+      effect_authorization: active.checkpoint.effect_authorization.map(authorization => {
+        ..authorization,
+        requested_claims: [],
+      }),
+    },
+    companion: false,
+  }
+  let after_source_read = {
+    ..before_source_read,
+    checkpoint: {
+      ..before_source_read.checkpoint,
+      source_read_entered_generation: Some(2L),
+    },
+  }
+  assert_true(
+    before_source_read.prepare_resume(
+      "next-owner",
+      2001L,
+      1000L,
+      active.checkpoint.binding,
+      (_, _, _) => Ok(()),
+    )
+    is Ok(ReserveEffectResume(_)),
+  )
+  assert_true(
+    after_source_read.prepare_resume(
+      "next-owner",
+      2001L,
+      1000L,
+      active.checkpoint.binding,
+      (_, _, _) => Ok(()),
+    )
+    is Ok(EffectResumeBusy),
+  )
   let snapshot = { ..hosted_waiting.submission, run: Some(waiting), }
   let stop_binding = active.checkpoint.binding
   assert_true(

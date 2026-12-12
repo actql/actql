@@ -315,11 +315,102 @@ fn read_node_source_capture_file(
 }
 
 ///|
+pub(all) struct ClientNodeSourceCaptureRun {
+  request : @publication_host.ClientRequestIdentity
+  definition : @publication.PublicationContract
+  current : () -> Bool
+  fund_body : (Int64) -> Bool
+  fund_run : ClientNodeJournalDecodeFunding
+  max_reservations : Int64
+}
+
+///|
+fn ClientNodeSourceCaptureRun::read_run(
+  self : Self,
+  reader : @node_sqlite.SqliteRecordLoan,
+  key : String,
+) -> Result[
+  @publication_host.ClientJournalPhysicalRow?,
+  ClientNodePublicationIssue,
+] {
+  client_bind_node_publication_read(reader, self.fund_body, None).point(
+    "client_runs",
+    key,
+    @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+  )
+}
+
+///|
+priv enum SourceCaptureClaim {
+  InitialSourceCapture(ClientNodeValuesPhysicalClaim)
+  ResumedSourceCapture(ClientNodeTargetReadResume, () -> Int64)
+}
+
+///|
+fn read_started_source_capture_run(
+  reader : @node_journal.ReadRows,
+  run : ClientNodeSourceCaptureRun,
+  claim : ClientNodeValuesPhysicalClaim,
+  original : @publication_host.ClientJournalPhysicalRow?,
+) -> Result[
+  @publication_host.ClientJournalPhysicalRow,
+  @model.ModelCallEntryJournalIssue,
+] {
+  let (owner, owner_body) = @publication_host.client_local_node_values_execution_owner_row(
+    claim.receipt,
+  )
+  let run_key = @publication_host.client_request_scope_cid(run.request)
+  guard owner.key == run_key else { return Err(@model.ForeignOriginal) }
+  let effect = claim.step.effect_source_capture_original(
+    run.request,
+    run.definition,
+  )
+  let source = claim.step.source_capture_original(run.request, run.definition)
+  if effect is None {
+    guard source is Some(source) &&
+      reader.matches_exact(
+        source.namespace_name,
+        source.row.key,
+        source.row.revision,
+        source.row.body,
+      ) else {
+      return Err(@model.ForeignOriginal)
+    }
+  }
+  guard reader.matches_exact(owner.namespace_name, owner.key, 0L, owner_body) else {
+    return Err(@model.ForeignOriginal)
+  }
+  match (effect, original) {
+    (Some(row), known) if row.key == run_key &&
+      known
+      .map(prior => {
+        prior.key == row.key &&
+        prior.revision == row.revision &&
+        prior.body == row.body
+      })
+      .unwrap_or(true) &&
+      reader.matches_exact("client_runs", run_key, row.revision, row.body) =>
+      Ok(row)
+    (Some(_), _) => return Err(@model.ForeignOriginal)
+    (None, Some(row)) if row.key == run_key &&
+      reader.matches_exact("client_runs", run_key, row.revision, row.body) =>
+      Ok(row)
+    (None, Some(_)) => return Err(@model.ForeignOriginal)
+    (None, None) => {
+      guard run.read_run(reader.record_reader(), run_key) is Ok(Some(row)) else {
+        return Err(@model.ForeignOriginal)
+      }
+      Ok(row)
+    }
+  }
+}
+
+///|
 /// Read the reservation using the current Run's original physical claim.
 fn read_source_capture_for_write(
   rows : @node_journal.WriteRows,
-  run : ClientNodeModelJournalRun,
-  claim : ClientNodeValuesPhysicalClaim,
+  run : ClientNodeSourceCaptureRun,
+  claim : SourceCaptureClaim,
   original~ : @publication_host.ClientJournalPhysicalRow? = None,
 ) -> Result[
   (
@@ -332,43 +423,44 @@ fn read_source_capture_for_write(
   let namespace_name = @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE
   let body_bytes = @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES.to_int64()
   let reader = delivery_read_loan(rows)
-  let (owner, owner_body) = @publication_host.client_local_node_values_execution_owner_row(
-    claim.receipt,
-  )
   let run_key = @publication_host.client_request_scope_cid(run.request)
   guard (run.current)() &&
-    owner.key == run_key &&
     @publication.run_definition_run_id(run.definition) is Ok(key) &&
     key.length() ==
-    @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES &&
-    claim.step.source_capture_original(run.request, run.definition)
-    is Some(source) &&
-    reader.matches_exact(
-      source.namespace_name,
-      source.row.key,
-      source.row.revision,
-      source.row.body,
-    ) &&
-    reader.matches_exact(owner.namespace_name, owner.key, 0L, owner_body) else {
+    @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES else {
     return Err(@model.ForeignOriginal)
   }
-  let run_row = match original {
-    Some(row) if row.key == run_key &&
-      reader.matches_exact("client_runs", run_key, row.revision, row.body) =>
-      row
-    Some(_) => return Err(@model.ForeignOriginal)
-    None => {
-      guard run.read_row(
+  let observed = match claim {
+    InitialSourceCapture(physical) =>
+      read_started_source_capture_run(reader, run, physical, original)
+    ResumedSourceCapture(opened, clock) => {
+      guard opened.kind == "source" &&
+        @publication_host.client_request_identity_relation(
+          opened.original.request,
+          run.request,
+        ) ==
+        @publication_host.SameRequest &&
+        @publication.publication_contract_identity(opened.original.definition) ==
+        @publication.publication_contract_identity(run.definition) &&
+        opened.source_capture_current(
           rows.record_reader(),
-          { namespace_name: "client_runs", key: run_key, },
-          @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
-        )
-        is Ok(Some(row)) else {
+          run.current,
+          clock(),
+        ) &&
+        run.read_run(rows.record_reader(), run_key) is Ok(Some(row)) &&
+        original
+        .map(prior => {
+          prior.key == row.key &&
+          prior.revision == row.revision &&
+          prior.body == row.body
+        })
+        .unwrap_or(true) else {
         return Err(@model.ForeignOriginal)
       }
-      row
+      Ok(row)
     }
   }
+  guard observed is Ok(run_row) else { return Err(@model.ForeignOriginal) }
   guard @publication_host.decode_client_run_journal_row_with_retained_identity(
       run_row.body,
       run.request,
@@ -392,8 +484,8 @@ fn read_source_capture_for_write(
 /// Stage the reservation and the shared Store debit under the same Write.
 fn reserve_source_capture(
   rows : @node_journal.WriteRows,
-  run : ClientNodeModelJournalRun,
-  claim : ClientNodeValuesPhysicalClaim,
+  run : ClientNodeSourceCaptureRun,
+  claim : SourceCaptureClaim,
   retained : FixedArray[SourceCaptureHolding],
   addition : SourceCaptureHolding,
   original~ : @publication_host.ClientJournalPhysicalRow? = None,
@@ -529,8 +621,8 @@ fn replace_source_capture_state(
 ///|
 fn confirm_source_capture(
   rows : @node_journal.WriteRows,
-  run : ClientNodeModelJournalRun,
-  claim : ClientNodeValuesPhysicalClaim,
+  run : ClientNodeSourceCaptureRun,
+  claim : SourceCaptureClaim,
   original : @publication_host.ClientJournalPhysicalRow,
   synced : FixedArray[SourceCaptureHolding],
 ) -> Result[
@@ -587,8 +679,8 @@ fn commit_source_capture_plan(
 ///|
 pub struct ClientNodePreparedSourceCapture {
   priv journal : @node_journal.Journal
-  priv run : ClientNodeModelJournalRun
-  priv claim : ClientNodeValuesPhysicalClaim
+  priv run : ClientNodeSourceCaptureRun
+  priv claim : SourceCaptureClaim
   priv original : @publication_host.ClientJournalPhysicalRow
   priv retained : FixedArray[SourceCaptureHolding]
   priv selected : SourceCaptureHolding
@@ -597,7 +689,7 @@ pub struct ClientNodePreparedSourceCapture {
 
 ///|
 fn client_node_source_capture_run_identity(
-  run : ClientNodeModelJournalRun,
+  run : ClientNodeSourceCaptureRun,
 ) -> Result[(String, String), @node_journal.HostError] {
   guard (run.current)() &&
     @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
@@ -614,12 +706,14 @@ fn client_node_source_capture_run_identity(
 #export_name("clientPrepareNodeSourceCapture")
 pub fn client_prepare_node_source_capture(
   journal : @node_journal.Journal,
-  run : ClientNodeModelJournalRun,
-  claim : ClientNodeValuesPhysicalClaim,
+  run : ClientNodeSourceCaptureRun,
+  physical : ClientNodeValuesPhysicalClaim?,
   retained : FixedArray[SourceCaptureHolding],
   private_store : String,
   key : Bytes,
   wire : String,
+  resumed : ClientNodeTargetReadResume?,
+  clock : (() -> Int64)?,
 ) -> Result[(ClientNodePreparedSourceCapture?, String), @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
@@ -627,6 +721,11 @@ pub fn client_prepare_node_source_capture(
   guard client_node_source_capture_run_identity(run)
     is Ok((run_id, definition_cid)) else {
     return Err(unavailable)
+  }
+  let claim = match (physical, resumed, clock) {
+    (Some(physical), None, None) => InitialSourceCapture(physical)
+    (None, Some(opened), Some(clock)) => ResumedSourceCapture(opened, clock)
+    _ => return Err(unavailable)
   }
   // The old owner verified an already-held capture without charging twice.
   // Match the full retained roster and decrypt that same object before reuse.
@@ -802,7 +901,7 @@ pub fn client_confirm_node_source_capture(
 ///|
 fn source_capture_read_original(
   rows : @node_journal.ReadRows,
-  run : ClientNodeModelJournalRun,
+  run : ClientNodeSourceCaptureRun,
   run_id : String,
   definition_cid : String,
 ) -> @publication_host.ClientJournalPhysicalRow? {
@@ -810,13 +909,9 @@ fn source_capture_read_original(
     is Ok((original_id, original_cid)) &&
     original_id == run_id &&
     original_cid == definition_cid &&
-    run.read_row(
+    run.read_run(
       rows.record_reader(),
-      {
-        namespace_name: "client_runs",
-        key: @publication_host.client_request_scope_cid(run.request),
-      },
-      @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+      @publication_host.client_request_scope_cid(run.request),
     )
     is Ok(Some(original)) &&
     @publication_host.decode_client_run_journal_row_with_retained_identity(
@@ -837,7 +932,7 @@ fn source_capture_read_original(
 ///|
 fn read_node_source_capture_original(
   journal : @node_journal.Journal,
-  run : ClientNodeModelJournalRun,
+  run : ClientNodeSourceCaptureRun,
   run_id : String,
   definition_cid : String,
 ) -> Result[@publication_host.ClientJournalPhysicalRow, @node_journal.HostError] {
@@ -858,7 +953,7 @@ fn read_node_source_capture_original(
 ///|
 pub struct ClientNodeSourceCaptureRead {
   priv journal : @node_journal.Journal
-  priv run : ClientNodeModelJournalRun
+  priv run : ClientNodeSourceCaptureRun
   priv original : @publication_host.ClientJournalPhysicalRow
   priv run_id : String
   priv reservation : @node_sqlite.SqliteRecordPoint?
@@ -885,7 +980,7 @@ fn read_source_capture_point(
 #export_name("clientAuthorizeNodeSourceCaptureRead")
 pub fn client_authorize_node_source_capture_read(
   journal : @node_journal.Journal,
-  run : ClientNodeModelJournalRun,
+  run : ClientNodeSourceCaptureRun,
   run_id : String,
   definition_cid : String,
 ) -> Result[ClientNodeSourceCaptureRead, @node_journal.HostError] {
@@ -1511,7 +1606,7 @@ pub fn client_begin_node_source_capture_retirement(
   let (needs_publication, original) = match
     saved.model_original_retirement_preimage(source_capture=true) {
     Some(_) => (false, original)
-    None if cold &&
+    None if (cold || saved.published_effect_preview() is Some(_)) &&
       saved.published_source_capture_retirement_preimage() is Some(_) =>
       (true, original)
     None if run.checkpoint is None && !pruned_suffix =>
