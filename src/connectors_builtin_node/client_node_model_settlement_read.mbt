@@ -515,8 +515,12 @@ pub fn client_restore_node_model_call(
         let unavailable = node_model_entry_unavailable()
         guard @model.prepared_model_scope(prepared) is Some(scope) &&
           @model.read_saved_model_response_admission(
-            entry, scope, slot, evidence.fund,
-          ) is Ok(admission) else {
+            entry,
+            scope,
+            slot,
+            evidence.fund,
+          )
+          is Ok(admission) else {
           return Err(unavailable)
         }
         @model.restore_prepared_model_unknown(

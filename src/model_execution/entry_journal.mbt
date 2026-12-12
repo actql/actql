@@ -35,7 +35,9 @@ pub fn model_call_entry_journal_bound(
     )
     is Some((identity_bytes, _)) &&
     @relation.checked_preparation_add_product(
-      fixed + identity_bytes - 2L, units, 6L,
+      fixed + identity_bytes - 2L,
+      units,
+      6L,
     )
     is Some(bound) &&
     bound > 0L &&
