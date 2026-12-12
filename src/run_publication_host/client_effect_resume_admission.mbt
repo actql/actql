@@ -224,6 +224,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
     ClientJournalEncodingIssue,
   ],
   revoked_binding~ : @checkpoint.ResumeBinding? = None,
+  stop_binding~ : @checkpoint.ResumeBinding? = None,
 ) -> Result[
   (ClientEffectUnsentRefusal, ClientJournalPhysicalWritePlan?),
   ClientEffectResolutionOriginalIssue,
@@ -237,13 +238,19 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
   }
   guard self.current is Some((row, (run, policy, observation))) &&
     checkpoint.state.status == @publication.Resuming &&
-    checkpoint.resume_intent is Some(intent) &&
-    !run.cancellation_requested() else {
+    checkpoint.resume_intent is Some(intent) else {
     return Ok((EffectNoLongerResuming, None))
   }
-  // Only a changed binding may close a settlement-only claim here. The
-  // same fence and the untouched ledger below still have to prove no send.
-  if checkpoint.settlement_only &&
+  let cancelled = run.cancellation_requested()
+  // A cancelled intent must carry the original binding and a settlement claim.
+  // The exact fence and untouched ledger below still have to prove no send.
+  if cancelled {
+    guard self.companion &&
+      checkpoint.settlement_only &&
+      stop_binding == Some(checkpoint.binding) else {
+      return Ok((EffectNoLongerResuming, None))
+    }
+  } else if checkpoint.settlement_only &&
     (revoked_binding is None || revoked_binding == Some(checkpoint.binding)) {
     return Ok((EffectNoLongerResuming, None))
   }
@@ -263,13 +270,24 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
     return Err(InvalidOriginal)
   }
   let limits = client_checkpoint_journal_limits()
-  @checkpoint.issue_lifecycle_run_state(
-    checkpoint.state.run_id,
-    Failed,
-    at,
-    checkpoint.declared_results,
-    limits,
-  )
+  let state_wire = if cancelled {
+    @checkpoint.issue_waiting_exit_run_state(
+      checkpoint.state.run_id,
+      at,
+      checkpoint.declared_results,
+      [],
+      limits,
+    )
+  } else {
+    @checkpoint.issue_lifecycle_run_state(
+      checkpoint.state.run_id,
+      Failed,
+      at,
+      checkpoint.declared_results,
+      limits,
+    )
+  }
+  state_wire
   .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
   .map_err(issue => ClientEffectResolutionOriginalIssue::State(issue))
   .bind(state => {

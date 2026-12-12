@@ -8601,9 +8601,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             dispatch.operation(request.ref) === undefined,
-            closedWaitingModel => {
+            (closedWaitingCheckpoint, pendingEffect) => {
               dispatch.cancel(request.ref);
-              if (closedWaitingModel) queueSourceCaptureRetirement(request.ref);
+              if (closedWaitingCheckpoint) queueSourceCaptureRetirement(request.ref);
+              if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, request.connection);
             });
           if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
             const {ref, revision} = receipt.cancellation;
