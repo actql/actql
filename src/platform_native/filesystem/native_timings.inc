@@ -50,6 +50,7 @@ static _Atomic bool actql_acceptance_invalid;
 static bool actql_acceptance_selected;
 static bool actql_model_confirmation_selected;
 static bool actql_save_header_race_selected;
+static bool actql_publication_commit_race_selected;
 static int actql_file_work_race;
 static _Atomic unsigned actql_model_confirmation_count[2];
 static _Atomic uint32_t actql_model_preview_failure;
@@ -237,6 +238,8 @@ static bool actql_timing_enabled(void) {
       const char *acceptance = getenv("ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS");
       actql_model_confirmation_selected = enabled && acceptance && strcmp(acceptance, "model-confirmations") == 0;
       actql_save_header_race_selected = enabled && acceptance && strcmp(acceptance, "save-header-race") == 0;
+      actql_publication_commit_race_selected = enabled && acceptance &&
+        strcmp(acceptance, "publication-commit-race") == 0;
       if (enabled && acceptance) {
         if (strcmp(acceptance, "file-compute-race") == 0) actql_file_work_race = 1;
         else if (strcmp(acceptance, "file-export-race") == 0) actql_file_work_race = 2;
@@ -272,6 +275,19 @@ void actql_native_save_header_race_barrier(void) {
       actql_timing_emit(marker, sizeof(marker) - 1);
       (void)getchar();
     }
+  }
+  errno = saved_errno;
+}
+
+/* The installed acceptance case stops after the publication Write returned
+ * successfully and before the CLI emits or observes its acknowledgement. */
+void actql_native_publication_commit_race_barrier(void) {
+  int saved_errno = errno;
+  if (actql_timing_enabled() && actql_publication_commit_race_selected &&
+      getpid() == actql_timing_process) {
+    static const char marker[] = "ACTQL_NATIVE_PUBLICATION_COMMITTED\n";
+    actql_timing_emit(marker, sizeof(marker) - 1);
+    (void)getchar();
   }
   errno = saved_errno;
 }
