@@ -21,6 +21,8 @@ type Publication = Readonly<{
   withCurrent<Value extends SynchronousRuntimeData>(use: () => Value): Value;
 }>;
 type RequestScope = Pick<WireRunRef, 'namespaceId' | 'authorityScopeCid'>;
+type CancelledEffect = Readonly<{run_definition_cid: string; checkpoint_id: string; checkpoint_cid: string;
+  scope: Readonly<{namespace_id: string; authority_scope_cid: string; store_binding: string}>}>;
 type AuthenticateEpoch = (payload: string, tag: Uint8Array) => boolean;
 type Runtime = Readonly<{
   clientPrepareNodeRequestCancellation(namespace: string, scope: string, requestId: string, point: ReadRows,
@@ -146,8 +148,8 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
     },
     cancel(target: Lookup, attemptId: string, fund: Funding, current: () => boolean,
       publication: Publication, at: string, modelStopConfirmed: boolean,
-      stop: (closedWaitingModel: boolean) => void): WireCancellationAttempt {
-      let original: Readonly<{plan: object; stop: boolean; closedWaitingModel: boolean}> | undefined;
+      stop: (closedWaitingModel: boolean, pendingEffect?: CancelledEffect) => void): WireCancellationAttempt {
+      let original: Readonly<{plan: object; stop: boolean; closedWaitingModel: boolean; pendingEffect?: CancelledEffect}> | undefined;
       let rolledBack = false;
       let wire: string;
       try {
@@ -159,6 +161,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
             const plan = runtimeUnboxedReferenceOption(runtimeField(reply, 1));
             const stop = runtimeField(reply, 2);
             const closedWaitingModel = runtimeField(reply, 3) as boolean;
+            const pendingEffect = runtimeUnboxedReferenceOption(runtimeField(reply, 4)) as CancelledEffect | undefined;
             if (typeof wire !== 'string' || typeof stop !== 'boolean') throw unavailable();
             if (plan !== undefined) {
               if (plan === null || typeof plan !== 'object' || Reflect.has(plan, 'then')) throw unavailable();
@@ -167,7 +170,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
                   rows.removeExact({key: {namespace, key}, revision: journalNonnegativeI64([low, high]), body});
                   return true;
                 }));
-              original = Object.freeze({plan, stop, closedWaitingModel});
+              original = Object.freeze({plan, stop, closedWaitingModel, pendingEffect});
             }
             if (current() !== true) throw unavailable();
             return wire;
@@ -182,12 +185,12 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
                 rows.matchExact([{key: {namespace, key}, revision: journalNonnegativeI64([low, high]), body}]),
               (namespace, key) => rows.observe({kind: 'key', key: {namespace, key}}) === undefined, current,
               () => {committed = true;}));
-            if (recovered && committed && pending.stop) stop(pending.closedWaitingModel);
+            if (recovered && committed && pending.stop) stop(pending.closedWaitingModel, pending.pendingEffect);
           } catch { /* The existing public attempt retains the original unknown reply. */ }
         }
         throw primary;
       }
-      if (original?.stop) stop(original.closedWaitingModel);
+      if (original?.stop) stop(original.closedWaitingModel, original.pendingEffect);
       return JSON.parse(wire) as WireCancellationAttempt;
     },
     lookup(target: Lookup, fund: Funding, current: () => boolean): WireCancellationLookup {

@@ -142,6 +142,7 @@ type CapturedFacts = Facts & Readonly<{
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
   retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
+  readPreparedTableSource?: import('./effect-source-holdings.mjs').ReadPreparedTableSource;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
 }>;
@@ -811,6 +812,7 @@ export function createInstalledEffectSite({environmentWire,
         const gate = await authorization(facts, stage, async () => {
           facts.assertUpdateSelectionCurrent?.();
           if ('captureWire' in stage) {
+            facts.assertUpdateSelectionCurrent?.();
             facts.retainEffectCapture!(stage.captureWire, stage.apply.members.flatMap(member => member.claims),
               stage.computation.capturedRun.identity);
             return;
@@ -845,7 +847,19 @@ export function createInstalledEffectSite({environmentWire,
               claims.map(rows => rows.map(() => undefined)),
               claims.map(rows => rows.map(() => false)),
               members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
+          }).catch(error => {
+            // This preflight owns no dispatch authority. A denied Commit can
+            // use the existing definitive physical-stop observation.
+            if (error instanceof ExecutionAuthorizationError &&
+                error.authorization?.action === 'deny') {
+              facts.observePreEffectFailure?.();
+              return undefined;
+            }
+            throw error;
           });
+          if (admission === undefined) {
+            return Object.freeze({status: 'failed_without_effect_dispatch'});
+          }
           if (admission.kind === 'finished' && admission.result.status === 'waiting') {
             return Object.freeze({status: 'waiting_checkpoint', checkpoint: admission.result.checkpoint});
           }

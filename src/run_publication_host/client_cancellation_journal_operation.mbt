@@ -269,6 +269,33 @@ pub fn client_cancellation_append_saved_physical_mutations(
 }
 
 ///|
+/// Return the exact address for a cancellation that needs a resume settlement.
+/// The address neither claims the continuation nor permits physical work.
+pub fn client_cancellation_pending_effect_target(
+  plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
+) -> (String, String, String, String)? {
+  guard plan.record.action == AcceptCancellation &&
+    plan.run.cancellable_checkpoint is Some(checkpoint) &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    checkpoint.state.status == @publication.Resuming &&
+    checkpoint.resume_intent is Some(intent) &&
+    intent.state == @checkpoint.ResumePending &&
+    intent.generation == 0L else {
+    return None
+  }
+  let (_, run) = plan.run.run()
+  guard run.publication_binding is Some(store_binding) else { return None }
+  Some(
+    (
+      checkpoint.artifact.checkpoint.checkpoint_id,
+      checkpoint.artifact.checkpoint_cid,
+      @publication.publication_contract_identity(run.definition),
+      store_binding,
+    ),
+  )
+}
+
+///|
 /// Confirm the persisted pause under the same accepted cancellation Write.
 /// An approved Target with no resume claim can also exit inside this Write.
 pub fn client_cancel_paused_checkpoint(

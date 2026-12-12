@@ -16,6 +16,7 @@ struct ClientLocalSavedRunOriginal {
     @checkpoint.CheckpointKind,
   )?
   cancellable_checkpoint : ClientCheckpointJournalRecord?
+  effect_reconciliation_checkpoint : @checkpoint.SealedCheckpoint?
   effect_retirement_checkpoint : @checkpoint.SealedCheckpoint?
   published_effect_preview : String?
   published_captured_model : Bool
@@ -182,7 +183,10 @@ pub fn[E] inspect_client_local_saved_run_reference(
     (
       value.is_unapproved_cancellation() ||
       (
-        value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+        (
+          value.artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+          (companion && value.artifact.checkpoint.kind == @checkpoint.EffectSet)
+        ) &&
         value.state.status == @publication.Cancelled &&
         value.resume_intent.map(intent => intent.state) ==
         Some(@checkpoint.ResumeCompleted)
@@ -356,6 +360,18 @@ pub fn[E] inspect_client_local_saved_run_reference(
             )
           }),
           cancellable_checkpoint,
+          effect_reconciliation_checkpoint: checkpoint.bind(value => {
+            if companion &&
+              value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+              value.state.status == @publication.NeedsReconciliation &&
+              value.effect_ledger.any(entry => {
+                entry.state is (@effect.Dispatching | @effect.Unknown)
+              }) {
+              Some(value.artifact)
+            } else {
+              None
+            }
+          }),
           effect_retirement_checkpoint,
           published_effect_preview,
           published_captured_model,
@@ -550,6 +566,13 @@ pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(
     Some({ checkpoint: Some(entries), .. }) => entries[:]
     _ => []
   }
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::effect_reconciliation_checkpoint(
+  self : Self,
+) -> @checkpoint.SealedCheckpoint? {
+  self.effect_reconciliation_checkpoint
 }
 
 ///|
@@ -760,7 +783,14 @@ pub fn ClientLocalSavedRunOriginal::supports_cancellation(self : Self) -> Bool {
 
 ///|
 pub fn ClientLocalSavedRunOriginal::can_attach(self : Self) -> Bool {
-  self.check_projection() is Ok(_) || self.checkpoint_status_original is Some(_)
+  self.check_projection() is Ok(_) ||
+  self.checkpoint_status_original is Some(_) ||
+  (
+    self.support() is Some(SavedEffectOwnerRequired) &&
+    self.snapshot.state_original is Some(state) &&
+    !state.requires_model_proof() &&
+    state.original.status is @publication.Failed
+  )
 }
 
 ///|

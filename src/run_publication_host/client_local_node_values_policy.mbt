@@ -330,7 +330,6 @@ pub fn select_client_local_node_accountless_https_metadata(
   database : Bool,
   has_host_signing : () -> Bool,
   settings : () -> String,
-  has_decider : () -> Bool,
   has_old_marker : () -> Bool,
 ) -> ClientNodeAccountlessHttpsMetadata {
   if database {
@@ -341,7 +340,7 @@ pub fn select_client_local_node_accountless_https_metadata(
     }
   } else {
     match settings() {
-      "none" | "signed" if !has_decider() && !has_old_marker() =>
+      "none" | "signed" | "legacy" if !has_old_marker() =>
         EmptyAccountlessMetadata
       _ => NoAccountlessMetadata
     }

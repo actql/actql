@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync, execFileSync} from 'node:child_process';
 import {createDecipheriv, createHash} from 'node:crypto';
-import {existsSync, lstatSync, readFileSync, readdirSync, renameSync} from 'node:fs';
+import {existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from 'node:fs';
 import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -66,7 +66,7 @@ async function fixture(t, options = {}) {
       const result = spawnSync(process.execPath, [processFixture], {
         input: JSON.stringify({...options, runtime: acceptance.runtime, root, phase, ...changes}),
         encoding: 'utf8', timeout: phase === 'evidence-capacity' ? 180_000 : 45_000, maxBuffer: 4 * 1024 * 1024,
-        env,
+        env, cwd: options.projectFiles ? root : undefined,
       });
       const reportPath = join(root, `${phase}-result.json`);
       const report = existsSync(reportPath) ? read(`${phase}-result.json`) : undefined;
@@ -992,6 +992,47 @@ function sourceCaptureReservation(root, runId) {
     return row === undefined ? undefined : {...row};
   } finally { database.close(); }
 }
+
+test('public Source and Model local: Project files survive approval and cold reopen', async t => {
+  const f = await fixture(t, {projectFiles: true, observeSourceModelBoundary: true});
+  mkdirSync(join(f.root, 'data'));
+  writeFileSync(join(f.root, 'data', 'alpha'), 'Project Source input\n');
+  writeFileSync(join(f.root, 'actql.config.json'), JSON.stringify({
+    version: 'actql-config/0.1', connectors: 'connectors.json',
+  }));
+  writeFileSync(join(f.root, 'connectors.json'), JSON.stringify({
+    version: 'actql-connectors/0.1',
+    connections: {files: {connector: 'local', root: './data', tables: {}}},
+  }));
+
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.equal(waiting.source.sourceReadSessions, 1);
+  assertSends(f, []);
+
+  renameSync(join(f.root, 'data', 'alpha'), join(f.root, 'retired-alpha'));
+  const approved = f.phase('approve');
+  assertSameRun(waiting, approved);
+  assert.equal(approved.status, 'succeeded');
+  assert.equal(approved.source.sourceReadSessions, 0);
+  assert.deepEqual(approved.rows, expectedRows());
+  assert.deepEqual(approved.projectFiles, waiting.projectFiles);
+  assertSends(f, ['alpha']);
+
+  const cold = f.phase('resume');
+  assertSameRun(waiting, cold);
+  assert.equal(cold.status, 'succeeded');
+  assert.equal(cold.source.sourceReadSessions, 0);
+  assert.deepEqual(cold.rows, approved.rows);
+  assert.deepEqual(cold.projectFiles, waiting.projectFiles);
+  assertSends(f, ['alpha']);
+  for (const [phase, report] of [['wait', waiting], ['approve', approved], ['resume', cold]]) {
+    t.diagnostic(JSON.stringify({phase, sourceAcquisitions: report.source.sourceReadSessions,
+      modelSends: report.calls, databases: report.databases}));
+    assert.deepEqual(report.databases, {combined: 1, legacy: []});
+    assert.deepEqual(report.journal, {runs: 2, dispatchReservations: 2, physicalReservations: 2});
+  }
+});
 
 for (const transport of ['local', 'https']) {
   test(`public Source and Model ${transport}: independent approval retains one Run across restart`, async t => {

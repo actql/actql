@@ -183,10 +183,10 @@ export function installedCheckpointServices(authorization: Authorization, config
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {configuredSourceOnly, configuredEffectProfile, standardLocal, requiresOriginalPreparation}: Readonly<{
-      configuredSourceOnly: boolean; configuredEffectProfile: boolean;
+    {configuredSourceOnly, configuredEffectProfile, sourceFree, standardLocal, requiresOriginalPreparation}: Readonly<{
+      configuredSourceOnly: boolean; configuredEffectProfile: boolean; sourceFree: boolean;
       standardLocal: boolean;
-      requiresOriginalPreparation(wire: string): Promise<boolean>;
+      requiresOriginalPreparation(wire?: string): Promise<boolean>;
     }>) {
   const services = installedCheckpointServices(authorization, configuredEffectProfile);
   if (services === 'none') return 'combined';
@@ -202,10 +202,13 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   if (authorization.hostKey === undefined) return configuredEffectProfile ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
   if (configuredEffectProfile) return 'combined';
-  // A configured decider owns immediate preparation on the combined Host.
-  // Other file-backed configurations keep their existing selection here.
   const {accountConfig, accountConfiguration} = authorization;
-  if (accountConfig != null) return hasInstalledHostDecider(authorization) ? 'combined-signed' : 'legacy';
+  if (accountConfig != null) {
+    if (hasInstalledHostDecider(authorization)) return 'combined-signed';
+    // The source-free installation can use the combined Debug owner when the
+    // current Account needs no original preparation service.
+    return sourceFree && !await requiresOriginalPreparation() ? 'combined-file-signed' : 'legacy';
+  }
   return typeof accountConfiguration !== 'string' ||
     await requiresOriginalPreparation(accountConfiguration) ? 'legacy' : 'combined-signed';
 }
@@ -900,6 +903,19 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
   }
 }
 
+export function admitInstalledCheckpointSettings(authorization: Authorization, ownerPrincipal: string) {
+  const {reviewers, reviewReaders, hostKey, effectRequiredClaims, sweepPage = PAGE} = authorization;
+  const trusted = trustedReviewers(reviewers);
+  const effectClaims = installedEffectApprovalClaims(effectRequiredClaims);
+  const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
+  const attest = checkpointSigner(hostKey);
+  const limits = installedCheckpointLimits(authorization);
+  if (!Number.isSafeInteger(sweepPage) || sweepPage < 1 || sweepPage > 1000) {
+    fail('InvalidRemoteHostAuthorization');
+  }
+  return {trusted, effectClaims, roles, attest, limits, sweepPage};
+}
+
 // Install the Checkpoint connection for one installed Host scope. A delegated
 // Source read is held before provider I/O. Plural Sources bind occurrences to
 // their account by sourceRef, and Effect targets bind trusted Mapping selectors.
@@ -916,20 +932,11 @@ export async function installRemoteCheckpoints({root, namespaceId,
   const installedEffectTargets = admitCheckpointSourceOptions({
     source, sources, sourceInventory, effectTarget, effectTargets,
   });
-  const {accountConfig, accountConfiguration, accountConstruction, reviewers, reviewReaders,
-    hostKey, decide, answeringAuthorities, effectRequiredClaims,
-    maxInFlightDecisions = 16, maxRetainedDecisions = 1024,
-    observe, faultInjection,
-    sweepPage = PAGE} = authorization;
-  const trusted = trustedReviewers(reviewers);
-  const effectClaims = installedEffectApprovalClaims(effectRequiredClaims);
-  const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
-  const attestResolution = checkpointSigner(hostKey);
-  const {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer} =
-    installedCheckpointLimits(authorization);
-  if (!Number.isSafeInteger(sweepPage) || sweepPage < 1 || sweepPage > 1000) {
-    fail('InvalidRemoteHostAuthorization');
-  }
+  const {accountConfig, accountConfiguration, accountConstruction, decide, answeringAuthorities,
+    maxInFlightDecisions = 16, maxRetainedDecisions = 1024, observe, faultInjection} = authorization;
+  const {trusted, effectClaims, roles, attest: attestResolution, limits, sweepPage} =
+    admitInstalledCheckpointSettings(authorization, ownerPrincipal);
+  const {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer} = limits;
   const decisionBudget = createAuthorizationDecisionBudget({
     maxInFlightDecisions, maxRetainedDecisions});
   const decisionOptions = {decisionBudget, decisionTimeoutMs};

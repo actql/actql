@@ -256,9 +256,10 @@ try {
         await assert.rejects(run.result('answer').all());
         console.log(JSON.stringify({mode, transport, beforePhysicalStop: stopBeforeAcknowledgement, afterPhysicalStop: terminal.status, calls}));
       } else {
+      const signal = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
       let state;
       do {
-        state = await run.wait();
+        state = await run.wait({signal});
         if (state.status === (stopped ? 'cancelled' : 'succeeded')) break;
         assert.ok(['running', 'resuming', 'waiting_checkpoint'].includes(state.status), JSON.stringify(state));
         await new Promise(resolve => setTimeout(resolve, 20));

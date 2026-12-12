@@ -280,15 +280,15 @@ async function heldSet(t: TestContext, x: Setup, requestId: string, combinedSite
   const host = await remoteHost(t, x.installation, x.directory,
     {configuration: x.configuration, combinedSite, observation});
   const client = await host.as('owner-token');
-  const execution = await client.startSource(x.program, {format: 'json',
-    submissionRef: client.newSubmission({nonce: requestId})});
+  const submissionRef = client.newSubmission({nonce: requestId});
+  const execution = await client.startSource(x.program, {format: 'json', submissionRef});
   await waitFor(async () => (await execution.status()).status ===
     'waiting_checkpoint');
   const reviewer = await host.as('reviewer-token');
   const [checkpoint] = (await reviewer.checkpoints()).items;
   assert.equal(checkpoint!.kind, 'effect_set');
   await host.close();
-  return {execution, checkpoint: checkpoint!};
+  return {execution, checkpoint: checkpoint!, submissionRef};
 }
 
 async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
@@ -300,6 +300,7 @@ async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
     decision}], {signer: {...signer, authorityScopeCid}});
   assert.deepEqual(answered.results.map(item => item.status), ['committed']);
   await host.close();
+  return answered.signed;
 }
 
 async function approvedSetResumes(t: TestContext, targets: string[], combinedSite = false, observeHost = false) {
@@ -367,11 +368,93 @@ test('an immediate Salesforce Effect permit publishes once without a review', as
   await again.close();
 });
 
+test('an expired Effect Checkpoint retires the captured payload', async t => {
+  const x = await setup(t);
+  const root = join(x.directory, 'state');
+  const verifyOpens = observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3'));
+  t.after(verifyOpens);
+  const open = () => remoteHost(t, x.installation, x.directory, {
+    configuration: x.configuration, combinedSite: true, decisionOptions: {checkpointTtlMs: 1000, leaseMs: 1000},
+  });
+  const first = await open();
+  const client = await first.as('owner-token');
+  const run = await client.startSource(x.program, {format: 'json',
+    submissionRef: client.newSubmission({nonce: 'effect-expiry-retirement'})});
+  await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+  const [checkpoint] = (await (await first.as('reviewer-token')).checkpoints()).items;
+  assert.ok(checkpoint);
+  assert.equal(checkpoint.kind, 'effect_set');
+  assert.ok((await retained(x)).holdings.length > 0);
+  assert.equal(writesOf(x.installation.org).length, 0);
+  await first.close();
+
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, Date.parse(checkpoint.expiresAt) - Date.now() + 100)));
+  const restarted = await open();
+  const same = await (await restarted.as('owner-token')).attach(run.ref);
+  assert.deepEqual(same.ref, run.ref);
+  await waitFor(async () => ['failed', 'cancelled'].includes((await same.status()).status));
+  await restarted.close();
+  assert.deepEqual(await retained(x), {holdings: [], objects: []});
+  assert.equal(writesOf(x.installation.org).length, 0);
+  await assertNoLegacyModelDatabases(root);
+});
+
 test('an injected Salesforce Effect Site resumes its approved Set through the combined Journal',
   t => approvedSetResumes(t, resources, true));
 
 test('an observed Salesforce Effect Set resumes its approval through the combined Journal',
   t => approvedSetResumes(t, resources, true, true));
+
+for (const reopen of [false, true]) {
+  test(`an approved Salesforce Effect can be cancelled without a write ${reopen ? 'across a Host restart' : 'on the same Host'}`,
+    async t => {
+      const x = await setup(t);
+      const root = join(x.directory, 'state');
+      t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+      const open = () => remoteHost(t, x.installation, x.directory, {
+        configuration: x.configuration, combinedSite: true, resumeAfterAnswer: false,
+      });
+      let host = await open();
+      const client = await host.as('owner-token');
+      let run = await client.startSource(x.program, {format: 'json',
+        submissionRef: client.newSubmission({nonce: 'cancel-approved-effect'})});
+      const ref = run.ref;
+      await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+      const reviewer = await host.as('reviewer-token');
+      const [checkpoint] = (await reviewer.checkpoints()).items;
+      assert.equal(checkpoint?.kind, 'effect_set');
+      const approval = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+        {signer: {...signer, authorityScopeCid: ref.authorityScopeCid}});
+      assert.deepEqual(approval.results.map(item => item.status), ['committed']);
+
+      const receipt = await run.cancel();
+      assert.equal(receipt.kind, 'accepted');
+      assert.equal(receipt.cancellation.kind, 'accepted');
+      assert.deepEqual(receipt.cancellation.ref, ref);
+      if (reopen) {
+        await host.close();
+        host = await open();
+        run = await (await host.as('owner-token')).attach(ref);
+        assert.deepEqual(run.ref, ref);
+      }
+
+      let status: string | undefined;
+      try {
+        await waitFor(async () => {
+          status = (await run.status()).status;
+          assert.ok(!['succeeded', 'failed', 'needs_reconciliation'].includes(status),
+            `Expected cancellation, got ${status}`);
+          return status === 'cancelled';
+        });
+        await host.close();
+      } finally {
+        const writes = writesOf(x.installation.org).length;
+        t.diagnostic(JSON.stringify({cancellation: receipt.kind, reopen, status, writes}));
+        assert.equal(writes, 0);
+      }
+      await assertNoLegacyModelDatabases(root);
+    });
+}
 
 // One approval of the complete Set covers its two independent Resource
 // tuples; each tuple still has to pass its current account decision.
@@ -703,9 +786,16 @@ for (const order of [resources, [...resources].reverse()]) {
 // The write reply to the first row is lost after it was sent. The outcome
 // is unknown: the Run keeps reconciliation responsibility, and neither the
 // resuming Host nor a later restart sends that row, or anything, again.
-for (const targetRead of ['allow', 'delegate'] as const) {
-  test('a lost write reply keeps the approved Set unknown and is never resent' +
-    (targetRead === 'allow' ? '' : ' after target-read approval'), async t => {
+for (const {targetRead, combinedSite} of [
+  {targetRead: 'allow', combinedSite: false},
+  {targetRead: 'delegate', combinedSite: false},
+  {targetRead: 'allow', combinedSite: true},
+] as const) {
+  const title = combinedSite
+    ? 'an injected Effect Site resumes the same Run without resending a lost write'
+    : 'a lost write reply keeps the approved Set unknown and is never resent' +
+      (targetRead === 'allow' ? '' : ' after target-read approval');
+  test(title, async t => {
     const configuration = hostConfiguration({read: targetRead});
     const installation = await installedEffect(t, {
       writes: [{resource: 'Test_Record__c', kind: 'update',
@@ -716,6 +806,8 @@ for (const targetRead of ['allow', 'delegate'] as const) {
     t.after(() => process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1'
     ? t.diagnostic(`Retained Salesforce Effect Host fixture: ${directory}`)
     : rm(directory, {recursive: true, force: true}));
+    const root = join(directory, 'state');
+    if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
     const effect = await installation.load();
     const [mapping] = effect.mappings;
     effect.close();
@@ -729,8 +821,8 @@ for (const targetRead of ['allow', 'delegate'] as const) {
       const before = installation.org.seen.length;
       const first = await remoteHost(t, installation, directory, {configuration});
       const client = await first.as('owner-token');
-      const execution = await client.startSource(x.program,
-        {format: 'json', submissionRef: client.newSubmission({nonce: 'salesforce-lost'})});
+      const submissionRef = client.newSubmission({nonce: 'salesforce-lost'});
+      const execution = await client.startSource(x.program, {format: 'json', submissionRef});
       await waitFor(async () => (await execution.status()).status === 'waiting_checkpoint');
       const read = (await (await first.as('reviewer-token')).checkpoints()).items[0];
       assert.equal(read.kind, 'read_access');
@@ -743,23 +835,33 @@ for (const targetRead of ['allow', 'delegate'] as const) {
       const checkpoint = (await (await prepared.as('reviewer-token')).checkpoints()).items[0];
       assert.equal(checkpoint!.kind, 'effect_set');
       await prepared.close();
-      held = {execution, checkpoint};
-    } else held = await heldSet(t, x, 'salesforce-lost');
-    const {execution, checkpoint} = held;
-    await answer(t, x, checkpoint, 'approved',
-      execution.ref.authorityScopeCid);
+      held = {execution, checkpoint, submissionRef};
+    } else held = await heldSet(t, x, 'salesforce-lost', combinedSite);
+    const {execution, checkpoint, submissionRef} = held;
+    const signed = await answer(t, x, checkpoint, 'approved',
+      execution.ref.authorityScopeCid, combinedSite);
+    assert.equal(writesOf(installation.org).length, 0);
     let priorCalls;
     for (let restart = 0; restart < 2; restart++) {
-      const host = await remoteHost(t, installation, directory,
-        {configuration});
-      const attached = await (await host.as('owner-token'))
-        .attach(execution.ref);
+      const host = await remoteHost(t, installation, directory, {configuration, combinedSite});
+      const client = await host.as('owner-token');
+      const attached = await client.attach(execution.ref);
+      assert.deepEqual(attached.ref, execution.ref);
       const state = await waitFor(async () => {
         const current = await attached.status();
         return ['failed', 'succeeded', 'needs_reconciliation']
           .includes(current.status) ? current : undefined;
       });
       assert.equal(state.status, 'needs_reconciliation');
+      if (combinedSite) {
+        const found = await client.lookupSubmission(submissionRef);
+        assert.equal(found.kind, 'ready');
+        assert.deepEqual(found.admission.ref, execution.ref);
+        const duplicates = await (await host.as('reviewer-token')).resolveCheckpoints(signed);
+        assert.deepEqual(duplicates.results.map(item => item.status), ['duplicate']);
+        const repeated = await client.startSource(x.program, {format: 'json', submissionRef});
+        assert.deepEqual(repeated.ref, execution.ref);
+      }
       assert.equal(writesOf(installation.org).length, 1);
       await host.close();
       const kept = await retained(x);
@@ -768,6 +870,7 @@ for (const targetRead of ['allow', 'delegate'] as const) {
       if (priorCalls !== undefined) assert.equal(installation.org.seen.length, priorCalls);
       priorCalls = installation.org.seen.length;
     }
+    if (combinedSite) await assertNoLegacyModelDatabases(root);
   });
 }
 
