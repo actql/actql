@@ -123,7 +123,9 @@ for (const [setting, authorization] of authorizationSettings) {
       } else {
         journal.assertNoJournal(directory);
         assert.equal(journal.transactionCount(directory), 0);
-        console.log(JSON.stringify({setting: basename(directory), ...none, ...journal.databaseFiles(directory)}));
+        const observedDatabases = journal.databaseFiles(directory);
+        assert.deepEqual(observedDatabases, {combined: 0, legacy: []});
+        console.log(JSON.stringify({setting: basename(directory), ...none, ...observedDatabases}));
       }
     } finally {
       try {await client?.close();}
