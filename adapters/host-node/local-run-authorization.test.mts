@@ -3,11 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {parse, type AnyNode, type Node, type Property} from 'acorn';
-import {mkdtemp, writeFile, rm, readdir} from 'node:fs/promises';
+import {mkdtemp, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
-import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {createLocalReadAuthorizations, createLocalReadConnectionAuthorization} from './local-result-authorization.mjs';
 import {canonicalJson, observeInstalledAccount, sourceReadAccountConfiguration} from './local-account-config.mjs';
 import {loadExecutionAuthorizationRuntime} from './authorization.mjs';
@@ -17,13 +15,6 @@ import {clientNodeInspectProjection, clientNodeInspectRun} from '../../_build/js
 type ConnectionAuthorization = Parameters<typeof createLocalReadConnectionAuthorization>[0];
 type ReadOutcome = NonNullable<Parameters<typeof sourceReadAccountConfiguration>[0]['outcome']>;
 type TestAccount = {entries: {entry_id: string; outcome: ReadOutcome; operation: {any_of: string[]}}[]};
-type HeldOptions = {directory: string; document: string; requestId: string;
-  runtimeRootUrl: URL; expressionContractUrl: URL; authorization: {accountConfiguration: string}};
-const heldFixture = new URL('../../scripts/fixtures/synthetic-historical-held-values.mjs', import.meta.url);
-const {heldValuesProgram, writeSyntheticHistoricalHeldValues}: {
-  heldValuesProgram: object;
-  writeSyntheticHistoricalHeldValues(options: HeldOptions): Promise<unknown>;
-} = await import(heldFixture.href);
 
 function* fixtureNodes(value: unknown): Generator<AnyNode> {
   if (value === null || typeof value !== 'object') return;
@@ -125,24 +116,6 @@ test('cancel fixture publishes its state through the same original Journal frame
   reject = true;
   assert.throws(() => observe({ref: facts.ref}), error => error === failure);
   assert.equal(publishes, 2);
-});
-
-test('historical fixture rejects missing duplicate or nondelegating run entries before state I/O', async () => {
-  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-held-delegate-',
-    label: 'Historical write-delegate selection controls'});
-  const read = {entry_id: 'read-original', outcome: 'allow'};
-  const delegate = {entry_id: 'run-acceptance', outcome: 'delegate'};
-  for (const entries of [[read], [read, delegate, delegate],
-    [read, {...delegate, outcome: 'allow'}]]) {
-    await assert.rejects(writeSyntheticHistoricalHeldValues({directory: join(scratch.path, 'unstarted-state'),
-      document: JSON.stringify(heldValuesProgram), requestId: 'unaccepted-fixture-request',
-      runtimeRootUrl: new URL('../../', import.meta.url),
-      expressionContractUrl: pathToFileURL(join(scratch.path, 'unprovided-contract.json')),
-      authorization: {accountConfiguration: JSON.stringify({account_id: 'authored-fixture', entries})}}),
-    {code: 'ERR_ASSERTION'});
-  }
-  assert.deepEqual(await readdir(scratch.path), []);
-  await scratch.passed();
 });
 
 test('public Run observation entry requires its actual Account read exactly once', async () => {

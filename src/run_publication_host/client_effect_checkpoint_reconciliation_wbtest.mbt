@@ -347,6 +347,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
       body,
       read,
       (_, _, _) => Ok(()),
+      before_receipt_encode=(_, _, _) => Ok(()),
     )
     result
   }

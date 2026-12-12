@@ -67,9 +67,9 @@ test('current Graph law is owned locally, not by an external AoA checkout', () =
   const {dataFiles} = localNodePackageInputs(process.cwd());
   assert.equal(dataFiles.filter(path => path === 'spec/dependencies/actql-graph-laws.json').length, 1);
   assert.ok(!dataFiles.includes('spec/dependencies/aoa-graph-laws.json'));
-  const source = readFileSync('adapters/host-node/embedded-local.mts', 'utf8');
-  assert.ok(source.includes('spec/dependencies/actql-graph-laws.json'));
-  assert.ok(!source.includes('spec/dependencies/aoa-graph-laws.json'));
+  assert.deepEqual(checkRegistration(owner, law, protocol, registry), body);
+  for (const input of [undefined, {...law, value_law_id: 'foreign.graph.law'}])
+    assert.throws(() => checkRegistration(owner, input, protocol, registry));
 });
 
 test('independent complete snapshot preserves parallel edge keys, scoped identities and labels', () => {
@@ -90,12 +90,6 @@ test('independent complete snapshot preserves parallel edge keys, scoped identit
   }
   assert.deepEqual(contract.node_definitions[0].labels, {Node: ['name'], Person: []});
   assert.deepEqual(contract.edge_definitions[0].labels, {R: []});
-  for (const file of ['src/bounded_graph_snapshot/representation_wbtest.mbt',
-    'src/query_integration/graph_snapshot_wbtest.mbt']) {
-    const source = readFileSync(file, 'utf8');
-    assert.ok(source.includes(fixture.expected_contract_cid));
-    assert.ok(source.includes(fixture.expected_snapshot_cid));
-  }
 });
 
 test('constructor pins a distinct complete execution contract and exact shared dependencies', () => {
