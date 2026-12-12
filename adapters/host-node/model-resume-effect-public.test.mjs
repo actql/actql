@@ -51,8 +51,9 @@ const programFor = mapping => ({version: 'actql/0.1', id: 'public-model-effect',
   results: {answer: {from: {stage: 'classify', result: 'rows'}}}});
 
 async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [],
-  configuredEffect = false, includeModel = true, failFirstCommit = false, renewAfterCapture = false, leaseMs, coldLease} = {}) {
-  if (renewAfterCapture) t.mock.timers.enable({apis: ['setInterval']});
+  configuredEffect = false, includeModel = true, failFirstCommit = false, renewAfterCapture = false,
+  renewDuringSourceRead = false, leaseMs, coldLease} = {}) {
+  if (renewAfterCapture || renewDuringSourceRead) t.mock.timers.enable({apis: ['setInterval']});
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
   const sessions = new Set();
@@ -131,6 +132,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
   const observations = [];
   let failedEffectCommit = 0;
   let captureRenewals = 0;
+  let sourceReadRenewals = 0;
   const expectedModelInputs = renewAfterCapture ? [200] : [100, 200];
   const approvedProgram = mapping => {
     const program = programFor(mapping);
@@ -138,14 +140,18 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
     return program;
   };
   const afterCapture = step => {
-    if (step !== 'effect_checkpoint_capture_persisted') return;
+    const duringSourceRead = renewDuringSourceRead && step === 'source_capture_read_admitted' && sourceReadRenewals === 0;
+    if (!duringSourceRead && !(renewAfterCapture && step === 'effect_checkpoint_capture_persisted')) return;
     const db = new DatabaseSync(join(root, 'state', 'state', 'client.sqlite3'), {readOnly: true});
     try {
+      if (duringSourceRead && db.prepare(
+        "SELECT 1 FROM actql_records WHERE namespace='client_source_capture_reservations'").get() === undefined) return;
       const observe = db.prepare("SELECT revision FROM actql_records WHERE namespace='client_runs'");
       const {revision} = observe.get();
       t.mock.timers.tick(1000);
-      assert.equal(observe.get().revision, revision + 1, 'the same claim renews exactly once before the Effect Write');
-      captureRenewals++;
+      assert.equal(observe.get().revision, revision + 1, 'the active claim advances the Run revision exactly once');
+      if (duringSourceRead) sourceReadRenewals++;
+      else captureRenewals++;
     } finally {
       db.close();
     }
@@ -186,7 +192,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
           runtimeSource, publicationControl: runtimeCore(moon).publicationControl})}} : {}),
       resultDataPolicy: graphResultDataPolicy,
       authorization: {accountConfiguration: account, ...(hostLeaseMs === undefined ? {} : {leaseMs: hostLeaseMs}),
-        ...(renewAfterCapture ? {faultInjection: afterCapture} : {}),
+        ...(renewAfterCapture || renewDuringSourceRead ? {faultInjection: afterCapture} : {}),
         reviewers: [{keyId: signer.keyId, reviewerId: signer.reviewerId,
           principalId: owner, publicKey: pem(reviewer.publicKey)}], reviewReaders: [owner],
         hostKey: {keyId: 'host-key', privateKey: pem(hostKey.privateKey)},
@@ -231,6 +237,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
   };
   return {root, modelInputs, writes, open, waitFor, signer, sourceObserver,
     failedEffectCommits: () => failedEffectCommit, captureRenewals: () => captureRenewals,
+    sourceReadRenewals: () => sourceReadRenewals,
     advancedColdEffectClock: () => advancedColdEffectClock,
     expectedModelInputs, providerRequests: () => installed.org.seen.length, program() {
     if (!sourceBacked) return approvedProgram(mapping);
@@ -424,9 +431,9 @@ for (const outcome of ['succeeded', 'cancelled']) {
 for (const includeModel of [true, false]) test(includeModel
   ? 'public Source approval survives reopen and still requires separate Model and Effect approvals'
   : 'public approval of two Sources survives reopen before a separate Effect approval', async t => {
-  const {root, modelInputs, writes, open, waitFor, sourceObserver, signer, program} =
+  const {root, modelInputs, writes, open, waitFor, sourceObserver, signer, program, sourceReadRenewals} =
     await modelEffectFixture(t, {sourceBacked: true, delegatedSources: includeModel ? ['right'] : ['left', 'right'],
-      configuredEffect: true, includeModel});
+      configuredEffect: true, includeModel, renewDuringSourceRead: !includeModel});
   let session = await open();
   const submissionRef = session.client.newSubmission({nonce: 'delegated-right-source'});
   let run = await session.client.start(program(), {submissionRef});
@@ -475,6 +482,7 @@ for (const includeModel of [true, false]) test(includeModel
     effect = await checkpoint('effect_set');
   } else {
     effect = await checkpoint('effect_set');
+    assert.equal(sourceReadRenewals(), 1);
     await reopen();
   }
   const expectedModelInputs = includeModel ? compositionExpectations.modelInputs : [];

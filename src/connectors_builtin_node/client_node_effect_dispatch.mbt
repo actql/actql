@@ -346,7 +346,13 @@ pub fn client_read_node_catalog_effect_responses(
     access.assert_current()
     let loan = rows.record_reader()
     read_node_catalog_effect_original(loan, opened, access).bind(original => {
-      read_node_effect_observed_responses(original, loan, members, access, true)
+      read_node_effect_observed_responses(
+        original,
+        loan,
+        members,
+        access,
+        opened.table_catalog,
+      )
     })
   })
   .map_err(cause => Loan(cause))
