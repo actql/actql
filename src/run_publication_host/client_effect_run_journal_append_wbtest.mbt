@@ -402,6 +402,27 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     node_claim,
   )
   assert_eq((predecessor.revision, predecessor.body), (1L, dispatch_body))
+  let source_capture_run = node_claim
+    .effect_source_capture_original(request, definition)
+    .unwrap()
+  assert_eq(
+    (
+      source_capture_run.key,
+      source_capture_run.revision,
+      source_capture_run.body,
+    ),
+    (predecessor.key, predecessor.revision + 1L, claim_body),
+  )
+  assert_true(
+    node_dispatch.effect_source_capture_original(request, definition) is None,
+  )
+  assert_true(
+    node_claim.effect_source_capture_original(
+      { ..request, caller_request_id: "another-request", },
+      definition,
+    )
+    is None,
+  )
   let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
     claim_body,
   ).unwrap()

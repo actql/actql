@@ -86,7 +86,7 @@ pub fn client_advance_node_original_model_retirement(ClientNodeOriginalModelReti
 
 pub fn client_authorize_node_local_submission(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, AuthorizationAccount, String) -> Bool
 
-pub fn client_authorize_node_source_capture_read(@journal.Journal, ClientNodeModelJournalRun, String, String) -> Result[ClientNodeSourceCaptureRead, @journal.HostError]
+pub fn client_authorize_node_source_capture_read(@journal.Journal, ClientNodeSourceCaptureRun, String, String) -> Result[ClientNodeSourceCaptureRead, @journal.HostError]
 
 pub fn client_begin_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalPhysicalReadStamp) -> Result[@run_publication_host.ClientJournalStampedWrite, Unit]
 
@@ -688,7 +688,7 @@ pub fn client_prepare_node_resumed_effect_publication(ClientNodeEffectOpenedResu
 
 pub fn client_prepare_node_serialized_result_payload(@run_publication_host.ClientResultTransformationPreparation, @run_publication_host.ClientSerializationGeneration, StrategyHostOutputExport, @run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int32, (String, Bytes, Int32, Int32, String, String, String) -> Bool) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue]
 
-pub fn client_prepare_node_source_capture(@journal.Journal, ClientNodeModelJournalRun, ClientNodeValuesPhysicalClaim, FixedArray[SourceCaptureHolding], String, Bytes, String) -> Result[(ClientNodePreparedSourceCapture?, String), @journal.HostError]
+pub fn client_prepare_node_source_capture(@journal.Journal, ClientNodeSourceCaptureRun, ClientNodeValuesPhysicalClaim, FixedArray[SourceCaptureHolding], String, Bytes, String) -> Result[(ClientNodePreparedSourceCapture?, String), @journal.HostError]
 
 pub fn client_prepare_node_submission_epoch_issue(@run_publication_host.ClientSubmissionEpochCustody, String, String, Double, Double, Int32, Double, Double) -> Result[(String, Double, Double, Bytes?), String]
 
@@ -9258,6 +9258,15 @@ pub struct ClientNodeSourceCaptureRetirement {
 
 pub struct ClientNodeSourceCaptureRoster {
   // private fields
+}
+
+pub(all) struct ClientNodeSourceCaptureRun {
+  request : @run_publication_host.ClientRequestIdentity
+  definition : @run_publication.PublicationContract
+  current : () -> Bool
+  fund_body : (Int64) -> Bool
+  fund_run : (String, Int32, Double, Double, Int32, Int32) -> Bool
+  max_reservations : Int64
 }
 
 type ClientNodeStoppedModelSettlement

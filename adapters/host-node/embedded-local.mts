@@ -982,7 +982,7 @@ import {bindInferOriginalReadRecipe} from './infer-original-installation.mjs';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {installedModelCheckpointDeferral, openInstalledModelAuthorization} from './client-checkpoint-model-authorization.mjs';
 import {bindNodeModelCapturedInput, bindNodeModelContinuationCalls, bindNodeModelResumeAuthorization, bindNodeModelRunEvidence,
-  bindNodeModelSourceCaptureFiles, nodeResumedModelJournalOriginal, readNodeModelCapturedInput, readNodeModelScopes,
+  bindNodeSourceCaptureFiles, nodeResumedModelJournalOriginal, readNodeModelCapturedInput, readNodeModelScopes,
   retireNodeModelSourceCaptureFiles, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
 import {openSourceCaptureFiles} from './local-continuation-evidence.mjs';
 import {inspectNodeSourcePhysicalStart, installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
@@ -4962,11 +4962,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const withModelEvidenceKey = local.publisher.bindModelEvidenceKey(privateEvidenceKey);
     const withModelResourceCutEvidence = local.publisher.bindModelResourceCutEvidenceKey(privateEvidenceKey);
     const {withCheckpointEvidenceKey} = local.publisher;
-    const captureStorage = configuredSourceModel ? local.publisher.sourceCaptureStorage : undefined;
+    const captureSources = configuredSourceModel || usesCombinedEffectSite && requiresSourceCapture;
+    const captureStorage = captureSources ? local.publisher.sourceCaptureStorage : undefined;
     const captureFiles = captureStorage === undefined ? undefined : openSourceCaptureFiles(captureStorage.directory, control);
-    if (configuredSourceModel && captureFiles === undefined) {
+    if (captureSources && captureFiles === undefined) {
       throw await retainInstalledHostInitializationFailure(clientOperationError('SourceCaptureCustodyUnavailable'),
         {sourceProfile, installedEffect, store: local.publisher.view});
+    }
+    function bindSourceCapturesForRun(ref: WireRunRef,
+        run: Parameters<typeof bindNodeSourceCaptureFiles>[2],
+        assertCurrent: () => void, claim?: object): NonNullable<SourceContinuationOptions['sourceCaptures']> {
+      if (captureFiles === undefined || captureStorage === undefined) {
+        throw clientOperationError('SourceCaptureCustodyUnavailable');
+      }
+      return {...bindNodeSourceCaptureFiles(moon, local.journal, run, captureFiles,
+        captureStorage.withKey, assertCurrent, claim), retireComputationSources: () => queueSourceCaptureRetirement(ref)};
     }
     const modelRawSelected = persistModelOriginals !== undefined ||
       [...modelProviders.values()].some(provider => provider.rawCaptureSelection !== undefined);
@@ -5465,12 +5475,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         reserve => use(bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes)))),
       ...(captureFiles === undefined || captureStorage === undefined ? {} : {
         bindSourceCaptures(prepared, original, ref, claim, assertSameOwner) {
-          const access = {current: prepared.current,
-            fundBody: (bytes: bigint) => prepared.fundBody(encodeJournalWord64(bytes, 'i64')),
-            fundRun: prepared.fundRun, maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)};
-          return {...bindNodeModelSourceCaptureFiles(moon, local.journal, {...original, ...access}, captureFiles,
-            captureStorage.withKey, assertSameOwner, claim),
-          retireComputationSources: () => queueSourceCaptureRetirement(ref)};
+          return bindSourceCapturesForRun(ref, {...original, current: prepared.current,
+            fundBody: bytes => prepared.fundBody(encodeJournalWord64(bytes, 'i64')),
+            fundRun: prepared.fundRun}, assertSameOwner, claim);
         },
       }),
       bindModelJournal(prepared, {compiled, request, definition, publication},
@@ -5945,8 +5952,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               }
               const runtime = moon as typeof moon & {clientNodeEffectCaptureOriginal(claim: object): unknown};
               const captureOriginal = runtimeUnboxedReferenceOption(runtime.clientNodeEffectCaptureOriginal(flight.claim)) as object;
+              const sourceCaptures = captureSources && moon.clientProgramEffectAcquisitionCount(offered.facts.prepared) > 0
+                ? bindSourceCapturesForRun(flight.ref, {request: offered.requested, definition: offered.definition,
+                  current: original.current, fundBody: bytes => original.fundBody(encodeJournalWord64(bytes, 'i64')),
+                  fundRun: original.fundRun}, assertCurrent, flight.claim)
+                : undefined;
               return executeCombinedEffect({...offered, original, originalSubmission, captureOriginal, authority,
-                config, connection: request.connection, assertCurrent, flight});
+                config, connection: request.connection, assertCurrent, flight, sourceCaptures});
             }),
         }));
       },
@@ -5967,7 +5979,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       'prepared' | 'compilation' | 'allowed' | 'definition' | 'identity' | 'runDefinition' |
       'queryTimePreparation' | 'queryTime' | 'resultPolicyOriginal'>;
     async function executeCombinedEffect({facts, managed, publicationCapacity, original, originalSubmission,
-        captureOriginal, authority, config, connection, retainedApprovals, assertCurrent, flight, resumedModel}: Readonly<{
+        captureOriginal, authority, config, connection, retainedApprovals, assertCurrent, flight, resumedModel, sourceCaptures}: Readonly<{
       facts: EffectRunFacts; managed: PreparedOrdinaryEffect['managed'];
       publicationCapacity: PreparedOrdinaryEffect['publicationCapacity'];
       original: Pick<NodeValuesSubmissionOriginal, 'intent' | 'referenceWire' | 'current' | 'fundBody'>;
@@ -5977,6 +5989,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       retainedApprovals?: TargetReadOptions['retainedApprovals']; assertCurrent(): undefined;
       flight: Omit<EffectRunFlight, 'claim'>;
       resumedModel?: Pick<EffectComputationInput, 'existingModel' | 'modelClaim'>;
+      sourceCaptures?: SourceContinuationOptions['sourceCaptures'];
     }>) {
       const {ref, signal, persistCheckpoint, persistTargetCheckpoint, retainExecution, beginPhysicalWork,
         observePreEffectFailure, selectModelJournal} = flight;
@@ -6146,7 +6159,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             managed.value, prepared, identity));
           const keyedRawStore = privateEvidenceKey === undefined ? undefined : publicationEvidence;
           const sourceContent = await keyedRawStore?.capturedContent();
-          return openAcquiredEffectComputation({moon, owner, acquired, managedRun: managed.value,
+          const fixed = resumedModel?.existingModel?.restored?.input;
+          const saved = fixed?.snapshot?.sourceContinuation;
+          const sourceContinuation = sourceCaptures === undefined ? undefined : acquiredEffectContinuation({
+            sourceCaptures, moon, acquired, submission: originalSubmission,
+            declaredResults: moon.clientProgramEffectCompilationResultNames(compilation),
+            unitId: moon.clientProgramEffectCompilationUnitId(compilation),
+            principalId: local.principal, signal, assertContinuationCurrent: assertCurrent,
+            ...(fixed === undefined || saved === undefined ? {} : {restore: {
+              view: {kind: 'model_invocation', prepareAttemptId: null,
+                runId: fixed.receipt.runId, runDefinitionCid: fixed.receipt.runDefinitionCid},
+              continuation: saved as NonNullable<SourceContinuationOptions['restore']>['continuation'],
+            }}),
+          });
+          return openAcquiredEffectComputation({moon, owner, acquired, managedRun: managed.value, sourceContinuation,
             sourceProfile: sourceProfile as EffectComputationInput['sourceProfile'], sourceSelectionPlan,
             ...sequences, sourceAccess: sourceProfile?.sourceAccess,
             sourceKeyedPreparation: managed.keyedPreparation as EffectComputationInput['sourceKeyedPreparation'],
@@ -7275,14 +7301,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             const dataPolicyCid = runtimeField(selectedPublication, 2) as string;
             const binding = installNodeValuesPublicationBinding(moon, local.publisher.view, namespaceId)(metadata.definition);
             const original = nodeResumedModelJournalOriginal(moon, accepted, binding);
-            const sourceCaptures = effect !== undefined || moon.clientProgramAcquisitionCount(prepared) === 0 ? undefined : (() => {
-              if (captureFiles === undefined || captureStorage === undefined) {
-                throw clientOperationError('SourceCaptureCustodyUnavailable');
-              }
-              const input = {...original, current: currentRun, fundBody: body, fundRun: run, maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)};
-              return {...bindNodeModelSourceCaptureFiles(moon, local.journal, input, captureFiles,
-                captureStorage.withKey, assertCurrent), retireComputationSources: () => queueSourceCaptureRetirement(ref)};
-            })();
+            const sourceCaptures = moon.clientProgramAcquisitionCount(prepared) === 0 ? undefined
+              : bindSourceCapturesForRun(ref, {...original, current: currentRun, fundBody: body, fundRun: run}, assertCurrent);
             const resume = bindNodeModelResumeAuthorization(moon, local.journal, target, heldLease, fixed.scopeCid, clock, access);
             const runEvidence = bindNodeModelRunEvidence(moon, local.journal, original, {current: currentRun, fundBody: body, fundRun: run},
               control, withModelEvidenceKey, construction);
@@ -7367,7 +7387,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                         managed: effect.managed, publicationCapacity: effect.publicationCapacity,
                         original: {...funding, intent: intent as NodeValuesSubmissionOriginal['intent'], referenceWire},
                         originalSubmission: submission,
-                        captureOriginal: capture, authority, config: authorization!, connection, assertCurrent,
+                        captureOriginal: capture, authority, config: authorization!, connection, assertCurrent, sourceCaptures,
                         flight: {...physical, ref, async persistCheckpoint(...args) {
                           const checkpoint = await waiting.persist(...args);
                           clearInterval(renewal);
@@ -7544,15 +7564,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     runtimeField(publication, 3) as string] as const;
                 });
               originalForStop = journalOriginal;
-              const sourceCaptures = recovery.source_backed ? (() => {
-                if (captureFiles === undefined || captureStorage === undefined) {
-                  throw clientOperationError('SourceCaptureCustodyUnavailable');
-                }
-                const input = {...journalOriginal, current: checkCurrent, fundBody: body, fundRun: run,
-                  maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)};
-                return {...bindNodeModelSourceCaptureFiles(moon, local.journal, input, captureFiles,
-                  captureStorage.withKey, assertCurrent), retireComputationSources: () => queueSourceCaptureRetirement(ref)};
-              })() : undefined;
+              const sourceCaptures = recovery.source_backed
+                ? bindSourceCapturesForRun(ref, {...journalOriginal, current: checkCurrent, fundBody: body, fundRun: run}, assertCurrent)
+                : undefined;
               const runEvidence = bindNodeModelRunEvidence(moon, local.journal, journalOriginal,
                 {current: checkCurrent, fundBody: body, fundRun: run}, control, withModelEvidenceKey, construction);
               type SelectModel = NonNullable<Parameters<NonNullable<typeof execute>>[0]['selectModelJournal']>;

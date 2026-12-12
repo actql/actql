@@ -136,6 +136,23 @@ fn ClientLocalNodeValuesStartStep::claimed_effect_row(
 }
 
 ///|
+/// Borrow the exact Run row established by this Effect's physical start.
+pub fn ClientLocalNodeValuesStartStep::effect_source_capture_original(
+  self : Self,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> ClientJournalPhysicalRow? {
+  guard self.pending.companion is Effect(_) &&
+    client_request_identity_relation(request, self.pending.request)
+    is SameRequest &&
+    @publication.publication_contract_identity(definition) ==
+    @publication.publication_contract_identity(self.pending.definition) else {
+    return None
+  }
+  self.claimed_effect_row()
+}
+
+///|
 fn read_claimed_effect_waiting_run(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,

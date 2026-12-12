@@ -127,7 +127,7 @@ type CaptureMaterial = Readonly<{
 type State<Access extends SourceAccess = SourceAccess> = {
   base: Access; occurrence: Occurrence; access?: CurrentSourceAccess<Access>;
   scope?: SourceScope; source?: Source; adapter?: SourceAdapter; preparedSource?: PreparedSource;
-  gate?: Gate; checkpointCid?: string; earlierCheckpointCids?: readonly string[]; decision?: Decision;
+  gate?: Gate; checkpointCid?: string; earlierCheckpointCids?: readonly string[]; decision?: SourceDecision;
   enter?: () => void; captured?: Capture; material?: CaptureMaterial; captureCid?: string; record?: CaptureRecord;
 };
 type PreparedState = State & {scope: SourceScope; source: Source};
@@ -476,7 +476,7 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
     async beforeRead(source: Source) {
       current();
       const state = sourceState(source);
-      const gate = checkpoints !== undefined || state.record === undefined ? await ensureGate(state) : undefined;
+      const gate = checkpoints === undefined ? undefined : await ensureGate(state);
       sourceCurrent(state);
       if (state.record !== undefined) {
         // Source authority is revalidated before consuming retained data,
@@ -489,16 +489,17 @@ export function acquiredEffectContinuation({checkpoints, sourceCaptures = checkp
         return {retained: state.record};
       }
       if (restore !== undefined) fail('SourceCaptureCustodyUnavailable');
-      if (gate === undefined) return fail('SourceCurrentAuthorityUnavailable');
       const resumed = resume !== undefined &&
         source.occurrence.task === resume.continuation.pending_task;
-      const decision = resumed ? await gate.resume({resumption: {claim: {
-        checkpointCid: resume.view.checkpointCid, claim: resume.claim}}})
-        : await gate.authorize();
+      const decision = gate === undefined
+        ? await state.base.authorization.authorize('acquisition', state.scope.readTuple)
+        : resumed ? await gate.resume({resumption: {claim: {
+          checkpointCid: resume.view.checkpointCid, claim: resume.claim}}})
+          : await gate.authorize();
       // A committed successor Checkpoint has consumed the predecessor claim.
       // It transfers no Source dispatch permission, but originals must still
       // be current before returning that journal-owned waiting observation.
-      if (decision.action === 'waiting') {
+      if (gate !== undefined && decision.action === 'waiting') {
         sourceOriginalCurrent(state);
         return {waiting: decision.checkpoint};
       }

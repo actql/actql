@@ -167,12 +167,15 @@ function modelRunOriginal(run: Omit<Run, 'fundEntry'>): OriginalRun {
     max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
 }
 
+type SourceCaptureRun = CapturedInputRun & Pick<Run, 'request' | 'definition'>;
+type ScopedSourceCaptureRun = Pick<OriginalRun, 'request' | 'definition' |
+  'current' | 'fund_body' | 'fund_run' | 'max_reservations'>;
 type SourceCaptureRuntime = Readonly<{
-  clientAuthorizeNodeSourceCaptureRead(journal: Journal['scopedFacts'], run: OriginalRun,
+  clientAuthorizeNodeSourceCaptureRead(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun,
     runId: string, definitionCid: string): unknown;
   clientSelectNodeSourceCaptureRetainedPrefix(admitted: object,
     logical: Readonly<SourceCaptureRetirement['logical']>, writing: boolean): unknown;
-  clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: OriginalRun, claim: object,
+  clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: ScopedSourceCaptureRun, claim: object,
     retained: readonly SourceCaptureFileHolding[], directory: string, key: Uint8Array, wire: string): unknown;
   clientNodeSourceCaptureCiphertext(prepared: object): unknown;
   clientConfirmNodeSourceCaptureRoster(prepared: object, synced: readonly SourceCaptureFileHolding[]): unknown;
@@ -202,13 +205,18 @@ function sourceCaptureUnavailable() {
   return Object.assign(new Error('SourceCaptureCustodyUnavailable'), {code: 'SourceCaptureCustodyUnavailable'});
 }
 
-export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
-  run: Omit<Run, 'fundEntry'>, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
+export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
+  run: SourceCaptureRun, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
   assertOwnerCurrent: () => void, physicalClaim?: object): Pick<SourceCaptureStore, 'retainComputationSource'> & Readonly<{
     openComputationSources(view: Readonly<{runId: string; runDefinitionCid: string}>): Promise<OpenedSourceCaptures>;
   }> {
   const runtime = moon as SourceCaptureRuntime;
-  const original = modelRunOriginal({...run, current() {assertOwnerCurrent(); return run.current();}});
+  const original: ScopedSourceCaptureRun = {
+    request: run.request, definition: run.definition,
+    current() {assertOwnerCurrent(); return run.current();},
+    fund_body: run.fundBody, fund_run: run.fundRun,
+    max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit),
+  };
   function current() {
     if (!original.current()) throw sourceCaptureUnavailable();
   }
