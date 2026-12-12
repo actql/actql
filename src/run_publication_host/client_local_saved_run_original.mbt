@@ -265,7 +265,10 @@ pub fn[E] inspect_client_local_saved_run_reference(
         )
       ) {
       Some(value)
-    } else if cancellable_kind &&
+    } else if (
+        cancellable_kind ||
+        (!companion && value.artifact.checkpoint.kind == @checkpoint.ReadAccess)
+      ) &&
       value.effect_authorization is Some(_) &&
       value.resume_intent is None &&
       value.unknown_effects.is_empty() &&
