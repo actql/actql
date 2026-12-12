@@ -2910,12 +2910,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     persistModelOriginals = configured.persistOriginals;
     configuredModelInstallation = configured.modelInstallationForRuntime;
   } else modelProviders = new Map();
-  // Model preparation still needs its original owner when a Source or a
-  // Provider without an admitted physical dispatch can refuse preparation.
-  const requiresLegacyModelPreparation = checkpointRoute === 'combined-model' &&
-    (!configuredSourceModel && (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined) ||
-      modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
+  // These installations can refuse a Model before the Account admits a Run.
+  // Keep that preparation order when the combined Journal records the outcome.
+  const modelPreparationBeforeWrite = checkpointRoute === 'combined-model' &&
+    (modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
       (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
+  const requiresLegacyModelPreparation = checkpointRoute === 'combined-model' &&
+    !configuredSourceModel && (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined);
   const useCanonicalResult = eligibleForCanonicalResult &&
     (retainedEffectRoot || mockSourceInstallation || !requiresLegacyModelPreparation);
   const installedDecider = useCanonicalResult && authorization != null && hasInstalledHostDecider(authorization)
@@ -5185,6 +5186,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           fundCandidate: (held: bigint, scratch: bigint) => fund.construction(held + scratch),
         }});
     }
+    function prepareCombinedModelSelection(prepared: object, acquisitionCount: number) {
+      const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
+      if (occurrences.length === 0) return undefined;
+      const coordinates = preparation.managedModelSourceCoordinates(moon, prepared);
+      if (coordinates !== undefined && coordinates.length !== acquisitionCount) {
+        throw clientOperationError('InstalledSourcePreparationMismatch');
+      }
+      if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates);
+      else prepareComposedInferSelection(prepared, occurrences, coordinates);
+      const selection = inferSelections.get(prepared);
+      if (selection === undefined || selection.serializationGraph !== undefined) {
+        throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
+      }
+      if (selection.egressFailure !== undefined) {
+        throw clientOperationError('ClientProgramUnsupported', selection.egressFailure);
+      }
+      return selection;
+    }
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
       allowPreworkCancellation: checkpointRoute === 'combined-signed' ? true : undefined,
@@ -5265,21 +5284,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             retainOriginals ? evidenceCid : undefined, diagnostic);
         }
         if (runValuesInfer !== undefined) {
-          const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
-          if (occurrences.length !== 0) {
-            const coordinates = preparation.managedModelSourceCoordinates(moon, prepared);
-            if (coordinates !== undefined && coordinates.length !== acquisitionCount) {
-              throw clientOperationError('InstalledSourcePreparationMismatch');
-            }
-            if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates);
-            else prepareComposedInferSelection(prepared, occurrences, coordinates);
-            const selection = inferSelections.get(prepared);
-            if (selection === undefined || selection.serializationGraph !== undefined) {
-              throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
-            }
-            if (selection.egressFailure !== undefined) {
-              throw clientOperationError('ClientProgramUnsupported', selection.egressFailure);
-            }
+          const selection = prepareCombinedModelSelection(prepared, acquisitionCount);
+          if (selection !== undefined) {
             const input = {preparedProgram: prepared, requestId: submission.requestId};
             // The pending admission still owns this prepared Program. The
             // running Model reserves these immutable bounds on its Run Ledger.
@@ -5468,7 +5474,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
     });
     function submissionScope(request: HostConnectionInput) {
-      if (installedDecider !== undefined) return authorizedScope(request);
+      if (installedDecider !== undefined || modelPreparationBeforeWrite) return authorizedScope(request);
       // Source diagnostics use the original authenticated preparation scope.
       // The Account write still runs before Run admission and physical start.
       if (configuredSourceOnly || ordinaryProjectSource) return authorizedScope(request);
@@ -5493,7 +5499,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const {check: combinedCheck, checkSource: combinedCheckSource} = checkForConnection(hostConnection, localAuthorization, observation);
     const runResumeFlights = new Map<string, Promise<void>>();
     const submission = installNodeClientSubmission({moon, authorizedScope: submissionScope,
-      authorizePreparedSubmission: installedDecider === undefined ? undefined : async (request, requestId, prepared, intent) => {
+      validateBeforeFirstAdmission: !modelPreparationBeforeWrite ? undefined : prepared => {
+        prepareSubmit.assertOwned(prepared);
+        if (prepareSubmit.kindOf(prepared) !== 'effect_free') return undefined;
+        const acquisitions = moon.clientProgramAcquisitionCount(prepared);
+        try {
+          prepareCombinedModelSelection(prepared, acquisitions);
+        } catch (error) {
+          // Only an original, inert Model refusal proves nonacceptance.
+          // A Provider validation callback can leave the attempt uncertain.
+          if (acquisitions !== 0 || moon.clientProgramSerializationOccurrences(prepared).length !== 0 ||
+              inferSelections.has(prepared) || !missingModelExecutionRefusals.delete(error as object)) throw error;
+          return {code: 'ClientProgramUnsupported', classification: 'implementation_limit'};
+        }
+        return undefined;
+      },
+      authorizePreparedSubmission: installedDecider === undefined && !modelPreparationBeforeWrite ? undefined : async (request, requestId, prepared, intent) => {
         const work = requireSubmissionWork(request);
         const realization = sourceProfile?.realizationKey ?? REALIZATION_KEY;
         const siteKey = authorization?.siteKey ?? 'actql-remote-host';
@@ -5543,7 +5564,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         kind: mode === 'local' && sourceSelectorNamespace !== undefined ? 'local-selector' : 'original',
         observe: observeOriginalPreparationFailure(hostConnection, combinedCheckSource),
       } : undefined,
-      ...(originalSourceAdmission ? {
+      ...(originalSourceAdmission || modelPreparationBeforeWrite ? {
         checkSubmissionInput: combinedCheck as NonNullable<SubmissionPort['checkSubmissionInput']>,
         observeOriginalPreparationFailure: observeOriginalPreparationFailure(hostConnection, combinedCheckSource),
       } : {}),

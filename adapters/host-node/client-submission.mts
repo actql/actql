@@ -130,6 +130,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   finishNamedPreparation?(request: NamedRequest): void;
   preparationObservation?: Readonly<{kind: 'original' | 'local-selector';
     observe: NonNullable<Installation['observeOriginalPreparationFailure']>}>;
+  validateBeforeFirstAdmission?(prepared: object): ProblemOutcome['problem'] | undefined;
   authorizePreparedSubmission?(request: AttemptRequest, requestId: string,
     prepared: unknown, intent: ValuesPreparing['intent']): Promise<ProblemOutcome['problem'] | undefined>;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
@@ -456,7 +457,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   authorizeReferencedScope,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
   finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedRun, checkSubmissionInput,
-  observeOriginalPreparationFailure, preparationObservation, authorizePreparedSubmission}: ValuesInstallation): ValuesSubmissionService {
+  observeOriginalPreparationFailure, preparationObservation, validateBeforeFirstAdmission,
+  authorizePreparedSubmission}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -593,6 +595,10 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
       let firstPreparationProblem: ProblemOutcome['problem'] | undefined;
+      if (problem === undefined && retained === undefined && preparation?.kind === 'prepared') {
+        firstPreparationProblem = validateBeforeFirstAdmission?.(preparedValue(preparation.value) as object);
+        problem = firstPreparationProblem;
+      }
       if (problem === undefined && preparation?.kind === 'prepared' && authorizePreparedSubmission !== undefined) {
         try {
           problem = await authorizePreparedSubmission(value, requestId, preparedValue(preparation.value), originalIntent);
