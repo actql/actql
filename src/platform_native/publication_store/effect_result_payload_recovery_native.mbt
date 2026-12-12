@@ -282,9 +282,6 @@ fn recover_private_effect_results(
       Err(issue) => return Err(Database(issue))
     }
     cursor = row.key
-    if row.revision == 1L && row.body == b"retired" {
-      continue
-    }
     guard row.revision == 0L &&
       decode_effect_result_payload_owner(row.body) is Some(owner) else {
       return Err(StateCollision)
