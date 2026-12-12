@@ -2738,7 +2738,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     (checkpointRoute === undefined || checkpointRoute === 'combined');
   const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
     (mode === 'local' || observationConnection === undefined)) && checkpointRoute !== 'legacy';
-  const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
+  const useCanonicalResult = mockSourceInstallation || canonicalAccount &&
     (retainedEffectRoot || (originalSourcePreparation === undefined || ordinaryProjectSource) &&
       (selectedSourcePaths.length === 0 || combinedSource) &&
       selectedEffectPaths.length === 0 && effectInstallation === undefined);
@@ -2753,7 +2753,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return admission;
   }
-  let rootCreation = eligibleForCanonicalResult ? undefined : await admitExistingStoreLayout();
+  const rootCreation = useCanonicalResult ? undefined : await admitExistingStoreLayout();
   if (!mockSourceInstallation && llm !== undefined) {
     // The normal Host trusts its supported platform and embedding application.
     // Retain the actual installation/currentness identity, not an exact patch,
@@ -2910,24 +2910,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     persistModelOriginals = configured.persistOriginals;
     configuredModelInstallation = configured.modelInstallationForRuntime;
   } else modelProviders = new Map();
-  // These installations can refuse a Model before the Account admits a Run.
-  // Keep that preparation order when the combined Journal records the outcome.
+  // Keep the original preparation order for namespace diagnostics and
+  // validation-only Model providers on the combined Journal.
   const modelPreparationBeforeWrite = checkpointRoute === 'combined-model' &&
-    (modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
+    (!retainedEffectRoot && !mockSourceInstallation && !configuredSourceModel &&
+      (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined) ||
+      modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
       (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
-  const requiresLegacyModelPreparation = checkpointRoute === 'combined-model' &&
-    !configuredSourceModel && (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined);
-  const useCanonicalResult = eligibleForCanonicalResult &&
-    (retainedEffectRoot || mockSourceInstallation || !requiresLegacyModelPreparation);
   const installedDecider = useCanonicalResult && authorization != null && hasInstalledHostDecider(authorization)
     ? installedHostDeciderOptions(authorization,
       [...trustedReviewers(authorization.reviewers).values()].map(reviewer => reviewer.reviewerId)) : undefined;
   if (installedDecider !== undefined) bindInstalledHostDecider(installationServices, installedDecider);
   const sourceDecider = installedDecider === undefined ? undefined : {...installedDecider, decideInChildScope: true};
-  if (eligibleForCanonicalResult && !useCanonicalResult) {
-    rootCreation = await admitExistingStoreLayout();
-    await selectedJournalOwner.preparePublicationEvidence?.(moon, storeAuthorityCid);
-  }
   async function loadProjectTasks() {
     if (mockModels === undefined && projectTasks === undefined && project !== undefined &&
         installedProjectOriginalsForRuntime(project, moon).modelRegistry !== undefined) {
