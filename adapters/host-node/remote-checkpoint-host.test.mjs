@@ -30,7 +30,7 @@ import {connect, RequestHeld, explainRequestLookup, explainSubmission, explainRe
   getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {resumeControlOperationRef} from '../../packages/client-wire/index.mjs';
-import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
+import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {openEffectLedger} from './effect-ledger.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
@@ -1424,6 +1424,61 @@ test('allow runs without a Checkpoint; an explicit Account denial starts nothing
     await assert.rejects(reviewer.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
     await reviewer.close();
   });
+
+for (const transport of ['Local', 'HTTPS']) {
+  test(`public ${transport}: an explicit Account without a signer admits Allow but refuses signing options`,
+    async t => {
+      const root = await mkdtemp(join(scratch, 'account-without-signer-'));
+      t.after(() => rm(root, {recursive: true, force: true}));
+      const directory = join(root, 'state');
+      const authorization = {accountConfiguration: runAcceptanceConfiguration('allow'),
+        siteKey: 'actql-remote-host'};
+      const local = options => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: options});
+      const partial = {directory: join(root, 'partial'), authorization: {
+        ...authorization, reviewers, checkpointTtlMs: 1000,
+      }};
+      if (transport === 'HTTPS') {
+        await assert.rejects(async () => {
+          const host = await openInstalledRemoteHttpHost({...partial, authenticate: () => owner});
+          await host.close();
+        }, error => (error.primaryFailure ?? error.cause ?? error).code === 'InvalidRemoteHostKey');
+      } else {
+        const partialJournal = observeSourceRequestJournal(t, partial.directory);
+        const client = await local(partial);
+        try {
+          const submissionRef = client.newSubmission({nonce: 'partial-signing'});
+          await assert.rejects(client.startSource(document, {format: 'json', submissionRef}), error => {
+            assert.equal(error.code, 'SubmissionUnknown');
+            assert.equal(error.cause?.code, 'ClientHostFailure');
+            assert.equal(error.cause?.status, 500);
+            return true;
+          });
+        } finally {await client.close();}
+        const refused = partialJournal.counts();
+        assert.equal(refused.runs, 0);
+        assert.equal(refused.physicalReservations, 0);
+        t.mock.reset();
+      }
+      const journal = observeSourceRequestJournal(t, directory);
+      const host = transport === 'HTTPS' ? await remoteHost(t, authorization, {directory: root}) : undefined;
+      const client = host ? await host.as('owner-token') : await local({directory, authorization});
+      try {
+        const submissionRef = client.newSubmission({nonce: 'account-without-signer'});
+        const execution = await client.startSource(document, {format: 'json', submissionRef});
+        assert.equal((await execution.wait()).status, 'succeeded');
+        assert.deepEqual(await execution.result('answer').all(), [{id: 1}, {id: 2}]);
+        assert.deepEqual((await client.checkpoints()).items, []);
+        const counts = journal.counts();
+        assert.equal(counts.runs, 1);
+        assert.equal(counts.submissions, 1);
+        assert.equal(counts.physicalReservations, 1);
+        if (host) assert.equal(host.dispatches(), 1);
+      } finally {
+        await client.close();
+        await host?.close();
+      }
+    });
+}
 
 test('HTTPS without an Account does not issue an epoch or send a submission', async t => {
   const allowed = await remoteHost(t, protectedHost('allow'));

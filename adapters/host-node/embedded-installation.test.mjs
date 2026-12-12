@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 // Installed Source configuration is bounded before JSON buffering.
 import './source-profile-json.test.mjs';
@@ -121,20 +123,87 @@ test('source alias profiles own immutable metadata without widening provider inp
   {message: 'InvalidPublicSourcePublication'});
 });
 
-test('public Host entrypoints reject an old root before modifying it',
+test('public Host entrypoints refuse old journals in an unmarked or unsupported root before SQLite opens',
   async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-prior-host-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const prior = Buffer.from('retained prior request state');
-    await writeFile(join(directory, 'requests'), prior);
-    const entries = await readdir(directory);
-    await assert.rejects(openInstalledRemoteHttpHost({directory,
-      authenticate: async () => ({principalId: 'caller'})}),
-    {code: 'LegacyHostRootFormat'});
-    await assert.rejects(connectEmbeddedLocal({mode: 'local', owner: 'local',
-      installation: {directory}}), {code: 'LegacyHostRootFormat'});
-    assert.deepEqual(await readdir(directory), entries);
-    assert.deepEqual(await readFile(join(directory, 'requests')), prior);
+    const root = await mkdtemp(join(tmpdir(), 'actql-prior-host-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    async function snapshot(directory) {
+      const entries = (await readdir(directory, {recursive: true})).sort();
+      return Promise.all(['.', ...entries].map(async name => {
+        const path = join(directory, name);
+        const stat = await lstat(path, {bigint: true});
+        const {dev, ino, mode, mtimeNs} = stat;
+        return {name, dev, ino, mode, mtimeNs, bytes: stat.isFile() ? await readFile(path) : undefined};
+      }));
+    }
+    const cases = [];
+    for (const [name, code] of [['unmarked', 'LegacyHostRootFormat'],
+      ['unsupported', 'UnsupportedHostRootFormat']]) {
+      const directory = join(root, name);
+      await mkdir(join(directory, 'requests'), {recursive: true});
+      await mkdir(join(directory, 'checkpoints', 'journal'), {recursive: true});
+      await mkdir(join(directory, 'publication'), {recursive: true});
+      await writeFile(join(directory, 'requests', 'journal-format.json'), JSON.stringify({
+        version: 'actql-client-request-journal/0.1', isolation: 'execution-namespace',
+      }));
+      for (const path of ['requests/client-requests.sqlite3',
+        'checkpoints/journal/checkpoint-journal.sqlite3', 'publication/delivery-attempts.sqlite3']) {
+        const database = new DatabaseSync(join(directory, path));
+        try {database.exec('CREATE TABLE retained_fixture (value TEXT)');}
+        finally {database.close();}
+      }
+      if (name === 'unsupported') {
+        await writeFile(join(directory, 'host-format.json'),
+          '{"version":"unsupported","isolation":"execution-namespace"}');
+      }
+      cases.push({directory, code, before: await snapshot(directory)});
+    }
+    const installed = new URL('./embedded-local.mjs', import.meta.url).href;
+    // Install the observer before the child imports the Host. Node's
+    // experimental SQLite ESM export needs its own import hook.
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import {createRequire, registerHooks} from 'node:module';
+      const sqlite = createRequire(import.meta.url)('node:sqlite');
+      const opens = [];
+      const wrapped = new Proxy(sqlite.DatabaseSync, {
+        construct(target, args, receiver) {
+          opens.push(String(args[0]));
+          return Reflect.construct(target, args, receiver);
+        },
+      });
+      globalThis.sqliteForTest = wrapped;
+      sqlite.DatabaseSync = wrapped;
+      process.getBuiltinModule('node:sqlite').DatabaseSync = wrapped;
+      const url = 'data:text/javascript,' + encodeURIComponent(
+        "export * from 'node:sqlite'; export const DatabaseSync = globalThis.sqliteForTest;");
+      registerHooks({resolve(specifier, context, next) {
+        if (specifier === 'node:sqlite' && context.parentURL !== url && context.conditions.includes('import')) {
+          return {url, shortCircuit: true};
+        }
+        return next(specifier, context);
+      }});
+      new (await import('node:sqlite')).DatabaseSync(':memory:').close();
+      new (process.getBuiltinModule('node:sqlite').DatabaseSync)(':memory:').close();
+      assert.deepEqual(opens.splice(0), [':memory:', ':memory:']);
+      const {connectEmbeddedLocal, openInstalledRemoteHttpHost} =
+        await import(${JSON.stringify(installed)});
+      const signed = ${JSON.stringify(retainedAuthorization('refused-old-root', []))};
+      for (const {directory, code} of ${JSON.stringify(cases.map(({directory, code}) => ({directory, code})))}) {
+        for (const authorization of code === 'LegacyHostRootFormat' ? [undefined, signed] : [signed]) {
+          await assert.rejects(connectEmbeddedLocal({mode: 'local', owner: 'local',
+            installation: {directory, authorization}}), {code});
+          await assert.rejects(openInstalledRemoteHttpHost({directory, authorization,
+            authenticate: () => 'caller'}), {code});
+        }
+        assert.deepEqual(opens, []);
+      }
+    `], {cwd: root, encoding: 'utf8', timeout: 30_000});
+    if (child.error) throw child.error;
+    assert.equal(child.status, 0, child.stderr + child.stdout);
+    for (const {directory, before} of cases) {
+      assert.deepEqual(await snapshot(directory), before);
+    }
   });
 
 test('embedded Host reuses equivalent installation options, not object identity',
