@@ -617,7 +617,10 @@ pub fn client_drive_node_effect_dispatch_batch(
         }
       },
       unknown,
-      unknown,
+      // A lost response supplies no new ledger evidence. Keep the original
+      // Dispatching claim: receipt selection treats it as unresolved and
+      // forbids another send, including after reopening the Run.
+      (_, cause) => Err(Transport(cause)),
     )
     outcome.map(value => {
       match value {

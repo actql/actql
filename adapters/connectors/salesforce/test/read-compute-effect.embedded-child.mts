@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
 import {appendFileSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import type {EmbeddedInput} from './read-compute-effect.fixture.mjs';
@@ -31,6 +31,21 @@ type CursorView = {history?: CursorHistory};
 
 const [step, installationPath] = process.argv.slice(2);
 const installation: EmbeddedInput = JSON.parse(readFileSync(installationPath, 'utf8'));
+// The Journal can cache its statements when opening. Arm the fault only
+// after attach, for one acquisition of the Effect owner's saved entries.
+let inventoryArmed = false, injected = false;
+if (step === 'partial-owners') {
+  const get = StatementSync.prototype.get;
+  mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: unknown[]) {
+    const params = args[0];
+    const bindings = params && typeof params === 'object' ? Object.values(params) : args;
+    if (inventoryArmed && !injected && bindings.includes('client_effect_ledger_entries')) {
+      injected = true;
+      throw new Error('PRIVATE_INVENTORY_FAILURE');
+    }
+    return Reflect.apply(get, this, args);
+  });
+}
 const lostFencedCloseReply = step === 'answer-fenced-lost-close';
 const fenceApproval = step === 'answer-fenced' || lostFencedCloseReply;
 const journalCloseFault = process.env.ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE === '1'
@@ -278,16 +293,11 @@ try {
         explanations:[expired,foreign,changed,unbound].map(value=>sdk.explainOwnerObservations(value)),
         state:await execution.status()}));
     }else{
-    const prepare=DatabaseSync.prototype.prepare;
-    // Fault exactly the inventory read, after Host initialization and original
-    // Submission lookup. Other Owners remain usable in this child process.
-    if(step==='partial-owners')DatabaseSync.prototype.prepare=function(sql){
-      if(sql.includes('WHERE h.logical_request_scope_cid=?'))throw new Error('PRIVATE_INVENTORY_FAILURE');
-      return prepare.call(this,sql);
-    };
+    inventoryArmed = step === 'partial-owners';
     let views;
-    try{views=await execution.observeOwners(options);}
-    finally{DatabaseSync.prototype.prepare=prepare;}
+    try { views = await execution.observeOwners(options); }
+    finally { if (step === 'partial-owners') mock.restoreAll(); }
+    if (step === 'partial-owners') assert.equal(injected, true);
     if(step==='observe-owners')writeFileSync(savedPath,JSON.stringify(views.owners
       .filter(view=>(view as CursorView).history?.cursor!==undefined).map(view=>(view as CursorView).history!.cursor)),{mode:0o600,flag:'wx'});
     console.log(JSON.stringify({pid:process.pid,transport:server?'https':'local',httpsRequests,ref,views,
