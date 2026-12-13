@@ -7,7 +7,15 @@ import {
 }
 
 // Values
+pub fn control_response_wire_limit() -> Int32
+
+pub fn count_control_response_bytes(Double, Double, Double) -> Double?
+
 pub fn make_wait_request(RunReference, @json.Json, @json.Json) -> Result[RunObservationRequest, WaitRequestIssue]
+
+pub fn resource_response_wire_limit(Int32) -> Int32
+
+pub fn review_response_wire_limit(Int32) -> Int32
 
 // Errors
 

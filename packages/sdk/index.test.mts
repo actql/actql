@@ -442,6 +442,38 @@ test('review wire cap cancels an oversized stream despite a short length header'
     assert.equal(cancelled, 1);
   });
 
+test('control responses admit an exact wire limit and reject a larger declared length before reading',
+  async t => {
+    const limit = 1024 * 1024;
+    const json = new TextEncoder().encode(JSON.stringify(profile));
+    let declared = limit;
+    let reads = 0;
+    let cancellations = 0;
+    mock.method(globalThis, 'fetch', async () => {
+      const chunks = [json, new Uint8Array(limit - json.length).fill(32)];
+      return new Response(new ReadableStream({
+        pull(controller) {
+          const chunk = chunks.shift();
+          if (chunk === undefined) controller.close();
+          else {
+            reads++;
+            controller.enqueue(chunk);
+          }
+        },
+        cancel() { cancellations++; },
+      }, {highWaterMark: 0}), {headers: {'content-length': String(declared)}});
+    });
+    t.after(() => mock.restoreAll());
+    const client = await connect(options);
+    await client.close();
+    assert.equal(reads, 2);
+    assert.equal(cancellations, 0);
+    declared++;
+    await assert.rejects(connect(options), {code: 'InvalidHostProfile'});
+    assert.equal(reads, 2);
+    assert.equal(cancellations, 1);
+  });
+
 test('control responses are bounded and uncertain submit keeps its ID',
   async t => {
     const cancelled: boolean[] = [];
