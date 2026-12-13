@@ -6,15 +6,17 @@ import type {createDeliveryAttemptStore} from '../store-local/delivery-attempt-s
 import type {createDeliveryRecordStore} from '../store-local/delivery-record-store.mjs';
 import type {createPublicationIndexReader} from '../store-local/publication-index-reader.mjs';
 import type {createCommittedResultReaders} from '../store-local/publication-result-reader.mjs';
-import type {createPublicationStoreInterface} from '../store-local/publication-store-interface.mjs';
 
 type Awaitable<T> = T | PromiseLike<T>;
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Format = 'json' | 'jsonl' | 'csv';
 type Exposure = 'exact' | 'unknown_additional';
 type IndexReader = ReturnType<typeof createPublicationIndexReader<PublicationContract>>;
-type Store = Readonly<{confirmCommittedIndex: IndexReader['confirmSelectedCommittedIndex']}> &
-  Pick<ReturnType<typeof createPublicationStoreInterface<PublicationContract>>, 'readPublicationContract'> &
+type Store = Readonly<{
+  confirmCommittedIndex: IndexReader['confirmSelectedCommittedIndex'];
+  readPublicationContract(cid: string, name: unknown,
+    readDemand?: (size: number) => unknown): Promise<PublicationContract>;
+}> &
   Pick<ReturnType<typeof createDeliveryAttemptStore<PublicationContract>>, 'beginDeliveryAttempt'> &
   Pick<ReturnType<typeof createDeliveryRecordStore<PublicationContract>>,
     'latestDeliveryRecordContract' | 'confirmDeliveryRecord' | 'appendDeliveryRecord' | 'appendDeliveryCompletion'> &
