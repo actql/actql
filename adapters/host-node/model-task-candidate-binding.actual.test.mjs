@@ -17,7 +17,7 @@ import {boundConstructionActualFixture} from './fixtures/bound-construction-actu
 import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 
 assert.ok(process.env.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME,
   'A matching actual Common runtime is required; do not skip');
@@ -577,7 +577,6 @@ async function rawConfigurationFixture(t) {
   // Close the actual Store before its owning scratch root/Resource fixture.
   t.after(async () => {if (store !== undefined) assert.equal(await store.close(), true);});
   const resource = await boundConstructionActualFixture(t), f = await fixture(t);
-  const control = runtimeCore(moon).publicationControl;
   const originals = ['retention_contract', 'metadata_retention_policy', 'clock_contract', 'data_policy']
     .map(kind => ({kind, ...original(kind === 'data_policy'
       ? {version: 'actql-effective-data-policy/0.1', classification: 'unknown',
@@ -604,12 +603,10 @@ async function rawConfigurationFixture(t) {
           perAttempt: {tokens: 128n, costUnits: 0n, durationMs: 1000n}},
         physicalPreflight() {assert.fail('No Model invocation');}}];
     }});
-  const authority = original({purpose: 'configuration-policy-store'}).cid;
-  store = await openLocalPublicationStore({directory: join(resource.root, 'model-store'),
-    storeAuthorityCid: authority, capacityBytes: 1048576, maxObjectBytes: 16384,
-    maxObjects: 64, maxContractNodes: 4096, maxContractDepth: 64,
-    privateEvidenceKey: Buffer.alloc(32, 7)}, control);
-  return {...f, configured, resource, originals, store, authority};
+  store = await openCombinedWorkspaceContent({directory: join(resource.root, 'model-store'),
+    capacityBytes: 1048576, maxObjectBytes: 16384,
+    maxObjects: 64, maxContractNodes: 4096, maxContractDepth: 64}, {privateEvidence: true});
+  return {...f, configured, resource, originals, store, authority: store.storeAuthorityCid};
 }
 
 test('normal configuration persists exact Common policy originals through the real Store', async t => {

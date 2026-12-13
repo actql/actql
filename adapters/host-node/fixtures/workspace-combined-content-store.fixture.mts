@@ -42,9 +42,10 @@ export function interceptPublicationDirectorySync(t: TestContext, root: string,
 }
 
 export async function openCombinedWorkspaceContent(configuration: Configuration,
-    {privateEvidence = false}: Readonly<{privateEvidence?: boolean}> = {}) {
+    {privateEvidence = false, assertCurrent}:
+      Readonly<{privateEvidence?: boolean; assertCurrent?: () => void}> = {}) {
   const root = configuration.directory;
-  const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}}, assertCurrent);
   const runtime = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
   let closed = false;
   async function close() {
