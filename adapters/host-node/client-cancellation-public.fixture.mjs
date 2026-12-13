@@ -13,9 +13,9 @@ import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-loca
 import {canonicalJson} from './local-account-config.mjs';
 
 const {directory, entrance, phase, loss, output, cancelRef: originalRef,
-  submissionRef: originalSubmission, boundary = 'publication'} = JSON.parse(process.argv[2]);
+  submissionRef: originalSubmission, additionalCancelRef, boundary = 'publication'} = JSON.parse(process.argv[2]);
 const requestId = 'original-cancel-successful-run';
-const cancelId = 'original-cancel-operation';
+const cancelId = phase === 'typed-initial' ? 'cancel-é' : 'original-cancel-operation';
 const keys = generateKeyPairSync('ed25519');
 let computes = 0;
 let publicationReached, releasePublication;
@@ -189,12 +189,17 @@ try {
       WHERE namespace = 'client_submitted_intents'`).get().count, 1);
     assert.deepEqual(accepted, {kind: 'accepted', attemptRef: {operation: 'cancel', attemptId: 'accepted-invocation'},
       cancellation: {kind: 'accepted', ref: run.ref, cancelRef, revision: revision + 1}});
-    const already = await run.cancel({cancelId: 'already-operation', expectedRevision: revision + 1,
+    // The two spellings are canonically equivalent Unicode but identify
+    // different operations, even for the same Run and owner.
+    const alreadyId = 'cancel-e\u0301';
+    assert.notEqual(alreadyId, cancelId);
+    assert.equal(alreadyId.normalize(), cancelId);
+    const already = await run.cancel({cancelId: alreadyId, expectedRevision: revision + 1,
       attemptId: 'already-invocation'});
     assert.deepEqual(already, {kind: 'already_satisfied',
       attemptRef: {operation: 'cancel', attemptId: 'already-invocation'},
       cancellation: {kind: 'already_requested', ref: run.ref,
-        cancelRef: {...run.ref, cancelId: 'already-operation', expectedRevision: revision + 1}, revision: revision + 1}});
+        cancelRef: {...run.ref, cancelId: alreadyId, expectedRevision: revision + 1}, revision: revision + 1}});
     const originalLookup = await run.lookupCancellation(cancelRef);
     assert.deepEqual(originalLookup, {kind: 'found', cancellation: accepted.cancellation});
     releasePublication();
@@ -299,6 +304,8 @@ try {
     const lookup = await run.lookupCancellation(callerRef);
     callerRef.cancelId = 'edited-after-lookup';
     const repeated = await run.lookupCancellation(originalRef);
+    const additional = additionalCancelRef === undefined ? undefined :
+      await run.lookupCancellation(additionalCancelRef);
     if (lookup.kind === 'found') {
       await assert.rejects(run.lookupCancellation({...originalRef, expectedRevision: originalRef.expectedRevision + 1}),
         {code: 'ClientCancellationIntentConflict'});
@@ -311,7 +318,7 @@ try {
     const formats = Object.fromEntries(['text', 'html', 'json'].map(format =>
       [format, formatCancellation(lookup, {format})]));
     await writeFile(output, JSON.stringify({ref: run.ref, request, lookup, repeated,
-      explanation, repeatedExplanation: explainCancellation(repeated), formats,
+      explanation, repeatedExplanation: explainCancellation(repeated), additional, formats,
       copiedExplanationAbsent: explainCancellation({...lookup}) === undefined,
       status, computes, snapshot: snapshot()}));
   }

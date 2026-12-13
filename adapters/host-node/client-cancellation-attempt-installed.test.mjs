@@ -40,6 +40,9 @@ for (const entrance of ['local', 'https']) {
       assert.equal(initial.conflict.kind, 'conflict');
       assert.equal(initial.accepted.kind, 'accepted');
       assert.equal(initial.already.kind, 'already_satisfied');
+      assert.equal(initial.cancelRef.cancelId, 'cancel-é');
+      const additionalCancelRef = initial.already.cancellation.cancelRef;
+      assert.equal(additionalCancelRef.cancelId, 'cancel-e\u0301');
       assert.deepEqual(initial.replayedRef, initial.ref);
       assert.deepEqual(initial.replayAttempt.attemptRef,
         {operation: 'submit', attemptId: 'concurrent-submission-invocation'});
@@ -55,12 +58,13 @@ for (const entrance of ['local', 'https']) {
       assert.equal(initial.computes, 0);
       const restoredOutput = join(directory, 'restored.json');
       await invoke(directory, {directory, entrance, phase: 'restored', output: restoredOutput,
-        cancelRef: initial.cancelRef, submissionRef: initial.submissionRef}, 'restored', signal);
+        cancelRef: initial.cancelRef, submissionRef: initial.submissionRef, additionalCancelRef}, 'restored', signal);
       const restored = JSON.parse(await readFile(restoredOutput, 'utf8'));
       assert.deepEqual(restored.ref, initial.ref);
       assert.deepEqual(restored.request.submissionRef, initial.submissionRef);
       assert.deepEqual(restored.lookup, {kind: 'found', cancellation: initial.accepted.cancellation});
       assert.deepEqual(restored.repeated, initial.originalLookup);
+      assert.deepEqual(restored.additional, {kind: 'found', cancellation: initial.already.cancellation});
       assert.deepEqual(restored.snapshot, initial.snapshot);
       assert.equal(restored.computes, 0);
       assert.equal(restored.status.status, 'cancelled');

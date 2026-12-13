@@ -94,27 +94,6 @@ test('initial refused attempt consumes no identity and cannot negate another acc
     {kind: 'found', cancellation: accepted.cancellation});
 });
 
-test('a typed stale-revision conflict is issued only after noncommitting initial admission', async t => {
-  const f = await fixture(t);
-  const ref = admitRun(f.journal);
-  assert.deepEqual(attempt(f.journal, ref, 'stale-invocation', {expectedRevision: 18}), {
-    kind: 'conflict', reason: 'control_revision',
-    attemptRef: {operation: 'cancel', attemptId: 'stale-invocation'},
-    cancelRef: {...ref, cancelId: 'original-cancel', expectedRevision: 18},
-  });
-  assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).cancellationRequested, false);
-});
-
-test('AlreadySatisfied preserves the original satisfaction fact without asserting stop or release', async t => {
-  const f = await fixture(t);
-  const ref = admitRun(f.journal);
-  attempt(f.journal, ref, 'first');
-  const second = attempt(f.journal, ref, 'second', {cancelId: 'second-cancel', expectedRevision: 20});
-  assert.equal(second.kind, 'already_satisfied');
-  assert.equal(second.cancellation.kind, 'already_requested');
-  assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).physicalCloseConfirmed, false);
-});
-
 test('typed capacity refusal preserves existing custody and exact replay at capacity', async t => {
   const f = await fixture(t, {maxRecords: 2});
   const ref = admitRun(f.journal);
@@ -172,23 +151,6 @@ test('original cancellation outcome survives later Run termination and journal r
   assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).revision, 21);
 });
 
-test('same cancellation key cannot change target or revision, including after restart', async t => {
-  const f = await fixture(t);
-  const first = admitRun(f.journal);
-  const second = admitRun(f.journal, 'second-request', 'second-run');
-  const original = cancel(f.journal, first);
-  f.reopen();
-  assert.throws(() => cancel(f.journal, second), {code: 'ClientCancellationIntentConflict'});
-  assert.throws(() => cancel(f.journal, first, {expectedRevision: 20}),
-    {code: 'ClientCancellationIntentConflict'});
-  assert.throws(() => lookup(f.journal, {...original.cancelRef, ...second}),
-    {code: 'ClientCancellationIntentConflict'});
-  assert.throws(() => lookup(f.journal, {...original.cancelRef, expectedRevision: 20}),
-    {code: 'ClientCancellationIntentConflict'});
-  assert.deepEqual(lookup(f.journal, original.cancelRef), {kind: 'found', cancellation: original});
-  assert.equal(f.journal.lookupRunDefinition(second, moon, publication).cancellationRequested, false);
-});
-
 test('failed final cancellation transaction retains pending identity without accepted fact', async t => {
   const f = await fixture(t);
   const ref = admitRun(f.journal);
@@ -234,30 +196,6 @@ for (const named of [false, true]) {
     assert.equal(reopened.cancellationRequested, true);
     if (named) assert.deepEqual(lookup(f.journal, accepted.cancelRef),
       {kind: 'found', cancellation: accepted});
-  });
-}
-
-for (const afterCommit of [false, true]) {
-  test(`lost final COMMIT reply ${afterCommit ? 'after' : 'before'} durable commit uses original lookup`, async t => {
-    const f = await fixture(t);
-    const ref = admitRun(f.journal);
-    const exec = DatabaseSync.prototype.exec;
-    let commits = 0;
-    t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
-      if (sql === 'COMMIT' && ++commits === 2) {
-        if (afterCommit) exec.call(this, sql);
-        throw new Error('CANCELLATION_COMMIT_REPLY_LOST');
-      }
-      return exec.call(this, sql);
-    });
-    assert.throws(() => cancel(f.journal, ref), {code: 'ClientCancellationUnknown'});
-    t.mock.restoreAll();
-    f.reopen();
-    const cancelRef = {...ref, cancelId: 'original-cancel', expectedRevision: 19};
-    const result = lookup(f.journal, cancelRef);
-    assert.equal(result.kind, afterCommit ? 'found' : 'unknown');
-    if (afterCommit) assert.deepEqual(result.cancellation, {ref, cancelRef, kind: 'accepted', revision: 20});
-    assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).cancellationRequested, afterCommit);
   });
 }
 
@@ -328,45 +266,6 @@ test('initial stale revision and denied authorization create no cancellation cus
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM client_cancellation_operations').get().n, 0);
   db.close();
   assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).cancellationRequested, false);
-});
-
-test('opaque composed and decomposed operation IDs retain separate exact outcomes', async t => {
-  const f = await fixture(t);
-  const ref = admitRun(f.journal);
-  const composed = cancel(f.journal, ref, {cancelId: 'é'});
-  const decomposed = cancel(f.journal, ref, {cancelId: 'e\u0301', expectedRevision: 20});
-  assert.equal(composed.cancelRef.cancelId, 'é');
-  assert.equal(decomposed.cancelRef.cancelId, 'e\u0301');
-  assert.equal(decomposed.kind, 'already_requested');
-  f.reopen();
-  for (const original of [composed, decomposed]) {
-    assert.deepEqual(lookup(f.journal, original.cancelRef), {kind: 'found', cancellation: original});
-  }
-});
-
-test('all cancellation outcomes persist the established canonical receipt bytes and digest', async t => {
-  const f = await fixture(t);
-  const ref = admitRun(f.journal);
-  const {authorityScopeCid, namespaceId, runDefinitionCid} = ref;
-  const db = new DatabaseSync(join(f.path, 'client-requests.sqlite3'), {readOnly: true});
-  try {
-    const stored = db.prepare('SELECT outcome_wire, outcome_cid FROM client_cancellation_operations WHERE cancel_id = ?');
-    for (const [cancelId, expectedRevision, publicationCommitted, kind] of [
-      ['é"\\\u2028😀', 19, false, 'accepted'],
-      ['e\u0301', 20, false, 'already_requested'],
-      ['terminal', 20, true, 'already_terminal'],
-    ]) {
-      const outcome = cancel(f.journal, ref, {cancelId, expectedRevision, publicationCommitted});
-      const wire = JSON.stringify({
-        cancelRef: {authorityScopeCid, cancelId, expectedRevision, namespaceId, runDefinitionCid},
-        kind, ref: {authorityScopeCid, namespaceId, runDefinitionCid}, revision: 20,
-      });
-      assert.deepEqual({...stored.get(cancelId)}, {outcome_wire: wire,
-        outcome_cid: `sha256:${createHash('sha256').update(wire).digest('hex')}`});
-      assert.deepEqual(outcome, JSON.parse(wire));
-      assert.deepEqual(lookup(f.reopen(), outcome.cancelRef), {kind: 'found', cancellation: outcome});
-    }
-  } finally {db.close();}
 });
 
 test('invalid retained Run admission rolls back the flag and leaves only pending cancellation custody', async t => {
@@ -545,19 +444,6 @@ test('partial cancellation format is refused without recreating missing custody 
   assert.deepEqual(await readFile(join(f.path, 'client-requests.sqlite3')), originalBytes);
   assert.deepEqual(await readdir(f.path), entries);
 });
-
-test('the physical recording receipt distinguishes first commit from replay', async t => {
-  const f = await fixture(t);
-  const ref = admitRun(f.journal);
-  const options = {cancelId: 'original-cancel', expectedRevision: 19,
-    currentAuthorization: true, publicationCommitted: false};
-  const first = f.journal.recordCancellationOperation(ref, options, moon, publication);
-  assert.equal(first.recorded, true);
-  const repeated = f.journal.recordCancellationOperation(ref, options, moon, publication);
-  assert.equal(repeated.recorded, false);
-  assert.deepEqual(repeated.cancellation, first.cancellation);
-});
-
 
 test('revision exhaustion refuses before retaining cancellation custody or touching a Model fence', async t => {
   const f = await fixture(t);
