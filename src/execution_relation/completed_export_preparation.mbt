@@ -212,10 +212,10 @@ fn complete_export_metadata(
         limits.max_nodes,
         limits.max_depth,
       )
-      @encode.begin_object(writer)
-      @encode.key(writer, "sort")
+      @encode.begin_ordered_object(writer)
+      @encode.ordered_key(writer, "sort")
       @encode.string_value(writer, "relation")
-      @encode.key(writer, "value")
+      @encode.ordered_key(writer, "value")
       @encode.begin_array(writer)
       writer
     })
@@ -227,6 +227,7 @@ fn complete_export_metadata(
       schema: schema_identity,
       writer,
       logical_writer,
+      logical_mirror: None,
       budget: value.budget,
       column_rows: value.column_rows,
       column_bytes: value.column_bytes,

@@ -114,7 +114,8 @@ static void successful_root_reader(const char *path) {
     int64_t position = actql_native_filesystem_reader_begin_chunk(reader, 3);
     assert(position == 0);
     int32_t count = actql_native_filesystem_read_at_once(reader, 3, position);
-    assert(count == 3 && actql_native_filesystem_reader_observe_chunk(reader, count) == 0);
+    assert(count == 3 && actql_native_filesystem_reader_generation_size(reader) == 3);
+    actql_native_filesystem_reader_retain_chunk(reader, count, 3);
     assert(actql_native_filesystem_scoped_reader_leave(reader) == 0);
     moonbit_bytes_t alias = NULL;
     assert(actql_native_filesystem_scoped_reader_chunk(reader, &alias) == 0);

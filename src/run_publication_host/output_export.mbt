@@ -812,6 +812,26 @@ pub fn PublicationOutputExport::start_identity(
 }
 
 ///|
+/// Use the checked physical array's exact bytes in the separate logical hash.
+pub fn PublicationOutputExport::start_logical_mirror(
+  self : PublicationOutputExport,
+) -> Result[Unit, PublicationOutputExportIssue] {
+  guard self.advance_workspace_slots() is Some(_) else {
+    return Err(InvalidState)
+  }
+  @execution.start_completed_output_logical_mirror(self.stream).map_err(issue => {
+    Output(issue)
+  })
+}
+
+///|
+pub fn PublicationOutputExport::take_mirrored_payload(
+  self : PublicationOutputExport,
+) -> Bytes? {
+  @execution.take_completed_output_mirrored_payload(self.stream)
+}
+
+///|
 /// Report the original export's byte limit failure without reopening it.
 pub fn PublicationOutputExport::byte_refusal(
   self : PublicationOutputExport,

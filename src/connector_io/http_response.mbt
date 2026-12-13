@@ -22,6 +22,25 @@ pub fn http_response_fits_limit(received : Int64, limit : Int64) -> Bool {
 }
 
 ///|
+/// Read at most one byte beyond the admitted prefix so a bounded stream can
+/// observe overflow without silently discarding the byte that proves it.
+pub fn http_response_next_read_size(
+  received : Int64,
+  limit : Int64,
+  quantum : Int32,
+) -> Int32 {
+  if !http_response_fits_limit(received, limit) {
+    return 0
+  }
+  let remaining = limit - received
+  if remaining >= quantum.to_int64() {
+    quantum
+  } else {
+    remaining.to_int() + 1
+  }
+}
+
+///|
 pub fn classify_http_completion(
   completion : HttpCompletion,
   response_overflowed : Bool,

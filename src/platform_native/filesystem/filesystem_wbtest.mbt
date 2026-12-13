@@ -318,3 +318,40 @@ test "native Reader stream refuses overwrite after partial read without closing 
   writer.cancel().unwrap()
   root.close().unwrap()
 }
+
+///|
+test "Native confirms parent durability only after a successful sync" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(path) else {
+    return
+  }
+  let root = open_root(path).unwrap()
+  test_fail_root_sync(root, 1)
+  assert_true(root.sync_directory() is Err(Cleanup(_)))
+  root.sync_directory().unwrap()
+  root.close().unwrap()
+  assert_true(root.sync_directory() is Err(Cleanup(_)))
+}
+
+///|
+test "Native Reader refuses bytes past its original size without advancing" {
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let root = open_root(path).unwrap()
+  let token = @env.now().to_string()
+  let name = "grown-reader-object-" + token
+  let writer = root.create_writer("grown-reader-stage-" + token, 3L).unwrap()
+  writer.append(b"abc").unwrap()
+  let generation = writer.seal(name).unwrap()
+  let reader = root.open_reader(name, generation).unwrap()
+  assert_eq(reader.next(1).unwrap().bytes, b"a")
+  let encoded = @utf8.encode(name)
+  assert_true(stream_test_mutate(root, encoded, encoded.length(), 3))
+  assert_true(reader.next(8) is Err(GenerationMismatch))
+  assert_eq(reader.next(2).unwrap().bytes, b"bc")
+  assert_true(reader.next(1) is Err(GenerationMismatch))
+  assert_true(reader.finish() is Err(GenerationMismatch))
+  reader.close().unwrap()
+  assert_true(reader.next(1) is Err(ReaderClosed))
+  root.reclaim_generation(name, { ..generation, size: 4L, }).unwrap()
+  writer.cancel().unwrap()
+  root.close().unwrap()
+}

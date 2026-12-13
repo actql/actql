@@ -208,11 +208,6 @@ fn node_read_model_evidence_once(
 }
 
 ///|
-extern "js" fn node_read_model_evidence_error_code(
-  cause : @node_journal.HostError,
-) -> String? = "cause => cause?.code"
-
-///|
 #external
 priv type NodeModelEvidenceDirectory
 
@@ -287,7 +282,7 @@ fn read_model_evidence_file_exact(
   let body = Bytes::make(bytes, b'\x00')
   match
     @physical.read_exact(fd, body, node_read_model_evidence_once, cause => {
-      node_read_model_evidence_error_code(cause) == Some("EINTR")
+      node_content_file_error_code(cause) == Some("EINTR")
     }) {
     Ok(_) => body
     Err(ShortRead) => {

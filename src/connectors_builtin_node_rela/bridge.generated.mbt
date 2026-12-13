@@ -7510,6 +7510,25 @@ pub fn client_credential_http_admission(
 }
 
 ///|
+#export_name("clientCredentialHttpResponseFitsLimit")
+pub fn client_credential_http_response_fits_limit(
+  received : Int64,
+  limit : Int64,
+) -> Bool {
+  @credential_io.http_response_fits_limit(received, limit)
+}
+
+///|
+#export_name("clientCredentialHttpResponseReadSize")
+pub fn client_credential_http_response_read_size(
+  received : Int64,
+  limit : Int64,
+  quantum : Int32,
+) -> Int32 {
+  @credential_io.http_response_next_read_size(received, limit, quantum)
+}
+
+///|
 #export_name("clientCredentialHttpObserveResponseHeaders")
 pub fn client_credential_http_observe_response_headers(
   names : FixedArray[String],

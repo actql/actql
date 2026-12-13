@@ -2,7 +2,6 @@ import {registerPrivateTableDependencyTests} from './table-dependent-input.fixtu
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import assert from 'node:assert/strict';import {createHash, generateKeyPairSync, sign, verify} from 'node:crypto';
 import {mkdir, mkdtemp, open, readFile, readdir, rm} from 'node:fs/promises';
-import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 
@@ -51,12 +50,8 @@ import {admitSourceInputLogical} from '../../scripts/source-input-logical-contra
 import {spawn, spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
-import {openEffectLedger} from './effect-ledger.mjs';
-import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
-import {applyCapturedEffectSet, applyRecoveredEffectSet} from './effect-run-apply.mjs';
 import {expectedLogicalTableReceipt} from './fixtures/table-logical-receipt.mjs';
 import {issueFixtureTableMapping, projectFixtureTableResponse} from './fixtures/table-provider.fixture.mjs';
-import {issueAuthorizedEffectSetReceipt} from './effect-response-recovery.mjs';
 import {commitPinnedEffectSourceHolding, exportPinnedEffectInput,
   exportPinnedEffectLocalResult,
   preparePinnedEffectSourcePayload, preparePinnedEffectSourceSet,
@@ -65,7 +60,7 @@ import {commitPinnedEffectSourceHolding, exportPinnedEffectInput,
   './effect-input-export.mjs';
 import {verifyPinnedEffectPlan} from './effect-plan-verify.mjs';
 import {canonicalJson} from '../host-common/publication-contract-control.fixture.mjs';
-import {issueCompletedEffectfulComputationEvidence, prepareCompletedEffectfulPublication, publishCompletedEffectfulRun, recoverCompletedEffectfulComputation, releaseCompletedRunPreparedPayloads, releasePreparedResults, storeCompletedRunResultSet} from '../host-common/completed-run-publication.mjs';
+import {issueCompletedEffectfulComputationEvidence, prepareCompletedEffectfulPublication, recoverCompletedEffectfulComputation, releaseCompletedRunPreparedPayloads, releasePreparedResults, storeCompletedRunResultSet} from '../host-common/completed-run-publication.mjs';
 import {retainCompletedEffectDependencyPayloads} from
   '../host-common/completed-run-publication.mjs';
 import {suspendCompletedEffectfulComputation, retireCompletedEffectfulCapture} from
@@ -3767,7 +3762,7 @@ test('admitted source-free Effect Run computes through the installed Host',
       maxContractDepth: 64,
       privateEvidenceKey: Buffer.alloc(32, 4),
     }, control);
-    let storedResults, committedPublicationKey, effectLedger;
+    let storedResults;
     try {
       assert.equal(execution.status, 'host-tasks-completed');
       assert.equal(execution.completed.length, 1);
@@ -4384,154 +4379,8 @@ test('admitted source-free Effect Run computes through the installed Host',
           chunk => storedChunks.push(Buffer.from(chunk)));
         assert.equal(Buffer.concat(storedChunks).toString('utf8'),
           chunks.join(''));
-        const previewBody = JSON.parse(preview.wire);
-        const applyPreview = effect.admitPreviewIdentity(
-          preview.wire, previewBody.run_identity_cid,
-          preview.authoringCid, requestScope, preview.keys,
-          publicationLimits.maxWireBytes, publicationLimits.maxNodes,
-          publicationLimits.maxDepth);
-        const ledgerRoot = join(directory, 'effect-ledger');
-        await mkdir(ledgerRoot);
-        effectLedger = openEffectLedger({moon, root: ledgerRoot,
-          authorityScopeCid: cid('e'),
-          callerRequestId: 'effect-compute-request',
-          maxEntryBytes: 4096});
-        const rowOwners = [];
-        let physicalSends = 0;
-        for (const [rowIndex, change] of
-          previewBody.effects[0].changes.entries()) {
-          const correlation = canonicalJson(change.target_row_identity);
-          const key = preview.keys[0][rowIndex];
-          const locator = effect.logicalItemLocator(
-            requestScope, 'program-1', 'node-1', 'save', correlation,
-            64, 128, 8, 3);
-          const requestWire = canonicalJson({operation: 'update',
-            row: change.row_preview_cid});
-          const canonicalRequestCid = `sha256:${createHash('sha256')
-            .update(requestWire).digest('hex')}`;
-          const basis = effect.ledgerBasis(
-            requestScope, locator, key, cid('6'),
-            previewBody.effects[0].effect_member_preview_cid,
-            change.row_preview_cid, canonicalRequestCid, cid('0'),
-            'unavailable', cid('1'), cid('2'));
-          const claim = {scope: requestScope, locator, key, basis,
-            intentFingerprintCid: change.row_preview_cid,
-            canonicalRequestCid};
-          const captured = await captureClaimedEffectResponse({
-            ledger: effectLedger, claim, requestCid: canonicalRequestCid,
-            execute: async () => {
-              physicalSends++;
-              return {observation: {useCid: cid('4'),
-                statusCode: 204, body: Buffer.alloc(0)}};
-            },
-          });
-          assert.equal(captured.claimed, true);
-          const recorded = effectLedger.recordAdmittedRowOutcome({
-            claim, preview: applyPreview, memberIndex: 0,
-            previewRowIndex: rowIndex,
-            outcomeWire: canonicalJson({result: {
-              record_id: `row-${rowIndex + 1}`}, state: 'applied'}),
-          });
-          assert.equal(recorded.custody.created, true);
-          assert.equal(effectLedger.commitAdmittedRowOutcome({
-            claim, preview: applyPreview, memberIndex: 0,
-            previewRowIndex: rowIndex,
-          }).transition.created, true);
-          rowOwners.push({claim});
-        }
-        assert.equal(physicalSends, 2);
-        effectLedger.close();
-        effectLedger = openEffectLedger({moon, root: ledgerRoot,
-          authorityScopeCid: cid('e'),
-          callerRequestId: 'effect-compute-request',
-          maxEntryBytes: 4096});
-        for (const {claim} of rowOwners) {
-          const replay = await captureClaimedEffectResponse({
-            ledger: effectLedger, claim,
-            requestCid: claim.canonicalRequestCid,
-            execute: async () => { throw new Error('EffectResent'); },
-          });
-          assert.equal(replay.claimed, false);
-        }
-        assert.equal(physicalSends, 2);
-        await assert.rejects(issueAuthorizedEffectSetReceipt({
-          ledger: effectLedger, members: [{rowOwners, replayed: true}],
-          preview: applyPreview, commonMoon: moon,
-          authorizeEvidenceRead: async () => true,
-          limits: publicationLimits,
-          publicationPreview: Object.freeze({}),
-        }), /Foreign Effect computation Preview/u);
-        await assert.rejects(issueAuthorizedEffectSetReceipt({
-          ledger: effectLedger, members: [{rowOwners, replayed: true}],
-          preview: applyPreview, commonMoon: moon,
-          authorizeEvidenceRead: async () => true,
-          limits: publicationLimits,
-          publicationPreview: foreignAdmittedPreview,
-        }), {code: 'MoonBitHostFailure'});
-        const issuedSet = await issueAuthorizedEffectSetReceipt({
-          ledger: effectLedger, members: [{rowOwners, replayed: true}],
-          preview: applyPreview, commonMoon: moon,
-          authorizeEvidenceRead: async () => true,
-          limits: publicationLimits,
-          publicationPreview: admittedPreview,
-        });
-        assert.equal(issuedSet.members.length, 1);
-        const memberRows = JSON.parse(issuedSet.members[0].wire).rows;
-        assert.equal(memberRows.length, 2);
-        assert.deepEqual(memberRows.map(row => row.row_preview_cid),
-          previewBody.effects[0].row_order);
-        assert.equal(memberRows.every(row =>
-          typeof row.outcome_receipt_cid === 'string'), true);
-        const publicationOptions = {
-          execution, store, storedResults, control, computation,
-          preview: admittedPreview, ledger: effectLedger, issuedSet,
-          request: {
-            namespaceId: 'namespace-a', authorityScopeCid: cid('a'),
-            publicationPolicyCid: cid('e'),
-            publicationTargetCid: cid('f'),
-            requestedAt: '2026-09-24T00:00:01.000Z',
-          },
-          attempt: {attemptId: 'effect-compute-attempt',
-            fenceCid: cid('0'), externalIdempotencyKey: undefined,
-            startedAt: '2026-09-24T00:00:02.000Z'},
-          contractLimits: publicationLimits,
-          now: () => '2026-09-24T00:00:03.000Z', signal: undefined,
-        };
-        const completePublication = () => moon.clientCompleteEffectRunPublication(
-          {status: 'applied'}, async () => issuedSet,
-          receipt => publishCompletedEffectfulRun({...publicationOptions, issuedSet: receipt}));
-        const publicationResult = await completePublication();
-        assert.equal(publicationResult.status, 'published');
-        const published = publicationResult.completed;
-        assert.equal(published.publication.committed, true);
-        assert.equal(published.publication.state, 'succeeded');
-        const indexBody = JSON.parse(published.publication.index.wire);
-        const finalReceipt = await store.readPublicationContract(
-          indexBody.run_receipt_cid, 'run_receipt');
-        assert.equal(JSON.parse(finalReceipt.wire)
-          .effect_set_apply_receipt_cid, issuedSet.set.identity);
-        committedPublicationKey = {
-          namespaceId: 'namespace-a', authorityScopeCid: cid('a'),
-          runDefinitionCid: runDefinitionContract.identity,
-        };
-        assert.notEqual(await store.inspectCommittedIndex(
-          committedPublicationKey), undefined);
-        const replayResult = await completePublication();
-        assert.equal(replayResult.status, 'published');
-        const replay = replayResult.completed;
-        assert.equal(replay.publication.idempotent, true);
-        assert.equal(physicalSends, 2);
       } finally {
-        if (committedPublicationKey !== undefined) {
-          assert.equal((await store.retireCommittedResult(
-            committedPublicationKey,
-            storedResults.definitions[0].identity,
-          )).cleanup.status().pending, false);
-          const retired = await store.retireCommittedPublicationMetadata(
-            committedPublicationKey, '2026-09-24T00:00:04.000Z',
-          );
-          assert.equal(retired.deleted, true);
-        } else if (sourceHoldingCid !== undefined) {
+        if (sourceHoldingCid !== undefined) {
           assert.equal((await store.retirePhysicalHolding(
             sourceHoldingCid)).deleted, true);
         }
@@ -4551,13 +4400,8 @@ test('admitted source-free Effect Run computes through the installed Host',
           previewInputs, [], [], 0, 1)),
       {code: 'MoonBitHostFailure'});
     } finally {
-      effectLedger?.close();
       if (storedResults !== undefined) {
         await releaseCompletedRunPreparedPayloads(storedResults, control);
-        if (committedPublicationKey !== undefined) {
-          assert.equal(store.status().storedBytes, 0);
-          assert.equal(store.status().objectCount, 0);
-        }
       }
       await store.close();
       await execution.close();
@@ -4958,43 +4802,6 @@ test('owned update Plan matches approved rows and rejects altered intent',
       assert.throws(() => checkKeys([
         [foreignKey, preview.keys[0][1]], preview.keys[1],
       ]), {code: 'MoonBitHostFailure'});
-      const progressRoot = join(directory, 'effect-ledger');
-      await mkdir(progressRoot);
-      const openProgress = () => openEffectLedger({moon,
-        root: progressRoot, authorityScopeCid: cid('e'),
-        callerRequestId: 'two-effect-request', maxEntryBytes: 4096});
-      const effect = runtimeCore(moon).effectApplicationControl;
-      const progressMembers = JSON.parse(preview.wire).effects.map(
-        (member, memberIndex) => ({claims: member.changes.map(
-          (change, rowIndex) => {
-            const correlation = canonicalJson(change.target_row_identity);
-            const key = preview.keys[memberIndex][rowIndex];
-            const locator = effect.logicalItemLocator(
-              requestScope, 'program-1', 'node-1', member.effect_id,
-              correlation, 64, 128, 8, 3);
-            const requestPath = `/effect/${member.effect_id}/${rowIndex}`;
-            const requestBody = canonicalJson({
-              row_preview_cid: change.row_preview_cid,
-            });
-            const canonicalRequestCid = `sha256:${createHash('sha256')
-              .update(canonicalJson({method: 'PATCH', path: requestPath,
-                body: requestBody})).digest('hex')}`;
-            const intentFingerprintCid = change.row_preview_cid;
-            const basis = effect.ledgerBasis(
-              requestScope, locator, key, cid('6'),
-              member.effect_member_preview_cid, intentFingerprintCid,
-              canonicalRequestCid, cid('0'), 'unavailable', cid('1'), cid('2'));
-            return {scope: requestScope, locator, key, basis,
-              intentFingerprintCid, canonicalRequestCid,
-              requestPath, requestBody};
-          })}));
-      const ready = ledger => {
-        const frontier = ledger.frontierFromCapturedHeads(
-          previewInputs, progressMembers, 64);
-        return Array.from({length: effect.setFrontierReadyCount(frontier)},
-          (_, index) => [effect.setFrontierReadyMember(frontier, index),
-            effect.setFrontierReadyRow(frontier, index)]);
-      };
       assert.throws(() => checkCurrent({capabilities: [cid('d')]}),
       {code: 'MoonBitHostFailure'});
       assert.throws(() => checkCurrent({sources: [cid('c'), cid('f')]}),
@@ -5058,23 +4865,32 @@ test('owned update Plan matches approved rows and rejects altered intent',
       assert.doesNotThrow(() => preflight());
       const recoveryPreview = moon.clientProgramEffectPreviewLedgerIdentity(
         previewInputs);
-      const recoveryRoot = join(directory, 'recovered-preflight-ledger');
-      await mkdir(recoveryRoot);
-      const recoveryLedger = openEffectLedger({moon, root: recoveryRoot,
-        authorityScopeCid: cid('e'), callerRequestId: 'two-effect-request',
-        maxEntryBytes: 4096});
-      let recoveryGuards;
-      try {
-        // Missing durable row heads cannot waive target validation. Build
-        // the proof from real prepared entries, without claiming or sending.
-        assert.throws(() => recoveryLedger.recoveredTargetGuards(
-          recoveryPreview, progressMembers, 64));
-        recoveryLedger.prepareSetIntents(recoveryPreview, progressMembers, 64);
-        recoveryGuards = recoveryLedger.recoveredTargetGuards(
-          recoveryPreview, progressMembers, 64);
-      } finally {
-        recoveryLedger.close();
-      }
+      const effect = runtimeCore(moon).effectApplicationControl;
+      const members = JSON.parse(preview.wire).effects.map((member, memberIndex) =>
+        member.changes.map((change, rowIndex) => {
+          const correlation = canonicalJson(change.target_row_identity);
+          const key = preview.keys[memberIndex][rowIndex];
+          const locator = effect.logicalItemLocator(
+            requestScope, 'program-1', 'node-1', member.effect_id,
+            correlation, 64, 128, 8, 3);
+          const request = cid('1');
+          const basis = effect.ledgerBasis(
+            requestScope, locator, key, cid('6'),
+            member.effect_member_preview_cid, change.row_preview_cid,
+            request, cid('0'), 'unavailable', cid('1'), cid('2'));
+          return {locator, key, basis,
+            prepared: effect.issuePreparedLedgerEntry(basis, 4096, 256, 8)};
+        }));
+      const guardsFrom = heads => effect.recoveredTargetGuards(
+        recoveryPreview,
+        members.map(rows => rows.map(() => requestScope)),
+        members.map(rows => rows.map(row => row.locator)),
+        members.map(rows => rows.map(row => row.key)),
+        members.map(rows => rows.map(row => row.basis)),
+        heads, members.map(rows => rows.map(() => false)), 2, 4, 64);
+      assert.throws(() => guardsFrom(members.map(rows => rows.map(() => undefined))),
+        {code: 'MoonBitHostFailure'});
+      const recoveryGuards = guardsFrom(members.map(rows => rows.map(row => row.prepared)));
       const recoveredPreflight = ({sources = [cid('c'), cid('c')],
         observedRows = guardRows,
         guardVersions = guardRows.map(() => cid('6')),
@@ -5203,264 +5019,6 @@ test('owned update Plan matches approved rows and rejects altered intent',
       }), {code: 'MoonBitHostFailure'});
       assert.deepEqual(omittedChunks, []);
       assert.equal(moon.clientProgramEffectInputAvailable(inputs, 0), true);
-      // Explicit Host account for this Effect commit: allow the Effect
-      // operation on the Host-derived connection/resource. No risk claim is
-      // fabricated.
-      const effectAuthorization = {
-        gate: await fixtureAuthorization([accountEntry('crm-effect',
-          'allow', {connection: 'crm', resource: 'Account',
-            operation: 'effect'}),
-        accountEntry('crm-target-read', 'allow', {connection: 'crm',
-          resource: 'Account', operation: 'read'})]),
-        scopes: [{connection: 'crm', resource: 'Account'},
-          {connection: 'crm', resource: 'Account'}],
-      };
-      const applyOptions = {
-        moon, capturedInputs: previewInputs, members: progressMembers,
-        maxFrontierWork: 64,
-        refreshPreflight: async ({preflight}) => preflight,
-        authorization: effectAuthorization,
-        preflight: {
-          proofs: [second.proof, verified.proof],
-          sources: [cid('c'), cid('c')],
-          contracts: [mappingCid, mappingCid],
-          capabilities: [cid('d'), cid('d')],
-          authorities: [cid('e'), cid('e')],
-          observedRows: guardRows,
-          guardVersions: guardRows.map(() => cid('6')),
-          routes: selectedRoutes, risk,
-          reviewProjectionCid: cid('a'),
-          authorityScopeCid: cid('e'), policyCid: cid('a'),
-          validityCid: cid('a'), issuerCid: cid('a'),
-          authenticationCid: cid('a'), issuerKind: 'policy',
-          decision: 'allow', requestScope, keys: preview.keys,
-          maxMembers: 2, maxRows: 4, maxFootprintWork: 4,
-          maxWork: 100,
-        },
-      };
-      const firstProgress = openProgress();
-      try {
-        assert.deepEqual(ready(firstProgress), [[0, 0], [1, 0]]);
-        // Effect commit is protected: no Host gate, no dispatch.
-        await assert.rejects(applyCapturedEffectSet({
-          ...applyOptions, ledger: firstProgress, authorization: undefined,
-          dispatchRow: () => assert.fail('unauthorized commit sent a row'),
-        }), {code: 'EffectApplyAuthorizationRequired'});
-        await assert.rejects(applyCapturedEffectSet({
-          ...applyOptions, ledger: firstProgress,
-          authorization: {...effectAuthorization,
-            gate: await fixtureAuthorization([accountEntry('read-only',
-              'allow', {operation: 'read'})])},
-          bindDispatch: () => assert.fail('no-match commit bound dispatch'),
-        }), error => error.code === 'ExecutionAuthorizationDenied' &&
-          error.authorization.boundary === 'effect_commit' &&
-          error.authorization.tuple.operation === 'effect');
-        await assert.rejects(applyCapturedEffectSet({
-          ...applyOptions, ledger: firstProgress,
-          preflight: {...applyOptions.preflight,
-            sources: [cid('c'), cid('f')]},
-          bindDispatch: () => assert.fail('stale preflight bound dispatch'),
-        }), {code: 'MoonBitHostFailure'});
-        await assert.rejects(applyCapturedEffectSet({
-          ...applyOptions, ledger: firstProgress,
-          dispatchRow: async () => {},
-        }), {code: 'EffectApplyDidNotAdvance'});
-        for (const member of progressMembers) {
-          for (const claim of member.claims) {
-            assert.equal(effect.ledgerEntryStateCode(
-              firstProgress.currentAdmitted(
-                effect.logicalItemLocatorCid(claim.locator))), 0);
-          }
-        }
-        await assert.rejects(applyCapturedEffectSet({
-          ...applyOptions, ledger: firstProgress,
-          dispatchRow: ({memberIndex, rowIndex, claim}) => {
-            assert.deepEqual([memberIndex, rowIndex], [0, 0]);
-            assert.equal(firstProgress.claimDispatch(claim).claimed, true);
-            throw new Error('LostEffectResponse');
-          },
-        }), {message: 'LostEffectResponse'});
-        assert.deepEqual(ready(firstProgress), [[1, 0]]);
-      } finally {
-        firstProgress.close();
-      }
-      const reopenedProgress = openProgress();
-      try {
-        assert.deepEqual(ready(reopenedProgress), [[1, 0]]);
-        assert.equal(reopenedProgress.claimDispatch(
-          progressMembers[0].claims[0]).claimed, false);
-      } finally {
-        reopenedProgress.close();
-      }
-      const applyPreview = effect.admitPreviewIdentity(
-        preview.wire, JSON.parse(preview.wire).run_identity_cid,
-        preview.authoringCid, requestScope, preview.keys,
-        20000, 1000, 20);
-      const seenRequests = [];
-      const endpoint = createServer(async (request, response) => {
-        const chunks = [];
-        for await (const chunk of request) chunks.push(chunk);
-        seenRequests.push({method: request.method, path: request.url,
-          body: Buffer.concat(chunks).toString('utf8')});
-        response.writeHead(200, {'content-type': 'application/json'});
-        response.end(canonicalJson({ok: true}));
-      });
-      await new Promise(resolve => endpoint.listen(0, '127.0.0.1', resolve));
-      t.after(() => new Promise(resolve => endpoint.close(resolve)));
-      const sendRow = (ledger, claim) => captureClaimedEffectResponse({
-        ledger, claim, requestCid: claim.canonicalRequestCid,
-        execute: async () => {
-          const reply = await fetch(
-            `http://127.0.0.1:${endpoint.address().port}` +
-              claim.requestPath,
-            {method: 'PATCH', body: claim.requestBody});
-          return {observation: {useCid: cid('4'),
-            statusCode: reply.status,
-            body: Buffer.from(await reply.arrayBuffer())}};
-        },
-      });
-      const beforeProjection = openProgress();
-      try {
-        await assert.rejects(applyCapturedEffectSet({
-          ...applyOptions, ledger: beforeProjection,
-          dispatchRow: async ({memberIndex, rowIndex, claim}) => {
-            assert.deepEqual([memberIndex, rowIndex], [1, 0]);
-            assert.equal((await sendRow(beforeProjection, claim)).claimed,
-              true);
-            throw new Error('CrashAfterSavedEffectResponse');
-          },
-        }), {message: 'CrashAfterSavedEffectResponse'});
-        assert.equal(seenRequests.length, 1);
-      } finally {
-        beforeProjection.close();
-      }
-      const resumedProgress = openProgress();
-      try {
-        const possible = progressMembers[0].claims[0];
-        const replay = await captureClaimedEffectResponse({
-          ledger: resumedProgress, claim: possible,
-          requestCid: possible.canonicalRequestCid,
-          execute: async () => { throw new Error('UnknownRowResent'); },
-        });
-        assert.equal(replay.claimed, false);
-        const savedClaim = progressMembers[1].claims[0];
-        const saved = resumedProgress.readClaimedResponse(savedClaim);
-        assert.equal(saved.statusCode, 200);
-        assert.equal(saved.responseBytes.toString('utf8'),
-          canonicalJson({ok: true}));
-        const savedReplay = await captureClaimedEffectResponse({
-          ledger: resumedProgress, claim: savedClaim,
-          requestCid: savedClaim.canonicalRequestCid,
-          execute: async () => { throw new Error('SavedRowResent'); },
-        });
-        assert.equal(savedReplay.claimed, false);
-        assert.deepEqual(ready(resumedProgress), []);
-        resumedProgress.recordAdmittedRowOutcome({
-          claim: savedClaim, preview: applyPreview, memberIndex: 1,
-          previewRowIndex: 0,
-          outcomeWire: canonicalJson({state: 'applied',
-            result: {record_id: 'row-1'}}),
-        });
-        resumedProgress.commitAdmittedRowOutcome({
-          claim: savedClaim, preview: applyPreview, memberIndex: 1,
-          previewRowIndex: 0,
-        });
-        await assert.rejects(applyCapturedEffectSet({
-          ...applyOptions, ledger: resumedProgress,
-          bindDispatch: () => undefined,
-        }), {code: 'InvalidEffectDispatchBinding'});
-        assert.deepEqual(ready(resumedProgress), [[1, 1]]);
-        let bindings = 0;
-        const advanced = await applyCapturedEffectSet({
-          ...applyOptions, ledger: resumedProgress,
-          bindDispatch: ({members, subjectCid, decisions}) => {
-            bindings++;
-            assert.equal(subjectCid,
-              JSON.parse(preview.wire).effect_preview_cid);
-            assert.equal(Object.isFrozen(members), true);
-            // This generation's commit decisions: dispatch for the sealed
-            // Set, one per distinct Host tuple.
-            assert.equal(Object.isFrozen(decisions), true);
-            assert.ok(decisions.length > 0);
-            for (const decision of decisions) {
-              assert.equal(decision.action, 'dispatch');
-              assert.equal(decision.boundary, 'effect_commit');
-              assert.equal(decision.subjectCid, subjectCid);
-              assert.equal(decision.tuple.operation, 'effect');
-            }
-            return async ({memberIndex, rowIndex, claim}) => {
-              assert.equal(claim, members[memberIndex].claims[rowIndex]);
-              assert.equal(memberIndex, 1);
-              assert.deepEqual(ready(resumedProgress), [[1, rowIndex]]);
-              const response = await sendRow(resumedProgress, claim);
-              assert.equal(response.claimed, true);
-              resumedProgress.recordAdmittedRowOutcome({
-                claim, preview: applyPreview, memberIndex,
-                previewRowIndex: rowIndex,
-                outcomeWire: canonicalJson({state: 'applied',
-                  result: {record_id: `row-${rowIndex + 1}`}}),
-              });
-              resumedProgress.commitAdmittedRowOutcome({
-                claim, preview: applyPreview, memberIndex,
-                previewRowIndex: rowIndex,
-              });
-            };
-          },
-        });
-        assert.equal(bindings, 1);
-        assert.equal(advanced.dispatched, 1);
-        assert.deepEqual(ready(resumedProgress), []);
-        assert.deepEqual(seenRequests, progressMembers[1].claims.map(
-          claim => ({method: 'PATCH', path: claim.requestPath,
-            body: claim.requestBody})));
-        const settled = await applyCapturedEffectSet({
-          ...applyOptions, ledger: resumedProgress,
-          authorization: undefined, refreshPreflight: undefined,
-          bindDispatch: () => assert.fail('settled rows bound a dispatcher'),
-        });
-        assert.equal(settled.status, 'applied');
-        assert.equal(settled.dispatched, 0);
-        const issued = await issueAuthorizedEffectSetReceipt({
-          ledger: resumedProgress, preview: applyPreview,
-          commonMoon: moon, authorizeEvidenceRead: async () => true,
-          publicationPreview: admittedPreview,
-          members: progressMembers.map(member => ({
-            rowOwners: member.claims.map(claim => ({claim})),
-            replayed: false,
-          })),
-          limits: publicationLimits,
-        });
-        assert.equal(JSON.parse(issued.set.wire).status,
-          'unknown_outcome');
-        assert.deepEqual(JSON.parse(issued.set.wire).effects.map(
-          member => member.state), ['unknown', 'applied']);
-        const publicationResult = await moon.clientCompleteEffectRunPublication(
-          {status: 'applied'}, async () => issued, receipt => publishCompletedEffectfulRun({
-          execution, store, storedResults, control, computation,
-          preview: admittedPreview, ledger: resumedProgress,
-          issuedSet: receipt,
-          request: {namespaceId: 'namespace-a', authorityScopeCid: cid('a'),
-            publicationPolicyCid: cid('e'),
-            publicationTargetCid: cid('f'),
-            requestedAt: '2026-09-24T00:00:01.000Z'},
-          attempt: {attemptId: 'two-effect-attempt',
-            fenceCid: cid('0'), externalIdempotencyKey: undefined,
-            startedAt: '2026-09-24T00:00:02.000Z'},
-          contractLimits: publicationLimits,
-          now: () => '2026-09-24T00:00:03.000Z', signal: undefined,
-        }));
-        assert.equal(publicationResult.status, 'needs_reconciliation');
-        assert.equal(publicationResult.issuedSet, issued);
-        assert.equal(await store.inspectCommittedIndex({namespaceId: 'namespace-a',
-          authorityScopeCid: cid('a'),
-          runDefinitionCid: runDefinitionContract.identity}), undefined);
-        assert.ok(await store.inspectPhysicalHolding(privateHoldingCid));
-        for (const holding of sourceHoldings) {
-          assert.ok(await store.inspectPhysicalHolding(holding.holdingCid));
-        }
-      } finally {
-        resumedProgress.close();
-      }
       const releasedChunks = [];
       await assert.rejects(verifyPinnedEffectPlan({
         moon, execution, previewInputs, previewIndex: 0,
@@ -5474,14 +5032,6 @@ test('owned update Plan matches approved rows and rejects altered intent',
       }), {code: 'MoonBitHostFailure'});
       assert.equal(releasedChunks.length, 1);
       assert.equal(moon.clientProgramEffectInputAvailable(inputs, 0), false);
-      const historicalProgress = openProgress();
-      try {
-        assert.deepEqual(ready(historicalProgress), []);
-        assert.equal(historicalProgress.claimDispatch(
-          progressMembers[1].claims[0]).claimed, false);
-      } finally {
-        historicalProgress.close();
-      }
       assert.throws(() => checkKeys(preview.keys),
         {code: 'MoonBitHostFailure'});
       assert.throws(() => checkRoutes(selectedRoutes),

@@ -206,7 +206,7 @@ extern "C" fn root_result_size_ffi(root : Root) -> Int64 = "actql_native_filesys
 
 ///|
 #borrow(root)
-extern "C" fn sync_root_ffi(root : Root) -> Int32 = "actql_native_filesystem_sync_root"
+extern "C" fn sync_root_once_ffi(root : Root) -> Int32 = "actql_native_filesystem_sync_root_once"
 
 ///|
 #borrow(root, name)
@@ -262,11 +262,23 @@ extern "C" fn reader_read_at_once_ffi(
 ) -> Int32 = "actql_native_filesystem_read_at_once"
 
 ///|
-extern "C" fn reader_interrupted_errno_ffi() -> Int32 = "actql_native_filesystem_interrupted_errno"
+extern "C" fn filesystem_interrupted_errno_ffi() -> Int32 = "actql_native_filesystem_interrupted_errno"
 
 ///|
 #borrow(reader)
-extern "C" fn reader_observe_chunk_ffi(reader : Reader, count : Int32) -> Int32 = "actql_native_filesystem_reader_observe_chunk"
+extern "C" fn reader_generation_size_ffi(reader : Reader) -> Int64 = "actql_native_filesystem_reader_generation_size"
+
+///|
+#borrow(reader)
+extern "C" fn reader_retain_chunk_ffi(
+  reader : Reader,
+  count : Int32,
+  next_position : Int64,
+) -> Unit = "actql_native_filesystem_reader_retain_chunk"
+
+///|
+#borrow(reader)
+extern "C" fn reader_discard_chunk_ffi(reader : Reader) -> Unit = "actql_native_filesystem_reader_discard_chunk"
 
 ///|
 #borrow(reader)
@@ -278,10 +290,6 @@ extern "C" fn reader_observe_read_error_ffi(
 ///|
 #borrow(reader)
 extern "C" fn reader_chunk_ffi(reader : Reader) -> Bytes = "actql_native_filesystem_reader_chunk"
-
-///|
-#borrow(reader)
-extern "C" fn reader_eof_ffi(reader : Reader) -> Bool = "actql_native_filesystem_reader_eof"
 
 ///|
 #borrow(reader)
@@ -765,11 +773,19 @@ fn Root::inspect_named_file_generation(
 /// Confirms durability of prior namespace changes in this Store root. This is
 /// separate from observing that a name is absent.
 pub fn Root::sync_directory(self : Root) -> Result[Unit, NativeFilesystemIssue] {
-  if sync_root_ffi(self) == 0 {
-    Ok(())
-  } else {
-    Err(Cleanup(decode_diagnostic_message(root_error_ffi(self))))
-  }
+  let result = @physical_operations.sync_handle(
+    self,
+    root => {
+      let error = sync_root_once_ffi(root)
+      if error == 0 {
+        Ok(())
+      } else {
+        Err(error)
+      }
+    },
+    error => error == filesystem_interrupted_errno_ffi(),
+  )
+  result.map_err(_ => Cleanup(decode_diagnostic_message(root_error_ffi(self))))
 }
 
 ///|
@@ -895,14 +911,28 @@ pub fn Reader::next(
         Ok(count)
       }
     },
-    failure => -failure == reader_interrupted_errno_ffi(),
+    failure => -failure == filesystem_interrupted_errno_ffi(),
   )
   match observed {
+    Ok(0) => {
+      reader_discard_chunk_ffi(self)
+      Ok({ bytes: reader_chunk_ffi(self), eof: true, })
+    }
     Ok(count) =>
-      if reader_observe_chunk_ffi(self, count) == 0 {
-        Ok({ bytes: reader_chunk_ffi(self), eof: reader_eof_ffi(self), })
-      } else {
-        Err(GenerationMismatch)
+      match
+        @physical_operations.advance_file_read_offset(
+          position,
+          reader_generation_size_ffi(self),
+          count,
+        ) {
+        Some(next_position) => {
+          reader_retain_chunk_ffi(self, count, next_position)
+          Ok({ bytes: reader_chunk_ffi(self), eof: false, })
+        }
+        None => {
+          reader_discard_chunk_ffi(self)
+          Err(GenerationMismatch)
+        }
       }
     Err(failure) => {
       reader_observe_read_error_ffi(self, -failure)

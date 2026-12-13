@@ -284,6 +284,10 @@ pub fn client_credential_http_outcome(String, Bool, Bool, Int32) -> Result[NodeC
 
 pub fn client_credential_http_request_headers(Int32, (Int32) -> String, (Int32) -> String) -> String
 
+pub fn client_credential_http_response_fits_limit(Int64, Int64) -> Bool
+
+pub fn client_credential_http_response_read_size(Int64, Int64, Int32) -> Int32
+
 pub fn client_credential_http_text_original_matches(FixedArray[String], String, String, String, String, String, String, String, Double, Double, String, String) -> Bool
 
 pub fn client_describe_node_approved_model_preparation(ClientNodeApprovedModelInput) -> ClientNodeApprovedModelPreparation
@@ -605,6 +609,8 @@ pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDeb
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
 pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[@journal.HostOperationOutcome]
+
+pub fn client_node_read_static_explanation(Double, Double, Double, () -> @js_async.Promise[StaticExplanationJsValue], () -> Unit, StaticExplanationJsValue, () -> Bool, (StaticExplanationJsValue) -> @js_async.Promise[StaticExplanationJsValue], (String) -> @js_async.Promise[StaticExplanationJsValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> @journal.HostOperationOutcome
 
@@ -9900,6 +9906,8 @@ pub(all) struct SourceCaptureLogicalHolding {
   source_holding_cid : String
   source_semantic_cid : String
 }
+
+type StaticExplanationJsValue
 
 type StrategyHostManagedResultImport
 
