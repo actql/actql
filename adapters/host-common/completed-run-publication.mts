@@ -780,7 +780,8 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
           throw error;
         }
       }
-      await owner.store.retireEffectCaptureCustody?.(owner.runDefinition);
+      if (owner.store.retireEffectCaptureCustody === undefined) fail('InvalidCompletedRunResultSetOwner');
+      await owner.store.retireEffectCaptureCustody(owner.runDefinition);
     }
     owner.releaseComplete = true;
     return true;
