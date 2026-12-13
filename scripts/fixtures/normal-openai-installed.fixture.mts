@@ -1288,6 +1288,11 @@ if (httpFailure !== undefined && !directHttp) {
   assert.equal(trackedCredentialReads, fresh ? 1 : 0);
   assert.equal(completedHttpFailures, fresh ? 1 : 0);
 }
+if (directCompleteRefusal) {
+  assert.equal(usageAuthorizations, 0);
+  assert.equal(usageCaptures, 0);
+  await assert.rejects(access('usage-receipt.json'), {code: 'ENOENT'});
+}
 console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedFD0: true,
   ...(directHttp ? {} : {registeredSdk: true, projectTlsConnects, projectCredential: true}),
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
@@ -1308,6 +1313,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
     ...(directResult === undefined ? {} : {directResult}),
     ...(directResultRefusal === undefined ? {} : {directResultRefusal}),
     ...(directPeerClosedBeforeFirstClose === undefined ? {} : {directPeerClosedBeforeFirstClose}),
+    ...(directCompleteRefusal ? {usageCaptures} : {}),
     originalAuthorityScopeCid: originalRef!.authorityScopeCid,
     ...(fresh ? {checkedWithoutPhysicalWork} : {}),
     ...(originalRawArtifactCid === undefined ? {} : {originalRawArtifactCid})} : {}),

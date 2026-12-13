@@ -306,6 +306,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const unknown = responseLost || incompleteRaw;
     assert.equal(value.directHttp, true);
     assert.equal(value.registeredSdk, undefined);
+    if (completeRefusal) assert.equal(value.usageCaptures, 0);
     const dependencyClosure = value.directDependencyClosure as Readonly<{packages: number; sha256: string}>;
     assert(dependencyClosure && Number.isSafeInteger(dependencyClosure.packages) && dependencyClosure.packages > 0);
     assert.match(dependencyClosure.sha256, /^[a-f0-9]{64}$/u);
@@ -375,7 +376,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       } else assert.equal(value.originalSavedFirst, true);
     } else {
       assert.equal(value.checkedWithoutPhysicalWork, true);
-      if (!unknown) {
+      if (!unknown && !completeRefusal) {
         assert.equal(value.usageCaptures, 1);
         assert(typeof value.originalRawArtifactCid === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value.originalRawArtifactCid));
       }
