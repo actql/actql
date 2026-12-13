@@ -8,16 +8,17 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {inspect} from 'node:util';
-import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
+import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
 import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, deliveryObservation, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
   completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
+  intentConflictPhase?: 'ready' | 'not_accepted';
   output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
@@ -374,6 +375,46 @@ try {
       await writeFile(output, JSON.stringify({pid: process.pid, ref: run.ref, submissionRef: request, attemptId: id,
         observed, originalAdmission, endpoint: endpoint ?? 'actql:embedded', diagnostics, counts: counts(), admissions: before}));
     }
+  } else if (intentConflictPhase !== undefined) {
+    const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
+    const original = structuredClone(program);
+    if (intentConflictPhase === 'not_accepted') original.stages[0].steps[0].values.rows[0].id = 'wrong';
+    const submissionRef = client.newSubmission({nonce: `immutable-${intentConflictPhase}`});
+    let accepted, originalFailure;
+    try {accepted = await client.start(original, {submissionRef});}
+    catch (cause) {originalFailure = cause;}
+    const originalInput = getSubmissionInput(accepted ?? originalFailure);
+    const originalOutcome = getSubmissionOutcome(accepted ?? originalFailure);
+    assert(originalInput);
+    assert(originalOutcome);
+    let originalState, rows;
+    if (accepted !== undefined) {
+      await accepted.wait();
+      originalState = await accepted.status();
+      rows = await accepted.result('answer').all();
+    }
+    const db = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      const read = db.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS body
+        FROM actql_records WHERE namespace = ? ORDER BY record_key`);
+      const snapshot = () => ({intents: read.all('client_submitted_intents'), runs: read.all('client_runs')});
+      const before = snapshot();
+      const changed = structuredClone(program);
+      changed.stages[0].steps[0].values.rows[0].id = 20;
+      let returned, failure;
+      try {returned = await client.start(changed, {submissionRef});}
+      catch (cause) {failure = cause;}
+      const after = snapshot();
+      const restored = await client.lookupSubmission(submissionRef);
+      const observation = explainSubmission(failure);
+      await writeFile(output, JSON.stringify({original, changed, submissionRef, originalOutcome, originalInput,
+        originalState, rows, before, after, afterLookup: snapshot(), restored, returnedRun: returned !== undefined,
+        failureCode: (failure as {code?: string} | undefined)?.code,
+        failureAttempt: getSubmissionAttempt(failure), failureInput: getSubmissionInput(failure),
+        noFailureOutcome: getSubmissionOutcome(failure) === undefined, observation,
+        originalInputAfter: getSubmissionInput(accepted ?? originalFailure),
+        counts: counts(), definitions: admissions().definitions}));
+    } finally {db.close();}
   } else if (ref !== undefined) {
     assert(attemptId);
     const run = await client.attach(ref);
