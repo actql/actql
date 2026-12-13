@@ -734,7 +734,6 @@ export function createJournalObservationConnection(path: string, ensureOpen: () 
   walFrames: Parameters<typeof boundedPrimarySql>[4], maxDatabaseBytes: number | undefined,
   bindOriginals: (database: Parameters<typeof openClientObservationStorage>[0]) => Readonly<{
     prepareRequest: Parameters<typeof openClientObservationStorage>[2];
-    initializeIfMissing?: Parameters<typeof openClientObservationStorage>[3];
     runId?: ReturnType<Parameters<typeof openClientObservationStorage>[2]>;
   }>) {
   let observationStorage: (ReturnType<typeof openClientObservationStorage> &
@@ -805,7 +804,7 @@ export function createJournalObservationConnection(path: string, ensureOpen: () 
       selectedObservation.exec('PRAGMA busy_timeout = 0');
       const originals = bindOriginals(selectedObservation);
       const storage = openClientObservationStorage(selectedObservation,
-        createSqliteTransaction(selectedObservation, 'ClientObservation'), originals.prepareRequest, originals.initializeIfMissing);
+        createSqliteTransaction(selectedObservation, 'ClientObservation'), originals.prepareRequest);
       observationStorage = Object.freeze({...storage, close: closeObservationStorage, runId: originals.runId});
       return observationStorage;
     },

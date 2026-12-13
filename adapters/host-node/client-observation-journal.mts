@@ -41,12 +41,10 @@ const factKey = (value: unknown) => typeof value === 'string' && value.length <=
 
 export function openClientObservationStorage(database: ObservationDatabase,
   transaction: Pick<ReturnType<typeof createSqliteTransaction>, 'run'>,
-  prepareRequest: () => RetainedRequest,
-  initializeIfMissing?: (transaction: Pick<ReturnType<typeof createSqliteTransaction>, 'run'>) => void) {
+  prepareRequest: () => RetainedRequest) {
   const tables = database.prepare(`SELECT name FROM sqlite_master WHERE
     type = 'table' AND name IN ('client_observation_format', 'client_observation_runs')`).all();
-  if (tables.length === 0 && initializeIfMissing !== undefined) initializeIfMissing(transaction);
-  else if (tables.length !== 2) fail();
+  if (tables.length !== 2) fail();
   if (JSON.stringify(database.prepare('PRAGMA table_info(client_observation_runs)')
     .all().map(x => x.name).sort()) !== JSON.stringify(columns)) fail();
   const formats = database.prepare('SELECT * FROM client_observation_format').all();
