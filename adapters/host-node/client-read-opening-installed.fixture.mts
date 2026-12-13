@@ -18,12 +18,14 @@ import type {createLocalReadAuthorizations} from './local-result-authorization.m
 import type {createClientHttpHandler} from './client-http.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
   completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
   intentConflictPhase?: 'ready' | 'not_accepted';
   runObservation?: true; queryLanguage?: 'sql' | 'aql';
+  retainedQueryTime?: true;
+  missingRunRecord?: true;
   unsupportedWrite?: string;
   invalidOperationInput?: {name: string; program: Parameters<Awaited<ReturnType<typeof connect>>['start']>[0]; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
   output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
@@ -402,6 +404,66 @@ try {
       await writeFile(output, JSON.stringify({pid: process.pid, ref: run.ref, submissionRef: request, attemptId: id,
         observed, originalAdmission, endpoint: endpoint ?? 'actql:embedded', diagnostics, counts: counts(), admissions: before}));
     }
+  } else if (missingRunRecord) {
+    const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
+    const submission = client.newSubmission({nonce: 'original-request'});
+    const run = await client.start(program, {submissionRef: submission});
+    const deadline = AbortSignal.timeout(5000);
+    await run.wait({signal: deadline});
+    let state = await run.status({signal: deadline});
+    while (state.control?.physical_stop !== 'confirmed') {
+      await delay(10, undefined, {signal: deadline});
+      state = await run.status({signal: deadline});
+    }
+    const database = new DatabaseSync(journalPath);
+    try {
+      const selected = database.prepare(`SELECT record_key AS key, CAST(body AS TEXT) AS body
+        FROM actql_records WHERE namespace = 'client_runs'`).all();
+      assert.equal(selected.length, 1);
+      const [record] = selected;
+      assert(typeof record?.key === 'string' && typeof record.body === 'string');
+      const {request} = JSON.parse(record.body);
+      const requestId = JSON.parse(request).caller_request_id;
+      assert(typeof requestId === 'string');
+      const found = await client.lookupRequest(requestId);
+      const submitted = await client.lookupSubmission(submission);
+      const retained = database.prepare(`SELECT record_key AS key, revision, hex(body) AS body
+        FROM actql_records WHERE namespace IN ('client_submitted_intents', 'public_index') ORDER BY namespace, record_key`);
+      const before = retained.all();
+      const beforeCounts = counts();
+      assert.equal(database.prepare("DELETE FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
+        .run(record.key).changes, 1);
+      const lookup = await client.lookupRequest(requestId);
+      let unavailable;
+      try {await run.status();} catch (cause) {unavailable = cause;}
+      let readCode;
+      try {await run.result('answer').all();} catch (cause) {readCode = (cause as ClientError).code;}
+      const afterCounts = counts();
+      const unchanged = JSON.stringify(retained.all()) === JSON.stringify(before);
+      await writeFile(output, JSON.stringify({ref: run.ref, state, found, submitted, lookup,
+        statusObservation: explainRunObservationFailure(unavailable), readCode, beforeCounts, afterCounts,
+        unchanged, definitions: admissions().definitions}));
+    } finally {database.close();}
+  } else if (retainedQueryTime) {
+    const before = Date.now();
+    const selected = ref === undefined
+      ? await client.startSource('SELECT CURRENT_TIMESTAMP() AS observed_at', {
+        format: 'sql', submissionRef: client.newSubmission({nonce: 'retained-query-time'}),
+      })
+      : await client.attach(ref);
+    const after = Date.now();
+    const state = await selected.wait();
+    const rows = await selected.result('main').all();
+    const database = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      const definitions = database.prepare(`SELECT CAST(body AS TEXT) AS body
+        FROM actql_records WHERE namespace = 'client_runs'`).all();
+      assert.equal(definitions.length, 1);
+      const body = definitions[0]?.body;
+      assert(typeof body === 'string');
+      const {run_definition: definition} = JSON.parse(body);
+      await writeFile(output, JSON.stringify({ref: selected.ref, state, rows, before, after, definition, counts: counts()}));
+    } finally {database.close();}
   } else if (unsupportedWrite !== undefined) {
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const submissionRef = client.newSubmission({nonce: unsupportedWrite});
