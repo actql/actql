@@ -731,7 +731,7 @@ for (const [observed, terminal] of [
 }
 
 test('acquisition access retains only the same actual original approved decision for Source metadata', async () => {
-  const {createCheckpointAcquisitionAccess}=await import('./client-checkpoint-computation-source.mjs');
+  const {createCheckpointAcquisitionAccess}=await import('./fixtures/retired-checkpoint-installation.fixture.mjs');
   const tuple={connection:'original',resource:'records',operation:'read'},checkedSource={sourceRef:'source'},binding={original:'binding'};
   const admitted={prepareAttemptId:'original-preparation',readTuple:tuple,checkpointCid:'original-checkpoint',earlier:['earlier-checkpoint'],principalId:'original-principal',acquisition:{checkedSource,physicalBinding:binding}};
   const reads=new Map([['original-request',new Map([['singular',admitted]])]]);let calls=0,deny=false,earlierCurrent=true,cancelled=false;

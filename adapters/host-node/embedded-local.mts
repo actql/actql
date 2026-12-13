@@ -961,9 +961,8 @@ import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation, observationTraceParent,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
 import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet} from './effect-run-apply.mjs';
-import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition, installNodeRelationSampleStart, installNodeRelationSampleDebugEntry,
-  observeNodeRunCancellation, cancelNodeRunContinuation,
-  observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
+import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
+  installNodeRelationSampleStart, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from

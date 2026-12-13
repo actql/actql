@@ -4,6 +4,7 @@ import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {ExecutionAuthorizationError, createAuthorizationDecisionBudget} from '../../host-common/authorization-gate.mjs';
 import {diagnosticObserver} from '../../host-common/diagnostic-observer.mjs';
+import {recordCheckpointApproval} from '../../host-common/checkpoint-approval.mjs';
 import {contentCid, createLocalAuthorizationGate} from '../local-account-config.mjs';
 import {openNodeEvidenceKey} from '../local-continuation-evidence.mjs';
 import {openContinuationEvidence} from './retired-continuation-evidence.fixture.mjs';
@@ -16,23 +17,23 @@ import {createCheckpointHeldIndex, createCheckpointHeldRecovery} from '../client
 import {retainInstalledHostInitializationFailure} from '../installed-host-cleanup.mjs';
 import {EFFECT_TARGET_CONTINUATION} from '../effect-target-read-inventory.mjs';
 import {acquisitionsOf, capturedValueCid, capturedValueWire, coded, fail, hex, IDENTIFIER,
-  occurrenceKey, pluralCapture} from '../client-checkpoint-admission-inputs.mjs';
+  occurrenceIdentity, occurrenceKey, pluralCapture} from '../client-checkpoint-admission-inputs.mjs';
 import {authorizeLocalCheckpointSigning, MODEL_CHECKPOINT_STORAGE} from '../client-checkpoint-review.mjs';
 import {canonicalJson as canonicalValueJson} from '../../../packages/sdk/host-port.mjs';
 import {validCheckpointLookup} from '../../../packages/client-wire/index.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../../host-common/installed-checkpoint-codec-limits.mjs';
 import {modelCheckpointMetadata} from '../model-checkpoint-metadata.mjs';
-import {createCheckpointComputationSource, createCheckpointSourceSelection,
-  createCheckpointAcquisitionAccess} from '../client-checkpoint-computation-source.mjs';
+import {createCheckpointSourceSelection, openComputationSourceAuthorization} from '../client-checkpoint-computation-source.mjs';
+import type {ComputationSourceAuthorization} from '../client-checkpoint-computation-source.mjs';
 import type {runtimeCore} from '../../host-common/runtime-core.mjs';
-import type {SourceCapture} from '../client-checkpoint-admission-inputs.mjs';
+import type {CapturedOccurrence, SourceCapture} from '../client-checkpoint-admission-inputs.mjs';
 import type {CapturedRequest} from '../client-checkpoint-held-deferral.mjs';
 import {PAGE, hasInstalledCheckpointSettings, openInstalledEffectCheckpointAuthorization,
   openEffectTargetAuthorization, admitCheckpointSourceOptions, observeCheckpointBindings,
   verifyCheckpointSignature, admitInstalledCheckpointSettings} from '../client-checkpoints.mjs';
 import type {Gate, Deferral, Decision, SourceConfiguration, SourceSlot, SourceInventory,
   CheckpointSourceOptions, CheckpointSubject, InstalledCheckpointAuthorization, EffectAuthorization,
-  TargetAuthorization} from '../client-checkpoints.mjs';
+  TargetAuthorization, EffectAuthorizationJournal} from '../client-checkpoints.mjs';
 
 type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
 type JournalOptions = NonNullable<Parameters<typeof openSqliteCheckpointJournal>[1]>;
@@ -1427,4 +1428,162 @@ function createCheckpointReview(ports: RetiredCheckpointReviewPorts) {
     },
 
   }};
+}
+
+type SourceCaptureView = Readonly<{
+  kind: string; prepareAttemptId: string | null; runId: string; runDefinitionCid: string;
+}>;
+type View = SourceCaptureView & Readonly<{continuationStateCid: string}>;
+type JournalPort = Pick<EffectAuthorizationJournal, 'persistCheckpoint' | 'submitResolution'>;
+type StandaloneSourcePorts = Omit<Parameters<typeof openComputationSourceAuthorization>[0],
+  'journalPort' | 'hold' | 'runValidUntil'> & Readonly<{
+    journal: JournalPort;
+    evidence: Pick<Evidence, 'hold' | 'abandon' | 'settle' | 'open'>;
+}>;
+type AuthorizationInput = ComputationSourceAuthorization & Readonly<{journalPort?: JournalPort}>;
+
+function createCheckpointComputationSource({journal, evidence, ...owner}: StandaloneSourcePorts) {
+  return {
+    computationSourceAuthorization({journalPort = journal, ...source}: AuthorizationInput) {
+      return openComputationSourceAuthorization({...owner, journalPort,
+        hold: (runId, runDefinitionCid, reviewWire, continuationWire) =>
+          evidence.hold(`effect-${runId}`, runDefinitionCid, [
+            {name: 'review_projection', wire: reviewWire},
+            {name: 'continuation_record', wire: continuationWire},
+          ]),
+      }, source);
+    },
+    async retainComputationSource(runId: string, runDefinitionCid: string, wire: string) {
+      if (!IDENTIFIER.test(runId ?? '') || typeof runDefinitionCid !== 'string') {
+        fail('InvalidComputationSourceContinuation');
+      }
+      const [semanticCid] = await evidence.hold(`effect-${runId}`, runDefinitionCid,
+        [{name: 'source_capture', wire}]);
+      return semanticCid;
+    },
+    // Called only by the acquisition custody owner after confirmed physical
+    // close. A durable waiting/resuming Run still owns its evidence; a failed
+    // pre-Checkpoint persistence has no Run row and can now retire safely.
+    async retireComputationSources(runId: string) {
+      if (!IDENTIFIER.test(runId ?? '')) fail('InvalidComputationSourceContinuation');
+      await evidence.abandon(`effect-${runId}`);
+      return evidence.settle();
+    },
+    async readComputationSource(view: SourceCaptureView, semanticCid: string, maxBytes?: number) {
+      if (view?.prepareAttemptId !== null ||
+          !['read_access', 'model_invocation'].includes(view.kind)) {
+        fail('InvalidComputationSourceContinuation');
+      }
+      const held = await evidence.open(`effect-${view.runId}`);
+      if (held.requestCid !== view.runDefinitionCid) fail('EffectContinuationRunMismatch');
+      return held.bytes('source_capture', semanticCid, {maxBytes});
+    },
+    async computationSourceReferences(view: SourceCaptureView) {
+      if (view?.prepareAttemptId !== null ||
+          !['read_access', 'model_invocation'].includes(view.kind)) {
+        fail('InvalidComputationSourceContinuation');
+      }
+      const held = await evidence.open(`effect-${view.runId}`);
+      if (held.requestCid !== view.runDefinitionCid) fail('EffectContinuationRunMismatch');
+      return held.held('source_capture');
+    },
+    async computationContinuation(view: View) {
+      if (view?.kind !== 'read_access' || view.prepareAttemptId !== null) {
+        fail('InvalidComputationSourceContinuation');
+      }
+      const held = await evidence.open(`effect-${view.runId}`);
+      if (held.requestCid !== view.runDefinitionCid) fail('EffectContinuationRunMismatch');
+      return held.record('continuation_record', view.continuationStateCid);
+    },
+  };
+}
+
+type AcquisitionAccess = Readonly<{authorization: Pick<Gate, 'authorize'>}>;
+type AuthorizationArguments = Parameters<Gate['authorize']>;
+type Approval = Readonly<{
+  boundary: AuthorizationArguments[0]; action: 'dispatch'; basis: 'resumed_approval';
+  tuple: AuthorizationArguments[1]; checkpointCid?: string;
+}>;
+type AcquisitionPorts = Readonly<{
+  admittedReads: ReadonlyMap<string, ReadonlyMap<string, ReadApproval>>;
+  journal: Readonly<{
+    getPreparation(id: string): Readonly<{cancelRequested?: boolean}> | undefined;
+    committedApprovalAt(checkpointCid: string): Readonly<{current: boolean}>;
+  }>;
+}>;
+
+export function createCheckpointAcquisitionAccess({admittedReads, journal}: AcquisitionPorts) {
+  return {
+    // The source access a request's acquisition uses. For a request whose
+    // read was held and approved, the adapter's current-authority check just
+    // before provider I/O (and before Source Evidence) accepts that exact
+    // admitted approval while it is still current and the request is not
+    // cancelled; deny and allow are the source account's own. Every other
+    // request uses the installed access unchanged.
+    acquisitionAccess<Base extends AcquisitionAccess>(requestId: string, base: Base, occurrence?: CapturedOccurrence) {
+      const key = occurrence === undefined ? 'singular' : occurrenceKey(occurrence);
+      const admitted = admittedReads.get(requestId)?.get(key);
+      if (admitted === undefined || occurrence !== undefined &&
+          capturedValueCid(occurrence) !== capturedValueCid(admitted.acquisition)) return base;
+      const same = (scope: AuthorizationArguments[1]) => (['connection', 'resource', 'operation'] as const).every(
+        key => scope?.[key] === admitted.readTuple[key]);
+      let originalApproval: Approval | undefined;
+      const approvalCurrent = () => {
+        if (admittedReads.get(requestId)?.get(key) !== admitted) return false;
+        const preparation = admitted.prepareAttemptId === undefined
+          ? undefined : journal.getPreparation(admitted.prepareAttemptId);
+        const approvedNow = (cid: string) => {
+          try {return journal.committedApprovalAt(cid).current === true;}
+          catch {return false;}
+        };
+        return preparation?.cancelRequested !== true &&
+          [admitted.checkpointCid,...admitted.earlier].filter(cid=>cid!==undefined).every(approvedNow);
+      };
+      const assertApprovedReadCurrent = () => {
+        if (!approvalCurrent()) fail('ApprovalExpired');
+      };
+      const authorization = Object.freeze({
+        ...base.authorization,
+        async authorize(boundary: AuthorizationArguments[0], scope: AuthorizationArguments[1], options?: AuthorizationArguments[2]) {
+          if (boundary === 'acquisition') originalApproval = undefined;
+          const current = await base.authorization.authorize(boundary, scope,
+            options);
+          if (current.action === 'dispatch' || current.action === 'deny' ||
+              boundary !== 'acquisition' || !same(scope)) return current;
+          // The returned approval carries the exact approved read, which a
+          // source adapter verifies against its own installation.
+          if (!approvalCurrent()) return current;
+          originalApproval = recordCheckpointApproval(Object.freeze({boundary,
+            action: 'dispatch', basis: 'resumed_approval',
+            tuple: Object.freeze({...scope}),
+            checkpointCid: admitted.checkpointCid}), {
+            checkpointCid: admitted.checkpointCid,
+            earlierCheckpointCids: Object.freeze(admitted.earlier.filter(cid=>cid!==undefined)),
+            // The original resume entered before this admitted read was
+            // published. Both Site fences retain that same live occurrence;
+            // they issue no new grant or physical request.
+            assertCurrent: assertApprovedReadCurrent,
+            enter: assertApprovedReadCurrent,
+            readTuple: admitted.readTuple,
+            physicalBinding: admitted.acquisition?.physicalBinding,
+            checkedSource: admitted.acquisition?.checkedSource,
+            ...(admitted.acquisition?.installationBinding === undefined ? {} :
+              {installationBinding: admitted.acquisition.installationBinding}),
+            ...(admitted.acquisition?.stage === undefined ? {} :
+              {occurrence: occurrenceIdentity(admitted.acquisition)}),
+            principalId: admitted.principalId});
+          return originalApproval;
+        },
+      });
+      // The same read's nominal decision is metadata custody, never another
+      // authorization. Its consumer must validate the original facts/current.
+      return Object.freeze({...base, authorization,
+        originalCheckpointApproval() {
+          if (originalApproval === undefined || admitted.checkpointCid === undefined) return undefined;
+          if (!approvalCurrent()) fail('ApprovalExpired');
+          return originalApproval;
+        }});
+    },
+
+  };
 }
