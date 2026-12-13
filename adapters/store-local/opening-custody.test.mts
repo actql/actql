@@ -8,9 +8,8 @@ import {basename, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {retainStoreOpeningFailure as retain} from './publication-store-io.mjs';
 import {prepareCanonicalLocalPublicationOwnership} from './prepared-publication-store-ownership.mjs';
-import {prepareOrdinaryHostJournal} from '../host-node/ordinary-host-journal.mjs';
+import {prepareCombinedWorkspacePublication} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {retainInstalledHostInitializationFailure} from '../host-node/installed-host-cleanup.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 type OpeningFailure = Readonly<{
   code: string;
@@ -36,16 +35,12 @@ async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-c-store-opening-custody-'));
   const directory = join(root, 'publication');
   t.after(() => rm(root, {recursive: true, force: true}));
-  const configuration = {directory,
+  const configuration = {directory: root,
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
     maxContractNodes: 100, maxContractDepth: 10};
   async function open() {
-    const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
-    const runtime = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+    const {journal, openPublisher} = prepareCombinedWorkspacePublication(configuration);
     try {
-      const {openPublisher} = await journal.openCanonicalValuesInstallation(configuration,
-        {profile: 'standard', moon: runtime, principal: 'ordinary-test', observedAt: new Date().toISOString(),
-          subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
       const publisher = await openPublisher();
       await publisher.bindPrivateEvidence(undefined).capturedContent();
       return journal;

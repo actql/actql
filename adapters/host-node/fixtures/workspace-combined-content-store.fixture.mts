@@ -41,12 +41,23 @@ export function interceptPublicationDirectorySync(t: TestContext, root: string,
   });
 }
 
-export async function openCombinedWorkspaceContent(configuration: Configuration,
-    {privateEvidence = false, assertCurrent}:
-      Readonly<{privateEvidence?: boolean | Uint8Array; assertCurrent?: () => void}> = {}) {
+export function prepareCombinedWorkspacePublication(configuration: Configuration, assertCurrent?: () => void) {
   const root = configuration.directory;
   const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}}, assertCurrent);
   const runtime = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+  return {journal, async openPublisher() {
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      ...configuration, directory: join(root, 'publication'), storeAuthorityCid: undefined,
+    }, {profile: 'standard', moon: runtime, principal: 'ordinary-test', observedAt: new Date().toISOString(),
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+    return openPublisher();
+  }};
+}
+
+export async function openCombinedWorkspaceContent(configuration: Configuration,
+    {privateEvidence = false, assertCurrent}:
+      Readonly<{privateEvidence?: boolean | Uint8Array; assertCurrent?: () => void}> = {}) {
+  const {journal, openPublisher} = prepareCombinedWorkspacePublication(configuration, assertCurrent);
   let closed = false;
   async function close() {
     if (closed) return true;
@@ -56,10 +67,6 @@ export async function openCombinedWorkspaceContent(configuration: Configuration,
     return true;
   }
   try {
-    const {openPublisher} = await journal.openCanonicalValuesInstallation({
-      ...configuration, directory: join(root, 'publication'), storeAuthorityCid: undefined,
-    }, {profile: 'standard', moon: runtime, principal: 'ordinary-test', observedAt: new Date().toISOString(),
-      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
     const publisher = await openPublisher();
     const raw = privateEvidence === true
       ? await publisher.withCheckpointEvidenceKey(({key}) => publisher.bindPrivateEvidence(key))

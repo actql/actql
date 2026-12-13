@@ -1,40 +1,41 @@
 import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
-// Fresh actual Store directory FDs and keys. No existing Run, namespace,
-// credential, provider or historical custody is opened by these controls.
+// Combined Store startup retains the actual staging-directory FD and the
+// evidence child that owns its key copy until the original close completes.
 import assert from 'node:assert/strict';
 import fs, {type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
 import test, {after, type TestContext} from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent, prepareCombinedWorkspacePublication}
+  from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {retainInstalledHostInitializationFailure} from '../host-node/installed-host-cleanup.mjs';
+import {prepareCanonicalLocalPublicationOwnership} from './prepared-publication-store-ownership.mjs';
 
 const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
   prefix: 'opening-directory-close-', label: 'original Store opening directory FDs'});
 after(() => scratch.passed());
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type OpeningFailure = Error & {
-  primaryFailure?: unknown;
-  cleanupPending?: boolean;
-  cleanupHandle: {status(): {pending: boolean}; retry(): Promise<{pending: boolean}>};
-};
+type OpeningFailure = Awaited<ReturnType<typeof retainInstalledHostInitializationFailure>>;
+type DirectoryFailure = Readonly<{primaryFailure?: unknown}>;
 
 async function fixture(t: TestContext,
   mode: 'false' | 'reject', syncFailure: boolean | {value: unknown} = false) {
   const isolated = await fs.mkdtemp(join(scratch.path, 'case-'));
-  const directory = join(isolated, 'store');
+  const directory = join(isolated, 'publication');
+  const stagingDirectory = join(directory, 'staging');
+  const staging = join(stagingDirectory, 'object-00000000-0000-0000-0000-000000000001');
   const key = Buffer.alloc(32, 7);
-  const configuration = {directory, privateEvidenceKey: key,
-    storeAuthorityCid: `sha256:${'a'.repeat(64)}`, capacityBytes: 65536,
+  const configuration = {directory: isolated, capacityBytes: 65536,
     maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32};
-  const control = createPublicationContractControlFixture();
+  await (await openCombinedWorkspaceContent(configuration)).close();
+  await fs.writeFile(staging, 'unfinished staging bytes');
   const closeFailure = Object.freeze(new Error('OriginalOpeningDirectoryClose'));
   const syncError = Object.freeze(new Error('OriginalOpeningDirectorySync'));
   const open = fs.open, from = Buffer.from;
   let original: FileHandle | undefined, originalClose: FileHandle['close'] | undefined;
-  let store: Store | undefined, failure: OpeningFailure | undefined, ownedKey: Buffer | undefined;
+  let journal: ReturnType<typeof prepareCombinedWorkspacePublication>['journal'] | undefined;
+  let failure: OpeningFailure | undefined, ownedKey: Buffer | undefined;
   let allow = false, syncs = 0, closes = 0, selectedOpens = 0;
   Buffer.from = function(...args: unknown[]) {
     const bytes: Buffer<ArrayBuffer> = Reflect.apply(from, Buffer, args);
@@ -43,7 +44,7 @@ async function fixture(t: TestContext,
   };
   fs.open = async (...args) => {
     const handle = await open(...args);
-    if (args[0] !== directory) return handle;
+    if (args[0] !== stagingDirectory) return handle;
     selectedOpens++;
     if (original !== undefined) return handle;
     original = handle;
@@ -72,14 +73,21 @@ async function fixture(t: TestContext,
     allow = true; restore();
     if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
     if (originalClose !== undefined) await originalClose();
-    if (store !== undefined && !store.status().closed) await store.close();
+    if (journal !== undefined) assert.equal((await journal.close()).pending, false);
     ownedKey?.fill(0);
   });
-  return {configuration, control, closeFailure, syncError, restore,
+  return {configuration, closeFailure, syncError, restore, staging,
     open: async () => {
-      try { store = await openLocalPublicationStore(configuration, control); return store; }
-      catch (error) { failure = error as OpeningFailure; throw error; }
-      finally { Buffer.from = from; }
+      const selected = prepareCombinedWorkspacePublication(configuration);
+      journal = selected.journal;
+      try {
+        const publisher = await selected.openPublisher();
+        await publisher.bindPrivateEvidence(key).capturedContent();
+        return journal;
+      } catch (cause) {
+        failure = await retainInstalledHostInitializationFailure(cause, {journal});
+        throw failure;
+      } finally { Buffer.from = from; }
     },
     original: () => { assert(original); return original; }, key: () => ownedKey,
     counts: () => ({syncs, closes, selectedOpens}), allow: () => { allow = true; },
@@ -94,8 +102,9 @@ for (const mode of ['false', 'reject'] as const) {
       await assert.rejects(f.open(), error => {
         const pending = error as OpeningFailure;
         failure = pending;
-        assert.equal(Object.hasOwn(pending, 'primaryFailure'), true);
-        assert.equal(pending.primaryFailure, value);
+        const original = pending.cause as DirectoryFailure;
+        assert.equal(Object.hasOwn(original, 'primaryFailure'), true);
+        assert.equal(original.primaryFailure, value);
         assert.equal(pending.cleanupHandle.status().pending, true);
         return true;
       });
@@ -106,6 +115,7 @@ for (const mode of ['false', 'reject'] as const) {
       assert.equal((await failure.cleanupHandle.retry()).pending, false);
       await assert.rejects(f.original().stat(), {code: 'EBADF'});
       assert.equal(f.counts().syncs, 1);
+      assert.equal(f.counts().selectedOpens, 1);
       assert.deepEqual(f.key(), Buffer.alloc(32));
     });
   }
@@ -149,7 +159,7 @@ for (const kind of ['readonly-pending', 'inherited-handle', 'inherited-pending-s
 }
 
 for (const mode of ['false', 'reject'] as const) {
-    test(`Store contract root ${mode} close exports its same FD and initialization custody`, async t => {
+    test(`combined staging ${mode} close exports its same FD and initialization custody`, async t => {
       const f = await fixture(t, mode);
       let failure: OpeningFailure | undefined;
       await assert.rejects(f.open(), error => {
@@ -162,16 +172,20 @@ for (const mode of ['false', 'reject'] as const) {
       assert(failure);
       await f.original().stat();
       assert.equal(f.counts().syncs, 1);
+      assert.equal(f.counts().selectedOpens, 1);
       assert.deepEqual(f.key(), Buffer.alloc(32, 7), 'pending opener retains its original key');
       const before = f.counts();
       const retry = failure.cleanupHandle.retry();
       assert.equal(retry, failure.cleanupHandle.retry());
-      await assert.rejects(retry, error => mode === 'reject' ? error === f.closeFailure
-        : (error as NodeJS.ErrnoException).code === 'PublicationDirectorySyncCleanupPending');
+      const retained = await retry;
+      assert.deepEqual(retained.owners, ['initialization', 'journal']);
+      const closeError = (retained.errors.at(-1) as {owner: string; error: NodeJS.ErrnoException}).error;
+      if (mode === 'reject') assert.strictEqual(closeError, f.closeFailure);
+      else assert.equal(closeError.code, 'PublicationDirectorySyncCleanupPending');
       assert.equal(failure.cleanupHandle.status().pending, true);
       assert.deepEqual(f.counts(), {...before, closes: before.closes + 1});
       assertStoreOwnerHeld(f.directory);
-      await assert.rejects(openLocalPublicationStore(f.configuration, f.control),
+      await assert.rejects(prepareCanonicalLocalPublicationOwnership(f.directory, undefined, undefined),
         {code: 'PublicationStoreBusy'});
       f.allow();
       assert.equal((await failure.cleanupHandle.retry()).pending, false);
@@ -183,11 +197,11 @@ for (const mode of ['false', 'reject'] as const) {
       await failure.cleanupHandle.retry();
       assert.deepEqual(f.counts(), settled);
       f.restore();
-      const healthy = await openLocalPublicationStore(f.configuration, f.control);
-      await healthy.close();
+      await assert.rejects(fs.stat(f.staging), {code: 'ENOENT'});
+      await (await openCombinedWorkspaceContent(f.configuration)).close();
     });
 
-  test(`failed Store contract root sync plus ${mode} close retains the original primary and FD`, async t => {
+  test(`failed combined staging sync plus ${mode} close retains the original primary and FD`, async t => {
     const f = await fixture(t, mode, true);
     let failure: OpeningFailure | undefined;
     await assert.rejects(f.open(), error => {
