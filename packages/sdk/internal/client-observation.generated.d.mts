@@ -33,3 +33,8 @@ export function controlResponseWireLimit(): number;
 export function resourceResponseWireLimit(payloadBytes: number): number;
 export function reviewResponseWireLimit(payloadBytes: number): number;
 export function countControlResponseBytes(limit: number, previous: number, incoming: number): number;
+
+export function hostOperationIsSubmission(operation: string): boolean;
+export function hostHttpResponseSucceeded(status: number): boolean;
+export function classifyHostHttpFailure(operation: string, status: number, candidate: unknown):
+  Readonly<{kind: 'submissionUnknown' | 'ownedReadRefusal' | 'refused'; code: string}>;

@@ -497,6 +497,27 @@ test('control responses are bounded and uncertain submit keeps its ID',
     assert.deepEqual(requests, ['connect', 'connect', 'submit-intent']);
   });
 
+test('HTTP status controls SDK response admission and bounds the public failure code', async t => {
+  let status = 299;
+  let body: unknown = profile;
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    requests++;
+    return Response.json(body, {status});
+  });
+  const client = await connect(options);
+  await client.close();
+
+  status = 300;
+  body = {code: 'invalid code'};
+  await assert.rejects(connect(options), {code: 'HostHTTP300', status});
+
+  status = 403;
+  body = {code: 'ClientAuthenticationDenied'};
+  await assert.rejects(connect(options), {code: 'ClientAuthenticationDenied', status});
+  assert.equal(requests, 3);
+});
+
 test('bounded control reads cover attach, status and error responses',
   async t => {
     const cancelled: boolean[] = [];
