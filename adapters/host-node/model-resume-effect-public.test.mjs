@@ -11,6 +11,7 @@ import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {connect} from '../../packages/sdk/index.mjs';
@@ -145,7 +146,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
   const writes = () => installed.org.seen.filter(item => ['PATCH', 'POST'].includes(item.method));
   const runtimeSource = await readFile(new URL('./infer-operation.mjs', import.meta.url));
   let advancedColdEffectClock = false;
-  const open = async (cold = false) => {
+  const open = async (cold = false, {resumeLeaseMs = leaseMs} = {}) => {
     if (cold && coldLease !== undefined) {
       t.mock.timers.enable({
         apis: coldLease.renew || coldLease.expire ? ['Date', 'setInterval'] : ['Date'],
@@ -182,7 +183,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
         })});
       effectOptions = {effectInstallation};
     }
-    const hostLeaseMs = coldLease === undefined ? leaseMs : cold ? 1_000 : 60_000;
+    const hostLeaseMs = coldLease === undefined ? resumeLeaseMs : cold ? 1_000 : 60_000;
     const host = await openInstalledRemoteHttpHost({directory,
       authenticate: header => header === 'Bearer fixture-owner' ? owner : undefined,
       ...effectOptions,
@@ -582,6 +583,82 @@ for (const {title, includeModel, immediate, renewAfterCapture} of [
   const files = await readdir(join(root, 'state'), {recursive: true});
   assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')).sort(),
     [join('publication', '.actql-publication-owner.sqlite3'), join('state', 'client.sqlite3')]);
+});
+
+test('a reopened Host resumes an approved Source after the saved lease expires', async t => {
+  const {root, writes, open, waitFor, sourceObserver, signer, program} =
+    await modelEffectFixture(t, {sourceBacked: true, delegatedSources: ['right'],
+      configuredEffect: true, includeModel: false, effectPermission: 'allow'});
+  const journalPath = join(root, 'state', 'state', 'client.sqlite3');
+  const reads = () => sourceObserver.snapshot().sourceReadCommands.map(({database}) => database.split('/').at(-1));
+  // Stop the resume between its durable claim and the snapshot that opens
+  // that claim for physical reads. The previous Host leaves the lease intact.
+  let approvedCheckpoint, leaseExpiresAt, interrupted = false;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+    const own = approvedCheckpoint !== undefined && this.location() === journalPath;
+    if (own && leaseExpiresAt !== undefined && !interrupted && sql === 'BEGIN') {
+      interrupted = true;
+      throw new Error('Test interrupted the saved Source resume before its first read');
+    }
+    exec.call(this, sql);
+    if (!own || sql !== 'COMMIT' || leaseExpiresAt !== undefined) return;
+    const row = this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    const saved = JSON.parse(JSON.parse(Buffer.from(row.body)).checkpoint);
+    const intent = JSON.parse(saved.resume_intent);
+    if (intent?.state !== 'claimed') return;
+    assert.equal(JSON.parse(saved.checkpoint).checkpoint_cid, approvedCheckpoint);
+    leaseExpiresAt = Number(intent.lease_expires_ms);
+  });
+  const first = await open(false, {resumeLeaseMs: 1_000});
+  const run = await first.client.start(program(), {
+    submissionRef: first.client.newSubmission({nonce: 'approved-source-saved-lease'}),
+  });
+  const checkpoint = await waitFor(async () =>
+    (await first.client.checkpoints()).items.find(item => item.kind === 'read_access'), 'Source approval');
+  assert.equal(checkpoint.subject.runDefinitionCid, run.ref.runDefinitionCid);
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.equal(writes().length, 0);
+
+  const realNow = Date.now;
+  t.mock.timers.enable({apis: ['Date'], now: realNow()});
+  approvedCheckpoint = checkpoint.checkpointCid;
+  const answer = await first.client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+  assert.equal(answer.results[0].status, 'committed');
+  await waitFor(() => interrupted, 'interrupted Source resume after saving the claim');
+  assert.ok(leaseExpiresAt > Date.now());
+  await first.close();
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.equal(writes().length, 0);
+
+  // Keep the lease active through startup and its first recovery attempt.
+  // Restore wall time on the same Host after the real expiry so the
+  // provider's credential checks use their normal clock.
+  t.mock.timers.setTime(leaseExpiresAt - 100);
+  const reopened = await open();
+  const attached = await reopened.client.attach(run.ref);
+  assert.deepEqual(attached.ref, run.ref);
+  const before = await attached.status();
+  assert.equal(before.run_id, checkpoint.subject.runId);
+  assert.equal(before.status, 'resuming');
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.equal(writes().length, 0);
+
+  await delay(Math.max(1_000, leaseExpiresAt - realNow()));
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.equal(writes().length, 0);
+  t.mock.timers.reset();
+  const terminal = await waitFor(async () => {
+    const state = await attached.status();
+    return ['failed', 'cancelled', 'succeeded', 'needs_reconciliation'].includes(state.status) ? state : undefined;
+  }, 'approved Source after its saved lease expires');
+  assert.equal(terminal.status, 'succeeded', JSON.stringify(terminal));
+  assert.equal(terminal.run_id, checkpoint.subject.runId);
+  assert.deepEqual(await attached.result('updates').all(), compositionExpectations.updates);
+  await reopened.close();
+  assert.deepEqual(reads(), ['left.duckdb', 'right.duckdb']);
+  assert.deepEqual(writes().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body)})),
+    compositionExpectations.writes);
 });
 
 test('public Source approval resumes an immediately allowed Effect on the same Run', async t => {

@@ -8788,11 +8788,16 @@ pub(all) struct ClientNodeCheckpointReplacementInput {
   at : String
 }
 
+pub(all) struct ClientNodeCheckpointResumeCandidate {
+  target : ClientNodeCheckpointResumeTarget
+  ready_at_ms : Int64
+}
+
 pub(all) struct ClientNodeCheckpointResumePage {
   effects : FixedArray[ClientNodeCheckpointResumeTarget]
-  targets : FixedArray[ClientNodeCheckpointResumeTarget]
-  models : FixedArray[ClientNodeModelResumeCandidate]
-  waiting_reviews : FixedArray[ClientNodeModelResumeCandidate]
+  targets : FixedArray[ClientNodeCheckpointResumeCandidate]
+  models : FixedArray[ClientNodeCheckpointResumeCandidate]
+  waiting_reviews : FixedArray[ClientNodeCheckpointResumeCandidate]
   next : String
 }
 
@@ -9216,11 +9221,6 @@ pub struct ClientNodeModelResumeAuthorization {
   observed_claims : FixedArray[String]
   reviewer_id : String
   resolution_cid : String
-}
-
-pub(all) struct ClientNodeModelResumeCandidate {
-  target : ClientNodeCheckpointResumeTarget
-  ready_at_ms : Int64
 }
 
 pub struct ClientNodeModelResumeInputs {

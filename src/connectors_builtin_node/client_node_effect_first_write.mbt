@@ -2714,7 +2714,7 @@ pub(all) struct ClientNodeCheckpointResumeTarget {
 }
 
 ///|
-pub(all) struct ClientNodeModelResumeCandidate {
+pub(all) struct ClientNodeCheckpointResumeCandidate {
   target : ClientNodeCheckpointResumeTarget
   ready_at_ms : Int64
 }
@@ -2722,9 +2722,9 @@ pub(all) struct ClientNodeModelResumeCandidate {
 ///|
 pub(all) struct ClientNodeCheckpointResumePage {
   effects : FixedArray[ClientNodeCheckpointResumeTarget]
-  targets : FixedArray[ClientNodeCheckpointResumeTarget]
-  models : FixedArray[ClientNodeModelResumeCandidate]
-  waiting_reviews : FixedArray[ClientNodeModelResumeCandidate]
+  targets : FixedArray[ClientNodeCheckpointResumeCandidate]
+  models : FixedArray[ClientNodeCheckpointResumeCandidate]
+  waiting_reviews : FixedArray[ClientNodeCheckpointResumeCandidate]
   next : String
 }
 
@@ -2839,12 +2839,16 @@ pub fn client_read_node_checkpoint_resume_page(
         Ok(Some(@publication_host.TargetReadReview(ClosedEffect(closed))))
         | Ok(Some(@publication_host.SourceReadReview(ClosedEffect(closed)))) =>
           if closed.pending_approved_read_run()
-            is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) {
+            is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) &&
+            closed.checkpoint.resume_intent is Some(intent) {
             targets.push({
-              scope,
-              checkpoint_id,
-              checkpoint_cid,
-              run_definition_cid,
+              target: {
+                scope,
+                checkpoint_id,
+                checkpoint_cid,
+                run_definition_cid,
+              },
+              ready_at_ms: intent.lease_expires_ms,
             })
           }
         Ok(Some(@publication_host.ClosedModelReview(closed))) => {

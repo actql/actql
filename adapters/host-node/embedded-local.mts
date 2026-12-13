@@ -9022,7 +9022,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       do {
         const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
         workspace.begin(work);
-        let page: Readonly<{next: string; effects: readonly EffectResumeTarget[]; targets: readonly EffectResumeTarget[];
+        let page: Readonly<{next: string; effects: readonly EffectResumeTarget[]; targets: readonly Candidate[];
           models: readonly Candidate[]; waiting_reviews: readonly Candidate[]}>;
         try {
           const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, work);
@@ -9041,8 +9041,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }
           }
         } finally {workspace.close(work, undefined);}
-        if (recoverEffects) for (const target of page.effects) launchApprovedEffect(target, connection);
-        if (recoverEffects) for (const target of page.targets) launchApprovedEffect(target, connection, resumeApprovedTargetRead);
+        if (recoverEffects) {
+          for (const target of page.effects) launchApprovedEffect(target, connection);
+          for (const {target, ready_at_ms} of page.targets) {
+            const resume = () => launchApprovedEffect(target, connection, resumeApprovedTargetRead);
+            const leaseEnd = Number(ready_at_ms);
+            if (leaseEnd <= observedAt) resume();
+            else scheduleCheckpointRecovery(target.run_definition_cid, leaseEnd, resume);
+          }
+        }
         // The answer setting only controls launch by the request that resolves the Checkpoint.
         for (const {target, ready_at_ms} of page.models) {
           const leaseEnd = Number(ready_at_ms);
