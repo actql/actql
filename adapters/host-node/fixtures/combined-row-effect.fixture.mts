@@ -44,7 +44,8 @@ type Options<Reads> = Readonly<{
   observe?(event: string, detail: unknown): void;
   countReads(): Reads;
   inspectCapture?(capture: JournalEffectCapture): Promise<void> | void;
-  observeRecovery?(previewWire: string, requestCids: readonly string[]): void;
+  observeRecovery?(previewWire: string, requestCids: readonly string[],
+    parent: Parameters<PrepareJournalRecovery>[0]['managedEffect']): void;
   keys?: ReturnType<typeof combinedRowFixtureKeys>;
   resumeAfterAnswer?: boolean;
   onClose(close: () => Promise<void>): void;
@@ -75,7 +76,8 @@ export async function openCombinedRowEffectFixture<Reads>(
       updateTargetSelections: facts.recovered.updateTargetSelections,
       assertUpdateSelectionCurrent: facts.recovered.assertUpdateSelectionCurrent});
     observeRecovery(facts.control.effectComputationPreviewWire(facts.recovered.computation.preview),
-      recovered.receipt.members.flatMap(member => member.rowOwners.map(row => row.claim.canonicalRequestCid!)));
+      recovered.receipt.members.flatMap(member => member.rowOwners.map(row => row.claim.canonicalRequestCid!)),
+      facts.managedEffect);
     return recovered as unknown as RecoveryStage;
   };
   const site = createInstalledEffectSite({

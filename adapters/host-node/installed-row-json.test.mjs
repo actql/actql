@@ -414,10 +414,14 @@ async function approvedJsonUpdate(t, {payload, entrance = 'json', responsePayloa
   const installation = await installationFor(t, {stopBeforeProjection: !loseReply, responsePayload, loseReply, combined: true});
   const keys = combinedRowFixtureKeys();
   const recoveredPreviews = [];
+  const recoveredParents = [];
   const open = async () => openCombinedRowEffectFixture({directory: join(installation.root, 'host'),
     effect: await installation.load(), resource: 'records', resultNames: ['answer'], keys,
     countReads: installation.readGrants, onClose: installation.onClose,
-    observeRecovery(wire) {recoveredPreviews.push(JSON.parse(wire));},
+    observeRecovery(wire, _requestCids, parent) {
+      recoveredPreviews.push(JSON.parse(wire));
+      recoveredParents.push(parent);
+    },
   });
   const host = await open();
   const waiting = await host.run(programFor(payload), `json-restart-${entrance}`, entrance);
@@ -444,11 +448,11 @@ async function approvedJsonUpdate(t, {payload, entrance = 'json', responsePayloa
   assert.deepEqual(installation.preparedValues, [value, value]);
   assert.deepEqual(recoveredPreviews, [preview]);
   await host.close();
-  return {installation, open, ref, value, preview, recoveredPreviews};
+  return {installation, open, ref, value, preview, recoveredPreviews, recoveredParents};
 }
 
 async function assertRecoveredJsonReply(t, {payload, entrance, responsePayload = {ok: true}}) {
-  const {installation, open, ref, value, preview, recoveredPreviews} =
+  const {installation, open, ref, value, preview, recoveredPreviews, recoveredParents} =
     await approvedJsonUpdate(t, {payload, entrance, responsePayload});
   const expectedResult = {record_id: recordId, echoed: {$json: payload}, opaque: responsePayload};
   const reply = dataJson(expectedResult);
@@ -463,6 +467,10 @@ async function assertRecoveredJsonReply(t, {payload, entrance, responsePayload =
   assert.equal((await execution.status()).status, 'needs_reconciliation');
   const terminal = await execution.reconcile({signal: AbortSignal.timeout(10_000)});
   assert.equal(terminal.status, 'succeeded');
+  const restoredParent = recoveredParents[1];
+  assert.ok(restoredParent);
+  assert.equal(restoredParent.closed, true);
+  assert.equal(restoredParent.value, undefined);
   const rows = [];
   for await (const row of execution.result('answer').rows()) rows.push(row);
   assert.deepEqual(rows, [{id: recordId}]);
