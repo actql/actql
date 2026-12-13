@@ -179,3 +179,21 @@ pub fn[Handle, Failure] sync_handle(
 ) -> Result[Unit, Failure] {
   retry_interrupted(() => sync_once(handle), interrupted)
 }
+
+///|
+/// Admit a non-empty read within the original file size. Callers handle EOF
+/// separately and still confirm the generation when they finish reading.
+pub fn advance_file_read_offset(
+  position : Int64,
+  generation_size : Int64,
+  count : Int32,
+) -> Int64? {
+  if position < 0L ||
+    count <= 0 ||
+    position > generation_size ||
+    count.to_int64() > generation_size - position {
+    None
+  } else {
+    Some(position + count.to_int64())
+  }
+}

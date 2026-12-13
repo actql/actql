@@ -266,7 +266,19 @@ extern "C" fn filesystem_interrupted_errno_ffi() -> Int32 = "actql_native_filesy
 
 ///|
 #borrow(reader)
-extern "C" fn reader_observe_chunk_ffi(reader : Reader, count : Int32) -> Int32 = "actql_native_filesystem_reader_observe_chunk"
+extern "C" fn reader_generation_size_ffi(reader : Reader) -> Int64 = "actql_native_filesystem_reader_generation_size"
+
+///|
+#borrow(reader)
+extern "C" fn reader_retain_chunk_ffi(
+  reader : Reader,
+  count : Int32,
+  next_position : Int64,
+) -> Unit = "actql_native_filesystem_reader_retain_chunk"
+
+///|
+#borrow(reader)
+extern "C" fn reader_discard_chunk_ffi(reader : Reader) -> Unit = "actql_native_filesystem_reader_discard_chunk"
 
 ///|
 #borrow(reader)
@@ -278,10 +290,6 @@ extern "C" fn reader_observe_read_error_ffi(
 ///|
 #borrow(reader)
 extern "C" fn reader_chunk_ffi(reader : Reader) -> Bytes = "actql_native_filesystem_reader_chunk"
-
-///|
-#borrow(reader)
-extern "C" fn reader_eof_ffi(reader : Reader) -> Bool = "actql_native_filesystem_reader_eof"
 
 ///|
 #borrow(reader)
@@ -906,11 +914,25 @@ pub fn Reader::next(
     failure => -failure == filesystem_interrupted_errno_ffi(),
   )
   match observed {
+    Ok(0) => {
+      reader_discard_chunk_ffi(self)
+      Ok({ bytes: reader_chunk_ffi(self), eof: true, })
+    }
     Ok(count) =>
-      if reader_observe_chunk_ffi(self, count) == 0 {
-        Ok({ bytes: reader_chunk_ffi(self), eof: reader_eof_ffi(self), })
-      } else {
-        Err(GenerationMismatch)
+      match
+        @physical_operations.advance_file_read_offset(
+          position,
+          reader_generation_size_ffi(self),
+          count,
+        ) {
+        Some(next_position) => {
+          reader_retain_chunk_ffi(self, count, next_position)
+          Ok({ bytes: reader_chunk_ffi(self), eof: false, })
+        }
+        None => {
+          reader_discard_chunk_ffi(self)
+          Err(GenerationMismatch)
+        }
       }
     Err(failure) => {
       reader_observe_read_error_ffi(self, -failure)
