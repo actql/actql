@@ -16,6 +16,8 @@ type Ledger = ReceiptOptions['ledger'] & Readonly<{currentAdmitted(locator: stri
 type ApplyOptions = Parameters<typeof applyCapturedEffectSet>[0] | Parameters<typeof applyRecoveredEffectSet>[0];
 type ApplyRuntime = ApplyOptions['moon'] & Readonly<{
   strategyEffectPreviewSemanticCid(preview: unknown): unknown;
+  clientCompleteEffectRunPublication(progress: Progress, issue: () => Promise<IssuedSet>,
+    publish: (issuedSet: IssuedSet) => Promise<CompletedPublication>): Promise<PublicationResult>;
 }>;
 type ApplicationControl = Readonly<{
   logicalItemLocatorCid(locator: unknown): string;
@@ -47,8 +49,13 @@ type CompletionOptions = Readonly<{
   beforeDispatch?: () => SynchronousRuntimeData;
 }>;
 type Progress = Readonly<{status?: string; dispatched: number}> & Readonly<Record<string, unknown>>;
+type CompletedPublication = Awaited<ReturnType<typeof publishCompletedEffectfulRun>>;
+type PublicationResult =
+  | Readonly<{status: 'waiting'; progress: Progress}>
+  | Readonly<{status: 'published'; progress: Progress; issuedSet: IssuedSet; completed: CompletedPublication}>
+  | Readonly<{status: 'needs_reconciliation'; progress: Progress; issuedSet: IssuedSet}>
+  | Readonly<{status: 'failed'; progress: Progress; issuedSet: IssuedSet}>;
 type ThenField = Readonly<{then?: unknown}>;
-type EffectFailure = Readonly<{code?: unknown}>;
 
 const fail: () => never = () => {
   throw Object.assign(new Error('InvalidCapturedEffectRunCompletion'), {
@@ -87,31 +94,14 @@ function validateCompletion({apply, receipt, publication, beforeDispatch}: Compl
 
 async function issueAndPublish({apply, receipt, publication, signal}: CompletionOptions,
   progress: Progress) {
-  if (progress.status === 'waiting') {
-    return Object.freeze({status: 'waiting', progress});
-  }
-  const issuedSet: IssuedSet = await issueAuthorizedEffectSetReceipt({
-    ...receipt,
-    ledger: apply.ledger,
-    commonMoon: apply.moon,
-    publicationPreview: publication.preview,
-  });
-  try {
-    const completed = await publishCompletedEffectfulRun({
+  return apply.moon.clientCompleteEffectRunPublication(progress,
+    () => issueAuthorizedEffectSetReceipt({
+      ...receipt, ledger: apply.ledger, commonMoon: apply.moon,
+      publicationPreview: publication.preview,
+    }),
+    issuedSet => publishCompletedEffectfulRun({
       ...publication, ledger: apply.ledger, issuedSet, signal,
-    });
-    return Object.freeze({status: 'published', progress, issuedSet,
-      completed});
-  } catch (error) {
-    if ((error as EffectFailure | null | undefined)?.code === 'EffectfulRunNeedsReconciliation') {
-      return Object.freeze({status: 'needs_reconciliation', progress,
-        issuedSet});
-    }
-    if ((error as EffectFailure | null | undefined)?.code === 'EffectfulRunFailed') {
-      return Object.freeze({status: 'failed', progress, issuedSet});
-    }
-    throw error;
-  }
+    }));
 }
 
 async function complete(options: CompletionOptions, recovered: boolean) {
