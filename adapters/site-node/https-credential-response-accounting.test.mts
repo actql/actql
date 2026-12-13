@@ -12,7 +12,8 @@ import test, {type TestContext} from 'node:test';
 import {fixtureCertificates} from './https-exchange-fixture.mjs';
 import * as resource from './https-credential-resource.mjs';
 import {receive} from './https-credential-response.mjs';
-import {registerCredentialHttpAdmission} from '../host-common/remote-credential-control.mjs';
+import {credentialHttpAdmission, credentialHttpResponseLimits, registerCredentialHttpAdmission}
+  from '../host-common/remote-credential-control.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 type OpenOptions = Parameters<typeof resource.openHttpsCredentialBinding>[0];
@@ -22,6 +23,8 @@ type CallOverrides = Pick<CallOptions, 'observeResponseBytes' | 'maxResponseByte
   'responseCustody' | 'operations' | 'retainRunResponseOriginal' | 'isolateRunResponseBody'>;
 type Response = Awaited<ReturnType<typeof resource.callHttpsCredentialResource>>;
 type ConsumeResponse<Result> = Parameters<typeof resource.withHttpsCredentialRunResponseOriginal<Result>>[3];
+const rawResponseLimits = credentialHttpResponseLimits(
+  credentialHttpAdmission(registerCredentialHttpAdmission({}, moon)));
 type ReceiveOptions = Parameters<typeof receive>[0];
 type FixtureResponse = EventEmitter & Pick<IncomingMessage, 'statusCode' | 'headers' | 'rawHeaders' | 'read'> & {
   destroyed: boolean;
@@ -337,7 +340,7 @@ function startOriginalReceive(response: FixtureResponse,
     syncBuiltinESMExports();
     pending = receive({
       hostname: 'fixture.invalid', path: '/read', method: 'GET',
-      requestBytes: 0, secret: 'fixture', headers: [], responseLimits: moon,
+      requestBytes: 0, secret: 'fixture', headers: [], responseLimits: rawResponseLimits,
       ...(options.observeResponseBytes === undefined ? {} : {binding: {request: undefined}}),
       ...options,
     } as ReceiveOptions, code => {throw Object.assign(new Error(code), {code});});
