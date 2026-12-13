@@ -107,7 +107,7 @@ type ModelJournalPort = Pick<ModelCheckpointJournal, 'persistCheckpoint' | 'subm
   modelParentResume?: Readonly<{claim: Readonly<{runId: string}>; checkpointCid: string}>;
   attachModelCallSetCheckpoint?: ModelCheckpointJournal['persistCheckpoint'];
 }>;
-type ModelContinuationJournalPort = ModelJournalPort & Pick<Journal, 'admitResume'> & Readonly<{
+type ModelContinuationJournalPort = ModelJournalPort & Required<Pick<ModelCheckpointJournal, 'admitResume'>> & Readonly<{
   modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
 }>;
 type ModelCallState = Awaited<ReturnType<ModelCallObservationJournal['observeImmediateModelCall']>>['state'];

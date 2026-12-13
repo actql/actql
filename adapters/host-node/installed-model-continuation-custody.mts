@@ -12,7 +12,7 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {CheckpointRuntime} from './checkpoint-runtime.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
-import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
+import type {Deferral} from './client-checkpoints.mjs';
 import type {createModelResumeState} from './model-resume-state.mjs';
 import type {ModelCallReceipt} from './infer-entry-persistence.mjs';
 
@@ -30,7 +30,20 @@ type SettlementInput = Parameters<NonNullable<Verifier['verifySettlement']>>[0];
 type Entry = Omit<ModelCallReceipt, 'state'>;
 type ParkFacts = ReturnType<NonNullable<Verifier['originalResourceCut']>['inspect']>;
 type SavedFacts = ReturnType<NonNullable<Verifier['originalStateSaved']>['inspect']>;
-type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
+type ModelOperations = ReturnType<typeof createModelResumeState>['public'];
+type Journal = ModelOperations & Required<Pick<Deferral['journal'], 'admitResume'>> & Readonly<{
+  getRunState(runId: string): Readonly<{status: string}> | undefined;
+  isTerminalRunOutcome(status: unknown): boolean;
+  hasUnresolvedModelCalls(runId: string): boolean;
+  discoverModelCallSets(selection: Readonly<{runId: string; limit: number}>): readonly Readonly<{
+    scopeCid: string; checkpointCid: string | null; inventory: unknown;
+    originals: Readonly<{fixedInputReceiptWire?: string}>;
+  }>[];
+  registerImmediateModelCallSet(input: Readonly<{
+    modelCallSet: Originals; declaredResults: unknown;
+    parentResume?: Readonly<{claim: Parameters<ModelOperations['enterResumedCall']>[0]; checkpointCid: string}>;
+  }>): ReturnType<ModelOperations['readModelCalls']>;
+}>;
 export type ModelCallObservationJournal = Readonly<{
   observeImmediateModelCall(entry: Entry): AwaitableObservation;
   observeResumedCall(entry: Entry): AwaitableObservation;
