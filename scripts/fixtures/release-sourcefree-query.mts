@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 import {userInfo} from 'node:os';
 import type {Client, NodeConnectionOptions, OpenOptions} from '@actql/node';
 import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
-import {DatabaseSync} from 'node:sqlite';
+import {readPackedAcceptedRuns} from './packed-query-journal.mjs';
 import {selectInstalledSourcefreeQuerySuite} from '../release-sourcefree-query-cases.mjs';
 import {exercisePublicQueryInput} from './public-query-input.mjs';
 import {guardReleaseSourcefreeIo} from './release-sourcefree-io.mjs';
@@ -61,14 +61,9 @@ try {
   }
   const observe = () => {
     io.assertQuiet();
-    const journal = new DatabaseSync(resolve(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
-    try {
-      // Same durable admission fact as the existing public query harness.
-      // Row/session zero is scoped to no installed Source readers and quiet
-      // process/fetch/secret guards, not arbitrary filesystem I/O or Providers.
-      return {acceptedRuns: (journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get() as {count: number}).count,
-        sourceIo: io.attemptedProviderIo(), sourceReads: 0, sourceReadSessions: 0};
-    } finally {journal.close();}
+    // Row/session zero is scoped to the fixture's provider and I/O guards.
+    return {acceptedRuns: readPackedAcceptedRuns(directory),
+      sourceIo: io.attemptedProviderIo(), sourceReads: 0, sourceReadSessions: 0};
   };
   if (suite === 'aql-format') {
     const checking = await (connectClient as ConnectClient)(options);

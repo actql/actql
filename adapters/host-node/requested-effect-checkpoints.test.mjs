@@ -1,33 +1,25 @@
-// Actual authorization, encrypted evidence and SQLite Checkpoint Owners.
-// The original Client stop projection is an explicit double here; the paired
-// MoonBit capture tests exercise its real nominal Run/Preview binding.
+// Exercise the installed Effect decision and its real Checkpoint codec. The
+// Journal port observes the physical write and supplies a single test claim.
+// Public Host tests cover signed approval and durable reopening.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync, sign} from 'node:crypto';
-import {mkdir, mkdtemp, rm, readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as checkpoint from '../../_build/js/release/build/checkpoint_runtime_node/checkpoint_runtime_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
-import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {canonicalJson, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {physicalLocal} from '../connectors/local/test/fixtures/file-store-authorization.mjs';
-import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
+import {installedCheckpointLimits, installedHostDeciderOptions, openInstalledEffectCheckpointAuthorization,
+  withCombinedEffectDecision} from './client-checkpoints.mjs';
 import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.fixture.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const tuple = {connection: 'reference', resource: 'records', operation: 'effect'};
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8'
-  : 'spki', format: 'pem'});
-
 async function fixture(t, {outcome = 'allow', decide, originalRun = false,
   deferAdvanceMs = 0, scope = tuple} = {}) {
-  const rootBase = new URL('../../_build/requested-effect-checkpoints/', import.meta.url);
-  await mkdir(rootBase, {recursive: true});
-  const root = await mkdtemp(join(rootBase.pathname, 'host-'));
-  const reviewer = generateKeyPairSync('ed25519');
-  const host = generateKeyPairSync('ed25519');
   const original = Object.freeze({});
   const runDefinition = Object.freeze({identity: cid('1')});
   const clock = Date.parse('2026-10-17T00:00:00.000Z');
@@ -36,7 +28,52 @@ async function fixture(t, {outcome = 'allow', decide, originalRun = false,
     requested_stop: {intent_cid: cid('6')}});
   let retained = 0;
   let current = true;
-  const services = new Set();
+  let receipt;
+  let owned = false, entered = false, leaseEnd = 0;
+  const writes = [];
+  const checkpointFacts = body => {
+    const result = JSON.parse(checkpoint.checkpointSealBody(JSON.stringify(body)));
+    assert.equal(result.ok, true);
+    const checkpointCid = JSON.parse(result.checkpoint_wire).checkpoint_cid;
+    return {checkpointCid, checkpointId: body.checkpoint_id,
+      runId: body.run_id, runDefinitionCid: body.run_definition_cid,
+      phase: body.phase, kind: body.kind, reasonCode: body.reason_code,
+      subject: body.subject, continuationStateCid: body.continuation_state_cid,
+      reviewProjectionCid: body.review_projection_cid, requirements: body.requirements,
+      requiredArtifact: {cid: body.required_artifact.artifact_cid, type: body.required_artifact.artifact_type},
+      humanSummary: body.human_summary, createdAt: body.created_at, expiresAt: body.expires_at};
+  };
+  const code = value => Object.assign(new Error(value), {code: value});
+  const holder = Object.freeze({intentId: 'original', claimant: 'same-host', generation: 1});
+  const admit = (claim, {checkpointCid = receipt?.checkpointCid} = {}) => {
+    if (!owned || claim?.intentId !== holder.intentId || claim?.claimant !== holder.claimant ||
+        claim?.generation !== holder.generation) throw code('ResumeNotClaimed');
+    if (sample >= leaseEnd) throw code('ResumeClaimStale');
+    assert.equal(checkpointCid, receipt.checkpointCid);
+    return {...holder, checkpointCid, resolutionCid: cid('8'), kind: receipt.kind, authority: 'reviewer',
+      configurationCid: receipt.configurationCid, decisionSubjectCid: receipt.decisionSubjectCid,
+      requiredArtifactCid: receipt.requiredArtifact.cid, requestedClaims: [], observedClaims: []};
+  };
+  const journalPort = {
+    submitResolution() {assert.fail('These cases receive an already established original claim');},
+    persistCheckpoint(input) {
+      assert.equal(writes.length, 0, 'The same Test Run may not persist a second review');
+      receipt = {...checkpointFacts(input.body), configurationCid: input.configurationCid,
+        decisionSubjectCid: input.decisionSubjectCid};
+      writes.push(receipt);
+      return receipt;
+    },
+    inspect(checkpointCid) {
+      return receipt?.checkpointCid === checkpointCid ? receipt : undefined;
+    },
+    admitResume: admit,
+    enterResumedDispatch(claim, {checkpointCid, dispatchIdentity}) {
+      const original = admit(claim, {checkpointCid});
+      assert.equal(entered, false);
+      entered = true;
+      return {...original, mode: 'start', dispatchIdentity};
+    },
+  };
   const gates = new Set();
   const control = {...runtimeCore(moon).publicationControl,
     runDefinitionLifetime(value, expectedCid) {
@@ -70,20 +107,12 @@ async function fixture(t, {outcome = 'allow', decide, originalRun = false,
     entries: [{entry_id: 'write', outcome, principal: {all: true},
       connection: {any_of: [scope.connection]}, resource: {any_of: [scope.resource]},
       operation: {any_of: [scope.operation]}, exclusions: []}]});
-  const open = async () => {
-    const installed = await installRemoteCheckpoints({root,
-      namespaceId: 'local', authorityScopeCid: cid('3'), ownerPrincipal: 'owner',
-      siteKey: 'local', realizationKey: 'source-free-values', environmentCid: cid('4'),
-      contractControl: control, now: () => sample,
-      authorization: {accountConfiguration,
-      decide, resumeAfterAnswer: false,
-      reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
-        principalId: 'reviewer', publicKey: pem(reviewer.publicKey)}],
-      reviewReaders: ['reviewer'],
-      hostKey: {keyId: 'host-key', privateKey: pem(host.privateKey)}}});
-    services.add(installed);
-    return installed;
-  };
+  const authorization = {accountConfiguration, ...(decide === undefined ? {} : {decide})};
+  const decider = installedHostDeciderOptions(authorization, ['reviewer']);
+  const open = async () => withCombinedEffectDecision({
+    ownerPrincipal: 'owner', authorityScopeCid: cid('3'), siteKey: 'local',
+    realizationKey: 'source-free-values', environmentCid: cid('4'), authorization, decider,
+  }, undefined, ({binding, configurationCid}) => ({binding, configurationCid}));
   const options = () => ({runId: 'requested-run', runDefinitionCid: cid('1'),
     ...(originalRun ? {runDefinition} : {}),
     unitId: 'effect', declaredResults: ['answer'], reviewWire: '{"preview":"original"}',
@@ -92,80 +121,39 @@ async function fixture(t, {outcome = 'allow', decide, originalRun = false,
     assertRequestedStopCurrent() {
       if (!current) throw Object.assign(new Error('OriginalRetired'), {code: 'OriginalRetired'});
     }, async beforeDefer() { retained++; sample += deferAdvanceMs; }});
-  const gate = async (installed, changed = {}) => {
-    const result = await installed.effectAuthorization({...options(), ...changed});
+  const gate = async ({binding, configurationCid}, changed = {}) => {
+    const limits = installedCheckpointLimits(authorization);
+    const result = await openInstalledEffectCheckpointAuthorization({
+      account: {accountConfiguration, principal: 'owner', ...decider},
+      configurationCid, authorityScopeCid: cid('3'), contractControl: control, journalPort,
+      async holdEffectEvidence(_, definition, review, continuation) {
+        assert.equal(definition, cid('1'));
+        assert.equal(continuation, continuationWire);
+        assert.ok(review.identity);
+        return `sha256:${createHash('sha256').update(continuation).digest('hex')}`;
+      },
+      binding, authorities: [{keyId: 'reviewer-key', reviewerId: 'reviewer'}], effectClaims: [],
+      checkpointTtlMs: limits.checkpointTtlMs, maxReviewBytes: limits.maxReviewBytes, now: () => sample,
+    }, {...options(), ...changed});
     gates.add(result);
     return result;
   };
-  const approve = async installed => {
-    const summary = (await installed.listCheckpoints({principalId: 'reviewer',
-      after: '', limit: 10})).items[0];
-    const answer = await signedAnswer(summary, 'approved', {keyId: 'reviewer-key',
-      reviewerId: 'reviewer', authorityScopeCid: cid('3'),
-      sign: bytes => sign(null, bytes, reviewer.privateKey)}, new Date(clock).toISOString());
-    const result = await installed.resolve({principalId: 'reviewer', items: [answer]});
-    assert.equal(result.results[0].status, 'committed', JSON.stringify(result));
-    return {summary, claim: installed.journal.claimResume('requested-run', {
-      claimant: 'same-host', leaseMs: 1000, binding: installed.binding})};
+  const approve = () => {
+    assert.ok(receipt);
+    owned = true;
+    leaseEnd = sample + 1000;
+    return {claim: {claim: holder, checkpointCid: receipt.checkpointCid}};
   };
-  const close = async installed => { await installed.close(); services.delete(installed); };
-  t.after(async () => {
-    for (const owned of gates) owned.close();
-    for (const installed of services) await close(installed);
-    if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') t.diagnostic(`Original requested-stop journal retained: ${root}`);
-    else await rm(root, {recursive: true, force: true});
+  t.after(() => {
+    for (const ownedGate of gates) ownedGate.close();
+    decider.decisionBudget.close();
   });
-  return {open, close, gate, approve, options, original, accountConfiguration,
-    retained: () => retained, advance(ms) { sample += ms; }, retire() { current = false; }};
+  return {open, gate, approve, options, original, accountConfiguration, writes,
+    entered: () => entered, retained: () => retained,
+    advance(ms) {sample += ms;}, retire() {current = false;}};
 }
 
-test('exact pending lookup selects only the same original ID without a paging search', async t => {
-  const f = await fixture(t), installed = await f.open(), gate = await f.gate(installed);
-  await gate.authorize('effect_commit', tuple, {subjectCid: cid('2')});
-  const [summary] = (await installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 10})).items;
-  const select = checkpointId => installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 1, checkpointId});
-  assert.deepEqual(await select(summary.checkpointId), {items: [summary]});
-  assert.deepEqual(await select('not-an-original-id'), {items: []});
-  assert.deepEqual(await select(summary.checkpointCid), {items: []}, 'CID fallback cannot become an ID match');
-  for (const changed of [{after: 'foreign-cursor'}, {limit: 2}, {checkpointId: null}, {checkpointId: true}, {checkpointId: undefined}]) {
-    await assert.rejects(installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 1,
-      checkpointId: summary.checkpointId, ...changed}), {code: 'InvalidCheckpointLookup'});
-  }
-  assert.equal(installed.journal.listRunCheckpoints().length, 1, 'lookup creates no nominal replacement');
-});
-
-test('exact pending lookup retains the existing principal and Host scope refusal', async t => {
-  const f = await fixture(t), installed = await f.open(), gate = await f.gate(installed);
-  await gate.authorize('effect_commit', tuple, {subjectCid: cid('2')});
-  const [summary] = (await installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 10})).items;
-  await assert.rejects(installed.listCheckpoints({principalId: 'foreign', after: '', limit: 1,
-    checkpointId: summary.checkpointId}), {code: 'CheckpointListDenied'});
-  const foreign = await fixture(t), other = await foreign.open();
-  assert.deepEqual(await other.listCheckpoints({principalId: 'reviewer', after: '', limit: 1,
-    checkpointId: summary.checkpointId}), {items: []});
-});
-
-test('exact pending lookup does not reissue an approved original or disclose it as waiting', async t => {
-  const f = await fixture(t), installed = await f.open(), gate = await f.gate(installed);
-  await gate.authorize('effect_commit', tuple, {subjectCid: cid('2')});
-  const {summary} = await f.approve(installed);
-  assert.deepEqual(await installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 1,
-    checkpointId: summary.checkpointId}), {items: []});
-  assert.equal(installed.journal.listRunCheckpoints().length, 1);
-  assert.equal(f.retained(), 1);
-});
-
-test('exact pending lookup rechecks the original after asynchronous metadata projection', async t => {
-  const f = await fixture(t), installed = await f.open(), gate = await f.gate(installed);
-  await gate.authorize('effect_commit', tuple, {subjectCid: cid('2')});
-  const [summary] = (await installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 10})).items;
-  const pending = installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 1,
-    checkpointId: summary.checkpointId});
-  assert.equal(installed.journal.cancelCheckpoint(summary.checkpointCid).outcome, 'cancelled');
-  assert.deepEqual(await pending, {items: []});
-});
-
-test('requested first Effect stops Account Allow and resumes the same journal without granting permission', async t => {
+test('requested first Effect stops Account Allow and uses the original claim without granting permission', async t => {
   const f = await fixture(t);
   let installed = await f.open();
   const before = await f.gate(installed);
@@ -174,11 +162,10 @@ test('requested first Effect stops Account Allow and resumes the same journal wi
   assert.equal(waiting.reason, 'user_requested_stop');
   assert.equal(authorizationDispatchFacts(waiting), undefined);
   assert.equal(f.retained(), 1);
-  assert.equal(installed.journal.listRunCheckpoints().length, 1);
+  assert.equal(f.writes.length, 1);
   before.close();
-  await f.close(installed);
   installed = await f.open();
-  const {claim} = await f.approve(installed);
+  const {claim} = f.approve();
   const after = await f.gate(installed, {beforeDefer() { assert.fail('No recapture on resume'); }});
   const options = {subjectCid: cid('2'), resumption: {claim}};
   const allowed = await after.resume('effect_commit', tuple, options);
@@ -191,7 +178,7 @@ test('requested first Effect stops Account Allow and resumes the same journal wi
   admission.enter('same-effect-set');
   assert.throws(() => admission.enter('second-effect-set'), {code: 'ResumeAdmissionConsumed'});
   assert.equal(f.retained(), 1);
-  assert.equal(installed.journal.listRunCheckpoints().length, 1,
+  assert.equal(f.writes.length, 1,
     'the requested stop remains durably fulfilled rather than being reissued');
 });
 
@@ -207,7 +194,7 @@ test('requested first Effect approval cannot answer a current Delegate request',
   const first = await f.gate(installed);
   assert.equal((await first.authorize('effect_commit', tuple, {subjectCid: cid('2')})).reason,
     'user_requested_stop');
-  const {claim} = await f.approve(installed);
+  const {claim} = f.approve();
   first.close();
   permit = false;
   const resumed = await f.gate(installed);
@@ -216,7 +203,7 @@ test('requested first Effect approval cannot answer a current Delegate request',
   assert.notEqual(refused.action, 'dispatch');
   assert.equal(authorizationDispatchFacts(refused), undefined);
   assert.equal(asks, 2, 'the actual Host decision is asked, not reconstructed from review claims');
-  assert.equal(installed.journal.hasStartedResume(claim.checkpointCid), false);
+  assert.equal(f.entered(), false);
 });
 
 for (const requestedStop of [false, true]) {
@@ -227,10 +214,10 @@ for (const requestedStop of [false, true]) {
       {requestedStop: undefined, assertRequestedStopCurrent: undefined});
     const result = await gate.authorize('effect_commit', tuple, {subjectCid: cid('2')});
     assert.equal(result.action, 'waiting');
-    const [view] = installed.journal.listRunCheckpoints();
+    const [view] = f.writes;
     assert.equal(view.reasonCode, 'delegated_decision_deferred');
     assert.equal(Date.parse(view.expiresAt), Date.parse('2026-10-17T00:01:00.000Z') - 1);
-    assert.equal(installed.journal.listRunCheckpoints().length, 1);
+    assert.equal(f.writes.length, 1);
     assert.equal(f.retained(), 1);
   });
   test(`delegated Effect refuses an empty original Run window: requestedStop=${requestedStop}`, async t => {
@@ -244,7 +231,7 @@ for (const requestedStop of [false, true]) {
     assert.equal(refused.detail, 'CheckpointNotPersisted');
     assert.equal(refused.error.code, 'RequestedEffectStopLifetimeUnavailable');
     assert.equal(authorizationDispatchFacts(refused), undefined);
-    assert.equal(installed.journal.listRunCheckpoints().length, 0);
+    assert.equal(f.writes.length, 0);
     assert.equal(f.retained(), 1, 'same capture is retained, never renewed');
   });
 }
@@ -256,11 +243,11 @@ test('requested first Effect retains genuine delegated review and Account Deny b
     const gate = await f.gate(installed);
     const result = await gate.authorize('effect_commit', tuple, {subjectCid: cid('2')});
     assert.equal(result.action, outcome === 'deny' ? 'deny' : 'waiting');
-    const checkpoints = installed.journal.listRunCheckpoints();
+    const checkpoints = f.writes;
     assert.equal(checkpoints.length, outcome === 'deny' ? 0 : 1);
     if (outcome === 'delegate') {
       assert.equal(checkpoints[0].reasonCode, 'delegated_decision_deferred');
-      const {claim} = await f.approve(installed);
+      const {claim} = f.approve();
       const after = await f.gate(installed);
       const resumed = await after.resume('effect_commit', tuple,
         {subjectCid: cid('2'), resumption: {claim}});
@@ -276,21 +263,21 @@ test('requested first Effect rejects foreign Preview and retired original before
   const installed = await f.open();
   const first = await f.gate(installed);
   await first.authorize('effect_commit', tuple, {subjectCid: cid('2')});
-  const {claim} = await f.approve(installed);
+  const {claim} = f.approve();
   const after = await f.gate(installed);
   await assert.rejects(after.resume('effect_commit', tuple,
     {subjectCid: cid('9'), resumption: {claim}}), {code: 'RequestedEffectStopBindingChanged'});
   f.retire();
   await assert.rejects(after.resume('effect_commit', tuple,
     {subjectCid: cid('2'), resumption: {claim}}), {code: 'OriginalRetired'});
-  assert.equal(installed.journal.hasStartedResume(claim.checkpointCid), false);
+  assert.equal(f.entered(), false);
 });
 
 
 test('requested-stop approval without a held claim cannot enter protected dispatch', async t => {
   const f = await fixture(t), installed = await f.open(), first = await f.gate(installed);
   await first.authorize('effect_commit', tuple, {subjectCid: cid('2')});
-  const {claim} = await f.approve(installed);
+  const {claim} = f.approve();
   const resumed = await f.gate(installed);
   let protectedDispatches = 0;
   await assert.rejects(async () => {
@@ -301,13 +288,13 @@ test('requested-stop approval without a held claim cannot enter protected dispat
   }, {code: 'ResumeNotClaimed'});
   assert.throws(() => resumed.continuationAdmission(undefined, cid('2')), {code: 'ResumeNotClaimed'});
   assert.equal(protectedDispatches, 0);
-  assert.equal(installed.journal.hasStartedResume(claim.checkpointCid), false);
+  assert.equal(f.entered(), false);
 });
 
 test('requested-stop claim expiry after permission selection prevents admission entry', async t => {
   const f = await fixture(t), installed = await f.open(), first = await f.gate(installed);
   await first.authorize('effect_commit', tuple, {subjectCid: cid('2')});
-  const {claim} = await f.approve(installed);
+  const {claim} = f.approve();
   const resumed = await f.gate(installed), options = {subjectCid: cid('2'), resumption: {claim}};
   const permission = await resumed.resume('effect_commit', tuple, options);
   assert.equal(permission.action, 'dispatch');
@@ -317,12 +304,12 @@ test('requested-stop claim expiry after permission selection prevents admission 
   let protectedDispatches = 0;
   assert.throws(() => {admission.enter('effect-set'); protectedDispatches++;}, {code: 'ResumeClaimStale'});
   assert.equal(protectedDispatches, 0);
-  assert.equal(installed.journal.hasStartedResume(claim.checkpointCid), false);
+  assert.equal(f.entered(), false);
   assert.throws(() => resumed.continuationAdmission(options.resumption, options.subjectCid), {code: 'ResumeClaimStale'});
 });
 
 
-// This composes the actual compiled Account gate, durable Checkpoint claim,
+// This composes the actual compiled Account gate, the existing claim port,
 // and Local driver/native Files. The stop projection and Run/Content domain
 // ports remain explicit fixtures; this is not managed public STORE acceptance.
 for (const outcome of ['allow', 'delegate']) {
@@ -339,7 +326,7 @@ test(`approved ${outcome} reaches the real Local grant after original claim entr
   const waiting = await first.authorize('effect_commit', scope, {subjectCid: cid('2')});
   assert.equal(waiting.action, 'waiting');
   assert.throws(() => grant(waiting), {code: 'LocalStoreNotAuthorized'});
-  const {claim} = await f.approve(installed), resumed = await f.gate(installed);
+  const {claim} = f.approve(), resumed = await f.gate(installed);
   const options = {subjectCid: cid('2'), resumption: {claim}};
   const permission = await resumed.resume('effect_commit', scope, options);
   assert.equal(permission.basis, outcome === 'allow' ? 'account_allow' : 'resumed');

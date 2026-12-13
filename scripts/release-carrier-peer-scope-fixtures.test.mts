@@ -101,7 +101,7 @@ test('nested WHERE is residual while the original candidate Source still supplie
   assert.ok(successes.find(item => item.name === 'carrier-peer-nested-candidate-sql')!.text.includes("WHERE item_id = 'a'"));
 });
 
-test('normal delivery contains the exact ten-module closure and all four original data files', () => {
+test('normal delivery contains the exact eleven-module closure and all four original data files', () => {
   const closure = (paths: readonly string[]) => {
     const delivered = new Set(paths.map(path => resolve(root, path)));
     const pending = [resolve(root, 'scripts/fixtures/release-carrier-peer-scope-worker.mjs')], seen = new Set();
@@ -122,8 +122,8 @@ test('normal delivery contains the exact ten-module closure and all four origina
     }
     return seen.size;
   };
-  assert.equal(closure(releaseCarrierPeerFixturePaths), 10);
-  assert.equal(releaseCarrierPeerFixturePaths.length, 14);
+  assert.equal(closure(releaseCarrierPeerFixturePaths), 11);
+  assert.equal(releaseCarrierPeerFixturePaths.length, 15);
   assert.throws(() => closure(releaseCarrierPeerFixturePaths.filter(path =>
     !path.endsWith('carrier-peer-scope-public-input.mjs'))));
   assert.throws(() => closure(releaseCarrierPeerFixturePaths.filter(path =>

@@ -4,8 +4,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody}
-  from './client-request-journal.mjs';
+import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
 
 const primarySqlLimits = {maxPreparedStatements: 10000,
   maxSqlBytes: 65536, maxTotalSqlBytes: 16 * 1024 * 1024};
@@ -28,7 +27,20 @@ type Observation = {
   closePending: boolean;
   checkpoints: number;
 };
-type Journal = ReturnType<typeof openClientRequestJournal>;
+function openCombinedJournal(path: string, selected: Partial<ReturnType<typeof options>>) {
+  const {primary, store, observation, close} = openCombinedSqliteTestJournal(path, selected);
+  return {
+    observationStorage: observation.observationStorage,
+    readAbsent() {
+      return store.read(rows => rows.observe({kind: 'key', key: {namespace: 'client_runs', key: ref.runDefinitionCid}}));
+    },
+    close,
+    get databaseClosed() {return primary.physicalOriginal === undefined;},
+    get observationDatabaseClosed() {return observation.observationDatabaseClosed;},
+  };
+}
+
+type Journal = ReturnType<typeof openCombinedJournal>;
 
 function instrument(action: (state: Observation) => void) {
   const open = DatabaseSync.prototype.open, prepare = DatabaseSync.prototype.prepare;
@@ -80,7 +92,7 @@ test('unsupported WAL support refuses before native open instead of treating a l
   instrument(state => {
     let journal: Journal | undefined;
     try {
-      assert.throws(() => {journal = openClientRequestJournal(join(scratch.path, 'requests'), options(1));},
+      assert.throws(() => {journal = openCombinedJournal(join(scratch.path, 'client.sqlite3'), options(1));},
         {code: 'ClientRequestJournalWalUnavailable'});
       assert.equal(state.databases.length, 0);
       assert.equal(state.calls, 0);
@@ -96,7 +108,7 @@ test('WAL support requires the original finite SQL, operand and database boundar
     for (const name of ['maxDatabaseBytes', 'primarySqlLimits', 'primaryExecutionLimits'] as const) {
       const selected: Partial<ReturnType<typeof options>> = {...complete};
       delete selected[name];
-      assert.throws(() => openClientRequestJournal(join(scratch.path, name), selected),
+      assert.throws(() => openCombinedJournal(join(scratch.path, name), selected),
         {code: 'InvalidClientRequestJournalConfiguration'});
     }
     assert.equal(state.databases.length, 0);
@@ -108,7 +120,7 @@ test('both original writable connections reuse finite WAL support only after act
   const scratch = await fixture();
   instrument(state => {
     const selected = options(200000);
-    const journal = openClientRequestJournal(join(scratch.path, 'requests'), selected);
+    const journal = openCombinedJournal(join(scratch.path, 'client.sqlite3'), selected);
     // Changing the caller's plain options cannot replace the original finite
     // primitive captured by this constructor's same live support bound.
     selected.maxWalFrames = Number.MAX_SAFE_INTEGER;
@@ -118,21 +130,20 @@ test('both original writable connections reuse finite WAL support only after act
       for (let accepted = 0; accepted < 1000; accepted++) {
         assert.equal(observations.consume({ref, scope: 'test', revision: 'one',
           bytes: 1, maxRecords: 1, maxBytes: 1}), undefined);
-        assert.equal(journal.lookupReconciliationState(ref), undefined);
+        assert.equal(journal.readAbsent(), undefined);
       }
       assert.ok(state.checkpoints > 1, 'Repeated finite operations exceed the former lifetime allowance');
       const checkpoints = state.checkpoints;
       const before = state.calls;
-      assert.equal(journal.lookupReconciliationState(ref), undefined);
+      assert.equal(journal.readAbsent(), undefined);
       assert.ok(state.calls > before, 'A metadata read uses no writable-frame allowance');
       assert.equal(state.checkpoints, checkpoints, 'SELECT does not request WAL reclamation');
       assert.equal(observations.consume({ref, scope: 'test', revision: 'one',
         bytes: 1, maxRecords: 1, maxBytes: 1}), undefined);
     } finally { journal.close(); }
     assert.ok(state.databases.every(database => database.isOpen === false));
-    const custody = observeOriginalClientRequestJournalCustody(journal);
-    assert.equal(custody.databaseClosed, true);
-    assert.equal(custody.observationDatabaseClosed, true);
+    assert.equal(journal.databaseClosed, true);
+    assert.equal(journal.observationDatabaseClosed, true);
   });
   scratch.passed();
 });
@@ -142,12 +153,12 @@ test('failed metadata reads do not debit writable WAL and reused writers retain 
   const remaining: number[] = [];
   for (const [index, fault] of [undefined, new Error('OriginalNativeReadFailure')].entries()) {
     instrument(state => {
-      const journal = openClientRequestJournal(join(scratch.path, String(index)), options(200000));
+      const journal = openCombinedJournal(join(scratch.path, String(index)), options(200000));
       const observations = journal.observationStorage();
       try {
         if (fault !== undefined) {
           state.fault = fault;
-          assert.throws(() => journal.lookupReconciliationState(ref), cause => cause === fault);
+          assert.throws(() => journal.readAbsent(), cause => cause === fault);
         }
         for (let accepted = 0; accepted < 1000; accepted++) {
           observations.consume({ref, scope: 'test', revision: 'one',
@@ -156,9 +167,9 @@ test('failed metadata reads do not debit writable WAL and reused writers retain 
         assert.ok(state.checkpoints > 0);
         remaining.push(state.checkpoints);
         state.closePending = true;
-        assert.throws(() => journal.close(), {message: 'ClientRequestJournalConnectionCleanupPending'});
+        assert.throws(() => journal.close(), {message: 'ClientObservationConnectionCleanupPending'});
         assert.equal(state.databases[0].isOpen, true);
-        assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed, false);
+        assert.equal(journal.databaseClosed, false);
       } finally {
         state.closePending = false;
         journal.close();
@@ -174,7 +185,7 @@ test('failed metadata reads do not debit writable WAL and reused writers retain 
 test('later integer conversion replacement cannot erase the original finite WAL charge', async () => {
   const scratch = await fixture();
   instrument(state => {
-    const journal = openClientRequestJournal(join(scratch.path, 'requests'), options(200000));
+    const journal = openCombinedJournal(join(scratch.path, 'client.sqlite3'), options(200000));
     const observations = journal.observationStorage();
     const original = globalThis.BigInt;
     try {

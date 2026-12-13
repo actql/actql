@@ -395,6 +395,16 @@ static bool context_retire_retry(void) {
     assert(retirement_calls==2); retirement_target=NULL; return true;
 }
 #ifdef ACTQL_F_CALLER_CASES
+static void fixture_read_original_chunk(actql_native_filesystem_reader *reader) {
+    assert(actql_native_filesystem_scoped_reader_enter(reader) == 0);
+    int64_t position = actql_native_filesystem_reader_begin_chunk(reader, 32);
+    assert(position == 0);
+    int32_t count = actql_native_filesystem_read_at_once(reader, 32, position);
+    assert(count == 11 && actql_native_filesystem_reader_generation_size(reader) == 11);
+    actql_native_filesystem_reader_retain_chunk(reader, count, 11);
+    assert(actql_native_filesystem_scoped_reader_leave(reader) == 0);
+}
+
 static bool real_reader(const char *directory) {
     actql_owned_capacity *lease=lease_new();
     actql_read_context *context=context_new(lease);
@@ -415,8 +425,7 @@ static bool real_reader(const char *directory) {
     assert(actql_read_context_try_close(&context)==ACTQL_OWNED_BUSY);
     assert(actql_native_owned_enter(lease)==0);
     int32_t physical=-99;
-    /* Original Reader::next maps 0 to a chunk and 1 to GenerationMismatch. */
-    assert(actql_native_filesystem_scoped_reader_next(reader,32,&physical)==0 && physical==0);
+    fixture_read_original_chunk(reader);
     moonbit_bytes_t chunk=NULL;
     assert(actql_native_filesystem_scoped_reader_chunk(reader,&chunk)==0);
     assert(Moonbit_array_length(chunk)==11 && memcmp(chunk,"alpha\nbeta\n",11)==0);
@@ -483,7 +492,7 @@ static bool real_child_root(const char *directory, bool missing) {
         assert(actql_native_filesystem_scoped_open_reader(child,name,6,actual.st_dev,actual.st_ino,actual.st_size,&reader)==0);
         moonbit_decref(name);
         assert(reader->read_context==context && reader->read_context_user && reader->ready);
-        assert(actql_native_filesystem_scoped_reader_next(reader,32,&physical)==0 && physical==0);
+        fixture_read_original_chunk(reader);
         assert(actql_native_filesystem_scoped_reader_chunk(reader,&retained)==0);
         assert(Moonbit_array_length(retained)==11 && memcmp(retained,"alpha\nbeta\n",11)==0);
         assert(actql_native_filesystem_scoped_reader_close(reader,false,&physical)==0 && physical==0);

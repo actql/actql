@@ -287,6 +287,7 @@ test('metageneration conflict never retries or falls back to latest', async () =
 for (const [name, change, code] of [
   ['wrong bytes', {media: Buffer.from('123456788')}, 'GcsContentDigestMismatch'],
   ['truncated bytes', {media: Buffer.from('12345678')}, 'GcsContentSizeMismatch'],
+  ['missing status', {mediaResponse: {statusCode: undefined}}, 'GcsContentResourceRejected'],
   ['partial status', {mediaResponse: {statusCode: 206}}, 'GcsContentResourceRejected'],
   ['wrong generation header', {mediaResponse: {headers: [['x-goog-generation', '7']]}}, 'GcsContentMetadataMismatch'],
   ['wrong metageneration header', {mediaResponse: {headers: [['x-goog-metageneration', '7']]}}, 'GcsContentMetadataMismatch'],

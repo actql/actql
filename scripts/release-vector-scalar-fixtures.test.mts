@@ -24,7 +24,7 @@ function closure(paths: readonly string[]) {
 test('normal release Vector worker has a complete test-only relative import closure', () => {
   const actual = closure(releaseVectorScalarFixturePaths);
   assert.deepEqual(actual.missing, []);
-  assert.equal(actual.seen.size, 8);
+  assert.equal(actual.seen.size, 9);
   assert.ok(actual.seen.has(resolve(root, 'scripts/fixtures/vector-scalar-installed-source.mjs')));
   assert.ok(actual.seen.has(resolve(root, 'scripts/fixtures/public-query-input.mjs')));
 });

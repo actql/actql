@@ -55,17 +55,29 @@ test('packed read-opening uses installed Host and Effect exports for the emitted
     "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
 });
 
-test('packed read-opening uses the installed facility metadata for standalone comparisons', async () => {
+test('packed read-opening instruments the installed physical read and authorization modules', async () => {
   const repository = fileURLToPath(new URL('../', import.meta.url));
-  const path = 'adapters/host-node/client-request-journal.mjs';
-  const module = 'adapters/host-node/host-journal-facility-fields.cjs';
-  const installedHost = join(repository, '_build', 'installed-local-node');
-  const rewrite = readOpeningImportRewriter(repository, path, installedHost);
+  const path = 'adapters/host-node/client-read-opening-installed.fixture.mjs';
   const source = await readFile(join(repository, path), 'utf8');
-  const imported = source.split('\n').find(line => line === "import './host-journal-facility-fields.cjs';");
-  assert(imported);
-  assert(!rewrite.support.includes(module), 'package-owned metadata must not be copied');
-  assert.equal(rewrite(imported), `import '${pathToFileURL(join(installedHost, module)).href}';`);
+  const installedHost = '/installed-local-node';
+  const rewrite = readOpeningImportRewriter(repository, path, installedHost);
+  assert(rewrite.support.includes(path));
+  const rewritten = rewrite(source);
+  for (const input of ['adapters/connectors/local/site/root-payload-reader.mjs',
+    'adapters/host-node/local-result-authorization.mjs']) {
+    assert(!rewrite.support.includes(input));
+    assert(rewritten.includes(JSON.stringify(pathToFileURL(join(installedHost, input)).href)));
+  }
+  assert(rewritten.includes("await import('@actql/local-node')"));
+  assert(rewritten.includes("await import('@actql/local-node/http-host')"));
+  assert(!rewritten.includes("await import('./embedded-local.mjs')"));
+});
+
+test('packed read-opening excludes standalone request and checkpoint journals', () => {
+  const repository = fileURLToPath(new URL('../', import.meta.url));
+  const support = packedFixtureSupport(repository, packedReadOpeningFixtureInputs);
+  const standalone = /\/(?:client-request-journal(?:-attempts|-records|-submission-originals)?|sqlite-checkpoint-journal(?:-storage|-wire|-close)?)\.mjs$/u;
+  assert.deepEqual(support.filter(path => standalone.test(path)), []);
 });
 
 test('packed read-opening keeps the cancellation child on the installed Host after fixture setup', async () => {
@@ -120,12 +132,9 @@ test('packed read-opening imports the public installed wire entry without checko
   for (const name of ['package.json', ...manifest.files]) {
     await copyFile(new URL(`../packages/client-wire/${name}`, import.meta.url), join(installed, name));
   }
-  const path = 'adapters/host-node/client-read-opening.fixture.mjs';
-  const fixture = await readFile(join(repository, path), 'utf8');
-  const imports = fixture.match(/^import \{prepareClientHostRequest\} from ['"][^'"]+['"];$/gmu);
-  assert.equal(imports?.length, 1, 'Exercise the authored fixture import');
+  const path = 'adapters/host-node/client-read-opening-installed.fixture.mjs';
   const rewrite = await readOpeningImportRewriter(repository, path, join(root, 'node_modules/@actql/local-node'));
-  const rewritten = rewrite(imports![0]);
+  const rewritten = rewrite("import {prepareClientHostRequest} from '../../packages/client-wire/index.mjs';");
   assert.equal(rewritten, "import {prepareClientHostRequest} from '@actql/client-wire';");
   const consumer = join(root, 'wire-consumer.mjs');
   await writeFile(consumer, rewritten + '\nexport {prepareClientHostRequest};\n' +
@@ -146,7 +155,7 @@ test('packed read-opening imports the public installed wire entry without checko
 test('packed read-opening still refuses private unknown and foreign fixture imports', async () => {
   const repository = fileURLToPath(new URL('../', import.meta.url));
   const rewrite = await readOpeningImportRewriter(repository,
-    'adapters/host-node/client-read-opening.fixture.mjs', '/not-selected/installed-local-node');
+    'adapters/host-node/client-read-opening-installed.fixture.mjs', '/not-selected/installed-local-node');
   for (const path of [
     '../../packages/client-wire/private.mjs',
     '../../packages/client-wire/client-host.generated.js',

@@ -72,6 +72,8 @@ environment.ACTQL_SUBMISSION_CUSTODY_ACCEPTANCE_INPUTS = custodyInputs;
 const groups = [
   {name: 'opening-and-receipt', file: 'client-read-opening.test.mjs'},
   {name: 'interrupted-121-run', file: 'client-read-run-capacity.test.mjs'},
+  {name: 'lost-terminator', file: 'client-read-terminator.test.mjs'},
+  {name: 'explicit-reordered-read', file: 'client-read-reorder.test.mjs'},
   {name: 'installed-capacity', file: 'client-values-row-limit.test.mjs'},
   {name: 'original-cancellation', file: 'client-cancellation-public.test.mjs'},
   {name: 'typed-cancellation', file: 'client-cancellation-attempt-installed.test.mjs'},

@@ -205,6 +205,10 @@ type CommonSiteBindings = {
     record: unknown, evidence: unknown, subject: unknown, measurement: unknown,
   ): unknown;
   strategyRemoteDispatchAdmitJson(body: string, claimedRequestCid: string): unknown;
+  strategyRemoteResponseLimitIssue(received: bigint, limit: bigint): string;
+  strategyRemoteHttpReply(status: number, body: () => Uint8Array): Readonly<{
+    body: string; code: string; status: number;
+  }>;
   strategyRemoteDispatchResponseAdmitJson(body: string, request: unknown, statusReply: boolean): unknown;
   strategyRemoteDispatchResponseProjection(response: unknown): readonly number[];
   strategyRemoteDispatchResponseCanRetireCancellationDelivery(response: unknown): boolean;
@@ -660,6 +664,8 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     admitJson: (body: string, claimedRequestCid: string) => checked(
       moon.strategyRemoteDispatchAdmitJson(body, claimedRequestCid),
     ),
+    responseLimitIssue: moon.strategyRemoteResponseLimitIssue,
+    decodeHttpReply: moon.strategyRemoteHttpReply,
     admitResponseJson: (body: string, request: unknown, statusReply: boolean) => checked(
       moon.strategyRemoteDispatchResponseAdmitJson(
         body,

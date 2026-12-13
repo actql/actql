@@ -47,7 +47,6 @@ import {isClientSubmitRejection, validClientConnection} from '../../packages/cli
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
-import type {openClientRequestJournal} from './client-request-journal.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 // Keep the startup's correspondence check against the original native operations.
 export const assertOriginalHostRequestJournalFacilityCurrent =
@@ -70,9 +69,8 @@ import {borrowNodeContentFirstWriteRetention} from './client-values-first-write.
 import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {physicalContentReadWindowBytes} from '../store-local/publication-store-io.mjs';
 import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
-import {installNodeClientRunStart} from './client-run-start.mjs';
 import {installNodeEffectCompiler} from './client-effect-compiler.mjs';
-import type {Installation as EffectRunInstallationType} from './client-effect-run.mjs';
+import type {EffectDefinitionPreparation, EffectExecutionFacts, EffectResultPolicy} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
 import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
@@ -191,22 +189,16 @@ type DirectSourceCoordinates = readonly [stage: number, input: number, task: num
 type JournalPreparationOriginal = Readonly<{
   root: string; principalId: string; journalDirectory: string; assertCurrent(): void;
 }>;
-type ClientJournal = ReturnType<typeof openClientRequestJournal>;
 type HostRequest<Operation extends keyof WireClientBodyByOperation> = WireClientBodyByOperation[Operation] &
   Readonly<{principalId: string; signal?: AbortSignal}>;
-type RunObservationInput = Readonly<{ref: WireRunRef; principalId: string}>;
-type JournalObservationFrame = Parameters<ClientJournal['lookupRunDefinition']>[3];
-type CancellationDecision = ReturnType<ClientJournal['requestCancellation']>;
-type AcceptedCancellationAttempt = Extract<ReturnType<ClientJournal['recordCancellationAttempt']>, {recorded: boolean}>;
 type RunObservationProjection = Pick<WireRunState, 'status' | 'terminal_error'> & Readonly<{cleanupPending?: boolean}>;
 type WaitWork = {pending: boolean; listeners: Set<() => void>};
 type SubmissionPort = Parameters<typeof installNodeClientSubmission>[0];
 type EmbeddedSubmission = Parameters<SubmissionPort['submit']>[0] & Readonly<{
   preparedProgram: object; updateTargetPreparedOriginal?: Parameters<ReturnType<typeof installUpdateTargetOriginals>['restorePrepared']>[0]; executionProfile?: unknown;
 }>;
-type DispatchInstallation = Parameters<typeof installNodeClientDispatchOwner>[0];
-type DispatchHeld = Parameters<ReturnType<typeof installNodeClientDispatchOwner>['start']>[3];
-type AcquireSource = DispatchInstallation['prepareAcquisition'];
+type DispatchInstallation = Parameters<typeof installNodeValuesClientDispatchOwner>[0];
+type AcquireSource = PrepareDispatchAcquisition;
 type AcquisitionOccurrence = NonNullable<Parameters<AcquireSource>[2]>;
 type AcquisitionReceipt = Awaited<ReturnType<ReturnType<typeof createClientDispatchSourceAcquisition<WireRunRef>>>>;
 type InferSource = Awaited<ReturnType<NonNullable<InferRunInstall['prepareAcquisition']>>>;
@@ -215,7 +207,7 @@ type PreparedAcquisition = Awaited<ReturnType<AcquireSource>> & InferSource & Re
   checkedSource: Readonly<{sourceRef: string}>;
 }>;
 type SourceAccess = Parameters<AcquireSource>[1];
-type DispatchHeldSource = NonNullable<Parameters<ReturnType<typeof installNodeClientDispatchOwner>['start']>[3]>;
+type DispatchHeldSource = NonNullable<Parameters<ReturnType<typeof installNodeValuesClientDispatchOwner>['start']>[3]>;
 type DispatchSourceAdapter = NonNullable<DispatchHeldSource['preparedSources']>[number]['adapter'];
 type BoundAcquisitionAdapter = Pick<DispatchSourceAdapter, 'admitsSource' | 'open'> & Readonly<{
   connectorBindings: readonly Readonly<{connectorId: string; bindingCid: string}>[];
@@ -308,20 +300,14 @@ type OrdinaryModelMaterialArgs = OrdinarySourceArgs<'prepareModelMaterials'>;
 type OrdinaryModelBindingArgs = OrdinarySourceArgs<'prepareModelBinding'>;
 type EffectPlanOptions = Parameters<typeof prepareInstalledEffectManagedPlanRun<SourcePreparationInstallation, PreparationRuntime>>[0];
 type UpdateOriginalInstallation = Parameters<typeof installUpdateTargetOriginals>[0];
-type EffectRunInstallation = EffectRunInstallationType<unknown>;
-type EffectDefinitionPreparation = NonNullable<EffectRunInstallation['prepareDefinition']>;
 type FundedSubmitPreparation = NonNullable<Parameters<typeof installNodeClientProgramPreparation>[0]['getFundedPreparation']>;
 type InstalledSubmitPreparation = ReturnType<typeof installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>>;
 type RestoreSubmitOriginals = Pick<Parameters<typeof installNodeClientProgramPreparation>[0],
   'restoreEffectOriginal' | 'restoreInferOriginal'>;
 type EffectPlanRun = ReturnType<typeof readInstalledEffectManagedPlanRun<SourcePreparationInstallation, PreparationRuntime>>;
 type EffectComputationInput = Parameters<typeof openAcquiredEffectComputation>[0];
-type EffectRecoveryOptions = Parameters<typeof recoverAdmittedEffectRun>[0];
 type RecoveredEffect = Awaited<ReturnType<typeof recoverAdmittedEffectRun>>;
 type LocalCheckpointAnswer = ReturnType<typeof createLocalCheckpointAnswer>;
-type EffectExecute = EffectRunInstallation['execute'];
-type EffectExecutionFacts = Parameters<EffectExecute>[0] &
-  Readonly<{retained?: ReturnType<ClientJournal['lookupRunDefinition']>}>;
 type TargetReadOptions = Parameters<typeof effectTargetReadContinuation>[0];
 type TargetReadFacts = Pick<EffectExecutionFacts,
   'prepared' | 'compilation' | 'ref' | 'runDefinition' | 'updateTargetSelections' | 'assertUpdateSelectionCurrent'>;
@@ -832,8 +818,6 @@ type BootstrapPort = ReturnType<typeof createNodeInProcessClientHost> &
   Readonly<{answerCheckpoint?: LocalCheckpointAnswer}>;
 type InProcessInstall = Parameters<typeof createNodeInProcessClientHost>[0];
 type RestoreInferArguments = Parameters<ReturnType<typeof runtimeCore>['publicationControl']['admitStoredClientInferRunOriginal']>;
-type RunDefinitionProjection = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>['runDefinition'];
-type RunAdmissionReference = Readonly<{ref: WireRunRef; runDefinition?: RunDefinitionProjection}>;
 type AcquisitionInspection = Readonly<{state: 'not_started'} |
   {state: 'completed_retained'; ref: WireRunRef; resultNames: readonly string[]} |
   {state: 'started_unknown'; ref: WireRunRef}>;
@@ -977,9 +961,8 @@ import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation, observationTraceParent,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
 import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet} from './effect-run-apply.mjs';
-import {installLocalHostStore, installNodeClientDispatchOwner, installNodeValuesClientDispatchOwner, installNodeRelationSampleStart, installNodeRelationSampleDebugEntry,
-  observeNodeRunCancellation, cancelNodeRunContinuation,
-  observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
+import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
+  installNodeRelationSampleStart, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
@@ -1017,6 +1000,7 @@ import {checkpointRoles, installedEffectApprovalClaims, trustedReviewers, type E
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
 import {installClientStaticEffectExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
+import type {ReadStaticExplanation} from './client-interactive-plan.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
 import {bindSavedEffectObservations} from './client-effect-observations.mjs';
@@ -3652,6 +3636,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         'clientProgramStaticEffectExplanationContextWire'].every(name =>
         typeof Object.getOwnPropertyDescriptor(moon, name)?.value === 'function');
     const staticEffectExplanation = canExplain ? installClientStaticEffectExplanation<HostRequest<'static-explanation'>>({
+      read: moon.clientNodeReadStaticExplanation as ReadStaticExplanation,
       authorize: connection, authorizeDebugEntry,
       authorizeEgress(request) {
         if (configured && !connection(request)) return false;
@@ -4488,7 +4473,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     moon.clientProgramEffectAcquisitionCount(prepared) === 0 &&
     (inferSelections.has(prepared as object) ||
       moon.clientProgramEffectSerializationOccurrences(prepared).length !== 0);
-  const effectResultPolicy: NonNullable<EffectRunInstallation['resultPolicyOriginalFor']> = prepared => {
+  const effectResultPolicy: EffectResultPolicy = prepared => {
     if (!needsEffectResultPolicy(prepared)) return undefined;
     if (installedResultDataPolicy === undefined) throw new TypeError('MissingHostResultDataPolicyOriginal');
     return installedResultDataPolicy;
@@ -5282,7 +5267,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const submitted = {intent: original.intent, referenceWire: original.materials.submission_reference, assertCurrent};
       const restore = (prepared: object, compilation: unknown) => updateTargetOriginals.restoreEffectMaterials(
         original.materials.materials_wire, runDefinition, identity, compilation, prepared);
-      const retainedPolicy: NonNullable<EffectRunInstallation['resultPolicyOriginalFor']> = prepared => {
+      const retainedPolicy: EffectResultPolicy = prepared => {
         if (!needsEffectResultPolicy(prepared)) return undefined;
         const policy = runtimeUnboxedReferenceOption(original.result_policy) as
           Readonly<{cid: string; wire: string}> | undefined;
@@ -6980,6 +6965,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       fund_nested: ReturnType<typeof bindNodeJournalReadFunding>['nested'];
       fund_submission?: ReturnType<typeof bindNodeJournalReadFunding>['submission'];
       fund_construction: ReturnType<typeof bindNodeJournalReadFunding>['construction']}>;
+    type TargetResumeStopAccess = TargetResumeAccess &
+      Readonly<{fund_submission: ReturnType<typeof bindNodeJournalReadFunding>['submission']}>;
     type TargetResumeBinding = Readonly<{authorization_context_cid: string; environment_binding_cid: string}>;
     type ResumeRows = Parameters<Parameters<typeof local.journal.store.readCurrent>[0]>[0];
     type ResumeLoan = ReturnType<ResumeRows['recordLoan']>;
@@ -7010,8 +6997,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientNodeTargetReadResumeCurrent(rows: ResumeLoan, opened: OpenedTarget,
         access: TargetResumeAccess, clock: () => bigint): unknown;
       clientRecordStoppedNodeTargetReadResume(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
-        access: TargetResumeAccess & Readonly<{fund_submission: ReturnType<typeof bindNodeJournalReadFunding>['submission']}>,
-        clock: () => bigint): unknown;
+        withWorkspace: (use: (access: TargetResumeStopAccess) => unknown) => unknown,
+        clock: () => bigint, commitTimedOut: boolean, interrupted: boolean): unknown;
       clientBindNodeTargetEffectCapture(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
         restored: object, selected: ReturnType<typeof submit.selectPublicationBinding>, installed: object,
         access: TargetResumeAccess, clock: () => bigint): unknown;
@@ -7294,23 +7281,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     throw clientOperationError('ClientRunStopCleanupOriginalUnavailable');
                   }
                   const stopped = {ref, principalId: local.principal, connection};
-                  if (!commitTimedOut) return observeRun(stopped);
-                  workspace.begin(stopped);
-                  let failure: unknown;
-                  try {
-                    const fund = bindNodeJournalReadFunding(workspace, stopped);
-                    const current = () => {
-                      assertProjectRuntime();
-                      selectedJournalOwner.assertCurrent();
-                      local.publisher.authorityInScope();
-                      return hostConnection(stopped);
-                    };
-                    checked(targetResumeRuntime.clientRecordStoppedNodeTargetReadResume(journal, opened,
-                      {current, fund_body: fund.body, fund_run: fund.run, fund_nested: fund.nested,
-                        fund_construction: fund.construction, fund_submission: fund.submission}, clock));
-                    return Promise.resolve();
-                  } catch (cause) {failure = cause; throw cause;}
-                  finally {workspace.close(stopped, failure);}
+                  const observe = checked(targetResumeRuntime.clientRecordStoppedNodeTargetReadResume(journal, opened,
+                    (use: (access: TargetResumeStopAccess) => unknown) => {
+                      workspace.begin(stopped);
+                      let failure: unknown;
+                      try {
+                        const fund = bindNodeJournalReadFunding(workspace, stopped);
+                        const current = () => {
+                          assertProjectRuntime();
+                          selectedJournalOwner.assertCurrent();
+                          local.publisher.authorityInScope();
+                          return hostConnection(stopped);
+                        };
+                        return use({current, fund_body: fund.body, fund_run: fund.run, fund_nested: fund.nested,
+                          fund_construction: fund.construction, fund_submission: fund.submission});
+                      } catch (cause) {failure = cause; throw cause;}
+                      finally {workspace.close(stopped, failure);}
+                    }, clock, commitTimedOut, signal.aborted));
+                  return observe ? observeRun(stopped) : Promise.resolve();
                 });
                 retained = true;
               }}});
@@ -8783,27 +8771,30 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let modelRecoveryStopped = false;
     let effectRetirementTimer: ReturnType<typeof setTimeout> | undefined;
     let effectRetirementFlight: Promise<void> | undefined;
-    let effectRetirementAfter: string | undefined;
+    let effectRetirementAfter: string | undefined = '';
     let effectCaptureRetirementAfter: string | undefined = '';
+    async function retireNextEffectPage(initialPage?: EffectRetirementPage) {
+      let pageFailed = false;
+      try {
+        if (effectRetirementAfter !== undefined) {
+          effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter, undefined, initialPage);
+        } else if (effectCaptureRetirementAfter !== undefined) {
+          effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
+        }
+      } catch (cause) {
+        pageFailed = true;
+        reportEffectRetirementFailure(cause);
+      } finally {
+        effectRetirementFlight = undefined;
+        continueEffectRetirement(pageFailed);
+      }
+    }
     function continueEffectRetirement(failed = false) {
       const delayMs = effectRetirementRuntime.clientNodeEffectRetirementDelayMs(modelRecoveryStopped,
         effectRetirementAfter !== undefined, effectCaptureRetirementAfter !== undefined, failed);
       if (delayMs === 0) return;
       effectRetirementTimer = setTimeout(() => {
-        let pageFailed = false;
-        effectRetirementFlight = (async () => {
-          if (effectRetirementAfter !== undefined) {
-            effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter);
-          } else if (effectCaptureRetirementAfter !== undefined) {
-            effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
-          }
-        })().catch(cause => {
-          pageFailed = true;
-          reportEffectRetirementFailure(cause);
-        }).finally(() => {
-          effectRetirementFlight = undefined;
-          continueEffectRetirement(pageFailed);
-        });
+        effectRetirementFlight = retireNextEffectPage();
       }, delayMs);
       effectRetirementTimer.unref();
     }
@@ -9231,7 +9222,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             // Retry the first page after draining local Runs, then spend one
             // more page at the live sweep's cursor (or at the next fresh page).
             const next = await retireEffectSourcePage('', drainedOwner);
-            const after = effectRetirementAfter ?? next;
+            const after = effectRetirementAfter || next;
             if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
             const nextCapture = await retireEffectCapturePage('', drainedOwner);
             const captureAfter = effectCaptureRetirementAfter || nextCapture;
@@ -9248,11 +9239,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closePublicationStore: local.publisher.view.close,
     };
     if (!retainedHttpsCheckpoints && !retainedHttpsReadOnly) {
-      try {
-        effectRetirementAfter = await retireEffectSourcePage('', undefined, coldEffectPage);
-        continueEffectRetirement();
-      }
-      catch (cause) {reportEffectRetirementFailure(cause);}
+      effectRetirementFlight = retireNextEffectPage(coldEffectPage);
+      await effectRetirementFlight;
       recoverApprovedContinuations(true);
       recoverDirectModels();
       modelRetirementAt = performance.now();

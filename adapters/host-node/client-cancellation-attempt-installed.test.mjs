@@ -40,6 +40,9 @@ for (const entrance of ['local', 'https']) {
       assert.equal(initial.conflict.kind, 'conflict');
       assert.equal(initial.accepted.kind, 'accepted');
       assert.equal(initial.already.kind, 'already_satisfied');
+      assert.equal(initial.cancelRef.cancelId, 'cancel-é');
+      const additionalCancelRef = initial.already.cancellation.cancelRef;
+      assert.equal(additionalCancelRef.cancelId, 'cancel-e\u0301');
       assert.deepEqual(initial.replayedRef, initial.ref);
       assert.deepEqual(initial.replayAttempt.attemptRef,
         {operation: 'submit', attemptId: 'concurrent-submission-invocation'});
@@ -55,18 +58,45 @@ for (const entrance of ['local', 'https']) {
       assert.equal(initial.computes, 0);
       const restoredOutput = join(directory, 'restored.json');
       await invoke(directory, {directory, entrance, phase: 'restored', output: restoredOutput,
-        cancelRef: initial.cancelRef, submissionRef: initial.submissionRef}, 'restored', signal);
+        cancelRef: initial.cancelRef, submissionRef: initial.submissionRef, additionalCancelRef}, 'restored', signal);
       const restored = JSON.parse(await readFile(restoredOutput, 'utf8'));
       assert.deepEqual(restored.ref, initial.ref);
       assert.deepEqual(restored.request.submissionRef, initial.submissionRef);
       assert.deepEqual(restored.lookup, {kind: 'found', cancellation: initial.accepted.cancellation});
       assert.deepEqual(restored.repeated, initial.originalLookup);
+      assert.deepEqual(restored.additional, {kind: 'found', cancellation: initial.already.cancellation});
       assert.deepEqual(restored.snapshot, initial.snapshot);
       assert.equal(restored.computes, 0);
       assert.equal(restored.status.status, 'cancelled');
       console.log('INSTALLED_CANCELLATION_ATTEMPT_EVIDENCE', JSON.stringify({directory, entrance, journal: 'combined',
         ref: initial.ref, cancelRef: initial.cancelRef, acceptedAttempt: initial.accepted.attemptRef,
         issued: 2, initialComputes: 0, restoredComputes: 0}));
+      scratch.passed();
+    });
+}
+
+for (const cancelByRequest of [false, true]) {
+  test(`installed Local ${cancelByRequest ? 'request' : 'named Run'} cancellation does not accept a skipped Run update`,
+    async ({signal}) => {
+      const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-installed-cancel-no-update-',
+        label: 'installed Local cancellation with a skipped run update'});
+      const directory = scratch.path;
+      const output = join(directory, 'observed.json');
+      await invoke(directory, {directory, entrance: 'local', phase: 'skipped-run-update',
+        boundary: 'physical-start', cancelByRequest, output}, 'fault-and-retry', signal);
+      const observed = JSON.parse(await readFile(output, 'utf8'));
+      assert.equal(observed.accepted.kind, 'accepted');
+      assert.equal(observed.stopped.status, 'cancelled');
+      const restoredOutput = join(directory, 'restored.json');
+      await invoke(directory, {directory, entrance: 'local',
+        phase: cancelByRequest ? 'skipped-request-restored' : 'restored', output: restoredOutput,
+        submissionRef: observed.submissionRef, cancelRef: observed.cancelRef}, 'restored', signal);
+      const restored = JSON.parse(await readFile(restoredOutput, 'utf8'));
+      if (!cancelByRequest) {
+        assert.deepEqual(restored.lookup, {kind: 'found', cancellation: observed.accepted.cancellation});
+      }
+      assert.deepEqual(restored.ref, observed.ref);
+      assert.equal(restored.computes, 0);
       scratch.passed();
     });
 }

@@ -199,6 +199,108 @@ pub fn ClientEffectClosedOriginal::prepare_stopped_read_resume(
 }
 
 ///|
+/// Close an unsent ReadAccess resume after its physical owner confirms stop.
+/// The recorded cancellation and the exact resume fence must both survive.
+pub fn[E] ClientEffectClosedOriginal::prepare_cancelled_read_resume(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  now_ms : Int64,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+  before_submission_decode : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[
+  ClientJournalPhysicalWritePlan?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let checkpoint = self.checkpoint
+  guard self.current is Some((row, (run, policy, observation))) &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    checkpoint.effect_authorization is Some(_) &&
+    checkpoint.resume_intent_id == Some(intent_id) &&
+    checkpoint.resume_intent is Some(intent) &&
+    intent.claimant == claim.claimant &&
+    intent.generation == claim.generation else {
+    return Err(InvalidOriginal)
+  }
+  guard run.cancellation_head is Some(head) &&
+    intent.state != @checkpoint.ResumeCompleted &&
+    checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+    checkpoint.unknown_effects.is_empty() else {
+    return Ok(None)
+  }
+  guard self.owns_resume_claim(intent_id, claim) &&
+    @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
+    @checkpoint.FenceCurrent &&
+    @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
+    return Err(ResumeFenceStale)
+  }
+  let guards = [{ namespace_name: "client_runs", row, }]
+  let read_original = (namespace_name, key) => {
+    let original = read(namespace_name, key)
+    if original is Ok(Some(row)) {
+      guards.push({ namespace_name, row, })
+    }
+    original
+  }
+  let submitted = () => {
+    let key = client_request_caller_id(run.request)
+    match read_original("client_submitted_intents", key) {
+      Ok(Some(row)) if row.key == key =>
+        decode_client_submitted_journal_row(
+          row.body,
+          before_construction=before_submission_decode,
+        ).map_err(_ => custody_lost)
+      Err(issue) => Err(issue)
+      _ => Err(custody_lost)
+    }
+  }
+  guard @publication.run_definition_namespace(run.definition)
+    is Some(namespace_id) &&
+    confirm_client_cancellation_head_original(
+      head,
+      namespace_id,
+      run.request,
+      run.definition,
+      row.revision,
+      submitted,
+      read_original,
+      custody_lost,
+    )
+    is Ok(_) else {
+    return Err(InvalidOriginal)
+  }
+  let limits = client_checkpoint_journal_limits()
+  guard @checkpoint.issue_waiting_exit_run_state(
+      checkpoint.state.run_id,
+      at,
+      checkpoint.declared_results,
+      [],
+      limits,
+    )
+    is Ok(wire) &&
+    @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) else {
+    return Err(InvalidOriginal)
+  }
+  let next = {
+    ..checkpoint,
+    updated_at: at,
+    state,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  }
+  encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
+      Some(
+        effect_run_checkpoint_plan(row, body, FixedArray::from_array(guards)),
+      )
+    },
+  )
+}
+
+///|
 /// The original submitted input and compilation packet retained with a
 /// resumed Checkpoint. The host still owns the authenticated computation.
 pub struct ClientEffectResumeSubmission {

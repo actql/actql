@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {existsSync, lstatSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, unlinkSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -99,6 +100,51 @@ test('the combined store refuses both split formats and an altered catalog witho
     assert(before[1] && before[2]);
     assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
     assert.deepEqual(store.snapshot(), before);
+  }
+});
+
+test('combined catalog rejects a missing name custody trigger without writing', t => {
+  for (const trigger of ['actql_submission_names_insert', 'actql_submission_names_delete']) {
+    const store = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0', combined);
+    store.database.exec(`DROP TRIGGER ${trigger}`);
+    const before = store.snapshot();
+    assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+    assert.deepEqual(store.snapshot(), before);
+  }
+});
+
+test('combined catalog refusal preserves the original WAL without recreating shared memory', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  store.database.prepare(combined.insertRecord).run('client_runs', 'retained-run', Buffer.from('{}'));
+  store.database.close();
+
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', `
+    import {DatabaseSync} from 'node:sqlite';
+    const database = new DatabaseSync(process.argv[1]);
+    database.exec('PRAGMA wal_autocheckpoint=0; DROP INDEX actql_publication_read_evidence_scope');
+    process.exit(0);
+  `, store.path], {encoding: 'utf8', timeout: 10000});
+  assert.equal(child.error, undefined);
+  assert.equal(child.status, 0, child.stderr);
+  assert(lstatSync(store.path + '-wal').size > 0);
+  unlinkSync(store.path + '-shm');
+
+  const before = store.snapshot();
+  assert(before[1]);
+  assert.equal(before[2], null);
+  const open = DatabaseSync.prototype.open;
+  const opened: (string | null)[] = [];
+  DatabaseSync.prototype.open = function () {
+    const result = Reflect.apply(open, this, []);
+    opened.push(this.location('main'));
+    return result;
+  };
+  try {
+    assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+    assert(!opened.includes(store.path));
+    assert.deepEqual(store.snapshot(), before);
+  } finally {
+    DatabaseSync.prototype.open = open;
   }
 });
 

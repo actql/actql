@@ -16,10 +16,12 @@ import {canonicalJson} from './local-account-config.mjs';
 const {directory, entrance, output, ref, submissionRef: originalSubmission,
   interruptAfterRows, originalAttemptId} = JSON.parse(process.argv[2]);
 const hostDirectory = join(await realpath(directory), 'host');
-const legacyIndex = join(hostDirectory, 'publication', 'delivery-attempts.sqlite3');
 const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
 const combinedJournal = join(hostDirectory, stateDirectory, journalDatabaseFile);
-const readAdmissions = observeHostSqlite({mock}, path => path === legacyIndex || path === combinedJournal);
+const readAdmissions = observeHostSqlite({mock}, path => {
+  assert.notEqual(path, join(hostDirectory, 'publication', 'delivery-attempts.sqlite3'));
+  return path === combinedJournal;
+});
 
 // Read the Store's original START and grant use in one snapshot. A third row
 // exposes an unexpected extra admission. No SDK lookup establishes these facts.

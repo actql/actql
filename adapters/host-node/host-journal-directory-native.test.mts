@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {createHostJournalDirectoryInspector} from './host-journal-directory.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
+import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -76,22 +76,24 @@ test('actual Darwin directory original bounds names/currentness and owns one-sho
   // The actual Journal constructor and its cold-copy/currentness path consume
   // this same private inspector; no stock Dir fallback on selected refusal.
   // This diagnostic supplies no operational Host/Run admission or funding.
-  const requests = join(scratch.path, 'requests');
+  const state = join(scratch.path, 'state');
+  mkdirSync(state);
+  const path = join(state, 'client.sqlite3');
   const selectedLimits = {maxEntries: 64, maxNameBytes: 1024, maxWork: 65536, maxInspections: 256};
   const selected = createHostJournalDirectoryInspector(native, selectedLimits, () => {});
-  const options = {maxInspectionEntries: 64, primaryDirectoryInspection: selected};
-  let journal: ReturnType<typeof openClientRequestJournal> | undefined = openClientRequestJournal(requests, options);
-  journal.close(); journal = undefined;
-  const originalDatabase = readFileSync(join(requests, 'client-requests.sqlite3'));
-  journal = openClientRequestJournal(requests, options);
-  journal.close(); journal = undefined;
-  assert.deepEqual(readFileSync(join(requests, 'client-requests.sqlite3')), originalDatabase);
+  const options = {maxInspectionEntries: 64, primaryDirectoryInspection: selected,
+    maxDatabaseBytes: 1024 * 1024, maxWalFrames: 200000,
+    primarySqlLimits: {maxPreparedStatements: 256, maxSqlBytes: 8192, maxTotalSqlBytes: 262144},
+    primaryExecutionLimits: {maxParameters: 32, maxParameterBytes: 262144, maxResultRows: 128}};
+  openCombinedSqliteTestJournal(path, options).close();
+  const originalDatabase = readFileSync(path);
+  openCombinedSqliteTestJournal(path, options, 'existing').close();
+  assert.deepEqual(readFileSync(path), originalDatabase);
   const untouched = join(scratch.path, 'untouched');
-  assert.throws(() => openClientRequestJournal(untouched,
-    {maxInspectionEntries: 64, primaryDirectoryInspection: () => []}),
+  assert.throws(() => openCombinedSqliteTestJournal(untouched, {...options, primaryDirectoryInspection: () => []}),
   {code: 'HostJournalDirectoryUnavailable'});
   assert.equal(existsSync(untouched), false);
-  assert.throws(() => openClientRequestJournal(untouched,
+  assert.throws(() => openCombinedSqliteTestJournal(untouched,
     {...options, maxInspectionEntries: 63}), {code: 'HostJournalDirectoryUnavailable'});
   assert.equal(existsSync(untouched), false);
 
@@ -110,15 +112,15 @@ test('actual Darwin directory original bounds names/currentness and owns one-sho
   assert.equal(fault.attempts(), 1);
   const journalUnknown = createHostJournalDirectoryInspector(fault.operations, selectedLimits, () => {});
   let journalFailure: PendingDirectory;
-  assert.throws(() => openClientRequestJournal(requests,
-    {...options, primaryDirectoryInspection: journalUnknown}), error => {
+  assert.throws(() => openCombinedSqliteTestJournal(path,
+    {...options, primaryDirectoryInspection: journalUnknown}, 'existing'), error => {
     journalFailure = error as PendingDirectory; return (error as PendingDirectory).code === 'HostJournalDirectoryCleanupPending';
   });
   assert.equal(journalFailure!.cleanupHandle.retry().pending, true);
   assert.equal(journalFailure!.cleanupHandle.retry().pending, true);
   assert.equal(fault.attempts(), 2);
   assert.equal(fault.physicallyClosed(), 2);
-  assert.deepEqual(readFileSync(join(requests, 'client-requests.sqlite3')), originalDatabase);
+  assert.deepEqual(readFileSync(path), originalDatabase);
   // This injected fixture really closed its disposable FD; the consumer's
   // Unknown remains Unknown. Test teardown is not an operational close ACK.
   scratch.passed();

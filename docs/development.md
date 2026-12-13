@@ -44,20 +44,15 @@ MoonBit formatter. Complete the MoonBit setup below before running `check:spec`.
   [Connector generator](../scripts/connector-node-bundles.mts)
   [Generation freshness](../scripts/interface-generation-freshness.mts)
 
-### Checkpoint journal layout
+### Installed Checkpoint storage
 
-The Node Checkpoint journal uses the current private layout
-`actql-checkpoint-journal/0.1;model-call-provenance=1;effect-settlement=1;model-current-cut-link=1;model-current-cut-invalidation=1`.
-The [settlement design](design/effect-refusal-settlement.md) explains its
-observation-only claim and authority boundary.
+The installed Node Host stores Checkpoints in the combined Run journal. This
+retains the original Run, Checkpoint, Resolution, lease and cleanup records
+across restart. Reading those records grants no new execution authority.
 
-Historical saved-Run layouts are not supported. Use a fresh journal for the
-current implementation; there is no offline upgrade command. Startup refuses
-an unsupported layout with `UnsupportedCheckpointJournal` before schema writes.
-It never migrates, recreates, or deletes an existing journal automatically.
-Do not rewrite a layout marker or drop evidence tables to bypass this refusal.
-Current-layout restart preserves the same Run, Checkpoint, Resolution, resume
-intent and cleanup records; it does not grant new execution authority.
+Startup rejects unsupported roots before schema writes. The installed Host
+provides no offline upgrade command and does not convert older standalone
+Request or Checkpoint databases.
 
 ### MoonBit
 

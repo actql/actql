@@ -196,6 +196,18 @@ extern "js" fn node_read_model_evidence_bytes(
 ) -> Int32 = "readSync"
 
 ///|
+fn node_read_model_evidence_once(
+  fd : Int32,
+  buffer : Bytes,
+  offset : Int32,
+  length : Int32,
+) -> Result[Int32, @node_journal.HostError] {
+  @node_journal.attempt(() => {
+    node_read_model_evidence_bytes(fd, buffer, offset, length)
+  })
+}
+
+///|
 #external
 priv type NodeModelEvidenceDirectory
 
@@ -268,19 +280,20 @@ fn read_model_evidence_file_exact(
     @node_journal.abort_write(unavailable)
   }
   let body = Bytes::make(bytes, b'\x00')
-  for offset = 0; offset < bytes; {
-    let received = node_read_model_evidence_bytes(
-      fd,
-      body,
-      offset,
-      bytes - offset,
-    )
-    if received <= 0 {
+  match
+    @physical.read_exact(fd, body, node_read_model_evidence_once, cause => {
+      node_content_file_error_code(cause) == Some("EINTR")
+    }) {
+    Ok(_) => body
+    Err(ShortRead) => {
       @node_journal.abort_write(unavailable)
+      body
     }
-    continue offset + received
+    Err(ReadSystem(cause)) => {
+      @node_journal.abort_write(cause)
+      body
+    }
   }
-  body
 }
 
 ///|

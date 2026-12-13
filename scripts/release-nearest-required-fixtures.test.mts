@@ -101,7 +101,7 @@ test('static refusal texts retain both role-pair, nullable and dimension conditi
   assert.ok(refusals.find(item => item.name.includes('dimension-mismatch'))!.text.includes('VECTOR_CONCAT(q.embedding,q.embedding)'));
 });
 
-test('normal delivery preserves its ten-module closure, two original files and static imports', () => {
+test('normal delivery preserves its eleven-module closure, two original files and static imports', () => {
   const closure = (paths: readonly string[]) => {
     const delivered = new Set(paths.map(path => resolve(root, path)));
     const pending = [resolve(root, 'scripts/fixtures/release-nearest-required-worker.mjs')], seen = new Set();
@@ -114,8 +114,8 @@ test('normal delivery preserves its ten-module closure, two original files and s
     }
     return seen.size;
   };
-  assert.equal(closure(releaseNearestRequiredFixturePaths), 10);
-  assert.equal(releaseNearestRequiredFixturePaths.length, 12);
+  assert.equal(closure(releaseNearestRequiredFixturePaths), 11);
+  assert.equal(releaseNearestRequiredFixturePaths.length, 13);
   assert.throws(() => closure(releaseNearestRequiredFixturePaths.filter(path => !path.endsWith('nearest-required-public-input.mjs'))));
   for (const path of ['spec/frontend/fixtures/nearest-keep/common-minimal.program.json',
     'spec/frontend/fixtures/nearest-keep/expected-schema.json']) {

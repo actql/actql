@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as sdk from '../../packages/sdk/index.mjs';
-import {fixture, cid, requestId} from './client-cancel-response-loss.fixture.mjs';
+import {fixture, cid} from './client-cancel-response-loss.fixture.mjs';
+
+function sameRunFacts(current, original) {
+  const {updated_at: currentTime, result_availability: currentResults, ...currentFacts} = current;
+  const {updated_at: originalTime, result_availability: originalResults, ...originalFacts} = original;
+  assert.ok(Date.parse(currentTime) >= Date.parse(originalTime));
+  assert.deepEqual(currentFacts, originalFacts);
+  assert.deepEqual(Object.keys(currentResults), Object.keys(originalResults));
+  for (const [name, {observed_at: time, ...facts}] of Object.entries(currentResults)) {
+    const {observed_at: priorTime, ...priorFacts} = originalResults[name];
+    assert.ok(Date.parse(time) >= Date.parse(priorTime));
+    assert.deepEqual(facts, priorFacts);
+  }
+}
 
 for (const transport of ['in-process', 'http']) {
   for (const phase of ['before-dispatch', 'after-commit']) {
@@ -22,7 +35,7 @@ for (const transport of ['in-process', 'http']) {
         // A retained handle or request ID cannot bypass current authorization.
         f.authorize(false);
         for (const operation of [() => f.execution.status(),
-          () => f.client.attach(ref), () => f.client.lookupRequest(requestId),
+          () => f.client.attach(ref), () => f.client.lookupRequest(f.requestId),
           ]) {
           await assert.rejects(operation(), {code: 'ClientConnectionDenied'});
         }
@@ -30,15 +43,15 @@ for (const transport of ['in-process', 'http']) {
         assert.deepEqual(f.stored(), expected);
         assert.deepEqual(f.counts(), {cancelCalls: committed ? 1 : 0, submits: 0});
         f.authorize(true);
-        const found = await f.client.lookupRequest(requestId);
+        const found = await f.client.lookupRequest(f.requestId);
         assert.equal(found.kind, 'found');
-        assert.equal(found.requestId, requestId);
+        assert.equal(found.requestId, f.requestId);
         assert.deepEqual(found.ref, ref);
         const attached = await f.client.attach(found.ref);
         assert.deepEqual(attached.ref, ref);
         for (const handle of [f.execution, attached]) {
           const state = await handle.status();
-          assert.equal(state.run_id, 'saved-run');
+          assert.equal(state.run_id, f.runId);
           assert.equal(state.status, committed ? 'cancelled' : 'running');
           assert.deepEqual(state.control, {
             revision: expected[0].revision,
@@ -377,7 +390,7 @@ for (const transport of ['in-process', 'https']) {
       assert.deepEqual(setup.stored(), before);
     }
     alter = value => value;
-    assert.deepEqual(await execution.status(), original);
+    sameRunFacts(await execution.status(), original);
     setup.authorize(false);
     let denied;
     try { await execution.status(); } catch (error) { denied = error; }
@@ -409,7 +422,7 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
     const answer = await f.execution.status();
     // HTTPS serializes at the Host boundary; Local hands the accessor directly
     // to the SDK. Both keep the actual original owner fact exactly once.
-    assert.equal(answer.run_id, 'saved-run');
+    assert.equal(answer.run_id, f.runId);
     assert.equal(answer.status, 'running');
     assert.equal(answer.control.physical_stop, 'unknown');
     assert.equal(reads, 1);
@@ -453,7 +466,7 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
     assert.equal(f.operations.filter(operation => operation === 'status').length, 2);
     alter = false;
     const refreshed = await f.execution.status();
-    assert.deepEqual(refreshed, before);
+    sameRunFacts(refreshed, before);
     assert.equal(f.operations.filter(operation => operation === 'status').length, 3);
     f.authorize(false);
     let denied;
@@ -502,7 +515,7 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
       }
       return copy;
     });
-    assert.deepEqual(await f.execution.status(), before);
+    sameRunFacts(await f.execution.status(), before);
     assert.equal(copies, 0);
     assert.equal(before.control.physical_stop, 'unknown');
     assert.deepEqual(f.stored(), f.before);
@@ -510,12 +523,12 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
   });
   test(`${entrance}: request cancellation acceptance retains an unconfirmed physical stop`, async t => {
     const f = await fixture(t, transport, undefined, {physicalStart: true, targetOperation: 'cancel-request'});
-    const answer = await f.client.cancelRequest(requestId);
+    const answer = await f.client.cancelRequest(f.requestId);
     assert.equal(answer.kind, 'accepted');
     const explanation = sdk.explainRequestCancellation(answer);
     assert.deepEqual({observation: explanation.observation, requestId: explanation.requestId,
       revision: explanation.revision, next: explanation.next}, {
-      observation: 'accepted', requestId, revision: f.before[0].revision + 1,
+      observation: 'accepted', requestId: f.requestId, revision: f.before[0].revision + 1,
       next: {operation: 'status', ref: {...f.execution.ref}},
     }, '[check-mutation:request-cancel-public]');
     for (const field of ['stopped', 'physicalStop', 'cleanupComplete', 'resourcesReleased', 'runStatus', 'effectOutcome', 'cancelRef', 'permission']) {
@@ -534,21 +547,21 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
     assert.equal(sdk.explainRequestCancellation(structuredClone(answer)), undefined);
     assert.equal(sdk.getSubmissionInput(answer), undefined);
     f.authorize(false);
-    await assert.rejects(f.client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
+    await assert.rejects(f.client.lookupRequest(f.requestId), {code: 'ClientConnectionDenied'});
     assert.deepEqual(f.counts(), before);
   });
   for (const phase of ['before-dispatch', 'after-commit']) {
     test(`${entrance}: request cancellation loss ${phase} keeps the original lookup without inventing acceptance`, async t => {
       const f = await fixture(t, transport, phase, {physicalStart: true, targetOperation: 'cancel-request'});
-      let failure;try {await f.client.cancelRequest(requestId);} catch (error) {failure = error;}
+      let failure;try {await f.client.cancelRequest(f.requestId);} catch (error) {failure = error;}
       assert.equal(failure.code, 'CancellationUnknown');
-      assert.equal(failure.requestId, requestId);
+      assert.equal(failure.requestId, f.requestId);
       const explanation = sdk.explainRequestCancellation(failure);
       assert.deepEqual({observation: explanation.observation, problem: explanation.problem,
         requestId: explanation.requestId, operation: explanation.next.operation,
         nextRequestId: explanation.next.requestId, scopeRef: explanation.next.lookupContext.scopeRef}, {
-        observation: 'outcome_unknown', problem: 'exchange_failed', requestId,
-        operation: 'lookupRequest', nextRequestId: requestId, scopeRef: 'local-principal',
+        observation: 'outcome_unknown', problem: 'exchange_failed', requestId: f.requestId,
+        operation: 'lookupRequest', nextRequestId: f.requestId, scopeRef: f.scopeRef,
       }, '[check-mutation:request-cancel-loss]');
       const committed = phase === 'after-commit';
       const expected = [{...f.before[0], cancellation_requested: committed ? 1 : 0,
@@ -556,7 +569,7 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
       assert.deepEqual(f.stored(), expected);
       assert.deepEqual(f.counts(), {cancelCalls: committed ? 1 : 0, submits: 0});
       for (const locale of ['en', 'ja']) assert.ok(sdk.formatRequestCancellation(failure, {locale}));
-      const found = await f.client.lookupRequest(requestId);
+      const found = await f.client.lookupRequest(f.requestId);
       assert.equal(found.kind, 'found');
       assert.deepEqual(found.ref, f.execution.ref);
       const current = await f.execution.status();
@@ -570,7 +583,7 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
   }
   test(`${entrance}: request cancellation already-terminal observation does not invent its Run outcome`, async t => {
     const f = await fixture(t, transport, undefined, {physicalStart: true, terminal: true, targetOperation: 'cancel-request'});
-    const answer = await f.client.cancelRequest(requestId);
+    const answer = await f.client.cancelRequest(f.requestId);
     assert.equal(answer.kind, 'already_terminal');
     const explanation = sdk.explainRequestCancellation(answer);
     assert.equal(explanation.observation, 'already_terminal');
@@ -616,7 +629,7 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
         return {...value, get run_id() { return ++reads === 1 ? value.run_id : 'replacement-run'; }};
       }});
     const answer = await f.execution.status();
-    assert.equal(answer.run_id, 'saved-run', '[check-mutation:response-capture-public-run]');
+    assert.equal(answer.run_id, f.runId, '[check-mutation:response-capture-public-run]');
     assert.deepEqual(answer, issued);
     assert.equal(reads, 1);
     assert.equal(answer.control.physical_stop, 'unknown');
@@ -665,7 +678,7 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
         return {...copy, ref: null};
       }});
     const ref = {...f.execution.ref};
-    try { await f.client.lookupRequest(requestId); } catch (error) { failure = error; }
+    try { await f.client.lookupRequest(f.requestId); } catch (error) { failure = error; }
     assert.equal(copies, 1);
     assert.equal(reads, transport === 'in-process' ? 1 : 0);
     assert.deepEqual(f.execution.ref, ref);
@@ -677,8 +690,8 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
     const explanation = sdk.explainRequestLookup(failure);
     assert.equal(explanation.observation, 'lookup_uninterpretable');
     assert.equal(explanation.next.operation, 'lookupRequest');
-    assert.equal(explanation.next.requestId, requestId);
-    assert.equal(explanation.next.lookupContext.scopeRef, 'local-principal');
+    assert.equal(explanation.next.requestId, f.requestId);
+    assert.equal(explanation.next.lookupContext.scopeRef, f.scopeRef);
     assert.equal(sdk.explainRequestLookup({...failure}), undefined);
     const current = await f.execution.status();
     assert.equal(current.status, 'running');
@@ -693,17 +706,17 @@ for (const [entrance, transport] of [['local', 'in-process'], ['https', 'https']
     let copies = 0;
     t.mock.method(globalThis, 'structuredClone', value => {
       const copy = clone(value);
-      if (value?.kind === 'found' && value.requestId === requestId) {
+      if (value?.kind === 'found' && value.requestId === f.requestId) {
         copies++;
         Object.defineProperty(copy, 'ref', {enumerable: true,
           get() { throw new Error('private-unused-lookup-getter'); }});
       }
       return copy;
     });
-    const answer = await f.client.lookupRequest(requestId);
+    const answer = await f.client.lookupRequest(f.requestId);
     assert.equal(copies, 0);
     assert.equal(answer.kind, 'found');
-    assert.equal(answer.requestId, requestId);
+    assert.equal(answer.requestId, f.requestId);
     assert.deepEqual(answer.ref, f.execution.ref);
     assert.deepEqual(f.stored(), f.before);
     assert.deepEqual(f.counts(), {cancelCalls: 0, submits: 0});

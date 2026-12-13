@@ -5,12 +5,12 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {existsSync, readFileSync} from 'node:fs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
+import {openCombinedSqliteTestJournal, type CombinedSqliteTestOptions} from './fixtures/combined-sqlite-journal.fixture.mjs';
 import {boundedPrimarySql as boundedOriginalSql, boundedJournalWalFrames as boundedOriginalWal}
   from './client-request-journal-sql.mjs';
 import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 
-type Journal = ReturnType<typeof openClientRequestJournal>;
+type Journal = ReturnType<typeof openCombinedJournal>;
 type SqlPort = ReturnType<typeof boundedOriginalSql>;
 type SqlFields = Record<string, SQLOutputValue>;
 type SqlArguments = (SQLInputValue | Record<string, SQLInputValue>)[];
@@ -42,16 +42,20 @@ const ref = {namespaceId: 'missing', authorityScopeCid: 'sha256:' + 'a'.repeat(6
 async function fixture() {
   const scratch = await createOwnedScratch({parent: fileURLToPath(new URL('../../_build/', import.meta.url)),
     prefix: 'journal-execution-bound-', label: 'actual primary SQLite statement/cursor custody'});
-  return {scratch, directory: join(scratch.path, 'requests')};
+  return {scratch, directory: join(scratch.path, 'client.sqlite3')};
 }
-function instrument(action: (state: NativeObservation) => void, {cursorFailure = false, firstClosePending = false} = {}) {
+function instrument(action: (state: NativeObservation) => void,
+  {cursorFailure = false, firstClosePending = false, primaryPath}: {
+    cursorFailure?: boolean; firstClosePending?: boolean; primaryPath?: string;
+  } = {}) {
   const open = DatabaseSync.prototype.open, prepare = DatabaseSync.prototype.prepare;
   const close = DatabaseSync.prototype.close;
   const state: NativeObservation = {nativeCalls: 0, nativeAll: 0, maxCursorSteps: 0, closes: 0,
     preparations: []};
   DatabaseSync.prototype.open = function(this: DatabaseSync) {
-    state.database = this;
-    return Reflect.apply(open, this, []);
+    const result = Reflect.apply(open, this, []);
+    if (primaryPath === undefined || this.location() === primaryPath) state.database = this;
+    return result;
   };
   DatabaseSync.prototype.close = function(this: DatabaseSync) {
     if (this !== state.database) return Reflect.apply(close, this, []);
@@ -98,27 +102,38 @@ function instrument(action: (state: NativeObservation) => void, {cursorFailure =
   }
 }
 function options(primaryExecutionLimits = execution) {
-  return {maxDatabaseBytes: 1024 * 1024, primarySqlLimits, primaryExecutionLimits};
+  return {maxDatabaseBytes: 1024 * 1024, maxWalFrames: 200000, primarySqlLimits, primaryExecutionLimits};
+}
+
+function openCombinedJournal(path: string, selected: CombinedSqliteTestOptions = options(),
+  kind: 'fresh' | 'existing' = 'fresh') {
+  const {primary, close} = openCombinedSqliteTestJournal(path, selected, kind);
+  return {close, readAbsent(reference: typeof ref) {
+    const namespace = reference.namespaceId;
+    return primary.selectedSql!.database.prepare(
+      'SELECT revision FROM main.actql_records WHERE namespace = ? AND record_key = ?')
+      .get(namespace, reference.runDefinitionCid);
+  }};
 }
 
 test('selected Journal reuses one original statement for repeated exact SQL without spending another preparation allowance', async () => {
   const {scratch, directory} = await fixture();
-  openClientRequestJournal(directory).close();
+  openCombinedJournal(directory).close();
   instrument(state => {
     const sqlLimits = {...primarySqlLimits, maxPreparedStatements: 70};
-    const journal = openClientRequestJournal(directory, {...options(), primarySqlLimits: sqlLimits});
+    const journal = openCombinedJournal(directory, {...options(), primarySqlLimits: sqlLimits}, 'existing');
     sqlLimits.maxPreparedStatements = 10000;
     try {
       const before = state.preparations.length;
       for (let index = 0; index < 100; index++) {
-        assert.equal(journal.lookupReconciliationState({...ref, namespaceId: 'missing-' + index}), undefined);
+        assert.equal(journal.readAbsent({...ref, namespaceId: 'missing-' + index}), undefined);
       }
       assert.equal(state.preparations.length - before, 1);
       assert.ok(state.preparations.length <= 70);
       assert.equal(state.nativeAll, 0);
     } finally { journal.close(); }
     assert.equal(state.database?.isOpen, false);
-  });
+  }, {primaryPath: directory});
   scratch.passed();
 });
 
@@ -743,26 +758,26 @@ test('failed native writes keep their WAL write charge and cannot borrow termina
 
 test('selected primary metadata uses original bounded cursors instead of native All vectors', async () => {
   const {scratch, directory} = await fixture();
-  openClientRequestJournal(directory).close();
+  openCombinedJournal(directory).close();
   instrument(state => {
-    const journal = openClientRequestJournal(directory, options());
-    try { assert.equal(journal.lookupReconciliationState(ref), undefined); }
+    const journal = openCombinedJournal(directory, options(), 'existing');
+    try { assert.equal(journal.readAbsent(ref), undefined); }
     finally { journal.close(); }
     assert.equal(state.nativeAll, 0); assert.ok(state.maxCursorSteps > 1);
     assert.equal(state.database?.isOpen, false);
-  });
+  }, {primaryPath: directory});
   scratch.passed();
 });
 
 test('row overflow retains only its bounded result and one native lookahead before original close', async () => {
   const {scratch, directory} = await fixture();
-  openClientRequestJournal(directory).close();
+  openCombinedJournal(directory).close();
   instrument(state => {
-    assert.throws(() => openClientRequestJournal(directory,
-      options({...execution, maxResultRows: 1})), {code: 'ClientRequestJournalSqlUnavailable'});
+    assert.throws(() => openCombinedJournal(directory,
+      options({...execution, maxResultRows: 1}), 'existing'), {code: 'ClientRequestJournalSqlUnavailable'});
     assert.equal(state.nativeAll, 0); assert.equal(state.maxCursorSteps, 2);
     assert.equal(state.database?.isOpen, false);
-  });
+  }, {primaryPath: directory});
   scratch.passed();
 });
 
@@ -772,14 +787,14 @@ test('unsupported original bind extent refuses before native statement invocatio
     // Startup now admits the complete own usage-schema name vector. The
     // selected namespace remains within its 256-code-unit public field bound.
     const limits = {...execution, maxParameterBytes: 512};
-    const journal = openClientRequestJournal(directory, options(limits));
+    const journal = openCombinedJournal(directory, options(limits));
     limits.maxParameterBytes = 100000;
     try {
       const before = state.nativeCalls;
-      assert.throws(() => journal.lookupReconciliationState({...ref, namespaceId: '界'.repeat(256)}),
+      assert.throws(() => journal.readAbsent({...ref, namespaceId: '界'.repeat(256)}),
         {code: 'ClientRequestJournalSqlUnavailable'});
       assert.equal(state.nativeCalls, before);
-      assert.equal(journal.lookupReconciliationState(ref), undefined);
+      assert.equal(journal.readAbsent(ref), undefined);
       assert.equal(state.nativeCalls, before + 1);
     } finally { journal.close(); }
     assert.equal(state.database?.isOpen, false);
@@ -790,18 +805,18 @@ test('unsupported original bind extent refuses before native statement invocatio
 test('completed cached Journal reads retain one statement and operand refusal leaves the same original usable', async () => {
   const {scratch, directory} = await fixture();
   instrument(state => {
-    const journal = openClientRequestJournal(directory, options({...execution, maxParameterBytes: 512}));
+    const journal = openCombinedJournal(directory, options({...execution, maxParameterBytes: 512}));
     try {
       const calls = state.nativeCalls, prepared = state.preparations.length;
       for (let index = 0; index < 128; index++) {
-        assert.equal(journal.lookupReconciliationState(ref), undefined);
+        assert.equal(journal.readAbsent(ref), undefined);
       }
       assert.equal(state.nativeCalls, calls + 128);
       assert.equal(state.preparations.length, prepared + 1);
-      assert.throws(() => journal.lookupReconciliationState({...ref, namespaceId: '界'.repeat(256)}),
+      assert.throws(() => journal.readAbsent({...ref, namespaceId: '界'.repeat(256)}),
         {code: 'ClientRequestJournalSqlUnavailable'});
       assert.equal(state.nativeCalls, calls + 128);
-      assert.equal(journal.lookupReconciliationState(ref), undefined);
+      assert.equal(journal.readAbsent(ref), undefined);
       assert.equal(state.nativeCalls, calls + 129);
       assert.equal(state.preparations.length, prepared + 1);
     } finally { journal.close(); }
@@ -812,13 +827,18 @@ test('completed cached Journal reads retain one statement and operand refusal le
 
 test('failed original cursor close and pending database close retain the same native connection until its close ACK', async () => {
   const {scratch, directory} = await fixture();
-  openClientRequestJournal(directory).close();
+  openCombinedJournal(directory).close();
   instrument(state => {
     let failure: unknown;
-    try { openClientRequestJournal(directory, options()); } catch (cause) { failure = cause; }
+    try { openCombinedJournal(directory, options(), 'existing'); } catch (cause) { failure = cause; }
     assert(failure instanceof Error && 'primaryFailure' in failure && 'cleanupHandle' in failure);
     assert.equal(errorCode(failure), 'SqliteJournalInitializationCleanupPending');
-    assert.equal(errorCode(failure.primaryFailure), 'ClientRequestJournalSqlCleanupPending');
+    const transaction = failure.primaryFailure;
+    assert(transaction instanceof Error && 'outcome' in transaction && 'connectionUsable' in transaction);
+    assert.equal(errorCode(transaction), 'LocalSqliteStoreRollbackFailed');
+    assert.equal(transaction.outcome, 'unknown');
+    assert.equal(transaction.connectionUsable, false);
+    assert.equal(errorCode(transaction.cause), 'ClientRequestJournalSqlCleanupPending');
     const handle = failure.cleanupHandle;
     assert(handle && typeof handle === 'object' && 'status' in handle && 'retry' in handle &&
       typeof handle.status === 'function' && typeof handle.retry === 'function');
@@ -828,7 +848,7 @@ test('failed original cursor close and pending database close retain the same na
     assert.equal(handle.retry().pending, false);
     assert.equal(state.database?.isOpen, false); assert.equal(state.closes, 2);
     assert.equal(handle.retry().pending, false); assert.equal(state.closes, 2);
-  }, {cursorFailure: true, firstClosePending: true});
+  }, {cursorFailure: true, firstClosePending: true, primaryPath: directory});
   scratch.passed();
 });
 
@@ -844,24 +864,24 @@ test('selected preparation current callback cannot reenter the same Journal befo
       if (!inputRead) {inputRead = true; armed = true;}
       return ref.namespaceId;
     }};
-    journal = openClientRequestJournal(directory, {...options(), primaryCurrent() {
+    journal = openCombinedJournal(directory, {...options(), primaryCurrent() {
       if (!armed) return;
       currentReads++;
       armed = false;
       nestedAttempts++;
-      try { journal.lookupReconciliationState(ref); }
+      try { journal.readAbsent(ref); }
       catch (cause) { nestedFailure = cause; }
     }});
     try {
       const before = state.nativeCalls, prepared = state.preparations.length;
-      assert.equal(journal.lookupReconciliationState(selectedRef), undefined);
+      assert.equal(journal.readAbsent(selectedRef), undefined);
       assert.equal(inputRead, true);
       assert.equal(nestedAttempts, 1);
       assert.equal(currentReads, 1);
       assert.equal(errorCode(nestedFailure), 'ClientRequestJournalSqlCleanupPending');
       assert.equal(state.nativeCalls, before + 1);
       assert.equal(state.preparations.length, prepared + 1);
-      assert.equal(journal.lookupReconciliationState(ref), undefined);
+      assert.equal(journal.readAbsent(ref), undefined);
       assert.equal(state.nativeCalls, before + 2);
     } finally { journal.close(); }
     assert.equal(state.database?.isOpen, false);
@@ -873,7 +893,7 @@ test('selected preparation current callback cannot reenter the same Journal befo
 // cannot silently revive a different admission contract.
 test('obsolete statement call ceilings refuse before filesystem acquisition', async () => {
   const {scratch, directory} = await fixture();
-  assert.throws(() => openClientRequestJournal(directory,
+  assert.throws(() => openCombinedJournal(directory,
     options(Object.assign({...execution}, {maxStatementCalls: 1000}))),
     {code: 'InvalidClientRequestJournalConfiguration'});
   assert.equal(existsSync(directory), false);

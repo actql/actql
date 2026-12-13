@@ -1,102 +1,76 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {randomBytes} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {openClientRequestJournal} from './client-request-journal.mjs';
 import {issueNodeClientSubmissionEpoch} from './client-submission.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
+import {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
+import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
 
 const authorityScopeCid = `sha256:${'a'.repeat(64)}`;
 const otherAuthority = `sha256:${'b'.repeat(64)}`;
 const issuedAt = 1_800_000_000_000;
-const publication = runtimeCore(moon).publicationControl;
-const digest = body => `sha256:${createHash('sha256').update(JSON.stringify(body)).digest('hex')}`;
-const request = requestId => moon.clientRequestAdmitRecord(authorityScopeCid, requestId,
-  'sha256:f3514c8f22c6d72818a167ca3341b3c945397042351c51a5982d7abc881a298c',
-  'sha256:c183484727a250f184812053fce437f9b9c90ca889a7a7505a9f9791d84a7b52',
-  `sha256:${'b'.repeat(64)}`,
-  digest({authority_scope_cid: authorityScopeCid, caller_request_id: requestId,
-    version: 'actql-logical-request/0.1'}),
-  'sha256:d526e372e357f6bbd1d804e385fc8d88fad9e538ec5a70058f1205af9a0a7d9d');
-const definition = () => publication.seal('run_definition', JSON.stringify({
-  version: 'actql-run-definition/0.1', scope_id: 'epoch-scope', run_id: 'epoch-run',
-  compiled_plan_cid: `sha256:${'1'.repeat(64)}`,
-  invocation_template_cid: `sha256:${'2'.repeat(64)}`,
-  authorization_context_cid: `sha256:${'3'.repeat(64)}`,
-  input_artifact_set_cid: `sha256:${'4'.repeat(64)}`,
-  created_at: '2026-10-07T00:00:00.000Z', valid_until: '2098-01-01T00:00:00.000Z',
-}), {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64});
 
-async function fixture(t) {
-  const path = await mkdtemp(join(tmpdir(), 'actql-d-submission-epoch-'));
-  t.after(() => rm(path, {recursive: true, force: true}));
-  let now = issuedAt;
-  let journal;
-  const open = () => journal = openClientRequestJournal(path, {
-    submissionEpochTtlMs: 1000, submissionEpochNow: () => now,
+function combinedEpoch(t, databasePath = ':memory:') {
+  const database = new DatabaseSync(databasePath);
+  t.after(() => {if (database.isOpen) database.close();});
+  const epoch = bindNodeSubmissionEpochCustody(moon);
+  const profile = {maxReservations: 1n, epochAuthority: epoch.profile};
+  const store = bindLocalSqliteStore(database, () => undefined, {
+    role: 'combined', kind: 'fresh', profile,
+    seed(rows) {
+      const key = randomBytes(32);
+      try {
+        rows.insert({namespace: 'client_submission_epoch', key: 'authority'}, epoch.encode(key, BigInt(issuedAt)));
+        rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});
+      } finally { key.fill(0); }
+    },
   });
-  open();
-  t.after(() => journal.close());
-  return {path, get journal() {return journal;},
-    now: value => {now = value;}, restart() {journal.close(); open();}};
-}
-
-function verify(journal, epoch, fields = {}) {
-  return journal.verifySubmissionEpoch(epoch, {
-    authorityScopeCid, currentAuthorization: true, purpose: 'admit', ...fields,
-  }, moon);
+  const fundBody = bytes => journalNonnegativeI64(bytes) <= epoch.profile.maxBodyBytes;
+  const issuer = installNodeSubmissionEpochIssuer(moon, {epoch, store},
+    {fundBody, submissionEpochNow: () => issuedAt, submissionEpochTtlMs: 1000});
+  const verify = (selected, candidate, scope = authorityScopeCid) =>
+    selected.read(rows => epoch.withOriginal(rows, fundBody, authority =>
+      epoch.selectClock(authority, JSON.stringify(candidate), scope, BigInt(issuedAt), undefined)));
+  return Object.freeze({database, issue: issuer.issueSubmissionEpoch,
+    reopen(db) {
+      return bindLocalSqliteStore(db, () => undefined, {role: 'combined', kind: 'existing', profile});
+    },
+    verify: (candidate, scope) => verify(store, candidate, scope),
+    verifyRetained: verify,
+    count: () => database.prepare(`SELECT count(*) AS n FROM actql_records
+      WHERE namespace = 'client_submission_epoch'`).get().n});
 }
 
 test('Node epoch issuance passes boolean authorization and rejects truthy non-booleans', async t => {
-  const f = await fixture(t);
+  const original = combinedEpoch(t);
   const epoch = await issueNodeClientSubmissionEpoch({
     moon,
     authorizedScope: () => ({authorityScopeCid, namespaceId: 'epoch-scope'}),
     journal: {
       issueSubmissionEpoch(fields, runtime) {
         assert.equal(fields.currentAuthorization, true);
-        return f.journal.issueSubmissionEpoch(fields, runtime);
+        assert.equal(runtime, moon);
+        return original.issue(fields);
       },
     },
   }, {principalId: 'epoch-user',
     connection: {mode: 'local', owner: 'local', durability: 'durable', consentRefs: [], runners: []}});
-  assert.equal(verify(f.journal, epoch).validity, 'admissible');
-
-  for (const currentAuthorization of [1, 'true', {}]) {
-    assert.throws(() => f.journal.issueSubmissionEpoch({authorityScopeCid, currentAuthorization}, moon),
+  assert.equal(original.verify(epoch).validity, 'admissible');
+  for (const currentAuthorization of [false, 1, 'true', {}]) {
+    assert.throws(() => original.issue({authorityScopeCid, currentAuthorization}),
       {code: 'ClientSubmissionEpochUnauthorized'});
   }
+  assert.equal(original.count(), 1);
 });
-
-test('submission epoch expiry survives restart and a backwards clock', async t => {
-  const f = await fixture(t);
-  const epoch = f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: true}, moon);
-  assert.equal(epoch.notBefore, issuedAt);
-  assert.equal(epoch.expiresAt, issuedAt + 1000);
-  assert.equal(verify(f.journal, epoch).validity, 'admissible');
-  f.now(issuedAt + 999);
-  assert.equal(verify(f.journal, epoch).validity, 'admissible');
-  f.now(issuedAt + 1000);
-  assert.equal(verify(f.journal, epoch).validity, 'expired');
-  f.restart();
-  f.now(issuedAt);
-  assert.equal(verify(f.journal, epoch).validity, 'expired');
-  // Lookup preserves the original identity even after admission expires.
-  const found = verify(f.journal, epoch, {purpose: 'lookup'});
-  assert.equal(found.validity, 'expired');
-  assert.deepEqual(found.epoch, epoch);
-});
-
-test('submission epoch authentication binds authority, interval and issuing Host', async t => {
-  const f = await fixture(t);
-  const other = await fixture(t);
-  const epoch = f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: true}, moon);
+test('submission epoch authentication binds authority, interval and issuing Host', t => {
+  const original = combinedEpoch(t);
+  const other = combinedEpoch(t);
+  const epoch = original.issue({authorityScopeCid, currentAuthorization: true});
   for (const changed of [
     {...epoch, authorityScopeCid: otherAuthority},
     {...epoch, epochNonce: 'c'.repeat(64)},
@@ -107,141 +81,80 @@ test('submission epoch authentication binds authority, interval and issuing Host
     {...epoch, expiresAt: null},
     {...epoch, extra: 'unbound'},
     {...epoch, version: 'unknown'},
-  ]) assert.throws(() => verify(f.journal, changed),
+  ]) assert.throws(() => original.verify(changed),
     {code: 'ClientSubmissionEpochUnverifiable'});
-  assert.throws(() => verify(other.journal, epoch),
+  assert.throws(() => other.verify(epoch),
     {code: 'ClientSubmissionEpochUnverifiable'});
-  assert.throws(() => verify(f.journal, epoch, {authorityScopeCid: otherAuthority}),
+  assert.throws(() => original.verify(epoch, otherAuthority),
     {code: 'ClientSubmissionEpochScopeMismatch'});
-  assert.throws(() => verify(f.journal, epoch, {currentAuthorization: false}),
-    {code: 'ClientSubmissionEpochUnauthorized'});
-  assert.throws(() => f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: false}, moon), {code: 'ClientSubmissionEpochUnauthorized'});
 });
 
-test('submission epoch validation retains constant storage and exact nonce identity', async t => {
-  const f = await fixture(t);
-  const first = f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: true}, moon);
-  const second = f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: true}, moon);
-  const original = f.journal.submissionIdentity(first, 'original-request', {
-    authorityScopeCid, currentAuthorization: true, purpose: 'admit'}, moon);
-  assert.equal(original.validity, 'admissible');
-  f.restart();
-  assert.deepEqual(f.journal.submissionIdentity(first, 'original-request', {
-    authorityScopeCid, currentAuthorization: true, purpose: 'lookup'}, moon), original);
-  assert.notEqual(f.journal.submissionIdentity(second, 'original-request', {
-    authorityScopeCid, currentAuthorization: true, purpose: 'admit'}, moon).requestId,
-  original.requestId);
-  assert.notEqual(f.journal.submissionIdentity(first, 'another-request', {
-    authorityScopeCid, currentAuthorization: true, purpose: 'admit'}, moon).requestId,
-  original.requestId);
-  const db = new DatabaseSync(join(f.path, 'client-requests.sqlite3'));
-  try {
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM client_submission_epoch_authority').get().n, 1);
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);
-  } finally {db.close();}
-  assert.throws(() => f.journal.submissionIdentity(first, 'e\u0301', {
-    authorityScopeCid, currentAuthorization: true, purpose: 'admit'}, moon),
-  {code: 'InvalidClientSubmissionNonce'});
-});
-
-test('submission epoch validation material is not reconstructed after loss', async t => {
-  const f = await fixture(t);
-  const epoch = f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: true}, moon);
-  const db = new DatabaseSync(join(f.path, 'client-requests.sqlite3'));
-  try {db.exec('DELETE FROM client_submission_epoch_authority');}
-  finally {db.close();}
-  assert.throws(() => verify(f.journal, epoch),
-    {code: 'ClientSubmissionEpochCustodyLost'});
-  f.journal.close();
-  assert.throws(() => openClientRequestJournal(f.path),
-    {code: 'UnknownClientRequestJournalFormat'});
-});
-
-for (const loss of ['marker', 'key', 'schema']) {
-  test(`partial submission epoch ${loss} is refused without rebuilding validation material`, async t => {
-    const f = await fixture(t);
-    f.journal.issueSubmissionEpoch({authorityScopeCid, currentAuthorization: true}, moon);
-    f.journal.close();
-    const database = join(f.path, 'client-requests.sqlite3');
-    if (loss === 'marker') await rm(join(f.path, 'submission-epoch-format.json'));
-    else {
-      const db = new DatabaseSync(database);
-      try {
-        if (loss === 'key') db.exec("UPDATE client_submission_epoch_authority SET authentication_key = 'lost'");
-        else db.exec('ALTER TABLE client_submission_epoch_authority RENAME COLUMN observed_at TO foreign_time');
-      } finally {db.close();}
-    }
-    const before = await readFile(database);
-    assert.throws(() => openClientRequestJournal(f.path), {code: 'UnknownClientRequestJournalFormat'});
-    assert.deepEqual(await readFile(database), before);
-  });
+function requestIdentity(epoch, nonce) {
+  const parsed = moon.clientSubmissionEpoch(epoch.authorityScopeCid, epoch.epochNonce, epoch.notBefore, epoch.expiresAt);
+  assert.ok(parsed);
+  return moon.clientSubmissionRequestId(parsed, nonce);
 }
 
-test('expired submission admission never invokes the Run issuer', async t => {
-  const f = await fixture(t);
-  const epoch = f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: true}, moon);
-  const binding = {epoch, nonce: 'expired-request', currentAuthorization: true};
-  const original = request(f.journal.submissionIdentity(epoch, binding.nonce, {
-    authorityScopeCid, currentAuthorization: true, purpose: 'admit'}, moon).requestId);
-  assert.ok(original);
-  f.now(issuedAt + 1000);
-  let issued = 0;
-  await assert.rejects(f.journal.admitOrLookupDefinition(original, {
-    namespaceId: 'namespace-a', lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-    submission: binding, issueDefinition: () => {issued++; return definition();},
-  }, moon, publication), {code: 'ClientSubmissionEpochExpired'});
-  assert.equal(issued, 0);
-});
-
-test('submission expiry is rechecked atomically after awaited issuance', async t => {
-  const f = await fixture(t);
-  const epoch = f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: true}, moon);
-  const binding = {epoch, nonce: 'awaited-request', currentAuthorization: true};
-  const original = request(f.journal.submissionIdentity(epoch, binding.nonce, {
-    authorityScopeCid, currentAuthorization: true, purpose: 'admit'}, moon).requestId);
-  assert.ok(original);
-  await assert.rejects(f.journal.admitOrLookupDefinition(original, {
-    namespaceId: 'namespace-a', lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-    submission: binding, issueDefinition: async () => {
-      await Promise.resolve(); f.now(issuedAt + 1000); return definition();
-    },
-  }, moon, publication), {code: 'ClientSubmissionEpochExpired'});
-  const db = new DatabaseSync(join(f.path, 'client-requests.sqlite3'));
+test('submission epoch validation retains constant storage and exact nonce identity', async t => {
+  const {databasePath, original} = await combinedEpochFile(t);
+  const authorization = {authorityScopeCid, currentAuthorization: true};
+  const first = original.issue(authorization);
+  const second = original.issue(authorization);
+  assert.equal(original.verify(first).validity, 'admissible');
+  const identity = requestIdentity(first, 'original-request');
+  assert.equal(typeof identity, 'string');
+  original.database.close();
+  const cold = new DatabaseSync(databasePath);
   try {
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);
-    assert.equal(db.prepare('SELECT issued_count FROM client_submission_custody').get().issued_count, 0);
-    assert.equal(db.prepare('SELECT observed_at FROM client_submission_epoch_authority').get().observed_at,
-      issuedAt + 1000);
-  } finally {db.close();}
-  f.restart(); f.now(issuedAt);
-  assert.equal(verify(f.journal, epoch).validity, 'expired');
+    const retained = original.reopen(cold);
+    assert.equal(original.verifyRetained(retained, first).validity, 'admissible');
+    assert.equal(original.verifyRetained(retained, second).validity, 'admissible');
+    assert.equal(requestIdentity(first, 'original-request'), identity);
+    assert.notEqual(requestIdentity(second, 'original-request'), identity);
+    assert.notEqual(requestIdentity(first, 'another-request'), identity);
+    assert.equal(requestIdentity(first, 'e\u0301'), undefined);
+    assert.equal(cold.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_submission_epoch'").get().n, 1);
+    assert.equal(cold.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get().n, 0);
+  } finally {cold.close();}
 });
 
-test('retained acceptance is identified after epoch expiry without issuing another Run', async t => {
-  const f = await fixture(t);
-  const epoch = f.journal.issueSubmissionEpoch({authorityScopeCid,
-    currentAuthorization: true}, moon);
-  const binding = {epoch, nonce: 'retained-request', currentAuthorization: true};
-  const original = request(f.journal.submissionIdentity(epoch, binding.nonce, {
-    authorityScopeCid, currentAuthorization: true, purpose: 'admit'}, moon).requestId);
-  assert.ok(original);
-  let issued = 0;
-  const options = {namespaceId: 'namespace-a', lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-    submission: binding, issueDefinition: () => {issued++; return definition();}};
-  const first = await f.journal.admitOrLookupDefinition(original, options, moon, publication);
-  assert.equal(first.inserted, true);
-  f.now(issuedAt + 1000); f.restart();
-  const second = await f.journal.admitOrLookupDefinition(original, options, moon, publication);
-  assert.equal(second.inserted, false);
-  assert.deepEqual(second.ref, first.ref);
-  assert.equal(issued, 1);
-  await assert.rejects(f.journal.admitOrLookupDefinition(original, {
-    ...options, submission: {...binding, nonce: 'different-request'},
-  }, moon, publication), {code: 'ClientSubmissionIdentityMismatch'});
+async function combinedEpochFile(t) {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-epoch-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const databasePath = join(directory, 'client.sqlite3');
+  return {databasePath, original: combinedEpoch(t, databasePath)};
+}
+
+test('submission epoch validation material is not reconstructed after loss', async t => {
+  const {databasePath, original} = await combinedEpochFile(t);
+  const epoch = original.issue({authorityScopeCid, currentAuthorization: true});
+  original.database.exec("DELETE FROM actql_records WHERE namespace = 'client_submission_epoch'");
+  assert.throws(() => original.verify(epoch), {message: 'ClientSubmissionEpochCustodyLost'});
+  original.database.close();
+  const before = await readFile(databasePath);
+  const cold = new DatabaseSync(databasePath);
+  try {
+    assert.throws(() => original.reopen(cold), {code: 'UnknownSqliteJournalFormat'});
+    assert.deepEqual(await readFile(databasePath), before);
+  } finally {cold.close();}
 });
+
+for (const loss of ['key', 'schema']) {
+  test(`partial submission epoch ${loss} is refused without rebuilding validation material`, async t => {
+    const {databasePath, original} = await combinedEpochFile(t);
+    original.issue({authorityScopeCid, currentAuthorization: true});
+    if (loss === 'key') {
+      original.database.exec(`UPDATE actql_records SET body = X'00'
+        WHERE namespace = 'client_submission_epoch' AND record_key = 'authority'`);
+    } else {
+      original.database.exec('DROP INDEX actql_client_run_definition_unique');
+    }
+    original.database.close();
+    const before = await readFile(databasePath);
+    const cold = new DatabaseSync(databasePath);
+    try {
+      assert.throws(() => original.reopen(cold), {code: 'UnknownSqliteJournalFormat'});
+      assert.deepEqual(await readFile(databasePath), before);
+    } finally {cold.close();}
+  });
+}

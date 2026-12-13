@@ -5,8 +5,8 @@ import {explainCancellation, formatCancellation} from '../../packages/sdk/index.
 
 const safeHint = 'Keep the original cancellation reference and use a currently authorized lookup. This invocation outcome does not establish another invocation\'s outcome, grant permission to resend, or confirm physical stop, external Effects or resource release.';
 
-// Reuse the existing real journal and installed ingress fixture. Its separate
-// SQLite connection observes committed facts independently of the public DTO.
+// Reuse the installed combined Host. Its separate SQLite connection
+// observes committed facts independently of the public response.
 for (const transport of ['in-process', 'https']) {
   test(`${transport}: Refused is invocation-local and does not consume cancellation custody`, async t => {
     const f = await fixture(t, transport);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
-import {createCheckpointComputationSource, createCheckpointSourceSelection}
+import {openComputationSourceAuthorization, createCheckpointSourceSelection}
   from './client-checkpoint-computation-source.mjs';
 
 // Actual continuation caller and Checkpoint Source method, with explicit
@@ -21,9 +21,10 @@ function fixture(coordinates = [0, 1, 2].map(task => ({stage: task, input: 0, ta
   const installedSource = createCheckpointSourceSelection({sources: [configuration],
     installedSources: [{configuration, gate: {configurationCid: 'original-config',
       contextCid: 'original-context'}}]});
-  const {computationSourceAuthorization} = createCheckpointComputationSource({installedSource,
+  const authority = {installedSource,
     accountConstruction, authorityScopeCid: 'original-authority', ownerPrincipal: 'original-principal',
-    journal: {}, decisionOptions: {}, authorities: [], binding: {}, evidence: {},
+    journalPort: {}, decisionOptions: {}, authorities: [], binding: {},
+    hold() {assert.fail('This gate must not persist evidence');},
     now: Date.now, maxReviewBytes: 65536, checkpointTtlMs: 60000,
     async createLocalAuthorizationGate(options) {
       assert.equal(options.accountConstruction, accountConstruction);
@@ -39,10 +40,10 @@ function fixture(coordinates = [0, 1, 2].map(task => ({stage: task, input: 0, ta
         }, close() {events.push('gate-close');}};
       gates.push(gate);
       return gate;
-    }});
-  const checkpoints = {journal: {}, computationSourceAuthorization,
-    async retireComputationSources(runId) {assert.equal(runId, 'original-run');}};
-  const continuation = acquiredEffectContinuation({moon: {}, checkpoints,
+    }};
+  const continuation = acquiredEffectContinuation({moon: {},
+    authorizeSource: input => openComputationSourceAuthorization(authority, input),
+    sourceCaptures: {async retireComputationSources(runId) {assert.equal(runId, 'original-run');}},
     acquired: {prepared, runDefinition: definition,
       control: {runDefinitionRunId(actual) {assert.equal(actual, definition);return 'original-run';}}},
     submission: {request: 'original-request'}, declaredResults: [],

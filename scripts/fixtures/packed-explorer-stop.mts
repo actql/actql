@@ -15,6 +15,9 @@ import {startExplorer} from '@actql/explorer/launcher';
 import type {CancellationObservation, OriginalCancellation} from '@actql/explorer-ui/cancellation';
 
 const require = createRequire(import.meta.url);
+const {localSqliteCombinedFormat} = await import(new URL('./adapters/store-local/local-sqlite-format.generated.mjs',
+  import.meta.resolve('@actql/local-node')).href) as typeof import('../../adapters/store-local/local-sqlite-format.generated.mjs');
+const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
 const modules = await realpath('node_modules');
 for (const name of ['@actql/node', '@actql/local-node/observation', '@actql/explorer/launcher', '@actql/explorer/browser-source']) {
   assert((await realpath(require.resolve(name))).startsWith(modules + sep));
@@ -55,8 +58,9 @@ let gateway: Awaited<ReturnType<typeof startExplorer>> | undefined;
 let database: DatabaseSync | undefined;
 let report: unknown;
 try {
-  database = new DatabaseSync(join(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
+  database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   const journal = database;
+  assert.equal(journal.prepare('PRAGMA application_id').get()?.application_id, localSqliteCombinedFormat.applicationId);
   const submissionRef = client.newSubmission({nonce: 'explorer-original-stop-run'});
   const run = await client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef});
   await Promise.race([held.promise, delay(10000, undefined, {ref: false}).then(() => {
@@ -66,13 +70,33 @@ try {
   assert.equal(before.status, 'running');
   assert.equal(before.control?.physical_stop, 'unknown');
   assert(before.control);
-  const snapshot = () => ({
-    run: journal.prepare(`SELECT revision, physical_start_reserved, physical_close_confirmed,
-      cancellation_requested FROM client_requests WHERE run_definition_cid = ?`).get(run.ref.runDefinitionCid),
-    operations: journal.prepare(`SELECT cancel_id, expected_revision, outcome_cid FROM
-      client_cancellation_operations WHERE run_definition_cid = ? ORDER BY cancel_id`).all(run.ref.runDefinitionCid),
-    issued: journal.prepare('SELECT issued_count FROM client_cancellation_custody').get()?.issued_count,
-  });
+  const point = journal.prepare(`SELECT CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace = ? AND record_key = ?`);
+  const runRecords = journal.prepare(`SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_runs'`);
+  const cancellationRecords = journal.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace = 'client_cancellations' ORDER BY record_key`);
+  const snapshot = () => {
+    journal.exec('BEGIN');
+    try {
+      const current = runRecords.all().map(row => JSON.parse(String(row.body))).find(record =>
+        JSON.parse(record.run_definition).run_definition_cid === run.ref.runDefinitionCid);
+      assert.ok(current, 'the accepted Run has a durable record');
+      const submission = point.get('client_submitted_intents', JSON.parse(current.request).caller_request_id);
+      assert.ok(submission, 'the accepted Run retains its Submission');
+      const original = JSON.parse(JSON.parse(String(submission.body)).run_state_original);
+      assert.equal(original.run_definition_cid, run.ref.runDefinitionCid);
+      const state = JSON.parse(original.state);
+      const issued = point.get('client_cancel_custody', 'issued');
+      assert.ok(issued, 'the cancellation issuance record exists');
+      return {
+        run: {revision: state.control.revision, physical_start_reserved: Number(current.physical_start_claimed),
+          physical_close_confirmed: Number(state.control.physical_stop === 'confirmed'),
+          cancellation_requested: Number(state.control.cancellation_requested)},
+        operations: cancellationRecords.all().filter(row => JSON.parse(String(row.body)).run_definition === current.run_definition),
+        issued: Number(issued.body),
+      };
+    } finally {journal.exec('ROLLBACK');}
+  };
   const initial = snapshot();
   assert.equal(initial.run?.physical_start_reserved, 1);
   assert.equal(initial.run?.physical_close_confirmed, 0);

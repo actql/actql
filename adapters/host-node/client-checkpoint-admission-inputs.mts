@@ -3,7 +3,6 @@
 import {createHash, createPublicKey} from 'node:crypto';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
-import {BOUND_SOURCE_SUBMISSION, validBoundSourceOccurrence} from './ordinary-source-binding.mjs';
 import {MAX_INSTALLED_EFFECT_PROFILES} from './installed-effect-limits.mjs';
 
 import type {BinaryLike, KeyObject} from 'node:crypto';
@@ -35,15 +34,7 @@ export type CapturedOccurrence = Readonly<{
   readTuple: Readonly<{operation: string; connection: string; resource: string}>;
   checkedSource: CheckedSource;
 }>;
-export type SourceCapture = Readonly<{
-  version: string; acquisition?: CapturedOccurrence; acquisitions?: readonly CapturedOccurrence[];
-}>;
-
 export const IDENTIFIER = /^[A-Za-z0-9._:-]{1,128}$/u;
-const MULTI_SOURCE_SUBMISSION = 'actql-remote-multi-source-submission/0.1';
-const KEYED_SOURCE_SUBMISSION = 'actql-remote-keyed-source-submission/0.1';
-export const pluralCapture = (captured: SourceCapture) => [MULTI_SOURCE_SUBMISSION, KEYED_SOURCE_SUBMISSION, BOUND_SOURCE_SUBMISSION]
-  .includes(captured.version);
 export function coded(code: string, detail?: unknown) {
   return Object.assign(new Error(code, detail === undefined ? undefined
     : {cause: detail}), {code});
@@ -52,55 +43,6 @@ export const fail: (code: string, detail?: unknown) => never = (code, detail) =>
 export const hex = (value: BinaryLike) => createHash('sha256').update(value).digest('hex');
 // Captured caller input is opaque data, not an installation identity.
 export const capturedValueWire = (value: unknown) => canonicalValueJson(value, {dataKeys: true});
-export const capturedValueCid = (value: unknown) => `sha256:${hex(capturedValueWire(value))}`;
-// This is an installed Host-private bounded capture, not a new Run schema.
-// A plural capture is never inferred by reinterpreting the singular field.
-export function acquisitionsOf(captured: SourceCapture): readonly CapturedOccurrence[] {
-  if (!pluralCapture(captured)) {
-    if (captured.acquisitions !== undefined) fail('HeldAcquisitionChanged');
-    return captured.acquisition === undefined ? [] : [captured.acquisition];
-  }
-  // A keyed Source can share task 0 with its Direct prefix (Content) or
-  // occupy task 1. Retain that checked coordinate, never derive it from the
-  // acquisition's position in this two-Source inventory.
-  if (captured.acquisition !== undefined ||
-      !Array.isArray(captured.acquisitions) ||
-      captured.acquisitions.length !== 2 ||
-      captured.acquisitions.some((item: CapturedOccurrence, index: number) =>
-        !(captured.version === BOUND_SOURCE_SUBMISSION ? validBoundSourceOccurrence(item, index)
-          : captured.version === KEYED_SOURCE_SUBMISSION
-          ? Number.isSafeInteger(item?.stage) && item.stage! >= 0 &&
-            Number.isSafeInteger(item.input) && item.input! >= 0 &&
-            (index === 0 ? item.task === 0 : item.task === 0 || item.task === 1) &&
-            (index === 0 ? typeof item.checkedSource?.requirementCid === 'string' &&
-              item.checkedSource.selectionCid === undefined
-              : typeof item.checkedSource?.selectionCid === 'string' &&
-                item.checkedSource.requirementCid === undefined &&
-                typeof item.checkedSource.programCid === 'string' &&
-                typeof item.checkedSource.parametersCid === 'string' &&
-                Number.isSafeInteger(item.checkedSource.step) && item.checkedSource.step! >= 0)
-          : item?.stage === index && item.input === 0 && item.task === index &&
-            typeof item.checkedSource?.requirementCid === 'string') ||
-        typeof item.checkedSource?.sourceRef !== 'string' ||
-        item.readTuple?.operation !== 'read' ||
-        item.physicalBinding === undefined)) {
-    fail('HeldAcquisitionChanged');
-  }
-  if (captured.version === KEYED_SOURCE_SUBMISSION &&
-      (captured.acquisitions![0].stage !== captured.acquisitions![1].stage ||
-       captured.acquisitions![0].input === captured.acquisitions![1].input)) {
-    fail('HeldAcquisitionChanged');
-  }
-  return captured.acquisitions!;
-}
-export const occurrenceIdentity = (occurrence: CapturedOccurrence) => ({stage: occurrence.stage,
-  input: occurrence.input, task: occurrence.task,
-  ...(occurrence.checkedSource.selectionCid === undefined
-    ? {requirement_cid: occurrence.checkedSource.requirementCid}
-    : {selection_cid: occurrence.checkedSource.selectionCid})});
-export const occurrenceKey = (occurrence: CapturedOccurrence) => occurrence.stage === undefined
-  ? 'singular' : canonicalJson(occurrenceIdentity(occurrence));
-
 export function installedEffectApprovalClaims(requiredClaims: readonly string[] = []) {
   if (!Array.isArray(requiredClaims) || requiredClaims.some(claim =>
     !['effect_scope_approved', 'partial_application_accepted'].includes(claim))) {

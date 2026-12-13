@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
+import {installOwnedSubmissionRequests} from './client-submission.mjs';
 import {sourcePreparationPort} from '../../packages/sdk/internal/private-source-preparation.mjs';
 import {submissionEpoch, originalSubmission} from '../../packages/sdk/submission-fixture.mjs';
-
-const common = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {connectEmbeddedLocal} from './embedded-local.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
@@ -16,27 +17,17 @@ const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local'
     maxRetainedValueBytes: 65536, maxRows: 256, maxBatchRows: 3, maxBatchRetainedValueBytes: 4096}};
 
 // Actual SDK, registry, ingress and submission transformations; explicit
-// Common/Journal/Source ports stop before admission, dispatch or physical I/O.
+// Source ports stop at the retained preparation boundary before dispatch or physical I/O.
 async function fixture(t, inspect, deferredIngress = false) {
   const registry = createEmbeddedHostRegistry((left, right) => left === right);
   const host = {}, installation = {}, receipt = {}, prepared = {};
-  let packet, preparations = 0, finishes = 0, writes = 0;
+  let packet, preparations = 0, finishes = 0, preparedReturns = 0;
   const original = value => registry.originalSourceRequest(host, installation, host, value);
   const bindOwnedRequest = (parent, derived) =>
     registry.bindSourceRequest(host, installation, host, parent, derived);
   const interrupted = Object.freeze(new Error('OriginalJournalNotEntered'));
-  const journal = {close() {}, checkSubmittedIntent() {}, lookupSubmittedIntent() {},
-    recordSubmittedIntent() {assert.fail('NoLegacyReceipt');},
-    verifySubmissionEpoch: () => ({validity: 'admissible'}),
-    submissionIdentity: () => ({requestId: 'original-request'}),
-    checkSubmissionAttempt: () => ({kind: 'checked'}),
-    recordSubmissionAttempt() {
-      assert.equal(original(prepared), packet);
-      writes++; throw interrupted;
-    }};
-  const service = installNodeClientSubmission({journal,
-    moon: {...common, clientSubmittedIntent: () => ({}), clientSubmittedIntentCid: () => cid('d')},
-    authorizedScope: () => ({authorityScopeCid: cid('a'), namespaceId: 'original'}),
+  const owned = installOwnedSubmissionRequests({
+    bindOwnedRequest,
     async prepareSubmit(request) {
       preparations++;
       assert.notEqual(request, packet);
@@ -46,13 +37,19 @@ async function fixture(t, inspect, deferredIngress = false) {
       await inspect?.({registry, host, installation, request, packet, original});
       return prepared;
     },
-    submit() {assert.fail('NoDispatch');}, lookupRequest() {return {kind: 'not_found'};},
-    bindOwnedRequest,
   });
+  async function submitIntent(value) {
+    const snapshot = owned.captureSnapshot(value);
+    const originalPrepared = await owned.prepareOwned(snapshot, 'original-request');
+    assert.equal(original(originalPrepared), packet);
+    assert.strictEqual(originalPrepared, prepared);
+    preparedReturns++;
+    throw interrupted;
+  }
   const ports = {authenticate: () => 'original-actor',
     authorizeConnection: () => true, negotiate: () => profile,
     maxRowBytes: 65536, bindOwnedRequest};
-  const installed = {...ports, submitIntent: service.submitAttempt};
+  const installed = {...ports, submitIntent};
   const ingress = deferredIngress ? createNodeInProcessClientHost(ports, async (_operation, execute) => {
     await Promise.resolve();
     return execute(installed);
@@ -67,20 +64,20 @@ async function fixture(t, inspect, deferredIngress = false) {
       assert.equal(value, receipt); finishes++;
     }};
   Object.assign(host, {port: {...ingress, [sourcePreparationPort]: receiver},
-    dispatchOwner: {drain() {}}, retireTerminalEffects() {}, journal, store: {close() {}}});
+    dispatchOwner: {drain() {}}, retireTerminalEffects() {}, journal: {close() {}}, store: {close() {}}});
   registry.registerPreparation(host, installation, host);
   const client = await registry.connect('/source-lineage', 'original', async () => host,
     {mode: 'local', owner: 'local'}, host);
   t.after(() => client.close());
   return {client, prepared, original, packet: () => packet,
-    counts: () => ({preparations, finishes, writes})};
+    counts: () => ({preparations, finishes, preparedReturns})};
 }
 
 test('the original SDK packet survives Host copies and the awaited actual preparation return by nominal lineage', async t => {
   const f = await fixture(t);
   await assert.rejects(f.client.startSource('SELECT 1 AS n', {
     format: 'sql', submissionRef: originalSubmission('same-original-lineage')}));
-  assert.deepEqual(f.counts(), {preparations: 1, finishes: 1, writes: 1});
+  assert.deepEqual(f.counts(), {preparations: 1, finishes: 1, preparedReturns: 1});
   // The live ingress flight, not a matching body/CID, owns these aliases.
   assert.throws(() => f.original(f.prepared), {code: 'InstalledHostPreparationChanged'});
   assert.throws(() => f.original(f.packet()), {code: 'InstalledHostPreparationChanged'});
@@ -90,7 +87,7 @@ test('deferred same-Host ingress retains the actual SDK Source receipt through i
   const f = await fixture(t, undefined, true);
   await assert.rejects(f.client.startSource('SELECT 1 AS n', {
     format:'sql',submissionRef:originalSubmission('deferred-same-original-lineage')}));
-  assert.deepEqual(f.counts(),{preparations:1,finishes:1,writes:1});
+  assert.deepEqual(f.counts(),{preparations:1,finishes:1,preparedReturns:1});
   assert.throws(()=>f.original(f.prepared),{code:'InstalledHostPreparationChanged'});
   assert.throws(()=>f.original(f.packet()),{code:'InstalledHostPreparationChanged'});
 });
@@ -117,48 +114,26 @@ test('copied, foreign and over-limit aliases cannot manufacture another original
   });
   await assert.rejects(f.client.startSource('SELECT 1 AS n', {
     format: 'sql', submissionRef: originalSubmission('bounded-original-lineage')}));
-  assert.deepEqual(f.counts(), {preparations: 1, finishes: 1, writes: 0});
+  assert.deepEqual(f.counts(), {preparations: 1, finishes: 1, preparedReturns: 0});
 });
 
-test('read-only submission lookup keeps the original live Host ingress lineage', async t => {
-  const registry = createEmbeddedHostRegistry((left, right) => left === right);
-  const host = {}, installation = {};
-  const calls = {intentProjection: 0, retain: 0, release: 0, lookup: 0};
-  const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
-    durability: 'volatile', scopeRef: 'lookup-lineage', capabilities: ['aql-document'], submissionEpoch,
-    limits: {maxReadWireBytes: 65536, maxRowWireBytes: 1024,
-      maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 65536,
-      maxRows: 256, maxBatchRows: 3, maxBatchRetainedValueBytes: 4096}};
-  const bindOwnedRequest = (parent, derived) =>
-    registry.bindSourceRequest(host, installation, host, parent, derived);
-  const journal = {close() {}, checkSubmittedIntent() {}, recordSubmittedIntent() {assert.fail('NoSubmit');},
-    retainSubmissionOperation(_epoch, _control, borrowed) {
-      assert.equal(borrowed, undefined); calls.retain++;
-      return () => {calls.release++;};
-    },
-    lookupSubmittedIntent() {calls.lookup++; return undefined;}};
-  const service = installNodeClientSubmission({journal,
-    moon: {...common, clientSubmittedIntent() {assert.fail('NoCompiler');}},
-    authorizedScope: () => ({authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'lookup-lineage'}),
-    prepareSubmit() {assert.fail('NoPreparation');}, submit() {assert.fail('NoDispatch');},
-    lookupRequest() {assert.fail('NoRunLookup');}, bindOwnedRequest,
-    submittedIntentOriginal(request) {
-      calls.intentProjection++;
-      // The actual fixed Host resolves this original before asking whether
-      // a selected producer has a borrowed intent. A lookup has no producer.
-      try {registry.originalSourceRequest(host, installation, host, request);}
-      catch(error) {console.log(JSON.stringify({boundary:'submittedIntentOriginal',code:error.code}));throw error;}
-      return undefined;
-    }});
-  host.port = createNodeInProcessClientHost({authenticate: () => 'lookup-actor',
-    authorizeConnection: () => true, negotiate: () => profile,
-    lookupSubmission: service.lookupSubmission, maxRowBytes: 65536, bindOwnedRequest});
-  Object.assign(host, {dispatchOwner: {drain() {}}, retireTerminalEffects() {}, journal, store: {close() {}}});
-  registry.registerPreparation(host, installation, host);
-  const client = await registry.connect('/lookup-lineage', 'lookup-lineage', async () => host,
-    {mode: 'local', owner: 'local'}, host);
-  t.after(() => client.close());
-  const answer = await client.lookupSubmission(originalSubmission('lookup-only'));
-  assert.equal(answer.kind, 'unresolvable');
-  assert.deepEqual(calls, {intentProjection: 0, retain: 1, release: 1, lookup: 1});
+
+test('installed Local lookup observes an unsubmitted reference without preparing or dispatching a Run', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'source-lookup-lineage-'));
+  const directory = join(root, 'host');
+  let client, starts = 0;
+  t.after(async () => {
+    await client?.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, beforeDispatch() {starts++;}}});
+  client = await open();
+  const submissionRef = client.newSubmission({nonce: 'lookup-only'});
+  const outcome = await client.lookupSubmission(submissionRef);
+  assert.equal(outcome.kind, 'unresolvable');
+  await client.close();
+  client = await open();
+  assert.deepEqual(await client.lookupSubmission(submissionRef), outcome);
+  assert.equal(starts, 0);
 });

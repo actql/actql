@@ -46,7 +46,7 @@ assert.ok(mode === undefined || ['local', 'remote'].includes(mode));
 const worker = mode === undefined ? undefined : transportWorker();
 worker?.check();
 const journal = observePackedQueryJournal();
-const accepted = (directory: string) => journal.counts(directory, true).runs;
+const accepted = (directory: string) => journal.counts(directory).runs;
 
 async function verifyRetainedResults() {
 const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([

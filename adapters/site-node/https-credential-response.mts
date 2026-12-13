@@ -2,6 +2,7 @@ import {request as httpsRequest, type RequestOptions} from 'node:https';
 import {maxHeaderSize, type ClientRequest, type IncomingMessage} from 'node:http';
 import type {Socket} from 'node:net';
 import {types} from 'node:util';
+import type {CredentialHttpResponseLimits} from '../host-common/remote-credential-control.mjs';
 
 type Refuse = (code: string, cause?: unknown) => never;
 type TransportBinding = {
@@ -32,6 +33,7 @@ type ReceiveOptions = Pick<RequestOptions, 'port' | 'ca' | 'cert' | 'key' | 'sig
   requestBytes: number;
   headers: readonly (readonly [string, string])[];
   maxResponseBytes: number;
+  responseLimits: CredentialHttpResponseLimits;
   retainRunResponseOriginal?: boolean;
 };
 type PhysicalResponse = Readonly<{
@@ -62,8 +64,10 @@ export const httpsCredentialResponseReadQuantum = 16_384;
 
 export function receive({hostname, port, path, method, body, bodyMediaType, requestBytes, secret,
   authenticationForm = false,
-  headers, ca, cert, key, signal, maxResponseBytes, binding,
+  headers, ca, cert, key, signal, maxResponseBytes, responseLimits, binding,
   retainRunResponseOriginal = false, observeResponseBytes}: ReceiveOptions, fail: Refuse) {
+  const limit = BigInt(maxResponseBytes);
+  const {clientCredentialHttpResponseFitsLimit, clientCredentialHttpResponseReadSize} = responseLimits;
   return new Promise<PhysicalResponse>((resolve, reject) => {
     let settled = false;
     let socket: Socket | undefined;
@@ -144,7 +148,7 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
       if (observeResponseBytes === undefined) {
         const readResponseChunk = (chunk: Buffer) => {
           received += chunk.byteLength;
-          if (received > maxResponseBytes) {
+          if (!clientCredentialHttpResponseFitsLimit(BigInt(received), limit)) {
             response.destroy(Object.assign(
               new Error('RemoteCredentialResponseLimitExceeded'),
               {code: 'RemoteCredentialResponseLimitExceeded'},
@@ -172,8 +176,8 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
             // follows its existing binding/socket retirement path.
             readOriginal ??= response.read;
             let chunk: Buffer | null;
-            while ((chunk = Reflect.apply(readOriginal, response, [Math.min(httpsCredentialResponseReadQuantum,
-              maxResponseBytes - received + 1)]) as Buffer | null) !== null) {
+            while ((chunk = Reflect.apply(readOriginal, response, [clientCredentialHttpResponseReadSize(
+              BigInt(received), limit, httpsCredentialResponseReadQuantum)]) as Buffer | null) !== null) {
               const observed = observeResponseBytes(chunk.byteLength);
               if (observed !== undefined) {
                 if (types.isPromise(observed)) {
@@ -209,7 +213,7 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
                 fail('InvalidRemoteCredentialResponseByteObserver');
               }
               received += chunk.byteLength;
-              if (received > maxResponseBytes) fail('RemoteCredentialResponseLimitExceeded');
+              if (!clientCredentialHttpResponseFitsLimit(BigInt(received), limit)) fail('RemoteCredentialResponseLimitExceeded');
               chunks!.push(Buffer.from(chunk));
             }
           } catch (error) {

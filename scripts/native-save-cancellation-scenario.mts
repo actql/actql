@@ -101,6 +101,7 @@ const saveObserver = String.raw`
 
 typedef ssize_t (*write_fn)(int, const void *, size_t);
 typedef ssize_t (*read_fn)(int, void *, size_t);
+typedef ssize_t (*pread_fn)(int, void *, size_t, off_t);
 typedef int (*close_fn)(int);
 typedef int (*fstatat_fn)(int, const char *, struct stat *, int);
 
@@ -208,19 +209,13 @@ static int sealed_result_file(int fd, const char *directory) {
   return match;
 }
 
-static ssize_t observe_read(int fd, void *bytes, size_t size) {
-#ifdef __APPLE__
-  read_fn original = read;
-#else
-  read_fn original = (read_fn)dlsym(RTLD_NEXT, "read");
-  if (!original) { errno = ENOSYS; return -1; }
-#endif
-  int saved_errno = errno;
+static int watch_verification_read(int fd, int positioned, off_t offset) {
   const char *directory = getenv("ACTQL_TEST_VERIFY_DIRECTORY");
-  int watch = directory && fd > STDERR_FILENO && atomic_load(&verification_fd) == -1 &&
-    lseek(fd, 0, SEEK_CUR) == 0 && sealed_result_file(fd, directory);
-  errno = saved_errno;
-  ssize_t count = original(fd, bytes, size);
+  return directory && fd > STDERR_FILENO && atomic_load(&verification_fd) == -1 &&
+    (positioned ? offset : lseek(fd, 0, SEEK_CUR)) == 0 && sealed_result_file(fd, directory);
+}
+
+static ssize_t record_verification_read(int fd, int watch, ssize_t count) {
   if (watch && count > 0) {
     atomic_store(&verification_bytes, (size_t)count);
     atomic_store(&verification_fd, fd);
@@ -229,6 +224,32 @@ static ssize_t observe_read(int fd, void *bytes, size_t size) {
     atomic_fetch_add(&verification_bytes, (size_t)count);
   }
   return count;
+}
+
+static ssize_t observe_read(int fd, void *bytes, size_t size) {
+#ifdef __APPLE__
+  read_fn original = read;
+#else
+  read_fn original = (read_fn)dlsym(RTLD_NEXT, "read");
+  if (!original) { errno = ENOSYS; return -1; }
+#endif
+  int saved_errno = errno;
+  int watch = watch_verification_read(fd, 0, 0);
+  errno = saved_errno;
+  return record_verification_read(fd, watch, original(fd, bytes, size));
+}
+
+static ssize_t observe_pread(int fd, void *bytes, size_t size, off_t offset) {
+#ifdef __APPLE__
+  pread_fn original = pread;
+#else
+  pread_fn original = (pread_fn)dlsym(RTLD_NEXT, "pread");
+  if (!original) { errno = ENOSYS; return -1; }
+#endif
+  int saved_errno = errno;
+  int watch = watch_verification_read(fd, 1, offset);
+  errno = saved_errno;
+  return record_verification_read(fd, watch, original(fd, bytes, size, offset));
 }
 
 static int observe_close(int fd) {
@@ -258,6 +279,8 @@ static const struct { fstatat_fn replacement, original; } stat_interpose = {obse
 __attribute__((used, section("__DATA,__interpose")))
 static const struct { read_fn replacement, original; } read_interpose = {observe_read, read};
 __attribute__((used, section("__DATA,__interpose")))
+static const struct { pread_fn replacement, original; } pread_interpose = {observe_pread, pread};
+__attribute__((used, section("__DATA,__interpose")))
 static const struct { close_fn replacement, original; } close_interpose = {observe_close, close};
 #else
 int fstatat(int fd, const char *name, struct stat *result, int flags) {
@@ -268,6 +291,9 @@ ssize_t write(int fd, const void *bytes, size_t size) {
 }
 ssize_t read(int fd, void *bytes, size_t size) {
   return observe_read(fd, bytes, size);
+}
+ssize_t pread(int fd, void *bytes, size_t size, off_t offset) {
+  return observe_pread(fd, bytes, size, offset);
 }
 int close(int fd) {
   return observe_close(fd);

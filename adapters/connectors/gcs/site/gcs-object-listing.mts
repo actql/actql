@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Ordinary object rows share the installed Source/Credential/RowRun owners.
 // This transport does not grant a read, complete LIST_FILES, issue references
 // from metadata, or turn an incomplete provider scan into a captured Result.
@@ -104,7 +105,7 @@ export async function readGcsObjects({moon, target, limits, credential,
     signal.throwIfAborted();
     if (charge === undefined || charge === null) fail('GcsObjectListingChargeMissing');
     if (response.body.length > bound.maxPageBytes) fail('GcsObjectListingPageBytesExceeded');
-    if (!response.accepted || response.statusCode !== 200) fail('GcsObjectListingRejected');
+    if (!acceptedCredentialResponse(response)) fail('GcsObjectListingRejected');
     if (!Array.isArray(response.headers) || response.headers.length > 1 ||
         response.headers.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
           pair[0] !== 'content-encoding' || pair[1] !== 'identity')) {

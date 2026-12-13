@@ -4,6 +4,8 @@ package "actql/actql/sqlite_journal_batch"
 // Values
 pub const BATCH_SLOTS : Int32 = 32
 
+pub const SUBMISSION_NAMES_NAMESPACE : String = "client_submission_names"
+
 pub fn[E] collect(Array[Target], Int64, () -> Result[Bool, E], (Int32) -> Int64?, () -> Bytes?, (String) -> E) -> Result[BatchResult, E]
 
 pub fn select(Int32, Int32) -> String
@@ -24,9 +26,46 @@ pub(all) struct ExactRow {
   body : Bytes
 }
 
+pub(all) enum PointRead {
+  PointBody(Int64?)
+  PointHeader
+  PointExtent
+  PointOriginal(Int64, Int64)
+}
+pub fn PointRead::metadata_only(Self) -> Bool
+pub fn PointRead::select(Self) -> Selection
+pub fn PointRead::validate_row(Self, Int64, Int64, Int64, Bool) -> Result[Unit, PointRowIssue]
+
+pub(all) enum PointRowIssue {
+  InvalidPointRecord
+  InvalidPointHeader
+  PointOriginalChanged
+  PointBodyTooLarge
+}
+
 pub(all) enum RowIssue {
   BodyTooLarge
   InvalidRecord
+}
+
+pub(all) enum Scan {
+  Read(Int64?)
+  Observe
+  CopyOriginal(Int64, Int64)
+}
+pub fn Scan::observes_only(Self) -> Bool
+pub fn Scan::select(Self, String) -> Selection
+pub fn Scan::validate_row(Self, Int64, Int32, Int64, Int64, Bool, Bool) -> Result[Unit, ScanRowIssue]
+
+pub(all) enum ScanRowIssue {
+  InvalidScanRecord
+  ScanOriginalChanged
+  ScanBodyTooLarge
+}
+
+pub(all) struct Selection {
+  sql : String
+  reuse : Bool
 }
 
 pub(all) struct Target {

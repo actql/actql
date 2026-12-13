@@ -1,22 +1,39 @@
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import type {WireRunRef} from '../../packages/client-wire/index.d.ts';
 import type {NodeKeyedRunJournalWrite} from '../host-common/runtime-core.mjs';
 import {fail} from './client-request-journal-sql.mjs';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
-import type {createJournalKeyedLookupStorage} from './client-request-journal-records.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type Usage = Readonly<{bytes: bigint; objects: bigint}>;
-type LegacyJournal = ReturnType<typeof createJournalKeyedLookupStorage>;
-type Activation = Parameters<LegacyJournal['persistOriginalKeyedLookupActivation']>;
-type Page = Parameters<LegacyJournal['persistOriginalKeyedLookupPage']>;
-type ActivationRecord = ReturnType<LegacyJournal['persistOriginalKeyedLookupActivation']>;
-type PageRecord = ReturnType<LegacyJournal['persistOriginalKeyedLookupPage']>;
-type ActivationControl = Activation[3] & Readonly<{
+type Definition = Readonly<{identity: string; wire: string}>;
+type Selection = Readonly<{
+  identity: unknown; preparedEffect: unknown; compilation: unknown; compiled: unknown;
+  runDefinition: Definition; graph: unknown; limits: unknown; sourceOriginal?: unknown;
+}>;
+type Coordinates = Readonly<{wire: string; batchCid: string; slotCid: string; batchIndex: number}>;
+type ActivationRecord = Coordinates & Readonly<{batchCount: number; plan?: object}>;
+type PageRecord = Coordinates & Readonly<{activationCid: string}>;
+type OriginalBinding = [identity: unknown, compiled: unknown, definition: Definition, graph: unknown, sourceOriginal: unknown];
+type Control = Readonly<{
+  checkClientCompiledEffectRunOwner(compiled: unknown, preparedEffect: unknown, compilation: unknown): SynchronousRuntimeData;
+}>;
+type ActivationControl = Control & Readonly<{
+  keyedLookupActivationJournalCurrent(activation: unknown, ...binding: OriginalBinding): unknown;
   prepareKeyedRunJournalActivation(original: unknown, compiled: unknown, limits: unknown):
     NodeKeyedRunJournalWrite & Omit<ActivationRecord, 'wire'>;
 }>;
-type PageControl = Page[3] & Readonly<{
+type PageControl = Control & Readonly<{
+  keyedLookupPageJournalCurrent(page: unknown, keyedRequest: unknown, ...binding: OriginalBinding): unknown;
   prepareKeyedRunJournalPage(page: unknown, request: unknown, identity: unknown, compiled: unknown,
     definition: unknown, activation: object, limits: unknown): NodeKeyedRunJournalWrite & Omit<PageRecord, 'wire'>;
+}>;
+export type CombinedKeyedSourceJournal = Readonly<{
+  persistOriginalKeyedLookupActivation(ref: WireRunRef, facts: Selection & Readonly<{activation: unknown}>,
+    request: unknown, publication: ActivationControl): ActivationRecord;
+  persistOriginalKeyedLookupPage(ref: WireRunRef,
+    facts: Selection & Readonly<{page: unknown; keyedRequest: unknown; activationRecord: ActivationRecord}>,
+    request: unknown, publication: PageControl): PageRecord;
 }>;
 type Runtime = Readonly<{
   clientNodeCheckKeyedRunJournalWrite(plan: object, runBody: Uint8Array, bytes: bigint, objects: bigint,
@@ -27,7 +44,7 @@ const empty = Object.freeze({bytes: 0n, objects: 0n});
 type WriteRows = Parameters<Parameters<ScopedFacts['write']>[0]>[0];
 type Journal = Readonly<{write(body: (rows: WriteRows) => undefined): void}>;
 
-export function bindCombinedKeyedSourceJournal(journal: Journal, moon: unknown, maxBytes: bigint): LegacyJournal {
+export function bindCombinedKeyedSourceJournal(journal: Journal, moon: unknown, maxBytes: bigint): CombinedKeyedSourceJournal {
   const runtime = moon as Runtime;
   const record = (write: NodeKeyedRunJournalWrite) => {
     journal.write(rows => {
@@ -60,9 +77,8 @@ export function bindCombinedKeyedSourceJournal(journal: Journal, moon: unknown, 
     });
   };
   return Object.freeze({
-    persistOriginalKeyedLookupActivation(_ref, facts, _request, publication) {
+    persistOriginalKeyedLookupActivation(_ref, facts, _request, control) {
       const {activation, identity, compiled, preparedEffect, compilation, runDefinition, graph, limits, sourceOriginal} = facts;
-      const control = publication as ActivationControl;
       control.checkClientCompiledEffectRunOwner(compiled, preparedEffect, compilation);
       if (control.keyedLookupActivationJournalCurrent(activation, identity, compiled, runDefinition, graph, sourceOriginal) !== true) {
         fail('ForeignClientKeyedLookupOriginal');
@@ -71,10 +87,9 @@ export function bindCombinedKeyedSourceJournal(journal: Journal, moon: unknown, 
       record(selected);
       return selected;
     },
-    persistOriginalKeyedLookupPage(_ref, facts, _request, publication) {
+    persistOriginalKeyedLookupPage(_ref, facts, _request, control) {
       const {page, keyedRequest, identity, compiled, preparedEffect, compilation, runDefinition,
         graph, limits, sourceOriginal, activationRecord} = facts;
-      const control = publication as PageControl;
       control.checkClientCompiledEffectRunOwner(compiled, preparedEffect, compilation);
       if (!('plan' in activationRecord) || control.keyedLookupPageJournalCurrent(page, keyedRequest,
         identity, compiled, runDefinition, graph, sourceOriginal) !== true) fail('ForeignClientKeyedLookupPage');

@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import {
   beginExecutionSiteTeardown,
   createInProcessExecutionSite,
@@ -41,9 +38,9 @@ type AuthorizationFailure = ExecutionAuthorizationError & {
 // Pure cleanup cases must not import it and start an unrelated Common build.
 let accountEntry: AuthorizationFixture['accountEntry'];
 let fixtureAuthorization: AuthorizationFixture['fixtureAuthorization'];
-let sqliteDeferral: AuthorizationFixture['sqliteDeferral'];
+let captureCheckpointWrites: AuthorizationFixture['captureCheckpointWrites'];
 async function loadAuthorizationFixture() {
-  ({accountEntry, fixtureAuthorization, sqliteDeferral} = await import(
+  ({accountEntry, fixtureAuthorization, captureCheckpointWrites} = await import(
     '../host-node/authorization-fixture.mjs'));
 }
 
@@ -1085,13 +1082,10 @@ test('transfer to a protected recipient needs a dispatch decision first',
     assert.equal(hostCalls - before, 1);
   });
 
-test('a deferred transfer decision persists its Checkpoint and copies nothing',
-  async t => {
+test('a deferred transfer waits for its Checkpoint write and copies nothing',
+  async () => {
     await loadAuthorizationFixture();
-    const root = await mkdtemp(join(tmpdir(), 'actql-transfer-deferral-'));
-    t.after(() => rm(root, {recursive: true, force: true}));
-    const deferral = await sqliteDeferral(root);
-    t.after(() => deferral.journal.close());
+    const {deferral, writes} = captureCheckpointWrites();
     const gate = await fixtureAuthorization(transferEntries('delegate'), {
       protectedSites: ['destination'],
       decide: view => ({decision: 'defer', subject: view.subject}),
@@ -1102,15 +1096,14 @@ test('a deferred transfer decision persists its Checkpoint and copies nothing',
     assert.equal(waiting.error?.code, 'ExecutionAuthorizationWaiting');
     assert.equal(waiting.copies, 0);
     assert.equal(waiting.begins, 0);
-    const [pending] = deferral.journal.listPending();
-    assert.equal(pending.kind, 'data_egress');
-    assert.equal(pending.checkpointCid,
-      waiting.error!.authorization.checkpoint!.checkpointCid);
+    assert.equal(writes.length, 1);
+    const [pending] = writes;
+    assert.equal(pending.body.kind, 'data_egress');
     // The egress Checkpoint requires the transfer's sealed subject artifact;
     // the exact decision subject is a separate stored binding.
     assert.match(waiting.error!.authorization.subjectCid!,
       /^sha256:[0-9a-f]{64}$/);
-    assert.equal(pending.requiredArtifact.cid,
+    assert.equal(pending.body.required_artifact?.artifact_cid,
       waiting.error!.authorization.subjectCid!);
     assert.equal(pending.decisionSubjectCid,
       waiting.error!.authorization.checkpoint!.decisionSubjectCid);

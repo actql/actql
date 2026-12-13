@@ -154,7 +154,8 @@ export async function installTwoSourceFixtures({root, fixture, duckdb}: {
 
 // Observe the real Native driver. Equal bytes cannot conceal use of the wrong
 // installed database, and installing an unused source must not open it.
-export function observeTwoSourceProvider(duckdb: NativeDuckDB, databases: Databases) {
+export function observeTwoSourceProvider(duckdb: NativeDuckDB, databases: Databases,
+  beforeRead?: (command: SourceReadCommand) => Promise<void>) {
   const {DuckDBInstance, DuckDBPreparedStatement, DuckDBConnection,
     DuckDBExtractedStatements} = duckdb;
   const sourceDatabases = new Set(Object.values(databases));
@@ -201,7 +202,11 @@ export function observeTwoSourceProvider(duckdb: NativeDuckDB, databases: Databa
         `source scan retains exact physical identity: ${JSON.stringify({database,
           expectedDatabases: [...sourceDatabases], sql: preparedSql.get(this)})}`);
       if (!sessions.has(connection)) sessions.set(connection, ++sourceReadSessions);
-      sourceReadCommands.push({session: sessions.get(connection), database, sql: preparedSql.get(this)} as SourceReadCommand);
+      const command = {session: sessions.get(connection), database, sql: preparedSql.get(this)} as SourceReadCommand;
+      sourceReadCommands.push(command);
+      if (beforeRead !== undefined) {
+        return beforeRead(command).then(() => Reflect.apply(original.stream, this, args));
+      }
     }
     return Reflect.apply(original.stream, this, args);
   };
@@ -222,53 +227,41 @@ type ObservedRun = {
   physical_start_reserved: number;
   physical_close_confirmed: number;
   observed_terminal_outcome: string | null;
-  run_admission_evidence_json?: string;
   publication_policy_originals?: string | null;
   source_acquisition_original?: string;
 };
 
 export function readTwoSourceJournal(directory: string, {includeResultPolicy = false} = {}): ObservedRun[] {
   const combinedPath = resolve(directory, 'state/client.sqlite3');
-  if (existsSync(combinedPath)) {
-    const journal = new DatabaseSync(combinedPath, {readOnly: true});
-    try {
-      const read = journal.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?');
-      const wire = (row: {body: unknown} | undefined) => row === undefined
-        ? undefined : Buffer.from(row.body as Uint8Array).toString('utf8');
-      return journal.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ? ORDER BY record_key')
-        .all('client_runs').map(row => {
-          const run = JSON.parse(wire(row as {body: unknown})!);
-          const request = JSON.parse(run.request);
-          const definition = JSON.parse(run.run_definition);
-          const submissionWire = wire(read.get('client_submitted_intents', request.caller_request_id) as {body: unknown} | undefined);
-          assert.ok(submissionWire, 'the accepted Run retains its Submission');
-          const submission = JSON.parse(submissionWire);
-          const state = typeof submission.run_state_key === 'string' ? JSON.parse(submission.run_state_key) : null;
-          const original = wire(read.get('client_source_acquisition_originals',
-            `${row.record_key}:${definition.run_definition_cid}`) as {body: unknown} | undefined);
-          return {
-            caller_request_id: request.caller_request_id,
-            run_definition_cid: definition.run_definition_cid,
-            dispatch_reserved: Number(run.dispatch_reserved),
-            physical_start_reserved: Number(run.physical_start_claimed),
-            physical_close_confirmed: Number(state?.control?.physical_stop === 'confirmed'),
-            observed_terminal_outcome: ['succeeded', 'failed', 'cancelled'].includes(state?.status) ? state.status : null,
-            ...(includeResultPolicy ? {publication_policy_originals: run.publication_policy_originals ?? null} : {}),
-            ...(original === undefined ? {} : {source_acquisition_original: original}),
-          };
-        }).sort((left, right) => left.caller_request_id.localeCompare(right.caller_request_id));
-    } finally {journal.close();}
-  }
-  const legacyPath = resolve(directory, 'requests/client-requests.sqlite3');
-  if (!existsSync(legacyPath)) return [];
-  const journal = new DatabaseSync(legacyPath, {readOnly: true});
+  if (!existsSync(combinedPath)) return [];
+  const journal = new DatabaseSync(combinedPath, {readOnly: true});
   try {
-    return journal.prepare(`SELECT caller_request_id, namespace_id, authority_scope_cid,
-      run_definition_cid, run_admission_evidence_json, dispatch_reserved,
-      physical_start_reserved, physical_close_confirmed, pre_dispatch_failure_confirmed,
-      cancellation_requested, observed_terminal_outcome FROM client_requests
-      ORDER BY caller_request_id`).all().map(row => ({...row})) as ObservedRun[];
-  } finally { journal.close(); }
+    const read = journal.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?');
+    const wire = (row: {body: unknown} | undefined) => row === undefined
+      ? undefined : Buffer.from(row.body as Uint8Array).toString('utf8');
+    return journal.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ? ORDER BY record_key')
+      .all('client_runs').map(row => {
+        const run = JSON.parse(wire(row as {body: unknown})!);
+        const request = JSON.parse(run.request);
+        const definition = JSON.parse(run.run_definition);
+        const submissionWire = wire(read.get('client_submitted_intents', request.caller_request_id) as {body: unknown} | undefined);
+        assert.ok(submissionWire, 'the accepted Run retains its Submission');
+        const submission = JSON.parse(submissionWire);
+        const state = typeof submission.run_state_key === 'string' ? JSON.parse(submission.run_state_key) : null;
+        const original = wire(read.get('client_source_acquisition_originals',
+          `${row.record_key}:${definition.run_definition_cid}`) as {body: unknown} | undefined);
+        return {
+          caller_request_id: request.caller_request_id,
+          run_definition_cid: definition.run_definition_cid,
+          dispatch_reserved: Number(run.dispatch_reserved),
+          physical_start_reserved: Number(run.physical_start_claimed),
+          physical_close_confirmed: Number(state?.control?.physical_stop === 'confirmed'),
+          observed_terminal_outcome: ['succeeded', 'failed', 'cancelled'].includes(state?.status) ? state.status : null,
+          ...(includeResultPolicy ? {publication_policy_originals: run.publication_policy_originals ?? null} : {}),
+          ...(original === undefined ? {} : {source_acquisition_original: original}),
+        };
+      }).sort((left, right) => left.caller_request_id.localeCompare(right.caller_request_id));
+  } finally {journal.close();}
 }
 
 export function expectedTwoSourceResults(fixture: Pick<TwoSourceFixture, 'expected' | 'equalExpected'>,

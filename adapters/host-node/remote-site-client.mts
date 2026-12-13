@@ -8,7 +8,8 @@ type ResponseProjectionControl = Pick<SiteControl,
   'managedOutputMeasurementIdentity' | 'managedOutputMeasurementJson' |
   'managedOutputSubjectIdentity' | 'managedOutputSubjectJson'>;
 type DispatchControl = ResponseProjectionControl & Pick<SiteControl,
-  'requestJson' | 'prepareInputBinding' | 'pollJson' | 'journalKey' | 'admitResponseJson'>;
+  'requestJson' | 'prepareInputBinding' | 'pollJson' | 'journalKey' | 'admitResponseJson' |
+  'responseLimitIssue' | 'decodeHttpReply'>;
 type DispatchOptions = Readonly<{
   origin: string;
   ca: NonNullable<RequestOptions['ca']>;
@@ -90,6 +91,8 @@ operation: 'dispatch' | 'query' | 'cancel' | 'release' = 'dispatch'): Promise<Re
       typeof control.journalKey !== 'function' ||
       typeof control.identity !== 'function' ||
       typeof control.admitResponseJson !== 'function' ||
+      typeof control.responseLimitIssue !== 'function' ||
+      typeof control.decodeHttpReply !== 'function' ||
       typeof control.responseProjection !== 'function' ||
       typeof control.responseEvidence !== 'function' ||
       typeof control.responseSubject !== 'function' ||
@@ -114,7 +117,8 @@ operation: 'dispatch' | 'query' | 'cancel' | 'release' = 'dispatch'): Promise<Re
       : operation === 'release' ? '/release' : '';
   const path = `/v1/sites/${encodeURIComponent(parts[1])}/generations/` +
     `${parts[2]}/dispatches${suffix}`;
-  return await new Promise((resolve, reject) => {
+  const limit = BigInt(maxResponseBytes);
+  const reply = await new Promise<Readonly<{status: number; chunks: Buffer[]; length: number}>>((resolve, reject) => {
     const request = httpsRequest(new URL(path, origin), {
       method: 'POST',
       ca,
@@ -133,52 +137,35 @@ operation: 'dispatch' | 'query' | 'cancel' | 'release' = 'dispatch'): Promise<Re
       let length = 0;
       response.on('data', (chunk: Buffer) => {
         length += chunk.byteLength;
-        if (length > maxResponseBytes) {
-          response.destroy(Object.assign(
-            new Error('RemoteSiteResponseTooLarge'),
-            {code: 'RemoteSiteResponseTooLarge'},
-          ));
-          return;
-        }
-        chunks.push(chunk);
+        const issue = control.responseLimitIssue(BigInt(length), limit);
+        if (issue !== '') response.destroy(Object.assign(new Error(issue), {code: issue}));
+        else chunks.push(chunk);
       });
       response.on('error', reject);
-      response.on('end', () => {
-        if (response.statusCode !== 200) {
-          reject(Object.assign(new Error('RemoteSiteRejected'), {
-            code: 'RemoteSiteRejected',
-            status: response.statusCode,
-          }));
-          return;
-        }
-        const statusReply = operation === 'query' || operation === 'release';
-        let admitted: ReturnType<DispatchControl['admitResponseJson']>;
-        try {
-          const bodyText = new TextDecoder('utf-8', {fatal: true}).decode(
-            Buffer.concat(chunks, length),
-          );
-          admitted = control.admitResponseJson(
-            bodyText,
-            dispatch,
-            statusReply,
-          );
-        } catch (error) {
-          reject(Object.assign(new Error('InvalidRemoteSiteResponse', {
-            cause: error,
-          }), {code: 'InvalidRemoteSiteResponse'}));
-          return;
-        }
-        resolve(projectRemoteDispatchResponse(
-          control,
-          dispatch,
-          admitted,
-          {statusReply},
-        ));
-      });
+      response.on('end', () => resolve({
+        status: response.statusCode ?? 0,
+        chunks, length,
+      }));
     });
     request.on('error', reject);
     request.end(bodyBytes);
   });
+  let decoded;
+  try {
+    decoded = control.decodeHttpReply(reply.status, () => Buffer.concat(reply.chunks, reply.length));
+  } catch (cause) {
+    fail('InvalidRemoteSiteResponse', cause);
+  }
+  if (decoded.code !== '') fail(decoded.code, undefined,
+    decoded.status === 0 ? {} : {status: decoded.status});
+  const statusReply = operation === 'query' || operation === 'release';
+  let admitted;
+  try {
+    admitted = control.admitResponseJson(decoded.body, dispatch, statusReply);
+  } catch (cause) {
+    fail('InvalidRemoteSiteResponse', cause);
+  }
+  return projectRemoteDispatchResponse(control, dispatch, admitted, {statusReply});
 }
 
 export function sendRemoteDispatch(options: DispatchOptions & {inputBindingBody: string}) {

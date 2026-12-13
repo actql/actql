@@ -1,17 +1,11 @@
 // Exercise installation-owned decision options through the real Checkpoint
 // service and compiled authorization runtime, without provider dispatch.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
-import {mkdir, mkdtemp, rm} from 'node:fs/promises';
-import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {installedEffectAuthorizationFixture} from './fixtures/installed-effect-authorization.fixture.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
 const flush = () => new Promise(setImmediate);
 const permit = view => ({decision: 'permit', subject: view.subject, authority: 'reviewer'});
 const authorize = (gate, boundary = 'effect_commit', subject = '2') =>
@@ -41,38 +35,9 @@ function pendingDecisions(t) {
 }
 
 async function fixture(t, decide, options) {
-  const scratch = new URL('../../_build/effect-authorization-options/', import.meta.url);
-  await mkdir(scratch, {recursive: true});
-  const root = await mkdtemp(join(scratch.pathname, 'host-'));
-  const reviewer = generateKeyPairSync('ed25519');
-  const host = generateKeyPairSync('ed25519');
-  const checkpoints = await installRemoteCheckpoints({root, namespaceId: 'local',
-    authorityScopeCid: cid('3'), ownerPrincipal: 'owner', siteKey: 'local',
-    realizationKey: 'source-free-values', environmentCid: cid('4'),
-    contractControl: runtimeCore(moon).publicationControl,
-    authorization: {accountConfiguration: canonicalJson({
-      version: 'actql-execution-account-config/0.1', account_id: 'local',
-      entries: [{entry_id: 'records', outcome: 'delegate', principal: {all: true},
-        connection: {any_of: ['reference']}, resource: {any_of: ['records']},
-        operation: {any_of: ['effect', 'read']}, exclusions: []}]}),
-    ...options, decide, resumeAfterAnswer: false,
-    reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
-      principalId: 'reviewer', publicKey: pem(reviewer.publicKey)}],
-    reviewReaders: ['reviewer'], hostKey: {keyId: 'host-key', privateKey: pem(host.privateKey)}}});
-  const gates = [];
-  t.after(async () => {
-    for (const gate of gates) gate.close();
-    await checkpoints.close();
-    await rm(root, {recursive: true, force: true});
-  });
-  return async runId => {
-    const gate = await checkpoints.effectAuthorization({runId,
-      runDefinitionCid: cid('1'), unitId: 'effect', declaredResults: ['answer'],
-      reviewWire: '{}', continuationWire: '{}',
-      beforeDefer() { assert.fail('No deferred answer'); }});
-    gates.push(gate);
-    return gate;
-  };
+  const installed = await installedEffectAuthorizationFixture(moon, {...options, decide});
+  t.after(() => installed.close());
+  return installed.open;
 }
 
 for (const boundary of ['acquisition', 'effect_commit']) {

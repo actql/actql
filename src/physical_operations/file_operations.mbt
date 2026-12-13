@@ -122,3 +122,78 @@ pub fn[File, Failure] write_all(
   }
   Ok(())
 }
+
+///|
+/// Repeat the same physical operation only when its backend reports an
+/// interruption. A successful transfer, including zero bytes at EOF, is final.
+pub fn[Value, Failure] retry_interrupted(
+  perform : () -> Result[Value, Failure],
+  interrupted : (Failure) -> Bool,
+) -> Result[Value, Failure] {
+  for ;; {
+    match perform() {
+      Err(failure) if interrupted(failure) => continue
+      outcome => return outcome
+    }
+  }
+}
+
+///|
+pub(all) enum FileReadFailure[Failure] {
+  ShortRead
+  ReadSystem(Failure)
+}
+
+///|
+/// Fill an already admitted buffer, advancing only by the observed count.
+pub fn[File, Failure] read_exact(
+  file : File,
+  buffer : Bytes,
+  read : (File, Bytes, Int32, Int32) -> Result[Int32, Failure],
+  interrupted : (Failure) -> Bool,
+) -> Result[Unit, FileReadFailure[Failure]] {
+  for offset = 0; offset < buffer.length(); {
+    let remaining = buffer.length() - offset
+    match
+      retry_interrupted(
+        () => read(file, buffer, offset, remaining),
+        interrupted,
+      ) {
+      Ok(received) if received > 0 && received <= remaining =>
+        continue offset + received
+      Ok(_) => return Err(ShortRead)
+      Err(failure) => return Err(ReadSystem(failure))
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Confirm durability through the supplied file or directory's original
+/// descriptor. Repeating fsync after EINTR does not repeat the earlier write
+/// or namespace mutation.
+pub fn[Handle, Failure] sync_handle(
+  handle : Handle,
+  sync_once : (Handle) -> Result[Unit, Failure],
+  interrupted : (Failure) -> Bool,
+) -> Result[Unit, Failure] {
+  retry_interrupted(() => sync_once(handle), interrupted)
+}
+
+///|
+/// Admit a non-empty read within the original file size. Callers handle EOF
+/// separately and still confirm the generation when they finish reading.
+pub fn advance_file_read_offset(
+  position : Int64,
+  generation_size : Int64,
+  count : Int32,
+) -> Int64? {
+  if position < 0L ||
+    count <= 0 ||
+    position > generation_size ||
+    count.to_int64() > generation_size - position {
+    None
+  } else {
+    Some(position + count.to_int64())
+  }
+}

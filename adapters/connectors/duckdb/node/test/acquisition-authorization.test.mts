@@ -12,7 +12,7 @@ import {
   FIXTURE_CONTEXT,
   accountEntry,
   fixtureAuthorization,
-  sqliteDeferral,
+  captureCheckpointWrites,
 } from '../../../../host-node/authorization-fixture.mjs';
 
 type Access = NonNullable<Parameters<typeof authorizeLocalDatabase>[1]>;
@@ -21,7 +21,8 @@ type AcquisitionFailure = Error & Readonly<{
   code: string;
   authorization: Readonly<{
     reason: string;
-    checkpoint: Readonly<{checkpointCid: string; runId: string}>;
+    checkpoint: Readonly<{checkpointCid: string; runId: string; requiredArtifactCid: string;
+      decisionSubjectCid: string}>;
   }>;
 }>;
 
@@ -152,10 +153,9 @@ test('acquisition delegate: permit reads, reject and failures do not', async t =
   }
 });
 
-test('acquisition defer persists a Checkpoint first, or stops as unsupported', async t => {
-  const { directory, path } = await database(t);
-  const deferral = await sqliteDeferral(join(directory, 'journal'));
-  t.after(() => deferral.journal.close());
+test('acquisition defer writes a Checkpoint first, or stops as unsupported', async t => {
+  const { path } = await database(t);
+  const {deferral, writes} = captureCheckpointWrites();
   const defer: Decide = view => ({ decision: 'defer', subject: view.subject });
   const durable = await fixtureAuthorization(readEntries('delegate'),
     { decide: defer, answeringAuthorities: ['reviewer'], deferral });
@@ -164,8 +164,10 @@ test('acquisition defer persists a Checkpoint first, or stops as unsupported', a
   assert.equal(waiting.sessions, 0);
   assert.equal(waiting.commands, 0);
   const checkpoint = waiting.error!.authorization.checkpoint;
-  assert.equal(deferral.journal.listPending()[0].checkpointCid, checkpoint.checkpointCid);
-  assert.equal(deferral.journal.getRunState(checkpoint.runId)!.status, 'waiting_checkpoint');
+  const [write] = writes;
+  assert.equal(write.body.kind, 'read_access');
+  assert.equal(write.body.required_artifact?.artifact_cid, checkpoint.requiredArtifactCid);
+  assert.equal(write.decisionSubjectCid, checkpoint.decisionSubjectCid);
   assert.equal(durable.counters().checkpointsPersisted, 1);
 
   const unsupported = await fixtureAuthorization(readEntries('delegate'),
@@ -174,7 +176,7 @@ test('acquisition defer persists a Checkpoint first, or stops as unsupported', a
   assert.equal(stopped.error?.code, 'ExecutionAuthorizationDeferralUnsupported');
   assert.equal(stopped.sessions, 0);
   assert.equal(unsupported.counters().unsupportedDefers, 1);
-  assert.equal(deferral.journal.listPending().length, 1);
+  assert.equal(writes.length, 1);
 });
 
 test('a retry under a changed context re-evaluates and cannot widen authority', async t => {

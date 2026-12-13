@@ -72,6 +72,7 @@ const externalCases: readonly string[] = [externalCase, externalDuplicateCase];
 const externalAdapter = '@actql-acceptance/external-openai-adapter';
 const registeredTerminalFailures = Object.freeze({
   'registered-length': 'truncated', 'registered-refusal': 'refusal',
+  'registered-malformed-complete': 'schema_invalid', 'registered-type-invalid': 'schema_invalid',
   'registered-openai-filter': 'safety_rejected', 'registered-google-recitation': 'safety_rejected',
   'registered-google-blocklist': 'safety_rejected',
 });
@@ -84,9 +85,10 @@ const registeredRefusalCases = Object.freeze([
   'registered-credential-reference', 'registered-credential-header',
   ...Object.keys(registeredBindingRefusals),
 ]);
-const directProviderCases = Object.freeze(['direct-project', 'direct-response-loss', 'direct-partial-raw']);
+const directProviderCases = Object.freeze(['direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal']);
 export const registeredProviderAcceptanceCases = Object.freeze([
-  ...registeredProviderCases, 'registered-length', 'registered-refusal', ...registeredRefusalCases,
+  ...registeredProviderCases, 'registered-length', 'registered-refusal',
+  'registered-malformed-complete', 'registered-type-invalid', ...registeredRefusalCases,
 ]);
 
 // Assertions over the original child report only; this issues no Run authority
@@ -300,9 +302,11 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const cold = phase === 'cold';
     const responseLost = caseId === 'direct-response-loss';
     const incompleteRaw = caseId === 'direct-partial-raw';
+    const completeRefusal = caseId === 'direct-complete-refusal';
     const unknown = responseLost || incompleteRaw;
     assert.equal(value.directHttp, true);
     assert.equal(value.registeredSdk, undefined);
+    if (completeRefusal) assert.equal(value.usageCaptures, 0);
     const dependencyClosure = value.directDependencyClosure as Readonly<{packages: number; sha256: string}>;
     assert(dependencyClosure && Number.isSafeInteger(dependencyClosure.packages) && dependencyClosure.packages > 0);
     assert.match(dependencyClosure.sha256, /^[a-f0-9]{64}$/u);
@@ -315,7 +319,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.deepEqual(Object.keys(original).sort(), ['attemptCid', 'runId', 'scopeCid', 'slotCid', 'state']);
     assert.match(original.runId, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
     for (const cid of [original.scopeCid, original.slotCid, original.attemptCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
-    assert.equal(original.state, unknown ? 'EnteredUnknown' : 'SavedSuccess');
+    assert.equal(original.state, unknown ? 'EnteredUnknown' : completeRefusal ? 'SavedFailure' : 'SavedSuccess');
     assert.equal(value.directResultRefusal, unknown ? 'ResultAccessDenied' : undefined);
     if (unknown) assert.equal(value.directResult, undefined);
     else {
@@ -330,7 +334,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         columns: [{name: 'id', contract: text}, {name: 'outcome', contract: text},
           {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
             fields: {answer: {type: 'boolean', nullable: false}}}}],
-        rows: [{id: 'original-text', outcome: 'ok', value: {answer: true}}],
+        rows: [completeRefusal ? {id: 'original-text', outcome: 'failed:provider_error', value: null}
+          : {id: 'original-text', outcome: 'ok', value: {answer: true}}],
       });
     }
     assert.equal(value.directPeerClosedBeforeFirstClose, unknown && !cold ? true : undefined);
@@ -340,7 +345,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       const raw = value.directRaw as Readonly<{holdingCid: string; descriptorCid: string; contentCid: string;
         byteCount: number; httpStatus: number; transportEof: boolean; objectCids: string[]}>;
       assert(raw && Number.isSafeInteger(raw.byteCount) && raw.byteCount > 0);
-      assert.equal(raw.httpStatus, incompleteRaw ? 503 : 200);
+      assert.equal(raw.httpStatus, incompleteRaw || completeRefusal ? 503 : 200);
       assert.equal(raw.transportEof, !incompleteRaw);
       assert.equal(raw.objectCids.length, 2);
       assert.notEqual(raw.objectCids[0], raw.objectCids[1]);
@@ -350,6 +355,10 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       if (incompleteRaw) {
         assert.equal(raw.byteCount, 8);
         assert.equal(raw.contentCid, 'sha256:0e94b5b974cd7b4cab7cf2729e6996ad87ac3e3c8c5897b3300297549518a4c1');
+      } else if (completeRefusal) {
+        const body = 'Controlled provider unavailable';
+        assert.equal(raw.byteCount, Buffer.byteLength(body));
+        assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(body).digest('hex'));
       } else if (!cold) assert.equal(raw.descriptorCid, value.originalRawArtifactCid);
     }
     const resolved = !cold && !responseLost ? 1 : 0;
@@ -367,7 +376,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       } else assert.equal(value.originalSavedFirst, true);
     } else {
       assert.equal(value.checkedWithoutPhysicalWork, true);
-      if (!unknown) {
+      if (!unknown && !completeRefusal) {
         assert.equal(value.usageCaptures, 1);
         assert(typeof value.originalRawArtifactCid === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value.originalRawArtifactCid));
       }

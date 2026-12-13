@@ -63,7 +63,7 @@ try {
     client = await connect({mode: 'remote', durability: 'durable', token: 'source-authorization',
       endpoint: 'https://127.0.0.1:' + (listener.address() as AddressInfo).port + '/'});
   }
-  journal.counts(directory, true);
+  journal.counts(directory);
   const requestName = 'configured-source-auth';
   const {getSubmissionAttempt, getSubmissionOutcome} = await import('@actql/sdk');
   const rejectedSubmission = client.newSubmission({nonce: 'invalid-configured-source'});
@@ -79,7 +79,7 @@ try {
     assert.deepEqual(outcome.submissionRef, rejectedSubmission);
     return true;
   });
-  assert.equal(journal.counts(directory, true).runs, 0);
+  assert.equal(journal.counts(directory).runs, 0);
   await accounts(read, ...submit, result);
   const run = await client.startSource(program, {format: 'json', requestId: requestName});
   const outcome = getSubmissionOutcome(run);

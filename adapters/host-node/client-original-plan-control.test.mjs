@@ -5,7 +5,7 @@ import test from 'node:test';
 import * as builtin from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {request, definition, evidence, planOriginal} from './fixtures/original-plan-journal.mjs';
+import {request, definition, evidence, planOriginal, originalPlanWire} from './fixtures/original-plan-journal.mjs';
 
 const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
 const ok = _0 => ({$tag: 1, _0});
@@ -105,6 +105,16 @@ test('restored map checks original Plan Program and self CID without another com
   assert.throws(() => f.control.readStoredRunPlanOriginal({...planOriginal,
     planViewWire: JSON.stringify(tampered)}, f.run, request.programDefinitionCid, limits), {code: 'MoonBitHostFailure'});
   assert.equal(f.counts.compiles, 1); assert.equal(f.counts.projects, 0);
+});
+
+test('saved Plan reader preserves exact Unicode and line endings', () => {
+  const f = fixture();
+  const names = ['e\u0301', 'é', '\r', '\n', '\r\n'];
+  const planViewWire = originalPlanWire(names);
+  const restored = f.control.readStoredRunPlanOriginal({...planOriginal, planViewWire},
+    f.run, request.programDefinitionCid, limits);
+  assert.equal(restored, planViewWire);
+  assert.deepEqual(JSON.parse(restored).logical_map.steps[0].names, names);
 });
 
 test('invalid bounds or missing installed projection never fall back to compilation', () => {

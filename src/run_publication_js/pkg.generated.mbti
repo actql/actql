@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn complete_effect_run_publication_js(JsEffectRunCompletionValue, () -> @js_async.Promise[JsEffectRunCompletionValue], (JsEffectRunCompletionValue) -> @js_async.Promise[JsEffectRunCompletionValue]) -> @js_async.Promise[JsEffectRunCompletionValue]
+
 pub fn drive_authorized_result_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
 
 pub fn drive_result_delivery_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
@@ -23,6 +25,9 @@ pub fn sink_write_progress_js(@run_publication.DeliverySinkWriteRefusal) -> JsRe
 
 // Types and methods
 type JsDurableResultRows
+
+#external
+pub type JsEffectRunCompletionValue
 
 #external
 pub type JsResultDeliveryIO

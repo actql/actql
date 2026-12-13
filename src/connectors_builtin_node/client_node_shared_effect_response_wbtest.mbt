@@ -110,7 +110,28 @@ extern "js" fn move_shared_effect_response_binding(
   #|).run(to, from).changes
 
 ///|
-test "combined Journal reopens one saved response for two ordered Effect dispatches" {
+priv struct SharedEffectResponseFixture {
+  input : ClientNodeEffectResumeAdmissionInput
+  claims : FixedArray[@publication_host.ClientEffectDispatchClaim]
+  dispatches : FixedArray[@effect.EffectLedgerEntry]
+  access : ClientNodeEffectJournalAccess
+}
+
+///|
+extern "js" fn replace_shared_effect_response_body(
+  database : OriginalModelStateTestDatabase,
+  body : Bytes,
+) -> Int32 =
+  #|(db, body) => db.prepare(
+  #|  "UPDATE actql_records SET body = ? WHERE namespace = 'client_effect_response_bytes'"
+  #|).run(body).changes
+
+///|
+fn shared_effect_response_fixture(
+  root : String,
+  request_cid : String,
+  dispatched : Bool,
+) -> SharedEffectResponseFixture raise {
   let (_, _, _, definition, request) = source_free_effect_originals_fixture()
   fn cid(digit : String) {
     "sha256:" + digit.repeat(64)
@@ -186,7 +207,7 @@ test "combined Journal reopens one saved response for two ordered Effect dispatc
         cid("c"),
         cid("d"),
         cid("e"),
-        cid("f"),
+        request_cid,
         cid("0"),
         "unavailable",
         cid("1"),
@@ -233,9 +254,20 @@ test "combined Journal reopens one saved response for two ordered Effect dispatc
     }),
     source_read_entered_generation: None,
     settlement_only: false,
-    effect_ledger: prepared.iter().concat(dispatches.iter()).collect(),
+    effect_ledger: if dispatched {
+      prepared.iter().concat(dispatches.iter()).collect()
+    } else {
+      prepared.iter().collect()
+    },
     binding: resume_binding,
-    effect_authorization: None,
+    effect_authorization: Some({
+      authorities: [
+        { key_id: "fixture-reviewer-key", reviewer_id: "fixture-reviewer", },
+      ],
+      decision_subject_cid: preview,
+      requested_claims: [EffectScopeApproved],
+      configuration_cid: None,
+    }),
   }
   let store_binding = "fixture-store"
   let run : @publication_host.ClientRunJournalEncoding = {
@@ -270,80 +302,103 @@ test "combined Journal reopens one saved response for two ordered Effect dispatc
     fund_nested: (_, _, _) => true,
     with_dispatch_original: None,
   }
+  let run_body = @publication_host.client_run_journal_row_body(
+    run,
+    checkpoint_companion=true,
+  ).unwrap()
+  let database = open_original_model_state_test_database(
+    root, run_key, run_body,
+  )
+  defer close_original_model_state_test_database(database)
+  let locator_key = @publication_host.client_checkpoint_locator_key(
+    authority, checkpoint_id,
+  )
+  add_original_model_state_test_row(
+    database,
+    "client_checkpoint_id_index",
+    locator_key,
+    @publication_host.client_checkpoint_locator_body(request, artifact, 0L).unwrap(),
+  )
+  advance_original_model_state_test_revision(database, "client_runs", run_key)
+  for entry in checkpoint.effect_ledger {
+    let key = @publication_host.client_effect_ledger_entry_key(
+      run_key,
+      artifact.checkpoint_cid,
+      entry.cid,
+    )
+    add_original_model_state_test_row(
+      database,
+      "client_effect_ledger_entries",
+      key,
+      @utf8.encode(entry.wire),
+    )
+  }
+  let (witness, revision) = @publication_host.client_effect_ledger_witness(
+    request,
+    definition,
+    checkpoint,
+    _ => Ok(None),
+    _ => Err(()),
+    (),
+  ).unwrap()
+  add_original_model_state_test_row(
+    database, "client_effect_custody", run_key, witness,
+  )
+  replace_original_model_state_test_row(
+    database, "client_effect_custody", run_key, revision, witness,
+  )
+  { input, claims, dispatches, access, }
+}
+
+///|
+fn shared_effect_response_journal(
+  database : OriginalModelStateTestDatabase,
+  fault~ : String = "",
+) -> @node_journal.Journal {
+  original_model_state_test_journal(
+    database,
+    bind_original_model_state_test_points(database),
+    fault,
+  )
+}
+
+///|
+fn save_shared_effect_response(
+  journal : @node_journal.Journal,
+  fixture : SharedEffectResponseFixture,
+  body : Bytes,
+) -> Result[Unit, ClientNodeEffectResolutionIssue] {
+  client_record_node_effect_dispatch_batch_response(
+    journal,
+    fixture.input,
+    fixture.dispatches,
+    "sha256:" + "9".repeat(64),
+    200,
+    body,
+    fixture.access,
+  )
+}
+
+///|
+test "combined Journal reopens one saved response for two ordered Effect dispatches" {
   let root = model_state_test_directory()
   defer remove_model_state_test_directory(root)
+  let fixture = shared_effect_response_fixture(
+    root,
+    "sha256:" + "f".repeat(64),
+    true,
+  )
+  let { input, claims, dispatches, access, } = fixture
   let body = b"[{\"success\":true},{\"success\":false}]"
   {
-    let run_body = @publication_host.client_run_journal_row_body(
-      run,
-      checkpoint_companion=true,
-    ).unwrap()
-    let database = open_original_model_state_test_database(
-      root, run_key, run_body,
-    )
+    let database = reopen_source_capture_test_database(root)
     defer close_original_model_state_test_database(database)
-    let locator_key = @publication_host.client_checkpoint_locator_key(
-      authority, checkpoint_id,
-    )
-    add_original_model_state_test_row(
-      database,
-      "client_checkpoint_id_index",
-      locator_key,
-      @publication_host.client_checkpoint_locator_body(request, artifact, 0L).unwrap(),
-    )
-    advance_original_model_state_test_revision(database, "client_runs", run_key)
-    for entry in checkpoint.effect_ledger {
-      let key = @publication_host.client_effect_ledger_entry_key(
-        run_key,
-        artifact.checkpoint_cid,
-        entry.cid,
-      )
-      add_original_model_state_test_row(
-        database,
-        "client_effect_ledger_entries",
-        key,
-        @utf8.encode(entry.wire),
-      )
-    }
-    let (witness, revision) = @publication_host.client_effect_ledger_witness(
-      request,
-      definition,
-      checkpoint,
-      _ => Ok(None),
-      _ => Err(()),
-      (),
+    save_shared_effect_response(
+      shared_effect_response_journal(database),
+      fixture,
+      body,
     ).unwrap()
-    add_original_model_state_test_row(
-      database, "client_effect_custody", run_key, witness,
-    )
-    replace_original_model_state_test_row(
-      database, "client_effect_custody", run_key, revision, witness,
-    )
-    let journal = original_model_state_test_journal(
-      database,
-      bind_original_model_state_test_points(database),
-      "",
-    )
-    match
-      client_record_node_effect_dispatch_batch_response(
-        journal,
-        input,
-        dispatches,
-        cid("9"),
-        200,
-        body,
-        access,
-      ) {
-      Ok(_) => ()
-      Err(Dispatch(@publication_host.DispatchOriginalChanged)) =>
-        fail("dispatch original changed")
-      Err(Dispatch(_)) => fail("dispatch response planning failed")
-      Err(Commit(cause)) =>
-        fail("commit: " + shared_effect_response_error(cause))
-      Err(_) => fail("other response write failure")
-    }
   }
-
   let reopened = reopen_source_capture_test_database(root)
   defer close_original_model_state_test_database(reopened)
   assert_eq(shared_effect_response_storage_counts(reopened), [
@@ -351,11 +406,7 @@ test "combined Journal reopens one saved response for two ordered Effect dispatc
     body.length(),
     2,
   ])
-  let journal = original_model_state_test_journal(
-    reopened,
-    bind_original_model_state_test_points(reopened),
-    "",
-  )
+  let journal = shared_effect_response_journal(reopened)
   let authorized = client_select_node_unsettled_effect_response_reads(
     journal,
     input,
@@ -378,14 +429,38 @@ test "combined Journal reopens one saved response for two ordered Effect dispatc
     assert_eq(responses[index].row_index, index)
     assert_eq(responses[index].dispatch.cid, dispatches[index].cid)
     assert_eq(response.body, body)
-    assert_eq(response.credential_use_cid, cid("9"))
+    assert_eq(response.credential_use_cid, "sha256:" + "9".repeat(64))
     assert_eq(response.status_code, 200)
   }
+
+  assert_eq(
+    replace_shared_effect_response_body(
+      reopened,
+      Bytes::make(body.length(), b'x'),
+    ),
+    1,
+  )
+  assert_true(
+    client_read_node_unsettled_effect_responses(
+      journal,
+      input,
+      [claims],
+      access,
+      false,
+      authorized,
+    )
+    is Err(Dispatch(@publication_host.DispatchOriginalChanged)),
+  )
+  assert_eq(replace_shared_effect_response_body(reopened, body), 1)
 
   // Move the original response metadata off the second dispatch's key.
   // A surviving member must never turn a partially bound batch into a reply.
   assert_eq(
-    move_shared_effect_response_binding(reopened, dispatches[1].cid, cid("7")),
+    move_shared_effect_response_binding(
+      reopened,
+      dispatches[1].cid,
+      "sha256:" + "7".repeat(64),
+    ),
     1,
   )
   assert_true(
@@ -402,6 +477,390 @@ test "combined Journal reopens one saved response for two ordered Effect dispatc
 }
 
 ///|
-extern "js" fn shared_effect_response_error(
-  error : @node_journal.HostError,
-) -> String = "error => String(error)"
+fn shared_gcs_upload_fixture() -> (
+  @gcs_catalog.ObjectUploadBinding,
+  @gcs_catalog.ObjectUploadRequest,
+  Bytes,
+) {
+  let collection = @gcs_catalog.prepare_object_collection_binding(
+    "project",
+    "bucket",
+    "in/",
+    "connector://exports/objects",
+    "file_collection",
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    { max_bytes: 8192, max_nodes: 100, max_depth: 8, },
+  ).unwrap()
+  let binding = @gcs_catalog.prepare_object_upload_binding(
+    collection,
+    "sha256:" + "c".repeat(64),
+    ["storage.objects.create", "storage.objects.delete", "storage.objects.get"],
+    {
+      metadata: {
+        max_bytes: 8192,
+        max_nodes: 100,
+        max_depth: 8,
+        max_metadata_entries: 4,
+      },
+      max_content_bytes: 32,
+      max_body_bytes: 2048,
+      max_path_bytes: 4096,
+      max_identity_bytes: 4096,
+    },
+  ).unwrap()
+  let before = @gcs_catalog.admit_object_upload_observation(
+    binding, "in/a.bin", 404, b"{}",
+  ).unwrap()
+  let request = @gcs_catalog.prepare_object_multipart_upload(
+    binding,
+    before,
+    b"\x00\xff\x0d\x0a",
+    "sha256:" + "f".repeat(64),
+    "sha256:e9489f37fb3051e9efa1dc916004d7274e7b63975e3209708947267f2393a9be",
+    "application/octet-stream",
+    None,
+    "sha256:" + "d".repeat(64),
+  ).unwrap()
+  let reply = @utf8.encode(
+    "{\"bucket\":\"bucket\",\"name\":\"in/a.bin\",\"generation\":\"9007199254740994\",\"metageneration\":\"1\",\"size\":\"4\",\"contentType\":\"application/octet-stream\",\"crc32c\":\"crxyRA==\",\"metadata\":{\"actql-request\":\"sha256:" +
+    "d".repeat(64) +
+    "\"}}",
+  )
+  (binding, request, reply)
+}
+
+///|
+test "a saved GCS Upload reply projects from the same request after the Journal reopens" {
+  let (binding, request, reply) = shared_gcs_upload_fixture()
+  let original_cid = @gcs_catalog.object_upload_cid(request)
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let fixture = shared_effect_response_fixture(root, original_cid, true)
+  let { input, claims, access, .. } = fixture
+  {
+    let database = reopen_source_capture_test_database(root)
+    defer close_original_model_state_test_database(database)
+    save_shared_effect_response(
+      shared_effect_response_journal(database),
+      fixture,
+      reply,
+    ).unwrap()
+  }
+
+  let database = reopen_source_capture_test_database(root)
+  defer close_original_model_state_test_database(database)
+  let journal = shared_effect_response_journal(database)
+  let authorized = client_select_node_unsettled_effect_response_reads(
+    journal,
+    input,
+    [claims],
+    access,
+    false,
+  ).unwrap()
+  assert_eq(authorized.length(), 1)
+  let response_reads = Ref(0)
+  let observed_access = {
+    ..access,
+    fund_body: bytes => {
+      if bytes == reply.length().to_int64() {
+        response_reads.val += 1
+      }
+      true
+    },
+  }
+  assert_true(
+    client_read_node_unsettled_effect_responses(
+      journal,
+      input,
+      [claims],
+      observed_access,
+      false,
+      [],
+    )
+    is Err(Dispatch(@publication_host.DispatchOriginalChanged)),
+  )
+  let foreign = {
+    ..input,
+    scope: { ..input.scope, authority_scope_cid: "sha256:" + "b".repeat(64), },
+  }
+  assert_true(
+    client_read_node_unsettled_effect_responses(
+      journal,
+      foreign,
+      [claims],
+      observed_access,
+      false,
+      authorized,
+    )
+    is Err(_),
+  )
+  assert_eq(response_reads.val, 0)
+  let replies = client_read_node_unsettled_effect_responses(
+    journal,
+    input,
+    [claims],
+    access,
+    false,
+    authorized,
+  ).unwrap()
+  assert_eq(replies.length(), 2)
+  for row in replies {
+    let response = row.response.unwrap()
+    assert_eq(row.dispatch.canonical_request_cid, original_cid)
+    assert_eq(response.body, reply)
+    assert_eq(
+      @gcs_catalog.classify_object_upload_response(
+        binding,
+        request,
+        response.status_code,
+        response.body,
+      ),
+      Ok(Applied),
+    )
+  }
+  assert_true(
+    client_commit_node_effect_dispatch_batch(journal, input, claims, access, () => {
+      1792454403000L
+    })
+    is Err(
+      Dispatch(
+        @publication_host.DispatchPlanRefused(
+          @publication_host.EffectDispatchNeedsReconciliation,
+        ),
+      ),
+    ),
+  )
+}
+
+///|
+test "a lost GCS Upload reply reopens as unanswered without a second claim" {
+  let (_, request, _) = shared_gcs_upload_fixture()
+  let original_cid = @gcs_catalog.object_upload_cid(request)
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let fixture = shared_effect_response_fixture(root, original_cid, true)
+  let { input, claims, dispatches, access, } = fixture
+  {
+    let database = reopen_source_capture_test_database(root)
+    defer close_original_model_state_test_database(database)
+    client_record_node_effect_dispatch_batch_unknown(
+      shared_effect_response_journal(database),
+      input,
+      dispatches,
+      access,
+    ).unwrap()
+  }
+  let database = reopen_source_capture_test_database(root)
+  defer close_original_model_state_test_database(database)
+  let journal = shared_effect_response_journal(database)
+  assert_eq(shared_effect_response_storage_counts(database), [0, 0, 0])
+  assert_eq(
+    client_select_node_unsettled_effect_response_reads(
+      journal,
+      input,
+      [claims],
+      access,
+      true,
+    )
+    .unwrap()
+    .length(),
+    0,
+  )
+  let unanswered = client_read_node_unsettled_effect_responses(
+    journal,
+    input,
+    [claims],
+    access,
+    true,
+    [],
+  ).unwrap()
+  assert_eq(unanswered.length(), 2)
+  for row in unanswered {
+    assert_eq(row.dispatch.canonical_request_cid, original_cid)
+    assert_true(row.response is None)
+  }
+  assert_true(
+    client_commit_node_effect_dispatch_batch(journal, input, claims, access, () => {
+      1792454403000L
+    })
+    is Err(
+      Dispatch(
+        @publication_host.DispatchPlanRefused(
+          @publication_host.EffectDispatchNeedsReconciliation,
+        ),
+      ),
+    ),
+  )
+}
+
+///|
+test "a lost Effect batch claim acknowledgement leaves no second send permit after reopen" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let fixture = shared_effect_response_fixture(
+    root,
+    "sha256:" + "f".repeat(64),
+    false,
+  )
+  let { input, claims, access, .. } = fixture
+  let clock = () => 1792454403000L
+  {
+    let database = reopen_source_capture_test_database(root)
+    defer close_original_model_state_test_database(database)
+    let journal = shared_effect_response_journal(database, fault="unknown")
+    assert_true(
+      client_commit_node_effect_dispatch_batch(
+        journal, input, claims, access, clock,
+      )
+      is Err(Commit(_)),
+    )
+  }
+  let database = reopen_source_capture_test_database(root)
+  defer close_original_model_state_test_database(database)
+  let journal = shared_effect_response_journal(database)
+  let originals = client_read_node_unsettled_effect_responses(
+    journal,
+    input,
+    [claims],
+    access,
+    true,
+    [],
+  ).unwrap()
+  assert_eq(originals.length(), 2)
+  assert_true(originals.iter().all(row => row.response is None))
+  assert_true(
+    client_commit_node_effect_dispatch_batch(
+      journal, input, claims, access, clock,
+    )
+    is Err(
+      Dispatch(
+        @publication_host.DispatchPlanRefused(
+          @publication_host.EffectDispatchNeedsReconciliation,
+        ),
+      ),
+    ),
+  )
+}
+
+///|
+extern "js" fn refuse_second_effect_insert(
+  database : OriginalModelStateTestDatabase,
+  namespace_name : String,
+  initial_count : Int32,
+) -> Unit =
+  #|(db, namespace, count) => {
+  #|  if (!['client_effect_ledger_entries', 'client_effect_response_meta'].includes(namespace)) throw new Error('invalid fixture namespace');
+  #|  db.exec(`
+  #|    CREATE TEMP TRIGGER refuse_second_effect_row
+  #|    BEFORE INSERT ON actql_records
+  #|    WHEN NEW.namespace = '${namespace}'
+  #|      AND (SELECT COUNT(*) FROM actql_records WHERE namespace = NEW.namespace) = ${count + 1}
+  #|    BEGIN SELECT RAISE(ABORT, 'refuse second Effect row'); END;
+  #|  `);
+  #|}
+
+///|
+extern "js" fn shared_effect_originals(
+  database : OriginalModelStateTestDatabase,
+) -> String =
+  #|db => JSON.stringify(db.prepare(`
+  #|  SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
+  #|  WHERE namespace IN ('client_runs','client_effect_ledger_entries','client_effect_custody',
+  #|    'client_effect_response_bytes','client_effect_response_meta')
+  #|  ORDER BY namespace, record_key
+  #|`).all())
+
+///|
+test "a late SQLite refusal rolls back the entire Effect batch claim and allows one exact claim" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let fixture = shared_effect_response_fixture(
+    root,
+    "sha256:" + "f".repeat(64),
+    false,
+  )
+  let { input, claims, access, .. } = fixture
+  let clock = () => 1792454403000L
+  {
+    let database = reopen_source_capture_test_database(root)
+    defer close_original_model_state_test_database(database)
+    let before = shared_effect_originals(database)
+    refuse_second_effect_insert(database, "client_effect_ledger_entries", 2)
+    assert_true(
+      client_commit_node_effect_dispatch_batch(
+        shared_effect_response_journal(database),
+        input,
+        claims,
+        access,
+        clock,
+      )
+      is Err(Commit(_)),
+    )
+    assert_eq(shared_effect_originals(database), before)
+  }
+  let database = reopen_source_capture_test_database(root)
+  defer close_original_model_state_test_database(database)
+  let journal = shared_effect_response_journal(database)
+  guard client_commit_node_effect_dispatch_batch(
+      journal, input, claims, access, clock,
+    ).unwrap()
+    is DispatchBatchAcknowledged(entries, _) else {
+    fail("the rolled-back claim must still be acquirable")
+  }
+  assert_eq(entries.length(), 2)
+  assert_true(
+    client_commit_node_effect_dispatch_batch(
+      journal, input, claims, access, clock,
+    )
+    is Err(
+      Dispatch(
+        @publication_host.DispatchPlanRefused(
+          @publication_host.EffectDispatchNeedsReconciliation,
+        ),
+      ),
+    ),
+  )
+}
+
+///|
+test "a late SQLite refusal leaves no partial Effect response and preserves its size limit" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let fixture = shared_effect_response_fixture(
+    root,
+    "sha256:" + "f".repeat(64),
+    true,
+  )
+  let limit = @publication_host.CLIENT_EFFECT_SAVED_RESPONSE_BYTES
+  {
+    let database = reopen_source_capture_test_database(root)
+    defer close_original_model_state_test_database(database)
+    let before = shared_effect_originals(database)
+    let journal = shared_effect_response_journal(database)
+    assert_true(
+      save_shared_effect_response(
+        journal,
+        fixture,
+        Bytes::make(limit + 1, b'a'),
+      )
+      is Err(Dispatch(_)),
+    )
+    assert_eq(shared_effect_originals(database), before)
+
+    refuse_second_effect_insert(database, "client_effect_response_meta", 0)
+    assert_true(
+      save_shared_effect_response(journal, fixture, b"both rows")
+      is Err(Commit(_)),
+    )
+    assert_eq(shared_effect_originals(database), before)
+  }
+  let database = reopen_source_capture_test_database(root)
+  defer close_original_model_state_test_database(database)
+  save_shared_effect_response(
+    shared_effect_response_journal(database),
+    fixture,
+    Bytes::make(limit, b'a'),
+  ).unwrap()
+  assert_eq(shared_effect_response_storage_counts(database), [1, limit, 2])
+}

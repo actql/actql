@@ -1,37 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtempSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {createHash} from 'node:crypto';
 import {setImmediate as turn} from 'node:timers/promises';
 import {createNodeInferEntryPersistence} from './infer-entry-persistence.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
-import {C, input, open, immediateReference, reference,
-  immediateIdentity, identity, seedApproval} from './model-resume-state.fixture.mjs';
+const C = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
-// Real SQLite commit/read/reopen, with explicit Model admission/Core port
-// doubles. This is not public execution or a production Core ACK proof.
-function fixture(t, {deferred = false, settled} = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'infer-entry-persistence-'));
-  let physical;
-  t.after(() => { try { physical?.journal.close(); }
-    finally { rmSync(root, {recursive: true, force: true}); } });
-  physical = open(root);
-  const registration = input(1);
-  let claim;
-  const ref = deferred ? reference(0) : immediateReference(0);
-  let tokens;
-  if (deferred) {
-    physical.journal.registerResumeCallSet(registration);
-    claim = seedApproval(physical.journal.path);
-    physical.journal.renewResume(claim, 1000);
-    tokens = {preparedCallSet: {}};
-  } else {
-    physical.journal.registerImmediateModelCallSet({modelCallSet: registration.modelCallSet,
-      declaredResults: registration.declaredResults});
-    tokens = physical.issueImmediate(ref);
-  }
+// Exercise the installed asynchronous adapter with explicit physical
+// receipts. The public Local and HTTPS restart tests cover real durability.
+function fixture({deferred = false, settled} = {}) {
+  const ref = {runId: 'run', runDefinitionCid: C('run'), preparedInvocationCid: C('prepared'),
+    scopeCid: C('scope'), providerBindingCid: C('provider'), inputArtifactCid: C('input'),
+    ordinal: 0, taskIndex: 0, strategyRevision: 0, slotCid: C('slot'), attemptIndex: 1, attemptCid: C('attempt'),
+    attemptWire: '{"attempt":1}', authorityWire: '{"authority":"original"}',
+    ...(deferred ? {checkpointCid: C('checkpoint'), resolutionCid: C('resolution'),
+      intentId: 'original-intent', claimant: 'original-owner', generation: 1} : {})};
+  const tokens = {preparedCallSet: {}};
+  const claim = {runId: ref.runId, intentId: ref.intentId, claimant: ref.claimant, generation: ref.generation};
+  const originals = new Map();
+  let cancelled = false, authorized = true;
   const entry = {}, views = new WeakMap();
   const original = {entry, slot: 0, attemptWire: ref.attemptWire,
     authorityWire: ref.authorityWire};
@@ -55,17 +43,27 @@ function fixture(t, {deferred = false, settled} = {}) {
       return view;
     },
   };
-  const enter = (method, args) => {
-    writes++;
-    return physical.journal[method](...args);
-  };
+  function enter(reference, provenance) {
+    assert.strictEqual(reference, ref);
+    if (!authorized || originals.has(reference.attemptCid)) throw Error('EntryRefused');
+    const {attemptWire, authorityWire, ...facts} = reference;
+    const entry = Object.freeze({...facts, provenance});
+    originals.set(reference.attemptCid, {entry, attemptWire, authorityWire});
+    return {...entry, state: 'EnteredUnknown'};
+  }
   let saveBehavior = enter => enter();
-  // Explicit fault-injection Store ports, delegating unchanged to the actual
-  // journal. Production callers cannot supply a per-entry save callback.
   const store = {
-    readModelAttemptOriginals: receipt => physical.journal.readModelAttemptOriginals(receipt),
-    enterImmediateModelCall: (...args) => saveBehavior(() => enter('enterImmediateModelCall', args)),
-    enterResumedCall: (...args) => saveBehavior(() => enter('enterResumedCall', args)),
+    readModelAttemptOriginals: receipt => originals.get(receipt.attemptCid),
+    enterImmediateModelCall: (reference, input, selected) => {
+      assert.strictEqual(input.preparedCallSet, tokens.preparedCallSet);
+      assert.strictEqual(selected, entry);
+      return saveBehavior(() => {writes++; return enter(reference, 'immediate');});
+    },
+    enterResumedCall: (resume, reference, selected) => {
+      assert.strictEqual(resume, claim);
+      assert.strictEqual(selected, entry);
+      return saveBehavior(() => {writes++; return enter(reference, 'deferred');});
+    },
   };
   const adapter = createNodeInferEntryPersistence({moon, preparedCallSet: tokens.preparedCallSet,
     journal: store, ioNotification: {notify() { wakes++; }}, settled});
@@ -74,20 +72,22 @@ function fixture(t, {deferred = false, settled} = {}) {
     return deferred ? adapter.beginResumed(original, ref, claim)
       : adapter.beginImmediate(original, ref, tokens);
   };
-  return {adapter, original, ref, moon, physical, registration, tokens, root,
-    revoke() { if (!deferred) physical.invalidateDecision(tokens.decision); },
-    retire() { owned = false; }, counts: () => ({acks, writes, wakes}),
-    inventory: () => physical.journal.readModelCalls(deferred ? identity : immediateIdentity),
-    begin,
-    reopen() { physical.journal.close(); physical = open(root); return physical; }};
+  return {adapter, original, ref, moon, store, tokens,
+    cancel() {cancelled = true; authorized = false;},
+    revoke() {authorized = false;},
+    cancelled: () => cancelled,
+    retire() {owned = false;}, counts: () => ({acks, writes, wakes}),
+    entered: () => [...originals.values()],
+    enterBeforeSave: () => enter(ref, 'immediate'),
+    begin};
 }
 
 for (const deferred of [false, true]) {
-  test(`existing ${deferred ? 'deferred' : 'immediate'} journal entry becomes one original ACK`, async t => {
-    const f = fixture(t, {deferred});
+  test(`existing ${deferred ? 'deferred' : 'immediate'} journal entry becomes one original ACK`, async () => {
+    const f = fixture({deferred});
     const view = f.begin();
     assert.equal(view.poll().kind, 'pending', 'save observation crosses the async boundary');
-    assert.equal(f.inventory().slots[0].state, 'EnteredUnknown', 'journal committed before acknowledgement');
+    assert.equal(f.entered().length, 1, 'physical save finishes before acknowledgement');
     assert.equal(f.begin(() => { throw new Error('second save'); }), view);
     await turn();
     const observed = view.poll();
@@ -95,38 +95,31 @@ for (const deferred of [false, true]) {
     assert.equal(observed.ack.entry, f.original.entry);
     assert.equal(view.poll(), observed);
     assert.deepEqual(f.counts(), {acks: 1, writes: 1, wakes: 1});
-    const before = f.inventory().slots[0].attempts;
-    assert.equal(before.length, 1);
-    const restarted = f.reopen();
-    assert.deepEqual(restarted.journal.readModelCalls(deferred ? identity : immediateIdentity)
-      .slots[0].attempts, before, 'reopening does not enter another attempt');
+    assert.equal(f.entered().length, 1);
     assert.deepEqual(f.counts(), {acks: 1, writes: 1, wakes: 1});
   });
 }
 
-test('late save after cancellation and permission loss remains observation, not new authority', async t => {
-  const f = fixture(t);
+test('late save after cancellation and permission loss remains observation, not new authority', async () => {
+  const f = fixture();
   let resolve;
   const pending = new Promise(done => { resolve = done; });
   let receipt;
   const view = f.begin(enter => { receipt = enter(); return pending; });
-  f.physical.journal.fenceRunCancellation({originalRunWire:
-    f.registration.modelCallSet.originalRunWire});
-  f.revoke();
+  f.cancel();
   await turn();
   assert.equal(view.poll().kind, 'pending');
   assert.deepEqual(f.counts(), {acks: 0, writes: 1, wakes: 0});
   resolve(receipt);
   await turn();
   assert.equal(view.poll().kind, 'saved', 'original held owner may retain a late ACK');
-  assert.equal(f.physical.journal.modelCancellationFenced(identity.runId,
-    identity.runDefinitionCid), true, 'ACK does not clear the cancellation fence');
+  assert.equal(f.cancelled(), true, 'ACK does not clear the cancellation fence');
   assert.deepEqual(f.counts(), {acks: 1, writes: 1, wakes: 1});
 });
 
 for (const asynchronous of [false, true]) {
-  test(`saved entry with ${asynchronous ? 'async' : 'sync'} response loss stays unknown without re-entry`, async t => {
-    const f = fixture(t);
+  test(`saved entry with ${asynchronous ? 'async' : 'sync'} response loss stays unknown without re-entry`, async () => {
+    const f = fixture();
     const view = f.begin(enter => {
       enter();
       if (asynchronous) return Promise.reject(new Error('LostCommitResponse'));
@@ -136,35 +129,34 @@ for (const asynchronous of [false, true]) {
     assert.equal(view.poll().kind, 'unknown');
     assert.deepEqual(f.counts(), {acks: 0, writes: 1, wakes: 1});
     assert.equal(f.begin(), view, 'unknown never retries the durable entry');
-    const restarted = f.reopen();
-    assert.equal(restarted.journal.readModelCalls(immediateIdentity).slots[0].state, 'EnteredUnknown');
+    assert.equal(f.entered().length, 1, 'the physical owner already saved this entry');
     assert.deepEqual(f.counts(), {acks: 0, writes: 1, wakes: 1});
   });
 }
 
-test('save exception before commit is not fabricated as confirmed absence', async t => {
-  const f = fixture(t);
+test('save exception before commit is not fabricated as confirmed absence', async () => {
+  const f = fixture();
   const view = f.begin(() => { throw new Error('SaveUnavailable'); });
   await turn();
   assert.equal(view.poll().kind, 'unknown');
-  assert.equal(f.inventory().slots[0].state, 'Unsent', 'this test can inspect absence; adapter cannot infer it');
+  assert.equal(f.entered().length, 0, 'this test can inspect absence; adapter cannot infer it');
   assert.deepEqual(f.counts(), {acks: 0, writes: 0, wakes: 1});
 });
 
-test('an old entered attempt cannot be substituted for a fresh journal entry', async t => {
-  const f = fixture(t);
-  const old = f.physical.journal.enterImmediateModelCall(f.ref, f.tokens);
+test('an old entered attempt cannot be substituted for a fresh journal entry', async () => {
+  const f = fixture();
+  const old = f.enterBeforeSave();
   assert.equal(old.state, 'EnteredUnknown');
   assert.equal(f.adapter.begin, undefined, 'there is no caller-supplied receipt/save callback API');
   const view = f.begin();
   await turn();
-  assert.equal(view.poll().kind, 'unknown', 'the actual journal rejects a duplicate Enter');
-  assert.equal(f.inventory().slots[0].attempts.length, 1);
+  assert.equal(view.poll().kind, 'unknown', 'a duplicate physical Enter cannot acknowledge this view');
+  assert.equal(f.entered().length, 1);
   assert.deepEqual(f.counts(), {acks: 0, writes: 1, wakes: 1});
 });
 
-test('async save observation keeps the original reference and raw bytes immutable', async t => {
-  const f = fixture(t);
+test('async save observation keeps the original reference and raw bytes immutable', async () => {
+  const f = fixture();
   let resolve, receipt;
   const pending = new Promise(done => { resolve = done; });
   const view = f.begin(enter => { receipt = enter(); return pending; });
@@ -183,7 +175,7 @@ test('receipt binding mutations never issue an ACK for the original entry', asyn
   for (const [field, replacement] of [['runId', 'foreign'], ['scopeCid', C('foreign')],
     ['slotCid', C('foreign-slot')], ['attemptCid', C('foreign-attempt')],
     ['attemptIndex', 2], ['state', 'SavedSuccess'], ['provenance', 'deferred']]) {
-    const f = fixture(t);
+    const f = fixture();
     const view = f.begin(enter => ({...enter(), [field]: replacement}));
     await turn();
     assert.equal(view.poll().kind, 'unknown', field);
@@ -191,8 +183,8 @@ test('receipt binding mutations never issue an ACK for the original entry', asyn
   }
 });
 
-test('wrong original bytes or port position are refused before the physical write', t => {
-  const f = fixture(t);
+test('wrong original bytes or port position are refused before the physical write', () => {
+  const f = fixture();
   for (const changed of [{...f.ref, ordinal: 1}, {...f.ref, attemptWire: '{}'},
     {...f.ref, authorityWire: '{}'}]) {
     assert.throws(() => f.adapter.beginImmediate(f.original, changed, f.tokens),
@@ -201,8 +193,8 @@ test('wrong original bytes or port position are refused before the physical writ
   assert.deepEqual(f.counts(), {acks: 0, writes: 0, wakes: 0});
 });
 
-test('a reclaimed owner cannot turn a completed save into an ACK', async t => {
-  const f = fixture(t);
+test('a reclaimed owner cannot turn a completed save into an ACK', async () => {
+  const f = fixture();
   let resolve;
   const pending = new Promise(done => { resolve = done; });
   let receipt;
@@ -211,13 +203,13 @@ test('a reclaimed owner cannot turn a completed save into an ACK', async t => {
   resolve(receipt);
   await turn();
   assert.equal(view.poll().kind, 'unknown');
-  assert.equal(f.inventory().slots[0].state, 'EnteredUnknown');
+  assert.equal(f.entered().length, 1);
   assert.deepEqual(f.counts(), {acks: 1, writes: 1, wakes: 1});
 });
 
-test('a foreign view or missing installed persistence ports starts no write', t => {
-  const f = fixture(t);
-  assert.throws(() => createNodeInferEntryPersistence({moon: {}, journal: f.physical.journal,
+test('a foreign view or missing installed persistence ports starts no write', () => {
+  const f = fixture();
+  assert.throws(() => createNodeInferEntryPersistence({moon: {}, journal: f.store,
     ioNotification: {notify() {}}}), /InferEntryPersistenceUnavailable/);
   f.retire();
   assert.equal(f.begin(), undefined);
@@ -312,9 +304,9 @@ test('Node operation forwards original entry bytes without rebuilding a Model en
   assert.equal(begins, 1);
 });
 
-test('installed continuation receives only verified original receipt after physical save settles', async t => {
+test('installed continuation receives only verified original receipt after physical save settles', async () => {
   const observed = [];
-  const f = fixture(t, {settled: (...facts) => observed.push(facts)});
+  const f = fixture({settled: (...facts) => observed.push(facts)});
   let resolve, receipt;
   const pending = new Promise(done => { resolve = done; });
   const view = f.begin(enter => { receipt = enter(); return pending; });
@@ -330,10 +322,10 @@ test('installed continuation receives only verified original receipt after physi
   assert.deepEqual(f.counts(), {acks: 1, writes: 1, wakes: 1});
 });
 
-test('unknown or foreign save retires its installed pending reference without inventing a receipt', async t => {
+test('unknown or foreign save retires its installed pending reference without inventing a receipt', async () => {
   for (const invalid of [false, true]) {
     const observed = [];
-    const f = fixture(t, {settled: (...facts) => { observed.push(facts); throw new Error('ObserverFailure'); }});
+    const f = fixture({settled: (...facts) => { observed.push(facts); throw new Error('ObserverFailure'); }});
     const view = f.begin(enter => {
       const receipt = enter();
       return invalid ? {...receipt, attemptCid: C('foreign')} : Promise.reject(new Error('ResponseLost'));
@@ -341,7 +333,7 @@ test('unknown or foreign save retires its installed pending reference without in
     await turn();
     assert.equal(view.poll().kind, 'unknown');
     assert.deepEqual(observed, [[f.original.entry, undefined]]);
-    assert.equal(f.inventory().slots[0].state, 'EnteredUnknown');
+    assert.equal(f.entered().length, 1);
     assert.equal(f.begin(), view);
     assert.deepEqual(f.counts(), {acks: 0, writes: 1, wakes: 1});
   }

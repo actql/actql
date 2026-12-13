@@ -312,6 +312,25 @@ fn verify_request_cancellation_run_transfer(
     select({ ..before, key: "other", }, false, read, () => true)
     is Err(CustodyLost),
   )
+  let maximum = 2147483647L
+  let last = { ..before, revision: maximum - 1L, }
+  let exhausted = { ..before, revision: maximum, }
+  guard select(last, false, read, () => true)
+    is Ok((AcceptCancellation, Some(last_transfer))) else {
+    fail("last representable revision must be admitted")
+  }
+  let (_, last_successor, _) = client_request_cancellation_run_transfer_rows(
+    last_transfer,
+  )
+  let (last_run, _, _) = decode_client_run_journal_row_with_observation_originals(
+    last_successor.body,
+  ).unwrap()
+  assert_eq(last_run.cancellation_head.unwrap().observed_revision, maximum)
+  assert_eq(last_successor.expected_revision, Some(maximum - 1L))
+  assert_true(select(exhausted, false, read, () => true) is Err(CustodyLost))
+  assert_true(
+    select(exhausted, true, read, () => true) is Ok((AlreadyTerminal, None)),
+  )
   guard select(before, false, read, () => true)
     is Ok((AcceptCancellation, Some(transfer))) else {
     fail("missing transfer")

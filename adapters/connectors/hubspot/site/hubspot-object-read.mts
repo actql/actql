@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Sequence one original accounted acquisition. Provider meaning stays in the
 // compiled HubSpot projection; authority, nominal uses and physical cleanup
 // remain with the existing Host/Credential/RowRun owners.
@@ -128,7 +129,7 @@ export async function readHubSpotObjects({moon, originalPortalId, originalCatalo
     // Complete received bytes are charged even when HTTP/current later refuses.
     const charge = await context.callbacks.chargeResponse(response.body);
     await verify(operation);
-    if (!response.accepted || response.statusCode !== 200) fail('HubSpotReadRejected');
+    if (!acceptedCredentialResponse(response)) fail('HubSpotReadRejected');
     return {response, charge};
   };
   const recheckProperties = async () => {

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
 import test from 'node:test';
 import {sourceReadRangeActualFixture} from './installed-source-read-range.actual.test.mjs';
 import {prepareInstalledSourceCheckpointInventory} from './installed-source.mjs';
@@ -7,12 +6,11 @@ import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {completeInstalledSourceInitialization, borrowInstalledSourceInitialization,
   installedSourceConfigurationReader} from './installed-host-services.mjs';
 import {sourceAliasPublication, sourceAliasPublicationOriginal} from './source-alias-publication.mjs';
-import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {withCombinedEffectDecision} from './client-checkpoints.mjs';
 
-// Actual initial Resource, original RowSource, Account gates, encrypted Store
-// and SQLite Checkpoint journal. This is not ordinary SDK/physical provider
-// acceptance; no public request, provider send or business Run is issued here.
+// Exercise the installed Source inventory with the real account decisions
+// used by combined Checkpoint construction. The Source still owns its exact
+// completed original while the decision is borrowed.
 async function checkpointFixture(t) {
   const f = await sourceReadRangeActualFixture(t, {viewCount: 129, originalAuthorization: true});
   const construct = captureSourceAliasConstruction(installedSourceConfigurationReader(f.services), f.moon);
@@ -24,41 +22,38 @@ async function checkpointFixture(t) {
     original.preparedEnvironment, f.environmentOriginal.wire, f.environmentOriginal);
   inventory.custody.holder = borrowInstalledSourceInitialization(f.services,
     f.sourceInputOriginal, original.preparedEnvironment);
-  const keys = generateKeyPairSync('ed25519');
-  const pem = key => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
-  const options = {root: f.root, namespaceId: 'source-inventory-component',
-    authorityScopeCid: `sha256:${'a'.repeat(64)}`, ownerPrincipal: 'operator',
+  const options = {authorityScopeCid: `sha256:${'a'.repeat(64)}`, ownerPrincipal: 'operator',
     siteKey: 'fixture-site', realizationKey: 'installed-acquired',
     environmentCid: f.moon.clientProgramCheckingEnvironmentCid(f.environmentOriginal.admitted),
-    contractControl: runtimeCore(f.moon).publicationControl,
     sources: inventory.sources, sourceInventory: inventory,
-    authorization: {accountConfiguration: f.authorization.accountConfiguration,
-      reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer', principalId: 'reviewer-principal', publicKey: pem(keys.publicKey)}],
-      hostKey: {keyId: 'host-key', privateKey: pem(keys.privateKey)}, resumeAfterAnswer: false}};
-  let checkpoints;
+    authorization: {accountConfiguration: f.authorization.accountConfiguration}};
   t.after(async () => {
-    if (checkpoints !== undefined) await checkpoints.close();
     assert.equal(inventory.custody.retire(), true);
     await f.close();
   });
-  return {...f, inventory, options, async open(changes) {
-    checkpoints = await installRemoteCheckpoints({...options, ...changes});
-    return checkpoints;
+  return {...f, inventory, open(use, changes) {
+    return withCombinedEffectDecision({...options, ...changes}, undefined, use);
   }};
 }
 
-test('completed Source inventory retains all129 real Checkpoint authorities until actual close', async t => {
+test('completed Source inventory retains all 129 real Checkpoint bindings until its original is returned', async t => {
   const f = await checkpointFixture(t);
-  const checkpoints = await f.open();
-  assert.equal(f.inventory.installedSources.length, 129);
-  assert.ok(f.inventory.installedSources.every(entry => typeof entry.gate.authorize === 'function' &&
-    typeof entry.resumeGate.authorize === 'function'));
-  assert.equal(f.inventory.bindings.at(-1).source_ref,
-    [...f.inventory.sources].sort((left, right) => left.sourceRef < right.sourceRef ? -1 : 1).at(-1).sourceRef);
-  await f.adapter.close();
-  assert.equal(f.retire(), false, 'the real Source body borrow still belongs to Checkpoints');
-  const closed = await checkpoints.close();
-  assert.equal(closed.pendingAuthorization, false);
+  const expected = [...f.inventory.accesses].map(({sourceRef}) => sourceRef);
+  assert.equal(expected.length, 129);
+  assert.deepEqual(f.inventory.sources.map(({sourceRef}) => sourceRef), expected);
+  assert.deepEqual(f.inventory.bindings.map(({source_ref}) => source_ref), expected);
+  const binding = await f.open(async ({binding, assertCurrent}) => {
+    await assertCurrent();
+    assert.ok(f.inventory.custody.holder);
+    await f.adapter.close();
+    assert.equal(f.retire(), false, 'the original Source body is still held by the Host');
+    return binding;
+  });
+  assert.match(binding.authorizationContextCid, /^sha256:[0-9a-f]{64}$/u);
+  const withoutLast = await f.open(({binding}) => binding,
+    {sourceInventory: undefined, sources: f.inventory.sources.slice(0, -1)});
+  assert.notEqual(withoutLast.authorizationContextCid, binding.authorizationContextCid);
+  assert.equal(f.inventory.custody.retire(), true);
   assert.equal(f.inventory.custody.holder, undefined);
   assert.equal(f.retire(), true);
   assert.deepEqual(f.counts(), {reads: 0, grants: 0});
@@ -66,7 +61,8 @@ test('completed Source inventory retains all129 real Checkpoint authorities unti
 
 test('completed Source inventory refuses a foreign copied authority array before Checkpoint construction', async t => {
   const f = await checkpointFixture(t);
-  await assert.rejects(f.open({sources: [...f.inventory.sources]}), {code: 'InvalidRemoteHostSources'});
+  await assert.rejects(f.open(() => assert.fail('unexpected Checkpoint admission'),
+    {sources: [...f.inventory.sources]}), {code: 'InvalidRemoteHostSources'});
   assert.ok(f.inventory.custody.holder, 'the original initial owner still retains failed setup cleanup');
   assert.deepEqual(f.counts(), {reads: 0, grants: 0});
   assert.equal(f.inventory.custody.retire(), true);
@@ -97,13 +93,17 @@ test('completed Source inventory refuses a copied Environment at the nominal com
   await f.close();
 });
 
-test('completed Source inventory keeps its body until the real Checkpoint journal is closed', async t => {
+test('completed Source inventory keeps its body until the Host returns the original', async t => {
   const f = await checkpointFixture(t);
-  const checkpoints = await f.open();
-  assert.equal(f.inventory.custody.retire(), false,
-    'quiescent Account gates alone cannot acknowledge the journal consumer');
-  assert.ok(f.inventory.custody.holder);
-  await checkpoints.close();
+  const original = f.inventory.custody.holder;
+  await f.open(async ({assertCurrent}) => {
+    await assertCurrent();
+    assert.strictEqual(f.inventory.custody.holder, original);
+    assert.equal(f.retire(), false, 'a live Source borrow cannot be acknowledged as closed');
+  });
+  assert.strictEqual(f.inventory.custody.holder, original,
+    'quiescent Account gates alone cannot acknowledge the Source consumer');
+  assert.equal(f.inventory.custody.retire(), true);
   assert.equal(f.inventory.custody.holder, undefined);
   await f.close();
 });

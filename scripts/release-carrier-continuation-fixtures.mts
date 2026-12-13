@@ -4,6 +4,7 @@ export {releaseVectorScalarEnvironment as releaseCarrierContinuationEnvironment}
 export const releaseCarrierContinuationFixturePaths = Object.freeze([
   'scripts/fixtures/release-carrier-continuation-worker.mjs',
   'scripts/fixtures/packed-carrier-continuation.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/carrier-continuation-installed-source.mjs',
   'scripts/release-carrier-continuation-query-cases.mjs',
   'scripts/fixtures/carrier-continuation-source-input.mjs',

@@ -15,7 +15,6 @@ const dataOwner = await import(process.env.ACTQL_TEST_UPDATE_ORIGINAL_RUNTIME ==
   : pathToFileURL(process.env.ACTQL_TEST_UPDATE_ORIGINAL_RUNTIME).href);
 
 import {recoverAdmittedEffectRun} from './effect-run-recovery.mjs';
-import {installNodeClientEffectRun} from './fixtures/retired-client-effect-run.fixture.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const ok = value => ({$tag: 1, _0: value});
@@ -34,70 +33,19 @@ const dataPorts = Object.fromEntries([
   'clientProgramEffectTargetRunSelectionCid',
 ].map(name => [name, dataOwner[name]]));
 
-function runInstallationFixture() {
-  const calls = [];
-  const forbidden = name => () => {
-    calls.push(name);
-    assert.fail(`Installation or absent selection must not call ${name}`);
-  };
-  const moon = {
-    clientProgramEffectTargetSelectionOriginal(value) {
-      assert.equal(this.clientProgramEffectTargetSelections(value), undefined);
-      return [];
-    },
-    clientProgramEffectCompilationIssueCode: () => undefined,
-    clientProgramEffectRunStartCurrent: forbidden('run currency'),
-    clientRunStartAction: forbidden('start action'),
-    clientRequestAuthorityScopeCid: forbidden('request scope'),
-    clientRequestCallerId: forbidden('request caller'),
-    clientProgramCompileLocalEffects() { calls.push('compile'); return ok({}); },
-  };
-  const control = {admit: forbidden('publication admission')};
-  const originals = installUpdateTargetOriginals({moon, control, limits});
-  return {moon, originals, calls, options: {moon, publicationControl: control,
-    journal: {lookupDefinition: forbidden('journal lookup'),
-      originalSubmittedIntent: forbidden('original submitted content lookup'),
-      reserveDispatch: forbidden('dispatch reservation'),
-      reservePhysicalStart: forbidden('physical start reservation')},
-    authorizeRequest: forbidden('request authorization'),
-    authorizeRunStart: forbidden('start authorization'),
-    prepareExecution: forbidden('provider preparation'),
-    execute: forbidden('provider execution')}};
-}
-
-test('installed original custody rejects a missing selection accessor before any work', () => {
-  for (const accessor of [undefined, null, false, 'old runtime export']) {
-    const f = runInstallationFixture();
-    if (accessor !== undefined) f.moon.clientProgramEffectTargetSelections = accessor;
-    assert.throws(() => installNodeClientEffectRun({...f.options,
-      updateTargetOriginals: f.originals}),
-    {name: 'TypeError', message: 'InvalidClientEffectRunInstallation'});
-    assert.deepEqual(f.calls, []);
-  }
-});
-
-test('a current selection accessor may return no context without original or provider work', () => {
-  const f = runInstallationFixture();
-  f.moon.clientProgramEffectTargetSelections = () => {
-    f.calls.push('read selections'); return undefined;
-  };
-  const run = installNodeClientEffectRun({...f.options, updateTargetOriginals: f.originals});
-  assert.equal(run.capturePreparedOriginal({}), undefined);
-  assert.deepEqual(f.calls, ['compile', 'read selections']);
-});
-
-test('an Effect Run without installed original custody does not require the accessor', () => {
-  const f = runInstallationFixture();
-  assert.equal(typeof installNodeClientEffectRun(f.options).checkSupported, 'function');
-  assert.deepEqual(f.calls, []);
-});
-
-test('an Effect Run requires its original journal content port before installation work', () => {
-  const f = runInstallationFixture();
-  delete f.options.journal.originalSubmittedIntent;
-  assert.throws(() => installNodeClientEffectRun(f.options),
-    {name: 'TypeError', message: 'InvalidClientEffectRunInstallation'});
-  assert.deepEqual(f.calls, []);
+test('an absent Effect target selection needs no original or provider work', () => {
+  const prepared = {}, compilation = {};
+  let reads = 0;
+  const moon = {clientProgramEffectTargetSelectionOriginal(value) {
+    assert.strictEqual(value, prepared);
+    reads++;
+    return [];
+  }};
+  const current = installUpdateTargetOriginals({moon, limits,
+    control: {admit() {assert.fail('No target original to admit');}}});
+  assert.equal(current.capturePrepared(prepared, compilation,
+    () => assert.fail('No target original to reserve')), undefined);
+  assert.equal(reads, 1);
 });
 
 // This is a Node composition fixture with the real private row factory. Core
@@ -290,47 +238,38 @@ test('one current observation issues actual same-owner installation DATA once wi
 });
 
 test('held caller reuses its complete original only after existing nominal current and full-byte validation', async t => {
-  const f = await fixture(t), base = runInstallationFixture();
+  const f = await fixture(t);
   const original = f.originals.capturePrepared(f.prepared, f.compilation);
   const restored = f.originals.restorePrepared(original);
-  let reservations = 0, observations = 0, compilations = 0;
+  let observations = 0;
   const observe = f.moon.clientProgramEffectTargetSelectionCurrent;
   f.moon.clientProgramEffectTargetSelectionCurrent = function(...args) {
-    observations++; return Reflect.apply(observe, this, args);
+    observations++;
+    return Reflect.apply(observe, this, args);
   };
-  const moon = {...base.moon, ...f.moon,
-    clientProgramCompileLocalEffects() {compilations++; assert.fail('Do not recompile restored material');}};
-  const run = installNodeClientEffectRun({...base.options, moon,
-    publicationControl: f.control, updateTargetOriginals: f.originals,
-    reserveOriginal() {reservations++; assert.fail('Do not demand a new construction parent for held original');}});
-  assert.strictEqual(run.capturePreparedOriginal(restored.prepared, original), original);
+  const validate = value => f.originals.validatePreparedOriginal(restored.prepared, restored.compilation, value);
+  validate(original);
   assert.equal(observations, 1, 'full original recapture still observes current installation');
   for (const changed of [{...original, preparedWire: original.preparedWire + ' '},
     {...original, compiledPlanCid: cid('9')},
     {...original, installations: [{...original.installations[0], cid: cid('9')}]}]) {
-    assert.throws(() => run.capturePreparedOriginal(restored.prepared, changed),
-      {code: 'InstalledEffectOriginalSelectionChanged'});
+    assert.throws(() => validate(changed), {code: 'InstalledEffectOriginalSelectionChanged'});
   }
   f.moon.clientProgramEffectTargetSelectionCurrent = () => false;
-  assert.throws(() => run.capturePreparedOriginal(restored.prepared, original));
-  assert.equal(reservations, 0); assert.equal(compilations, 0);
+  assert.throws(() => validate(original));
 });
 
 test('fresh caller still reserves its new original and cannot label it as restored DATA', async t => {
-  const f = await fixture(t), base = runInstallationFixture();
+  const f = await fixture(t);
   let reservations = 0;
-  const moon = {...base.moon, ...f.moon,
-    clientProgramEffectCompilationIssueCode: () => undefined,
-    clientProgramCompileLocalEffects: value => {assert.equal(value, f.prepared); return ok(f.compilation);}};
-  const run = installNodeClientEffectRun({...base.options, moon,
-    publicationControl: f.control, updateTargetOriginals: f.originals,
-    reserveOriginal(prepared, wire, installations) {
-      assert.equal(prepared, f.prepared); assert.equal(typeof wire, 'string');
-      assert.equal(installations.length, 1); reservations++;
-    }});
-  const original = run.capturePreparedOriginal(f.prepared);
+  const original = f.originals.capturePrepared(f.prepared, f.compilation, (prepared, wire, installations) => {
+    assert.equal(prepared, f.prepared);
+    assert.equal(typeof wire, 'string');
+    assert.equal(installations.length, 1);
+    reservations++;
+  });
   assert.equal(reservations, 1);
-  assert.throws(() => run.capturePreparedOriginal(f.prepared, original),
+  assert.throws(() => f.originals.validatePreparedOriginal(f.prepared, f.compilation, original),
     {code: 'InstalledEffectOriginalSelectionChanged'});
   assert.equal(reservations, 1);
 });

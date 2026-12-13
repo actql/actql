@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -98,6 +98,37 @@ if (workerPath !== undefined) {
     } finally {
       original.close();
     }
+  });
+
+  test('a different owner anchor cannot certify an original execution stopped', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-store-owner-anchor-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const original = openLease(root);
+    const receipt = original.current();
+    assert.equal(original.priorStopped(receipt.identity, receipt.token), false);
+    assert.equal(original.close(), true);
+    const sameAnchor = openLease(root);
+    try {
+      assert.equal(sameAnchor.priorStopped(receipt.identity, receipt.token), true);
+      assert.equal(sameAnchor.priorStopped('00000000-0000-0000-0000-000000000000', receipt.token), false);
+    } finally {sameAnchor.close();}
+    const file = '.actql-publication-owner.sqlite3';
+    await rename(join(root, file), join(root, 'original-owner.sqlite3'));
+    const replacement = openLease(root);
+    try {
+      assert.notEqual(replacement.current().identity, receipt.identity);
+      assert.equal(replacement.priorStopped(receipt.identity, receipt.token), false);
+    } finally {replacement.close();}
+  });
+
+  test('a malformed SQLite owner anchor is refused without rewriting its bytes', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-store-owner-malformed-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const path = join(root, '.actql-publication-owner.sqlite3');
+    const data = Buffer.from('malformed original owner database');
+    await writeFile(path, data, {mode: 0o600});
+    assert.throws(() => openLease(root), {code: 'PublicationStoreLeaseUnavailable'});
+    assert.deepEqual(await readFile(path), data);
   });
 
   test('the installed Store owns only the dedicated SQLite lock path', async t => {

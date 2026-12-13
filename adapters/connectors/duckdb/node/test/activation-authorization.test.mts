@@ -16,7 +16,7 @@ import { installStrategyContributions } from
 import {
   accountEntry,
   fixtureAuthorization,
-  sqliteDeferral,
+  captureCheckpointWrites,
 } from '../../../../host-node/authorization-fixture.mjs';
 
 type Input = Awaited<ReturnType<typeof exampleInput>>;
@@ -146,8 +146,7 @@ test('protected Site activation: allow and delegate permit dispatch under the Mo
 
 test('protected Site activation refusals start no task and keep prior facts', async t => {
   const input = await exampleInput(t);
-  const deferral = await sqliteDeferral(join(input.directory, 'journal'));
-  t.after(() => deferral.journal.close());
+  const {deferral, writes} = captureCheckpointWrites();
   const permit = (view: Parameters<Decide>[0]) => ({ decision: 'permit', subject: view.subject, authority: 'reviewer' } as const);
   const cases: ActivationCase[] = [
     ['explicit deny', entries(input, 'deny'), {}, 'ExecutionAuthorizationDenied'],
@@ -188,7 +187,7 @@ test('protected Site activation refusals start no task and keep prior facts', as
     assert.equal(gate.counters().coveredOperations, 0, label);
     if (label === 'defer with journal') {
       assert.equal(gate.counters().checkpointsPersisted, 1);
-      assert.equal(deferral.journal.listPending().length, 1);
+      assert.equal(writes.length, 1);
     }
     if (label === 'reject') assert.equal(gate.counters().hostRejections, 1);
     if (label === 'throw' || label === 'wrong authority') {

@@ -3,8 +3,6 @@ import {createPrivateKey, sign, verify} from 'node:crypto';
 import {createAuthorizationDecisionBudget, admitResumedDispatch} from '../host-common/authorization-gate.mjs';
 import {contentCid, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
-import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
-import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
 import {effectTargetReadScope} from './effect-target-read-inventory.mjs';
@@ -23,10 +21,7 @@ type GateOptions = NonNullable<Parameters<typeof createLocalAuthorizationGate>[0
 export type Gate = Awaited<ReturnType<typeof createLocalAuthorizationGate>>;
 export type Deferral = NonNullable<GateOptions['deferral']>;
 export type Decision = Awaited<ReturnType<Gate['authorize']>>;
-export type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
-type JournalOptions = NonNullable<Parameters<typeof openSqliteCheckpointJournal>[1]>;
-type EvidenceControl = Parameters<typeof openContinuationEvidence>[0]['contractControl'];
-type ContractControl = ReturnType<typeof runtimeCore>['publicationControl'] & EvidenceControl;
+type ContractControl = ReturnType<typeof runtimeCore>['publicationControl'];
 export type SourceConfiguration = Readonly<{sourceRef?: string}> &
   Pick<GateOptions, 'accountConfiguration' | 'context'>;
 type SourceBinding = {source_ref?: string; configuration_cid?: string | null; context_cid?: string};
@@ -45,25 +40,24 @@ export type InstalledCheckpointAuthorization = Pick<GateOptions, 'accountConfig'
   resumeAfterAnswer?: boolean; sweepPage?: number;
   observe?(name: string, detail: unknown): unknown; faultInjection?(name: string, detail: unknown): unknown;
 }>;
-export type ContentEvidence = Readonly<{storeAuthorityCid: string; runtime?: unknown;
-  assertCurrent?(): unknown; rootAdmission?: 'new' | 'current'; hasSuppliedResultKey?: boolean}>;
-export type Installation = Readonly<{
-  root: string; namespaceId: string; authorityScopeCid: string; ownerPrincipal: string;
-  siteKey: string; realizationKey: string; environmentCid: string; contractControl: ContractControl;
-  authorization?: InstalledCheckpointAuthorization | null; source?: SourceConfiguration;
-  sources?: readonly SourceConfiguration[]; sourceInventory?: SourceInventory;
-  effectTarget?: SourceConfiguration; effectTargets?: readonly EffectTarget[];
-  contentEvidence?(): ContentEvidence | PromiseLike<ContentEvidence>;
-  modelResumeVerifier?: JournalOptions['modelResumeVerifier']; now?(): number;
-}>;
 type RunUnit = Readonly<{runId: string; runDefinitionCid: string; unitId: string}>;
-type JournalPort = Pick<Journal, 'persistCheckpoint' | 'submitResolution'>;
-type EffectJournalPort = JournalPort & Pick<Journal, 'admitResume' | 'inspect' |
-  'enterResumedDispatch' | 'enterResumedReconciliation'>;
+type JournalPort = Pick<EffectAuthorizationJournal, 'persistCheckpoint' | 'submitResolution'>;
+type ResumeAdmission = NonNullable<Deferral['journal']['admitResume']>;
+type RequestedStopCheckpoint = Readonly<{
+  checkpointId: string; checkpointCid: string; reasonCode: string; runId: string | null;
+  runDefinitionCid: string | null; subject: Readonly<{kind?: string; unit_id?: string}>;
+  requiredArtifact: Readonly<{type: string; cid: string}>;
+  continuationStateCid: string; phase: string; kind: string; requirements: readonly string[];
+  reviewProjectionCid: string; humanSummary: string; createdAt: string; expiresAt: string;
+}>;
+type ResumeJournal = Pick<Deferral['journal'],
+  'admitResume' | 'enterResumedDispatch' | 'enterResumedReconciliation'> & Readonly<{
+    inspect?(checkpointCid: string): RequestedStopCheckpoint | undefined;
+  }>;
 type EffectCheckpointBinding = Awaited<ReturnType<typeof observeCheckpointBindings>>['binding'];
 type EffectAuthorities = readonly Readonly<{keyId: string; reviewerId: string}>[];
 type EffectCheckpointInput = Readonly<{
-  body: Parameters<EffectJournalPort['persistCheckpoint']>[0]['body'];
+  body: Parameters<Deferral['journal']['persistCheckpoint']>[0]['body'];
   priorStatus?: 'running'; declaredResults: readonly string[];
   binding: EffectCheckpointBinding; authorities: EffectAuthorities;
   decisionSubjectCid: string; requestedClaims: readonly string[]; configurationCid?: string;
@@ -71,10 +65,17 @@ type EffectCheckpointInput = Readonly<{
 type EffectCheckpointReply = Readonly<{
   checkpointCid: string; checkpointId: string; runId: string | null; runState?: unknown;
 }>;
-export type EffectAuthorizationJournal = Partial<Pick<EffectJournalPort, 'admitResume' | 'inspect' |
-  'enterResumedDispatch' | 'enterResumedReconciliation'>> & Pick<Deferral['journal'], 'submitResolution'> & Readonly<{
+export type EffectAuthorizationJournal = ResumeJournal & Pick<Deferral['journal'], 'submitResolution'> & Readonly<{
     persistCheckpoint(input: EffectCheckpointInput): EffectCheckpointReply | PromiseLike<EffectCheckpointReply>;
   }>;
+export type CheckpointContinuationClaim = Readonly<{intentId: string; claimant: string; generation: number}> & (
+  Readonly<{runId: string; prepareAttemptId?: never}> |
+  Readonly<{runId?: never; prepareAttemptId: string}>);
+export type CheckpointContinuationJournal = Pick<EffectAuthorizationJournal, 'persistCheckpoint' | 'submitResolution'> & Readonly<{
+  committedApprovalAt(checkpointCid: string): Readonly<{current: boolean}>;
+  completeResume(claim: CheckpointContinuationClaim,
+    outcome: Readonly<{checkpoint: EffectCheckpointInput}>): unknown;
+}>;
 type ResumeArguments = Parameters<Gate['resume']>;
 type Resumption = NonNullable<ResumeArguments[2]>['resumption'];
 export type EffectAuthorization = RunUnit & Readonly<{
@@ -84,7 +85,7 @@ export type EffectAuthorization = RunUnit & Readonly<{
   requestedStop?: unknown; assertRequestedStopCurrent?(): unknown;
   projectReview?: (policy: Readonly<{authorityScopeCid: string; approvalClaims: readonly string[]; redactionPolicyCid: string}>,
     limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>) => ReturnType<ContractControl['admitRunEvidence']>;
-  journalPort?: EffectJournalPort;
+  journalPort?: EffectAuthorizationJournal;
 }>;
 export type TargetAuthorization = RunUnit & Readonly<{
   inventoryCid: string; target: Parameters<typeof effectTargetReadScope>[0]['target'];
@@ -264,7 +265,7 @@ export async function openInstalledEffectCheckpointAuthorization({
   try {
     commit = await createLocalAuthorizationGate({...common,
       requiredClaims: effectClaims,
-      deferral: {journal: journalPort as EffectJournalPort & Deferral['journal'], authorities, binding,
+      deferral: {journal: journalPort as EffectAuthorizationJournal & Deferral['journal'], authorities, binding,
         async describe(view) {
           if (view.boundary !== 'effect_commit' &&
               view.subject.boundary !== 'effect_commit') {
@@ -311,8 +312,8 @@ export async function openInstalledEffectCheckpointAuthorization({
     // canonical checkpoint CID before an ownership admission is returned.
     const checkedStopView = (resumption: Resumption, subjectCid: string | undefined) => {
       if (journalPort.admitResume === undefined || journalPort.inspect === undefined) fail('ResumeJournalUnavailable');
-      const held = resumption?.claim as (Parameters<Journal['admitResume']>[0] &
-        Readonly<{claim?: Parameters<Journal['admitResume']>[0]; checkpointCid?: string}>) | undefined;
+      const held = resumption?.claim as (Parameters<ResumeAdmission>[0] &
+        Readonly<{claim?: Parameters<ResumeAdmission>[0]; checkpointCid?: string}>) | undefined;
       const claim = held?.claim ?? held;
       const admitted = journalPort.admitResume(claim!,
         {checkpointCid: held?.checkpointCid});
@@ -543,10 +544,14 @@ export async function openEffectTargetAuthorization({
   });
 }
 
-type CheckpointSourceOptions = Pick<Installation, 'source' | 'sources' |
-  'sourceInventory' | 'effectTarget' | 'effectTargets'>;
-type CheckpointSubject = Pick<Installation, 'ownerPrincipal' | 'siteKey' | 'realizationKey' |
-  'environmentCid' | 'authorityScopeCid'>;
+export type CheckpointSourceOptions = Readonly<{
+  source?: SourceConfiguration; sources?: readonly SourceConfiguration[]; sourceInventory?: SourceInventory;
+  effectTarget?: SourceConfiguration; effectTargets?: readonly EffectTarget[];
+}>;
+export type CheckpointSubject = Readonly<{
+  ownerPrincipal: string; siteKey: string; realizationKey: string; environmentCid: string;
+  authorityScopeCid: string;
+}>;
 type AccountDecision = Pick<GateOptions, 'accountConfig' | 'accountConfiguration' |
   'accountConstruction'>;
 type CheckpointBindings = CheckpointSourceOptions & CheckpointSubject & AccountDecision & Readonly<{

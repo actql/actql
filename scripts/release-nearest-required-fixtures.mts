@@ -3,6 +3,7 @@ export {releaseVectorScalarEnvironment as releaseNearestRequiredEnvironment}
 export const releaseNearestRequiredFixturePaths = Object.freeze([
   'scripts/fixtures/release-nearest-required-worker.mjs',
   'scripts/fixtures/packed-nearest-required.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/nearest-carrier-installed-source.mjs',
   'scripts/fixtures/nearest-carrier-source-data.mjs',
   'scripts/release-nearest-required-query-cases.mjs',

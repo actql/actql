@@ -187,9 +187,9 @@ function closure(paths: readonly string[]) {
   }
   return {seen, missing};
 }
-test('normal release delivery includes the eight-module import closure and detects omitted supplier', () => {
+test('normal release delivery includes the nine-module import closure and detects omitted supplier', () => {
   const complete = closure(releaseIdentifierFixturePaths);
-  assert.deepEqual(complete.missing, []); assert.equal(complete.seen.size, 8);
+  assert.deepEqual(complete.missing, []); assert.equal(complete.seen.size, 9);
   assert.deepEqual(closure(releaseIdentifierFixturePaths.filter(path =>
     !path.endsWith('identifier-installed-source.mjs'))).missing,
   [resolve(root, 'scripts/fixtures/identifier-installed-source.mjs')]);

@@ -442,6 +442,38 @@ test('review wire cap cancels an oversized stream despite a short length header'
     assert.equal(cancelled, 1);
   });
 
+test('control responses admit an exact wire limit and reject a larger declared length before reading',
+  async t => {
+    const limit = 1024 * 1024;
+    const json = new TextEncoder().encode(JSON.stringify(profile));
+    let declared = limit;
+    let reads = 0;
+    let cancellations = 0;
+    mock.method(globalThis, 'fetch', async () => {
+      const chunks = [json, new Uint8Array(limit - json.length).fill(32)];
+      return new Response(new ReadableStream({
+        pull(controller) {
+          const chunk = chunks.shift();
+          if (chunk === undefined) controller.close();
+          else {
+            reads++;
+            controller.enqueue(chunk);
+          }
+        },
+        cancel() { cancellations++; },
+      }, {highWaterMark: 0}), {headers: {'content-length': String(declared)}});
+    });
+    t.after(() => mock.restoreAll());
+    const client = await connect(options);
+    await client.close();
+    assert.equal(reads, 2);
+    assert.equal(cancellations, 0);
+    declared++;
+    await assert.rejects(connect(options), {code: 'InvalidHostProfile'});
+    assert.equal(reads, 2);
+    assert.equal(cancellations, 1);
+  });
+
 test('control responses are bounded and uncertain submit keeps its ID',
   async t => {
     const cancelled: boolean[] = [];
@@ -464,6 +496,27 @@ test('control responses are bounded and uncertain submit keeps its ID',
     assert.equal(cancelled.length, 2);
     assert.deepEqual(requests, ['connect', 'connect', 'submit-intent']);
   });
+
+test('HTTP status controls SDK response admission and bounds the public failure code', async t => {
+  let status = 299;
+  let body: unknown = profile;
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    requests++;
+    return Response.json(body, {status});
+  });
+  const client = await connect(options);
+  await client.close();
+
+  status = 300;
+  body = {code: 'invalid code'};
+  await assert.rejects(connect(options), {code: 'HostHTTP300', status});
+
+  status = 403;
+  body = {code: 'ClientAuthenticationDenied'};
+  await assert.rejects(connect(options), {code: 'ClientAuthenticationDenied', status});
+  assert.equal(requests, 3);
+});
 
 test('bounded control reads cover attach, status and error responses',
   async t => {

@@ -1974,6 +1974,8 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSave
 
 pub async fn[Cause] client_read_saved_run_plan(String, String, String, (Int32, Int32, Int32), ClientRunPlanReadPorts[Cause]) -> Result[String, ClientRunPlanReadIssue[Cause]]
 
+pub async fn[Value, Cause] client_read_static_explanation(Double, Double, Double, ClientStaticExplanationPorts[Value, Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]
+
 pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
 
 pub fn client_relation_sample_adoption_extent(Bytes, ClientRelationSamplePayload?) -> Int64
@@ -5007,6 +5009,7 @@ pub fn ClientEffectClosedOriginal::matches_catalog_reconciliation(Self, String, 
 pub fn ClientEffectClosedOriginal::owns_resume_claim(Self, String, @checkpoint_runtime.ResumeClaim) -> Bool
 pub fn ClientEffectClosedOriginal::pending_approved_read_run(Self) -> (String, String, String)?
 pub fn ClientEffectClosedOriginal::pending_approved_run(Self) -> (String, String, String)?
+pub fn[E] ClientEffectClosedOriginal::prepare_cancelled_read_resume(Self, String, @checkpoint_runtime.ResumeClaim, Int64, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectResolutionOriginalIssue]
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(Self, @run_publication.EffectPreviewIdentity, FixedArray[ClientEffectDispatchOutcome], String, Int32, Bytes, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], before_receipt_encode~ : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(FixedArray[@effect_application.EffectLedgerEntry], ClientJournalPhysicalWritePlan?), ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(Self, FixedArray[@effect_application.EffectLedgerEntry], String, Int32, Bytes, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_unknown(Self, FixedArray[@effect_application.EffectLedgerEntry], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]]
@@ -9260,6 +9263,35 @@ pub(all) enum ClientStageOwnerIssue {
 
 type ClientStaticEffectExplanationOriginal
 
+pub(all) struct ClientStaticExplanationFacets {
+  plan : String?
+  facts : String?
+  context : String?
+}
+
+pub(all) enum ClientStaticExplanationIssue[Cause] {
+  StaticExplanationReadLimit
+  StaticExplanationOriginalUnavailable
+  StaticExplanationAccessDenied
+  StaticExplanationEncodingRejected
+  StaticExplanationHostFailure(Cause)
+}
+
+pub(all) struct ClientStaticExplanationOriginal[Cause] {
+  has_current : Bool
+  read_facets : () -> Result[ClientStaticExplanationFacets, Cause]
+  current : () -> Result[Bool, Cause]
+}
+
+pub(all) struct ClientStaticExplanationPorts[Value, Cause] {
+  authorize : async () -> Result[Bool, Cause]
+  require_live : () -> Result[Unit, Cause]
+  authorize_egress : () -> Result[Bool, Cause]
+  authorize_debug : () -> Result[Bool, Cause]
+  with_original : async (async (ClientStaticExplanationOriginal[Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]) -> Result[Value, Cause]
+  deliver : async (String) -> Result[Value, Cause]
+}
+
 #derive(@debug.Debug)
 pub(all) enum ClientStaticExplanationSourceIssue {
   Plan(ClientEffectfulStaticPlanIssue)
@@ -10055,6 +10087,8 @@ pub fn PublicationOutputExport::schema_usage(Self) -> Result[(Int32, Int32, Int3
 pub fn PublicationOutputExport::snapshot_original_extent(Self, @physical_strategy_host.CapturedDAG, @execution_relation.ManagedResultOccurrence) -> Result[(Int32, Int32, Int32, Int32), PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_captured_snapshot(Self, Int32, Int32, Int32) -> Result[PublicationOutputSnapshotPreparation, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_identity(Self) -> Result[Unit, PublicationOutputExportIssue]
+pub fn PublicationOutputExport::start_logical_mirror(Self) -> Result[Unit, PublicationOutputExportIssue]
+pub fn PublicationOutputExport::take_mirrored_payload(Self) -> Bytes?
 
 pub(all) enum PublicationOutputExportIssue {
   InvalidState

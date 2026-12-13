@@ -19,7 +19,6 @@ import {residentSourceEnvironment, sourceProgram, sourceRef, sourceContractCid}
   from '../../scripts/fixtures/resident-source.mjs';
 import {fileURLToPath} from 'node:url';
 import {valuesDependencyOracle} from '../../scripts/client-values-dependency-oracle.mjs';
-import {originalRunStateObservations} from './run-state-observation.fixture.mjs';
 import {admitDispatchJson, dispatchCid, createJournal, prepareIntent,
   admissionDurableJson, admitDurableJson, commitIntent, admitResponseJson,
   prepareResponseObservation, responseDurableJson}
@@ -399,7 +398,7 @@ test('checked acquired Program issues and re-admits its task Run', () => {
     }).admission, wire), {code: 'RunHostTaskDefinitionRejected'});
 });
 
-test('resident Source dispatch preserves checked task and logical input identity', async t => {
+test('resident Source dispatch preserves checked task and logical input identity', async () => {
   const fixture = await residentSourceEnvironment(fileURLToPath(new URL('../../', import.meta.url)));
   const environment = admitEnvironment(fixture.wire, fixture.cid, {rela: true});
   const prepared = prepare(sourceProgram, 'json', environment);
@@ -426,15 +425,12 @@ test('resident Source dispatch preserves checked task and logical input identity
   const definition = issueTaskRunDefinition(prepared, compilation, allowed.admission,
     'Source-scope', 'original-Source-run', '2026-10-03T00:00:00.000Z', '2026-10-04T00:00:00.000Z');
   const request = prepareTaskRequest(prepared, compilation, scope, 'Source-request');
-  const observations = await originalRunStateObservations(t, request, definition);
   const unpublished = issueUnpublishedRunStateWire(prepared, compilation, allowed.admission,
     definition, '2026-10-03T00:00:01.000Z', {dispatchReserved: false, preDispatchFailureConfirmed: false});
-  assert.equal(observations.publish(unpublished).status, 'preparing');
   assert.equal(JSON.parse(unpublished).status, 'preparing');
   const succeeded = issueSucceededRunStateWire(prepared, compilation, allowed.admission,
     definition, '2026-10-03T00:00:02.000Z', [{name: 'answer', state: 'available', reason: 'confirmed_present',
       observedAt: '2026-10-03T00:00:02.000Z'}]);
-  assert.equal(observations.publish(succeeded).status, 'succeeded');
   assert.equal(JSON.parse(succeeded).status, 'succeeded');
   const selected = {taskAttempt: 1, dispatchId: 'Source-dispatch', siteKey: 'Source-site', siteGeneration: 1,
     runtimeBundleCid: cid({bundle: 'Source'}), connectorRegistration: 'local', connectorRevision: 'local/1',
@@ -468,7 +464,8 @@ test('resident Source dispatch preserves checked task and logical input identity
       assert.equal(projection.cleanup, cleanup === 2 ? 'complete' : 'pending');
       assert.equal(JSON.parse(projection.stateWire).status, 'running');
     }
-    assert.equal(observations.publish(projection.stateWire).status, JSON.parse(projection.stateWire).status);
+    const expectedStatus = execution === 3 ? 'running' : execution === 4 ? 'failed' : 'needs_reconciliation';
+    assert.equal(JSON.parse(projection.stateWire).status, expectedStatus);
     assert.deepEqual(projectSiteRun(prepared, compilation, allowed.admission, definition,
       scope, saved, '2026-10-03T00:00:01.000Z'), projection);
     assert.throws(() => projectSiteRun(prepared, compilation, allowed.admission, definition,
@@ -1327,7 +1324,7 @@ test('portable Host admits exact policy evidence before Run Definition', () => {
   {name: 'TypeError', message: 'ForeignRunHostHandle'});
 });
 
-test('checked Run issues one source-free Site dispatch identity', async t => {
+test('checked Run issues one source-free Site dispatch identity', () => {
   const environment = admitEnvironment(environmentWire, evidenceCid,
     {rela: true});
   const prepared = prepare(read('values.json'), 'json', environment);
@@ -1394,7 +1391,6 @@ test('checked Run issues one source-free Site dispatch identity', async t => {
     assert.deepEqual(JSON.parse(started.stateWire).next_action,
       {kind: 'reconcile_run', reason: 'execution_unknown'});
   }
-  const observations = await originalRunStateObservations(t, request, definition);
   // A settled response without execution evidence stays unpublished even
   // after the independently observed cleanup has completed.
   for (const [execution, cleanup, outcome, work] of [
@@ -1422,7 +1418,6 @@ test('checked Run issues one source-free Site dispatch identity', async t => {
       assert.equal(result.cleanup, cleanup === 2 ? 'complete' : 'pending');
     }
     assert.equal(JSON.parse(result.stateWire).status, outcome);
-    assert.equal(observations.publish(result.stateWire).status, outcome);
     if (execution === 6) assert.deepEqual(JSON.parse(result.stateWire).next_action,
       {kind: 'reconcile_run', reason: 'execution_unknown'});
     const cancelled = projectSiteRun(prepared, compilation, admission,
@@ -1472,7 +1467,7 @@ test('checked Run issues one source-free Site dispatch identity', async t => {
   {code: 'RunHostDispatchRejected'});
 });
 
-test('accepted unpublished Run state uses the common owner', async t => {
+test('accepted unpublished Run state uses the common owner', () => {
   const environment = admitEnvironment(environmentWire, evidenceCid,
     {rela: true});
   const prepared = prepare(read('values.json'), 'json', environment);
@@ -1527,14 +1522,12 @@ test('accepted unpublished Run state uses the common owner', async t => {
     compilation, admission, definition, '2026-09-25T00:00:01.000Z',
     {dispatchReserved: false, preDispatchFailureConfirmed: false,
       cancelledBeforeStart: true})).status, 'cancelled');
-  const observations = await originalRunStateObservations(t, request, definition);
   const at = '2026-09-25T00:00:01.000Z';
   const projection = (reserved: boolean, failed: boolean) => JSON.parse(
     issueUnpublishedRunStateWire(prepared, compilation, admission,
       definition, at, {dispatchReserved: reserved,
         preDispatchFailureConfirmed: failed}));
   const preparing = projection(false, false);
-  assert.equal(observations.publish(JSON.stringify(preparing)).status, 'preparing');
   assert.equal(preparing.run_id, 'state-run');
   assert.equal(preparing.status, 'preparing');
   assert.equal(preparing.result_availability.answer.reason, 'not_published');
@@ -1554,7 +1547,6 @@ test('accepted unpublished Run state uses the common owner', async t => {
   const succeeded = JSON.parse(issueSucceededRunStateWire(prepared,
     compilation, admission, definition, at, [{name: 'answer',
       state: 'unknown', reason: 'verification_pending', observedAt: at}]));
-  assert.equal(observations.publish(JSON.stringify(succeeded)).status, 'succeeded');
   assert.equal(succeeded.status, 'succeeded');
   assert.equal(succeeded.result_availability.answer.state, 'unknown');
   assert.throws(() => issueSucceededRunStateWire(prepared, compilation,

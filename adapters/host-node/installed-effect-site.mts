@@ -34,7 +34,6 @@ import type {applyCapturedEffectSet} from './effect-run-apply.mjs';
 import type {recoverAdmittedEffectRun} from './effect-run-recovery.mjs';
 import type {effectTargetReadContinuation} from './effect-target-read-continuation.mjs';
 import type {EffectTarget} from './client-checkpoint-admission-inputs.mjs';
-import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 import type {ControlWork} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffect} from './installed-row-effect.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
@@ -104,7 +103,7 @@ type Claimed = Extract<NonNullable<Resume['claim']>, {action: 'claimed'}> &
   Readonly<{claim: Claim}>;
 type Attempt = Claimed | Readonly<{action: 'settlement'; claim: Claim}> |
   Readonly<{action: 'invalidated' | 'admitted' | 'busy' | 'completed' | 'changed'}>;
-type ResumeBinding = Parameters<ReturnType<typeof openSqliteCheckpointJournal>['claimResume']>[1]['binding'];
+type ResumeBinding = Readonly<{authorizationContextCid?: unknown; environmentBindingCid?: unknown}>;
 type CheckpointJournal = Readonly<{
   claimResume(runId: string, options: Readonly<{claimant: string; leaseMs: number; binding: ResumeBinding;
     expectedCheckpointCid: string; settleEffectRevalidation: true}>): Attempt;

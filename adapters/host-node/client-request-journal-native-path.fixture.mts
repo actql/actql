@@ -8,25 +8,32 @@ const selected = process.argv[2];
 assert(selected === 'primary' || selected === 'copy');
 const originalNative = fs.realpathSync.native;
 let reads = 0;
+let selectedDirectory: string | undefined;
 fs.realpathSync.native = function (...args) {
-  reads++;
+  if (selectedDirectory === undefined || args[0] === selectedDirectory) {
+    assert.equal(this, fs.realpathSync);
+    reads++;
+  }
   return Reflect.apply(originalNative, this, args);
 };
-const {openClientRequestJournal} = await import('./client-request-journal.mjs');
 const {inspectSqliteSnapshot} = await import('../host-common/sqlite-format-inspection.mjs');
 
-// The currentness check for production independently refuses this replacement.
-fs.realpathSync.native = () => {throw new Error('MustNotCallReplacementNative');};
 const scratch = await createOwnedScratch({
   parent: fileURLToPath(new URL('../../_build/', import.meta.url)),
   prefix: 'journal-native-path-', label: 'same native canonical-path diagnostic',
 });
-let journal: ReturnType<typeof openClientRequestJournal> | undefined;
 try {
   if (selected === 'primary') {
-    journal = openClientRequestJournal(join(scratch.path, 'requests'), {primaryCurrent() {}});
-    assert.equal(reads, 1);
+    const directory = join(scratch.path, 'host');
+    selectedDirectory = join(directory, 'state');
+    reads = 0;
+    const {connectEmbeddedLocal} = await import('./embedded-local.mjs');
+    const client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+    try { assert.equal(reads, 1); }
+    finally { await client.close(); }
   } else {
+    // The bounded inspection keeps the selected call and never calls its replacement.
+    fs.realpathSync.native = () => {throw new Error('MustNotCallReplacementNative');};
     const {DatabaseSync} = await import('node:sqlite');
     const path = join(scratch.path, 'original.sqlite3');
     const database = new DatabaseSync(path);
@@ -38,6 +45,5 @@ try {
   }
 } finally {
   fs.realpathSync.native = originalNative;
-  journal?.close();
 }
 scratch.passed();
