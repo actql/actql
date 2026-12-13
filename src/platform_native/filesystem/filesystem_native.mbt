@@ -198,17 +198,6 @@ extern "C" fn sync_root_once_ffi(root : Root) -> Int32 = "actql_native_filesyste
 
 ///|
 #borrow(root, name)
-extern "C" fn reclaim_generation_ffi(
-  root : Root,
-  name : Bytes,
-  length : Int32,
-  device : UInt64,
-  inode : UInt64,
-  size : Int64,
-) -> Int32 = "actql_native_filesystem_reclaim_generation"
-
-///|
-#borrow(root, name)
 extern "C" fn open_reader_ffi(
   root : Root,
   name : Bytes,
@@ -749,36 +738,6 @@ pub fn Root::sync_directory(self : Root) -> Result[Unit, NativeFilesystemIssue] 
     error => error == filesystem_interrupted_errno_ffi(),
   )
   result.map_err(_ => Cleanup(decode_diagnostic_message(root_error_ffi(self))))
-}
-
-///|
-/// Durably removes one exact committed generation. A missing name is
-/// idempotent success, while a replacement generation is never removed.
-pub fn Root::reclaim_generation(
-  self : Root,
-  name : String,
-  generation : NativeFileGeneration,
-) -> Result[Unit, NativeFilesystemIssue] {
-  if !valid_object_name(name) {
-    return Err(InvalidName)
-  }
-  if generation.size < 0L {
-    return Err(GenerationMismatch)
-  }
-  let encoded = @utf8.encode(name)
-  match
-    reclaim_generation_ffi(
-      self,
-      encoded,
-      encoded.length(),
-      generation.device,
-      generation.inode,
-      generation.size,
-    ) {
-    0 => Ok(())
-    1 => Err(GenerationMismatch)
-    _ => Err(Cleanup(decode_diagnostic_message(root_error_ffi(self))))
-  }
 }
 
 ///|
