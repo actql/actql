@@ -64,7 +64,7 @@ for (const [unit, replacements] of [
   ]],
   ['filesystem', [
     ['actql_native_filesystem_create_writer', 'recovery_real_writer'],
-    ['actql_native_filesystem_writer_append', 'recovery_real_append'],
+    ['actql_native_filesystem_write_staging_once', 'recovery_real_write'],
   ]],
 ] as const) {
   const selected = commands.filter(command => command.includes('-c') &&
