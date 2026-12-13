@@ -7,8 +7,11 @@ import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 
-test('an open Host retries a failed Effect retirement page and reclaims later captures',
-  {timeout: 180_000}, async t => {
+for (const [name, failedPage] of [
+  ['a reopened Host retries the first Effect retirement page and reclaims later captures', 'first'],
+  ['an open Host retries a failed Effect retirement page and reclaims later captures', 'later'],
+] as const) {
+  test(name, {timeout: 180_000}, async t => {
     const runtime = new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
       import.meta.url).href;
     const receiver = `${import.meta.url}?retirement-probe`;
@@ -42,6 +45,10 @@ test('an open Host retries a failed Effect retirement page and reclaims later ca
     const {probe} = await import(receiver) as {probe: {
       beforeSource?(cursor: string): void; beforeCapture?(cursor: string): void;
     }};
+    t.after(() => {
+      delete probe.beforeSource;
+      delete probe.beforeCapture;
+    });
     const {effectProgram} = await import('./installed-salesforce-effect.fixture.mjs');
     const {readComputeEffectInstallation, waitFor} = await import('./read-compute-effect.fixture.mjs');
     const pageSize = 16;
@@ -99,7 +106,7 @@ test('an open Host retries a failed Effect retirement page and reclaims later ca
     let refused = 0;
     probe.beforeSource = cursor => {
       sourceCursors.push(cursor);
-      if (cursor !== '' && refused === 0) {
+      if (cursor === (failedPage === 'first' ? '' : firstCursor) && refused === 0) {
         refused++;
         throw new Error('Test unavailable Effect Source retirement page');
       }
@@ -107,7 +114,7 @@ test('an open Host retries a failed Effect retirement page and reclaims later ca
     probe.beforeCapture = cursor => captureCursors.push(cursor);
     const restarted = await open();
     const signal = AbortSignal.timeout(15_000);
-    // The first Source page is read before startup closes the expired
+    // The first Source page can be read before startup closes the expired
     // Checkpoints. Check the later Sources and their Captures while open.
     const observed = new DatabaseSync(journal, {readOnly: true});
     const pendingSources = observed.prepare(readPendingEffectHoldings);
@@ -130,7 +137,9 @@ test('an open Host retries a failed Effect retirement page and reclaims later ca
         {cause});
     } finally {observed.close();}
     assert.equal(refused, 1);
-    assert.deepEqual(sourceCursors, ['', firstCursor, firstCursor, secondCursor]);
+    assert.deepEqual(sourceCursors, failedPage === 'first'
+      ? ['', '', firstCursor, secondCursor]
+      : ['', firstCursor, firstCursor, secondCursor]);
     assert.ok((await physicalHoldings()).length < heldBefore);
     const ownerAfterExpiry = await restarted.as('owner-token');
     const original = runs.at(-1)!;
@@ -142,3 +151,4 @@ test('an open Host retries a failed Effect retirement page and reclaims later ca
     assert.equal(setup.writes().length, 0);
     await restarted.close();
   });
+}
