@@ -28,7 +28,7 @@ static void retained_writer(const char *directory, bool unknown) {
   assert(actql_native_filesystem_writer_append(&w, body, 1) == 2);
   assert(actql_native_filesystem_writer_seal(&w, final, 6) == (unknown ? -1 : 3));
   assert(actql_native_filesystem_writer_pending_cleanup(&w) == 1);
-  if (unknown) assert(actql_native_filesystem_writer_cancel(&w) == -1);
+  if (unknown) assert(fixture_cancel(&w) == -1);
   struct stat s; assert(fstatat(root.fd, "stage", &s, AT_SYMLINK_NOFOLLOW) == 0 && s.st_size == 3);
   assert(fstatat(root.fd, "object", &s, AT_SYMLINK_NOFOLLOW) < 0 && errno == ENOENT);
   assert(close(root.fd) == 0); moonbit_decref(final); moonbit_decref(body); release_buffers(&w);
@@ -48,7 +48,7 @@ static void rejected_constructor(const char *directory, bool unknown) {
   assert(close_calls == 1 && fcntl(original, F_GETFD) < 0 && errno == EBADF);
   if (unknown) {
     assert(actql_native_filesystem_writer_pending_cleanup(writer) == 1);
-    assert(actql_native_filesystem_writer_cancel(writer) == -1);
+    assert(fixture_cancel(writer) == -1);
   }
   moonbit_decref(writer);
   struct stat s; assert(fstatat(root->fd, "rejected", &s, AT_SYMLINK_NOFOLLOW) == 0 && s.st_size == 0);

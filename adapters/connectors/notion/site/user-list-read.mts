@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Notion request and checked page meaning only. The shared Host reader owns
 // authentication, accounting, current checks, cancellation and physical cleanup.
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -139,7 +140,7 @@ export function prepareNotionUserListPages({moon, common, names, limits, request
     decodePage(response: Response, {pageIndex, rowCount, receivedBodyBytes}: Frame & Readonly<{receivedBodyBytes: bigint}>) {
       // The Host retains and charges this exact body before entering here.
       if (receivedBodyBytes > BigInt(bound.maxTotalResponseBytes)) fail('NotionUserListResponseLimit');
-      if (!response.accepted || response.statusCode !== 200) fail('NotionUserListReadRejected');
+      if (!acceptedCredentialResponse(response)) fail('NotionUserListReadRejected');
       const page = checked(provider.notionProjectUserList(response.body, bound.maxResponseBytes,
         bound.maxNodes, bound.maxDepth, Math.min(bound.maxRows, bound.pageSize), bound.maxCursorBytes,
         bound.maxIdentityBytes, bound.maxValueNodes, bound.maxValueTextBytes));

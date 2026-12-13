@@ -2386,3 +2386,5 @@ export declare function fitOwnerProjection(view: unknown, vector: unknown, slotB
 export declare function validOwnerCursorClock(value: unknown): value is number;
 export declare function ownerCursorExpiry(now: number, maxAge: number): number;
 export declare function ownerCursorTime(expiry: number, now: () => number): 'cursor_mismatch' | 'cursor_expired' | 'matched';
+export declare function acceptedCredentialHttpStatus(accepted: boolean,
+  status: () => number | undefined, requestedRange: boolean): boolean;
