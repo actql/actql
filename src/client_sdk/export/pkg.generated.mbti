@@ -2,13 +2,7 @@
 package "actql/actql/client_sdk/export"
 
 // Values
-pub fn accept_legacy_submit_reply(JsonData, (JsonData) -> Bool) -> JsonData
-
 pub fn bind_run_observation(JsonData, NodeObservationTransport, NodeObservationProjection) -> NodeRunObservationMethods
-
-pub fn check_legacy_submit_preparation(Bool, JsonData) -> Unit
-
-pub fn check_legacy_submit_profile(String?) -> Unit
 
 // Errors
 
