@@ -6240,7 +6240,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               await owner.abort().catch(reportEffectRetirementFailure);
               throw cause;
             }
-            if (checkpointCapture && resumedModel !== undefined && typeof config.faultInjection === 'function') {
+            if (checkpointCapture && (resumedModel !== undefined || resumedSource !== undefined) &&
+                typeof config.faultInjection === 'function') {
               await config.faultInjection('effect_checkpoint_capture_persisted', {ref});
             }
             return confirmed;
