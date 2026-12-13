@@ -7,21 +7,13 @@ import test from 'node:test';
 import {mkdtemp, readFile, readdir, writeFile, rename, rm, lstat, stat, open} from 'node:fs/promises';
 import {readFileSync, existsSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
-import {join, dirname, resolve} from 'node:path';
+import {join, dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {parse} from 'acorn';
 import {preparePrivateEvidenceKeyInstallation, PRIVATE_EVIDENCE_KEY_FILE}
   from './local-continuation-evidence.mjs';
 import {prepareOrdinaryHostJournal, ordinaryHostJournalInstallation} from './ordinary-host-journal.mjs';
-import {hasCanonicalHostDatabase} from './canonical-host-root.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';
-import {createAccountConstruction} from './account-construction.mjs';
-import {prepareOrdinaryLocalAccount} from './ordinary-local-account.mjs';
-import {openHostInitializationPreparation, closeHostInitializationPreparation}
-  from '../local-node/request-preparation-adapter.mjs';
-import {hostResultStorePolicy} from './host-result-service-recipe.cjs';
-import {snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy, selectInstalledHostEnvironment} from './installed-host-policy.mjs';
-import {originalInitialControlClose, retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
 import {publishInstalledEffect, publishInstalledSource} from './embedded-local.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
@@ -391,24 +383,17 @@ test('ordinary concurrent first setup across processes admits only one key gener
   key.fill(0);
 });
 
-test('ordinary public setup reopens the same key before handling Source and Effect profiles', async t => {
+test('public publication leaves no Run journal or key after either profile is refused', async t => {
   const parent = await mkdtemp(join(tmpdir(), 'actql-key-publication-root-'));
   const root = join(parent, 'host');
   const profile = join(parent, 'missing-profile.json');
-  const keyPath = join(root, 'checkpoints', PRIVATE_EVIDENCE_KEY_FILE);
   t.after(() => rm(parent, {recursive: true, force: true}));
   await assert.rejects(publishInstalledSource({directory: root, sourceProfilePath: profile}),
     {code: 'InvalidInstalledSourceProfile'});
-  const key = await readFile(keyPath);
-  try {
-    assert.equal(key.length, 32);
-    assert.equal((await stat(join(root, 'publication', 'store.json'))).isFile(), true);
-    await assert.rejects(stat(join(root, 'requests')), {code: 'ENOENT'});
-    await assert.rejects(publishInstalledEffect({directory: root, effectProfilePath: profile}),
-      {code: 'InvalidInstalledEffectProfile'});
-    assert.deepEqual(await readFile(keyPath), key);
-  } finally {
-    key.fill(0);
+  await assert.rejects(publishInstalledEffect({directory: root, effectProfilePath: profile}),
+    {code: 'InvalidInstalledEffectProfile'});
+  for (const path of ['state', 'requests', 'checkpoints', 'publication/store.json', 'host-format.json']) {
+    await assert.rejects(stat(join(root, path)), {code: 'ENOENT'});
   }
 });
 
@@ -599,143 +584,23 @@ test('ordinary Result projects the original Effect key before opening the same S
   }
 });
 
-// Execute the actual public caller and private setup declarations. Profile I/O
-// and the Core contract control are explicit ports; Root/Store/key filesystem
-// initialization and original cleanup below use their production owners.
-function publicEffectPublisher(publishProfile, {kind = 'Effect', resultPreparation = prepareOrdinaryHostResult} = {}) {
-  const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const declaration = name => ast.body.map(node => node.declaration ?? node)
-    .find(node => node.type === 'FunctionDeclaration' && node.id.name === name);
-  const names = ['localPublicationStoreAuthorityCid', 'localPublicationStoreOptions',
-    'preparePublicationRoot', 'publishInstalled' + kind];
-  const declarations = names.map(name => {
-    const node = declaration(name);
-    assert.ok(node, `Missing publication declaration ${name}`);
-    return source.slice(node.start, node.end).replaceAll('import.meta', 'moduleLifetime');
-  }).join('\n');
-  const control = createPublicationContractControlFixture();
-  const runtimeUrl = new URL('../../_build/js/release/build/' +
-    'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-  return new Function('resolve', 'join', 'userInfo', 'readFile',
-    'runtimeUrl', 'packageRoot', 'snapshotHostCapacityPolicy', 'snapshotHostLookupExecutionPolicy',
-    'selectInstalledHostEnvironment', 'publishInstalled' + kind + 'Profile',
-    'hasCanonicalHostDatabase', 'prepareOrdinaryHostJournal', 'prepareOrdinaryHostResult', 'runtimeCore',
-    'openHostInitializationPreparation', 'closeHostInitializationPreparation',
-    'createAccountConstruction', 'prepareOrdinaryLocalAccount',
-    'originalInitialControlClose', 'retainInstalledHostInitializationFailure',
-    'readHostResultPublicationRunRequirements', 'readHostEffectResultPublicationRunRequirements',
-    'hostResultStorePolicy', 'clientOperationError', 'cid', 'moduleLifetime', `
-      const localStateRoot=()=>{throw Error('No default Root selected');};
-      const assertInstalledConnectorTable=()=>{throw Error('No custom catalogue selected');};
-      ${declarations}
-return publishInstalled${kind};
-    `)(resolve, join, userInfo, readFile, runtimeUrl,
-    new URL('../../', import.meta.url).pathname, snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy,
-    selectInstalledHostEnvironment, publishProfile,
-    hasCanonicalHostDatabase, prepareOrdinaryHostJournal, resultPreparation, () => ({publicationControl: control}),
-    openHostInitializationPreparation, closeHostInitializationPreparation,
-    createAccountConstruction, prepareOrdinaryLocalAccount,
-    originalInitialControlClose, retainInstalledHostInitializationFailure,
-    () => {throw Error('Publication setup grants no Pure Run');},
-    () => {throw Error('Publication setup grants no Effect Run');},
-    hostResultStorePolicy, code => Object.assign(new Error(code), {code}),
-    value => hash(JSON.stringify(value)), import.meta);
-}
-
-test('public Effect publication initializes its original key and Store before provider publication', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-publication-root-'));
-  const keyPath = join(root, 'checkpoints', PRIVATE_EVIDENCE_KEY_FILE);
-  let calls = 0;
-  const publish = publicEffectPublisher(async (_path, options) => {
-    assert.equal(options.root, root);
-    calls++;
-    assert.equal(existsSync(keyPath), true, 'The first publisher must not spend first setup on only the Root marker');
-    assert.equal((await stat(keyPath)).size, 32);
-    assert.equal((await stat(keyPath)).mode & 0o777, 0o600);
-    assert.equal(existsSync(join(root, 'publication', 'store.json')), true);
-    assert.equal(existsSync(join(root, 'requests')), false, 'Publication setup does not open a business Journal');
-    return {published: true};
-  });
-  assert.deepEqual(await publish({directory: root, effectProfilePath: 'explicit-fixture-profile'}), {published: true});
-  assert.equal(calls, 1);
-  const before = await readFile(keyPath);
-  const publishedContract = JSON.parse(await readFile(join(root, 'publication', 'store.json')));
-  const next = {host: {}, installation: {root}, generation: {}, supplier() {}, moduleLifetime: import.meta};
-  const journal = prepareOrdinaryHostJournal(next);
-  let key;
-  try {
-    assert.equal(await journal.admitRootFormat(root), 'current');
-    key = await preparePrivateEvidenceKeyInstallation(join(root, 'checkpoints'), {
-      storeDirectory: join(root, 'publication'), storeAuthorityCid: publishedContract.store_authority_cid,
-      preparedOwnership: journal.privateEvidenceInitializationOwnership(),
-      assertCurrent: () => journal.assertInitializationCurrent(),
-      rootAdmission: journal.privateEvidenceRootAdmission(),
-    });
-    assert.ok(key);
-    assert.deepEqual(key.key, before, 'A later Host reopens the same durable original generation');
-  } finally {
-    key?.key.fill(0); before.fill(0);
-    assert.equal((await journal.close()).pending, false);
-  }
-});
-
-
-test('public Source then Effect publication keeps the same adopted key without a business Journal', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-publication-source-effect-'));
-  const keyPath = join(root, 'checkpoints', PRIVATE_EVIDENCE_KEY_FILE);
-  let calls = 0;
-  const published = async () => {calls++; return calls;};
-  const source = publicEffectPublisher(published, {kind: 'Source'});
-  assert.equal(await source({directory: root, sourceProfilePath: 'source-fixture'}), 1);
-  const key = await readFile(keyPath);
-  try {
-    const effect = publicEffectPublisher(published);
-    assert.equal(await effect({directory: root, effectProfilePath: 'effect-fixture'}), 2);
-    assert.deepEqual(await readFile(keyPath), key);
-    assert.equal(existsSync(join(root, 'requests')), false);
-  } finally {key.fill(0);}
-});
-
-test('public publication preserves existing no-key Store refusal without inferring a new key', async () => {
+test('public Effect publication refuses a legacy Store without installing a key', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-publication-no-key-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const storeAuthorityCid = hash(JSON.stringify({version: 'actql-local-store-owner/0.1',
     root, principalId: userInfo().username}));
   const first = await fixture(root, true, storeAuthorityCid);
   try {await first.adopt();} finally {await first.close();}
-  const publish = publicEffectPublisher(async () => 'published');
-  assert.equal(await publish({directory: first.root, effectProfilePath: 'effect-fixture'}), 'published');
-  assert.equal(existsSync(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE)), false);
-});
-
-test('public publication retains original Store cleanup and cannot publish before its close ACK', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-publication-close-'));
-  let closeCalls = 0, published = 0, original;
-  const publish = publicEffectPublisher(async () => {published++;}, {
-    resultPreparation(...args) {
-      original = prepareOrdinaryHostResult(...args);
-      const close = original.close;
-      return {initialize: () => original.initialize(), openStore: (...values) => original.openStore(...values),
-        async close() {
-          closeCalls++;
-          if (closeCalls <= 2) return {pending: true};
-          return Reflect.apply(close, original, []);
-        }};
-    },
-  });
-  let failure;
-  await assert.rejects(publish({directory: root, effectProfilePath: 'effect-fixture'}), cause => {
-    failure = cause;
-    return cause.cleanupPending === true && cause.cleanupHandle.status().pending === true;
-  });
-  assert.equal(published, 0);
-  assert.equal(closeCalls, 2);
-  const other = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
-  try {await assert.rejects(other.admitRootFormat(root), {code: 'PublicationStoreBusy'});}
-  finally {assert.equal((await other.close()).pending, false);}
-  await failure.cleanupHandle.retry();
-  assert.equal(failure.cleanupHandle.status().pending, false);
-  assert.equal(closeCalls, 3);
-  assert.equal(published, 0, 'Cleanup never retries provider publication');
-  assert.throws(() => original.assertCurrent(), {code: 'HostResultPublicationUnavailable'});
+  const files = (await readdir(root, {recursive: true})).sort();
+  const contract = await readFile(join(root, 'publication', 'store.json'));
+  await assert.rejects(publishInstalledEffect({directory: root, effectProfilePath: 'missing-profile.json'}),
+    error => {
+      assert.equal(error.code, 'InstalledHostInitializationFailed');
+      assert.equal(error.primaryFailure.code, 'LegacyHostRootFormat');
+      assert.equal(error.cleanupHandle.status().pending, false);
+      return true;
+    });
+  assert.deepEqual((await readdir(root, {recursive: true})).sort(), files);
+  assert.deepEqual(await readFile(join(root, 'publication', 'store.json')), contract);
+  await assert.rejects(stat(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE)), {code: 'ENOENT'});
 });

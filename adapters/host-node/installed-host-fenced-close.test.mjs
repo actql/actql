@@ -7,19 +7,19 @@ import {readComputeEffectInstallation} from
   '../connectors/salesforce/test/read-compute-effect.fixture.mjs';
 
 function journalSnapshot(directory) {
-  const journal = new DatabaseSync(join(directory, 'checkpoints', 'journal',
-    'checkpoint-journal.sqlite3'), {readOnly: true});
+  const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
   try {
-    return Object.fromEntries(['checkpoints', 'runs', 'resolutions', 'resume_intents'].map(table =>
-      [table, journal.prepare(`SELECT * FROM ${table}`).all()]));
+    return journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_submitted_intents', 'client_checkpoint_id_index',
+        'client_effect_custody', 'client_effect_ledger_entries')
+        OR namespace GLOB 'client_pending_checkpoints/*'
+      ORDER BY namespace, record_key`).all();
   } finally { journal.close(); }
 }
 
 async function holdingSnapshot(directory) {
-  const paths = ['checkpoints/attempts', 'checkpoints/private-store/physical-holdings',
-    'publication/physical-holdings'];
-  return Promise.all(paths.map(async path => {
-    const root = join(directory, path);
+  return Promise.all(['physical-holdings', 'objects'].map(async name => {
+    const root = join(directory, 'publication', name);
     const files = (await readdir(root)).sort();
     assert.ok(files.length > 0);
     return Promise.all(files.map(async file => [file, await readFile(join(root, file))]));
@@ -31,29 +31,36 @@ for (const lostCloseReply of [false, true]) {
   test(`Installed Host closes a fenced Checkpoint Journal ${name}`, async t => {
     const setup = await readComputeEffectInstallation(t);
     const id = 'fenced-approval';
-    // This fault targets the standalone Checkpoint Journal's recovery sweep
-    // and close receipt. Configure its public sweep size explicitly.
-    const steps = await setup.embedded(id, setup.program(), {transport: 'https', sweepPage: 100});
+    const steps = await setup.embedded(id, setup.program(), {transport: 'https'});
     assert.deepEqual(await steps('submit'), {held: true});
     const installation = join(setup.root, `embedded-${id}.json`);
     const {directory} = JSON.parse(await readFile(installation, 'utf8'));
     const ref = JSON.parse(await readFile(installation + '.ref.json', 'utf8'));
     const original = journalSnapshot(directory);
-    assert.equal(original.checkpoints.length, 1);
-    assert.equal(original.checkpoints[0].closure, 'open');
-    assert.equal(original.runs.length, 1);
-    assert.equal(original.runs[0].status, 'waiting_checkpoint');
-    assert.deepEqual([original.resolutions, original.resume_intents], [[], []]);
+    const runs = original.filter(row => row.namespace === 'client_runs');
+    assert.equal(runs.length, 1);
+    const checkpoint = JSON.parse(JSON.parse(Buffer.from(runs[0].body).toString('utf8')).checkpoint);
+    assert.equal(checkpoint.resolution_cid, null);
+    assert.equal(checkpoint.resume_intent, null);
+    const locators = original.filter(row => row.namespace === 'client_checkpoint_id_index');
+    assert.equal(locators.length, 1);
+    const locator = JSON.parse(Buffer.from(locators[0].body).toString('utf8'));
+    assert.equal(locator.state, 'current');
+    assert.equal(typeof locator.checkpoint_cid, 'string');
+    assert.equal(original.filter(row => row.namespace === `client_pending_checkpoints/${ref.authorityScopeCid}`).length, 1);
+    const waiting = await steps('observe-waiting');
+    assert.deepEqual(waiting.ref, ref);
+    assert.deepEqual(waiting.ids, [locator.checkpoint_cid]);
+    assert.equal(waiting.status, 'waiting_checkpoint');
     const holdings = await holdingSnapshot(directory);
     assert.deepEqual(await steps(lostCloseReply ? 'answer-fenced-lost-close' : 'answer-fenced'),
       {sqlite: 787, physicalCloses: 1, lostCloseReply});
     assert.deepEqual(journalSnapshot(directory), original);
     assert.deepEqual(await holdingSnapshot(directory), holdings);
-    assert.deepEqual(await steps('observe-waiting'),
-      {ref, ids: [original.checkpoints[0].checkpoint_cid], status: 'waiting_checkpoint'});
+    assert.deepEqual(await steps('observe-waiting'), waiting);
     assert.deepEqual(journalSnapshot(directory), original);
     assert.deepEqual(await holdingSnapshot(directory), holdings);
-    assert.equal(new Set(steps.processes.map(entry => entry.pid)).size, 3);
+    assert.equal(new Set(steps.processes.map(entry => entry.pid)).size, 4);
     assert.equal(setup.queries(), 1);
     assert.equal(setup.writes().length, 0);
     const observations = await steps.ownerObservations();

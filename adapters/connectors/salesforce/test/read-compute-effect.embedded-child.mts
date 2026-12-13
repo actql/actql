@@ -22,7 +22,11 @@ type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
 type HostClose = Awaited<ReturnType<Host['close']>>;
 type ErrorCode = Error & {code?: string; errcode?: number};
 type CleanupHandle = {status(): {pending: readonly string[]}; retry(): Promise<HostClose>};
-type CloseError = Error & {cleanupPending?: boolean; cleanupHandle: CleanupHandle};
+type CloseError = Error & {
+  cleanupPending?: boolean;
+  cleanupErrors?: readonly {error: unknown}[];
+  cleanupHandle: CleanupHandle;
+};
 type Client = Awaited<ReturnType<typeof sdk.connect>>;
 type ObservedOwners = Awaited<ReturnType<Awaited<ReturnType<Client['attach']>>['observeOwners']>>;
 type WithHistory = Extract<ObservedOwners['owners'][number], {history?: unknown}>;
@@ -48,6 +52,7 @@ if (step === 'partial-owners') {
 }
 const lostFencedCloseReply = step === 'answer-fenced-lost-close';
 const fenceApproval = step === 'answer-fenced' || lostFencedCloseReply;
+const approvalFault = fenceApproval ? faultOriginalApproval() : undefined;
 const journalCloseFault = process.env.ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE === '1'
   ? failFirstCombinedJournalClose(installation.directory, mock) : undefined;
 const secret = async () => 'test-only-secret';
@@ -102,30 +107,30 @@ async function waitFor<T>(check: () => T | PromiseLike<T>) {
 const refPath = `${installationPath}.ref.json`;
 const submissionPath = `${installationPath}.submission-ref.json`;
 
-function faultOriginalApproval(checkpointCid: string) {
-  const path = realpathSync(join(installation.directory, 'checkpoints', 'journal',
-    'checkpoint-journal.sqlite3'));
+function faultOriginalApproval() {
+  const path = realpathSync(join(installation.directory, 'state', 'client.sqlite3'));
   const prototype = DatabaseSync.prototype;
   const {exec, prepare, close} = prototype;
-  const lostReply = new Error('OriginalFencedCheckpointCloseReplyLost');
-  let writer!: DatabaseSync, primary!: ErrorCode, rollbacks = 0, begins = 0, closes = 0;
+  const lostReply = new Error('OriginalFencedJournalCloseReplyLost');
+  const rollbackFailure = new Error('OriginalApprovalRollbackRefused');
+  const selectRun = "SELECT record_key, revision FROM actql_records WHERE namespace = 'client_runs'";
+  let run: {key: string; revision: number} | undefined;
+  let writer: DatabaseSync | undefined, primary: ErrorCode | undefined;
+  let rollbacks = 0, begins = 0, closes = 0;
   prototype.exec = function (sql) {
     if (this === writer && sql === 'BEGIN IMMEDIATE') begins++;
     if (this === writer && sql === 'ROLLBACK') {
       rollbacks++;
       assert.equal(this.isTransaction, true);
-      throw new Error('OriginalApprovalRollbackRefused');
+      throw rollbackFailure;
     }
-    if (sql !== 'COMMIT' || this.location() !== path) return exec.call(this, sql);
-    const checkpoint = prepare.call(this,
-      'SELECT closure, resolution_cid FROM checkpoints WHERE checkpoint_cid=?').get(checkpointCid);
-    if (checkpoint?.closure !== 'resolved') return exec.call(this, sql);
-    assert.equal(writer, undefined);
+    if (run === undefined || writer !== undefined || sql !== 'COMMIT' || this.location() !== path) {
+      return exec.call(this, sql);
+    }
+    const current = prepare.call(this, selectRun + ' AND record_key = ?').get(run.key);
+    if (current?.revision === run.revision) return exec.call(this, sql);
+    assert.equal(current?.revision, run.revision + 1);
     assert.equal(this.isTransaction, true);
-    const intent = prepare.call(this,
-      'SELECT state, resolution_cid FROM resume_intents WHERE checkpoint_cid=?').get(checkpointCid);
-    assert.equal(intent?.state, 'pending');
-    assert.equal(intent.resolution_cid, checkpoint.resolution_cid);
     writer = this;
     exec.call(this, `CREATE TEMP TABLE approval_parent(id INTEGER PRIMARY KEY);
       CREATE TEMP TABLE approval_child(id INTEGER REFERENCES approval_parent(id)
@@ -142,41 +147,55 @@ function faultOriginalApproval(checkpointCid: string) {
     if (lostFencedCloseReply && closes === 1) throw lostReply;
     return result;
   };
-  return async () => {
-    try {
-      assert.equal(primary?.code, 'ERR_SQLITE_ERROR');
-      assert.equal(primary?.errcode, 787);
-      assert.equal(writer.isTransaction, true);
-      let result;
-      if (lostFencedCloseReply) {
-        let cleanup!: CleanupHandle;
-        await assert.rejects(host!.close(), error => {
-          assert.strictEqual(error, lostReply);
-          assert.equal((error as CloseError).cleanupPending, true);
-          cleanup = (error as CloseError).cleanupHandle;
-          assert.ok(cleanup.status().pending.includes('checkpoint'));
-          assert.equal(writer.isOpen, false);
-          return true;
-        });
-        result = await cleanup.retry();
-        assert.deepEqual(cleanup.status().pending, []);
-      } else {
-        result = await host!.close();
+  return {
+    arm() {
+      const original = new DatabaseSync(path, {readOnly: true});
+      try {
+        const rows = original.prepare(selectRun).all();
+        assert.equal(rows.length, 1);
+        const {record_key: key, revision} = rows[0];
+        assert.equal(typeof key, 'string');
+        assert.equal(typeof revision, 'number');
+        run = {key: key as string, revision: revision as number};
+      } finally { original.close(); }
+    },
+    async closeHost() {
+      try {
+        assert.equal(primary?.code, 'ERR_SQLITE_ERROR');
+        assert.equal(primary.errcode, 787);
+        assert.ok(writer);
+        assert.equal(writer.isTransaction, true);
+        let result;
+        if (lostFencedCloseReply) {
+          let cleanup!: CleanupHandle;
+          await assert.rejects(host!.close(), error => {
+            const failure = error as CloseError;
+            assert.equal(failure.cleanupPending, true);
+            assert.ok(failure.cleanupErrors?.some(item => item.error === lostReply));
+            cleanup = failure.cleanupHandle;
+            assert.ok(cleanup.status().pending.length > 0);
+            assert.equal(writer!.isOpen, false);
+            return true;
+          });
+          result = await cleanup.retry();
+          assert.deepEqual(cleanup.status().pending, []);
+        } else {
+          result = await host!.close();
+        }
+        assert.equal(result.storeCleanupPending, false);
+        await host!.close();
+        assert.equal(writer.isOpen, false);
+        assert.deepEqual({rollbacks, begins, closes}, {rollbacks: 1, begins: 0, closes: 1});
+        return {sqlite: primary.errcode, physicalCloses: closes, lostCloseReply: lostFencedCloseReply};
+      } finally {
+        Object.assign(prototype, {exec, close});
       }
-      assert.equal(result.checkpointReconciliationDeferred, true);
-      assert.equal(Object.hasOwn(result, 'pendingRetention'), false);
-      assert.equal(result.storeCleanupPending, false);
-      await host!.close();
-      assert.equal(writer.isOpen, false);
-      assert.deepEqual({rollbacks, begins, closes}, {rollbacks: 1, begins: 0, closes: 1});
-      return {sqlite: primary.errcode, physicalCloses: closes, lostCloseReply: lostFencedCloseReply};
-    } finally {
-      Object.assign(prototype, {exec, close});
-    }
+    },
   };
 }
 
-let closeFencedApproval;
+let closeFencedApproval: typeof approvalFault;
+
 try {
   if (step === 'submit') {
     const submissionRef = client.newSubmission({nonce: installation.requestId});
@@ -215,16 +234,14 @@ try {
       {checkpoint, decision: 'approved'}], {signer: {keyId: 'reviewer-key',
       reviewerId: 'reviewer', authorityScopeCid: ref.authorityScopeCid,
       sign: bytes => sign(null, bytes, key)}});
-    if (fenceApproval) closeFencedApproval = faultOriginalApproval(checkpoint.checkpointCid);
-    const answer = await resolveApproval();
-    const [result] = answer.results;
-    if (fenceApproval) {
-      assert.equal(answer.results.length, 1);
-      assert.equal(result.status, 'invalid');
-      assert.equal(result.reason, 'CheckpointJournalCommitOutcomeUnknown');
+    if (approvalFault !== undefined) {
+      approvalFault.arm();
+      closeFencedApproval = approvalFault;
+      await assert.rejects(resolveApproval, {code: 'ResolutionUnknown'});
       await assert.rejects(client.checkpoints(), {code: 'ClientHostFailure'});
       await assert.rejects(resolveApproval, {code: 'ResolutionUnknown'});
     } else {
+      const answer = await resolveApproval();
       console.log(JSON.stringify({answered: answer.results.map(item => item.status)}));
     }
   } else if (step === 'observe-waiting') {
@@ -339,7 +356,7 @@ try {
     await new Promise(resolve => server!.close(resolve));
   }
   if (closeFencedApproval === undefined) await host?.close();
-  else console.log(JSON.stringify(await closeFencedApproval()));
+  else console.log(JSON.stringify(await closeFencedApproval.closeHost()));
 }
 // The Host and execution owner live in this child; the parent waits for its exit.
 process.exit(0);
