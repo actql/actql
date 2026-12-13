@@ -952,6 +952,8 @@ fn effect_member_row_inventory(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  insert_unique~ : (Set[String], String) -> Bool = Set::insert_and_check,
+  take_row~ : (Set[String], String) -> Bool = Set::remove_and_check,
 ) -> Result[
   (
     Array[String],
@@ -1021,6 +1023,8 @@ fn effect_member_row_inventory(
   }
   let keys : Array[String] = []
   let rows : Array[String] = []
+  let seen_rows : Set[String] = Set([])
+  let seen_keys : Set[String] = Set([])
   let correlations : Array[String] = []
   let intended_states : Array[String] = []
   let intended_values : Array[String] = []
@@ -1044,7 +1048,7 @@ fn effect_member_row_inventory(
         if derived != row {
           return Err(RowIdentityMismatch(index, row_index))
         }
-        if rows.contains(row) || keys.contains(key) {
+        if !insert_unique(seen_rows, row) || !insert_unique(seen_keys, key) {
           return Err(RowInventoryMismatch(index))
         }
         rows.push(row)
@@ -1125,7 +1129,8 @@ fn effect_member_row_inventory(
   for value in supplied_order {
     match value {
       @json.String(row) => {
-        if !rows.contains(row) || order.contains(row) {
+        // A foreign or repeated row cannot remove an unconsumed entry.
+        if !take_row(seen_rows, row) {
           return Err(RowInventoryMismatch(index))
         }
         order.push(row)
@@ -1313,6 +1318,9 @@ fn admit_effect_preview_identity_original(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  insert_unique~ : (Set[String], String) -> Bool = Set::insert_and_check,
+  take_row~ : (Set[String], String) -> Bool = Set::remove_and_check,
+  lookup_row~ : (Map[String, Int32], String) -> Int32? = Map::get,
 ) -> Result[EffectPreviewIdentity, EffectPreviewIdentityIssue] {
   let members = match @json.object_field(preview, "effects") {
     Some(@json.Array(items)) => @json.array_values(items)
@@ -1467,7 +1475,14 @@ fn admit_effect_preview_identity_original(
       member_transitions,
     ) = match
       effect_member_row_inventory(
-        preview, effect, index, max_wire_bytes, max_nodes, max_depth,
+        preview,
+        effect,
+        index,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+        insert_unique~,
+        take_row~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -1481,19 +1496,12 @@ fn admit_effect_preview_identity_original(
     let ordered_intended_states : Array[String] = []
     let ordered_intended_values : Array[String] = []
     for row_cid in member_order {
-      let mut found = false
-      for row_index in 0..<member_rows.length() {
-        if member_rows[row_index] == row_cid {
-          ordered_correlations.push(member_correlations[row_index])
-          ordered_intended_states.push(member_intended_states[row_index])
-          ordered_intended_values.push(member_intended_values[row_index])
-          found = true
-          break
-        }
-      }
-      if !found {
+      guard lookup_row(indices, row_cid) is Some(row_index) else {
         return Err(RowInventoryMismatch(index))
       }
+      ordered_correlations.push(member_correlations[row_index])
+      ordered_intended_states.push(member_intended_states[row_index])
+      ordered_intended_values.push(member_intended_values[row_index])
     }
     row_indices.push(indices)
     row_cids.push(member_rows)
