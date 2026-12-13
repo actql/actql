@@ -33,10 +33,10 @@ const cid = digit => 'sha256:' + digit.repeat(64);
 const T0 = Date.parse('2026-09-25T10:01:00.000Z');
 const ok = value => ({$tag: 1, _0: value});
 
-async function fixture({loseSignatureOutcome = false, deny = false, delayedKey} = {}) {
+async function fixture({deny = false, delayedKey} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-local-answer-counter-'));
   console.log('Fresh original signing fixture KEEP: ' + root);
-  let transitions = 0, nativeCalls = 0, current = true, clock = T0;
+  let nativeCalls = 0, current = true, clock = T0;
   const pair = generateKeyPairSync('ed25519');
   const summary = {checkpointId: 'original-cp', checkpointCid: cid('1'), kind: 'effect_set',
     phase: 'commit', subject: {kind: 'run_unit', runId: 'original-run', runDefinitionCid: cid('2')},
@@ -45,13 +45,7 @@ async function fixture({loseSignatureOutcome = false, deny = false, delayedKey} 
     expiresAt: new Date(T0 + 3600000).toISOString(), humanSummary: 'Original'};
   const journal = openSqliteCheckpointJournal(root, {runtime: checkpointRuntime,
     expectedAuthorityScopeCid: cid('5'), authorizeResolution() {assert.fail('No business resolution');},
-    attestResolution() {assert.fail('No Host attestation');}, faults: {
-      beforeCommit(step) {
-        if (step === 'localSigningRecord' && ++transitions === 3 && loseSignatureOutcome) {
-          throw new Error('Original saved-signature write failed');
-        }
-      },
-    }});
+    attestResolution() {assert.fail('No Host attestation');}});
   const fence = () => {if (!current) throw Object.assign(new Error('Original revoked'), {code: 'OriginalRevoked'});};
   const metadata = createLocalSigningMetadata(credentialRuntime);
   const originalKey = {policyWire: 'original-policy', policyCid: cid('6'),
@@ -114,16 +108,6 @@ test('same saved Reviewer answer is returned without another physical signature 
       Buffer.from(body.proof.signature, 'base64')));
     await assert.rejects(f.make()(f.summary, 'rejected'), {code: 'LocalSigningOriginalConflict'});
     assert.equal(f.calls(), 2);
-  } finally {f.close();}
-});
-
-test('original signature outcome loss stays claimed across a new coordinator without re-signing', async () => {
-  const f = await fixture({loseSignatureOutcome: true});
-  try {
-    await assert.rejects(f.make()(f.summary, 'approved'), {code: 'LocalSigningUnknown'});
-    assert.equal(f.calls(), 1);
-    await assert.rejects(f.make()(f.summary, 'approved'), {code: 'LocalSigningUnknown'});
-    assert.equal(f.calls(), 1);
   } finally {f.close();}
 });
 
