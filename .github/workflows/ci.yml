@@ -2143,6 +2143,8 @@ jobs:
         run: node --test adapters/host-node/table-reconciliation-authorization.test.mjs
       - name: Count actual Effect Compute calls across recovery
         run: node adapters/connectors/salesforce/test/run-computation-probe.mjs
+      - name: Test stored Effect recovery and live cancellation
+        run: node --test --test-concurrency=1 adapters/host-node/effect-recovery-and-live-cancellation.test.mjs
       - name: Refuse a stale Salesforce Effect resume after a restart
         run: node --test adapters/connectors/salesforce/test/installed-salesforce-effect-lease.test.mjs
       - name: Test Effect cleanup and saved response recovery
