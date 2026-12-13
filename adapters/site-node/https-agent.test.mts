@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import {once} from 'node:events';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -19,6 +21,7 @@ import * as coordinatorCore from '../../packages/coordinator-core/index.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
   certificates,
+  remoteDispatch,
   startFixture,
   terminalStatus,
 } from './https-agent-harness.mjs';
@@ -27,6 +30,39 @@ type AgentOptions = NonNullable<Parameters<typeof startHttpsRemoteSiteAgent>[0]>
 type RemoteRejection = {code?: string; status?: number};
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const runtime = runtimeCore(moon);
+
+test('remote Site HTTP applies the byte bound before status and decodes only HTTP 200', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-site-reply-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const material = await certificates(root);
+  let status = 202;
+  let body = Buffer.from([0xff]);
+  const server = createServer({
+    ca: material.ca, cert: material.siteCertificate, key: material.siteKey,
+    requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3',
+  }, (request, response) => {
+    request.resume();
+    response.writeHead(status);
+    response.end(body);
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => new Promise<void>((resolve, reject) =>
+    server.close(error => error ? reject(error) : resolve())));
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address !== null && typeof address === 'object');
+  const options = {
+    origin: `https://127.0.0.1:${address.port}`,
+    ca: material.ca, cert: material.coordinatorCertificate, key: material.coordinatorKey,
+    control: runtime.remoteSiteControl, dispatch: remoteDispatch(), maxResponseBytes: 1,
+  };
+  await assert.rejects(queryRemoteDispatch(options), {code: 'RemoteSiteRejected', status: 202});
+  status = 200;
+  await assert.rejects(queryRemoteDispatch(options), {code: 'InvalidRemoteSiteResponse'});
+  status = 409;
+  body = Buffer.from([0xff, 0xff]);
+  await assert.rejects(queryRemoteDispatch(options), {code: 'RemoteSiteResponseTooLarge'});
+});
 
 test('mTLS subprocess durably reconciles exact dispatch retransmission',
   async t => {

@@ -147,6 +147,12 @@ enum {
 enum {
   ACTQL_HTTP_INCREMENTAL_UNAVAILABLE = 7,
   ACTQL_HTTP_INCREMENTAL_PENDING = 8,
+  // Incremental poll ABI: raw libcurl code or local event plus observed facts.
+  ACTQL_HTTP_LOCAL_FAILURE = 0x100,
+  ACTQL_HTTP_LOCAL_INTERRUPTED = 0x101,
+  ACTQL_HTTP_LOCAL_EXPIRED = 0x102,
+  ACTQL_HTTP_COMPLETION_OBSERVED = 0x10000,
+  ACTQL_HTTP_RESPONSE_OVERFLOWED = 0x20000,
   ACTQL_CURLMSG_DONE = 1,
 };
 
@@ -163,7 +169,7 @@ typedef struct {
   bool attached;
   bool done;
   bool retirement_unknown;
-  int32_t result;
+  int32_t completion_code;
 } actql_native_http_transfer;
 
 typedef struct {
@@ -1576,25 +1582,25 @@ static void actql_http_advance_transfer(
   if (!cancelled && wait_milliseconds > 0 &&
       library->multi.poll(transfer->multi, NULL, 0, wait_milliseconds, NULL) != 0) {
     actql_set_client_error(client, "wait for original HTTP request failed");
-    transfer->result = -1;
+    transfer->completion_code = ACTQL_HTTP_LOCAL_FAILURE;
     transfer->done = true;
     return;
   }
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed) ||
       !actql_http_transport_entry(client)) {
-    transfer->result = 2;
+    transfer->completion_code = ACTQL_HTTP_LOCAL_INTERRUPTED;
     transfer->done = true;
     return;
   }
   if (!actql_http_credential_deadline_current(transfer->expires_at)) {
-    transfer->result = 4;
+    transfer->completion_code = ACTQL_HTTP_LOCAL_EXPIRED;
     transfer->done = true;
     return;
   }
   int running = 0;
   if (library->multi.perform(transfer->multi, &running) != 0) {
     actql_set_client_error(client, "advance original HTTP request failed");
-    transfer->result = -1;
+    transfer->completion_code = ACTQL_HTTP_LOCAL_FAILURE;
     transfer->done = true;
     return;
   }
@@ -1605,22 +1611,16 @@ static void actql_http_advance_transfer(
   transfer->done = true;
   if (!message || message->kind != ACTQL_CURLMSG_DONE || message->easy != transfer->easy) {
     actql_set_client_error(client, "missing original HTTP completion");
-    transfer->result = -1;
+    transfer->completion_code = ACTQL_HTTP_LOCAL_FAILURE;
     return;
   }
   CURLcode code = message->data.result;
   if (code == ACTQL_CURLE_OK)
     code = library->easy_getinfo(transfer->easy, ACTQL_CURLINFO_RESPONSE_CODE, &client->status);
-  if (client->capacity_exceeded) transfer->result = 1;
-  else if (code == ACTQL_CURLE_ABORTED_BY_CALLBACK) transfer->result = 2;
-  else if (code == ACTQL_CURLE_OPERATION_TIMEDOUT) transfer->result = 4;
-  else if (code == ACTQL_CURLE_OK) transfer->result = 0;
-  else {
-    if (!client->error_present)
-      actql_set_client_error(client, transfer->error_buffer[0] ?
-        transfer->error_buffer : library->easy_strerror(code));
-    transfer->result = -1;
-  }
+  transfer->completion_code = code;
+  if (code != ACTQL_CURLE_OK && !client->error_present)
+    actql_set_client_error(client, transfer->error_buffer[0] ?
+      transfer->error_buffer : library->easy_strerror(code));
 }
 
 static bool actql_http_retire_transfer(actql_native_http_client *client) {
@@ -1874,7 +1874,7 @@ static int32_t actql_native_http_client_request_owned(
       if (!transfer->attached) {
         actql_set_client_error(client, "attach original HTTP request failed");
         transfer->done = true;
-        transfer->result = -1;
+        transfer->completion_code = ACTQL_HTTP_LOCAL_FAILURE;
       }
       moonbit_incref(body);
       moonbit_incref(client);
@@ -2030,20 +2030,19 @@ static int32_t actql_http_poll_bearer_post(
     result = ACTQL_HTTP_INCREMENTAL_PENDING;
     if (pthread_equal(transfer->thread, pthread_self()) && actql_http_read_current(client->library)) {
       actql_http_advance_transfer(client, wait_milliseconds);
-      int32_t observed = transfer->result;
+      int32_t observed = transfer->completion_code;
       curl_off_t uploaded = -1;
       curl_off_t downloaded = -1;
-      bool measured = sizes && transfer->done && !transfer->retirement_unknown &&
-        observed == 0 && client->status >= 200 && client->status <= 599 &&
-        client->library->easy_getinfo(transfer->easy,
-          ACTQL_CURLINFO_SIZE_UPLOAD_T, &uploaded) == ACTQL_CURLE_OK &&
-        client->library->easy_getinfo(transfer->easy,
-          ACTQL_CURLINFO_SIZE_DOWNLOAD_T, &downloaded) == ACTQL_CURLE_OK &&
-        uploaded >= 0 && downloaded >= 0 &&
-        (uint64_t)downloaded == client->response_length;
+      if (sizes && transfer->done && !transfer->retirement_unknown) {
+        if (client->library->easy_getinfo(transfer->easy,
+            ACTQL_CURLINFO_SIZE_UPLOAD_T, &uploaded) != ACTQL_CURLE_OK) uploaded = -1;
+        if (client->library->easy_getinfo(transfer->easy,
+            ACTQL_CURLINFO_SIZE_DOWNLOAD_T, &downloaded) != ACTQL_CURLE_OK) downloaded = -1;
+      }
       if (actql_http_retire_transfer(client)) {
-        result = observed;
-        if (measured) {
+        result = ACTQL_HTTP_COMPLETION_OBSERVED | observed |
+          (client->capacity_exceeded ? ACTQL_HTTP_RESPONSE_OVERFLOWED : 0);
+        if (sizes) {
           sizes[0] = uploaded;
           sizes[1] = downloaded;
         }
@@ -2142,7 +2141,7 @@ int32_t actql_native_http_client_stop_bearer_post(actql_native_http_client *clie
     atomic_store_explicit(&client->cancelled, true, memory_order_relaxed);
     if (transfer) {
       transfer->done = true;
-      transfer->result = 2;
+      transfer->completion_code = ACTQL_HTTP_LOCAL_INTERRUPTED;
       if (!actql_http_retire_transfer(client)) status = -1;
     }
   }

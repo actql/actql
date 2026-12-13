@@ -23,6 +23,13 @@ pub(all) struct NativeHttpResponse {
 }
 
 ///|
+pub fn NativeHttpResponse::decode_ok_body(
+  self : NativeHttpResponse,
+) -> Result[String, @io.HttpResponseIssue] {
+  @io.decode_http_200_body(self.status, () => self.body[:])
+}
+
+///|
 /// Methods required by bounded control and chunk exchanges. Redirect policy,
 /// authentication and response limits remain properties of the client.
 #derive(Eq, Debug)
