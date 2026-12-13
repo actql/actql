@@ -712,12 +712,12 @@ fn[I] prepare_local_native_whole_file_request_module(
     ),
     Some(row.provider.capacity()),
   ).unwrap_or_else(() => stop("LocalSourceCapacityUnavailable"))
-  let plan = @local_values.prepare_installed_managed_whole_source_plan(
+  let plan = @local_values.prepare_installed_capture_plan_for_sources(
     prepared,
     request,
-    capacity,
-    page.max_bytes.to_int64(),
-    page.max_bytes.to_int64(),
+    @local_values.CaptureWholeInputs([capacity]),
+    [page.max_bytes.to_int64()],
+    [page.max_bytes.to_int64()],
     contracts,
     assets.values,
     Some(assets.fragment),

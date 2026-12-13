@@ -279,79 +279,88 @@ pub fn client_program_whole_source_request_wire(
 }
 
 ///|
-// Like the Query capture entry, the Request invokes these constructors while
-// its original body is borrowed. Actual tasks reserve on that same finite
-// parent; whole-Run quote maxima neither fund work nor gate this entrance.
-#export_name("clientProgramPrepareInstalledManagedWholeSourcePlan")
-pub fn client_program_prepare_installed_managed_whole_source_plan(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
-  transfer : Int64,
-  scratch : Int64,
-  contracts : @client_local_host.ClientInstalledSequenceContracts,
-  values : String,
-  fragment : String?,
-  ordered : String?,
-  retained_output : Bool,
-) -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  @client_local_host.prepare_installed_managed_whole_source_plan(
-    prepared,
-    request,
-    capacity,
-    transfer,
-    scratch,
-    contracts,
-    values,
-    fragment,
-    ordered,
-    retained_output~,
-    provider_factory=installed_client_family_providers,
-    runtime_admission=true,
-  )
-}
+#external
+pub type ClientNodeCapturePlanInput
 
 ///|
-/// The caller forwards the SAME opaque Option from the existing pre-module
-/// invocation getter. Core checks all originals; no JS tuple is constructed.
-#export_name("clientProgramPrepareInstalledManagedWholeSourcePlanAtQueryTime")
-pub fn client_program_prepare_installed_managed_whole_source_plan_at_query_time(
+extern "js" fn ClientNodeCapturePlanInput::kind(self : Self) -> String = "(input) => input.kind"
+
+///|
+extern "js" fn ClientNodeCapturePlanInput::capture_capacity(
+  self : Self,
+) -> @client_local_host.ClientInstalledCaptureCapacity = "(input) => input.capacity"
+
+///|
+extern "js" fn ClientNodeCapturePlanInput::whole_capacity(
+  self : Self,
+) -> @client_local_host.ClientInstalledWholeSourceCapacity = "(input) => input.capacity"
+
+///|
+extern "js" fn ClientNodeCapturePlanInput::transfer_bytes(self : Self) -> Int64 = "(input) => input.transferBytes"
+
+///|
+extern "js" fn ClientNodeCapturePlanInput::execution_bytes(
+  self : Self,
+) -> Int64 = "(input) => input.executionBytes"
+
+///|
+extern "js" fn node_capture_plan_unavailable() -> Result[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] = "() => { throw Object.assign(new Error('NodeManagedRunRuntimeUnavailable'), {code: 'NodeManagedRunRuntimeUnavailable'}); }"
+
+///|
+/// Project the Host's existing immutable capacity inventory. The shared
+/// constructor owns the choice of Plan and keeps the same query-time originals.
+#export_name("clientProgramPrepareInstalledCapturePlan")
+pub fn client_program_prepare_installed_capture_plan(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
-  transfer : Int64,
-  scratch : Int64,
+  inventory : FixedArray[ClientNodeCapturePlanInput],
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
   fragment : String?,
   ordered : String?,
   retained_output : Bool,
-  invocation : (
-    @publication_host.ClientQueryTimePreparation,
-    @publication_host.ClientRequestIdentity,
-    @publication_host.ClientCompiledRun,
-    @publication.PublicationContract,
-  )?,
+  query_time : @publication_host.ClientQueryTimePreparation?,
+  invocation : @client_local_host.ClientInstalledCapturePlanInvocation?,
 ) -> Result[
   @client_local_host.ClientInstalledManagedCapturePlan,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.prepare_installed_managed_whole_source_plan_at_query_time(
+  guard !inventory.is_empty() else { return node_capture_plan_unavailable() }
+  let kind = inventory[0].kind()
+  let sources : @client_local_host.ClientInstalledCapturePlanSources = match
+    kind {
+    "query" => CaptureQueries([])
+    "whole-input" => CaptureWholeInputs([])
+    _ => return node_capture_plan_unavailable()
+  }
+  let transport = []
+  let scratch = []
+  for input in inventory {
+    guard input.kind() == kind else { return node_capture_plan_unavailable() }
+    match sources {
+      CaptureQueries(capacities) => capacities.push(input.capture_capacity())
+      CaptureWholeInputs(capacities) => capacities.push(input.whole_capacity())
+    }
+    transport.push(input.transfer_bytes())
+    scratch.push(input.execution_bytes())
+  }
+  @client_local_host.prepare_installed_capture_plan_for_sources(
     prepared,
     request,
-    capacity,
-    transfer,
+    sources,
+    transport,
     scratch,
     contracts,
     values,
     fragment,
     ordered,
-    invocation,
     retained_output~,
     provider_factory=installed_client_family_providers,
+    query_time~,
+    invocation~,
     runtime_admission=true,
   )
 }
@@ -1178,79 +1187,6 @@ pub fn client_program_duckdb_whole_source_connector(
 }
 
 ///|
-pub fn client_program_prepare_installed_managed_whole_sources_plan(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  capacities : Array[@client_local_host.ClientInstalledWholeSourceCapacity],
-  transfer : Array[Int64],
-  scratch : Array[Int64],
-  contracts : @client_local_host.ClientInstalledSequenceContracts,
-  values : String,
-  fragment : String?,
-  ordered : String?,
-  retained_output : Bool,
-) -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  @client_local_host.prepare_installed_managed_whole_sources_plan(
-    prepared,
-    request,
-    capacities,
-    transfer,
-    scratch,
-    contracts,
-    values,
-    fragment,
-    ordered,
-    retained_output~,
-    provider_factory=installed_client_family_providers,
-    runtime_admission=true,
-  )
-}
-
-///|
-/// The caller forwards the SAME opaque Option from the existing pre-module
-/// invocation getter. Core checks all originals; no JS tuple is constructed.
-pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  capacities : Array[@client_local_host.ClientInstalledWholeSourceCapacity],
-  transfer : Array[Int64],
-  scratch : Array[Int64],
-  contracts : @client_local_host.ClientInstalledSequenceContracts,
-  values : String,
-  fragment : String?,
-  ordered : String?,
-  retained_output : Bool,
-  invocation : (
-    @publication_host.ClientQueryTimePreparation,
-    @publication_host.ClientRequestIdentity,
-    @publication_host.ClientCompiledRun,
-    @publication.PublicationContract,
-  )?,
-) -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  @client_local_host.prepare_installed_managed_whole_sources_plan_at_query_time(
-    prepared,
-    request,
-    capacities,
-    transfer,
-    scratch,
-    contracts,
-    values,
-    fragment,
-    ordered,
-    invocation,
-    retained_output~,
-    provider_factory=installed_client_family_providers,
-    runtime_admission=true,
-  )
-}
-
-///|
 #export_name("clientProgramDirectSourceCoordinates")
 pub fn client_program_direct_source_coordinates(
   prepared : @publication_host.PreparedClientProgram,
@@ -1668,77 +1604,6 @@ pub fn client_program_start_installed_original_composed_keyed_input_prefix__js(
     js_arg_4,
     js_arg_5,
     Array::from_fixed_array(js_arg_6),
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("clientProgramPrepareInstalledManagedWholeSourcesPlan")
-pub fn client_program_prepare_installed_managed_whole_sources_plan__js(
-  js_arg_0 : @publication_host.PreparedClientProgram,
-  js_arg_1 : @publication_host.ClientRequestIdentity,
-  js_arg_2 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity],
-  js_arg_3 : FixedArray[Int64],
-  js_arg_4 : FixedArray[Int64],
-  js_arg_5 : @client_local_host.ClientInstalledSequenceContracts,
-  js_arg_6 : String,
-  js_arg_7 : String?,
-  js_arg_8 : String?,
-  js_arg_9 : Bool,
-) -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  let js_boundary_export_result = client_program_prepare_installed_managed_whole_sources_plan(
-    js_arg_0,
-    js_arg_1,
-    Array::from_fixed_array(js_arg_2),
-    Array::from_fixed_array(js_arg_3),
-    Array::from_fixed_array(js_arg_4),
-    js_arg_5,
-    js_arg_6,
-    js_arg_7,
-    js_arg_8,
-    js_arg_9,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("clientProgramPrepareInstalledManagedWholeSourcesPlanAtQueryTime")
-pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time__js(
-  js_arg_0 : @publication_host.PreparedClientProgram,
-  js_arg_1 : @publication_host.ClientRequestIdentity,
-  js_arg_2 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity],
-  js_arg_3 : FixedArray[Int64],
-  js_arg_4 : FixedArray[Int64],
-  js_arg_5 : @client_local_host.ClientInstalledSequenceContracts,
-  js_arg_6 : String,
-  js_arg_7 : String?,
-  js_arg_8 : String?,
-  js_arg_9 : Bool,
-  js_arg_10 : (
-    @publication_host.ClientQueryTimePreparation,
-    @publication_host.ClientRequestIdentity,
-    @publication_host.ClientCompiledRun,
-    @publication.PublicationContract,
-  )?,
-) -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  let js_boundary_export_result = client_program_prepare_installed_managed_whole_sources_plan_at_query_time(
-    js_arg_0,
-    js_arg_1,
-    Array::from_fixed_array(js_arg_2),
-    Array::from_fixed_array(js_arg_3),
-    Array::from_fixed_array(js_arg_4),
-    js_arg_5,
-    js_arg_6,
-    js_arg_7,
-    js_arg_8,
-    js_arg_9,
-    js_arg_10,
   )
   js_boundary_export_result
 }

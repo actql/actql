@@ -1,4 +1,38 @@
 ///|
+fn prepare_request_capture_fixture_plan(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  captures : Array[@client_local_host.ClientInstalledCaptureCapacity],
+  transport : Array[Int64],
+  scratch : Array[Int64],
+  contracts : @client_local_host.ClientInstalledSequenceContracts,
+  values : String,
+  fragment : String?,
+  ordered : String?,
+  retained_output : Bool,
+  query_time : @publication_host.ClientQueryTimePreparation?,
+) -> Result[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  @client_local_host.prepare_installed_capture_plan_for_sources(
+    prepared,
+    request,
+    @client_local_host.CaptureQueries(captures),
+    transport,
+    scratch,
+    contracts,
+    values,
+    fragment,
+    ordered,
+    retained_output~,
+    provider_factory=installed_client_family_providers,
+    query_time~,
+    runtime_admission=true,
+  )
+}
+
+///|
 // Existing authored Source/row contracts are copied exactly for this Node
 // consuming test. Transport/capture ports are explicit component inputs, not
 // Account, permission, physical IO or ordinary Host backing.
@@ -128,7 +162,7 @@ test "actual Request captured Source bridge keeps original Plan acquisition and 
     contracts,
   ) = request_capture_bridge_fixture()
   let assets = @publication_host.client_local_product_assets()
-  let plan = client_program_installed_managed_capture_plan_prepare(
+  let plan = prepare_request_capture_fixture_plan(
     prepared,
     request,
     captures,
@@ -202,7 +236,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
   let (parent, receipt, holder, prepared, request, captures, _, contracts) = request_capture_bridge_fixture()
   let assets = @publication_host.client_local_product_assets()
   assert_true(
-    client_program_installed_managed_capture_plan_prepare(
+    prepare_request_capture_fixture_plan(
       prepared,
       request,
       [],
@@ -218,7 +252,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
     is Err(Unsupported),
   )
   assert_true(
-    client_program_installed_managed_capture_plan_prepare(
+    prepare_request_capture_fixture_plan(
       prepared,
       request,
       captures,
@@ -239,7 +273,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
     prepared, request, "2026-10-30T00:00:00.000Z",
   ).unwrap()
   assert_true(
-    client_program_installed_managed_capture_plan_prepare(
+    prepare_request_capture_fixture_plan(
       prepared,
       request,
       captures,
@@ -260,7 +294,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
       prepared,
     ),
   )
-  let plan = client_program_installed_managed_capture_plan_prepare(
+  let plan = prepare_request_capture_fixture_plan(
     prepared,
     request,
     captures,

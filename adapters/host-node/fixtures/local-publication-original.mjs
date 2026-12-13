@@ -36,10 +36,9 @@ export function adoptCapturedPublicationFixture({moon, preparation, prepared,
   const physical = originals.map(original => computePhysicalCapacity(original.limits));
   const [, values, fragment, ordered] = bodies;
   const run = preparation.manager.adoptCapturePreparation(prepared, request, identity,
-    () => checked(moon.clientProgramInstalledManagedCapturePlanPrepare(
-      prepared, identity, capacities, physical.map(value => value.transferBytes),
-      physical.map(value => value.executionBytes),
-      installedContracts, values, fragment, ordered, true, undefined)));
+    () => checked(moon.clientProgramPrepareInstalledCapturePlan(
+      prepared, identity, capacities.map((capacity, index) => ({kind: 'query', capacity, ...physical[index]})),
+      installedContracts, values, fragment, ordered, true, undefined, undefined)));
   // The plural fixture must pass these SAME opaque capacities to its Ledger,
   // rather than issuing equal-shaped replacements after Plan adoption.
   return captures === undefined ? run : Object.freeze({run,

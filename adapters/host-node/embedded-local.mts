@@ -134,8 +134,6 @@ type ManagedRunContracts = Readonly<{
   initialControl: unknown; values: string; expression: string; ordered: string;
 }>;
 type InstalledContractArgs = [admission: unknown, values: string, fragment: string | undefined, ordered: string | undefined];
-type WholeSourcePlanArgs<Amount> = [prepared: object, request: unknown, capacities: unknown,
-  transfer: Amount, execution: Amount, ...contracts: InstalledContractArgs, retainedOutput: boolean];
 type OriginalQueryRuntime = Parameters<typeof import('./original-query-preparation.mjs').prepareOriginalSourceQuery>[0]['moon'];
 type InstalledSequenceAdmission = Parameters<NonNullable<OriginalQueryRuntime['clientProgramPrepareLocalQueryRequirement']>>[3];
 type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & Readonly<{
@@ -150,13 +148,8 @@ type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & Orig
     ...args: [...InstalledContractArgs, retainedOutput: boolean]): unknown;
   clientProgramInstalledManagedRunIssueIsUnsupported?(issue: unknown): boolean;
   clientProgramPreparedInstalledManagedSourceFreeRequirements?(original: unknown): unknown;
-  clientProgramPrepareInstalledManagedWholeSourcePlan?(...args: WholeSourcePlanArgs<bigint>): unknown;
-  clientProgramPrepareInstalledManagedWholeSourcesPlan?(...args: WholeSourcePlanArgs<readonly bigint[]>): unknown;
-  clientProgramPrepareInstalledManagedWholeSourcePlanAtQueryTime?(...args: [...WholeSourcePlanArgs<bigint>, invocation: unknown]): unknown;
-  clientProgramPrepareInstalledManagedWholeSourcesPlanAtQueryTime?(...args: [...WholeSourcePlanArgs<readonly bigint[]>, invocation: unknown]): unknown;
-  clientProgramInstalledManagedCapturePlanPrepare?(prepared: object, request: unknown, capacities: readonly unknown[],
-    transfers: readonly bigint[], executions: readonly bigint[],
-    ...args: [...InstalledContractArgs, retainedOutput: boolean, queryTime: unknown]): unknown;
+  clientProgramPrepareInstalledCapturePlan?(prepared: object, request: unknown, inventory: readonly CaptureCapacity[],
+    ...args: [...InstalledContractArgs, retainedOutput: boolean, queryTime: unknown, invocation: unknown]): unknown;
   clientProgramInstalledManagedKeyedContentCheckPreparation?(value: unknown, prepared: object): unknown;
   clientProgramInstalledManagedKeyedContentRequirements?(value: unknown): unknown;
   clientSubmittedIntent(wire: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
@@ -1465,36 +1458,12 @@ function prepareManagedComputeCapturePlan(originals: HostStartupOriginals, run: 
   const contracts = installedManagedRunContracts(originals);
   const inventory = retainedManagedCaptureInventory(originals, run, contracts);
   const installed = prepareInstalledSequenceContractOriginal(originals);
-  let plan;
-  if (inventory[0].kind === 'whole-input') {
-    const timed = run.queryTimePreparation !== undefined;
-    const plural = inventory.length > 1;
-    const construct = moon[timed
-      ? plural ? 'clientProgramPrepareInstalledManagedWholeSourcesPlanAtQueryTime' : 'clientProgramPrepareInstalledManagedWholeSourcePlanAtQueryTime'
-      : plural ? 'clientProgramPrepareInstalledManagedWholeSourcesPlan' : 'clientProgramPrepareInstalledManagedWholeSourcePlan'];
-    if (inventory.some(value => value.kind !== 'whole-input') || typeof construct !== 'function') {
-      throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-    }
-    const args = [
-      run.prepared!, run.request,
-      plural ? inventory.map(value => value.capacity) : inventory[0].capacity,
-      plural ? inventory.map(value => value.transferBytes) : inventory[0].transferBytes,
-      plural ? inventory.map(value => value.executionBytes) : inventory[0].executionBytes,
-      installed.admission, contracts.values, contracts.expression, contracts.ordered, retainedRelationOutput];
-    // Same temporary Core Option as ModuleBody. The typed constructor checks
-    // it; no additional projection, retained carrier or legacy timed fallback.
-    plan = checked(Reflect.apply(construct, moon, timed ? [...args, invocationOriginal] : args));
-  } else {
-    if (inventory.some(value => value.kind !== 'query') ||
-        typeof moon.clientProgramInstalledManagedCapturePlanPrepare !== 'function') {
-      throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-    }
-    plan = checked(moon.clientProgramInstalledManagedCapturePlanPrepare(
-      run.prepared!, run.request, inventory.map(value => value.capacity),
-      inventory.map(value => value.transferBytes), inventory.map(value => value.executionBytes),
-      installed.admission, contracts.values, contracts.expression, contracts.ordered,
-      retainedRelationOutput, run.queryTimePreparation));
+  if (typeof moon.clientProgramPrepareInstalledCapturePlan !== 'function') {
+    throw clientOperationError('NodeManagedRunRuntimeUnavailable');
   }
+  const plan = checked(moon.clientProgramPrepareInstalledCapturePlan(
+    run.prepared!, run.request, inventory, installed.admission, contracts.values, contracts.expression,
+    contracts.ordered, retainedRelationOutput, run.queryTimePreparation, invocationOriginal));
   if (run.closed || Object.hasOwn(run, 'failure') ||
       (originals as RequirementsOriginals).installation.computeRuns?.get(run.prepared!) !== run) {
     throw clientOperationError('ForeignInstalledComputeRun');

@@ -47,10 +47,10 @@ fn[I] prepare_local_native_whole_files_request_module(
   )
   let plan = local_command_query_preparation_result(
     control,
-    @local_values.prepare_installed_managed_whole_sources_plan(
+    @local_values.prepare_installed_capture_plan_for_sources(
       prepared,
       request,
-      capacities,
+      @local_values.CaptureWholeInputs(capacities),
       transport,
       executing,
       contracts,
