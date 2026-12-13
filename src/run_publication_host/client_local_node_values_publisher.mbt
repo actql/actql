@@ -89,7 +89,11 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
   String,
 )? {
   let (_, run) = self.run()
-  let definition = selected.definition
+  // A cold compiler may have already bound its exact Definition while
+  // restoring the same Run. Keep that object for subsequent Checkpoint writes.
+  let definition = compiled.definition_binding
+    .map(binding => binding.definition)
+    .unwrap_or(selected.definition)
   let retention = self.policy.retention
   let source_backed = client_request_input_cid(run.request) !=
     source_free_caller_input_intent_cid()
@@ -98,6 +102,8 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
     installed.authority_scope_cid ==
     client_request_authority_scope_cid(run.request) &&
     run.publication_binding == Some(selected.body) &&
+    @publication.publication_contract_identity(selected.definition) ==
+    @publication.publication_contract_identity(definition) &&
     @publication.publication_contract_identity(run.definition) ==
     @publication.publication_contract_identity(definition) &&
     client_compiled_run_has_infers(compiled) &&
@@ -124,7 +130,12 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
   }
   Some(
     (
-      { compiled, request: run.request, definition, publication: selected, },
+      {
+        compiled,
+        request: run.request,
+        definition,
+        publication: { ..selected, definition, },
+      },
       {
         request: run.request,
         definition,
