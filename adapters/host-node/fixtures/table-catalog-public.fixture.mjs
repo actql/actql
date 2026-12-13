@@ -11,7 +11,8 @@ const repository = new URL('../../../', import.meta.url);
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const contentCid = value => `sha256:${createHash('sha256').update(canonicalJson(value)).digest('hex')}`;
 
-export async function tableCatalogFixture(directory, principal, terminalStatus, {sharedSource = false} = {}) {
+export async function tableCatalogFixture(directory, principal, terminalStatus,
+  {sharedSource = false, empty = false, afterLookup, savedResponse} = {}) {
   const effectProfilePath = join(directory, 'table.json');
   const profileVersion = 'actql-installed-example-table-effect/0.1';
   const targetRef = 'connector://table/catalog';
@@ -48,6 +49,8 @@ export async function tableCatalogFixture(directory, principal, terminalStatus, 
   environment.evidence_bundle_cid = contentCid(environment);
   const program = await readJson('packages/sdk/fixtures/values.json');
   const stage = program.stages[0];
+  const expectedRows = empty ? [] : [{id: 1}, {id: 2}];
+  if (empty) stage.steps[0].values.rows = [];
   stage.table_inputs = {rows: {...stage.results.rows}};
   const destinations = sharedSource ? {save: 'report', archive: 'archive'} : {save: 'report'};
   stage.effects = Object.fromEntries(Object.keys(destinations).map(effectId =>
@@ -71,7 +74,7 @@ export async function tableCatalogFixture(directory, principal, terminalStatus, 
         workspace: Object.freeze({nodes: 200064n, text: 16777216n, wire: 8388616n}),
       }),
       prepareWrite(input) {
-        assert.deepEqual(input.rows, [{id: 1}, {id: 2}]);
+        assert.deepEqual(input.rows, expectedRows);
         const prepared = {};
         held.set(prepared, {...input, attempted: false, stopped: false});
         return prepared;
@@ -97,7 +100,8 @@ export async function tableCatalogFixture(directory, principal, terminalStatus, 
         const archive = operation.table_name === 'archive';
         const facts = committed ? {...binding, table_uuid: archive
           ? '12345678-1234-1234-1234-123456789abd' : '12345678-1234-1234-1234-123456789abc',
-          generation_cid: cid(archive ? '5' : '4'), row_count: rows.length} :
+          generation_cid: cid(archive ? '5' : '4'), row_count: rows.length,
+          ...(empty ? {snapshot_id: null} : {})} :
           {...binding, version: 'actql-table-noncommit-receipt/0.1', reason: 'CreateNameConflict'};
         const receipt = {ok: committed, result: {...facts, receipt_cid: contentCid(facts)}};
         await appendFile(sendsPath, (sharedSource ? operation.table_name : operation.request_cid) + '\n');
@@ -105,14 +109,19 @@ export async function tableCatalogFixture(directory, principal, terminalStatus, 
           return {observation: {useCid, statusCode: 200,
             body: Buffer.from(canonicalJson(receipt))}};
         }
-        // The Catalog handles this physical send once, then loses its response.
+        // Keep an independent Catalog result even if the transport returns
+        // invalid bytes or loses its response to this physical send.
         await writeFile(catalogReceiptPath, JSON.stringify(receipt), {flag: 'wx'});
+        if (savedResponse !== undefined) {
+          return {observation: {useCid, statusCode: 200, body: Buffer.from(savedResponse)}};
+        }
         throw new Error('FixtureCatalogReplyLost');
       },
       async reconcileOperation(operation) {
         const receipt = await catalogReceipt();
         assert.equal(operation.request_cid, receipt.result.request_cid);
         lookups.push(operation.request_cid);
+        if (afterLookup !== undefined) await afterLookup(operation);
         return receipt;
       },
     };
