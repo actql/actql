@@ -163,8 +163,6 @@ pub fn begin_installed_effect_operation_ledger_codec(ClientInstalledManagedRun, 
 
 pub fn begin_installed_effect_operation_ledger_family(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Array[Int32], Int32, Int32, Int32, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn begin_installed_effect_operation_ledger_open(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, String) -> Result[Unit, ClientInstalledManagedRunIssue]
-
 pub fn begin_installed_effect_operation_ledger_row(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, String, Int32, Int32, Int32, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn begin_installed_effect_operation_member_receipt_construction(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @execution_relation.ExecutionCapacity) -> Result[Unit, ClientInstalledManagedRunIssue]

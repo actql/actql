@@ -99,7 +99,7 @@ test('the ordinary Host admits its combined root and opens the Journal only once
     await assert.rejects(open(), {message: 'ForeignInstalledHostJournal'});
     assert.equal(opened.length, 1);
     assert.deepEqual(await selected.close(), {
-      pending: false, journalPending: false, privateEvidencePending: false, ownershipPending: false,
+      pending: false, journalPending: false, ownershipPending: false,
     });
     assert.equal(opened[0]!.isOpen, false);
   } finally {
@@ -299,6 +299,12 @@ test('the combined Publisher borrows its Journal writer and holds the root when 
     assert.equal(original.isOpen, true);
     assert.equal(publisher.view.status().closed, false);
     assertStoreOwnerHeld(publication);
+    assert.throws(() => installation.journal.store.read(() => assert.fail('read after close refusal')),
+      {code: 'LocalSqlitePhysicalConnectionUnavailable'});
+    assert.throws(() => installation.journal.store.write(() => assert.fail('write after close refusal')),
+      {code: 'LocalSqlitePhysicalConnectionUnavailable'});
+    assert.equal(opened.length, 1);
+    assert.deepEqual(closeAttempts, [original]);
 
     allowClose = true;
     assert.equal((await selected.close()).pending, false);
@@ -307,6 +313,22 @@ test('the combined Publisher borrows its Journal writer and holds the root when 
     assert.equal(original.isOpen, false);
     assert.equal(publisher.view.status().closed, true);
     assertStoreOwnerAvailable(publication);
+
+    const reopened = prepareOrdinaryHostJournal({host: {}, installation: {root: scratch.path}, generation: {}});
+    try {
+      const cold = await open(reopened);
+      const identity = cold.journal.observePhysical();
+      assert.equal(identity.device, dev);
+      assert.equal(identity.inode, ino);
+      // Retained startup inspects the file before it opens its sole writer.
+      const coldConnections = opened.slice(1);
+      assert.equal(coldConnections.filter(connection => connection.isOpen).length, 1);
+      assert.ok(coldConnections.every(connection => connection !== original));
+      assert.equal(cold.journal.store.read(() => true), true);
+      assert.deepEqual(closeAttempts, [original, original]);
+    } finally {
+      assert.equal((await reopened.close()).pending, false);
+    }
   } finally {
     allowClose = true;
     await selected.close();

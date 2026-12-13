@@ -5,17 +5,16 @@ import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
 import {mkdtemp, readFile, readdir, writeFile, rename, rm, lstat, stat, open} from 'node:fs/promises';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
-import {join, dirname} from 'node:path';
+import {basename, join, dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {parse} from 'acorn';
 import {preparePrivateEvidenceKeyInstallation, PRIVATE_EVIDENCE_KEY_FILE}
   from './local-continuation-evidence.mjs';
-import {prepareOrdinaryHostJournal, ordinaryHostJournalInstallation} from './ordinary-host-journal.mjs';
+import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';
-import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
-import {publishInstalledEffect, publishInstalledSource} from './embedded-local.mjs';
+import {openInstalledRemoteHttpHost, publishInstalledEffect, publishInstalledSource} from './embedded-local.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
@@ -264,24 +263,6 @@ test('ordinary existing no-key Store cannot infer first adoption from missing ke
   } finally {await reopened.close();}
 });
 
-test('ordinary no-key Store stays open for Results but refuses Content before preparation', async () => {
-  const first = await fixture();
-  try {await first.adopt();} finally {await first.close();}
-  const reopened = await fixture(first.root, false);
-  const control = createPublicationContractControlFixture();
-  const view = prepareOrdinaryHostResult(reopened.originals,
-    {root: reopened.root, control, storeAuthorityCid: authority}, () => assert.fail('No business Run'));
-  try {
-    await view.initialize();
-    const store = await view.openStore({directory: join(reopened.root, 'publication'), storeAuthorityCid: authority,
-      capacityBytes: 1048576, maxObjectBytes: 65536, maxObjects: 32,
-      maxContractNodes: 1000, maxContractDepth: 64}, control);
-    view.assertCurrent(); assert.equal(store.status().closed, false);
-    assert.throws(() => view.assertContentCurrent(), {message: 'InstalledContentEvidenceUnavailable'});
-    await assert.rejects(stat(reopened.directory), {code: 'ENOENT'});
-  } finally {await reopened.journal.close(); await view.close(); await reopened.close();}
-});
-
 test('ordinary key first setup refuses another Owner or directory before key creation', async () => {
   const f = await fixture();
   try {
@@ -482,105 +463,70 @@ test('ordinary key sync failure retains its original FD without repeating sync o
   assert.deepEqual(await readFile(path), Buffer.from('original-key-intent'));
 });
 
-test('ordinary Journal retains the same exclusion until a partial key FD closes independently', async t => {
-  const acquired = observeStoreOwnerAcquisitions(t.mock);
-  const f = await fixture(undefined, false), path = join(f.root, 'partial-key-intent');
-  const publication = join(f.root, 'publication');
-  let handle, allowClose = false, closeCalls = 0, writes = 0, keyAttempts = 0;
-  const writer = originalWriter(async (name, flags, mode) => {
-    handle = await open(name, flags, mode); const close = handle.close;
-    return {writeFile(bytes) {writes++; return handle.writeFile(bytes);}, sync: () => handle.sync(),
-      async close() {closeCalls++; if (!allowClose) return false; await Reflect.apply(close, handle, []);}};
+test('combined Host retains the original Store while its key file close is pending', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-combined-key-close-'));
+  let verified = false;
+  t.after(async () => {
+    if (verified && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') await rm(root, {recursive: true, force: true});
   });
-  const resultSource = readFileSync(new URL('./ordinary-host-result.mjs', import.meta.url), 'utf8');
-  const resultDeclaration = parse(resultSource, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(node => node.type === 'ExportNamedDeclaration' && node.declaration?.id?.name === 'prepareOrdinaryHostResult').declaration;
-  const prepare = new Function('join', 'ordinaryHostJournalInstallation', 'openLocalPublicationStore',
-    'preparePrivateEvidenceKeyInstallation', resultSource.slice(resultDeclaration.start, resultDeclaration.end) +
-    ';return prepareOrdinaryHostResult;')(join, ordinaryHostJournalInstallation,
-    () => assert.fail('Partial key FD precedes Store construction'), async (_directory, options) => {
-      keyAttempts++; await writer(path, Buffer.from('original-key-intent'), options.assertCurrent);
-      assert.fail('Original close is still pending');
-    });
-  const control = Object.freeze({}), subject = {root: f.root, storeAuthorityCid: authority, control};
-  const view = prepare(f.originals, subject, () => assert.fail('No business Run'));
-  let held;
-  try {
-    await assert.rejects(view.initialize(),
-      error => {held = error; return error.code === 'HostResultPublicationCleanupPending';});
-    assert.equal(acquired.length, 1);
-    const owner = acquired[0];
-    assert.equal(owner.isOpen, true);
-    assertStoreOwnerHeld(publication);
-    const afterJournal = await f.journal.close();
-    assert.equal(afterJournal.journalPending, false);
-    assert.equal(afterJournal.privateEvidencePending, true);
-    assert.equal(afterJournal.pending, true);
-    assert.equal(owner.isOpen, true);
-    assertStoreOwnerHeld(publication);
-    assert.equal(acquired.length, 1);
-    assert.equal((await handle.stat()).isFile(), true);
-    allowClose = true;
-    assert.equal((await held.cleanupHandle.retry()).pending, false);
-    assert.equal((await f.journal.close()).pending, false);
-    assert.equal(owner.isOpen, false);
-    assert.equal(openStoreOwnerLease(publication).close(), true);
-    assert.equal(keyAttempts, 1); assert.equal(writes, 1); assert.equal(closeCalls, 2);
-  } finally {
-    allowClose = true;
-    await view.close(); await f.close();
-  }
-});
+  const publication = join(root, 'publication');
+  const checkpoints = join(root, 'checkpoints');
+  const acquired = observeStoreOwnerAcquisitions(t.mock);
+  const open = fs.promises.open;
+  const refusal = new Error('InjectedOriginalKeyCloseRefusal');
+  let handle, originalClose, allowClose = false, opens = 0, writes = 0, closes = 0;
+  fs.promises.open = async function (path, flags, ...options) {
+    const opened = await Reflect.apply(open, this, [path, flags, ...options]);
+    if (flags !== 'wx' || typeof path !== 'string' || dirname(path) !== checkpoints ||
+        !basename(path).startsWith('.private-evidence-')) return opened;
+    opens++;
+    assert.equal(handle, undefined);
+    handle = opened;
+    originalClose = handle.close;
+    const write = handle.writeFile;
+    handle.writeFile = function (...args) {writes++; return Reflect.apply(write, this, args);};
+    handle.close = async function () {
+      closes++;
+      if (!allowClose) throw refusal;
+      await Reflect.apply(originalClose, this, []);
+    };
+    return handle;
+  };
+  syncBuiltinESMExports();
 
-test('ordinary Result projects the original Effect key before opening the same Store', async () => {
-  const f = await fixture(undefined, false);
-  const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const declarations = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body;
-  const declaration = declarations.find(node => node.type === 'ExportNamedDeclaration' &&
-    node.declaration?.id?.name === 'readHostResultPublicationPreparation').declaration;
-  const keySelection = declarations.find(node => node.type === 'FunctionDeclaration' &&
-    node.id?.name === 'installedResultEvidenceKey');
-  const key = Buffer.alloc(32, 7), mockKey = Buffer.alloc(32, 8);
-  const runtime = Object.freeze({}), control = createPublicationContractControlFixture();
-  f.originals.installation.projectRuntime = runtime;
-  f.originals.installation.effectInstallation = Object.freeze({privateEvidenceKey: key});
-  f.originals.installation.mockAccount = {evidenceKey: {key: mockKey}};
-  let current = true;
-  const read = new Function('readHostJournalPreparation', 'runtimeCore', 'localPublicationStoreAuthorityCid',
-    source.slice(keySelection.start, keySelection.end) + '\n' +
-    source.slice(declaration.start, declaration.end) + ';return readHostResultPublicationPreparation;')(
-    originals => {
-      assert.strictEqual(originals, f.originals);
-      assert.equal(current, true, 'The original Host still owns the projection');
-      return {root: f.root, principalId: 'fixture-owner'};
-    }, actual => {assert.strictEqual(actual, runtime); return {publicationControl: control};},
-    (root, principal) => {
-      assert.equal(root, f.root); assert.equal(principal, 'fixture-owner'); return authority;
-    });
-  const subject = read(f.originals);
-  assert.strictEqual(subject.privateEvidenceKey, key);
-  const view = prepareOrdinaryHostResult(f.originals, subject, () => assert.fail('No business Run'));
+  let failure;
   try {
-    const options = {directory: join(f.root, 'publication'), storeAuthorityCid: authority,
-      capacityBytes: 1048576, maxObjectBytes: 65536, maxObjects: 32,
-      maxContractNodes: 1000, maxContractDepth: 64, privateEvidenceKey: key};
-    assert.throws(() => view.openStore({...options, privateEvidenceKey: Buffer.from(key)}, control),
-      {message: 'ForeignInstalledHostPublicationStore'});
-    const store = await view.openStore(options, control);
-    assert.equal(store.status().closed, false);
-    assert.deepEqual(key, Buffer.alloc(32, 7), 'Store setup preserves the supplier-owned key');
-    assert.equal(existsSync(join(f.directory, PRIVATE_EVIDENCE_KEY_FILE)), false,
-      'An independently supplied key does not generate a replacement');
-    delete f.originals.installation.effectInstallation;
-    assert.strictEqual(read(f.originals).privateEvidenceKey, mockKey,
-      'The existing Mock key remains the fallback original');
-    current = false;
-    assert.throws(() => read(f.originals), /The original Host still owns the projection/u);
+    await assert.rejects(openInstalledRemoteHttpHost({directory: root, authenticate: () => 'owner',
+      authorization: {accountConfiguration: JSON.stringify({
+        version: 'actql-execution-account-config/0.1', account_id: 'cleanup-fixture',
+        entries: [{entry_id: 'allow-run', outcome: 'allow', principal: {all: true},
+          connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}],
+      })}}), error => {failure = error; return true;});
+    const initial = failure.cleanupHandle?.status();
+    t.diagnostic(JSON.stringify({code: failure.code, sameRefusal: failure.primaryFailure === refusal,
+      pending: initial?.pending, acquired: acquired.length, opens, writes, closes, root}));
+    assert.equal(failure.code, 'InstalledHostInitializationFailed');
+    assert.equal(failure.primaryFailure, refusal);
+    assert.equal(initial?.pending, true);
+    assert.equal(acquired.length, 1);
+    assert.equal(acquired[0].isOpen, true);
+    assertStoreOwnerHeld(publication);
+    assert.equal((await handle.stat()).isFile(), true);
+    await assert.rejects(stat(join(checkpoints, 'private-evidence.key')), {code: 'ENOENT'});
+    const pendingCloses = closes;
+    allowClose = true;
+    assert.equal((await failure.cleanupHandle.retry()).pending, false);
+    assert.equal((await failure.cleanupHandle.retry()).pending, false);
+    assert.equal(acquired[0].isOpen, false);
+    assert.equal(openStoreOwnerLease(publication).close(), true);
+    assert.deepEqual({opens, writes, closes}, {opens: 1, writes: 1, closes: pendingCloses + 1});
+    verified = true;
   } finally {
-    await f.journal.close();
-    assert.equal((await view.close()).pending, false);
-    await f.close();
-    key.fill(0); mockKey.fill(0);
+    fs.promises.open = open;
+    syncBuiltinESMExports();
+    allowClose = true;
+    if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
+    if (handle?.fd >= 0) await Reflect.apply(originalClose, handle, []);
   }
 });
 

@@ -4,7 +4,7 @@ import {fail, hex, IDENTIFIER} from './client-checkpoint-admission-inputs.mjs';
 import {MODEL_CHECKPOINT_STORAGE} from './client-checkpoint-review.mjs';
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 
 type GateOptions = NonNullable<Parameters<typeof createLocalAuthorizationGate>[0]>;

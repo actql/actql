@@ -72,6 +72,9 @@ fn captured_effect_result_retention(
   ClientJournalPhysicalMutation?,
   @publication.CommittedPublicationIssue,
 ] {
+  if rows.effect_without_results() {
+    return Ok(None)
+  }
   guard run.publication_policy_originals is Some(wire) else { return Ok(None) }
   guard policy is Some(original) &&
     client_saved_run_retention(

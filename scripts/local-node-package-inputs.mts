@@ -40,7 +40,6 @@ const hostAdapters = [
   'adapters/host-node/client-program-preparation.mjs',
   'adapters/host-node/result-access.mjs',
   'adapters/host-common/run-state-access.mjs',
-  'adapters/store-local/publication-store.mjs',
   'adapters/host-node/installed-row-source.mjs',
   'adapters/host-node/installed-rest-source.mjs',
   'adapters/host-node/ordinary-source-binding.mjs',

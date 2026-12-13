@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import * as compiledMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {installNodeClientEffectRun} from './client-effect-run.mjs';
+import {installNodeClientEffectRun} from './fixtures/retired-client-effect-run.fixture.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 
 type Installation = Parameters<typeof installNodeClientEffectRun>[0];

@@ -134,7 +134,7 @@ test('Read→Compute→Effect previews, waits across a restart, writes once and 
   async t => {
     const setup = await readComputeEffectInstallation(t);
     const first = await setup.openHost();
-    const execution = await heldForApproval(setup, first, 'rce-success');
+    const execution = await heldForApproval(setup, first, 'rce-success', {orderUpdates: true});
     // Held: the source was acquired once, nothing was written.
     assert.equal(setup.queries(), 1);
     assert.equal(setup.writes().length, 0);
@@ -154,8 +154,8 @@ test('Read→Compute→Effect previews, waits across a restart, writes once and 
     ]);
     // No re-acquisition after the restart: the write used the durable input.
     assert.equal(setup.queries(), queriesBeforeResume);
-    assert.deepEqual(byId(await attached.result('updates').all()),
-      expectedUpdates);
+    const orderedUpdates = [...expectedUpdates].reverse();
+    assert.deepEqual(await attached.result('updates').all(), orderedUpdates);
     assert.deepEqual(setup.org.records(), expectedOrgAfterSuccess);
     await third.close();
     // A further restart writes and acquires nothing more.
@@ -164,6 +164,7 @@ test('Read→Compute→Effect previews, waits across a restart, writes once and 
     const fourth = await setup.openHost();
     const again = await (await fourth.as('owner-token')).attach(execution.ref);
     assert.equal((await again.status()).status, 'succeeded');
+    assert.deepEqual(await again.result('updates').all(), orderedUpdates);
     assert.equal(setup.writes().length, writes);
     assert.equal(setup.queries(), queries);
   });
@@ -333,12 +334,15 @@ test('a reply lost after the org applied the write is unknown and never resent',
       org: {loseReplyAfterApply: [2]}});
     const first = await setup.openHost();
     const execution = await heldForApproval(setup, first, 'rce-lost');
+    assert.equal(setup.queries(), 1);
     await first.close();
     const second = await setup.openHost();
     await approveHeldSet(second, execution);
     await second.close();
     const {host: third, state} = await resumed(setup, execution);
     assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
+    assert.equal(state.result_available, false);
+    assert.equal(setup.queries(), 1);
     // Each row was sent once; both are applied in the org.
     assert.equal(setup.writes().length, 2);
     assert.deepEqual(setup.org.records(), expectedOrgAfterSuccess);
@@ -346,7 +350,10 @@ test('a reply lost after the org applied the write is unknown and never resent',
     // A restart does not resend the unknown row.
     const fourth = await setup.openHost();
     const again = await (await fourth.as('owner-token')).attach(execution.ref);
-    assert.equal((await again.status()).status, 'needs_reconciliation');
+    const reopenedState = await again.status();
+    assert.equal(reopenedState.status, 'needs_reconciliation');
+    assert.equal(reopenedState.result_available, false);
+    assert.equal(setup.queries(), 1);
     assert.equal(setup.writes().length, 2);
     await fourth.close();
     const retainedObjects = await setup.heldObjects();
@@ -439,13 +446,16 @@ test('a denied or deferred source read is refused before any provider request',
   async t => {
     for (const sourceRead of ['deny', 'delegate']) {
       const setup = await readComputeEffectInstallation(t, {sourceRead});
-      const host = await setup.openHost();
+      const diagnostics: Diagnostics = [];
+      const host = await setup.openHost({diagnostics});
       const client = await host.as('owner-token');
       const before = setup.org.seen.length;
       const submissionRef = await setup.persistSubmission(
         client.newSubmission({nonce: `rce-read-${sourceRead}`}));
+      let run: Awaited<ReturnType<typeof submitReadComputeEffect>> | undefined;
       const refused = await submitReadComputeEffect(client, setup.program(),
         submissionRef).then(async execution => {
+        run = execution;
         const state = await waitFor(async () => {
           const current = await execution.status();
           return ['failed', 'cancelled'].includes(current.status)
@@ -461,6 +471,19 @@ test('a denied or deferred source read is refused before any provider request',
       assert.equal(setup.org.seen.length, before, sourceRead);
       const reviewer = await host.as('reviewer-token');
       assert.deepEqual((await reviewer.checkpoints()).items, [], sourceRead);
+      assert.equal(diagnostics.filter(event => event.name === 'effect_computation_completed').length, 0);
+      if (sourceRead === 'deny') {
+        assert.ok(run, JSON.stringify({refused, diagnostics}));
+        assert.equal(refused, 'failed');
+        assert.equal((await run.status()).result_available, false);
+        await host.close();
+        const reopened = await setup.openHost();
+        const same = await (await reopened.as('owner-token')).attach(run.ref);
+        assert.deepEqual(same.ref, run.ref);
+        assert.equal((await same.status()).status, 'failed');
+        assert.equal(setup.org.seen.length, before);
+        await reopened.close();
+      }
     }
   });
 
@@ -494,16 +517,73 @@ test('a failure before the capture completes leaves no answerable Checkpoint',
     assert.equal(setup.writes().length, 0);
   });
 
+for (const outcome of ['cancelled', 'rejected'] as const) {
+  test(`an acquired Effect ${outcome} before dispatch retires its inputs after restart`, async t => {
+    const setup = await readComputeEffectInstallation(t);
+    const first = await setup.openHost();
+    const originalObjects = await setup.heldObjects();
+    const owner = await first.as('owner-token');
+    const submissionRef = await setup.persistSubmission(owner.newSubmission({nonce: `rce-${outcome}`}));
+    const execution = await submitReadComputeEffect(owner, setup.program(), submissionRef);
+    await waitFor(async () => (await execution.status()).status === 'waiting_checkpoint');
+    assert.notDeepEqual(await setup.heldObjects(), originalObjects);
+    assert.equal(setup.queries(), 1);
+    assert.equal(setup.writes().length, 0);
+    const reviewerBefore = await first.as('reviewer-token');
+    const [originalCheckpoint] = (await reviewerBefore.checkpoints()).items;
+    await first.close();
+
+    const second = await setup.openHost();
+    const attached = await (await second.as('owner-token')).attach(execution.ref);
+    const reviewer = await second.as('reviewer-token');
+    const [checkpoint] = (await reviewer.checkpoints()).items;
+    assert.equal(checkpoint.checkpointCid, originalCheckpoint.checkpointCid);
+    const targetReads = setup.targetReads();
+    if (outcome === 'cancelled') {
+      assert.equal((await attached.cancel()).kind, 'accepted');
+    } else {
+      const answer = await reviewer.resolveCheckpoints([{checkpoint, decision: 'rejected'}],
+        {signer: {...setup.signer, authorityScopeCid: execution.ref.authorityScopeCid}});
+      assert.equal(answer.results[0].status, 'committed');
+    }
+    assert.equal((await attached.wait({signal: AbortSignal.timeout(10_000)})).status, 'cancelled');
+    await second.close();
+    assert.deepEqual(await setup.heldObjects(), originalObjects);
+    assert.deepEqual(setup.effectCustodyCounts(), {source: 0, continuation: 0});
+
+    const third = await setup.openHost();
+    const reader = await third.as('owner-token');
+    const original = await reader.lookupSubmission(submissionRef);
+    assert.equal(original.kind, 'ready');
+    assert.deepEqual(original.submissionRef, submissionRef);
+    assert.deepEqual(original.admission.ref, execution.ref);
+    const restored = await reader.attach(execution.ref);
+    assert.deepEqual(restored.ref, execution.ref);
+    const terminal = await restored.status();
+    assert.equal(terminal.status, 'cancelled');
+    assert.equal(terminal.result_available, false);
+    assert.deepEqual((await (await third.as('reviewer-token')).checkpoints()).items, []);
+    assert.equal(setup.queries(), 1);
+    assert.equal(setup.targetReads(), targetReads);
+    assert.equal(setup.writes().length, 0);
+    await third.close();
+  });
+}
+
 // Each durable role is damaged separately: the existing Effect input body,
 // and the upstream dependency body the acquired Program adds (its acquired
 // Stage Result). The Host must still start; only this Run is refused, before
 // any write, without re-reading the Source to refill it.
 test('a missing or altered durable Effect input or upstream dependency is refused before any write, never refilled',
   async t => {
+    const probe = process.env.ACTQL_TEST_EFFECT_CALL_LOG;
+    const computeCalls = probe === undefined ? undefined : async () =>
+      (await readFile(probe, 'utf8')).split('\n').filter(event => event === 'compute').length;
     for (const role of ['effect-input', 'upstream-dependency'] as const) {
       for (const kind of ['missing', 'altered']) {
         const label = `${role} ${kind}`;
         await t.test(label, async t => {
+          const beforeCompute = await computeCalls?.();
           const setup = await readComputeEffectInstallation(t);
           const first = await setup.openHost();
           const owner = await first.as('owner-token');
@@ -517,6 +597,8 @@ test('a missing or altered durable Effect input or upstream dependency is refuse
           const preserved = await setup.heldObjects();
           const execution = await heldForApproval(setup, first,
             `rce-${role}-${kind}`);
+          const submittedCompute = await computeCalls?.();
+          if (beforeCompute !== undefined) assert.equal(submittedCompute, beforeCompute + 1, label);
           await first.close();
           const second = await setup.openHost();
           await approveHeldSet(second, execution);
@@ -549,6 +631,7 @@ test('a missing or altered durable Effect input or upstream dependency is refuse
           await reopened.close();
           assert.equal(setup.queries(), queries, label);
           assert.equal(setup.writes().length, 0, label);
+          if (submittedCompute !== undefined) assert.equal(await computeCalls?.(), submittedCompute, label);
         });
       }
     }

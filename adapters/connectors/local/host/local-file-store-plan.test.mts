@@ -6,7 +6,7 @@ import {captureInstalledEffectPlanRecipe, installedEffectSavedControlEntryLimit,
   installedEffectSavedControlResponseLimit,
   installedEffectRecipeForControlEntryLimit} from '../../../host-node/installed-effect-plan.mjs';
 import {effectLedgerImplementationBounds} from '../../../host-node/effect-ledger-implementation-bounds.mjs';
-import {physicalContentReadWindowBytes} from '../../../store-local/publication-store.mjs';
+import {physicalContentReadWindowBytes} from '../../../store-local/publication-store-io.mjs';
 import {localFileWriteMaxComponents} from '../site/root-file-writer.mjs';
 import {LOCAL_STORE_LIMITS} from './installed-project-file-effects.mjs';
 

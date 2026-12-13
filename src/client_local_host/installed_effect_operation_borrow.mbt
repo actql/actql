@@ -1594,27 +1594,6 @@ pub fn begin_installed_effect_operation_footprint_construction(
 }
 
 ///|
-/// Same original control and fixed scope codec for opening its Effect Ledger.
-/// The actual Store/native owner and policy are unchanged; this is not a
-/// native allocator/page/RSS guarantee or a different Ledger's admission.
-pub fn begin_installed_effect_operation_ledger_open(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientEffectComputation,
-  request : @publication_host.ClientRequestIdentity,
-  plan : ClientInstalledEffectManagedPlan,
-  root : String,
-) -> Result[Unit, ClientInstalledManagedRunIssue] {
-  resize_installed_effect_operation_control_construction(
-    owner,
-    prepared,
-    request,
-    plan,
-    true,
-    ledger_open=Some(root),
-  )
-}
-
-///|
 /// Original standard Ledger frontier/intents family. Counts are only immutable
 /// collection geometry; original Preview/basis/current/I/O checks still run.
 /// Larger or unknown policies keep the complete generic construction frame.
@@ -1680,36 +1659,6 @@ pub fn grow_installed_effect_operation_ledger_history(
     true,
     ledger_history=Some((count, wire_units)),
   )
-}
-
-///|
-fn installed_effect_ledger_open_workspace(root : String) -> Int64? {
-  let scope = @request_scope.logical_request_scope_construction_inventory()
-  // Ordinary filesystem/SQLite acquisition retains its existing owner. The
-  // fixed method/statement/call controls use the shared Host overhead already
-  // quoted by this constructor family, rather than the whole receipt parser.
-  // Bound the variable path conversions/joins beside the SAME scope writer;
-  // this does not interpret the path, open a file or supply native backing.
-  let path_units = root.length().to_int64()
-  guard @execution.preparation_representation_cost({
-      record_headers: scope.record_headers,
-      reference_slots: scope.reference_slots,
-      scalar_words: scope.scalar_words,
-      owned_utf16_units: scope.owned_utf16_units + 8L * path_units,
-      owned_wire_bytes: scope.owned_wire_bytes + 8L * path_units,
-    })
-    is Some(codec) &&
-    installed_effect_operation_control_capacity(0) is Some(overhead) &&
-    @execution.checked_preparation_add_product(
-      codec,
-      @execution.execution_capacity_execution_bytes(overhead) -
-      @execution.execution_capacity_retained_bytes(overhead),
-      1L,
-    )
-    is Some(workspace) else {
-    return None
-  }
-  Some(workspace)
 }
 
 ///|
@@ -1843,7 +1792,6 @@ fn resize_installed_effect_operation_control_construction(
   grant_construction~ : Bool = false,
   request_projection~ : (Int32, Int32, Int32)? = None,
   footprint_construction~ : (Int32, Int32)? = None,
-  ledger_open~ : String? = None,
   ledger_family~ : (Array[Int32], Int32, Int32, Int32, Int32)? = None,
   ledger_row~ : (String, Int32, Int32, Int32, Int32)? = None,
   ledger_history~ : (Int32, Int64)? = None,
@@ -1892,7 +1840,6 @@ fn resize_installed_effect_operation_control_construction(
       control.constructor_frame is Some(Fixed(_, _)) ||
       ledger_row is Some(_) ||
       ledger_family is Some(_) ||
-      ledger_open is Some(_) ||
       ledger_codec is Some(_) ||
       input_wire is Some(_) ||
       grant_construction ||
@@ -1982,11 +1929,7 @@ fn resize_installed_effect_operation_control_construction(
       }
     }
   }
-  if (
-      ledger_open is Some(_) ||
-      ledger_family is Some(_) ||
-      ledger_row is Some(_)
-    ) &&
+  if (ledger_family is Some(_) || ledger_row is Some(_)) &&
     (
       !active ||
       input_wire is Some(_) ||
@@ -1995,10 +1938,6 @@ fn resize_installed_effect_operation_control_construction(
       footprint_construction is Some(_) ||
       ledger_codec is Some(_) ||
       member_receipt_construction is Some(_) ||
-      (
-        ledger_open is Some(_) &&
-        (ledger_family is Some(_) || ledger_row is Some(_))
-      ) ||
       (ledger_family is Some(_) && ledger_row is Some(_))
     ) {
     return Err(Unsupported)
@@ -2013,7 +1952,6 @@ fn resize_installed_effect_operation_control_construction(
       grant_construction ||
       request_projection is Some(_) ||
       footprint_construction is Some(_) ||
-      ledger_open is Some(_) ||
       ledger_family is Some(_) ||
       ledger_row is Some(_) ||
       ledger_codec is Some(_) ||
@@ -2029,7 +1967,6 @@ fn resize_installed_effect_operation_control_construction(
       grant_construction ||
       request_projection is Some(_) ||
       footprint_construction is Some(_) ||
-      ledger_open is Some(_) ||
       ledger_family is Some(_) ||
       ledger_row is Some(_) ||
       ledger_codec is Some(_) ||
@@ -2151,11 +2088,6 @@ fn resize_installed_effect_operation_control_construction(
         None,
       ),
     )
-  } else if ledger_open is Some(root) {
-    guard installed_effect_ledger_open_workspace(root) is Some(workspace) else {
-      return Err(Unsupported)
-    }
-    Some(Fixed(workspace, None))
   } else if ledger_family is Some((counts, entries, bytes, nodes, depth)) {
     // No new policy refusal: unknown/larger geometry keeps the original full
     // generic frame and all original method checks in their original order.

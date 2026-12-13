@@ -25,7 +25,7 @@ import {createEffectPreviewControls} from '../host-common/runtime-effect-preview
 import {checkedRequestSnapshotPreparation, requestProgramCapacityRefusal}
   from './client-program-preparation.mjs';
 import {diagnosticObserver} from '../host-common/diagnostic-observer.mjs';
-import {installNodeClientEffectRun} from './client-effect-run.mjs';
+import {installNodeClientEffectRun} from './fixtures/retired-client-effect-run.fixture.mjs';
 import {createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import {checked as checkedRuntime} from '../host-common/runtime-result.mjs';
@@ -567,10 +567,20 @@ function recoveredPhysicalFixture({managed = true, pending = false, failPrepare 
     assert.strictEqual(originalPreview, preview);
     assert.equal(protocol.retains, 0, 'inventory precedes recovered request retention');
   };
-  let supplied, retained, stage, routeOptions, closed = false, allowClose = !pending;
-  const ledger = {close() {events.push('ledger-close'); closed = true;},
-    readClaimedResponse() {events.push('stored-read'); return {};},
-    recoverClaimFacts() {return {members: [{claims: []}]};}};
+  let supplied, retained, stage, routeOptions, allowClose = !pending;
+  const journalRecovery = {
+    prepare(_original, originalKeys) {
+      assert.strictEqual(originalKeys, keys);
+      events.push('read claims');
+      return {members: [{claims: []}], has_saved_dispatches: storedResponse !== undefined};
+    },
+    dispatch() {return () => assert.fail('No dispatch starts in this fixture');},
+    async recover(_original, _recorded, project) {
+      events.push('stored-await'); await storedResponse;
+      await project(0, 0, {useCid: 'original use', statusCode: 200, body: new Uint8Array()});
+      events.push('settle');
+    },
+  };
   const moon = {clientRequestRelation: (left, right) => left === right ? 1 : 2,
     clientProgramInstalledEffectManagedPlanShape(selected) {
       assert.strictEqual(this, moon); assert.strictEqual(selected, operationPlan);
@@ -588,8 +598,8 @@ function recoveredPhysicalFixture({managed = true, pending = false, failPrepare 
       assert.strictEqual(originalAllowed, allowed); assert.strictEqual(originalDefinition, definition);
       assert.strictEqual(originalInvocation, invocationOriginal); assert.strictEqual(admitted, originalCurrent);
       assert.strictEqual(scope, requestScope); assert.deepEqual(limits, [1, 1, 1, 4096, 64, 8]);
-      assert.equal(protocol.keys++, 0, 'the same original funds recovered keys once before opening its Ledger');
-      assert.equal(protocol.retains, 0); assert.equal(closed, false);
+      assert.equal(protocol.keys++, 0, 'the same original funds recovered keys once before reading its Journal claims');
+      assert.equal(protocol.retains, 0); assert.equal(retained, undefined);
       assert.equal(keys[0][0].correlationWire, JSON.stringify(body.effects[0].changes[0].target_row_identity));
       return ok(keys);
     },
@@ -647,12 +657,9 @@ function recoveredPhysicalFixture({managed = true, pending = false, failPrepare 
       assert.strictEqual(scope, requestScope); assert.strictEqual(recoveredKeys, keys);
       return {};
     }},
-    openLedger() {events.push('ledger-open'); return ledger;},
     admitCapability: () => ({identity: 'original-capability'}), orderedSourceIndexes: () => [0],
     physicalRoute(options) {routeOptions = options; return realRoute(options);},
     owners: [owner], scopes: () => [{}], fail,
-    admitRow: () => ({}), settle() {events.push('settle');},
-    async recoverProjectedEffectResponse() {events.push('stored-await'); await storedResponse; return {recovered: {}};},
     prepareCredentialOperation(options) {
       supplied = options; events.push('operation');
       assert.strictEqual(options.managedEffect, run);
@@ -684,12 +691,12 @@ function recoveredPhysicalFixture({managed = true, pending = false, failPrepare 
     }};
   ports.prepareRecoveredEntries = createInstalledRowEffectRecoveryBacking(entryPorts);
   const prepare = createInstalledRowEffectRecovery(ports);
-  const facts = {moon, control, store: {}, recovered: {prepared, runDefinition: definition, requestIdentity: request, requestScope,
+  const facts = {moon, journalRecovery, control, store: {}, recovered: {prepared, runDefinition: definition, requestIdentity: request, requestScope,
     computation: {computation, preview, storedResults, invocation}}, continuation: {version: 'original-version',
     program_id: 'original-program', stage_id: 'original-stage', members: [{dispatch_request_cid: 'original-dispatch'}]},
     managedEffect: managed ? run : undefined, retainRecoveryOwner(value) {retained = value; if (closeDuringRetain) void value.cleanup();}};
-  return {facts, run, child, events, entry, current, ledger, protocol, get owner() {return retained;},
-    get options() {return supplied;}, get closed() {return closed;},
+  return {facts, run, child, events, entry, current, protocol, get owner() {return retained;},
+    get options() {return supplied;}, get closed() {return retained?.cleanupPending() === false;},
     begin() {stage = prepare(facts); return stage;},
     operate() {return routeOptions.physicalOperations({member, rowIndex: 0, phase: 'write', operation: 'original-write', assertCurrent() {}});},
     allowClose() {allowClose = true;}, stage: () => stage};
@@ -708,19 +715,20 @@ test('recovered Effect physical route retains the same original operation child 
   assert.equal(f.protocol.retired, false, 'stage cleanup keeps the same hot request backing');
   assert.equal(f.run.recoveredRequestInput.retire(), true);
   assert.equal(f.protocol.retired, true);
-  assert.deepEqual(f.events, ['ledger-open', 'operation', 'prepare', 'release', 'ledger-close']);
+  assert.deepEqual(f.events, ['read claims', 'operation', 'prepare', 'release']);
 });
 
 
-test('recovered Effect pending child keeps the Ledger and original retry until actual retirement', async () => {
+test('recovered Effect pending child keeps its owner and original retry until actual retirement', async () => {
   const f = recoveredPhysicalFixture({pending: true}); f.begin(); await f.operate();
   assert.equal(await f.owner.cleanup(), false); assert.equal(f.owner.cleanupPending(), true);
-  assert.equal(f.closed, false); assert.equal(f.events.includes('ledger-close'), false);
+  assert.equal(f.closed, false);
   f.allowClose(); assert.equal(await f.stage().dispose(), true);
   assert.equal(f.owner.cleanupPending(), false);
-  assert.deepEqual(f.events, ['ledger-open', 'operation', 'prepare', 'release', 'release', 'ledger-close']);
+  assert.deepEqual(f.events, ['read claims', 'operation', 'prepare', 'release', 'release']);
+  const eventCount = f.events.length;
   assert.equal(await f.owner.cleanup(), true);
-  assert.equal(f.events.filter(event => event === 'ledger-close').length, 1);
+  assert.equal(f.events.length, eventCount);
   await assert.rejects(async () => f.operate(), {code: 'InstalledRowEffectRouteRetired'});
 });
 
@@ -729,7 +737,7 @@ test('recovered Effect cleanup observes reentry as pending instead of deadlockin
   const f = recoveredPhysicalFixture({reenter: async owner => observations.push(await owner.cleanup())});
   f.begin(); await f.operate();
   assert.equal(await f.owner.cleanup(), true); assert.deepEqual(observations, [false]);
-  assert.deepEqual(f.events, ['ledger-open', 'operation', 'prepare', 'release', 'ledger-close']);
+  assert.deepEqual(f.events, ['read claims', 'operation', 'prepare', 'release']);
 });
 
 test('recovered Effect failed child preparation preserves undefined and retains its original cleanup', async () => {
@@ -758,7 +766,7 @@ test('recovered Effect retains its Owner before a reentrant constructor cleanup 
   assert.throws(() => f.begin(), {code: 'InstalledRowEffectRouteRetired'});
   assert.equal(f.closed, false); assert.equal(f.owner.cleanupPending(), true);
   assert.equal(await f.owner.cleanup(), true);
-  assert.deepEqual(f.events, ['ledger-open', 'ledger-close']);
+  assert.deepEqual(f.events, ['read claims']);
 });
 
 
@@ -777,10 +785,10 @@ test('recovered Effect existing Site custody waits for the same operation child 
   assert.equal(captureClose, 0); assert.equal(f.closed, false);
   f.allowClose(); assert.equal(await custody.cleanup(), true);
   assert.equal(captureClose, 1); assert.equal(custody.cleanupPending(), false);
-  assert.equal(f.events.filter(event => event === 'ledger-close').length, 1);
+  assert.equal(f.events.filter(event => event === 'read claims').length, 1);
 });
 
-test('recovered Effect stored-response projection holds its original Ledger until the same await settles', async () => {
+test('recovered Effect stored-response projection keeps its owner until the same await settles', async () => {
   let finish;
   const gate = new Promise(resolve => {finish = resolve;}), f = recoveredPhysicalFixture({storedResponse: gate});
   const stage = f.begin(), work = stage.apply.reconcileStoredResponses({members: [{claims: [{}]}], preview: {}});
@@ -792,7 +800,7 @@ test('recovered Effect stored-response projection holds its original Ledger unti
 });
 
 
-test('recovered Effect binds its existing managed Plan to the same saved Definition before opening its Ledger', async () => {
+test('recovered Effect binds its existing managed Plan to the same saved Definition before reading Journal claims', async () => {
   for (const original of [undefined, {identity: 'foreign-definition'}]) {
     const f = recoveredPhysicalFixture(); f.run.definitionOriginal = {definition: original};
     assert.throws(() => f.begin(), {code: 'ForeignInstalledEffectManagedRun'});
@@ -800,7 +808,7 @@ test('recovered Effect binds its existing managed Plan to the same saved Definit
   }
   const f = recoveredPhysicalFixture(); f.begin();
   assert.equal(await f.owner.cleanup(), true);
-  assert.deepEqual(f.events, ['ledger-open', 'ledger-close']);
+  assert.deepEqual(f.events, ['read claims']);
 });
 
 

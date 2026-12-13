@@ -8,16 +8,21 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {connect} from '../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {openInstalledRemoteHttpHost, publishInstalledEffect} from './embedded-local.mjs';
+import {observeCombinedRunJournal, registerSqliteOpenRecorder} from './fixtures/sqlite-open-record.fixture.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {commentSends, graphqlRoute} from '../connectors/github/test/github-graphql.fixture.mjs';
+import {logicalCommentBody, loseCommentReply} from '../connectors/github/test/github-comment-exchange.fixture.mjs';
 import {columns, sheetsRoutes} from '../connectors/sheets/test/sheets-api.fixture.mjs';
+
+const sqliteRecorder = registerSqliteOpenRecorder();
+after(() => sqliteRecorder.deregister());
+const {openInstalledRemoteHttpHost, publishInstalledEffect} = await import('./embedded-local.mjs');
 
 const terminal = new Set(['succeeded', 'failed', 'needs_reconciliation', 'cancelled']);
 const pem = key => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
@@ -25,7 +30,7 @@ const pem = key => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', 
 // a Mapping, an expected row, a request body or a simulated Effect outcome.
 const input = Object.freeze({node_id: 'I_ALPHA', comment: 'routing comment',
   text: '=literal e\u0301\r\n', number: 0, flag: false});
-const expectedComment = {subjectId: 'I_ALPHA', body: 'routing comment', databaseId: 1000};
+const expectedComment = {subjectId: 'I_ALPHA', body: 'routing comment', fullDatabaseId: '1000'};
 const expectedCells = [{stringValue: '=literal e\u0301\r\n'}, {numberValue: 0}, {boolValue: false}];
 
 async function until(read) {
@@ -60,15 +65,16 @@ function accountConfiguration(github, sheets) {
   return canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'routing-fixture', entries: [
       entry('github-commit', 'delegate', github, ['issue_comments'], 'effect'),
-      entry('sheets-commit', 'delegate', sheets, ['append_rows'], 'effect'),
       entry('github-read', 'allow', github, ['issue_comments', 'issues'], 'read'),
-      entry('sheets-read', 'allow', sheets, ['append_rows', 'rows'], 'read'),
       {entry_id: 'host-run', outcome: 'allow', exclusions: [], principal: {all: true},
         connection: {all: true}, resource: {all: true}, operation: {any_of: ['write']}},
+      entry('host-run-read', 'allow', 'actql-remote-host', ['result/answer', 'run'], 'read'),
+      entry('sheets-commit', 'delegate', sheets, ['append_rows'], 'effect'),
+      entry('sheets-read', 'allow', sheets, ['append_rows', 'rows'], 'read'),
     ]});
 }
 
-async function installation(t, {loseSheetsReply}) {
+async function installation(t, {loseSheetsReply = false, githubFault} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-effect-routing-'));
   const owned = [];
   const own = close => {
@@ -104,7 +110,11 @@ async function installation(t, {loseSheetsReply}) {
   const sendsInOrder = [];
   const sheetsState = {appended: [], onAppend: () => { sendsInOrder.push('append'); }};
   const githubRoute = graphqlRoute(() => githubState);
-  const githubApi = await openHttpsExchangeFixture(undefined, {routes: [{...githubRoute,
+  const githubFaults = githubFault === 'refused'
+    ? [{kind: 'reply', method: 'POST', pathname: '/graphql', bodyIncludes: 'mutation ActqlAddComment(',
+      reply: {status: 403, body: {}}}]
+    : githubFault === 'lost' ? [loseCommentReply] : [];
+  const githubApi = await openHttpsExchangeFixture(undefined, {faults: githubFaults, routes: [{...githubRoute,
     handle(exchange) {
       const reply = githubRoute.handle(exchange);
       if (JSON.parse(exchange.body).query.startsWith('mutation ActqlAddComment(')) {
@@ -171,6 +181,7 @@ async function installation(t, {loseSheetsReply}) {
     assert.equal(published.mappings.length, 1);
     mappings.push(published.mappings[0]);
   }
+  const journalOpens = observeCombinedRunJournal(directory);
   assert.notEqual(mappings[0].mappingCid, mappings[1].mappingCid);
   const reviewerKeys = generateKeyPairSync('ed25519'), hostKeys = generateKeyPairSync('ed25519');
   const signer = {keyId: 'routing-reviewer-key', reviewerId: 'routing-reviewer',
@@ -212,7 +223,7 @@ async function installation(t, {loseSheetsReply}) {
     sheets: sheetsApi.seen().filter(item => item.method === 'POST' &&
       item.pathname === '/v4/spreadsheets/book:batchUpdate').length});
   return {root, open, mappings, signer, githubState, sheetsState, sheetsApi, githubApi,
-    counts, secretCounts, sendsInOrder, wire: program(...mappings),
+    counts, secretCounts, sendsInOrder, journalOpens, wire: program(...mappings),
     replayConfiguration: {directory, effectProfilePaths: [...profiles].reverse(), authorization}};
 }
 
@@ -248,15 +259,16 @@ async function prepareAndApprove(setup, nonce) {
   assert.equal(checkpoint.kind, 'effect_set');
   const review = await reviewer.reviewCheckpoint(checkpoint);
   const preview = JSON.parse(new TextDecoder().decode(review.bytes));
-  assert.equal(preview.version, 'actql-effect-preview/0.1');
+  assert.equal(preview.version, 'actql-review-projection/0.1');
   assert.equal(preview.effect_preview_cid, checkpoint.requiredArtifact.cid);
-  assert.deepEqual(preview.effects.map(member => [member.effect_id, member.effect_kind]),
-    [['a_comment', 'create'], ['b_append', 'create']]);
-  assert.deepEqual(preview.effects.map(member => member.resolved_mapping_contract_cid),
-    setup.mappings.map(mapping => mapping.mappingCid));
-  assert.deepEqual(preview.effects.map(member => member.changes.map(change => change.after.value)),
-    [[{subject_id: 'I_ALPHA', body: 'routing comment'}],
-      [{text: '=literal e\u0301\r\n', number: 0, flag: false}]]);
+  assert.equal(preview.review_projection_cid, checkpoint.reviewProjectionCid);
+  assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
+  assert.deepEqual(preview.displayed_scope.effects, [
+    {effect_id: 'a_comment', kind: 'create', count: 1, target: setup.mappings[0].target},
+    {effect_id: 'b_append', kind: 'create', count: 1, target: setup.mappings[1].target}]);
+  assert.deepEqual(preview.displayed_rows.map(row => [row.effect_id, row.before, row.after]), [
+    ['a_comment', {state: 'absent'}, {state: 'present', value: {subject_id: 'I_ALPHA', body: 'routing comment'}}],
+    ['b_append', {state: 'absent'}, {state: 'present', value: {text: '=literal e\u0301\r\n', number: 0, flag: false}}]]);
   const answer = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
     {signer: {...setup.signer, authorityScopeCid: execution.ref.authorityScopeCid}});
   assert.deepEqual(answer.results.map(item => item.status), ['committed']);
@@ -276,6 +288,18 @@ async function resume(setup, savedPath, order, expectedStatus) {
   return {host, execution, state};
 }
 
+async function replayInFreshProcess(setup, savedPath, expectedStatus, expectedUnknownEffects) {
+  const saved = JSON.parse(await readFile(savedPath, 'utf8'));
+  const replayPath = join(setup.root, 'fresh-process.json');
+  await writeFile(replayPath, JSON.stringify({ref: saved.runRef, expectedStatus,
+    expectedRows: [input], expectedUnknownEffects, installation: setup.replayConfiguration}), {mode: 0o600});
+  const {stdout} = await promisify(execFile)(process.execPath,
+    [fileURLToPath(new URL('./fixtures/installed-effect-routing-replay.mjs', import.meta.url)), replayPath],
+    {timeout: 60000, maxBuffer: 1048576, env: {...process.env, NODE_PATH: ''}});
+  assert.match(stdout, /INSTALLED_EFFECT_ROUTING_REPLAY_VERIFIED/u);
+  setup.journalOpens();
+}
+
 for (const loseSheetsReply of [false, true]) {
   test(`real GitHub + Sheets routing: ${loseSheetsReply ? 'successful prefix and unknown append' : 'complete success'} survives restart`,
     {concurrency: false}, async t => {
@@ -284,8 +308,10 @@ for (const loseSheetsReply of [false, true]) {
       const expectedStatus = loseSheetsReply ? 'needs_reconciliation' : 'succeeded';
       const resumed = await resume(setup, savedPath, [0, 1], expectedStatus);
       assert.deepEqual(setup.counts(), {github: 1, sheets: 1});
-      assert.deepEqual(setup.githubState.comments, [expectedComment]);
-      assert.deepEqual(commentSends(setup.githubApi).map(request => request.variables),
+      assert.deepEqual(setup.githubState.comments.map(comment => ({...comment, body: logicalCommentBody(comment.body)})),
+        [expectedComment]);
+      assert.deepEqual(commentSends(setup.githubApi).map(({variables}) =>
+        ({...variables, body: logicalCommentBody(variables.body)})),
         [{subjectId: 'I_ALPHA', body: 'routing comment'}]);
       assert.deepEqual(setup.sheetsState.appended, [expectedCells]);
       assert.deepEqual(setup.sendsInOrder, ['comment', 'append']);
@@ -307,17 +333,41 @@ for (const loseSheetsReply of [false, true]) {
         assert.equal((await repeated.execution.status()).status, 'needs_reconciliation');
       } else assert.deepEqual(await repeated.execution.result('answer').all(), [input]);
       await repeated.host.close();
-      const saved = JSON.parse(await readFile(savedPath, 'utf8'));
-      const replayPath = join(setup.root, 'fresh-process.json');
-      await writeFile(replayPath, JSON.stringify({ref: saved.runRef, expectedStatus,
-        expectedRows: [input], installation: setup.replayConfiguration}), {mode: 0o600});
-      const {stdout} = await promisify(execFile)(process.execPath,
-        [fileURLToPath(new URL('./fixtures/installed-effect-routing-replay.mjs', import.meta.url)), replayPath],
-        {timeout: 60000, maxBuffer: 1048576, env: {...process.env, NODE_PATH: ''}});
-      assert.match(stdout, /INSTALLED_EFFECT_ROUTING_REPLAY_VERIFIED/u);
+      await replayInFreshProcess(setup, savedPath, expectedStatus, loseSheetsReply ? ['b_append'] : undefined);
       assert.deepEqual(setup.counts(), {github: 1, sheets: 1}, 'neither completed nor uncertain occurrence is resent');
-      assert.deepEqual(setup.githubState.comments, [expectedComment]);
+      assert.deepEqual(setup.githubState.comments.map(comment => ({...comment, body: logicalCommentBody(comment.body)})),
+        [expectedComment]);
       assert.deepEqual(setup.sheetsState.appended, [expectedCells]);
       assert.deepEqual(setup.sendsInOrder, ['comment', 'append']);
     });
 }
+
+test('a lost first Effect reply leaves the next installation unsent after a cold restart', async t => {
+  const setup = await installation(t, {githubFault: 'lost'});
+  const savedPath = await prepareAndApprove(setup, 'routing-first-reply-lost');
+  const {host, state} = await resume(setup, savedPath, [0, 1], 'needs_reconciliation');
+  assert.deepEqual(state.next_action, {kind: 'reconcile', effects: ['a_comment']});
+  assert.equal(state.result_available, false);
+  assert.deepEqual(setup.counts(), {github: 1, sheets: 0});
+  assert.equal(setup.githubApi.remainingFaults(), 0);
+  assert.deepEqual(setup.githubState.comments.map(comment => ({...comment, body: logicalCommentBody(comment.body)})),
+    [expectedComment]);
+  assert.deepEqual(setup.sheetsState.appended, []);
+  await host.close();
+  await replayInFreshProcess(setup, savedPath, 'needs_reconciliation', ['a_comment']);
+  assert.deepEqual(setup.counts(), {github: 1, sheets: 0});
+});
+
+test('an independent Effect still sends after a definitive provider refusal', async t => {
+  const setup = await installation(t, {githubFault: 'refused'});
+  const savedPath = await prepareAndApprove(setup, 'routing-first-refused');
+  const {host, state} = await resume(setup, savedPath, [0, 1], 'failed');
+  assert.equal(state.result_available, false);
+  assert.deepEqual(setup.counts(), {github: 1, sheets: 1});
+  assert.equal(setup.githubApi.remainingFaults(), 0);
+  assert.deepEqual(setup.githubState.comments, []);
+  assert.deepEqual(setup.sheetsState.appended, [expectedCells]);
+  await host.close();
+  await replayInFreshProcess(setup, savedPath, 'failed');
+  assert.deepEqual(setup.counts(), {github: 1, sheets: 1});
+});

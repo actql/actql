@@ -355,7 +355,11 @@ pub fn client_observe_node_values_run_availability(
   let reference_read = { ..read, selected: None, }
   let captured_retention = match
     @publication_host.read_client_captured_result_retention(
-      saved.captured_result_retention_key(),
+      if owner.effect_without_results(view) {
+        None
+      } else {
+        saved.captured_result_retention_key()
+      },
       target => {
         reference_read.point(
           target.key.namespace_name,

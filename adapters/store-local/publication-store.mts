@@ -1,9 +1,6 @@
 // Durable local publication storage. Prepared objects are content-addressed
 // but remain invisible to ordinary Result lookup until an authority-scoped
 // public index entry is installed with an exclusive atomic link.
-// Existing bounded physical Content reader implementation DATA, not a caller
-// allowance or proof of the separate Store metadata/read preparation.
-export const physicalContentReadWindowBytes = 65536;
 import {
   constants,
 } from 'node:fs';
@@ -66,7 +63,7 @@ import {createResultRetirement} from './result-deletion-owner.mjs';
 import {createPublicationIndexCommit} from './publication-index-commit.mjs';
 import {retainFirstAndLatestCleanupError} from '../host-common/managed-failure.mjs';
 import {openDeliveryAttemptIndex} from './delivery-attempt-index.mjs';
-import {cidHex, cidPattern, exactKeys, exactUtf8WireMatches, fail, localDurability, PublicationStoreError, quantity, readBounded,
+import {cidHex, cidPattern, exactKeys, exactUtf8WireMatches, fail, localDurability, physicalContentReadWindowBytes, PublicationStoreError, quantity, readBounded,
   retainStoreOpeningFailure, syncDirectoryPath, writeExclusive} from './publication-store-io.mjs';
 import {readOpeningStoreInventory, recoverPublicationStoreOnOpen, storeBootstrapAcquisition} from './publication-store-bootstrap.mjs';
 import {acquireStoreOwnership} from './publication-store-ownership.mjs';

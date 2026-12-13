@@ -2,7 +2,7 @@
 // admission and source-free compilation are separately executed in Common WB.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {installNodeClientEffectRun} from './client-effect-run.mjs';
+import {installNodeClientEffectRun} from './fixtures/retired-client-effect-run.fixture.mjs';
 
 type Installation = Parameters<typeof installNodeClientEffectRun>[0];
 type FixtureOptions = Readonly<{acquisitions?: number; serializations?: number; infer?: object;

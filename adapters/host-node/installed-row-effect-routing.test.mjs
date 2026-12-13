@@ -223,6 +223,7 @@ test('recovery validates each original occurrence and installation before openin
   const keyCalls = [];
   f.moon.strategyEffectRecoveredPreviewKeys = (...args) => { keyCalls.push(args); throw stopped; };
   const facts = {moon: f.moon, recovered: {computation: {preview: {}}},
+    journalRecovery: {prepare: () => assert.fail('No Journal claim read before original validation')},
     continuation: provider, control: {effectComputationPreviewWire: () => JSON.stringify(body),
       effectComputationPreviewLedgerIdentity: () => ({})}};
   assert.throws(() => routed.prepareRecovered(facts), error => error === stopped);

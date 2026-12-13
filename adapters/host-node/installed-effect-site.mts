@@ -39,7 +39,7 @@ import type {ControlWork} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffect} from './installed-row-effect.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
 import type {RecordedJournalEffectRecovery, RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Current = () => SynchronousRuntimeData;

@@ -197,7 +197,7 @@ type CompletedEffectOptions = Omit<EffectOwnerOptions, 'store' | 'control'> &
   Pick<EffectPublication, 'ledger' | 'issuedSet' | 'request' | 'attempt' | 'now' | 'signal'> &
   Readonly<{store: CaptureStore & EffectPublication['store']; control: CaptureControl & EffectPublication['control']; contractLimits: Limits}>;
 type DependencyOptions = Readonly<{
-  execution: Execution; store: CaptureStore; storedResults: StoredResults;
+  execution: Execution; store: Pick<CaptureStore, 'storeAuthorityCid'>; storedResults: StoredResults;
   control: CaptureControl; runDefinition: Contract; dependencies: readonly DependencyPayload[];
   dependencyInventoryWire: string; dependencyConstruction?: CommonObject;
 }>;

@@ -3,7 +3,7 @@ import {createPrivateKey, sign, verify} from 'node:crypto';
 import {createAuthorizationDecisionBudget, admitResumedDispatch} from '../host-common/authorization-gate.mjs';
 import {contentCid, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
-import type {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
@@ -126,12 +126,14 @@ function refuseUnmigratedCheckpointProfile(reason: string): never {
 }
 
 export function selectInstalledCheckpointProfile(authorization: InstalledCheckpointAuthorization, model: object | undefined,
-    {configuredSourceOnly, configuredEffectProfile, sourceFree, standardLocal}: Readonly<{
+    {configuredSourceOnly, configuredEffectProfile, sourceFree, standardLocal, rejectCanonicalLegacyRoot}: Readonly<{
       configuredSourceOnly: boolean; configuredEffectProfile: boolean; sourceFree: boolean;
-      standardLocal: boolean;
+      standardLocal: boolean; rejectCanonicalLegacyRoot(): void;
     }>) {
   if (!hasInstalledCheckpointSettings(authorization)) return 'combined';
   if ('sweepPage' in authorization || 'effectRequiredClaims' in authorization && !configuredEffectProfile) {
+    // Preserve the retained-root refusal before rejecting these retired settings.
+    rejectCanonicalLegacyRoot();
     refuseUnmigratedCheckpointProfile('legacy settings');
   }
   if (configuredSourceOnly) {

@@ -5,6 +5,10 @@ struct CommittedReadContext {
   store : ClientLocalPublicationStoreOriginal
   request : @publication.PublicationRequestContext
   identity : String
+  effect_retention : (() -> Result[
+    @publication.PublicationContract,
+    @publication.CommittedPublicationIssue,
+  ])?
 }
 
 ///|
@@ -100,7 +104,16 @@ pub fn bind_client_committed_run_write_context(
     digest,
     request,
     limits,
-  )
+  ).map(context => {
+    ..context,
+    effect_retention: Some(() => {
+      client_saved_run_retention(
+        @utf8.encode(policy_wire),
+        accepted,
+        definition,
+      ).map_err(_ => CommittedPublicationRetention)
+    }),
+  })
 }
 
 ///|
@@ -135,7 +148,7 @@ fn bind_client_committed_context(
     }
     @encode.end_array(writer)
     let identity = "sha256:" + @sha.hex(@utf8.encode(@encode.finish(writer)))
-    Ok({ store, request: original, identity, })
+    Ok({ store, request: original, identity, effect_retention: None, })
   } catch {
     _ => Err(CommittedPublicationBounds)
   }
@@ -150,7 +163,23 @@ pub fn CommittedReadContext::prepare_publication(
   @publication.CommittedPublicationPlan,
   @publication.CommittedPublicationIssue,
 ] {
-  rows.prepare_committed_publication(self.request, self.identity, limits)
+  let effect_retention = if rows.effect_without_results() {
+    guard self.effect_retention is Some(retention) else {
+      return Err(CommittedPublicationRetention)
+    }
+    match retention() {
+      Ok(value) => Some(value)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
+  rows.prepare_committed_publication(
+    self.request,
+    self.identity,
+    limits,
+    effect_retention~,
+  )
 }
 
 ///|

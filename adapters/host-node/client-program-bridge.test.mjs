@@ -65,7 +65,6 @@ import {fileURLToPath} from 'node:url';
 import {openEffectLedger} from './effect-ledger.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 import {applyCapturedEffectSet, applyRecoveredEffectSet} from './effect-run-apply.mjs';
-import {settleSavedTableCommit} from './table-commit-outcome.mjs';
 import {expectedLogicalTableReceipt} from './fixtures/table-logical-receipt.mjs';
 import {issueFixtureTableMapping, projectFixtureTableResponse} from './fixtures/table-provider.fixture.mjs';
 import {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
@@ -6513,74 +6512,6 @@ export async function exerciseEffectSourceSet(t, {distinctResults = false, disti
             }
             const ledgerBinding = control.tablePreviewLedgerBinding(tablePreview);
             assert.equal(ledgerBinding.memberIndex, 0);
-            const member = JSON.parse(authored._0).effects[0];
-            const key = authored._1[0][0];
-            const locator = effect.logicalItemLocator(scope, 'program-1', 'node-1',
-              member.effect_id, canonicalJson(operations[0].request_cid),
-              128, 256, 16, 4);
-            const basis = effect.ledgerBasis(scope, locator, key, cid('6'),
-              member.effect_member_preview_cid, member.changes[0].row_preview_cid,
-              operations[0].request_cid, cid('0'), 'unavailable', cid('1'), cid('2'));
-            const claim = {scope, locator, key, basis,
-              intentFingerprintCid: member.changes[0].row_preview_cid,
-              canonicalRequestCid: operations[0].request_cid};
-            const ledgerRoot = join(directory, 'table-ledger');
-            const openTableLedger = () => openEffectLedger({moon, root: ledgerRoot,
-              authorityScopeCid: cid('e'), callerRequestId: 'table-bind',
-              maxEntryBytes: 8192});
-            let tableLedger = openTableLedger();
-            const settle = () => settleSavedTableCommit({control, ledger: tableLedger,
-              tablePreview, claim, bridge, limits: tableLimits});
-            try {
-              assert.deepEqual(settle(), {status: 'unknown'});
-              const saved = await captureClaimedEffectResponse({ledger: tableLedger,
-                claim, requestCid: operations[0].request_cid,
-                // Transport-only observation fixture; no approval is implied.
-                execute: async () => ({observation: {useCid: cid('7'),
-                  statusCode: 200, body: Buffer.from(responseWire)}})});
-              assert.equal(saved.claimed, true);
-              tableLedger.close();
-              tableLedger = openTableLedger();
-              assert.throws(() => settleSavedTableCommit({control, ledger: tableLedger,
-                tablePreview, claim, limits: tableLimits}), {code: 'MissingTableCommitProjector'});
-              assert.equal(tableLedger.readClaimedOutcome(claim), undefined);
-              assert.equal(tableLedger.readClaimedResponse(claim).responseBytes.toString('utf8'), responseWire);
-              const terminal = settle();
-              assert.equal(terminal.status, 'applied');
-              assert.equal(JSON.parse(terminal.receipt.wire).typed_outcome.state, 'applied');
-              assert.deepEqual(JSON.parse(terminal.receipt.wire).typed_outcome.result, expectedLogicalTableReceipt(receipt));
-              assert.equal(settle().receipt.identity, terminal.receipt.identity);
-              await captureClaimedEffectResponse({ledger: tableLedger, claim,
-                requestCid: operations[0].request_cid,
-                execute: () => assert.fail('Settled operation was resent')});
-              assert.throws(() => settleSavedTableCommit({control, ledger: tableLedger,
-                bridge,
-                tablePreview, claim: {...claim, canonicalRequestCid: cid('9')},
-                limits: tableLimits}), {code: 'ForeignTableDispatchRequest'});
-            } finally { tableLedger.close(); }
-            for (const [index, badResponse] of [
-              canonicalJson({accepted: true}),
-              canonicalJson({ok: true, result: {...receipt, request_cid: cid('9')}}),
-            ].entries()) {
-              const uncertain = openEffectLedger({moon,
-                root: join(directory, `table-invalid-reply-${index}`),
-                authorityScopeCid: cid('e'), callerRequestId: 'table-bind',
-                maxEntryBytes: 8192});
-              try {
-                await captureClaimedEffectResponse({ledger: uncertain, claim,
-                  requestCid: operations[0].request_cid,
-                  execute: async () => ({observation: {useCid: cid('7'),
-                    statusCode: 200, body: Buffer.from(badResponse)}})});
-                assert.throws(() => settleSavedTableCommit({control, ledger: uncertain,
-                  tablePreview, claim, bridge, limits: tableLimits}), {code: 'MoonBitHostFailure'});
-                assert.equal(uncertain.readClaimedResponse(claim).responseBytes
-                  .toString('utf8'), badResponse);
-                assert.equal(uncertain.readClaimedOutcome(claim), undefined);
-                assert.equal((await captureClaimedEffectResponse({ledger: uncertain,
-                  claim, requestCid: operations[0].request_cid,
-                  execute: () => assert.fail('Invalid reply permitted resend')})).claimed, false);
-              } finally { uncertain.close(); }
-            }
             assert.throws(() => control.bindTablePreview({...tableInput},
               captured, 0), {name: 'TypeError'});
             assert.throws(() => control.tablePreviewInputAvailable(

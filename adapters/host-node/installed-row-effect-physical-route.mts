@@ -3,15 +3,13 @@ import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
-import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {bindNodeJournalReadFunding} from './result-access.mjs';
 import type {ControlWork, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {selectInstalledEffectWriteBranch} from './installed-effect-recipe.mjs';
 import type {InstalledEffectPlanRecipe} from './installed-effect-recipe.mjs';
-import type {openEffectLedger} from './effect-ledger.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import type {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision,
   createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
@@ -29,15 +27,13 @@ type PreviewRow = Readonly<{
 }>;
 type ObservedPreflight = Readonly<{observedRows: readonly string[]}>;
 type ClaimField = keyof EffectDispatchClaim;
-type Ledger = ReturnType<typeof openEffectLedger>;
-type RefusedClaim = Extract<ReturnType<Ledger['claimDispatch']>, {claimed: false}>;
 type UpdateSlot = Parameters<typeof invokeDeclaredRowUpdate>[3] & Readonly<{operationIndex: number}>;
 type UpdateDeclaration = Parameters<typeof invokeDeclaredRowUpdate>[0];
 type CredentialInvocation = Parameters<typeof invokeDeclaredRowUpdate>[1];
 type ReadAuthorization<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectTargetAuthorization<Member>>;
 type ReadPorts<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectReadOperations<Member>>;
 type CommitPorts<Member extends MemberRef> = Pick<ReturnType<typeof createInstalledRowEffectCommit<Member>>,
-  'scopeKey' | 'commitDecisions' | 'admitRow' | 'settle'>;
+  'scopeKey' | 'commitDecisions' | 'admitRow'>;
 type CapabilityPorts<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectCapability<Member>>;
 type Grant = Readonly<Record<string, unknown> & {then?: never}>;
 type GrantFacts = Readonly<{
@@ -395,7 +391,7 @@ type RouteControls<Member extends MemberRef> = Readonly<{
 export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>({
   moon, recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
   observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
-  admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
+  admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse,
 }: RouteControls<Member>) {
   const reject: RouteControls<Member>['fail'] = fail;
   // Current use and physical dispatch over one set of members. `entries`
@@ -689,23 +685,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
         dispatch: (work: RowDispatchWork) => Promise<Response>) =>
       (binding: DispatchBinding<Member>) => prepareDispatch(binding)(dispatch);
     const prepareDirectDispatch = (binding: DispatchBinding<Member>) => prepareDispatch(binding, true);
-    const bindDispatch = (ledger: Ledger) => bindDispatchThrough(async work => {
-      const captured = await captureClaimedEffectResponse<Physical, ReturnType<Ledger['recordResponse']>['response'], never>({
-        ledger, claim: work.claim, requestCid: work.requestCid, execute: work.send,
-      });
-      if (!captured.claimed) {
-        assertClaimedCurrent();
-        return Object.freeze({claimed: false,
-          ownership: Object.freeze({action: (captured.ownership as RefusedClaim).action})});
-      }
-      const {projected, confirmation} = work.project(captured.physical);
-      const settledProjection = confirmation === undefined ? projected : await confirmation;
-      const settled = settle({ledger, claim: work.claim, applyPreview: work.preview,
-        memberIndex: work.memberIndex, rowIndex: work.rowIndex, projected: settledProjection});
-      return Object.freeze({claimed: true, physical: settledProjection, ...(settled ?? {})});
-    });
-    return {current, bindDispatch, bindDispatchThrough, prepareDirectDispatch,
-      startResponseConfirmation, assertClaimedCurrent, retire};
+    return {current, bindDispatchThrough, prepareDirectDispatch, startResponseConfirmation, assertClaimedCurrent, retire};
   };
 
   return physicalRoute;

@@ -32,11 +32,7 @@
   type ComputeEnvelope = ReturnType<typeof declareSourceFreeManagedComputePhaseEnvelope<Declaration>>;
   type ResultRecipe = ReturnType<typeof declareHostResultServiceRecipe<Declaration, JournalRecipe, JointEnvelope, ComputeEnvelope>>;
   type MockModelRecipe = ReturnType<typeof declareHostLocalMockModelServiceRecipe<Declaration, JointEnvelope, ResultRecipe>>;
-  type ResultGroup = keyof typeof resultFacilityFields;
-  type ResultReceiver = Readonly<{promises: Facilities['promises']; crypto: Facilities['crypto']; buffer: typeof Buffer}>;
-  type ResultBindings = Readonly<Record<ResultGroup, Readonly<Record<string, Function>>>>;
-  type JournalCallback = 'read' | 'open' | 'observe' | 'current' | 'ownershipPrepare' | 'ownershipCurrent' | 'ownershipClose' | 'rootFormat';
-  type ResultCallback = 'open' | 'current' | 'read' | 'requirements';
+  type JournalCallback = 'read' | 'observe' | 'current' | 'ownershipPrepare' | 'ownershipCurrent' | 'ownershipClose';
   type SourceCallback = 'prepare' | 'read' | 'validator' | 'request' | 'intent' | 'input';
   type ComputeCallback = 'validator' | 'request' | 'input' | 'intent' | 'requirements';
   type CallbackTable<Names extends string> = Partial<Record<Names, Function>>;
@@ -70,25 +66,10 @@
     directoryImageLimits: JournalRecipe['directoryLimits'] & Readonly<{temporaryDirectory: string}>;
     argumentsForOriginalJournal(subject: unknown, options: unknown, inspection: unknown, temporary: unknown): unknown;
   }>;
-  type ResultService = {
-    recipe: ResultRecipe;
-    journal: JournalService;
-    runtime: RuntimeOriginal;
-    process: typeof processOriginal;
-    module: NodeModule;
-    delivery: NodeModule | null | undefined;
-    phase: BootstrapPhase;
-    facilities: ResultReceiver | undefined;
-    bindings: ResultBindings | undefined;
-    namespace: unknown;
-    callbacks: Readonly<Record<ResultCallback, Function>> | undefined;
-    originals: Lifetime | undefined;
-    webcrypto?: Readonly<{global: PropertyDescriptor; value: object; prototype: object; randomUUID: Function}>;
-  };
   type MockModelService = {
     recipe: MockModelRecipe;
     journal: JournalService;
-    result: ResultService;
+    result: ResultRecipe;
     runtime: RuntimeOriginal;
     process: typeof processOriginal;
     module: NodeModule;
@@ -111,7 +92,6 @@
     runRequirements: Function | undefined;
     compute: CallbackTable<ComputeCallback>;
     resultServiceRecipe: ResultRecipe;
-    resultService: ResultService;
     localMockModelServiceRecipe: MockModelRecipe;
     localMockModelService: MockModelService;
     inventory: unknown;
@@ -143,8 +123,6 @@
     directoryInspection: DirectoryInspection | undefined; directoryEntryBound: unknown;
     ownershipBounds?: unknown; inspectionTemporaryDirectory: unknown;
     ownershipDirectoryInspection: DirectoryInspection | undefined; rootDirectoryInspection: DirectoryInspection | undefined;
-    rootFormatAttempted: boolean; rootFormatFlight: Promise<'new' | 'current'> | undefined;
-    attempted: boolean; nativeAttempted: boolean; openFlight: Promise<unknown> | undefined;
     ownership: unknown; ownershipForwarded: boolean; dependency: Readonly<{status(): Readonly<{pending: boolean}>}> | undefined;
     journal: unknown; journalClose: unknown;
     closing: boolean; closed: boolean; closeFlight: Promise<ReturnType<typeof journalStatus>> | undefined;
@@ -152,18 +130,6 @@
     serviceCurrent?: () => unknown;
   };
   type CurrentJournal = JournalEntry & {paths: JournalPaths};
-  type ResultEntry = ChildCleanup & {
-    original: object; originals: Lifetime; service: ResultService; journal: CurrentJournal | undefined;
-    ownership: unknown; subject: unknown;
-    openAttempted: boolean; openFlight: Promise<unknown> | undefined; store: unknown;
-    storeClose: unknown; storeStatus: unknown;
-    runAttempted: boolean; candidate: Readonly<{prepared: unknown; run: ManagedRun; results: number; rows: number}> | undefined;
-    failure: unknown; unknownCleanup: boolean; closing: boolean; closed: boolean;
-    closeFlight: Promise<ReturnType<typeof resultStatus>> | undefined;
-    closedObservation?: ReturnType<typeof resultStatus>;
-    current?: () => unknown; storeCurrent?: () => void;
-  };
-  type CurrentResult = ResultEntry & {journal: CurrentJournal};
   type SourceBackingRange = Readonly<{buffer: ArrayBuffer; offset: number; bytes: number}>;
   type SourceSnapshot = Readonly<{packet: Packet; originalReferences: readonly unknown[]}>;
   type SourceBundle = Readonly<{dataPath: string; sources: readonly Readonly<{declaration: unknown}>[]}>;
@@ -232,7 +198,7 @@
   const {declareSourceManagedPhaseEnvelope,declareSourceComputePhaseEnvelope,
     declareSourceFreeManagedComputePhaseEnvelope} = require('./source-managed-phase-envelope.cjs') as typeof import('./source-managed-phase-envelope.cjs');
   const {declareHostJournalServiceRecipe} = require('./host-journal-service-recipe.cjs') as typeof import('./host-journal-service-recipe.cjs');
-  const {declareHostResultServiceRecipe, validOriginalResultPublicationExtent, facilityFields: resultFacilityFields}
+  const {declareHostResultServiceRecipe}
     = require('./host-result-service-recipe.cjs') as typeof import('./host-result-service-recipe.cjs');
   const {declareHostLocalMockModelServiceRecipe}
     = require('./host-local-mock-model-service-recipe.cjs') as typeof import('./host-local-mock-model-service-recipe.cjs');
@@ -256,7 +222,6 @@
   let managedComputeInstallation: ComputeEntry | undefined;
   let journalInstallation: JournalEntry | undefined;
   let journalService: JournalService | undefined;
-  let resultService: ResultService | undefined, resultInstallation: ResultEntry | undefined;
   let localMockModelService: MockModelService | undefined;
   const journalUnavailable: () => never = () => fail('HostJournalPreparationUnavailable');
   const journalPromise = Promise, journalPromiseResolve = Promise.resolve;
@@ -392,13 +357,12 @@
     }
   }
 
-  const resultUnavailable: () => never = () => fail('HostResultPublicationUnavailable');
   const localMockModelUnavailable: () => never = () => fail('LocalMockModelPreparationUnavailable');
-  function beginLocalMockModelService(recipe: MockModelRecipe, journal: JournalService, result: ResultService, runtime: RuntimeOriginal) {
+  function beginLocalMockModelService(recipe: MockModelRecipe, journal: JournalService, result: ResultRecipe, runtime: RuntimeOriginal) {
     if (localMockModelService !== undefined || state !== undefined ||
-        journal !== journalService || result !== resultService ||
-        recipe.sharedControl !== journal.declaration || recipe.result !== result.recipe ||
-        recipe.sourceCompute !== result.recipe.sourceCompute || journal.runtime !== runtime) {
+        journal !== journalService || result.journal !== journal.recipe ||
+        recipe.sharedControl !== journal.declaration || recipe.result !== result ||
+        recipe.sourceCompute !== result.sourceCompute || journal.runtime !== runtime) {
       localMockModelUnavailable();
     }
     // The selected startup retains the actual stock clock before namespace or
@@ -437,7 +401,7 @@
           original.module !== loadingModule || original.delivery !== delivery) localMockModelUnavailable();
       assertSamePreparation(held);
       assertJournalServiceCurrent(original.journal);
-      if (original.result !== resultService || original.recipe.result !== original.result.recipe) localMockModelUnavailable();
+      if (original.result !== state!.resultServiceRecipe || original.recipe.result !== original.result) localMockModelUnavailable();
       const journal = journalCurrent(journalInstallation?.original, held);
       if (journal.journal === undefined || journal.ownership === undefined) localMockModelUnavailable();
       const date = descriptor(globalThis, 'Date'), prototype = descriptor(original.date, 'prototype');
@@ -460,239 +424,6 @@
     assertLocalMockModelServiceCurrent(original, held);
     return apply(original.iso.value, new original.date(), []);
   }
-  function beginResultService(recipe: ResultRecipe, journal: JournalService, runtime: RuntimeOriginal) {
-    if (resultService !== undefined || state !== undefined || journal !== journalService ||
-        recipe.sharedControl !== journal.declaration || recipe.journal !== journal.recipe ||
-        journal.runtime !== runtime) resultUnavailable();
-    return resultService = {recipe, journal, runtime, process: processOriginal,
-      module: loadingModule, delivery, phase: 'declared', facilities: undefined,
-      bindings: undefined, namespace: undefined, callbacks: undefined, originals: undefined};
-  }
-  function bindResultServiceFacilities(original: ResultService, facilities: Facilities) {
-    if (original !== resultService || original.phase !== 'declared') resultUnavailable();
-    const receivers: ResultReceiver = {promises: facilities.promises, crypto: facilities.crypto, buffer: Buffer};
-    const bindings: Record<string, Readonly<Record<string, unknown>>> = Object.create(null);
-    for (const group of Object.keys(resultFacilityFields) as ResultGroup[]) {
-      const values: Record<string, unknown> = Object.create(null);
-      for (const name of resultFacilityFields[group]) {
-        const value = field(receivers[group], name);
-        if (typeof value !== 'function' || isProxy(value)) resultUnavailable();
-        values[name] = value;
-      }
-      bindings[group] = freeze(values);
-    }
-    original.facilities = freeze(receivers);
-    original.bindings = freeze(bindings) as ResultBindings;
-    // The SDK's original Result reader uses global WebCrypto before its first
-    // Host request. Bind that SAME stock singleton and callback before namespace
-    // code/reader acquisition, not only node:crypto's different randomUUID.
-    const globalCrypto = descriptor(globalThis, 'crypto');
-    const webcrypto = facilities.crypto.webcrypto;
-    if (globalCrypto === undefined || typeof globalCrypto.get !== 'function' ||
-        isProxy(globalCrypto.get) || apply(intrinsicSource, globalCrypto.get, []) !==
-        'function get() {\n      if (check !== undefined) {\n        FunctionPrototypeCall(check, this);\n      }\n      if (setterCalled) {\n        return value;\n      }\n      mod ??= require(id);\n      value ??= mod[key];\n      return value;\n    }' ||
-        apply(globalCrypto.get, globalThis, []) !== webcrypto) resultUnavailable();
-    const prototype = Object.getPrototypeOf(webcrypto);
-    const randomUUID = field(prototype, 'randomUUID');
-    if (typeof randomUUID !== 'function' || isProxy(randomUUID)) resultUnavailable();
-    original.webcrypto = freeze({global: freeze(globalCrypto), value: webcrypto, prototype, randomUUID});
-    original.phase = 'native-bound';
-  }
-  function bindResultServiceNamespace(original: ResultService, namespace: unknown) {
-    if (original !== resultService || original.phase !== 'native-bound') resultUnavailable();
-    const callbacks = Object.create(null);
-    for (const [name, exported] of Object.entries({open: 'openOriginalHostPublicationStore',
-      current: 'assertOriginalHostPublicationStoreFacilityCurrent',
-      read: 'readHostResultPublicationPreparation',
-      requirements: 'readHostResultPublicationRunRequirements'})) {
-      const property = descriptor(namespace, exported);
-      callbacks[name] = property !== undefined && own(property, 'value') ? property.value : undefined;
-    }
-    // Component-only namespaces can omit Result. They do not receive a partial
-    // Result service, nor does their Journal qualification supply this purpose.
-    if (Object.values(callbacks).some(value => typeof value !== 'function')) return;
-    apply(callbacks.current, namespace, [original.bindings]);
-    original.namespace = namespace;
-    original.callbacks = freeze(callbacks);
-    original.phase = 'bound';
-  }
-  function assertResultServiceCurrent(original: ResultService) {
-    if (original !== resultService) resultUnavailable();
-    try {
-      if (original.phase !== 'bound' || state?.resultService !== original ||
-          state!.resultServiceRecipe !== original.recipe || state!.namespace !== original.namespace ||
-          state!.runtime !== original.runtime || original.process !== processOriginal ||
-          original.module !== loadingModule || original.delivery !== delivery) resultUnavailable();
-      assertJournalServiceCurrent(original.journal);
-      const crypto = original.webcrypto!, globalCrypto = descriptor(globalThis, 'crypto');
-      if (globalCrypto === undefined || globalCrypto.get !== crypto.global.get ||
-          globalCrypto.set !== crypto.global.set || globalCrypto.value !== crypto.global.value ||
-          apply(crypto.global.get!, globalThis, []) !== crypto.value ||
-          Object.getPrototypeOf(crypto.value) !== crypto.prototype ||
-          field(crypto.prototype, 'randomUUID') !== crypto.randomUUID) resultUnavailable();
-      for (const group of Object.keys(resultFacilityFields) as ResultGroup[]) for (const name of resultFacilityFields[group]) {
-        if (field(original.facilities![group], name) !== original.bindings![group][name]) resultUnavailable();
-      }
-      apply(original.callbacks!.current, original.namespace, [original.bindings]);
-    } catch (cause) {original.phase = 'retiring'; throw cause;}
-  }
-  function resultOriginal(original: unknown, held: Lifetime, closing = false) {
-    const entry = resultInstallation;
-    if (entry === undefined || entry.original !== original || entry.originals !== held ||
-        (!closing && (entry.closed || entry.closing))) resultUnavailable();
-    return entry;
-  }
-  function resultCurrent(original: unknown, held: Lifetime): CurrentResult {
-    const entry = resultOriginal(original, held);
-    try {
-      assertSamePreparation(held);
-      assertResultServiceCurrent(entry.service);
-      const journal = journalCurrent(entry.journal!.original, held);
-      if (journal !== entry.journal || journal.journal === undefined ||
-          journal.ownership !== entry.ownership || field(entry.subject, 'root') !== journal.paths.root ||
-          field(entry.subject, 'principalId') !== journal.paths.principalId ||
-          field(entry.subject, 'runtime') !== field(held.installation, 'projectRuntime')) resultUnavailable();
-      return entry as CurrentResult;
-    } catch (cause) {entry.closing = true; entry.failure ??= cause; throw cause;}
-  }
-  function resultStatus(entry: ResultEntry) {
-    return freeze({pending: !entry.closed, storePending: entry.store !== undefined,
-      constructorCleanupPending: entry.cleanup !== undefined || entry.unknownCleanup,
-      physicalBackingReleased: false});
-  }
-  function closeResult(entry: ResultEntry) {
-    if (entry.closed) return apply(journalPromiseResolve, journalPromise, [entry.closedObservation]);
-    entry.closing = true;
-    if (entry.closeFlight !== undefined) return entry.closeFlight;
-    const flight = apply(journalPromiseThen, apply(journalPromiseResolve, journalPromise, []), [async () => {
-      try {
-        if (entry.openFlight !== undefined) {try {await entry.openFlight;} catch {}}
-        if (entry.unknownCleanup) return resultStatus(entry);
-        if (entry.cleanup !== undefined) {
-          if (!journalAcknowledged(apply(entry.cleanupStatus!, entry.cleanup, []))) {
-            await apply(entry.cleanupRetry!, entry.cleanup, []);
-          }
-          if (!journalAcknowledged(apply(entry.cleanupStatus!, entry.cleanup, []))) return resultStatus(entry);
-          entry.cleanup = entry.cleanupStatus = entry.cleanupRetry = undefined;
-        }
-        if (entry.store !== undefined) {
-          // This exact Store's close/status are independent of Journal, source
-          // and parent scope ACKs. No current check is needed to finish cleanup.
-          if (field(apply(entry.storeStatus as Function, entry.store, []), 'closed') !== true) {
-            await apply(entry.storeClose as Function, entry.store, []);
-          }
-          if (field(apply(entry.storeStatus as Function, entry.store, []), 'closed') !== true) return resultStatus(entry);
-          entry.store = entry.storeClose = entry.storeStatus = undefined;
-        }
-        entry.closed = true;
-        entry.ownership = entry.journal = entry.candidate = entry.subject = undefined;
-        // The failure carrier and the returned view can observe the SAME
-        // completed duty. Keep its actual original ACK, not a second close or a
-        // revived current admission when one observer finished cleanup first.
-        entry.closedObservation = resultStatus(entry);
-        return entry.closedObservation;
-      } catch (cause) {entry.failure ??= cause; return resultStatus(entry);}
-    }]);
-    entry.closeFlight = flight;
-    const settled = () => {if (entry.closeFlight === flight) entry.closeFlight = undefined;};
-    apply(journalPromiseThen, flight, [settled, settled]);
-    return flight;
-  }
-  function resultCarrier(entry: ResultEntry, cause: unknown) {
-    entry.failure ??= cause; entry.closing = true;
-    const carrier = new Error('HostResultPublicationCleanupPending', {cause}) as CleanupCarrier;
-    carrier.code = 'HostResultPublicationCleanupPending';
-    carrier.cleanupHandle = freeze({status: () => resultStatus(entry), retry: () => closeResult(entry)});
-    return carrier;
-  }
-  function prepareResult(held: Lifetime) {
-    assertSamePreparation(held);
-    assertResultServiceCurrent(state!.resultService);
-    if (resultInstallation !== undefined || state!.resultService.originals !== undefined ||
-        journalInstallation?.originals !== held || journalInstallation.closed || journalInstallation.closing ||
-        journalInstallation.journal === undefined || journalInstallation.ownership === undefined) resultUnavailable();
-    const journal = journalCurrent(journalInstallation.original, held);
-    state!.resultService.originals = held;
-    const entry: ResultEntry = resultInstallation = {original: freeze(Object.create(null)), originals: held,
-      service: state!.resultService, journal, ownership: journal.ownership, subject: undefined,
-      openAttempted: false, openFlight: undefined, store: undefined, storeClose: undefined, storeStatus: undefined,
-      runAttempted: false, candidate: undefined, failure: undefined,
-      cleanup: undefined, cleanupStatus: undefined, cleanupRetry: undefined, unknownCleanup: false,
-      closing: false, closed: false, closeFlight: undefined};
-    entry.current = () => resultCurrent(entry.original, held);
-    // Each Store operation still checks this SAME live owner. Actual object,
-    // inventory, durable byte/debt and pending-I/O limits belong to that Store;
-    // a historical number of current checks is not a lifetime resource quota.
-    entry.storeCurrent = () => void resultCurrent(entry.original, held);
-    try {
-      entry.subject = apply(entry.service.callbacks!.read, entry.service.namespace, [held]);
-      resultCurrent(entry.original, held);
-    } catch (cause) {throw resultCarrier(entry, cause);}
-    return entry.original;
-  }
-  function openResultStore(original: unknown, held: Lifetime, options: unknown, control: unknown) {
-    const entry = resultCurrent(original, held);
-    if (entry.openAttempted) resultUnavailable();
-    entry.openAttempted = true;
-    const flight = apply(journalPromiseThen, apply(journalPromiseResolve, journalPromise, []), [async () => {
-      try {
-        resultCurrent(original, held);
-        const selected = entry.service.recipe.selectStoreArguments(options, join(entry.journal!.paths.root, 'publication'));
-        if (selected.storeAuthorityCid !== field(entry.subject, 'storeAuthorityCid') ||
-            control !== field(entry.subject, 'control')) resultUnavailable();
-        const store = await apply(entry.service.callbacks!.open, entry.service.namespace,
-          [selected, control, undefined, undefined, entry.ownership, entry.storeCurrent]);
-        // Retain before the first post-constructor read/current callback.
-        entry.store = store;
-        entry.storeClose = field(store, 'close');
-        entry.storeStatus = field(store, 'status');
-        if (typeof entry.storeClose !== 'function' || typeof entry.storeStatus !== 'function') resultUnavailable();
-        resultCurrent(original, held);
-        return store;
-      } catch (cause) {
-        try {journalCleanup(entry, cause);} catch {entry.unknownCleanup = true;}
-        const pending = cause !== null && typeof cause === 'object' ? descriptor(cause, 'cleanupPending') : undefined;
-        if (pending !== undefined && (!own(pending, 'value') || pending.value === true && entry.cleanup === undefined)) {
-          entry.unknownCleanup = true;
-        }
-        throw resultCarrier(entry, cause);
-      }
-    }]);
-    entry.openFlight = flight;
-    return flight;
-  }
-  function beforeResultOperation(original: unknown, held: Lifetime, operation: unknown) {
-    resultCurrent(original, held);
-    if (typeof operation !== 'string' || operation.length > 128) resultUnavailable();
-  }
-  function beforeResultRead(held: Lifetime, schemaOrOptions: unknown, options: unknown) {
-    if (resultInstallation?.originals !== held) resultUnavailable();
-    resultCurrent(resultInstallation.original, held);
-    // The SDK captures selected row/transfer/collection limits and charges the
-    // original decoded row before retaining all() or invoking a validator. Do
-    // not read getters or replace that policy with absent-options-only support.
-    // Each actual Reader retains its original attempt and pending cleanup; this
-    // current check grants neither a new Run nor a refund of any live debt.
-  }
-  function admitResultRun(original: unknown, held: Lifetime, prepared: unknown) {
-    const entry = resultCurrent(original, held);
-    const run = managedComputeInstallation?.receipt?.managedRun ?? sourceInstallation?.receipt?.managedRun;
-    if (run === undefined || run.derived !== prepared || run.entry.originals !== held || !run.admitted) resultUnavailable();
-    managedRunCurrent(run);
-    if (entry.runAttempted) {
-      if (entry.candidate?.prepared !== prepared || entry.candidate!.run !== run) resultUnavailable();
-      return;
-    }
-    entry.runAttempted = true;
-    const required = apply(entry.service.callbacks!.requirements, entry.service.namespace, [held, prepared]);
-    const results = field(required, 'resultCount') as number, rows = field(required, 'maxRows') as number;
-    if (!validOriginalResultPublicationExtent(results, rows, field(required, 'maxContractBytes') as number, 1) ||
-        results > entry.service.recipe.result.maxResults) resultUnavailable();
-    resultCurrent(original, held);
-    managedRunCurrent(run);
-    entry.candidate = freeze({prepared, run, results, rows});
-  }
-
   function journalOriginal(original: unknown, held: Lifetime, allowClosing = false) {
     const entry = journalInstallation;
     if (entry === undefined || entry.original !== original || entry.originals !== held ||
@@ -785,7 +516,6 @@
     // This is the actual Root's original native custody, not a caller status
     // flag. Ownership-opening cleanup is not a native Journal dependency on
     // itself; it is retained and drained separately by closeJournal.
-    if (entry.nativeAttempted && entry.cleanup !== undefined) return freeze({pending: true});
     if (entry.journal === undefined) return freeze({pending: false});
     const observation = apply(state!.journal.observe!, state!.namespace, [entry.journal]);
     return freeze({pending: field(observation, 'databaseClosed') !== true ||
@@ -798,15 +528,6 @@
     // native/constructor cleanup. Retry observes this same duty, not a re-open.
     const flight = apply(journalPromiseThen, apply(journalPromiseResolve, journalPromise, []), [async () => {
       try {
-        // An acquired child must be retained by the original opening flight
-        // before close can inspect it. Closing prevents that flight from
-        // starting native work after its awaited ownership/current boundary.
-        if (entry.rootFormatFlight !== undefined) {
-          try { await entry.rootFormatFlight; } catch {}
-        }
-        if (entry.openFlight !== undefined) {
-          try { await entry.openFlight; } catch {}
-        }
         if (entry.cleanup !== undefined) {
           if (typeof entry.cleanupStatus !== 'function' ||
               typeof entry.cleanupRetry !== 'function') return journalStatus(entry);
@@ -879,8 +600,6 @@
       argumentsForJournal: undefined, nativeImage: undefined, nativeImageCurrent: undefined,
       directoryInspection: undefined, directoryEntryBound: undefined, inspectionTemporaryDirectory: undefined,
       ownershipDirectoryInspection: undefined, rootDirectoryInspection: undefined,
-      rootFormatAttempted: false, rootFormatFlight: undefined,
-      attempted: false, nativeAttempted: false, openFlight: undefined,
       ownership: undefined, ownershipForwarded: false, dependency: undefined,
       journal: undefined, journalClose: undefined,
       cleanup: undefined, cleanupStatus: undefined, cleanupRetry: undefined,
@@ -944,31 +663,6 @@
       throw journalCarrier(entry, cause);
     }
   }
-  function admitJournalRootFormat(original: unknown, held: Lifetime, root: unknown) {
-    const entry = journalCurrent(original, held);
-    if (root !== entry.paths!.root || entry.rootFormatAttempted || entry.attempted) journalUnavailable();
-    entry.rootFormatAttempted = true;
-    // Publish before invoking the captured namespace or an awaited marker/FD
-    // operation. Host close retains this same flight and all partial cleanup.
-    const flight = apply(journalPromiseThen, apply(journalPromiseResolve, journalPromise, []), [async () => {
-      try {
-        journalCurrent(original, held);
-        const outcome = await apply(state!.journal.rootFormat!, state!.namespace,
-          [root, freeze({directoryInspection: entry.rootDirectoryInspection})]);
-        journalCurrent(original, held);
-        if (outcome !== 'new' && outcome !== 'current') journalUnavailable();
-        return outcome;
-      } catch (cause) {
-        try { journalCleanup(entry, cause); }
-        catch (cleanupFailure) { journalFailure(entry, cleanupFailure); }
-        throw journalCarrier(entry, cause);
-      }
-    }]);
-    entry.rootFormatFlight = flight;
-    const settled = () => { if (entry.rootFormatFlight === flight) entry.rootFormatFlight = undefined; };
-    apply(journalPromiseThen, flight, [settled, settled]);
-    return flight;
-  }
   function captureJournalNativeBindings(fsOriginal: Facilities['fs'], cryptoOriginal: Facilities['crypto'], fsPromisesOriginal: Facilities['promises']) {
     // Native StatementSync::Iterate performs these JS reads before returning
     // the cursor. Refuse accessors/proxies without entering their callbacks.
@@ -997,57 +691,6 @@
       bindings[group] = freeze(values);
     }
     return freeze(bindings);
-  }
-  function openJournal(original: unknown, held: Lifetime, directory: unknown, options: unknown) {
-    const entry = journalCurrent(original, held);
-    if (entry.attempted || entry.rootFormatFlight !== undefined ||
-        directory !== entry.paths!.journalDirectory) journalUnavailable();
-    // The selected disposition's fixed argument boundary must precede native
-    // work. No caller option object or scalar may select a facility/limit.
-    entry.attempted = true;
-    let selected;
-    try {
-      selected = apply(entry.argumentsForJournal as Function, entry.disposition,
-        [entry.subject, options, entry.directoryInspection, entry.inspectionTemporaryDirectory]);
-      if (field(selected, 'primaryDirectoryInspection') !== entry.directoryInspection ||
-          field(selected, 'maxInspectionEntries') !== entry.directoryEntryBound ||
-          field(selected, 'inspectionTemporaryDirectory') !== entry.inspectionTemporaryDirectory) journalUnavailable();
-    } catch (cause) {
-      try { journalCleanup(entry, cause); }
-      catch (cleanupFailure) { journalFailure(entry, cleanupFailure); }
-      throw journalCarrier(entry, cause);
-    }
-    const flight = apply(journalPromiseThen, apply(journalPromiseResolve, journalPromise, []), [async () => {
-      try {
-        journalCurrent(original, held);
-        // Root format admission has already completed in the Host caller.
-        // Acquire the same Store exclusion before the native Journal; no fresh
-        // publication prefix is created during the earlier preparation phase.
-        const ownership = await apply(state!.journal.ownershipPrepare!, state!.namespace,
-          [join(entry.paths!.root, 'publication'), entry.ownershipBounds, entry.dependency,
-            entry.ownershipDirectoryInspection]);
-        entry.ownership = ownership;
-        if (ownership === undefined) journalUnavailable();
-        journalCurrent(original, held);
-        entry.nativeAttempted = true;
-        const journal = apply(state!.journal.open!, state!.namespace, [directory, selected]);
-        entry.journal = journal;
-        // Retain returned native custody before all fallible field/current reads.
-        entry.journalClose = field(journal, 'close');
-        if (typeof entry.journalClose !== 'function') journalUnavailable();
-        apply(state!.journal.observe!, state!.namespace, [journal]);
-        journalCurrent(original, held);
-        return journal;
-      } catch (cause) {
-        try { journalCleanup(entry, cause); }
-        catch (cleanupFailure) { journalFailure(entry, cleanupFailure); }
-        throw journalCarrier(entry, cause);
-      }
-    }]);
-    entry.openFlight = flight;
-    const settled = () => { if (entry.openFlight === flight) entry.openFlight = undefined; };
-    apply(journalPromiseThen, flight, [settled, settled]);
-    return flight;
   }
   function journalPublicationOwnership(original: unknown, held: Lifetime) {
     const entry = journalCurrent(original, held);
@@ -1896,9 +1539,7 @@
     closeHostJournalInstallation(original: unknown, originals: Lifetime) {
       return closeJournal(journalOriginal(original, originals, true));
     },
-    openHostJournalRequestJournal: openJournal,
     originalHostPublicationOwnership: journalPublicationOwnership,
-    admitHostJournalRootFormat: admitJournalRootFormat,
     prepareManagedComputeInstallation: prepareManagedCompute,
     assertManagedComputeInstallationCurrent(original: unknown, originals: Lifetime) {
       managedComputeCurrent(original, originals);
@@ -1934,30 +1575,6 @@
       producer.snapshot = undefined;
     },
     prepareManagedComputeRun: claimManagedComputeRun,
-    beforeManagedComputeResultRead(original: unknown, originals: Lifetime, schemaOrOptions: unknown, options: unknown) {
-      managedComputeCurrent(original, originals);
-      beforeResultRead(originals, schemaOrOptions, options);
-    },
-    assertManagedComputeResultReadCurrent(original: unknown, originals: Lifetime) {
-      managedComputeCurrent(original, originals);
-      if (resultInstallation?.originals !== originals) resultUnavailable();
-      resultCurrent(resultInstallation.original, originals);
-    },
-    beforeSourceManagedResultRead(original: unknown, originals: Lifetime, schemaOrOptions: unknown, options: unknown) {
-      sourceCurrent(original, originals);
-      beforeResultRead(originals, schemaOrOptions, options);
-    },
-    assertSourceManagedResultReadCurrent(original: unknown, originals: Lifetime) {
-      sourceCurrent(original, originals);
-      if (resultInstallation?.originals !== originals) resultUnavailable();
-      resultCurrent(resultInstallation.original, originals);
-    },
-    prepareHostResultPublicationInstallation: prepareResult,
-    assertHostResultPublicationInstallationCurrent(original: unknown, originals: Lifetime) {resultCurrent(original, originals);},
-    closeHostResultPublicationInstallation(original: unknown, originals: Lifetime) {return closeResult(resultOriginal(original, originals, true));},
-    openHostResultPublicationStore: openResultStore,
-    beforeHostResultPublicationOperation: beforeResultOperation,
-    admitHostResultPublicationRun: admitResultRun,
     prepareSourceManagedInstallation: prepareSource,
     assertSourceManagedInstallationCurrent(original: unknown, originals: Lifetime) {sourceCurrent(original, originals);},
     beforeSourceManagedQuery(original: unknown, originals: Lifetime, format: string, text: unknown, parameters: unknown, options: unknown) {
@@ -2063,11 +1680,10 @@
     const managedComputeEnvelope = declareSourceFreeManagedComputePhaseEnvelope(declaration);
     const resultServiceRecipe = declareHostResultServiceRecipe(declaration, journalServiceRecipe,
       sourceComputeEnvelope, managedComputeEnvelope);
-    const originalResultService = beginResultService(resultServiceRecipe, originalJournalService, runtime);
     const localMockModelServiceRecipe = declareHostLocalMockModelServiceRecipe(declaration,
       sourceComputeEnvelope, resultServiceRecipe);
     const originalLocalMockModelService = beginLocalMockModelService(localMockModelServiceRecipe,
-      originalJournalService, originalResultService, runtime);
+      originalJournalService, resultServiceRecipe, runtime);
     // Retain selected builtin constructor identities before namespace callbacks.
     // This is module/control custody only: no DatabaseSync is constructed and
     // no writable Journal capacity is issued by loading this builtin.
@@ -2081,7 +1697,6 @@
     if (typeof journalNative.DatabaseSync !== 'function' ||
         typeof journalNative.StatementSync !== 'function') unavailable();
     bindJournalServiceNative(originalJournalService, sqliteOriginal, journalNative, journalFacilities);
-    bindResultServiceFacilities(originalResultService, journalFacilities);
     // Adopt the separate joint Source recipe before namespace, managed Source
     // metadata or raw SDK acquisition. This is not a second whole VM allowance.
     const inventory = (require('./initial-control-package-original.cjs') as {imageInventory?: unknown}).imageInventory;
@@ -2133,21 +1748,19 @@
     freeze(compute);
     const journal: CallbackTable<JournalCallback> = {};
     for (const [name, exported] of Object.entries({read: 'readHostJournalPreparation',
-      open: 'openOriginalHostRequestJournal', observe: 'observeOriginalHostRequestJournalCustody',
+      observe: 'observeOriginalHostRequestJournalCustody',
       ownershipPrepare: 'prepareOriginalHostPublicationOwnership',
       ownershipCurrent: 'assertOriginalHostPublicationOwnershipCurrent',
       ownershipClose: 'closeOriginalHostPublicationOwnership',
-      rootFormat: 'admitOriginalHostRootFormat',
       current: 'assertOriginalHostRequestJournalFacilityCurrent'})) {
       const entry = descriptor(namespace, exported);
       journal[name as JournalCallback] = entry !== undefined && own(entry, 'value') ? entry.value : undefined;
     }
     freeze(journal);
     const journalDisposition = bindJournalServiceNamespace(originalJournalService, namespace, journal);
-    bindResultServiceNamespace(originalResultService, namespace);
     bindLocalMockModelServiceNamespace(originalLocalMockModelService, namespace);
     state = {declaration,runtime,envelope,sourceEnvelope,sourceComputeEnvelope,runRequirements,
-      managedComputeEnvelope,compute,resultServiceRecipe,resultService:originalResultService,
+      managedComputeEnvelope,compute,resultServiceRecipe,
       localMockModelServiceRecipe,localMockModelService:originalLocalMockModelService,
       inventory,images,namespace,consumer,validator,reader,source,journal,journalNative,journalServiceRecipe,
       journalService:originalJournalService,journalDisposition,prefixIntrinsics,
@@ -2157,7 +1770,6 @@
     // failed prefix never becomes a second factory or a retrying image read.
     firstFailure = freeze({cause});
     if (journalService !== undefined) journalService.phase = 'failed';
-    if (resultService !== undefined) resultService.phase = 'failed';
     if (localMockModelService !== undefined) localMockModelService.phase = 'failed';
   }
 }

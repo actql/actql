@@ -89,11 +89,18 @@ await writeFile(join(root, 'source.environment.json'),
   canonicalText(sourceEnvironment));
 await writeFile(join(root, 'smoke.mjs'), `
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 globalThis.fetch = () => { throw new Error('NetworkOnPackedLocalRun'); };
 assert.throws(() => import.meta.resolve('@actql/local-node/effect-run'),
   {code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+for (const path of [
+  'host-node/client-request-journal.mjs', 'host-node/sqlite-checkpoint-journal.mjs',
+  'host-node/sqlite-effect-ledger.mjs', 'store-local/publication-store.mjs',
+  'store-local/delivery-attempt-index.mjs',
+]) {
+  assert.equal(existsSync('./node_modules/@actql/local-node/adapters/' + path), false, path);
+}
 const {checked} = await import('./node_modules/@actql/local-node/adapters/' +
   'host-common/runtime-result.mjs');
 const owner = await import('@actql/local-node/runtime');

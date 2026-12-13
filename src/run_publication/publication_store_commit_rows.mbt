@@ -6,6 +6,25 @@ struct PublicationCommitStoreRows {
 }
 
 ///|
+/// Empty inventories may complete only on the admitted final Effect chain.
+pub fn PublicationCommitPreparation::effect_without_results(
+  self : Self,
+  view : PublicationCommitReadView,
+) -> Bool {
+  guard self.read_view_inputs(view) is Ok(inputs) &&
+    self.checked_effectful_receipt is Some(receipt) &&
+    physical_equal(receipt, inputs.computation.receipt) else {
+    return false
+  }
+  inputs.bindings.is_empty() && inputs.computation.definitions.is_empty()
+}
+
+///|
+pub fn PublicationCommitStoreRows::effect_without_results(self : Self) -> Bool {
+  self.preparation.effect_without_results(self.view)
+}
+
+///|
 /// Borrow the single retention contract issued for the captured results.
 pub fn PublicationCommitStoreRows::captured_result_retention(
   self : Self,

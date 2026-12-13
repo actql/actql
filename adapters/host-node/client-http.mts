@@ -149,8 +149,14 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
   catch { invalid('InvalidClientRequest'); }
 }
 
+export class EffectResumeAuthorizationDenied extends Error {
+  readonly code = 'ExecutionAuthorizationDenied';
+
+  constructor() {super('ExecutionAuthorizationDenied');}
+}
+
 function responseCode(error: ErrorCode | null | undefined) {
-  if (error?.code === 'RunStateAccessDenied' ||
+  if (error instanceof EffectResumeAuthorizationDenied || error?.code === 'RunStateAccessDenied' ||
       error?.code === 'EffectEvidenceAccessDenied' ||
       error?.code === 'RunObservationAccessDenied' ||
       error?.code === 'StaticExplanationAccessDenied' ||

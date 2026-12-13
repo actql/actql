@@ -1,6 +1,5 @@
 import {checked} from '../host-common/runtime-result.mjs';
-import {captureCompletedEffectfulComputationEvidence, issueCompletedEffectfulComputationEvidence}
-  from '../host-common/completed-run-publication.mjs';
+import {captureCompletedEffectfulComputationEvidence} from '../host-common/completed-run-publication.mjs';
 import {verifyPinnedEffectPlan} from './effect-plan-verify.mjs';
 import {prepareInstalledEffectRequestChild} from './installed-effect-plan.mjs';
 import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
@@ -14,7 +13,7 @@ import type {createInstalledRowEffectCapability, createInstalledRowEffectTargetA
 import type {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import type {createInstalledRowEffectClaims} from './installed-row-effect-claims.mjs';
 import type {InstalledRowPreviewMatches} from './installed-row-effect-commit.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {createInstalledRowEffectPhysicalRoute, EffectTargetMemberRuntime} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import type {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
@@ -31,7 +30,7 @@ type Member = RowMember & Readonly<{stageIndex: number}>;
 type RowOptions = Parameters<typeof createInstalledRowEffectCaptureRows<Member>>[0];
 type Values = ReturnType<typeof createInstalledRowEffectCaptureValues>;
 type Effect = Pick<ReturnType<typeof effectApplicationControl>, 'admitPreviewIdentity' | 'dispatchKeyCid'>;
-type EffectCapture = Parameters<typeof issueCompletedEffectfulComputationEvidence>[0];
+type EffectCapture = Parameters<typeof captureCompletedEffectfulComputationEvidence>[0];
 type VerifyPlan = Parameters<typeof verifyPinnedEffectPlan>[0];
 type Claims = ReturnType<typeof createInstalledRowEffectClaims<Member>>;
 type ClaimInput = Parameters<Claims['claimsOf']>[0];
@@ -40,7 +39,6 @@ type RouteInput = Parameters<Route>[0];
 type Context = ReturnType<typeof createInstalledRowEffectPreviewContext<Member, never>>;
 type Preview = ReturnType<typeof createInstalledRowEffectPreview<Member>>;
 type PreviewInput = Parameters<Preview>[0];
-type Ledger = Parameters<ReturnType<Route>['bindDispatch']>[0];
 type ReadOperations = ReturnType<typeof createInstalledRowEffectReadOperations<Member>>;
 type BaseCapture = Parameters<typeof prepareInstalledRowEffectCaptureInputs>[0];
 type SourceInputs = Parameters<typeof preparePinnedEffectSourceSet>[0];
@@ -83,7 +81,7 @@ type EffectIntent = Pick<EffectCapture, 'runDefinition' | 'invocation' | 'admiss
   effectInputRetention: SourceInputs['retention'];
   runDefinition: EffectCapture['runDefinition'] & Readonly<{identity: string}>;
   sourceFreeInvocationOriginal?: unknown; localEvidenceContext: SourceInputs['localEvidenceContext'];
-  request: unknown; attempt: unknown; now?: unknown;
+  request: unknown; attempt: unknown;
 }>;
 type PreflightEffect = Parameters<Context['basePreflight']>[0]['effects'][number];
 type BodyRow = NonNullable<RouteInput['previewRows']>[number][number] & PreflightEffect['changes'][number];
@@ -119,62 +117,40 @@ type StageControls = Readonly<{
   resourceFields: RowOptions['resourceFields']; matchesPreview: InstalledRowPreviewMatches;
   retainPinnedEffectDependencyPayloads: typeof retainPinnedEffectDependencyPayloads;
   preparePinnedEffectSourceHoldings: typeof preparePinnedEffectSourceHoldings;
-  effect: Effect; openLedger(identity: unknown, construction: RowOptions['controlConstruction']): Ledger;
+  effect: Effect;
   physicalRoute: Route; authorPreview: Preview; footprintOf: ReturnType<typeof createInstalledRowEffectFootprint<Member>>;
   scopes: ReturnType<typeof createInstalledRowEffectMembers>['scopes'];
 }> & ReadOperations & Pick<Requests, 'requestEntry' | 'requestsOf'> & Values & Pick<Context, 'basePreflight' | 'continuationOf'> & Claims &
   Pick<ReturnType<typeof createInstalledRowEffectCapability<Member>>, 'admitCapability'>;
 
-type Computation = Awaited<ReturnType<typeof issueCompletedEffectfulComputationEvidence>>;
-type CaptureClaims = ReturnType<Claims['claimsOf']>;
+type Computation = Awaited<ReturnType<typeof captureCompletedEffectfulComputationEvidence>>['computation'];
 type ApplyPreview = ReturnType<Effect['admitPreviewIdentity']>;
 type Scopes = ReturnType<StageControls['scopes']>;
-type OpenRoute = ReturnType<Route>;
-type CaptureResult = Readonly<{
+export type JournalEffectCapture = Readonly<{
   preview: EffectCapture['preview']; computation: Computation; storedResults: StageInputs['storedResults'];
-  apply: Readonly<{
-    moon: Runtime; capturedInputs: unknown;
-    preflight: ReturnType<Context['basePreflight']> & Readonly<{proofs: readonly unknown[]}>;
-    ledger: Ledger; members: CaptureClaims; maxFrontierWork: number;
-    refreshPreflight: OpenRoute['current']; bindDispatch: ReturnType<OpenRoute['bindDispatch']>;
-    authorization: Readonly<{gate: StageOwner['authorization']; scopes: Scopes}>;
-  }>;
-  receipt: Readonly<{
-    ledger: Ledger; preview: ApplyPreview; commonMoon: Runtime; publicationPreview: EffectCapture['preview'];
-    authorizeEvidenceRead(): Promise<boolean>;
-    members: readonly Readonly<{rowOwners: readonly Readonly<{claim: CaptureClaims[number]['claims'][number]}>[]; replayed: boolean}>[];
-    limits: EffectIntent['contractLimits'];
-  }>;
-  publication: Pick<StageInputs, 'execution' | 'store' | 'storedResults' | 'control'> &
-    Pick<EffectIntent, 'request' | 'attempt' | 'contractLimits' | 'now'> &
-    Readonly<{computation: Computation; preview: EffectCapture['preview']; ledger: Ledger}>;
+  captureWire: string;
+  ledgerPreview: ApplyPreview;
+  prepareDirectDispatch?: ReturnType<Route>['prepareDirectDispatch'];
+  apply: Omit<CapturedEffectAuthorization, 'authorization' | 'signal'>;
+  publication: Pick<EffectIntent, 'contractLimits'>;
   scopes: Scopes; continuationWire: ReturnType<Context['continuationOf']>;
-  releaseInputs(): Promise<void>; dispose(): Promise<void>;
+  releaseInputs(): Promise<void>;
 }>;
-
-export type JournalEffectCapture =
-  Pick<CaptureResult, 'preview' | 'computation' | 'storedResults' | 'scopes' | 'continuationWire' | 'releaseInputs'> &
-  Readonly<{
-    captureWire: string;
-    ledgerPreview: ApplyPreview;
-    prepareDirectDispatch?: OpenRoute['prepareDirectDispatch'];
-    apply: Omit<CapturedEffectAuthorization, 'authorization' | 'signal'>;
-    publication: Pick<CaptureResult['publication'], 'contractLimits'>;
-  }>;
 
 export function createInstalledRowEffectCaptureStage({
   moon, fail, ownerOf, runLimits, prepareCredentialOperation, recipeOf, singular, cid, exportLimits,
   preparePinnedEffectSourceSet, guarded, targeted, checkSubject, decideTargetRead, describeMember,
   commandContentBorrower, resourceFields, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
   observeRows, checkRows, admitCapability, footprintOf, retainPinnedEffectDependencyPayloads, authorPreview,
-  matchesPreview, effect, preparePinnedEffectSourceHoldings, openLedger, claimsOf, physicalRoute,
+  matchesPreview, effect, preparePinnedEffectSourceHoldings, claimsOf, physicalRoute,
   orderedSourceIndexes, basePreflight, scopes, continuationOf,
 }: StageControls) {
   async function captureStage({control, store, execution, checkedHost,
     prepared, identity, plan, previewContext, unit, members,
     runInvocationCid, dispatches, requestScope, storedResults, signal,
     targetReads, contentOwner, managedEffect, updateTargetSelections, retainEffectSource, retainEffectDependency,
-    own, ownInputs, ownChildren, assertCurrent, retainEffectCapture}: StageInputs): Promise<CaptureResult | JournalEffectCapture> {
+    own, ownInputs, ownChildren, assertCurrent, retainEffectCapture}: StageInputs): Promise<JournalEffectCapture> {
+    if (retainEffectCapture === undefined) fail('ClientExecutionProfileUnsupported');
     let sourceSet: SourceSet | undefined;
     let createOriginals: ReturnType<Preview['memberOriginal']>[] | undefined;
     let entries: Entries | undefined;
@@ -381,10 +357,7 @@ export function createInstalledRowEffectCaptureStage({
         .map(({name, wire}) => ({name, wire: wire!})),
       effectSourceHoldings: holdings, connectorRecovery,
       contractLimits: plan.contractLimits, signal};
-    const retained = retainEffectCapture === undefined
-      ? {computation: await issueCompletedEffectfulComputationEvidence(captureInput)}
-      : await captureCompletedEffectfulComputationEvidence(captureInput);
-    const {computation} = retained;
+    const {computation, wire: captureWire} = await captureCompletedEffectfulComputationEvidence(captureInput);
     assertCurrent?.();
     for (const payload of sourceSet.payloads) {
       if (!childrenPending() && payload.prepared!.status().pending) await payload.prepared!.release();
@@ -409,36 +382,11 @@ export function createInstalledRowEffectCaptureStage({
       ...basePreflight({effects: body.effects, members, requestScope, limits, keys: preview.keys})};
     const authorizationScopes = scopes(members);
     const apply = {moon, capturedInputs: previewInputs, preflight,
-      members: claims, maxFrontierWork: limits.maxFrontierWork,
-      refreshPreflight: route.current,
-      authorization: {gate: singular?.authorization, scopes: authorizationScopes}};
-    const common = {preview: admittedPreview, computation, storedResults, scopes: authorizationScopes,
+      members: claims, maxFrontierWork: limits.maxFrontierWork, refreshPreflight: route.current};
+    return Object.freeze({preview: admittedPreview, computation, storedResults, scopes: authorizationScopes,
       continuationWire: continuationOf(plan, unit, members, dispatches, updateTargetSelections !== undefined),
-      releaseInputs};
-    if ('wire' in retained) {
-      return Object.freeze({...common, captureWire: retained.wire, ledgerPreview: applyPreview,
-        prepareDirectDispatch: route.prepareDirectDispatch, apply,
-        publication: {contractLimits: plan.contractLimits}});
-    }
-    const ledger = openLedger(identity, controlConstruction);
-    try {
-      return Object.freeze({...common,
-        apply: {...apply, ledger, bindDispatch: route.bindDispatch(ledger)},
-        receipt: {ledger, preview: applyPreview, commonMoon: moon,
-          publicationPreview: admittedPreview,
-          authorizeEvidenceRead: async () => true,
-          members: claims.map(member => ({rowOwners: member.claims.map(
-            claim => ({claim})), replayed: false})),
-          limits: plan.contractLimits},
-        publication: {execution, store, storedResults, control, computation,
-          preview: admittedPreview, ledger, request: plan.request,
-          attempt: plan.attempt, contractLimits: plan.contractLimits,
-          now: plan.now},
-        dispose: async () => { await releaseInputs(); ledger.close(); }});
-    } catch (error) {
-      ledger.close();
-      throw error;
-    }
+      releaseInputs, captureWire, ledgerPreview: applyPreview,
+      prepareDirectDispatch: route.prepareDirectDispatch, apply, publication: {contractLimits: plan.contractLimits}});
   }
 
   return captureStage;

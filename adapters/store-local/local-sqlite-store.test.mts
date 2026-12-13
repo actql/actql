@@ -489,6 +489,60 @@ test('a lost COMMIT reply leaves one committed write for a fresh exact observati
   assert.equal(writes, 1);
 });
 
+for (const rollbackLost of [false, true]) {
+  test(`combined Journal fences an unacknowledged COMMIT${rollbackLost ? ' when ROLLBACK fails' : ' but stays usable after ROLLBACK'}`, t => {
+    const {database, path, sameFile} = fixture(t);
+    const store = bindLocalSqliteStore(database, () => undefined, {
+      role: 'combined', kind: 'fresh', profile, seed: seedUsage,
+    });
+    const exec = database.exec;
+    const commitFailure = new Error('Original COMMIT refused');
+    const rollbackFailure = new Error('Original ROLLBACK refused');
+    const statements: string[] = [];
+    database.exec = function(sql) {
+      statements.push(sql);
+      if (sql === 'COMMIT') throw commitFailure;
+      if (sql === 'ROLLBACK' && rollbackLost) throw rollbackFailure;
+      exec.call(this, sql);
+    };
+    let observedFailure: unknown;
+    let observedUsability: boolean | undefined;
+    assert.throws(() => store.write(rows => rows.insert(target, wire), (failure, usable) => {
+      observedFailure = failure;
+      observedUsability = usable;
+    }), failure => {
+      assert(failure instanceof Error);
+      assert.equal(failure, observedFailure);
+      assert.equal(failure.cause, commitFailure);
+      assert.equal(Reflect.get(failure, 'code'), 'LocalSqliteStoreCommitOutcomeUnknown');
+      assert.equal(Reflect.get(failure, 'outcome'), 'unknown');
+      assert.equal(Reflect.get(failure, 'rollbackCause'), rollbackLost ? rollbackFailure : undefined);
+      assert.equal(Reflect.get(failure, 'connectionUsable'), !rollbackLost);
+      assert.equal(observedUsability, !rollbackLost);
+      return true;
+    });
+    assert.deepEqual(statements, ['BEGIN IMMEDIATE', 'COMMIT', 'ROLLBACK']);
+    assert.equal(database.isTransaction, rollbackLost);
+    const read = (owner: typeof store) => owner.read(rows => rows.observe({kind: 'key', key: target}));
+    if (rollbackLost) {
+      assert.throws(() => store.read(() => assert.fail('read entered after rollback failure')),
+        {code: 'LocalSqliteStoreConnectionUnusable'});
+      assert.throws(() => store.write(() => assert.fail('write entered after rollback failure')),
+        {code: 'LocalSqliteStoreConnectionUnusable'});
+      assert.deepEqual(statements, ['BEGIN IMMEDIATE', 'COMMIT', 'ROLLBACK']);
+    } else {
+      database.exec = exec;
+      assert.equal(read(store), undefined);
+    }
+    database.close();
+
+    using reopened = new DatabaseSync(path);
+    const cold = bindLocalSqliteStore(reopened, () => undefined, {role: 'combined', kind: 'existing', profile});
+    assert.equal(sameFile(), true);
+    assert.equal(read(cold), undefined);
+  });
+}
+
 test('a read loan refuses every mutation with the original rows and capacity unchanged', t => {
   const {database} = fixture(t);
   const material = {namespace: target.namespace, key: 'reservation'};

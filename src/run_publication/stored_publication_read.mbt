@@ -68,11 +68,14 @@ fn[E] load_stored_publication(
     max_workspace <= 0 {
     return Err(Bounds)
   }
-  let projected = match project_public_index_read(index) {
+  let projected = match project_publication_index_audit(index) {
     Ok(value) => value
     Err(_) => return Err(References)
   }
-  if projected.namespace_id != namespace_id ||
+  if (
+      projected.durable_result_binding_cids.is_empty() && effect_preview is None
+    ) ||
+    projected.namespace_id != namespace_id ||
     projected.authority_scope_cid != authority_scope_cid ||
     projected.run_definition_cid != definition_cid ||
     (
@@ -925,6 +928,7 @@ pub fn[E] read_committed_publication(
     root.authority_scope_cid != scope.authority_scope_cid ||
     root.run_definition_cid != scope.run_definition_cid ||
     (effect_preview is Some(cid) && !valid_contract_cid(cid)) ||
+    (!head.has_results() && effect_preview is None) ||
     (
       original_request is Some(request) &&
       project_publication_request_context(request) != Ok(scope)
@@ -958,7 +962,25 @@ pub fn[E] read_committed_publication(
     fund_inventory,
     Some(head.request_cid),
     original_request,
-  )
+  ).bind(owner => {
+    if head.has_results() {
+      return Ok(owner)
+    }
+    guard owner.inputs is Some(inputs) &&
+      owner.checked_effectful_receipt is Some(receipt) &&
+      inputs.bindings.is_empty() &&
+      inputs.computation.definitions.is_empty() &&
+      inputs.computation.invocation.identity == root.invocation_cid &&
+      inputs.computation.manifest.identity == root.manifest_cid &&
+      receipt.identity == head.receipt_cid &&
+      inputs.computation.captured_run.identity == head.capture_cid &&
+      inputs.attempt.identity == head.attempt_cid &&
+      public_index_committed_at(inputs.index_entry) == Some(head.committed_at) else {
+      owner.cancel()
+      return Err(References)
+    }
+    Ok(owner)
+  })
 }
 
 ///|

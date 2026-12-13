@@ -12,7 +12,7 @@ import {withEffectFixturePreparationDiagnostic} from '../../../scripts/fixtures/
 import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../host-common/runtime-result.mjs';
 import {runtimeCore} from '../../host-common/runtime-core.mjs';
-import {installNodeClientEffectRun} from '../client-effect-run.mjs';
+import {installNodeClientEffectRun} from './retired-client-effect-run.fixture.mjs';
 import {openClientRequestJournal} from '../client-request-journal.mjs';
 import {completeCapturedEffectRun, completeRecoveredEffectRun,
   recoverAdmittedEffectRun, runCapturedEffectComputation} from '../entry.mjs';

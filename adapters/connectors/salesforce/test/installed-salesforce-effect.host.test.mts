@@ -7,7 +7,8 @@ import './update-effect.acceptance.test.mjs';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {mkdir, mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
+import fsPromises, {mkdir, mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -16,7 +17,7 @@ import test, {type TestContext} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {connect, getSubmissionOutcome, type CheckpointSummary, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson, createLocalAuthorizationGate} from '../../../host-node/local-account-config.mjs';
 import {submittedRequestId} from '../../../host-node/fixtures/submitted-request-id.mjs';
 import {openInstalledRemoteHttpHost} from
   '../../../host-node/embedded-local.mjs';
@@ -28,15 +29,14 @@ import {effectProgram, installedEffect, moon, salesforceMoon} from
   './installed-salesforce-effect.fixture.mjs';
 import {installSalesforceAuthorization, installedSalesforceSiteBinding,
   loadInstalledSalesforceSite} from '../host/installed-salesforce-site.mjs';
-import type {createAuthorizationGate} from '../../../host-common/authorization-gate.mjs';
+import type {createAuthorizationGate, requireAuthorizedDispatch} from '../../../host-common/authorization-gate.mjs';
 import {createHostObservationConnection} from '../../../host-common/observation.mjs';
 import {recordCheckpointApproval} from '../../../host-common/checkpoint-approval.mjs';
-import {releaseCompletedRunPreparedPayloads, isCompletedEffectfulPublicationCleanupFailure} from
-  '../../../host-common/completed-run-publication.mjs';
-import {completeInterruptedEffectRun} from '../../../host-node/effect-run-completion.mjs';
+import {releaseCompletedRunPreparedPayloads} from '../../../host-common/completed-run-publication.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from
   '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
+import {unusedNotionFixture} from '../../../host-node/fixtures/unused-notion-source.fixture.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type FixtureOptions = NonNullable<Parameters<typeof installedEffect>[1]>;
@@ -46,37 +46,20 @@ type EffectSite = ReturnType<typeof createInstalledEffectSite>;
 type EffectHooks = ReturnType<typeof salesforceEffectSiteHooks>;
 type ExecuteFacts = Parameters<EffectSite['execute']>[0];
 type ResumeFacts = Parameters<EffectSite['resume']>[0];
-type ExecutionResult = Awaited<ReturnType<EffectSite['execute']>>;
-type ExecutionCustody = Parameters<ExecuteFacts['retainExecution']>[0];
 type SiteCapture = Awaited<ReturnType<EffectHooks['prepareCaptured']>>;
-type CapturedStage = Extract<SiteCapture, {receipt: unknown}>;
+type JournalCapture = Extract<SiteCapture, {captureWire: string}>;
+type JournalResultOwner = NonNullable<JournalCapture['storedResults']['results'][number]['prepared']>;
 type HookFacts = Parameters<EffectHooks['prepareCaptured']>[0];
-function capturedReceiptStage(stage: SiteCapture): CapturedStage {
-  assert.ok(stage !== undefined && 'receipt' in stage);
-  return stage;
-}
-type RefreshInput = Parameters<CapturedStage['apply']['refreshPreflight']>[0];
-type StoredResultOwner = CapturedStage['storedResults']['results'][number]['prepared'];
-type PublicationExecution = NonNullable<CapturedStage['publication']['execution']>;
-type OpenComputation = ExecuteFacts['openComputation'];
-type StoreCapacity = {storedBytes: number | bigint; objectCount: number};
-type Store = ExecuteFacts['store'] & {status(): StoreCapacity};
-type FactSet = ExecuteFacts & ResumeFacts;
-type Editable<T> = {-readonly [Key in keyof T]: T[Key]};
-type EffectPath = 'execute' | 'resume';
-type CleanupOwner = {close(): unknown; cleanup?(): unknown; cleanupPending?(): boolean};
-type OwnerCalls = {name: string; close: number; cleanup: number; completed: boolean};
-type CaptureTrace = {failure?: CleanupFailure; prepared: StoredResultOwner[]; stage?: CapturedStage;
-  custody?: ExecutionCustody; result?: ExecutionResult; terminalRelease?: boolean; store?: Store};
 type Diagnostic = {name: string; detail: unknown};
 type GateResult = 'allow' | 'deny' | 'delegate';
 type Configuration = {commit?: GateResult; read?: GateResult; denied?: string[]};
 type SiteFault = {hooks?(hooks: EffectHooks): EffectHooks;
   facts?<T extends object>(facts: T, path: 'execute' | 'resume'): T;
-  observeResult?(result: ExecutionResult): unknown; observeFailure?(error: unknown): unknown};
+  observeFailure?(error: unknown): unknown};
 type Decide = NonNullable<NonNullable<Parameters<typeof createAuthorizationGate>[0]>['decide']>;
 type DecisionCall = {view: Parameters<Decide>[0]; signal: AbortSignal; settle(value: unknown): void};
-type RemoteOptions = Partial<Pick<HostOptions, 'beforeDispatch' | 'observation'>> &
+type RemoteOptions = Partial<Pick<HostOptions, 'beforeDispatch' | 'observation' |
+  'sourceProfilePaths' | 'resolveSourceSecret'>> &
   {decide?: Decide; resumeAfterAnswer?: boolean; configuration?: string; loseResolveReply?: boolean;
     decisionOptions?: Partial<HostAuthorization>; instrument?: SiteFault; combinedSite?: boolean};
 type Client = Awaited<ReturnType<typeof connect>>;
@@ -156,7 +139,7 @@ const tokens = new Map([['owner-token', owner],
 
 // One Host process over `directory` with the installed Effect as loaded now.
 async function remoteHost(t: TestContext, installation: Installation, directory: string, {configuration,
-  resumeAfterAnswer = true, beforeDispatch, decide, loseResolveReply = false,
+  resumeAfterAnswer = true, beforeDispatch, decide, loseResolveReply = false, sourceProfilePaths, resolveSourceSecret,
   decisionOptions = {}, instrument, combinedSite = false, observation}: RemoteOptions = {}) {
   // The Host and its installed Site run under the same account text.
   const effect = await installation.load({
@@ -170,9 +153,7 @@ async function remoteHost(t: TestContext, installation: Installation, directory:
   const effectInstallation = combinedSite ? site : {...site,
     async execute(facts: ExecuteFacts) {
       try {
-        const result = await site.execute(instrument?.facts?.(facts, 'execute') ?? facts);
-        instrument?.observeResult?.(result);
-        return result;
+        return await site.execute(instrument?.facts?.(facts, 'execute') ?? facts);
       }
       catch (error) { instrument?.observeFailure?.(error); throw error; }
     },
@@ -189,7 +170,7 @@ async function remoteHost(t: TestContext, installation: Installation, directory:
     host = await openInstalledRemoteHttpHost({
     directory: join(directory, 'state'),
     authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
-    beforeDispatch, effectInstallation, observation,
+    beforeDispatch, effectInstallation, observation, sourceProfilePaths, resolveSourceSecret,
     authorization: {accountConfiguration: configuration, reviewers,
       ...(combinedSite ? {} : {decide}),
       ...decisionOptions,
@@ -305,25 +286,35 @@ async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
   return answered.signed;
 }
 
-async function approvedSetResumes(t: TestContext, targets: string[], combinedSite = false, observeHost = false) {
+async function approvedSetResumes(t: TestContext, targets: string[], observeHost = false) {
     const x = await setup(t, {targets});
     const root = join(x.directory, 'state');
-    const verifyOpens = combinedSite ? observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')) : undefined;
-    if (verifyOpens !== undefined) t.after(verifyOpens);
+    t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
     const events: string[] = [];
     const observation = () => observeHost
       ? (createHostObservationConnection({deliver(record) {events.push(record.event);}}) as HostOptions['observation']) : undefined;
     x.installation.org.setTargetName('observed-before');
-    const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-a', combinedSite, observation());
+    const {execution, checkpoint, submissionRef} = await heldSet(t, x, 'salesforce-set-a', true, observation());
+    assert.equal(checkpoint.phase, 'commit');
     // Previewed, read and held: nothing written before approval.
     assert.equal(writesOf(x.installation.org).length, 0);
-    await answer(t, x, checkpoint, 'approved',
-      execution.ref.authorityScopeCid, combinedSite, observation());
+    const signed = await answer(t, x, checkpoint, 'approved',
+      execution.ref.authorityScopeCid, true, observation());
     assert.equal(writesOf(x.installation.org).length, 0);
+    const barrier = Promise.withResolvers<void>();
+    let dispatchRef: Execution['ref'] | undefined;
     const resumed = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration, combinedSite, observation: observation()});
-    const attached = await (await resumed.as('owner-token'))
-      .attach(execution.ref);
+      {configuration: x.configuration, combinedSite: true, observation: observation(),
+        beforeDispatch(ref) {
+          dispatchRef = ref;
+          return barrier.promise;
+        }});
+    try {
+      assert.deepEqual(await waitFor(() => dispatchRef), execution.ref);
+      assert.equal(writesOf(x.installation.org).length, 0);
+    } finally { barrier.resolve(); }
+    const client = await resumed.as('owner-token');
+    const attached = await client.attach(execution.ref);
     await waitFor(async () => (await attached.status()).status ===
       'succeeded');
     assert.deepEqual(writesOf(x.installation.org).map(item =>
@@ -331,20 +322,26 @@ async function approvedSetResumes(t: TestContext, targets: string[], combinedSit
     targets.flatMap(resource => ids.map(id => `${resource}/${id}`)).sort());
     assert.deepEqual(await attached.result('answer').all(),
       ids.map(id => ({id})));
+    const replayed = await client.startSource(x.program, {format: 'json', submissionRef});
+    assert.deepEqual(replayed.ref, execution.ref);
+    const repeated = await (await resumed.as('reviewer-token')).resolveCheckpoints(signed);
+    assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
+    assert.equal(writesOf(x.installation.org).length, 2 * targets.length);
     await resumed.close();
     // Another restart: the same published Run, no further write.
     const again = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration, combinedSite, observation: observation()});
+      {configuration: x.configuration, combinedSite: true, observation: observation()});
     const final = await (await again.as('owner-token')).attach(execution.ref);
     assert.equal((await final.status()).status, 'succeeded');
+    assert.deepEqual(await final.result('answer').all(), ids.map(id => ({id})));
     assert.equal(writesOf(x.installation.org).length, 2 * targets.length);
     if (observeHost) await waitFor(() => events.includes('segment_ended'));
     await again.close();
-    if (combinedSite) await assertNoLegacyModelDatabases(root);
+    await assertNoLegacyModelDatabases(root);
 }
 
 test('an approved Salesforce Effect Set resumes after a restart and publishes once',
-  t => approvedSetResumes(t, ['Test_Record__c'], true));
+  t => approvedSetResumes(t, ['Test_Record__c']));
 
 for (const denied of [false, true]) {
   test(`public HTTPS Effect ${denied ? 'refuses' : 'waits for'} the Host dispatch barrier`, async t => {
@@ -402,14 +399,43 @@ for (const denied of [false, true]) {
   });
 }
 
-test('an immediate Salesforce Effect permit publishes once without a review', async t => {
-  const x = await setup(t, {commit: 'allow'});
+for (const useDecider of [false, true]) {
+test(useDecider ? 'an installed Effect decider permits an exact commit without a Checkpoint'
+  : 'an immediate Salesforce Effect permit publishes once without a review', async t => {
+  const x = await setup(t, {commit: useDecider ? 'delegate' : 'allow', targets: resources});
+  const sourceProfilePaths = await Promise.all([
+    unusedNotionFixture(x.directory, 'unused-first'),
+    unusedNotionFixture(x.directory, 'unused-second'),
+    unusedNotionFixture(x.directory, 'unused-third'),
+  ]);
+  const root = join(x.directory, 'state');
+  t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+  const account = JSON.parse(x.configuration) as {
+    entries: {entry_id: string; resource: {any_of: string[]}}[];
+  };
+  const acceptance = account.entries.find(entry => entry.entry_id === 'run-acceptance');
+  assert.ok(acceptance);
+  acceptance.resource.any_of = ['installed-multi-acquired'];
+  let sourceSecretReads = 0;
+  const decidedResources: string[] = [];
+  const decide: Decide = view => {
+    assert.equal(view.boundary, 'effect_commit');
+    assert.equal(view.tuple.operation, 'effect');
+    decidedResources.push(view.tuple.resource);
+    return {decision: 'permit', subject: view.subject, authority: 'reviewer',
+      claims: view.requiredClaims};
+  };
   const open = () => remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, combinedSite: true});
+    {configuration: canonicalJson(account), combinedSite: true, sourceProfilePaths,
+      decisionOptions: useDecider ? {answeringAuthorities: ['reviewer'], decide} : undefined,
+      resolveSourceSecret() {
+        sourceSecretReads++;
+        assert.fail('A source-free Effect must not resolve a Source secret');
+      }});
   const host = await open();
   const owner = await host.as('owner-token');
-  const run = await owner.startSource(x.program, {format: 'json',
-    submissionRef: owner.newSubmission({nonce: 'salesforce-direct-permit'})});
+  const submissionRef = owner.newSubmission({nonce: 'salesforce-direct-permit'});
+  const run = await owner.startSource(x.program, {format: 'json', submissionRef});
   await waitFor(async () => {
     const {status} = await run.status();
     assert.notEqual(status, 'waiting_checkpoint');
@@ -417,13 +443,103 @@ test('an immediate Salesforce Effect permit publishes once without a review', as
     return status === 'succeeded';
   });
   assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
-  assert.equal(writesOf(x.installation.org).length, ids.length);
+  const sent = () => writesOf(x.installation.org).map(({path, body}) =>
+    ({target: path!.split('/').slice(-2).join('/'), body})).sort((a, b) => a.target.localeCompare(b.target));
+  const expected = resources.flatMap(resource => ids.map(id =>
+    ({target: `${resource}/${id}`, body: JSON.stringify({Name: id})})));
+  assert.deepEqual(sent(), expected);
+  assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
   await host.close();
   const again = await open();
-  const saved = await (await again.as('owner-token')).attach(run.ref);
+  const restored = await again.as('owner-token');
+  const original = await restored.lookupSubmission(submissionRef);
+  assert.equal(original.kind, 'ready');
+  assert.deepEqual(original.submissionRef, submissionRef);
+  assert.deepEqual(original.admission.ref, run.ref);
+  const saved = await restored.attach(original.admission.ref);
+  assert.equal((await saved.status()).status, 'succeeded');
   assert.deepEqual(await saved.result('answer').all(), ids.map(id => ({id})));
-  assert.equal(writesOf(x.installation.org).length, ids.length);
+  assert.deepEqual(sent(), expected);
   await again.close();
+  assert.equal(sourceSecretReads, 0);
+  assert.deepEqual(decidedResources.sort(), useDecider ? [...resources].sort() : []);
+  await assertNoLegacyModelDatabases(root);
+});
+}
+
+test('a denied Salesforce Effect remains failed after reopening without retaining inputs', async t => {
+  const x = await setup(t, {commit: 'deny', targets: resources});
+  const root = join(x.directory, 'state');
+  t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+  const open = () => remoteHost(t, x.installation, x.directory,
+    {configuration: x.configuration, combinedSite: true});
+  const host = await open();
+  const client = await host.as('owner-token');
+  const original = await client.startSource(x.program, {format: 'json',
+    submissionRef: client.newSubmission({nonce: 'salesforce-direct-denial'})});
+  const state = await waitFor(async () => {
+    const current = await original.status();
+    return current.status === 'failed' ? current : undefined;
+  });
+  assert.equal(state.result_available, false);
+  assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
+  assert.deepEqual(writesOf(x.installation.org), []);
+  assert.equal((await host.close())?.storeCleanupPending, false);
+  assert.deepEqual(await retained(x, {beforeCapture: true}), {holdings: [], objects: []});
+
+  const reopened = await open();
+  const same = await (await reopened.as('owner-token')).attach(original.ref);
+  assert.deepEqual(same.ref, original.ref);
+  assert.equal((await same.status()).status, 'failed');
+  assert.deepEqual(writesOf(x.installation.org), []);
+  await reopened.close();
+  await assertNoLegacyModelDatabases(root);
+});
+
+test('terminal Checkpoints retire captured Effect payloads after restart', async t => {
+  for (const outcome of ['cancel', 'reject', 'approved-cancel']) {
+    await t.test(outcome, async child => {
+      const x = await setup(child, {targets: resources});
+      const verifyOpens = observeLegacyModelDatabaseOpens(join(x.directory, 'state', 'state', 'client.sqlite3'));
+      child.after(verifyOpens);
+      const {execution, checkpoint} = await heldSet(child, x, 'effect-retire-' + outcome, true);
+      const captured = await retained(x);
+      assert.ok(captured.holdings.length > 0);
+      assert.ok(captured.objects.length > 0);
+      const host = await remoteHost(child, x.installation, x.directory, {
+        configuration: x.configuration, resumeAfterAnswer: false, combinedSite: true,
+      });
+      const run = await (await host.as('owner-token')).attach(execution.ref);
+      if (outcome !== 'reject') {
+        await waitFor(async () => (await run.status()).control?.physical_stop === 'confirmed');
+      }
+      if (outcome !== 'cancel') {
+        const reviewer = await host.as('reviewer-token');
+        const decision = outcome === 'reject' ? 'rejected' : 'approved';
+        const answered = await reviewer.resolveCheckpoints([{checkpoint, decision}],
+          {signer: {...signer, authorityScopeCid: execution.ref.authorityScopeCid}});
+        assert.deepEqual(answered.results.map(item => item.status), ['committed']);
+      }
+      if (outcome !== 'reject') {
+        const cancelled = await run.cancel();
+        assert.equal(cancelled.kind, 'accepted');
+        assert.equal(cancelled.cancellation.kind, 'accepted');
+        assert.deepEqual(cancelled.cancellation.ref, execution.ref);
+      }
+      await waitFor(async () => ['failed', 'cancelled'].includes((await run.status()).status));
+      assert.equal(writesOf(x.installation.org).length, 0);
+      await host.close();
+      const reopened = await remoteHost(child, x.installation, x.directory, {
+        configuration: x.configuration, combinedSite: true,
+      });
+      const same = await (await reopened.as('owner-token')).attach(execution.ref);
+      assert.deepEqual(same.ref, execution.ref);
+      assert.ok(['failed', 'cancelled'].includes((await same.status()).status));
+      assert.deepEqual(await retained(x), {holdings: [], objects: []});
+      assert.equal(writesOf(x.installation.org).length, 0);
+      await reopened.close();
+    });
+  }
 });
 
 for (const cancellation of ['run', 'request'] as const) {
@@ -478,52 +594,6 @@ for (const cancellation of ['run', 'request'] as const) {
   });
 }
 
-test('terminal Checkpoints retire captured Effect payloads after restart', async t => {
-  for (const outcome of ['cancel', 'reject', 'approved-cancel']) {
-    await t.test(outcome, async child => {
-      const x = await setup(child, {targets: resources});
-      const verifyOpens = observeLegacyModelDatabaseOpens(join(x.directory, 'state', 'state', 'client.sqlite3'));
-      child.after(verifyOpens);
-      const {execution, checkpoint} = await heldSet(child, x, 'effect-retire-' + outcome, true);
-      const captured = await retained(x);
-      assert.ok(captured.holdings.length > 0);
-      assert.ok(captured.objects.length > 0);
-      const host = await remoteHost(child, x.installation, x.directory, {
-        configuration: x.configuration, resumeAfterAnswer: false, combinedSite: true,
-      });
-      const run = await (await host.as('owner-token')).attach(execution.ref);
-      if (outcome !== 'reject') {
-        await waitFor(async () => (await run.status()).control?.physical_stop === 'confirmed');
-      }
-      if (outcome !== 'cancel') {
-        const reviewer = await host.as('reviewer-token');
-        const decision = outcome === 'reject' ? 'rejected' : 'approved';
-        const answered = await reviewer.resolveCheckpoints([{checkpoint, decision}],
-          {signer: {...signer, authorityScopeCid: execution.ref.authorityScopeCid}});
-        assert.deepEqual(answered.results.map(item => item.status), ['committed']);
-      }
-      if (outcome !== 'reject') {
-        const cancelled = await run.cancel();
-        assert.equal(cancelled.kind, 'accepted');
-        assert.equal(cancelled.cancellation.kind, 'accepted');
-        assert.deepEqual(cancelled.cancellation.ref, execution.ref);
-      }
-      await waitFor(async () => ['failed', 'cancelled'].includes((await run.status()).status));
-      assert.equal(writesOf(x.installation.org).length, 0);
-      await host.close();
-      const reopened = await remoteHost(child, x.installation, x.directory, {
-        configuration: x.configuration, combinedSite: true,
-      });
-      const same = await (await reopened.as('owner-token')).attach(execution.ref);
-      assert.deepEqual(same.ref, execution.ref);
-      assert.ok(['failed', 'cancelled'].includes((await same.status()).status));
-      assert.deepEqual(await retained(x), {holdings: [], objects: []});
-      assert.equal(writesOf(x.installation.org).length, 0);
-      await reopened.close();
-    });
-  }
-});
-
 test('an expired Effect Checkpoint retires the captured payload', async t => {
   const x = await setup(t);
   const root = join(x.directory, 'state');
@@ -556,10 +626,10 @@ test('an expired Effect Checkpoint retires the captured payload', async t => {
 });
 
 test('an injected Salesforce Effect Site resumes its approved Set through the combined Journal',
-  t => approvedSetResumes(t, resources, true));
+  t => approvedSetResumes(t, resources));
 
 test('an observed Salesforce Effect Set resumes its approval through the combined Journal',
-  t => approvedSetResumes(t, resources, true, true));
+  t => approvedSetResumes(t, resources, true));
 
 test('an approved Salesforce Effect retries transient recovery on the same Host without duplicate writes',
   async t => {
@@ -568,15 +638,52 @@ test('an approved Salesforce Effect retries transient recovery on the same Host 
     await answer(t, x, checkpoint, 'approved', execution.ref.authorityScopeCid, true);
     assert.equal(writesOf(x.installation.org).length, 0);
 
+    const {holdings} = await retained(x);
+    const catalog = join(x.directory, 'state', 'publication', 'physical-holdings');
+    const captureHoldings = [];
+    for (const name of holdings) {
+      const pathname = join(catalog, name);
+      if (JSON.parse(await readFile(pathname, 'utf8')).namespace === 'publication-private') {
+        captureHoldings.push(pathname);
+      }
+    }
+    assert.equal(captureHoldings.length, 1);
+    const [captureHolding] = captureHoldings;
+    const open = fsPromises.open;
+    let captureReads = 0;
+    const mockedOpen = t.mock.method(fsPromises, 'open', async function (...args: Parameters<typeof open>) {
+      if (args[0] === captureHolding && ++captureReads === 1) {
+        assert.equal(writesOf(x.installation.org).length, 0);
+        throw Object.assign(new Error('Temporary capture read failure'), {code: 'EIO'});
+      }
+      return open(...args);
+    });
+    syncBuiltinESMExports();
+    t.after(() => { mockedOpen.mock.restore(); syncBuiltinESMExports(); });
+
     let preparations = 0;
+    let originalCleanupAcknowledgments = 0;
     const instrumentation: RemoteOptions = {configuration: x.configuration, decisionOptions: {leaseMs: 1000}, combinedSite: true,
       instrument: {hooks: hooks => ({
         ...hooks,
         leaseMs: 1000,
+        prepareCaptured() {return assert.fail('cold recovery cannot recapture the Run');},
         async prepareJournalRecovery(facts) {
           preparations++;
           assert.equal(writesOf(x.installation.org).length, 0);
-          if (preparations === 1) throw new Error('TemporaryProviderPreparationFailure');
+          if (preparations === 1) {
+            type Recovery = NonNullable<Parameters<typeof createInstalledEffectSite>[0]['prepareJournalRecovery']>;
+            const {retainRecoveryOwner} = facts as Parameters<Recovery>[0];
+            await hooks.prepareJournalRecovery({...facts, retainRecoveryOwner(owner: Parameters<typeof retainRecoveryOwner>[0]) {
+              retainRecoveryOwner({...owner, async cleanup() {
+                const released = await owner.cleanup();
+                if (released === true) originalCleanupAcknowledgments++;
+                return released;
+              }});
+            }});
+            throw new Error('TemporaryProviderPreparationFailure');
+          }
+          assert.equal(originalCleanupAcknowledgments, 1);
           return hooks.prepareJournalRecovery(facts);
         },
       })}};
@@ -589,15 +696,19 @@ test('an approved Salesforce Effect retries transient recovery on the same Host 
     assert.deepEqual(original.ref, execution.ref);
     assert.equal(completed.run_id, (checkpoint.subject as RunCheckpointSubject).runId);
     assert.equal(preparations, 2);
+    assert.ok(captureReads >= 2);
+    assert.equal(originalCleanupAcknowledgments, 1);
     assert.deepEqual(writesOf(x.installation.org).map(item =>
       [item.method, item.path!.split('/').slice(-2).join('/')]), ids.map(id => ['PATCH', 'Test_Record__c/' + id]));
     await host.close();
 
     const reopened = await remoteHost(t, x.installation, x.directory, instrumentation);
-    const retained = await (await reopened.as('owner-token')).attach(execution.ref);
-    assert.equal((await retained.status()).status, 'succeeded');
-    assert.equal((await retained.status()).run_id, completed.run_id);
+    const retainedRun = await (await reopened.as('owner-token')).attach(execution.ref);
+    assert.equal((await retainedRun.status()).status, 'succeeded');
+    assert.equal((await retainedRun.status()).run_id, completed.run_id);
     assert.equal(preparations, 2);
+    assert.ok(captureReads >= 2);
+    assert.equal(originalCleanupAcknowledgments, 1);
     assert.equal(writesOf(x.installation.org).length, 2);
     await reopened.close();
   });
@@ -653,13 +764,53 @@ for (const reopen of [false, true]) {
     });
 }
 
-// One approval of the complete Set covers its two independent Resource
-// tuples; each tuple still has to pass its current account decision.
-test('an approved Set over two Resources resumes and writes each tuple once',
-  t => approvedSetResumes(t, resources, true));
-
 test('the same two-Resource Set in the other member order writes each once',
-  t => approvedSetResumes(t, [...resources].reverse(), true));
+  t => approvedSetResumes(t, [...resources].reverse()));
+
+test('a rejected row halts only its member after a combined Host restart', async t => {
+  const x = await setup(t, {targets: resources, org: {rejectWrites: [1]}});
+  const root = join(x.directory, 'state');
+  t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+  const {execution, checkpoint} = await heldSet(t, x, 'independent-member-halt', true);
+  assert.ok((await retained(x)).holdings.length > 0);
+  assert.deepEqual(writesOf(x.installation.org), []);
+  await answer(t, x, checkpoint, 'approved', execution.ref.authorityScopeCid, true);
+  assert.deepEqual(writesOf(x.installation.org), []);
+
+  const open = () => remoteHost(t, x.installation, x.directory,
+    {configuration: x.configuration, combinedSite: true});
+  const resumed = await open();
+  const run = await (await resumed.as('owner-token')).attach(execution.ref);
+  assert.deepEqual(run.ref, execution.ref);
+  const state = await waitFor(async () => {
+    const value = await run.status();
+    return value.status === 'failed' ? value : undefined;
+  });
+  assert.equal(state.result_available, false);
+  const sent = () => writesOf(x.installation.org).map(({path, body}) => {
+    const [resource, id] = path!.split('/').slice(-2);
+    return {resource, id, name: JSON.parse(body!).Name};
+  });
+  const sentBeforeReopen = sent();
+  const [rejected, ...completedRows] = sentBeforeReopen;
+  assert.ok(rejected);
+  const otherResource = resources.find(resource => resource !== rejected.resource);
+  assert.ok(rejected.resource && resources.includes(rejected.resource) && otherResource);
+  assert.deepEqual(rejected, {resource: rejected.resource, id: ids[0], name: ids[0]});
+  assert.deepEqual(completedRows, ids.map(id => ({resource: otherResource, id, name: id})));
+  const closed = await resumed.close();
+  assert.ok(closed);
+  assert.equal(closed.storeCleanupPending, false);
+  assert.deepEqual(await retained(x), {holdings: [], objects: []});
+
+  const reopened = await open();
+  const same = await (await reopened.as('owner-token')).attach(execution.ref);
+  assert.deepEqual(same.ref, execution.ref);
+  assert.equal((await same.status()).status, 'failed');
+  assert.deepEqual(sent(), sentBeforeReopen);
+  await reopened.close();
+  await assertNoLegacyModelDatabases(root);
+});
 
 test('target reads wait for both exact approvals before Preview and survive every Host restart', async t => {
   const x = await setup(t, {targets: resources, read: 'delegate'});
@@ -725,6 +876,8 @@ test('target reads wait for both exact approvals before Preview and survive ever
 
 test('a rejected Salesforce Effect Set writes nothing', async t => {
   const x = await setup(t);
+  const root = join(x.directory, 'state');
+  t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
   const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-b', true);
   await answer(t, x, checkpoint, 'rejected', execution.ref.authorityScopeCid, true);
   const host = await remoteHost(t, x.installation, x.directory,
@@ -734,20 +887,17 @@ test('a rejected Salesforce Effect Set writes nothing', async t => {
     (await attached.status()).status));
   assert.equal(writesOf(x.installation.org).length, 0);
   await host.close();
+  await assertNoLegacyModelDatabases(root);
 });
 
-for (const {outcome, combinedSite} of [
-  {outcome: 'rejected', combinedSite: false},
-  {outcome: 'current-denial', combinedSite: false},
-  {outcome: 'current-denial', combinedSite: true},
-]) {
-  test(`a target read ${outcome} leaves no provider I/O or retained capture${combinedSite ? ' on the combined Host' : ''}`, async t => {
+for (const outcome of ['rejected', 'current-denial'] as const) {
+  test(`a target read ${outcome} leaves no provider I/O or retained capture on the combined Host`, async t => {
     const x = await setup(t, {targets: resources, read: 'delegate'});
     const root = join(x.directory, 'state');
-    if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+    t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
     const before = x.installation.org.seen.length;
     let host = await remoteHost(t, x.installation, x.directory,
-      {configuration: x.configuration, combinedSite});
+      {configuration: x.configuration, combinedSite: true});
     const client = await host.as('owner-token');
     const run = await client.startSource(x.program,
       {format: 'json', submissionRef: client.newSubmission({nonce: 'target-refusal-' + outcome})});
@@ -756,9 +906,9 @@ for (const {outcome, combinedSite} of [
     assert.equal(checkpoint!.kind, 'read_access');
     await host.close();
     await answer(t, x, checkpoint, outcome === 'rejected' ? 'rejected' : 'approved',
-      run.ref.authorityScopeCid, combinedSite);
+      run.ref.authorityScopeCid, true);
     const configuration = outcome === 'rejected' ? x.configuration : hostConfiguration({read: 'deny'});
-    host = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
+    host = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite: true});
     const attached = await (await host.as('owner-token')).attach(run.ref);
     const expected = outcome === 'rejected' ? 'cancelled' : 'failed';
     await waitFor(async () => (await attached.status()).status === expected);
@@ -775,18 +925,32 @@ for (const {outcome, combinedSite} of [
     const remaining = await host.close();
     assert.equal(remaining!.storeCleanupPending, false);
     assert.deepEqual(remaining!.pendingRetention, []);
-    assert.deepEqual(await retained(x, {beforeCapture: combinedSite}), {holdings: [], objects: []});
-    if (combinedSite) {
-      const cold = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
-      const restored = await (await cold.as('owner-token')).attach(run.ref);
-      const saved = await restored.wait();
-      assert.equal(saved.run_id, state.run_id);
-      assert.equal(saved.status, expected);
-      assert.deepEqual(saved.terminal_error, state.terminal_error);
-      assert.equal(x.installation.org.seen.length, before);
-      await cold.close();
-      await assertNoLegacyModelDatabases(root);
-    }
+    const journal = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const captures = journal.prepare(`SELECT namespace FROM actql_records
+        WHERE namespace IN ('effect_capture_custody', 'effect_source_custody', 'publication_payload')`).all();
+      assert.deepEqual(captures, []);
+      // Review and continuation metadata reserves space independently of any capture.
+      const reserved = journal.prepare(`SELECT count(*) AS count FROM actql_capacity
+        WHERE namespace = 'publication_payload' AND reservation_key NOT IN (?, ?)`)
+        .get(`effect-review:${checkpoint!.checkpointCid}`, `effect-continuation:${checkpoint!.checkpointCid}`);
+      assert.equal(reserved?.count, 0);
+    } finally {journal.close();}
+    const files = await readdir(join(root, 'results')).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return [];
+    });
+    assert.deepEqual(files.filter(name => /^(?:alloc|payload)-/u.test(name)), []);
+    assert.deepEqual(await retained(x, {beforeCapture: true}), {holdings: [], objects: []});
+    const cold = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite: true});
+    const restored = await (await cold.as('owner-token')).attach(run.ref);
+    const saved = await restored.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(saved.run_id, state.run_id);
+    assert.equal(saved.status, expected);
+    assert.deepEqual(saved.terminal_error, state.terminal_error);
+    assert.equal(x.installation.org.seen.length, before);
+    await cold.close();
+    await assertNoLegacyModelDatabases(root);
   });
 }
 
@@ -882,13 +1046,14 @@ test('the credential Site independently refuses a foreign target binding before 
   assert.equal(installation.org.seen.length, before);
 });
 
-async function cancelAfterLostTargetAnswer(t: TestContext, combinedSite: boolean) {
+test('a combined target approval can be replayed and the next read cancelled after restart', async t => {
   const x = await setup(t, {targets: resources, read: 'delegate'});
   const before = x.installation.org.seen.length;
   const root = join(x.directory, 'state');
-  if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+  t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+  const options = {configuration: x.configuration, combinedSite: true};
   let host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, resumeAfterAnswer: false, loseResolveReply: true, combinedSite});
+    {...options, resumeAfterAnswer: false, loseResolveReply: true});
   const client = await host.as('owner-token');
   const execution = await client.startSource(x.program,
     {format: 'json', submissionRef: client.newSubmission({nonce: 'target-answer-response-loss'})});
@@ -905,7 +1070,7 @@ async function cancelAfterLostTargetAnswer(t: TestContext, combinedSite: boolean
   assert.equal(lost!.signed.length, 1);
   assert.equal(x.installation.org.seen.length, before);
   await host.close();
-  host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration, combinedSite});
+  host = await remoteHost(t, x.installation, x.directory, options);
   const attached = await (await host.as('owner-token')).attach(execution.ref);
   await waitFor(async () => (await attached.status()).status === 'waiting_checkpoint');
   reviewer = await host.as('reviewer-token');
@@ -921,22 +1086,15 @@ async function cancelAfterLostTargetAnswer(t: TestContext, combinedSite: boolean
   await waitFor(async () => (await attached.status()).status === 'cancelled');
   assert.equal(x.installation.org.seen.length, before);
   await host.close();
-  if (combinedSite) {
-    host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration, combinedSite});
-    const reopened = await (await host.as('owner-token')).attach(execution.ref);
-    assert.deepEqual(reopened.ref, execution.ref);
-    assert.equal((await reopened.status()).status, 'cancelled');
-    assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
-    assert.equal(x.installation.org.seen.length, before);
-    await host.close();
-    await assertNoLegacyModelDatabases(root);
-  }
-}
-
-test('a lost target approval response retries the exact signed answer after restart without provider I/O',
-  t => cancelAfterLostTargetAnswer(t, false));
-test('a combined target approval can be replayed and the next read cancelled after restart',
-  t => cancelAfterLostTargetAnswer(t, true));
+  host = await remoteHost(t, x.installation, x.directory, options);
+  const reopened = await (await host.as('owner-token')).attach(execution.ref);
+  assert.deepEqual(reopened.ref, execution.ref);
+  assert.equal((await reopened.status()).status, 'cancelled');
+  assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
+  assert.equal(x.installation.org.seen.length, before);
+  await host.close();
+  await assertNoLegacyModelDatabases(root);
+});
 
 // Approved, then changed before the restarted Host resumes: nothing is sent.
 for (const [label, change] of [
@@ -1031,6 +1189,106 @@ for (const order of [resources, [...resources].reverse()]) {
   }
 }
 
+for (const changed of ['Mapping', 'Site generation', 'runtime'] as const) {
+  test(`a cold approved two-Resource Set refuses a changed ${changed} before provider I/O`, async t => {
+    const x = await setup(t, {targets: resources});
+    const root = join(x.directory, 'state');
+    t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+    const {execution, checkpoint} = await heldSet(t, x, 'salesforce-cold-installation', true);
+    await answer(t, x, checkpoint, 'approved', execution.ref.authorityScopeCid, true);
+    assert.equal(writesOf(x.installation.org).length, 0);
+
+    const {installation} = x;
+    const writes = changed === 'Mapping' ? resources.map((resource, index) => ({
+      resource, kind: 'update', fields: index === 1 ? ['Name', 'External_Key__c'] : ['Name'],
+    })) : undefined;
+    if (writes !== undefined) await installation.publish({writes});
+    if (changed === 'Site generation') {
+      await installation.writeSite({...installation.siteDocument, siteGeneration: 2});
+      await installation.publish();
+    }
+    const selected = {...installation, load(
+        profile: Parameters<Installation['load']>[0],
+        options: Parameters<Installation['load']>[1],
+    ) {
+      return installation.load({...profile, ...(writes === undefined ? {} : {writes})},
+        {...options, ...(changed === 'runtime' ? {runtimeBundleCid: `sha256:${'c'.repeat(64)}`} : {})});
+    }};
+    const originalDiagnosticCount = diagnostics.length;
+    const providerRequests = installation.org.seen.length;
+    const host = await remoteHost(t, selected, x.directory, {configuration: x.configuration, combinedSite: true});
+    const attached = await (await host.as('owner-token')).attach(execution.ref);
+    const wait = attached.wait({signal: AbortSignal.timeout(12_000)});
+    if (changed === 'Mapping') {
+      assert.equal((await wait).status, 'failed');
+    } else {
+      await assert.rejects(wait, {code: 'ClientHostFailure', status: 500});
+      const reason = changed === 'runtime' ? 'InstalledRowEffectInstallationChanged' : 'MoonBitHostFailure';
+      assert.ok(diagnostics.slice(originalDiagnosticCount).some(
+        ({name, detail}) => name === 'dispatch_failed' && detail === reason));
+    }
+    const state = await attached.status();
+    assert.deepEqual(attached.ref, execution.ref);
+    assert.equal(state.run_id, (checkpoint.subject as RunCheckpointSubject).runId);
+    assert.equal(state.result_available, false);
+    assert.equal(installation.org.seen.length, providerRequests);
+    assert.equal(writesOf(installation.org).length, 0);
+    await host.close();
+    await assertNoLegacyModelDatabases(root);
+  });
+}
+
+type IssuedCommitDecisions = readonly Awaited<ReturnType<typeof requireAuthorizedDispatch>>[];
+const substitutedCommits: [string, (current: IssuedCommitDecisions,
+  foreign: IssuedCommitDecisions) => IssuedCommitDecisions, string][] = [
+  ['missing tuple', current => current.slice(0, 1), 'InstalledRowEffectCommitNotAuthorized'],
+  ['another tuple reused', current => [current[0]!, current[0]!], 'InstalledRowEffectCommitNotAuthorized'],
+  ['another Set', (_current, foreign) => foreign, 'InstalledRowEffectCommitNotAuthorized'],
+  ['copied decisions', current => current.map(decision => ({...decision})), 'SalesforceCredentialGrantNotAuthorized'],
+];
+
+for (const [label, substitute, reason] of substitutedCommits) {
+  test(`the combined Effect dispatcher refuses ${label} before sending`, async t => {
+    const x = await setup(t, {targets: resources, commit: 'allow'});
+    const root = join(x.directory, 'state');
+    t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+    const gate = await createLocalAuthorizationGate({accountConfiguration: x.configuration, principal: owner});
+    t.after(() => {gate.close();});
+    let exercised = false;
+    const host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration,
+      combinedSite: true, instrument: {hooks: hooks => ({...hooks, async prepareCaptured(facts) {
+        const stage = await hooks.prepareCaptured(facts);
+        assert.ok(stage && 'captureWire' in stage && stage.prepareDirectDispatch !== undefined);
+        const subjectCid = moon.clientProgramEffectApplySubjectCid(stage.apply.capturedInputs);
+        assert.ok(typeof subjectCid === 'string');
+        const prepare = stage.prepareDirectDispatch;
+        const decisions = (subjectCid: string) => Promise.all(stage.scopes.map(scope =>
+          gate.authorize('effect_commit', {...scope, operation: 'effect'}, {subjectCid})));
+        const current = await decisions(subjectCid);
+        const foreign = await decisions(`sha256:${'9'.repeat(64)}`);
+        assert.deepEqual(current.map(decision => decision.action), ['dispatch', 'dispatch']);
+        assert.deepEqual(foreign.map(decision => decision.action), ['dispatch', 'dispatch']);
+        return {...stage, prepareDirectDispatch(binding: Parameters<typeof prepare>[0]) {
+          // The original decisions pass. Present the substitute before the
+          // direct dispatch can reserve a write.
+          prepare({...binding, decisions: current});
+          exercised = true;
+          return prepare({...binding, decisions: substitute(current, foreign)});
+        }};
+      }})}});
+    const client = await host.as('owner-token');
+    const before = diagnostics.length;
+    const run = await client.startSource(x.program, {format: 'json',
+      submissionRef: client.newSubmission({nonce: `invalid-commit-${label.replaceAll(' ', '-')}`})});
+    await assert.rejects(run.wait({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure', status: 500});
+    assert.ok(exercised);
+    assert.ok(diagnostics.slice(before).some(({name, detail}) => name === 'dispatch_failed' && detail === reason));
+    assert.equal(writesOf(x.installation.org).length, 0);
+    await host.close();
+    await assertNoLegacyModelDatabases(root);
+  });
+}
+
 for (const {boundary, targets, subject} of [
   {boundary: 'read', targets: undefined, subject: 'Effect'},
   {boundary: 'commit', targets: undefined, subject: 'Effect'},
@@ -1054,6 +1312,7 @@ for (const {boundary, targets, subject} of [
       const unsent = {states: Array.from({length: (targets?.length ?? 1) * ids.length}, () => 'prepared'), rowReceipts: 0};
       assert.deepEqual(ledger(), unsent);
       assert.equal(writesOf(x.installation.org).length, 0);
+      assert((await retained(x)).holdings.length > 0);
       const before = x.installation.org.seen.length;
       const configuration = hostConfiguration({[boundary]: 'deny'});
       const host = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
@@ -1071,7 +1330,9 @@ for (const {boundary, targets, subject} of [
         message: 'Resume revalidation failed; the continuation was not dispatched.',
       });
       assert.equal(state.result_available, false);
+      assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
       assert.equal((await host.close())?.storeCleanupPending, false);
+      assert.deepEqual(await retained(x), {holdings: [], objects: []});
       assert.deepEqual(ledger(), unsent);
       const reopened = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
       const saved = await (await (await reopened.as('owner-token')).attach(execution.ref)).status();
@@ -1220,119 +1481,6 @@ test(`target and commit approvals retain original data through public Host resta
 });
 }
 
-// These are consuming combinations over one public Run, rather than sums of
-// isolated gate tests. Every wrapped method delegates to the original owner.
-function integratedFault(t: TestContext, selected: string) {
-  const state: {armed: boolean; phase: string; injections: number; owners: OwnerCalls[];
-    captures: number; recoveries: number; computes: number; custody?: ExecutionCustody} =
-    {armed: true, phase: 'initial', injections: 0, owners: [], captures: 0, recoveries: 0, computes: 0};
-  t.after(() => { state.armed = false; });
-  const blocked = (name: string) => state.armed && name === selected;
-  const fail = (name: string) => {
-    state.injections++;
-    throw Object.assign(new Error(`Integrated${name}Unavailable`),
-      {code: `Integrated${name}Unavailable`});
-  };
-  const wrapOwner = <O extends CleanupOwner,>(owner: O, name: string): O => {
-    const calls = {name, close: 0, cleanup: 0, completed: false};
-    let closeEntered = false;
-    state.owners.push(calls);
-    return {...owner, async close() {
-      calls.close++;
-      if (blocked(name)) fail(name);
-      closeEntered = true;
-      const result = await owner.close();
-      // A Compute close and its reclamation are distinct obligations.
-      calls.completed = name !== 'computeClose' && result !== false &&
-        owner.cleanupPending?.() !== true;
-      return result;
-    }, async cleanup() {
-      calls.cleanup++;
-      if (blocked(name)) fail(name);
-      // Our injection can refuse before the original close is entered.
-      // Strategy cleanup retries known releases; it does not initiate close.
-      // Retain and enter that SAME original call before claiming its cleanup.
-      if (!closeEntered) {
-        closeEntered = true;
-        await owner.close();
-      }
-      const result = await owner.cleanup!();
-      calls.completed = result !== false && owner.cleanupPending?.() !== true;
-      return result;
-    }, cleanupPending: () => !closeEntered ||
-      (owner.cleanupPending?.() ?? !calls.completed)} as O;
-  };
-  const stageOf = <T extends {releaseInputs?(): unknown; dispose?(): unknown},>(stage: T): T => ({...stage,
-    ...(stage.releaseInputs === undefined ? {} : {releaseInputs() {
-      if (blocked('inputs')) fail('inputs');
-      return stage.releaseInputs!();
-    }}), dispose() {
-      if (blocked('stage')) fail('stage');
-      return stage.dispose?.();
-    }}) as T;
-  const prepare = DatabaseSync.prototype.prepare;
-  const exec = DatabaseSync.prototype.exec;
-  const close = DatabaseSync.prototype.close;
-  const ledgers = new Set();
-  DatabaseSync.prototype.exec = function(sql) {
-    if (sql.includes('CREATE TABLE IF NOT EXISTS effect_ledger_entries') &&
-        state.phase === 'recovered') ledgers.add(this);
-    return exec.call(this, sql);
-  };
-  DatabaseSync.prototype.close = function() {
-    if (ledgers.has(this) && blocked('recoveredLedger')) fail('recoveredLedger');
-    return close.call(this);
-  };
-  DatabaseSync.prototype.prepare = function(sql) {
-    if (sql.includes('physical_close_confirmed = 1') && blocked('stopObservation')) {
-      fail('stopObservation');
-    }
-    return prepare.call(this, sql);
-  };
-  t.after(() => {
-    DatabaseSync.prototype.prepare = prepare;
-    DatabaseSync.prototype.exec = exec;
-    DatabaseSync.prototype.close = close;
-  });
-  return Object.assign(state, {hooks: (hooks: EffectHooks) => ({...hooks,
-    async prepareCaptured(facts: HookFacts) {
-      state.phase = 'captured'; state.captures++;
-      return stageOf(capturedReceiptStage(await hooks.prepareCaptured(facts)));
-    },
-    async prepareRecovered(facts: Parameters<EffectHooks['prepareRecovered']>[0]) {
-      state.phase = 'recovered'; state.recoveries++;
-      return stageOf((await hooks.prepareRecovered(facts))!);
-    }}), facts<T extends object>(input: T, path: EffectPath): T {
-      const facts = input as unknown as FactSet;
-      const result = {...facts,
-        retainExecution(owner: ExecutionCustody) {
-          state.custody = owner;
-          facts.retainExecution(owner);
-        },
-        effectAuthorization: async (options: Parameters<NonNullable<ExecuteFacts['effectAuthorization']>>[0]) => {
-          const gate = await facts.effectAuthorization!(options);
-          return wrapOwner(gate as unknown as CleanupOwner, 'commitClose');
-        }} as unknown as Editable<FactSet>;
-      if (path === 'execute') {
-        if (facts.targetReads !== undefined) {
-          result.targetReads = wrapOwner(facts.targetReads as unknown as CleanupOwner, 'targetClose') as unknown as FactSet['targetReads'];
-        }
-        result.openComputation = async (options: Parameters<OpenComputation>[0]) => {
-          state.computes++;
-          const opened = (await facts.openComputation(options))!;
-          return {...opened,
-            cleanupOwner: wrapOwner((opened!.cleanupOwner ?? opened!.execution)!, 'computeClose')};
-        };
-      } else if (facts.prepareTargetReads !== undefined) {
-        result.prepareTargetReads = async (claimed: Parameters<NonNullable<ResumeFacts['prepareTargetReads']>>[0]) => {
-          const gate = await facts.prepareTargetReads!(claimed);
-          return gate === undefined ? undefined : wrapOwner(gate as unknown as CleanupOwner, 'targetClose') as unknown as FactSet['targetReads'];
-        };
-      }
-      return result as unknown as T;
-    }});
-}
-
 function exactValueProgram(x: Setup) {
   const original = 'e\u0301\r\nline\rreturn\n' + JSON.stringify({nested: 'e\u0301'});
   const program = JSON.parse(x.program);
@@ -1344,132 +1492,18 @@ function exactValueProgram(x: Setup) {
   return ids.map(id => ({id, original}));
 }
 
-test('the injected Compute close owner retries its unentered original close before cleanup',
-  async t => {
-    const fault = integratedFault(t, 'computeClose');
-    let closes = 0, cleanups = 0;
-    const original = {close() {closes++;},
-      cleanup() {cleanups++; return true;},
-      // Strategy cleanup reports pending recoveries, not whether its close
-      // has been entered. The wrapping fault still owns that original call.
-      cleanupPending() {return false;}};
-    const projected = fault.facts({openComputation: () =>
-      ({execution: original})}, 'execute');
-    const {cleanupOwner} = await (projected.openComputation as (ports: object) => unknown)({}) as
-      {cleanupOwner: {close(): Promise<unknown>; cleanup(): Promise<boolean>}};
-    await assert.rejects(cleanupOwner.close(), {code: 'IntegratedcomputeCloseUnavailable'});
-    assert.equal(closes, 0);
-    fault.armed = false;
-    assert.equal(await cleanupOwner.cleanup(), true);
-    assert.equal(closes, 1);
-    assert.equal(cleanups, 1);
-  });
-
-for (const failed of ['targetClose', 'commitClose', 'inputs', 'computeClose',
-  'stage', 'recoveredLedger', 'stopObservation']) {
-  test(`integrated Run retains ${failed} custody across both approvals and exact-value restarts`,
-    {timeout: 30_000}, async t => {
-    const fault = integratedFault(t, failed);
-    const x = await setup(t, {read: 'delegate'});
-    const expected = exactValueProgram(x);
-    const before = x.installation.org.seen.length;
-    const options = {configuration: x.configuration, instrument: fault,
-      decisionOptions: {decisionTimeoutMs: 250, maxInFlightDecisions: 1,
-        maxRetainedDecisions: 32}};
-    let host = await remoteHost(t, x.installation, x.directory, options);
-    const client = await host.as('owner-token');
-    let run = await client.startSource(x.program,
-      {format: 'json', submissionRef: client.newSubmission({nonce: 'integrated-' + failed})});
-    const ref = run.ref;
-    let recoveredFailure: CleanupFailure | undefined;
-    const closePhase = async (shouldFail: boolean) => {
-      const io = x.installation.org.seen.length;
-      if (shouldFail) {
-        await assert.rejects(host.close(), error => {
-          recoveredFailure = error as CleanupFailure;
-          assert.equal((error as CleanupFailure).cleanupPending, true);
-          assert.equal(typeof (error as CleanupFailure).cleanupHandle?.retry, 'function');
-          assert.ok((error as CleanupFailure).cleanupHandle.status().pending.length > 0);
-          return true;
-        });
-        assert.ok(fault.injections > 0, 'the selected physical failure must actually fire');
-        const completed = fault.owners.filter(value => value.completed)
-          .map(value => [value, value.close, value.cleanup] as const);
-        fault.armed = false;
-        await recoveredFailure!.cleanupHandle.retry();
-        assert.deepEqual(recoveredFailure!.cleanupHandle.status().pending, []);
-        await recoveredFailure!.cleanupHandle.retry();
-        for (const [value, closes, cleanups] of completed) {
-          assert.equal(value.close, closes, 'completed children are not closed twice');
-          assert.equal(value.cleanup, cleanups, 'retry only visits pending children');
-        }
-      }
-      const remaining = await host.close();
-      if (remaining !== undefined) {
-        assert.equal(remaining!.storeCleanupPending, false);
-        assert.deepEqual(remaining!.pendingRetention, []);
-      }
-      assert.equal(x.installation.org.seen.length, io,
-        'cleanup cannot reacquire or dispatch provider work');
-    };
-    await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
-    let [checkpoint] = (await (await host.as('reviewer-token')).checkpoints()).items;
-    assert.equal(checkpoint!.kind, 'read_access');
-    assert.equal(x.installation.org.seen.length, before);
-    await closePhase(['targetClose', 'stopObservation'].includes(failed));
-    await answer(t, x, checkpoint, 'approved', ref.authorityScopeCid);
-    host = await remoteHost(t, x.installation, x.directory, options);
-    run = await (await host.as('owner-token')).attach(ref);
-    await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
-    [checkpoint] = (await (await host.as('reviewer-token')).checkpoints()).items;
-    assert.equal(checkpoint!.kind, 'effect_set');
-    assert.deepEqual(run.ref, ref);
-    assert.equal(writesOf(x.installation.org).length, 0);
-    await closePhase(['commitClose', 'inputs', 'computeClose', 'stage'].includes(failed));
-    await answer(t, x, checkpoint, 'approved', ref.authorityScopeCid);
-    host = await remoteHost(t, x.installation, x.directory, options);
-    run = await (await host.as('owner-token')).attach(ref);
-    await waitFor(async () => (await run.status()).status === 'succeeded');
-    assert.deepEqual(await run.result('answer').all(), expected);
-    assert.equal(writesOf(x.installation.org).length, 2);
-    await closePhase(failed === 'recoveredLedger');
-    assert.equal(fault.computes, 1, 'approval and cleanup reuse the original computation');
-    assert.equal(fault.captures, 1);
-    assert.equal(fault.recoveries, 1);
-    assert.ok(fault.injections > 0);
-    const io = x.installation.org.seen.length;
-    host = await remoteHost(t, x.installation, x.directory, options);
-    run = await (await host.as('owner-token')).attach(ref);
-    assert.equal((await run.status()).status, 'succeeded');
-    assert.deepEqual(await run.result('answer').all(), expected);
-    await host.close();
-    assert.equal(x.installation.org.seen.length, io);
-    t.diagnostic(JSON.stringify({baseline: '91ae3cb79fe7431e75fccfcb55a1ee59b84a5cc3',
-      failure: failed, runDefinitionCid: ref.runDefinitionCid,
-      injections: fault.injections, computes: fault.computes,
-      captures: fault.captures, recoveries: fault.recoveries,
-      writes: writesOf(x.installation.org).length}));
-  });
-}
-
-for (const {boundary, combinedSite} of [
-  {boundary: 'acquisition', combinedSite: false},
-  {boundary: 'effect_commit', combinedSite: false},
-  {boundary: 'acquisition', combinedSite: true},
-  {boundary: 'effect_commit', combinedSite: true},
-] as const) {
-  const journal = combinedSite ? ' on the combined journal' : '';
-  test(`integrated Run keeps a timed-out ${boundary} callback through shutdown retry${journal}`,
+for (const boundary of ['acquisition', 'effect_commit'] as const) {
+  test(`integrated Run keeps a timed-out ${boundary} callback through shutdown retry on the combined journal`,
     {timeout: 20_000}, async t => {
     const x = await setup(t, {read: 'delegate'});
     const root = join(x.directory, 'state');
-    if (combinedSite) t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+    t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
     exactValueProgram(x);
     let host: Awaited<ReturnType<typeof remoteHost>>, run: Execution | undefined;
     const requestId = 'integrated-timeout-' + boundary;
+    const installation = {configuration: x.configuration, combinedSite: true};
     if (boundary === 'effect_commit') {
-      host = await remoteHost(t, x.installation, x.directory,
-        {configuration: x.configuration, combinedSite});
+      host = await remoteHost(t, x.installation, x.directory, installation);
       const client = await host.as('owner-token');
       run = await client.startSource(x.program,
         {format: 'json', submissionRef: client.newSubmission({nonce: requestId})});
@@ -1477,7 +1511,7 @@ for (const {boundary, combinedSite} of [
       const [read] = (await (await host.as('reviewer-token')).checkpoints()).items;
       assert.equal(read.kind, 'read_access');
       await host.close();
-      await answer(t, x, read, 'approved', run.ref.authorityScopeCid, combinedSite);
+      await answer(t, x, read, 'approved', run.ref.authorityScopeCid, true);
     }
     const calls: DecisionCall[] = [];
     const decide: Decide = (view, {signal}) => new Promise<unknown>(settle => {
@@ -1487,9 +1521,9 @@ for (const {boundary, combinedSite} of [
       for (const call of calls) call.settle({decision: 'unavailable'});
       await new Promise(setImmediate);
     });
-    const options = {configuration: x.configuration, decide, combinedSite,
+    const options = {...installation, decide,
       decisionOptions: {decisionTimeoutMs: 40, maxInFlightDecisions: 1, maxRetainedDecisions: 32,
-        ...(combinedSite ? {decide, answeringAuthorities: [signer.reviewerId]} : {})}};
+        decide, answeringAuthorities: [signer.reviewerId]}};
     host = await remoteHost(t, x.installation, x.directory, options);
     if (run === undefined) {
       const client = await host.as('owner-token');
@@ -1524,8 +1558,7 @@ for (const {boundary, combinedSite} of [
         errors: failure?.cleanupErrors?.map(item => ({owner: item.owner,
           code: item.error?.code, message: item.error?.message,
           status: item.error?.cleanupHandle?.status?.()}))});
-      t.diagnostic(JSON.stringify({callbackBoundary: boundary,
-        retained: combinedSite ? undefined : await retained(x), failure: describe(error as ObservedFailure)}));
+      t.diagnostic(JSON.stringify({callbackBoundary: boundary, failure: describe(error as ObservedFailure)}));
       throw error;
     }
     assert.deepEqual(handle.status().pending, []);
@@ -1535,7 +1568,7 @@ for (const {boundary, combinedSite} of [
     assert.equal(x.installation.org.seen.length, io,
       'late permit cannot dispatch or reacquire the timed-out Run');
     assert.equal(writesOf(x.installation.org).length, 0);
-    const combinedCapture = combinedSite && boundary === 'effect_commit' ? observeEffectInput(root) : undefined;
+    const combinedCapture = boundary === 'effect_commit' ? observeEffectInput(root) : undefined;
     if (combinedCapture !== undefined) {
       assert.equal(combinedCapture.state, 'sealed');
       assert.equal(combinedCapture.completed, false);
@@ -1544,10 +1577,6 @@ for (const {boundary, combinedSite} of [
       assert.ok(combinedCapture.reservation);
       assert.equal(combinedCapture.reservation.objects, 1);
       assert.ok(combinedCapture.reservation.bytes > 0);
-    } else if (boundary === 'effect_commit') {
-      const kept = await retained(x);
-      assert.ok(kept.holdings.length > 0 && kept.objects.length > 0,
-        'releasing process-local payloads cannot erase the durable capture');
     }
     const restarted = await remoteHost(t, x.installation, x.directory, options);
     const attached = await (await restarted.as('owner-token')).attach(run.ref);
@@ -1563,6 +1592,7 @@ for (const {boundary, combinedSite} of [
     assert.equal(calls.length, 1, 'restart does not request a replacement judgment');
     assert.equal(x.installation.org.seen.length, io, 'restart cannot resend the Run');
     if (combinedCapture !== undefined) assert.deepEqual(observeEffectInput(root), combinedCapture);
+    await assertNoLegacyModelDatabases(root);
     t.diagnostic(JSON.stringify({boundary, configuredTimeoutMs: 40,
       runDefinitionCid: run.ref.runDefinitionCid, coldStatus, callbacks: calls.length,
       latePermitWrites: writesOf(x.installation.org).length}));
@@ -1644,280 +1674,181 @@ test(`integrated Run shares one ${capacity} decision slot at target and commit a
 }
 
 
-// Fail only after the real Host has acquired a complete durable capture. The
-// public Result's composite prepared handle can be instrumented without
-// replacing the Store's physical holding owner or the ledger connection.
-for (const boundary of ['pre-send-abort', 'refresh-io', 'published']) {
+function payloadCapacity(journal: string) {
+  const db = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const row = db.prepare(`SELECT coalesce(sum(reserved_bytes), 0) AS bytes,
+      coalesce(sum(reserved_objects), 0) AS objects
+      FROM actql_capacity WHERE namespace = 'publication_payload'`).get();
+    assert.ok(row && typeof row.bytes === 'number' && typeof row.objects === 'number');
+    return {bytes: row.bytes, objects: row.objects};
+  } finally {
+    db.close();
+  }
+}
+
+// Run the same early faults with and without a refused input return. The
+// installed Site and combined Journal own the capture and any cleanup retry.
+for (const boundary of ['pre-send-abort', 'refresh-io', 'published'] as const) {
   for (const blockedCleanup of [false, true]) {
     test(`captured Run keeps ${boundary} payload custody${blockedCleanup ? ' through cleanup retry' : ''}`,
       {timeout: 20_000}, async t => {
       const x = await setup(t, {commit: 'allow'});
-      const abort = new AbortController();
+      const root = join(x.directory, 'state');
+      const journal = join(root, 'state', 'client.sqlite3');
+      t.after(observeLegacyModelDatabaseOpens(journal));
       const primary = new Error(`Injected captured ${boundary}`);
-      const cleanupFailure = new Error('Injected prepared payload release');
-      const state: CaptureTrace & {blocked: boolean; releases: number; inputs: number; disposals: number;
-        captures: number; refusals: number; refreshes: number; publications: number} =
-        {blocked: blockedCleanup, prepared: [], releases: 0, inputs: 0, disposals: 0, captures: 0,
-          refusals: 0, refreshes: 0, publications: 0};
-      t.after(() => { state.blocked = false; });
-      const instrument: SiteFault = {
-        observeFailure(error) { state.failure = error as CleanupFailure; },
-        observeResult(result) { state.result = result; },
-        hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
-          const stage = capturedReceiptStage(await hooks.prepareCaptured(facts));
-          state.captures++;
-          state.stage = stage;
-          assert.ok(state.prepared.length > 0);
-          assert.ok(state.prepared.some(owner => owner!.status().pending));
-          state.store = facts.store as Store;
-          if (boundary === 'pre-send-abort') abort.abort(primary);
-          return {...stage,
-            apply: {...stage.apply, async refreshPreflight<Preflight extends RefreshInput['preflight']>(
-              ...args: [Omit<RefreshInput, 'preflight'> & {preflight: Preflight}]) {
-              state.refreshes++;
-              if (boundary === 'refresh-io') throw primary;
-              return stage.apply.refreshPreflight(...args);
-            }},
-            releaseInputs() { state.inputs++; return stage.releaseInputs!(); },
-            dispose() { state.disposals++; return stage.dispose(); }};
-        }}),
-        facts: <T extends object,>(input: T) => {
-          const facts = input as unknown as ExecuteFacts;
-          return ({...facts, signal: abort.signal,
-          ...(boundary !== 'published' ? {} : {store: {...facts.store,
-            async commitEffectfulIndex(...args: Parameters<NonNullable<Store['commitEffectfulIndex']>>) {
-              state.publications++;
-              await facts.store.commitEffectfulIndex!(...args);
-              // The second real Store call observes the committed index.
-              const result = await facts.store.commitEffectfulIndex!(...args);
-              assert.equal(result.idempotent, true);
-              state.terminalRelease = true;
-              return result;
-            }}}),
-          retainExecution(owner: ExecutionCustody) { state.custody = owner; facts.retainExecution(owner); },
-          observePreEffectFailure() { state.refusals++; facts.observePreEffectFailure?.(); },
-          async openComputation(options: Parameters<OpenComputation>[0]) {
-            const opened = (await facts.openComputation(options))!;
-            const original = opened.execution as unknown as PublicationExecution;
-            return {...opened, cleanupOwner: opened.cleanupOwner ?? original,
-              execution: {...original, async storePublicationResult(...args: Parameters<NonNullable<PublicationExecution['storePublicationResult']>>) {
-                const stored = await original.storePublicationResult!(...args);
-                const prepared = stored.prepared!;
-                state.prepared.push(prepared);
-                const release = async () => {
-                  state.releases++;
-                  if (state.blocked) throw cleanupFailure;
-                  return prepared.release();
-                };
-                return {...stored, prepared: {status() {
-                  // After Store transfer, a failed status observation still
-                  // leaves the completed owner responsible for its release.
-                  if (state.blocked && state.terminalRelease) throw cleanupFailure;
-                  return prepared.status();
-                }, release,
-                  async retry() { await release(); return prepared.status(); }}};
-              }}};
-          }}) as unknown as T;
-        },
-      };
-      const host = await remoteHost(t, x.installation, x.directory,
-        {configuration: x.configuration, instrument,
-          decisionOptions: {maxInFlightDecisions: 1, maxRetainedDecisions: 32}});
+      const cleanupFailure = new Error('Injected input release failure');
+      const resultLoans: JournalResultOwner[] = [];
+      let captured = 0, aborts = 0, refreshes = 0, attempts = 0, released = 0;
+      let blocked = blockedCleanup;
+      const instrument: SiteFault = {hooks: hooks => ({...hooks, async prepareCaptured(facts) {
+        const stage = await hooks.prepareCaptured(facts);
+        assert.ok(stage && 'captureWire' in stage);
+        const refreshPreflight = stage.apply.refreshPreflight;
+        assert.ok(refreshPreflight);
+        captured++;
+        for (const {prepared} of stage.storedResults.results) {
+          if (prepared !== undefined) resultLoans.push(prepared);
+        }
+        assert.ok(resultLoans.some(owner => owner.status().pending));
+
+        if (boundary === 'pre-send-abort') {
+          const signal = facts.signal;
+          assert.ok(signal);
+          const abort = new AbortController();
+          abort.abort(primary);
+          t.mock.method(signal, 'throwIfAborted', () => {
+            aborts++;
+            abort.signal.throwIfAborted();
+          });
+        }
+        return {...stage,
+          apply: {...stage.apply, async refreshPreflight(input) {
+            refreshes++;
+            if (boundary === 'refresh-io') throw primary;
+            return refreshPreflight(input);
+          }},
+          async releaseInputs() {
+            attempts++;
+            if (blocked) throw cleanupFailure;
+            await stage.releaseInputs();
+            released++;
+          }};
+      }})};
+      const options = {configuration: x.configuration, combinedSite: true};
+      const host = await remoteHost(t, x.installation, x.directory, {...options, instrument});
       const client = await host.as('owner-token');
       const run = await client.startSource(x.program,
         {format: 'json', submissionRef: client.newSubmission({nonce: `captured-${boundary}-${blockedCleanup}`})});
-      if (boundary === 'published') {
-        if (blockedCleanup) {
-          await waitFor(() => state.failure !== undefined);
-          assert.equal(state.failure!.cleanupPending, true);
-          assert.equal(isCompletedEffectfulPublicationCleanupFailure(state.stage!.publication, state.failure), true);
-          assert.equal(isCompletedEffectfulPublicationCleanupFailure(state.stage!.publication,
-            Object.assign(new Error('Foreign provider cleanup'), {cleanupPending: true})), false);
-          assert.equal(isCompletedEffectfulPublicationCleanupFailure({...state.stage!.publication,
-            computation: {}} as unknown as Parameters<typeof isCompletedEffectfulPublicationCleanupFailure>[0], state.failure), false);
-          assert.equal(typeof state.failure!.cleanupHandle?.retry, 'function');
-          assert.ok((state.failure!.cleanupErrors! as readonly unknown[]).includes(cleanupFailure),
-            'the common cleanup owner retains the original injected exception');
-        }
-        if (!blockedCleanup) await waitFor(() => state.result?.status === 'published');
-        await waitFor(async () => (await run.status()).status === 'succeeded');
-      } else {
-        await waitFor(() => state.failure !== undefined);
-        assert.equal(state.failure, primary, 'the original generic exception stays primary');
+      const published = boundary === 'published' ? await waitFor(async () => {
+        const state = await run.status();
+        return state.status === 'succeeded' && attempts > 0 ? state : undefined;
+      }) : undefined;
+      if (published === undefined) {
+        await waitFor(() => boundary === 'pre-send-abort' ? aborts > 0 : refreshes > 0);
       }
-      assert.equal(state.publications, boundary === 'published' ? 1 : 0,
-        'pending cleanup never reenters completed publication');
-      assert.equal(state.refusals, 0, 'generic failures are not definitive pre-send refusals');
-      assert.equal(state.captures, 1);
-      assert.equal(state.refreshes, boundary === 'pre-send-abort' ? 0 : 1);
-      assert.equal(writesOf(x.installation.org).length, boundary === 'published' ? 2 : 0);
-      const io = x.installation.org.seen.length;
-      const capacity = state.store!.status();
+      assert.equal(captured, 1);
+      assert.equal(refreshes, boundary === 'pre-send-abort' ? 0 : 1);
+      if (boundary === 'pre-send-abort') assert.ok(aborts > 0);
+      const description = published === undefined ? undefined : await run.result('answer').describe();
+      const beforeClose = await retained(x, {beforeCapture: true});
+      const capacityBeforeClose = payloadCapacity(journal);
+      const requests = x.installation.org.seen.length;
+      assert.equal(writesOf(x.installation.org).length, published === undefined ? 0 : 2);
+
       if (blockedCleanup) {
-        let failure: CleanupFailure | undefined;
-        await assert.rejects(host.close(), error => {
-          failure = error as CleanupFailure;
-          assert.equal((error as CleanupFailure).cleanupPending, true);
-          assert.equal(typeof (error as CleanupFailure).cleanupHandle?.retry, 'function');
-          return true;
-        });
-        assert.ok(state.releases > 0, 'captured payload cleanup was attempted');
-        assert.equal(state.custody!.cleanupPending(), true);
-        assert.equal(state.disposals, 0, 'ledger stays owned until payload cleanup finishes');
-        await assert.rejects(failure!.cleanupHandle.retry());
-        const releases = state.releases;
-        state.blocked = false;
-        try { await failure!.cleanupHandle.retry(); }
-        catch (error) {
-          t.diagnostic(JSON.stringify({code: (error as ObservedFailure).code,
-            cleanup: (error as ObservedFailure).failures?.map(item => item.cleanup?.code)}));
-          throw error;
+        try {
+          for (let retry = 0; retry < 2; retry++) {
+            const before = attempts;
+            await assert.rejects(host.close(), {code: 'ClientDispatchCleanupPending', pendingRefs: [run.ref]});
+            assert.ok(attempts > before);
+            assert.ok(resultLoans.some(owner => owner.status().pending));
+            assert.equal(released, 0);
+            assert.equal(x.installation.org.seen.length, requests);
+          }
+        } finally {
+          blocked = false;
+          await host.close();
         }
-        assert.deepEqual(failure!.cleanupHandle.status().pending, []);
-        if (boundary !== 'published') assert.ok(state.releases > releases);
-        const completed = state.releases;
-        await failure!.cleanupHandle.retry();
-        assert.equal(state.releases, completed, 'completed payloads are not released twice');
-      }
-      let remaining;
-      try { remaining = await host.close(); }
-      catch (error) {
-        t.diagnostic(JSON.stringify({boundary, blockedCleanup,
-          code: (error as ObservedFailure).code, pending: (error as ObservedFailure).cleanupHandle?.status(),
-          failures: (error as ObservedFailure).cleanupErrors?.map(item => ({owner: item.owner,
-            code: item.error?.code, message: item.error?.message,
-            stack: item.error?.stack, cleanupDiagnostic: item.error?.cleanupDiagnostic}))}));
-        throw error;
-      }
-      if (remaining !== undefined) {
-        assert.equal(remaining!.storeCleanupPending, false);
-        assert.deepEqual(remaining!.pendingRetention, []);
-      }
-      assert.ok(state.prepared!.every(owner => owner!.status().pending === false),
-        'no process-local prepared Result owner survives Host cleanup');
-      assert.equal(state.custody!.cleanupPending(), false);
-      assert.equal(state.publications, boundary === 'published' ? 1 : 0,
-        'cleanup retries never repeat completed publication');
-      assert.equal(state.inputs, 1, 'consumer pins are released once');
-      assert.equal(state.disposals, 1, 'the ledger connection is disposed once');
-      assert.equal(x.installation.org.seen.length, io, 'cleanup performs no provider I/O');
-      const kept = await retained(x);
-      if (boundary === 'published') {
-        assert.ok(kept.holdings.length > 0 && kept.objects.length > 0,
-          'terminal payload release cannot retire published Store custody');
       } else {
-        assert.deepEqual(kept, {holdings: [], objects: []},
-          'the existing Host owner retires an unheld capture after physical stop');
+        await host.close();
       }
-      assert.ok(state.store!.status().storedBytes <= capacity.storedBytes,
-        'cleanup never duplicates Store capacity');
-      assert.ok(state.store!.status().objectCount <= capacity.objectCount);
-      const restarted = await remoteHost(t, x.installation, x.directory,
-        {configuration: x.configuration});
+      assert.equal(released, 1);
+      assert.ok(resultLoans.every(owner => !owner.status().pending));
+      await host.close();
+      assert.equal(released, 1);
+      const capacityAfterClose = payloadCapacity(journal);
+      assert.ok(capacityAfterClose.bytes <= capacityBeforeClose.bytes);
+      assert.ok(capacityAfterClose.objects <= capacityBeforeClose.objects);
+      const afterClose = await retained(x, {beforeCapture: true});
+      if (published !== undefined) {
+        assert.ok(afterClose.holdings.length > 0 && afterClose.objects.length > 0);
+        assert.deepEqual(afterClose, beforeClose);
+      } else {
+        assert.deepEqual(afterClose, {holdings: [], objects: []});
+      }
+
+      const restarted = await remoteHost(t, x.installation, x.directory, options);
       const attached = await (await restarted.as('owner-token')).attach(run.ref);
-      if (boundary === 'published') {
-        assert.equal((await attached.status()).status, 'succeeded');
+      const current = await attached.status();
+      assert.deepEqual(attached.ref, run.ref);
+      if (published !== undefined) {
+        assert.equal(current.status, 'succeeded');
+        assert.equal(current.run_id, published.run_id);
+        assert.deepEqual(await attached.result('answer').describe(), description);
         assert.deepEqual(await attached.result('answer').all(), ids.map(id => ({id})));
       } else {
-        assert.ok(!['succeeded', 'cancelled'].includes((await attached.status()).status));
+        assert.ok(!['succeeded', 'cancelled'].includes(current.status));
       }
       await restarted.close();
-      assert.equal(x.installation.org.seen.length, io, 'restart cannot duplicate the original Run');
-      assert.equal(writesOf(x.installation.org).length, boundary === 'published' ? 2 : 0);
+      assert.deepEqual(await retained(x, {beforeCapture: true}), afterClose);
+      assert.deepEqual(payloadCapacity(journal), capacityAfterClose);
+      assert.equal(x.installation.org.seen.length, requests);
+      await assertNoLegacyModelDatabases(root);
     });
   }
 }
 
-
 test('a captured Checkpoint cannot switch an already retained payload owner to retirement',
   async t => {
   const x = await setup(t);
-  let captured: {stage: CapturedStage | undefined; control: HookFacts['control']} | undefined;
+  const root = join(x.directory, 'state');
+  t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
+  let captured: {stage: Extract<SiteCapture, {captureWire: string}>; control: HookFacts['control']} | undefined;
   const instrument: SiteFault = {hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
-    captured = {stage: capturedReceiptStage(await hooks.prepareCaptured(facts)), control: facts.control};
-    return captured.stage;
+    const stage = await hooks.prepareCaptured(facts);
+    assert.ok(stage && 'captureWire' in stage);
+    captured = {stage, control: facts.control};
+    return stage;
   }})};
   const host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, instrument});
+    {configuration: x.configuration, instrument, combinedSite: true});
   const client = await host.as('owner-token');
   const run = await client.startSource(x.program,
     {format: 'json', submissionRef: client.newSubmission({nonce: 'captured-release-mode-conflict'})});
-  await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
+  const waiting = await waitFor(async () => {
+    const current = await run.status();
+    return current.status === 'waiting_checkpoint' && current.control?.physical_stop === 'confirmed'
+      ? current : undefined;
+  });
+  assert.ok(captured);
+  const {stage, control} = captured;
   assert.throws(() => releaseCompletedRunPreparedPayloads(
-    captured!.stage!.storedResults, captured!.control as Parameters<typeof releaseCompletedRunPreparedPayloads>[1]),
+    stage.storedResults, control as Parameters<typeof releaseCompletedRunPreparedPayloads>[1]),
   {code: 'CompletedRunResultSetReleaseModeConflict'});
   await host.close();
   const kept = await retained(x);
   assert.ok(kept.holdings.length > 0 && kept.objects.length > 0);
+  const cold = await remoteHost(t, x.installation, x.directory,
+    {configuration: x.configuration, combinedSite: true});
+  const reopened = await (await cold.as('owner-token')).attach(run.ref);
+  const current = await reopened.status();
+  assert.deepEqual(reopened.ref, run.ref);
+  assert.equal(current.run_id, waiting.run_id);
+  assert.equal(current.status, 'waiting_checkpoint');
+  await cold.close();
+  assert.deepEqual(await retained(x), kept);
   assert.equal(writesOf(x.installation.org).length, 0);
-});
-
-
-test('an interrupted captured Run keeps transferred custody after repeated receipt I/O failures',
-  async t => {
-  const x = await setup(t, {commit: 'allow', org: {loseWriteReplyOnce: true}});
-  const primary = new Error('Injected receipt evidence I/O');
-  const state: Omit<CaptureTrace, 'prepared'> & {blocked: boolean; reads: number; refusals: number; prepared?: StoredResultOwner[]} =
-    {blocked: true, reads: 0, refusals: 0};
-  t.after(() => { state.blocked = false; });
-  const instrument: SiteFault = {
-    observeFailure(error) { state.failure = error as CleanupFailure; },
-    facts: <T extends object,>(input: T) => {
-      const facts = input as unknown as ExecuteFacts;
-      return ({...facts,
-      retainExecution(owner: ExecutionCustody) { state.custody = owner; facts.retainExecution(owner); },
-      observePreEffectFailure() { state.refusals++; facts.observePreEffectFailure?.(); },
-      async openComputation(options: Parameters<OpenComputation>[0]) {
-        const opened = (await facts.openComputation(options))!;
-        const owner = (opened.cleanupOwner ?? opened.execution)!;
-        return {...opened, cleanupOwner: {...owner,
-          cleanup: () => state.blocked ? false : owner.cleanup()}};
-      }}) as unknown as T;
-    },
-    hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
-      const stage = capturedReceiptStage(await hooks.prepareCaptured(facts));
-      state.prepared = stage.storedResults.results.map(result => result.prepared);
-      state.stage = {...stage,
-        releaseInputs() {
-          if (state.blocked) throw new Error('Injected input pin release');
-          return stage.releaseInputs!();
-        },
-        receipt: {...stage.receipt,
-          async authorizeEvidenceRead() { state.reads++; throw primary; }}};
-      return state.stage;
-    }}),
-  };
-  const host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, instrument});
-  const client = await host.as('owner-token');
-  const run = await client.startSource(x.program,
-    {format: 'json', submissionRef: client.newSubmission({nonce: 'captured-interrupted-receipt'})});
-  await waitFor(() => state.failure !== undefined);
-  assert.equal(state.failure!.primaryFailure!.code, 'ECONNRESET');
-  assert.equal(state.failure!.cause, state.failure!.primaryFailure);
-  assert.equal(state.failure!.completionFailure, primary);
-  assert.equal(state.refusals, 0);
-  assert.equal(state.reads, 1);
-  assert.equal(state.custody!.cleanupPending(), true);
-  const {apply, receipt, publication} = state.stage!;
-  await assert.rejects(completeInterruptedEffectRun({apply, receipt, publication} as unknown as Parameters<typeof completeInterruptedEffectRun>[0], false),
-    error => error === primary);
-  assert.equal(state.reads, 2);
-  assert.equal(writesOf(x.installation.org).length, 1);
-  const io = x.installation.org.seen.length;
-  state.blocked = false;
-  await host.close();
-  assert.ok(state.prepared!.every(owner => owner!.status().pending === false));
-  assert.equal(state.custody!.cleanupPending(), false);
-  const kept = await retained(x);
-  assert.ok(kept.holdings.length > 0 && kept.objects.length > 0,
-    'physical dispatch has transferred durable capture custody');
-  const restarted = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration});
-  const attached = await (await restarted.as('owner-token')).attach(run.ref);
-  assert.ok(!['succeeded', 'cancelled'].includes((await attached.status()).status));
-  await restarted.close();
-  assert.equal(x.installation.org.seen.length, io);
-  assert.equal(writesOf(x.installation.org).length, 1,
-    'neither interrupted completion nor cleanup can send the uncertain row again');
+  await assertNoLegacyModelDatabases(root);
 });

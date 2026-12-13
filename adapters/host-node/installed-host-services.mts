@@ -459,7 +459,7 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
         owned.authorization = authorization;
         current();
         const adapter = await createInstalledTableEffect({
-          ...input as Pick<TableEffectInputs, 'connection' | 'bindingCid' | 'catalogCid' | 'targets' | 'ledgerRoot' | 'limits'>,
+          ...input as Pick<TableEffectInputs, 'connection' | 'bindingCid' | 'catalogCid' | 'targets' | 'limits'>,
           bridge: bridge as TableEffectInputs['bridge'], moon: original.moon as Runtime & TableEffectInputs['moon'],
           sourceInitialization: context, environment: prepared.environment as TableEffectInputs['environment'],
           environmentWire: prepared.environment!.wire, authorization,

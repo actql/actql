@@ -1,12 +1,10 @@
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {lstatSync, opendirSync} from 'node:fs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody} from './client-request-journal.mjs';
-import {prepareCanonicalLocalPublicationOwnership, prepareLocalPublicationStoreOwnership,
+import {prepareCanonicalLocalPublicationOwnership,
   closePreparedLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership}
   from '../store-local/prepared-publication-store-ownership.mjs';
-import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-format.mjs';
-import {preparePrivateEvidenceKeyInstallation} from './local-continuation-evidence.mjs';
+import {rejectLegacyHostControlRoot} from './host-root-format.mjs';
 import {openFreshOrdinaryValuesState, openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
@@ -15,7 +13,7 @@ import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mj
 import recipeModule from './host-journal-service-recipe.cjs';
 import {observeInstalledAccountBinding} from './local-account-config.mjs';
 import {admitFreshCanonicalHostRoot, noAccountOriginal,
-  rejectCanonicalHostState, type CanonicalRootRoster} from './canonical-host-root.mjs';
+  type CanonicalRootRoster} from './canonical-host-root.mjs';
 import {selectNodeRetainedHttpsCheckpointSubject, selectNodeValuesAccountSubject,
   type NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
 
@@ -24,7 +22,6 @@ export type HostJournalOriginals = Readonly<{
   installation: object & Readonly<{root?: unknown}>;
   generation: unknown;
 }>;
-type Journal = ReturnType<typeof openClientRequestJournal>;
 type ValuesJournal = ReturnType<ReturnType<typeof openOrdinaryValuesState>['openJournal']>;
 type ValuesAuthorization = Readonly<{
   accountConfig?: string | null;
@@ -58,11 +55,9 @@ type ValuesInstallation = Readonly<{
   retainedStandardSourceAdopted: boolean;
 }>;
 export type ValuesEpochOptions = Readonly<{submissionEpochNow?: () => number; submissionEpochTtlMs?: number}>;
-type RootAdmission = Awaited<ReturnType<typeof admitHostRootFormat>>;
 type CanonicalRootAdmission = 'fresh' | 'retained';
-type PublicationEvidence = NonNullable<Awaited<ReturnType<typeof preparePrivateEvidenceKeyInstallation>>>;
 type CloseState = Readonly<{
-  pending: boolean; journalPending: boolean; privateEvidencePending: boolean; ownershipPending: boolean;
+  pending: boolean; journalPending: boolean; ownershipPending: boolean;
 }>;
 type PendingObservation = Readonly<{pending?: unknown}> | null | undefined;
 type OpenFailure = Readonly<{
@@ -80,22 +75,16 @@ export function isCanonicalJournalOpenFailure(cause: unknown): boolean {
 type OrdinaryJournalView = Readonly<{
   assertCurrent(): undefined;
   close(): Promise<CloseState>;
-  admitRootFormat(directory: string): Promise<RootAdmission>;
   prepareCanonicalRoot(roster?: CanonicalRootRoster): Promise<CanonicalRootAdmission>;
   openRetainedPublicationJournal(moon: Parameters<ValuesState['publisher']['readRetainedProjectSource']>[0],
     principal: string): Promise<void>;
-  openRequestJournal(directory: string, options: object): Promise<Journal>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
     accountConstruction?: Parameters<typeof prepareCanonicalStandardAccount>[3]): Promise<ValuesInstallation>;
   closeValuesJournal(): Promise<Readonly<{pending: boolean}>>;
   publicationOwnership(): object;
   assertInitializationCurrent(): undefined;
-  preparePublicationEvidence(runtime: unknown, storeAuthorityCid: string): Promise<void>;
-  takePublicationEvidence(storeAuthorityCid: string): PublicationEvidence | undefined;
   privateEvidenceInitializationOwnership(): object;
-  privateEvidenceRootAdmission(): RootAdmission | undefined;
-  retainPrivateEvidenceInitialization(duty: object): undefined;
 }>;
 const installations = new WeakMap<object, Readonly<{
   originals: HostJournalOriginals; view: OrdinaryJournalView;
@@ -130,28 +119,20 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
   if (typeof suppliedRoot !== 'string' || suppliedRoot.length === 0) throw new TypeError('InvalidInstalledHostRoot');
   const root = suppliedRoot;
   const recipe = recipeModule.declareHostJournalServiceRecipe({ordinary: true});
-  let closing = false, closed = false, openAttempted = false,
-    ownership: object | undefined, journal: Journal | undefined;
-  let selectedJournal: 'request' | 'values' | undefined;
-  let journalClose: Journal['close'] | undefined, openingFailure: unknown,
+  let closing = false, closed = false, openAttempted = false, ownership: object | undefined;
+  let openingFailure: unknown,
     openingCleanup: OpenFailure['cleanupHandle'], openingStatus: unknown, openingRetry: unknown;
   let valuesJournal: ValuesJournal | undefined,
     valuesClose: ValuesJournal['close'] | undefined,
     valuesClosed = false;
   let ownershipForwarded = false, flight: Promise<CloseState> | undefined,
-    openingFlight: Promise<Journal | ValuesJournal> | undefined, ownershipFlight: Promise<void> | undefined;
+    openingFlight: Promise<ValuesJournal> | undefined, ownershipFlight: Promise<void> | undefined;
   let physicalCloseFlight: Promise<Readonly<{pending: boolean}>> | undefined;
   let valuesState: ValuesState | undefined, valuesStateAttempted = false, valuesStateUnknown = false;
   let valuesPublisherFlight: Promise<ValuesPublication> | undefined, valuesPublisher: ValuesPublication | undefined;
   let canonicalRootFlight: Promise<CanonicalRootAdmission> | undefined;
   let emptyState: Parameters<typeof openFreshOrdinaryValuesState>[3];
   let valuesInstallationFlight: Promise<ValuesInstallation> | undefined;
-  let privateEvidenceInitialization: object | undefined, privateEvidenceStatus: (() => unknown) | undefined;
-  let publicationEvidence: PublicationEvidence | undefined;
-  let publicationEvidenceAuthority: string | undefined;
-  let publicationEvidenceFlight: Promise<void> | undefined;
-  let rootFormatAdmission: RootAdmission | undefined;
-  let rootFormatAttempted = false;
   const current = (): undefined => {
     if (closing || closed || originals.installation !== installation || installation.root !== root) {
       throw Object.assign(new Error('HostJournalPreparationUnavailable'), {code: 'HostJournalPreparationUnavailable'});
@@ -160,10 +141,6 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
   };
   function nativePending() {
     if (valuesJournal !== undefined) return !valuesClosed;
-    if (journal !== undefined) {
-      const value = observeOriginalClientRequestJournalCustody(journal);
-      return value.databaseClosed !== true || value.observationDatabaseClosed !== true;
-    }
     if (!openAttempted && openingFailure === undefined) return false;
     if (openingFailure === undefined) return true;
     if (openingCleanup === undefined) {
@@ -175,17 +152,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
     const result: PendingObservation = Reflect.apply(openingStatus, openingCleanup, []);
     return result?.pending !== false;
   }
-  function privateEvidencePending() {
-    if (privateEvidenceInitialization === undefined) return false;
-    try {
-      const value = Reflect.apply(privateEvidenceStatus!, privateEvidenceInitialization, []);
-      const field = value !== null && typeof value === 'object'
-        ? Object.getOwnPropertyDescriptor(value, 'pending') : undefined;
-      return field === undefined || !Object.hasOwn(field, 'value') || field.value !== false;
-    } catch {return true;}
-  }
   const dependency = Object.freeze({status() {
-    if (nativePending() || privateEvidencePending() || valuesStateUnknown) return Object.freeze({pending: true});
+    if (nativePending() || valuesStateUnknown) return Object.freeze({pending: true});
     // The live Publisher calls release only after closing its physical DB.
     // Parent release does so before adoption, or after the same failed
     // Publisher's cleanup has returned. The Journal is already closed above.
@@ -195,21 +163,19 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
     }
     return Object.freeze({pending: false});
   }});
-  function retainOwnership(selection: 'legacy-format' | 'canonical') {
+  function retainOwnership() {
     if (ownershipFlight !== undefined) return ownershipFlight;
     ownershipFlight = Promise.resolve().then(async () => {
       try {
-        const prepare = selection === 'canonical'
-          ? prepareCanonicalLocalPublicationOwnership : prepareLocalPublicationStoreOwnership;
-        ownership = await prepare(join(root, 'publication'), recipe.ownershipBounds, dependency);
+        ownership = await prepareCanonicalLocalPublicationOwnership(join(root, 'publication'),
+          recipe.ownershipBounds, dependency);
         current();
-        if (selection === 'legacy-format') rejectCanonicalHostState(root);
       } catch (cause) {openingFailure = cause; throw cause;}
     });
     return ownershipFlight;
   }
   const status = () => Object.freeze({pending: !closed, journalPending: nativePending(),
-    privateEvidencePending: privateEvidencePending(), ownershipPending: ownership !== undefined});
+    ownershipPending: ownership !== undefined});
   function closeInstalledValuesJournal(): undefined {
     if (valuesClosed) return undefined;
     if (valuesJournal === undefined || typeof valuesClose !== 'function') {
@@ -228,19 +194,13 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
       if (installation !== undefined) {try {await installation;} catch {}}
       if (openingFlight !== undefined) {try {await openingFlight;} catch {}}
       if (ownershipFlight !== undefined) {try {await ownershipFlight;} catch {}}
-      // A legacy owner first captures an unobserved failed-open handle.
-      // The Values cleanup handle itself is already the scoped retry.
-      if ((selectedJournal === 'values' || journal !== undefined || openingCleanup !== undefined) && nativePending()) {
+      if ((openingFlight !== undefined || openingCleanup !== undefined) && nativePending()) {
         if (valuesJournal !== undefined) {
           if (valuesPublisherFlight !== undefined) {try {await valuesPublisherFlight;} catch {}}
           await valuesPublisher?.returnDatabase();
           closeInstalledValuesJournal();
         }
-        else if (journal !== undefined) {
-          journalClose ??= journal.close;
-          if (typeof journalClose !== 'function') return physicalStatus();
-          Reflect.apply(journalClose, journal, []);
-        } else if (openingCleanup !== undefined && typeof openingRetry === 'function') {
+        else if (openingCleanup !== undefined && typeof openingRetry === 'function') {
           await Reflect.apply(openingRetry, openingCleanup, []);
         }
       }
@@ -256,13 +216,6 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
     const pending = Promise.resolve().then(async () => {
       // Close any acquired Journal child before releasing shared ownership.
       if ((await closePhysicalJournal()).pending) return status();
-      if (publicationEvidenceFlight !== undefined) {try {await publicationEvidenceFlight;} catch {}}
-      publicationEvidence?.key.fill(0);
-      publicationEvidence = undefined;
-      // Key initialization retains its own failed FD/cleanup. The Journal
-      // may close independently, but the same shared exclusion cannot retire
-      // before that original child acknowledges close.
-      if (privateEvidencePending()) return status();
       if (valuesPublisherFlight !== undefined) {try {await valuesPublisherFlight;} catch {}}
       if (valuesPublisher !== undefined) {
         await valuesPublisher.view.close();
@@ -273,9 +226,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
         if (result?.pending !== false) return status();
         ownership = undefined;
       }
-      journal = journalClose = openingFailure = openingCleanup = openingStatus = openingRetry = undefined;
+      openingFailure = openingCleanup = openingStatus = openingRetry = undefined;
       valuesJournal = valuesClose = undefined;
-      privateEvidenceInitialization = privateEvidenceStatus = undefined;
       openAttempted = false; closed = true;
       if (installations.get(originals.host)?.view === view) installations.delete(originals.host);
       return status();
@@ -283,19 +235,20 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
     flight = pending;
     try {return await pending;} finally {if (flight === pending) flight = undefined;}
   }
-  function openOne<Child extends Journal | ValuesJournal>(kind: NonNullable<typeof selectedJournal>,
-      acquire: () => Child): Promise<Child> {
+  function openSelectedValuesJournal(acquire: () => ValuesJournal): Promise<ValuesJournal> {
     current();
-    if (selectedJournal !== undefined) return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
-    selectedJournal = kind;
+    if (openingFlight !== undefined) return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
     const work = Promise.resolve().then(async () => {
       let acquiring = false;
       try {
         // Hold the same exclusion through physical acquisition and cleanup.
-        await retainOwnership(kind === 'values' ? 'canonical' : 'legacy-format');
+        await retainOwnership();
         current(); openAttempted = true;
         acquiring = true;
-        const opened = acquire();
+        valuesJournal = acquire();
+        valuesClose = valuesJournal.close;
+        if (typeof valuesClose !== 'function') throw new TypeError('InstalledHostJournalCleanupPending');
+        const opened = Object.freeze({...valuesJournal, close: closeInstalledValuesJournal});
         acquiring = false;
         current();
         return opened;
@@ -310,12 +263,10 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
           primaryFailure?: unknown; cleanupErrors?: unknown[];
         } = Object.assign(new Error('InstalledHostJournalCleanupPending', {cause}),
           {code: 'InstalledHostJournalCleanupPending', cleanupPending: true});
-        if (kind === 'values' && acquiring) canonicalJournalOpenFailures.add(error);
+        if (acquiring) canonicalJournalOpenFailures.add(error);
         // The already-open Publisher still depends on this child. Its
         // original exclusion is released by the outer Host after Store close.
-        error.cleanupHandle = kind === 'values'
-          ? Object.freeze({status: physicalStatus, retry: closePhysicalJournal})
-          : Object.freeze({status, retry: close});
+        error.cleanupHandle = Object.freeze({status: physicalStatus, retry: closePhysicalJournal});
         // Preserve the original acquisition failure across this additional
         // custody carrier. Diagnostic observation cannot discard its cleanup.
         error.primaryFailure = cause;
@@ -334,7 +285,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
   const openValuesState = (fresh: boolean) => {
     current();
     if (ownership === undefined || ownershipForwarded ||
-        selectedJournal !== undefined || valuesStateAttempted) throw new TypeError('ForeignInstalledHostJournal');
+        openingFlight !== undefined || valuesStateAttempted) throw new TypeError('ForeignInstalledHostJournal');
     valuesStateAttempted = true;
     try {
       const native = localProjectFilesystem();
@@ -355,14 +306,6 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
   const journalRecipe = ({submissionEpochNow, submissionEpochTtlMs}: ValuesEpochOptions = {}) =>
     ({...recipe.journal, submissionEpochNow, submissionEpochTtlMs,
       inspectionTemporaryDirectory: tmpdir(), primaryCurrent: current});
-  function openSelectedValuesJournal(acquire: () => ValuesJournal) {
-    return openOne('values', () => {
-      valuesJournal = acquire();
-      valuesClose = valuesJournal.close;
-      if (typeof valuesClose !== 'function') throw new TypeError('InstalledHostJournalCleanupPending');
-      return Object.freeze({...valuesJournal, close: closeInstalledValuesJournal});
-    });
-  }
   async function openValuesPublisherDatabase(state: ValuesState, prepared: object, options: unknown, moon: unknown,
       selectedAuthority: string, journal: ValuesJournal, skipGeneratedContentRecovery: boolean) {
     const selectedOptions = Object.freeze({...options as object, storeAuthorityCid: selectedAuthority});
@@ -374,7 +317,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
   function prepareCanonicalRoot(roster?: CanonicalRootRoster): Promise<CanonicalRootAdmission> {
     current();
     if (canonicalRootFlight !== undefined) return canonicalRootFlight;
-    if (rootFormatAttempted || selectedJournal !== undefined) {
+    if (openingFlight !== undefined) {
       return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
     }
     canonicalRootFlight = Promise.resolve().then(async () => {
@@ -382,7 +325,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
       const directory = join(root, stateDirectory);
       await rejectLegacyHostControlRoot(root);
       current();
-      await retainOwnership('canonical');
+      await retainOwnership();
       current();
       await rejectLegacyHostControlRoot(root);
       current();
@@ -403,7 +346,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
       epochOptions: ValuesEpochOptions | undefined,
       construction: Parameters<typeof prepareCanonicalStandardAccount>[3]): Promise<ValuesInstallation> {
     current();
-    if (rootFormatAttempted || selectedJournal !== undefined || valuesInstallationFlight !== undefined) {
+    if (openingFlight !== undefined || valuesInstallationFlight !== undefined) {
       return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
     }
     const {moon, principal: observedPrincipal, observedAt} = source;
@@ -493,40 +436,12 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
       (await state.publisher.prepareContentEvidenceKey(moon, authority)).fill(0);
       current();
     },
-    async admitRootFormat(directory: string) {
-      current(); if (directory !== root) throw new TypeError('ForeignInstalledHostRoot');
-      if (!rootFormatAttempted && canonicalRootFlight !== undefined) {
-        throw new TypeError('ForeignInstalledHostJournal');
-      }
-      rootFormatAttempted = true;
-      const admission: RootAdmission = await admitHostRootFormat(root);
-      rootFormatAdmission ??= admission;
-      current();
-      // The same exclusion also serializes explicitly authorized first
-      // setup, before its external configuration/key files are created.
-      await retainOwnership('legacy-format'); current();
-      return rootFormatAdmission;
-    },
-    openRequestJournal(directory: string, options: object) {
-      current();
-      if (canonicalRootFlight !== undefined || directory !== join(root, 'requests')) {
-        return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
-      }
-      return openOne('request', () => {
-        journal = openClientRequestJournal(directory, {...recipe.journal, ...options,
-          inspectionTemporaryDirectory: tmpdir(), primaryCurrent: current}, ownership);
-        journalClose = journal.close;
-        if (typeof journalClose !== 'function') throw new TypeError('InstalledHostJournalCleanupPending');
-        observeOriginalClientRequestJournalCustody(journal);
-        return journal;
-      });
-    },
     openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
         epochOptions?: ValuesEpochOptions, construction?: Parameters<typeof prepareCanonicalStandardAccount>[3]) {
       return openCanonicalInstallation(options, source, epochOptions, construction);
     },
     closeValuesJournal() {
-      return valuesInstallationFlight !== undefined || selectedJournal === 'values'
+      return valuesInstallationFlight !== undefined || openingFlight !== undefined
         ? closePhysicalJournal() : Promise.resolve(Object.freeze({pending: false}));
     },
     publicationOwnership() {
@@ -543,55 +458,10 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
       current();
       assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
     },
-    preparePublicationEvidence(runtime: unknown, storeAuthorityCid: string) {
-      current();
-      if (publicationEvidenceAuthority !== undefined && publicationEvidenceAuthority !== storeAuthorityCid) {
-        throw new TypeError('InvalidPrivateEvidenceInstallation');
-      }
-      publicationEvidenceAuthority = storeAuthorityCid;
-      publicationEvidenceFlight ??= Promise.resolve().then(async () => {
-        publicationEvidence = await preparePrivateEvidenceKeyInstallation(join(root, 'checkpoints'), {
-          storeDirectory: join(root, 'publication'), storeAuthorityCid, runtime,
-          preparedOwnership: view.privateEvidenceInitializationOwnership(),
-          assertCurrent: () => view.assertInitializationCurrent(),
-          rootAdmission: view.privateEvidenceRootAdmission(),
-        });
-        if (publicationEvidence === undefined) {
-          throw Object.assign(new Error('PrivateEvidenceKeyUnavailable'), {code: 'PrivateEvidenceKeyUnavailable'});
-        }
-      });
-      return publicationEvidenceFlight;
-    },
-    takePublicationEvidence(storeAuthorityCid: string) {
-      current();
-      if (publicationEvidenceAuthority === undefined) return undefined;
-      if (publicationEvidenceAuthority !== storeAuthorityCid || publicationEvidence === undefined) {
-        throw new TypeError('InvalidPrivateEvidenceInstallation');
-      }
-      const original = publicationEvidence;
-      publicationEvidence = undefined;
-      return original;
-    },
     privateEvidenceInitializationOwnership() {
       current();
       assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
       return ownership!;
-    },
-    privateEvidenceRootAdmission() {
-      current();
-      assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
-      return rootFormatAdmission;
-    },
-    retainPrivateEvidenceInitialization(duty: object): undefined {
-      current();
-      if (privateEvidenceInitialization === duty) return;
-      const field = duty !== null && typeof duty === 'object'
-        ? Object.getOwnPropertyDescriptor(duty, 'status') : undefined;
-      if (privateEvidenceInitialization !== undefined || field === undefined ||
-          !Object.hasOwn(field, 'value') || typeof field.value !== 'function') {
-        throw new TypeError('ForeignPrivateEvidenceInitialization');
-      }
-      privateEvidenceInitialization = duty; privateEvidenceStatus = field.value;
     },
   });
   installations.set(originals.host, {originals, view});

@@ -64,6 +64,7 @@ async function fixture(t, variant = {}) {
     version: 'actql-installed-row-effect-dispatch/0.1', run_invocation_cid: cid('d'),
     effect_id: 'effect'})).digest('hex')}`;
   const recovered = {moon, recovered: {computation: {preview: {}}},
+    journalRecovery: {prepare: () => assert.fail('No Journal claim read before original validation')},
     continuation: {version: 'actql-installed-row-effect-continuation/0.1', binding_cid: cid('c'),
       program_id: 'program', stage_id: 'stage', members: [{effect_id: 'effect',
         mapping_cid: cid('a'), dispatch_request_cid: dispatch}]},

@@ -5,20 +5,16 @@ import {authorizationDispatchFacts} from '../host-common/authorization-gate.mjs'
 import {readPinnedEffectTableInput} from './effect-input-export.mjs';
 import {readRecoveredTableInput, assertRecoveredTableInputAvailable}
   from './table-capture-recovery.mjs';
-import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 import {effectLedgerImplementationBounds} from './effect-ledger-implementation-bounds.mjs';
-import {projectOriginalTableCommitResponse, settleSavedTableCommit} from './table-commit-outcome.mjs';
+import {projectOriginalTableCommitResponse} from './table-commit-outcome.mjs';
 
 import type {assertAuthorizationAccountCurrent} from '../host-common/authorization-gate.mjs';
-import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {RunJournalRowDispatch} from './installed-row-effect-physical-route.mjs';
 import type {prepareRecoveredTableInput} from './table-capture-recovery.mjs';
 
-type Receipt = ReturnType<ReturnType<typeof effectApplicationControl>['admitRowOutcomeReceiptFromResponse']>;
-type Settlement = Parameters<typeof settleSavedTableCommit<EffectDispatchClaim, Receipt>>[0];
-type CaptureLedger = Parameters<typeof captureClaimedEffectResponse>[0]['ledger'];
-type PhysicalBridge = Settlement['bridge'] & Readonly<{
+type Projection = Parameters<typeof projectOriginalTableCommitResponse>[0];
+type PhysicalBridge = Projection['bridge'] & Readonly<{
   prepareWrite(input: {operation: unknown; mapping: unknown; rows: unknown; reservation: unknown; schemaWire: string}): object;
   status(prepared: object): Readonly<{attempted: boolean; stopped: boolean}>;
   inspect(prepared: object, signal?: AbortSignal): Promise<unknown>;
@@ -31,14 +27,14 @@ type PhysicalWrite = ReturnType<PhysicalBridge['prepareWrite']>;
 type Decision = Parameters<typeof assertAuthorizationAccountCurrent>[0];
 type Scope = Pick<Decision['tuple'], 'connection' | 'resource'>;
 type TablePreview = Readonly<{subjectCid: string}>;
-type Binding = ReturnType<Settlement['control']['tablePreviewLedgerBinding']> & Readonly<{rowPreviewCid: string}>;
-type SettlementControl = Omit<Settlement['control'], 'tablePreviewLedgerBinding'> & Readonly<{
+type Binding = ReturnType<Projection['control']['tablePreviewLedgerBinding']> & Readonly<{rowPreviewCid: string}>;
+type ProjectionControl = Omit<Projection['control'], 'tablePreviewLedgerBinding'> & Readonly<{
   tablePreviewLedgerBinding(preview: object): Binding;
 }>;
-type DispatchControl = SettlementControl & Readonly<{
+type DispatchControl = ProjectionControl & Readonly<{
   admitTablePreviewClaim(preview: object, claim: EffectDispatchClaim): unknown;
 }>;
-type CapturedControl = SettlementControl & Readonly<{
+type CapturedControl = ProjectionControl & Readonly<{
   tablePreviewInputAvailable(preview: object): boolean;
   tableInputStorageMappingWire(input: object): string;
   tableInputSchemaWire(input: object): string;
@@ -60,13 +56,13 @@ type CapturedInput = PreparePorts & Readonly<{
   holding: Parameters<typeof readPinnedEffectTableInput>[0]['holding'];
   readPreparedSource?: Parameters<typeof readPinnedEffectTableInput>[0]['readPreparedSource'];
   tableInput: Readonly<{wire: string}>; identity: object;
-  tablePreview: TablePreview; limits: Settlement['limits'];
+  tablePreview: TablePreview; limits: Projection['limits'];
 }>;
 type RecoveredInput = PreparePorts & Readonly<{
-  control: SettlementControl; recoveredInput: Parameters<typeof readRecoveredTableInput>[0]['prepared'];
+  control: ProjectionControl; recoveredInput: Parameters<typeof readRecoveredTableInput>[0]['prepared'];
 }>;
 type Material = Readonly<{
-  control: SettlementControl; bridge: PhysicalBridge; physical: PhysicalWrite; tablePreview: TablePreview;
+  control: ProjectionControl; bridge: PhysicalBridge; physical: PhysicalWrite; tablePreview: TablePreview;
   assertAvailable(): void; memberIndex: number; operation: Operation; rowPreviewCid: string;
   requestCid: string; subjectCid: string;
 }>;
@@ -77,7 +73,7 @@ type Prepared = Readonly<{[tableCommitPreparation]: true}>;
 type OwnedInput = Readonly<{prepared: Prepared; signal?: AbortSignal}>;
 type DispatchOwner = Readonly<{
   control: DispatchControl; prepared: readonly (Prepared | undefined)[];
-  scopes: readonly Scope[]; credentialUseCid: string; limits: Settlement['limits'];
+  scopes: readonly Scope[]; credentialUseCid: string; limits: Projection['limits'];
 }>;
 type DispatchInput = Readonly<{memberIndex: number; rowIndex: number; claim: EffectDispatchClaim}>;
 type ObservedResponse = Readonly<{statusCode: number; body: Uint8Array}>;
@@ -251,26 +247,9 @@ function bindApprovedTableCommit({control, prepared,
   };
 }
 
-export function bindApprovedTableCommitDispatch(
-  owner: DispatchOwner & Readonly<{ledger: CaptureLedger & Settlement['ledger']}>, facts: DispatchFacts,
-) {
-  const {control, ledger, limits} = owner;
-  const prepare = bindApprovedTableCommit(owner, facts);
-  return async (input: DispatchInput) => {
-    const {claim} = input;
-    const {material, send} = prepare(input);
-    await captureClaimedEffectResponse({ledger, claim,
-      requestCid: material.requestCid, execute: send});
-    // Only the durably saved, fully matched original Catalog receipt settles
-    // the common Ledger. Unknown/error replies preserve reconciliation duty.
-    return settleSavedTableCommit({control, ledger, bridge: material.bridge,
-      tablePreview: material.tablePreview, claim, limits});
-  };
-}
-
 export function projectJournalTableCommitResponse(
-  control: SettlementControl, bridge: Settlement['bridge'], tablePreview: object,
-  limits: Settlement['limits'], observation: ObservedResponse,
+  control: ProjectionControl, bridge: Projection['bridge'], tablePreview: object,
+  limits: Projection['limits'], observation: ObservedResponse,
 ) {
   const wire = projectOriginalTableCommitResponse({control, tablePreview, bridge, limits},
     {responseBytes: observation.body, statusCode: observation.statusCode});

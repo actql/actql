@@ -46,7 +46,7 @@ type ErrorCode = {code?: string; cause?: unknown};
 type Client = Awaited<ReturnType<typeof connect>>;
 type ProgramInput = Parameters<Client['startSource']>[0];
 type Submission = ReturnType<Client['newSubmission']>;
-type ProgramOptions = {onItemFailure?: string};
+type ProgramOptions = {onItemFailure?: string; orderUpdates?: boolean};
 type RecordInput = NonNullable<SiteFixtureOptions['storedRecords']>[number];
 type SetupOptions = {org?: Partial<SiteFixtureOptions>; records?: readonly RecordInput[];
   sourceRead?: string; effect?: string; writes?: readonly unknown[]};
@@ -132,7 +132,8 @@ export const expectedOrgAfterSuccess = Object.freeze([
 // Acquire the records view (scan, filter, select), derive the new name
 // locally, and update the same records by Id. `onItemFailure` 'continue'
 // makes the rows independent; the default halts at the first failed row.
-export function readComputeEffectProgram(mappingRef: string, {onItemFailure}: ProgramOptions = {}) {
+export function readComputeEffectProgram(mappingRef: string,
+    {onItemFailure, orderUpdates}: ProgramOptions = {}) {
   const update = {target: 'connector://crm-main/Test_Record__c',
     mapping: mappingRef, from: {result: 'updates'}, id: 'Id',
     set: {Name: {field: 'next_name'}},
@@ -151,10 +152,15 @@ export function readComputeEffectProgram(mappingRef: string, {onItemFailure}: Pr
           {derive: {next_name: "concat(External_Key__c, '-processed')"},
             as: 'derived'},
           {select: ['Id', 'next_name'], as: 'out'}],
-        results: {updates: {from: 'out', fields: ['Id', 'next_name']}},
+        results: {
+          updates: {from: 'out', fields: ['Id', 'next_name']},
+          ...(orderUpdates === true ? {ordered_updates: {from: 'out', fields: ['Id', 'next_name'],
+            order_by: [{Id: 'desc'}]}} : {}),
+        },
         effects: {save: {update}}},
     ],
-    results: {updates: {from: {stage: 'compute', result: 'updates'}}}});
+    results: {updates: {from: {stage: 'compute',
+      result: orderUpdates === true ? 'ordered_updates' : 'updates'}}}});
 }
 
 // A submission refused because the common path does not yet run an Effect
@@ -498,7 +504,7 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     }
     return path;
   };
-  return {org, root, mappingRef, openHost, openLocal, writeEffectProfile, embedded, persistSubmission,
+  return {org, root, mappingRef, openHost, openLocal, writeEffectProfile, embedded, persistSubmission, signer,
     heldObjects, effectCustodyCounts, damageHeld,
     program: (options?: ProgramOptions) => readComputeEffectProgram(mappingRef, options),
     // Source acquisitions (queries), target check reads, and writes are

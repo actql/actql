@@ -262,8 +262,6 @@ pub fn client_confirm_node_values_payload_record_write(ClientNodeValuesResultPay
 
 pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalNodeValuesReadyWrite, @run_publication_host.ClientLocalNodeValuesSubmission, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> @run_publication_host.ClientSavedSubmissionSnapshot?
 
-pub fn client_continue_effect_response_recovery(JsEffectSettlementValue, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue
-
 pub fn client_copy_node_values_result_payload(ClientNodeValuesResultPayload, NodeResultPayloadWriter) -> Result[Bool, ClientNodeValuesResultPayloadIssue]
 
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bool, Double, String, () -> FixedArray[FixedArray[String]]) -> String
@@ -553,6 +551,8 @@ pub fn client_node_effect_live_materials(@run_publication_host.ClientEffectJourn
 pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCompiledRun) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
 pub fn client_node_effect_projection_is_terminal(String, () -> String) -> Bool
+
+pub fn client_node_effect_resume_authorization_denied(ClientNodeEffectResolutionIssue) -> Bool
 
 pub fn client_node_host_connection_matches(String, String, String, String, String, String, String, Bool, String, String) -> Bool
 
@@ -2765,8 +2765,6 @@ pub fn client_program_installed_effect_operation_ledger_family_begin(@client_loc
 pub fn client_program_installed_effect_operation_ledger_family_begin__js(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, FixedArray[Int32], Int32, Int32, Int32, Int32) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_installed_effect_operation_ledger_history_grow(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, Int32, Int64) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_installed_effect_operation_ledger_open_begin(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, String) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_installed_effect_operation_ledger_row_begin(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, String, Int32, Int32, Int32, Int32) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -6478,8 +6476,6 @@ pub fn client_record_node_values_debug_boundary(ClientNodeValuesPhysicalClaim, @
 
 pub fn client_record_stopped_node_target_read_resume(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64) -> Result[Unit, ClientNodeEffectResolutionIssue]
 
-pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
-
 pub fn client_recover_node_effect_progress(ClientNodeEffectOpenedResume, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
 
 pub fn client_recover_node_generated_content(@journal.Journal, String) -> Result[Unit, @journal.HostError]
@@ -6641,8 +6637,6 @@ pub fn client_select_node_unsettled_effect_response_reads(@journal.Journal, Clie
 pub fn client_select_node_values_installed_policy(ClientNodeLocalJournalInstallation, FixedArray[Bytes], ClientNodeLocalAccountSubject, Bytes) -> Result[(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, String, String, String, Bool, String?, Bool), @run_publication_host.ClientLocalRunPolicyProfileIssue]
 
 pub fn client_select_node_values_publication_binding(@run_publication.PublicationContract, String, String, Double, Double, Double, Double) -> Result[@run_publication_host.ClientLocalNodeValuesPublicationBinding, Unit]
-
-pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
 
 pub fn client_stage_node_submitted_retirement(@run_publication_host.ClientNodeSubmissionEpochClock, String, Double, Double, Double, Double, Bytes, Int32, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool, (String, String, Double, Double, Bytes) -> Bool) -> Result[Bool, String]
 
@@ -8788,11 +8782,16 @@ pub(all) struct ClientNodeCheckpointReplacementInput {
   at : String
 }
 
+pub(all) struct ClientNodeCheckpointResumeCandidate {
+  target : ClientNodeCheckpointResumeTarget
+  ready_at_ms : Int64
+}
+
 pub(all) struct ClientNodeCheckpointResumePage {
-  effects : FixedArray[ClientNodeCheckpointResumeTarget]
+  effects : FixedArray[ClientNodeCheckpointResumeCandidate]
   targets : FixedArray[ClientNodeCheckpointResumeTarget]
-  models : FixedArray[ClientNodeModelResumeCandidate]
-  waiting_reviews : FixedArray[ClientNodeModelResumeCandidate]
+  models : FixedArray[ClientNodeCheckpointResumeCandidate]
+  waiting_reviews : FixedArray[ClientNodeCheckpointResumeCandidate]
   next : String
 }
 
@@ -8982,6 +8981,7 @@ pub(all) enum ClientNodeEffectResolutionIssue {
   InvalidProof
   Changed
   Capacity
+  ResumeAuthorizationChanged
 }
 
 pub(all) enum ClientNodeEffectResolutionReply {
@@ -9216,11 +9216,6 @@ pub struct ClientNodeModelResumeAuthorization {
   observed_claims : FixedArray[String]
   reviewer_id : String
   resolution_cid : String
-}
-
-pub(all) struct ClientNodeModelResumeCandidate {
-  target : ClientNodeCheckpointResumeTarget
-  ready_at_ms : Int64
 }
 
 pub struct ClientNodeModelResumeInputs {
@@ -9712,9 +9707,6 @@ pub type JsEffectSendPorts
 
 #external
 pub type JsEffectSendValue
-
-#external
-pub type JsEffectSettlementPorts
 
 #external
 pub type JsEffectSettlementValue

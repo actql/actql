@@ -121,8 +121,6 @@ import {canonicalJson} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from
   '../../packages/sdk/host-port.mjs';
 import {preparePinnedEffectSourceHoldings, preparePinnedEffectSourceSet, retainPinnedEffectDependencyPayloads} from './effect-input-export.mjs';
-import {openInstalledEffectLedger} from './installed-effect-ledger-open.mjs';
-import {recoverProjectedEffectResponse} from './effect-response-recovery.mjs';
 import {localContractLimits} from './local-values-plan.mjs';
 import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
 import {assertUpdateTargetSelectionMembersCurrent} from './update-target-original-shape.mjs';
@@ -167,7 +165,6 @@ type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityCo
   Parameters<typeof createInstalledRowEffectClaims<RowMember>>[0]['moon'] &
   Readonly<{clientEffectRowTargetsExisting(kind: unknown): boolean;
     clientEffectRequestFactsAdmit: RequestControls['admitRequestFacts']}> &
-  Parameters<typeof openInstalledEffectLedger>[0] &
   Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPhysicalOperation<RowMember>>[0]['moon'] &
   RecoveryBackingControls['moon'] & Parameters<ReturnType<typeof createInstalledRowEffectConstruction>['installedRowEffectUnit']>[0] &
@@ -403,9 +400,9 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   routes: readonly Route[], retainedLimits: Limits): RoutedStage;
 function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   routes?: readonly Route[], retainedLimits?: Limits): SingleStage | RoutedStage {
-  // Common runtime, Ledger location and limits were independently compared for
+  // Common runtime and limits were independently compared for
   // every retained owner before a composed stage can be constructed.
-  const {moon, ledgerRoot} = owners[0];
+  const {moon} = owners[0];
   const limits = retainedLimits ?? owners[0].limits;
   const readManagedShape = moon.clientProgramInstalledEffectManagedPlanShape;
   const runLimits = createInstalledRowEffectRunLimits({moon, readManagedShape, limits, owners, fail});
@@ -486,8 +483,6 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     assertPrepared, installedRowEffectUnit, recipeOf, fail,
   });
   const effect = runtimeCore(moon).effectApplicationControl as ReturnType<typeof effectApplicationControl>;
-  const openLedger = (identity: unknown, controlConstruction: Parameters<typeof openInstalledEffectLedger>[5]) => openInstalledEffectLedger(
-    moon, ledgerRoot, identity, controlEntryBytes, controlResponseBytes, controlConstruction);
   const memberDispatch = (runInvocationCid: string, member: RowMember) => cid({
     version: ownerOf(member).profile.dispatch, run_invocation_cid: runInvocationCid,
     effect_id: member.effectId});
@@ -521,14 +516,14 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
 
   const decideTargetRead = createInstalledRowEffectTargetAuthorization<RowMember>({ownerOf, targetPlanOf, recipeOf, fail});
 
-  const {scopeKey, commitDecisions, settle, admitRow, admitCommittedRow, matchesPreview, matchesRequest} = createInstalledRowEffectCommit<RowMember>({
+  const {scopeKey, commitDecisions, admitRow, admitCommittedRow, matchesPreview, matchesRequest} = createInstalledRowEffectCommit<RowMember>({
     moon, effect, ownerOf, fail,
   });
 
   const physicalRoute = createInstalledRowEffectPhysicalRoute<RowMember>({
     moon, recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
     observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
-    admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
+    admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse,
   }) as ReturnType<typeof createInstalledRowEffectPhysicalRoute<RowMember>> & CaptureControls['physicalRoute'];
 
   const {basePreflight, continuationOf} = createInstalledRowEffectPreviewContext<RowMember, Owner>({
@@ -546,7 +541,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     preparePinnedEffectSourceSet, guarded, targeted, checkSubject, decideTargetRead, describeMember,
     commandContentBorrower, resourceFields, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
     observeRows, checkRows, admitCapability, footprintOf, retainPinnedEffectDependencyPayloads, authorPreview,
-    matchesPreview, effect, preparePinnedEffectSourceHoldings, openLedger, claimsOf, physicalRoute,
+    matchesPreview, effect, preparePinnedEffectSourceHoldings, claimsOf, physicalRoute,
     orderedSourceIndexes, basePreflight, scopes, continuationOf,
   });
 
@@ -573,9 +568,9 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
 
   const prepareRecovered = createInstalledRowEffectRecovery<RowMember, Owner>({
     moon, localContractLimits, ROUTING_VERSION, singular, owners, ownerOf, text, selectionChanged, runLimits, readDecision,
-    recoveredMembers, bindRunResources, selectionFence, memberDispatch, effect, openLedger, prepareCredentialOperation,
-    prepareRecoveredEntries, admitCapability, orderedSourceIndexes, physicalRoute, admitRow, projectOwnedResponse,
-    recoverProjectedEffectResponse, settle, basePreflight, scopes, resourceFields, fail,
+    recoveredMembers, bindRunResources, selectionFence, memberDispatch, effect, prepareCredentialOperation,
+    prepareRecoveredEntries, admitCapability, orderedSourceIndexes, physicalRoute, projectOwnedResponse,
+    basePreflight, scopes, resourceFields, fail,
   });
 
   if (singular === undefined) {

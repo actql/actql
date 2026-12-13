@@ -1,4 +1,4 @@
-import {readBoundedLocalMetadata} from '../store-local/publication-store.mjs';
+import {readBounded as readBoundedLocalMetadata} from '../store-local/publication-store-io.mjs';
 
 type MetadataLimitInput = Readonly<{maxWireBytes?: unknown; maxLedgerEntries?: unknown}>;
 type ShapeControl = Readonly<{

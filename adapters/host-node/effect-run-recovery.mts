@@ -1,7 +1,7 @@
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {recoverCompletedEffectfulComputation} from
   '../host-common/completed-run-publication.mjs';
-import {PublicationStoreError} from '../store-local/publication-store.mjs';
+import {PublicationStoreError} from '../store-local/publication-store-io.mjs';
 import {runUpdateSelectionCid, originalUpdateTargetSelectionsCid} from './update-target-original-shape.mjs';
 import type {openClientRequestJournal} from './client-request-journal.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';

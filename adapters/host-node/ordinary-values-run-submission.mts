@@ -12,7 +12,7 @@ import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJou
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {NodeValuesSourceSubmissionOriginal, NodeValuesSubmissionOriginal} from './client-submission.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {installNodeClientDispatchOwner, RetainedDebugEntry} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';

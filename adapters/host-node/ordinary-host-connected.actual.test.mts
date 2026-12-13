@@ -694,7 +694,11 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
 
 test('ordinary combined Journal retries a pending Publisher return before retiring SQLite', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-combined-return-'));
-  const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  let currentFailure: Error | undefined;
+  const journal = prepareOrdinaryHostJournal({host: {}, installation: {get root() {
+    if (currentFailure !== undefined) throw currentFailure;
+    return root;
+  }}, generation: {}});
   const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
   t.after(async () => { await journal.close(); await rm(root, {recursive: true, force: true}); });
   const {openPublisher} = await journal.openCanonicalValuesInstallation({
@@ -703,6 +707,20 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
     subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
   const publisher = await openPublisher();
+  const authority = publisher.authorityInScope();
+  for (let index = 0; index <= 5000; index++) {
+    assert.equal(publisher.authorityInScope(), authority);
+  }
+  const controller = new AbortController();
+  controller.abort(new Error('Publisher operation cancelled'));
+  try {
+    for (const cause of [controller.signal.reason, new Error('Publisher current check failed')]) {
+      currentFailure = cause;
+      assert.throws(() => publisher.authorityInScope(), error => error === cause);
+    }
+  } finally {currentFailure = undefined;}
+  assert.strictEqual(await openPublisher(), publisher);
+  assert.equal(publisher.authorityInScope(), authority);
   const release = Promise.withResolvers<void>(), entered = Promise.withResolvers<void>();
   const name = 'fixture-content', bytes = Buffer.from('test result');
   const file = join(root, 'results', name);
@@ -719,6 +737,7 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   try {
     await Promise.race([entered.promise, read.then(() => assert.fail('the reader must offer a chunk'))]);
     await assert.rejects(journal.close(), {code: 'PublicationStoreCleanupPending'});
+    assert.throws(() => publisher.authorityInScope(), {code: 'HostJournalPreparationUnavailable'});
     assert.deepEqual(reader.status(), {pending: true});
   } finally {
     release.resolve();
@@ -726,6 +745,7 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
     assert.equal((await journal.close()).pending, false);
   }
   assert.deepEqual(reader.status(), {pending: false});
+  assert.throws(() => publisher.authorityInScope(), {code: 'HostJournalPreparationUnavailable'});
 });
 
 for (const profile of ['explicit Result key', 'Mock key', 'default key'] as const) {
@@ -826,7 +846,6 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
     assert.equal(allowsSubmit(opened), false);
     assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
     assert((await stat(join(root, 'state', 'client.sqlite3'))).isFile());
-    await assert.rejects(first.openRequestJournal(join(root, 'requests'), {}), /ForeignInstalledHostJournal/);
     await assert.rejects(stat(join(root, 'requests')), {code: 'ENOENT'});
     await assert.rejects(stat(join(root, 'publication', 'delivery-attempts.sqlite3')), {code: 'ENOENT'});
     await assert.rejects(stat(join(root, 'account', 'account.json')), {code: 'ENOENT'});
@@ -1449,7 +1468,6 @@ async function accountFixture() {
     requestTarget: ['local-mock', 'installed-multi-acquired'], updateTarget: ['salesforce', 'Account'],
     explicitSelection: true, assertExclusiveCurrent: current} satisfies MockAccountOptions;
   return {root, journal, options, async adopt(binding: MockAccount) {
-    await journal.openRequestJournal(join(root, 'requests'), {});
     store = await openLocalPublicationStore({directory: join(root, 'publication'),
       storeAuthorityCid: 'sha256:' + 'a'.repeat(64), capacityBytes: 536870912,
       maxObjectBytes: 10000000, maxObjects: 10000, maxContractNodes: 10000, maxContractDepth: 64,
@@ -2218,6 +2236,44 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
       assert.equal(state.result_availability.updates?.reason, 'retention_expired');
       await assert.rejects(original.result('updates').all(), {code: 'ResultUnavailable'});
     });
+    const historyEntries = async () => (await original.observeOwners({cursors})).owners
+      .filter(owner => owner.owner === 'effect')
+      .map(owner => owner.kind === 'observed' && owner.history.kind === 'page' ? owner.history.entries : owner.kind);
+    const expectedHistory = effects.map(owner => {
+      assert.equal(owner.kind, 'observed');
+      assert.equal(owner.history.kind, 'page');
+      return owner.history.entries;
+    });
+    assert.deepEqual(await historyEntries(), expectedHistory);
+    const predecessor = prepared[0];
+    assert.ok(typeof predecessor?.record_key === 'string' &&
+      typeof predecessor.revision === 'number' && predecessor.body instanceof Uint8Array);
+    const {record_key: predecessorKey, revision: predecessorRevision, body: predecessorBody} = predecessor;
+    for (const damage of ['missing', 'corrupt'] as const) {
+      await t.test(`saved Effect Owner refuses a ${damage} predecessor after reopening`, async check => {
+        const location = ['client_effect_ledger_entries', predecessorKey, predecessorRevision] as const;
+        const database = new DatabaseSync(journalPath);
+        const update = database.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ? AND revision = ?');
+        try {
+          const changed = damage === 'missing'
+            ? database.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ? AND revision = ?').run(...location)
+            : update.run(Buffer.from('{}'), ...location);
+          assert.equal(changed.changes, 1);
+          try {
+            const view = await original.observeOwners({cursors});
+            const effects = view.owners.filter(owner => owner.owner === 'effect');
+            check.diagnostic(JSON.stringify({damage, effects, unmatchedCursors: view.unmatchedCursors}));
+            assert.deepEqual(effects, [{owner: 'effect', kind: 'unavailable', problem: {kind: 'acquisition_failed'}}]);
+            assert.deepEqual(view.unmatchedCursors, cursors.map((_, index) => ({index, kind: 'unavailable'})));
+          } finally {
+            if (damage === 'missing') database.prepare('INSERT INTO actql_records (namespace, record_key, revision, body) VALUES (?, ?, ?, ?)')
+              .run(...location, predecessorBody);
+            else update.run(predecessorBody, ...location);
+          }
+        } finally {database.close();}
+        assert.deepEqual(await historyEntries(), expectedHistory);
+      });
+    }
   } catch (error) {
     t.diagnostic(JSON.stringify({originalFailure: describeFailure(error)}));
     primaryFailure = error; throw error;
