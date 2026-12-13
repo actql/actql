@@ -85,7 +85,7 @@ fn bounded_join_pair_compare(
     left,
     right,
     state.keys.length(),
-    workspace=Some(state.workspace),
+    workspace=state.workspace,
     text_source=state.text_source,
   ).map_err(ordering_row_issue)
 }

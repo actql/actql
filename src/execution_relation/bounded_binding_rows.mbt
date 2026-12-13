@@ -404,7 +404,7 @@ fn bounded_row_comparison_step_with(
   terms : Int32,
   presence~ : ((Int32, Int32) -> Result[Bool, OrderingIssue])? = None,
   complete_values~ : Bool = false,
-  workspace~ : RowWorkspace? = None,
+  workspace? : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
 ) -> Result[Int32?, OrderingIssue] {
@@ -418,7 +418,7 @@ fn bounded_row_comparison_step_with(
     terms,
     presence~,
     complete_values~,
-    workspace~,
+    workspace?,
     positional_at~,
     text_source=if presence is None { text_source } else { None },
   )
@@ -445,7 +445,7 @@ fn bounded_row_comparison_step_inner(
   terms : Int32,
   presence~ : ((Int32, Int32) -> Result[Bool, OrderingIssue])? = None,
   complete_values~ : Bool = false,
-  workspace~ : RowWorkspace? = None,
+  workspace? : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
 ) -> Result[Int32?, OrderingIssue] {
@@ -780,7 +780,6 @@ fn bounded_binding_sort_comparator(
 ) -> (Int32, Int32) -> Result[Int32?, RowIssue] {
   if state.sort_kernel is Some(kernel) && @lower.kernel_is_sort(kernel) {
     let read_cell = stable_binding_sort_reader(state.input)
-    let workspace = Some(state.workspace)
     let positional_at = term => {
       bounded_binding_sort_positional_count(state, term)
     }
@@ -793,7 +792,7 @@ fn bounded_binding_sort_comparator(
         left,
         right,
         state.sort_orders.length(),
-        workspace~,
+        workspace=state.workspace,
         positional_at~,
       ).map_err(ordering_row_issue)
     }
@@ -861,7 +860,7 @@ fn bounded_row_comparison_step(
       None
     },
     complete_values=state.distinct && !state.dedupe,
-    workspace=Some(state.workspace),
+    workspace=state.workspace,
     positional_at=term => bounded_binding_sort_positional_count(state, term),
   )
 }
