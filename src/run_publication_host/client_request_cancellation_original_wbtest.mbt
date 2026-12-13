@@ -322,7 +322,9 @@ fn verify_request_cancellation_run_transfer(
   let (_, last_successor, _) = client_request_cancellation_run_transfer_rows(
     last_transfer,
   )
-  let last_run = decode_client_run_journal_row(last_successor.body).unwrap()
+  let (last_run, _, _) = decode_client_run_journal_row_with_observation_originals(
+    last_successor.body,
+  ).unwrap()
   assert_eq(last_run.cancellation_head.unwrap().observed_revision, maximum)
   assert_eq(last_successor.expected_revision, Some(maximum - 1L))
   assert_true(select(exhausted, false, read, () => true) is Err(CustodyLost))
