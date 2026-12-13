@@ -40,13 +40,17 @@ for (const lostCloseReply of [false, true]) {
     const runs = original.filter(row => row.namespace === 'client_runs');
     assert.equal(runs.length, 1);
     const checkpoint = JSON.parse(JSON.parse(Buffer.from(runs[0].body).toString('utf8')).checkpoint);
-    assert.equal(checkpoint.resolution_cid ?? null, null);
-    assert.equal(checkpoint.resume_intent ?? null, null);
-    assert.equal(original.filter(row => row.namespace === 'client_checkpoint_id_index').length, 1);
+    assert.equal(checkpoint.resolution_cid, null);
+    assert.equal(checkpoint.resume_intent, null);
+    const locators = original.filter(row => row.namespace === 'client_checkpoint_id_index');
+    assert.equal(locators.length, 1);
+    const locator = JSON.parse(Buffer.from(locators[0].body).toString('utf8'));
+    assert.equal(locator.state, 'current');
+    assert.equal(typeof locator.checkpoint_cid, 'string');
     assert.equal(original.filter(row => row.namespace === `client_pending_checkpoints/${ref.authorityScopeCid}`).length, 1);
     const waiting = await steps('observe-waiting');
     assert.deepEqual(waiting.ref, ref);
-    assert.equal(waiting.ids.length, 1);
+    assert.deepEqual(waiting.ids, [locator.checkpoint_cid]);
     assert.equal(waiting.status, 'waiting_checkpoint');
     const holdings = await holdingSnapshot(directory);
     assert.deepEqual(await steps(lostCloseReply ? 'answer-fenced-lost-close' : 'answer-fenced'),
