@@ -1,4 +1,5 @@
-import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {randomBytes} from 'node:crypto';
 import {lstatSync} from 'node:fs';
 import {join} from 'node:path';
@@ -48,6 +49,8 @@ export type NodeValuesJournal = Readonly<{
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
   sampleWireBytes: number;
   observeSubmissionEpoch(): bigint;
+  contentEvidenceStartupPending(): boolean;
+  completeContentEvidenceStartup(): void;
   close(): undefined;
   databaseClosed(): boolean;
   observePhysical(): LocalSqliteFileIdentity;
@@ -83,8 +86,13 @@ type OriginalState = Readonly<{
 );
 type Runtime = Readonly<{
   clientVisitNodeLocalJournalFirstWrite(first: Extract<JournalAdoption, {kind: 'fresh'}>['first'],
+    installation: SelectedNodeJournalInstallation,
     authenticationKey: Uint8Array,
     write: Parameters<VisitStorage>[1]): boolean;
+  clientNodeContentEvidenceStartupPending(rows: ReadRows, installation: SelectedNodeJournalInstallation,
+    adoption: Uint8Array): unknown;
+  clientCompleteNodeContentEvidenceStartup(rows: Rows, installation: SelectedNodeJournalInstallation,
+    adoption: Uint8Array): unknown;
   clientCheckNodeModelResourceCutsBeforeCommit(rows: ReadRows, maxRecords: number): undefined;
   clientCheckNodeSubmittedRestartCensus(rows: ReadRows, maxRecords: number, low: number, high: number): boolean;
 }>;
@@ -110,7 +118,7 @@ export function bindNodeValuesJournalBootstrap(moon: unknown, maxRecords: number
     const authenticationKey = randomBytes(32);
     try {
       return stageSdkDeliveryStoragePlan(rows, (_guard, mutation) =>
-        runtime.clientVisitNodeLocalJournalFirstWrite(adoption.first, authenticationKey, mutation));
+        runtime.clientVisitNodeLocalJournalFirstWrite(adoption.first, adoption.installation, authenticationKey, mutation));
     } finally {
       authenticationKey.fill(0);
     }
@@ -269,6 +277,11 @@ export function openNodeValuesJournal(original: OriginalState,
         };
       });
     const publisher = Object.freeze({installation: adoption.installation, policy});
+    const keyStartupRuntime = moon as Runtime;
+    const startupResult = (result: unknown) => {
+      if (runtimeIsError(result)) throw runtimeField(result, 0);
+      return checked(result);
+    };
     return Object.freeze({store, facts, scopedFacts, epoch, close,
       observationStorage: observation.observationStorage, closeObservationStorage: observation.closeObservationStorage,
       bindKeyedSourceJournal: (maxBytes: bigint) => bindCombinedKeyedSourceJournal(scopedFacts, moon, maxBytes),
@@ -286,6 +299,17 @@ export function openNodeValuesJournal(original: OriginalState,
       submissionLimits: Object.freeze({maxRecords, maxRetainedIntentBytes: BigInt(maxDatabaseBytes)}),
       sampleWireBytes: inspectionBytes,
       observeSubmissionEpoch: epochIssuer.observeClock,
+      contentEvidenceStartupPending() {
+        return store.withTransactionCurrent(() => store.read(rows => startupResult(
+          keyStartupRuntime.clientNodeContentEvidenceStartupPending(rows, adoption.installation, adoption.profile.body),
+        ) === true));
+      },
+      completeContentEvidenceStartup() {
+        store.withTransactionCurrent(() => store.write(rows => {
+          startupResult(keyStartupRuntime.clientCompleteNodeContentEvidenceStartup(
+            rows, adoption.installation, adoption.profile.body));
+        }));
+      },
       withPublisherInstallation<Data extends SynchronousRuntimeData>(
         runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
       ): Data {

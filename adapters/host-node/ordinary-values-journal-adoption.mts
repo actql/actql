@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {lstatSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
-import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
+import {fail as refuseEvidenceKey, openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-area.mjs';
 import {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -123,14 +123,25 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     project = source;
     selectedAccount = original;
   }
+  function openEvidenceKey(runtime: unknown, authorityCid: string, mode: 'fresh' | 'retained' | 'recovering') {
+    if (journal === undefined) return fail();
+    const {installation} = journal.publisherInstallation(runtime);
+    return openNodeEvidenceKey(checkpointDirectory, authorityCid, {mode}, () => {
+      publisher.assertOriginalStore();
+    }, runtime, installation);
+  }
   const publisher = Object.freeze({...fields,
     sourceCaptureDirectory: checkpointDirectory,
     prepareContentEvidenceKey(runtime: unknown, authorityCid: string, mode = kind): Promise<Uint8Array> {
+      return openEvidenceKey(runtime, authorityCid, mode);
+    },
+    async finishContentEvidenceStartup(runtime: unknown, authorityCid: string): Promise<void> {
       if (journal === undefined) return fail();
-      const {installation} = journal.publisherInstallation(runtime);
-      return openNodeEvidenceKey(checkpointDirectory, authorityCid, {mode}, () => {
-        publisher.assertOriginalStore();
-      }, runtime, installation);
+      const pending = journal.contentEvidenceStartupPending();
+      if (kind === 'fresh' && !pending) refuseEvidenceKey('PrivateEvidenceKeyUnavailable');
+      const mode = kind === 'retained' && pending ? 'recovering' : kind;
+      (await openEvidenceKey(runtime, authorityCid, mode)).fill(0);
+      if (pending) journal.completeContentEvidenceStartup();
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
         subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string, frame?: AccountFrame) {
@@ -227,6 +238,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       // Connector publication verifies the physical installation and its
       // retained Account and settings. Run policy is selected by Host startup.
       journal = openOrdinaryValuesJournal(moon, root, publicationOwner, state, project, selectedAccount, recipe);
+      if (journal.contentEvidenceStartupPending()) refuseEvidenceKey('PrivateEvidenceKeyUnavailable');
       return journal;
     },
     close: lease.close,

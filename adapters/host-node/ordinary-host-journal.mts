@@ -410,7 +410,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
       // The durable key belongs to installation, even if the caller closes
       // before its first publication operation.
       const selectedAuthority = state.publisher.selectStoreAuthority(moon, principal);
-      (await state.publisher.prepareContentEvidenceKey(moon, selectedAuthority)).fill(0);
+      await state.publisher.finishContentEvidenceStartup(moon, selectedAuthority);
       current();
       function openPublisher() {
         current();
