@@ -111,10 +111,7 @@ fn recheck_value(
       budget.text -= size
       true
     }
-    (Number(number), @contract.Number) =>
-      !number.is_nan() &&
-      !number.is_inf() &&
-      !(number == 0.0 && 1.0 / number < 0.0)
+    (Number(number), @contract.Number) => valid_runtime_number(number)
     (Text(text), @contract.Text(bounds)) => {
       guard recheck_text(text, budget, work~) is Some(bytes) &&
         @scalar.unicode_scalar_count(text) is Some(count) else {
@@ -212,6 +209,23 @@ pub fn recheck_runtime_value(
   limits : Limits,
 ) -> CheckedValue? {
   recheck_runtime_value_usage(value, contract, limits).map(result => result.0)
+}
+
+///|
+/// Check the same Number leaf and original limits without a traversal budget
+/// or a usage receipt. One node, zero text bytes and depth zero are sufficient.
+pub fn recheck_number_value(
+  value : Double,
+  contract : @contract.Contract,
+  limits : Limits,
+) -> Value? {
+  guard contract.shape is @contract.Number &&
+    limits.max_nodes > 0 &&
+    limits.max_depth >= 0 &&
+    limits.max_text_bytes >= 0 else {
+    return None
+  }
+  number_value(value)
 }
 
 ///|

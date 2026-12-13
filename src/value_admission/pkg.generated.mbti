@@ -200,6 +200,8 @@ pub fn prepare_vector_value(Int32) -> VectorBuilder?
 
 pub fn recheck_json_payload_usage(Value, Limits) -> (CheckedValue, Int32, Int32)?
 
+pub fn recheck_number_value(Double, @value_contract.Contract, Limits) -> Value?
+
 pub fn recheck_pending_frames(RecheckCursor) -> Int32
 
 pub fn recheck_runtime_value(Value, @value_contract.Contract, Limits) -> CheckedValue?

@@ -353,7 +353,18 @@ fn bounded_cross_join_step(
         if !reserve_slots(state.workspace, 1) {
           return bounded_cross_join_failure(Rows(RowLimit), progress, used)
         }
-        if bounded_small_output_value(value) {
+        if value is Number(number) {
+          guard @admitted.recheck_number_value(
+              number,
+              field.contract,
+              state.admitted_limits,
+            )
+            is Some(checked) else {
+            return bounded_cross_join_failure(InvalidExecution, progress, used)
+          }
+          state.checked_row.push(checked)
+          state.column += 1
+        } else if bounded_small_output_value(value) {
           guard checked_ordered_output_value(
               value,
               field.contract,

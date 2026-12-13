@@ -262,11 +262,16 @@ pub fn boolean_value(value : Bool) -> Value {
 ///|
 /// Reject non-finite and negative-zero values at the construction boundary.
 pub fn number_value(value : Double) -> Value? {
-  if value.is_nan() || value.is_inf() || (value == 0.0 && 1.0 / value < 0.0) {
-    None
-  } else {
+  if valid_runtime_number(value) {
     Some(Number(value))
+  } else {
+    None
   }
+}
+
+///|
+fn valid_runtime_number(value : Double) -> Bool {
+  !value.is_nan() && !value.is_inf() && !(value == 0.0 && 1.0 / value < 0.0)
 }
 
 ///|
