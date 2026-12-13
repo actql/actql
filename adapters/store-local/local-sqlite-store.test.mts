@@ -1183,6 +1183,207 @@ for (const afterCommit of [false, true]) {
   });
 }
 
+function loseNextPhysicalCommit(t: TestContext, afterCommit: boolean) {
+  let armed = false;
+  const exec = DatabaseSync.prototype.exec;
+  const failure = Object.assign(new Error('Original physical write reply lost'), {code: 'EIO'});
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    if (!armed || sql !== 'COMMIT') return Reflect.apply(exec, this, [sql]);
+    armed = false;
+    if (afterCommit) Reflect.apply(exec, this, [sql]);
+    throw failure;
+  });
+  return () => {armed = true;};
+}
+
+const unknownPhysicalCommit = (error: unknown) =>
+  error instanceof Error && 'outcome' in error && error.outcome === 'unknown';
+
+test('owned physical quota seal precedes but does not replace the same native close ACK', t => {
+  let commits = 0, armed = false, closeAttempts = 0, refused = false;
+  const exec = DatabaseSync.prototype.exec, close = DatabaseSync.prototype.close;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    if (armed && sql === 'COMMIT') commits++;
+    return Reflect.apply(exec, this, [sql]);
+  });
+  t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
+    if (armed) closeAttempts++;
+    if (armed && !refused) {
+      refused = true;
+      return false;
+    }
+    return Reflect.apply(close, this, []);
+  });
+  const {open} = combinedPhysicalFixture(t);
+  const lifetime = open('fresh');
+  lifetime.rows.beginPhysicalObjectLifetime();
+  const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+  lifetime.rows.recordPhysicalObjects([original]);
+  armed = true;
+  lifetime.seal();
+  assert.equal(commits, 1);
+  assert.throws(() => lifetime.rows.physicalObjectUsage(), {code: 'DeliveryAttemptIndexCleanupPending'});
+  assert.throws(lifetime.close, {name: 'TypeError', message: 'ClientRequestJournalConnectionCleanupPending'});
+  lifetime.seal();
+  lifetime.close();
+  assert.equal(closeAttempts, 2);
+  assert.equal(commits, 1, 'only the original native close retries after seal ACK');
+  armed = false;
+  const {rows: cold} = open('existing');
+  assert.deepEqual(cold.physicalObject(original.cid), original);
+  assert.equal(cold.physicalObjectRecoveryRequired(), false);
+});
+
+test('physical object accounting retains exact generations and bounded totals across reopen', t => {
+  const {open} = combinedPhysicalFixture(t);
+  const lifetime = open('fresh');
+  const {rows: index} = lifetime;
+  assert.equal(index.physicalObjectUsage().complete, 1);
+  assert.equal(index.physicalObjectUsage().bytes, 0);
+  const first = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+  const second = {...first, cid: 'sha256:' + '2'.repeat(64), byte_count: 17, inode: '3'};
+  index.recordPhysicalObjects([first]);
+  assert.equal(index.recordPhysicalObjects([second]).bytes, 30);
+  const revision = index.physicalObjectUsage().ack_revision;
+  assert.equal(index.recordPhysicalObjects([first, second]).ack_revision, revision);
+  const foreign = {...first, inode: '4'};
+  assert.throws(() => index.recordPhysicalObjects([foreign]), {code: 'PublicationObjectAccountingMismatch'});
+  assert.throws(() => index.removePhysicalObjects([foreign]), {code: 'PublicationObjectAccountingMismatch'});
+  assert.throws(() => index.recordPhysicalObjects([{...first, cid: 'sha256:' + '3'.repeat(64)}]),
+    {code: 'DeliveryAttemptIndexLimit'});
+  lifetime.close();
+  const {rows: cold} = open('existing');
+  assert.deepEqual(cold.physicalObject(first.cid), first);
+  assert.equal(cold.physicalObjectUsage().bytes, 30);
+  assert.equal(cold.removePhysicalObjects([first]).bytes, 17);
+  const retired = cold.physicalObjectUsage().ack_revision;
+  assert.equal(cold.removePhysicalObjects([first]).ack_revision, retired);
+  assert.deepEqual(cold.physicalObject(second.cid), second);
+});
+
+for (const afterCommit of [false, true]) {
+  for (const kind of ['record', 'remove']) {
+    test(`physical object ${kind} retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown until same-original confirmation`, t => {
+      const arm = loseNextPhysicalCommit(t, afterCommit);
+      const {open} = combinedPhysicalFixture(t);
+      const lifetime = open('fresh');
+      const {rows: index} = lifetime;
+      const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+      if (kind === 'remove') index.recordPhysicalObjects([original]);
+      const mutate = (value: typeof original) => kind === 'record'
+        ? index.recordPhysicalObjects([value])
+        : index.removePhysicalObjects([value]);
+      arm();
+      assert.throws(() => mutate(original), unknownPhysicalCommit);
+      assert.throws(() => index.physicalObjectUsage(), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+      assert.throws(() => mutate({...original, inode: '3'}), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+      mutate(original);
+      assert.equal(index.physicalObjectUsage().bytes, kind === 'record' ? 13 : 0);
+      assert.deepEqual(index.physicalObject(original.cid), kind === 'record' ? original : undefined);
+      lifetime.close();
+      const {rows: cold} = open('existing');
+      assert.equal(cold.physicalObjectUsage().bytes, kind === 'record' ? 13 : 0);
+    });
+  }
+
+  test(`physical cleanup settles only the same ${afterCommit ? 'committed' : 'rolled-back'} uncertain installation`, t => {
+    const arm = loseNextPhysicalCommit(t, afterCommit);
+    const {open} = combinedPhysicalFixture(t);
+    const {rows: index} = open('fresh');
+    const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+    arm();
+    assert.throws(() => index.recordPhysicalObjects([original]), unknownPhysicalCommit);
+    assert.throws(() => index.removePhysicalObjects([{...original, inode: '3'}]),
+      {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+    // The Store supplies the unlink and directory ACK before clearing quota.
+    assert.equal(index.removePhysicalObjects([original]).bytes, 0);
+    assert.equal(index.physicalObject(original.cid), undefined);
+  });
+
+  for (const kind of ['stage', 'finish']) {
+    test(`native physical preparation ${kind} retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original outside a lifetime`, t => {
+      const arm = loseNextPhysicalCommit(t, afterCommit);
+      const {open} = combinedPhysicalFixture(t);
+      const {rows: index} = open('fresh');
+      const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+      if (kind === 'finish') index.stagePhysicalObjects([original]);
+      arm();
+      assert.throws(() => kind === 'stage' ? index.stagePhysicalObjects([original]) :
+        index.finishPhysicalPreparations([original]), unknownPhysicalCommit);
+      assert.throws(() => index.pendingPhysicalObjects(), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+      assert.throws(() => index.finishPhysicalPreparations([{...original, inode: '3'}]),
+        {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+      index.finishPhysicalPreparations([original]);
+      assert.deepEqual(index.pendingPhysicalObjects(), []);
+      assert.equal(index.physicalObjectUsage().bytes, 0);
+    });
+  }
+}
+
+test('native physical preparations distinguish concurrent generations and join the winning quota commit', t => {
+  let armed = false, commits = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    if (armed && sql === 'COMMIT') commits++;
+    return Reflect.apply(exec, this, [sql]);
+  });
+  const {open} = combinedPhysicalFixture(t);
+  const lifetime = open('fresh');
+  const {rows: index} = lifetime;
+  const first = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+  const second = {...first, inode: '3'};
+  index.stagePhysicalObjects([first]);
+  index.stagePhysicalObjects([second]);
+  assert.deepEqual(index.pendingPhysicalObjects(), [first, second]);
+  assert.equal(index.physicalObjectUsage().bytes, 0);
+  armed = true;
+  index.recordPhysicalObjects([first]);
+  assert.equal(commits, 1, 'physical charge and removal of its pending generation share a transaction');
+  assert.deepEqual(index.pendingPhysicalObjects(), [second]);
+  index.finishPhysicalPreparations([second]);
+  assert.equal(commits, 2);
+  index.finishPhysicalPreparations([second]);
+  assert.equal(commits, 2);
+  assert.deepEqual(index.physicalObject(first.cid), first);
+  assert.equal(index.physicalObjectUsage().bytes, 13);
+  lifetime.close();
+  armed = false;
+  const {rows: cold} = open('existing');
+  assert.deepEqual(cold.pendingPhysicalObjects(), []);
+  assert.deepEqual(cold.physicalObject(first.cid), first);
+  assert.equal(cold.physicalObjectUsage().bytes, 13);
+});
+
+for (const afterCommit of [false, true]) {
+  test(`physical capacity recovery retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown without partial coverage`, t => {
+    const arm = loseNextPhysicalCommit(t, afterCommit);
+    const {open} = combinedPhysicalFixture(t);
+    const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+    const lifetime = open('fresh');
+    lifetime.rows.beginPhysicalObjectLifetime();
+    lifetime.rows.recordPhysicalObjects([original]);
+    lifetime.close();
+
+    const recovering = open('existing');
+    assert.equal(recovering.rows.physicalObjectRecoveryRequired(), true);
+    assert.equal(recovering.rows.physicalObjectUsage().bytes, 0);
+    arm();
+    assert.throws(() => recovering.rows.recoverPhysicalObjects([original]), unknownPhysicalCommit);
+    assert.throws(() => recovering.rows.physicalObjectUsage(), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+    recovering.close();
+
+    const {rows: cold} = open('existing');
+    assert.equal(cold.physicalObjectUsage().complete, 1, 'combined startup seeds quota in the original catalog write');
+    assert.equal(cold.physicalObjectRecoveryRequired(), !afterCommit);
+    assert.equal(cold.physicalObjectUsage().bytes, afterCommit ? 13 : 0);
+    assert.deepEqual(cold.physicalObject(original.cid), afterCommit ? original : undefined);
+    if (!afterCommit) cold.recoverPhysicalObjects([original]);
+    assert.equal(cold.physicalObjectRecoveryRequired(), false);
+    assert.deepEqual(cold.physicalObject(original.cid), original);
+    assert.equal(cold.physicalObjectUsage().bytes, 13);
+  });
+}
+
 for (const [damage, sql, expected] of [
   ['header', 'PRAGMA user_version=2', 'DeliveryAttemptIndexUnavailable'],
   ['table', 'PRAGMA user_version=1; DROP TABLE physical_objects', 'UnknownSqliteJournalFormat'],
