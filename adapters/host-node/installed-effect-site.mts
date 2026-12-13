@@ -183,10 +183,17 @@ type InstalledEffectRecovery = Readonly<{
   prepare(facts: Parameters<SiteOptions['prepareRecovered']>[0] &
     Readonly<{journalRecovery: RunJournalEffectRecovery | RecordedJournalEffectRecovery}>): Awaitable<RecoveredStage>;
 }>;
-const installedEffectRecoveries = new WeakMap<object, InstalledEffectRecovery>();
+const defaultEffectResumeLeaseMs = 60_000;
+const installedEffectSites = new WeakMap<object, Readonly<{
+  leaseMs: number; recovery?: InstalledEffectRecovery;
+}>>();
 
 export function installedEffectRecovery(site: object | undefined) {
-  return site === undefined ? undefined : installedEffectRecoveries.get(site);
+  return site === undefined ? undefined : installedEffectSites.get(site)?.recovery;
+}
+
+export function installedEffectResumeLeaseMs(site: object | undefined) {
+  return (site === undefined ? undefined : installedEffectSites.get(site)?.leaseMs) ?? defaultEffectResumeLeaseMs;
 }
 
 const fail: (code: string) => never = code => {
@@ -668,7 +675,7 @@ export function createInstalledEffectSite({environmentWire,
   queryTableBindings,
   queryTableWriteAccesses,
   targetReadInventory, targetReadAuthorization,
-  claimant = 'installed-effect-host', leaseMs = 60_000}: SiteOptions) {
+  claimant = 'installed-effect-host', leaseMs = defaultEffectResumeLeaseMs}: SiteOptions) {
   if (typeof environmentWire !== 'string' || !environmentWire ||
       typeof prepareCaptured !== 'function' ||
       typeof prepareRecovered !== 'function' ||
@@ -1170,9 +1177,10 @@ export function createInstalledEffectSite({environmentWire,
       }
     },
   });
-  if (prepareJournalRecovery !== undefined) installedEffectRecoveries.set(site, Object.freeze({
-    validate: facts => validateRecoveredInstallation?.(facts),
+  const recovery: InstalledEffectRecovery | undefined = prepareJournalRecovery === undefined ? undefined : Object.freeze({
+    validate: (facts: RecoverySelection) => validateRecoveredInstallation?.(facts),
     prepare: prepareJournalRecovery,
-  }));
+  });
+  installedEffectSites.set(site, {leaseMs, recovery});
   return site;
 }
