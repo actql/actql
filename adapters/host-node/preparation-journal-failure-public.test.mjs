@@ -591,6 +591,59 @@ for (const loss of ['before-publication', 'after-publication']) {
   });
 }
 
+test('ordinary Local observes the retained Result clock floor without opening a delivery', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-floor-'));
+  let client;
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  assert.equal((await run.result('answer').describe()).resultName, 'answer');
+  assert.equal((await run.status()).result_availability.answer.state, 'available');
+  await client.close();
+
+  const database = new DatabaseSync(storePath(stateDir));
+  const future = Buffer.from('2099-01-01T00:00:00.000Z');
+  let clock;
+  try {
+    const clocks = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'").all();
+    assert.equal(clocks.length, 1);
+    clock = clocks[0];
+    assert.equal(clock.revision, 0);
+    assert.match(Buffer.from(clock.body).toString('utf8'), /^\d{4}-\d{2}-\d{2}T/u);
+    assert.equal(database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?")
+      .run(future, clock.record_key).changes, 1);
+  } finally { database.close(); }
+
+  client = await open({stateDir});
+  const reopened = await client.attach(run.ref);
+  const state = await reopened.status();
+  assert.equal(state.status, 'succeeded');
+  assert.equal(state.result_availability.answer.state, 'unknown');
+  assert.equal(state.result_availability.answer.reason, 'clock_uncertain');
+  const {observed_at: firstObservation, ...availability} = state.result_availability.answer;
+  const {observed_at: secondObservation, ...repeated} = (await reopened.status()).result_availability.answer;
+  assert.deepEqual(repeated, availability);
+  assert.ok(Date.parse(secondObservation) >= Date.parse(firstObservation));
+  assert.ok(Date.parse(secondObservation) < Date.parse(future.toString('utf8')));
+  await client.close();
+
+  const persisted = new DatabaseSync(storePath(stateDir), {readOnly: true});
+  try {
+    const stored = persisted.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'trusted_clock' AND record_key = ?")
+      .get(clock.record_key);
+    assert.equal(stored.revision, clock.revision);
+    assert.deepEqual(Buffer.from(stored.body), future);
+    const attempts = persisted.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'delivery_attempt'").get();
+    assert.equal(attempts.count, 0);
+  } finally { persisted.close(); }
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
 for (const applied of [false, true]) {
   test(`ordinary Local observes manifest use when its COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-manifest-use-reply-'));
