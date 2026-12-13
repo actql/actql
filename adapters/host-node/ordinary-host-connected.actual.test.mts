@@ -28,7 +28,6 @@ import {createAccountConstruction} from './account-construction.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
 import {canonicalJson, observeInstalledAccountBinding} from './local-account-config.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
@@ -1465,7 +1464,6 @@ async function accountFixture() {
   assert.equal(await journal.prepareCanonicalRoot(), 'fresh');
   const state = {};
   const current = () => journal.assertInitializationCurrent();
-  let store: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined;
   let accountConstruction: ReturnType<typeof createAccountConstruction> | undefined;
   const parent = openHostInitializationPreparation(state, moon, originals.installation,
     current, () => accountConstruction?.pending() ?? false);
@@ -1478,19 +1476,21 @@ async function accountFixture() {
     subject: {projectDirectory: root, backend: 'original-mock-test'},
     sources: [['salesforce', 'Account'], ['snowflake', 'usage_30d']], modelTasks: [],
     requestTarget: ['local-mock', 'installed-multi-acquired'], updateTarget: ['salesforce', 'Account'],
-    explicitSelection: true, assertExclusiveCurrent: current} satisfies MockAccountOptions;
+    explicitSelection: true, assertExclusiveCurrent: current, storeDirectory: 'source'} satisfies MockAccountOptions;
   return {root, journal, options, async adopt(binding: MockAccount) {
-    store = await openLocalPublicationStore({directory: join(root, 'publication'),
-      storeAuthorityCid: 'sha256:' + 'a'.repeat(64), capacityBytes: 536870912,
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      directory: join(root, 'publication'), capacityBytes: 536870912,
       maxObjectBytes: 10000000, maxObjects: 10000, maxContractNodes: 10000, maxContractDepth: 64,
-      privateEvidenceKey: binding.evidenceKey.key}, runtimeCore(moon).publicationControl,
-    undefined, undefined, journal.publicationOwnership());
+    }, {profile: 'configured', moon: moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'],
+      principal: options.principal, observedAt: '2026-10-13T00:00:04.000Z',
+      currentAuthorization: binding.authorization,
+      localSource: {scope: 'sha256:' + 'a'.repeat(64), sourceSubmission: true}}, undefined, construction);
+    const store = (await openPublisher()).view;
     await binding.adoptStore(store);
     return store;
   }, async close() {
     assert.equal(await construction.close(), true);
     closeHostInitializationPreparation(state);
-    await journal.close(); await store?.close();
     assert.equal((await journal.close()).pending, false);
   }};
 }
@@ -1920,7 +1920,7 @@ test('actual Mock adopted Store cannot be recreated from surviving config or key
     const binding = await initializeOrdinaryMockAccount(f.options);
     assert.ok(binding);
     await f.adopt(binding);
-    const path = join(f.root, 'publication', 'store.json');
+    const path = join(f.root, 'source', 'store.json');
     await rename(path, path + '.test-held');
     await assert.rejects(initializeOrdinaryMockAccount(f.options), {code: 'LocalMockAdoptedStateMissing'});
     await assert.rejects(stat(path), {code: 'ENOENT'});
