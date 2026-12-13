@@ -7,14 +7,15 @@ import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {connect, explainReadFailure, formatReadFailure} from '../../packages/sdk/index.mjs';
+import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, formatReadFailure} from '../../packages/sdk/index.mjs';
 import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
+import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, capacity, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, capacity, terminator, reorder, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
-  completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all';
+  completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean;
   output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
@@ -54,6 +55,8 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
   return Reflect.apply(originalExec, this, [sql]);
 };
 
+let terminatorArmed = false, terminatorLosses = 0, reorderArmed = false;
+const ingressModule = new URL('./in-process-client.mjs', import.meta.url);
 const readerModule = new URL('../connectors/local/site/root-payload-reader.mjs', import.meta.url);
 const accessModule = new URL('./local-result-authorization.mjs', import.meta.url);
 // Observe the real reader and refuse the same original authorization when
@@ -61,6 +64,32 @@ const accessModule = new URL('./local-result-authorization.mjs', import.meta.url
 const fixtureKey = Symbol.for('actql.test.combined.delivery.opening');
 const fixture = globalThis as typeof globalThis & {[fixtureKey]?: object};
 fixture[fixtureKey] = {
+  createNodeInProcessClientHost(original: typeof createNodeInProcessClientHost): typeof createNodeInProcessClientHost {
+    return (...args) => {
+      const installed = original(...args);
+      return Object.freeze({async perform(...input: Parameters<typeof installed.perform>) {
+        const reply = await installed.perform(...input);
+        if ((!terminatorArmed && !reorderArmed) || input[0] !== 'read' || reply === null || typeof reply !== 'object' ||
+            !('frames' in reply) || !('kind' in reply) || reply.kind !== 'rows') return reply;
+        const dropEnd = terminatorArmed;
+        terminatorArmed = false;
+        reorderArmed = false;
+        const frames = reply.frames as AsyncIterable<unknown>;
+        return Object.freeze({...reply, frames: {
+          async *[Symbol.asyncIterator]() {
+            if (dropEnd) {
+              yield* frames;
+              terminatorLosses++;
+              throw new Error('InjectedReadTerminatorLoss');
+            }
+            const received = await Array.fromAsync(frames);
+            assert.equal(received.length, 2, 'the test reverses exactly the two public transport frames');
+            yield* received.reverse();
+          },
+        }}) as typeof reply;
+      }});
+    };
+  },
   prepareLocalPayloadReader(original: typeof prepareLocalPayloadReader): typeof prepareLocalPayloadReader {
     return (...args) => {
       const reader = original(...args);
@@ -113,6 +142,9 @@ function replacement(module: URL, name: string) {
 }
 const mapped = new Map([[readerModule.href, replacement(readerModule, 'prepareLocalPayloadReader')],
   [accessModule.href, replacement(accessModule, 'createLocalReadAuthorizations')]]);
+if (terminator !== undefined && entrance === 'local') {
+  mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
+}
 const hook = registerHooks({resolve(specifier, context, next) {
   const resolved = next(specifier, context);
   const url = mapped.get(resolved.url);
@@ -192,7 +224,37 @@ try {
     const [key, cert] = await Promise.all(['host.key', 'host.crt'].map(name => readFile(join(directory, name))));
     setDefaultCACertificates([...trust, cert.toString('utf8')]);
     host = await openInstalledRemoteHttpHost({...installation, authenticate: () => principalId});
-    server = createServer({key, cert}, host.handler);
+    server = createServer({key, cert}, (request, response) => {
+      if ((terminatorArmed || reorderArmed) && request.url?.endsWith('/read')) {
+        const dropEnd = terminatorArmed;
+        terminatorArmed = false;
+        reorderArmed = false;
+        const chunks: Uint8Array[] = [];
+        const write = response.write.bind(response);
+        response.write = (chunk: string | Uint8Array, ...args: unknown[]) => {
+          assert(typeof chunk !== 'string');
+          const end = chunk.byteLength === 1 && chunk[0] === 0x1e;
+          if (dropEnd) {
+            if (end) terminatorLosses++;
+            return Reflect.apply(write, response, [end ? Buffer.alloc(0) : chunk, ...args]);
+          }
+          if (end) {
+            const lines = Buffer.concat(chunks).toString('utf8').split('\n');
+            assert.equal(lines.pop(), '');
+            assert.equal(lines.length, 2, 'the test reverses exactly the two delivered JSON Lines');
+            return Reflect.apply(write, response, [Buffer.from(lines.reverse().join('\n') + '\n\x1e'), ...args]);
+          }
+          // Only this two-row transport is buffered. The stored payload,
+          // physical reader, grant and delivery owner all use the original.
+          chunks.push(Buffer.from(chunk));
+          const acknowledge = args[0];
+          assert(typeof acknowledge === 'function');
+          queueMicrotask(() => acknowledge());
+          return true;
+        };
+      }
+      void host!.handler(request, response);
+    });
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     assert(address !== null && typeof address === 'object');
@@ -289,12 +351,51 @@ try {
     await writeFile(output, JSON.stringify({ref: run.ref, status: (await run.status()).status,
       first, second, admissions: before, counters: {lost, readers, physicalStarts}}));
   } else {
-    assert(phase !== undefined || completion !== undefined);
+    assert(phase !== undefined || completion !== undefined || terminator !== undefined);
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
-    const run = await client.start(program, {submissionRef: client.newSubmission({nonce: 'delivery-opening-original'})});
+    const submission = client.newSubmission({nonce: 'delivery-opening-original'});
+    const run = await client.start(program, {submissionRef: submission});
     assert.equal((await run.wait()).status, 'succeeded');
     const result = run.result('answer');
-    if (completion !== undefined) {
+    if (terminator !== undefined) {
+      const reader = terminator === 'rows' ? result.rows() : undefined;
+      const seen: unknown[] = [];
+      let failure: unknown;
+      terminatorArmed = true;
+      try {
+        if (reader === undefined) seen.push(...await result.all());
+        else for await (const row of reader) seen.push(row);
+      } catch (cause) {failure = cause;}
+      assert.equal(terminatorLosses, 1);
+      const isClientFailure = failure instanceof ClientError;
+      const facts = failure as {attemptId?: string; rowsYielded?: number} | undefined;
+      const id = facts?.attemptId ?? reader?.attemptId ?? admissions().rows[0]?.attempt.attempt_id;
+      assert(typeof id === 'string');
+      const original = await result.deliveryAttempt(id);
+      assert.equal(original.kind, 'found');
+      const before = counts();
+      const diagnostics = explainReadFailure(failure);
+      const copiedExplanationAbsent = explainReadFailure({...facts}) === undefined;
+      const formats = (['text', 'html', 'json'] as const).map(format =>
+        ({format, output: formatReadFailure(failure, {format})}));
+      const afterExplanation = counts();
+      const delivery = explainDeliveryAttempt(original);
+      const originalAfterObservation = explainReadFailure(failure);
+      const previousReader = reader === undefined ? undefined :
+        {state: reader.state(), rowsYielded: reader.rowsYielded(), attemptId: reader.attemptId};
+      const admission = await client.lookupSubmission(submission);
+      reorderArmed = reorder === true;
+      const fresh = result.rows();
+      const freshRows = await Array.fromAsync(fresh);
+      const freshAttempt = await result.deliveryAttempt(fresh.attemptId);
+      const retainedAfterRead = await result.deliveryAttempt(id);
+      await writeFile(output, JSON.stringify({ref: run.ref, submission, endpoint: endpoint ?? 'actql:embedded',
+        attemptId: id, rowsYielded: facts?.rowsYielded, seen, isClientFailure, diagnostics,
+        copiedExplanationAbsent, formats, before, afterExplanation, delivery, originalAfterObservation,
+        previousReader, original, retainedAfterRead, freshAttempt, freshRows, freshState: fresh.state(), freshYielded: fresh.rowsYielded(),
+        finalExplanation: explainReadFailure(failure), after: counts(), admissions: admissions(),
+        admission, finalStatus: (await run.status()).status}));
+    } else if (completion !== undefined) {
       completionReadStarted = true;
       const reader = result.rows();
       const iterator = reader[Symbol.asyncIterator]();

@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {execFileSync} from 'node:child_process';
-import {readFile, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
+import {readFile} from 'node:fs/promises';
+import {createInstalledReadScratch, observeInstalledRead} from './fixtures/installed-read-observation.mjs';
 
 const expected = JSON.parse(await readFile(new URL('./fixtures/read-121.expected.json', import.meta.url), 'utf8'));
 
@@ -40,43 +36,20 @@ for (const entrance of ['local', 'https']) {
   for (const consumer of ['rows', 'all']) {
     test(`${entrance}: actual 121-row Run preserves its interrupted ${consumer} attempt and permits an explicit new read after restart`,
       {timeout: 30000}, async () => {
-        const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-read-121-', label: `${entrance} actual 121-row Run`});
+        const scratch = await createInstalledReadScratch('actql-read-121-', `${entrance} actual 121-row Run`);
         const directory = scratch.path;
-        execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-          '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-          '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
-        const initialOutput = join(directory, 'initial.json');
-        try {
-          const log = execFileSync(process.execPath, [fileURLToPath(new URL('./client-read-opening-installed.fixture.mjs', import.meta.url)),
-            JSON.stringify({directory, entrance, capacity: consumer, output: initialOutput})],
-          {timeout: 15000, stdio: 'pipe', encoding: 'utf8'});
-          await writeFile(join(directory, 'initial.log'), log);
-        } catch (error) {
-          const log = `${error.stdout ?? ''}\n${error.stderr ?? ''}`;
-          await writeFile(join(directory, 'initial.log'), log);
-          throw new Error(`${error.code ?? 'InitialReadFailed'}: ${log}`, {cause: error});
-        }
-        // execFileSync returned only after the initial Host/Owner process exited.
-        const initial = JSON.parse(await readFile(initialOutput, 'utf8'));
+        const initial = await observeInstalledRead(directory, {entrance, capacity: consumer},
+          'initial.json', 'initial.log');
+        // The child has exited, so the next invocation opens its pre-existing root.
         assert.notEqual(initial.pid, process.pid);
         assert.deepEqual(initial.counts, {admissions: 1, readers: 1, physicalStarts: 1, interruptions: 1});
         const {ref, submissionRef, attemptId, observed, originalAdmission} = initial;
         const explanation = assertReadDiagnostics(initial, consumer);
         const beforeRestart = initial.admissions;
-        const output = join(directory, 'restart.json');
         // The new process restores the original Run under the default current
         // profile. Lookup never recompiles it or replaces its original ceiling.
-        try {
-          const log = execFileSync(process.execPath, [fileURLToPath(new URL('./client-read-opening-installed.fixture.mjs', import.meta.url)),
-            JSON.stringify({directory, entrance, ref, attemptId, output,
-              submissionRef, capacity: consumer})], {timeout: 15000, stdio: 'pipe', encoding: 'utf8'});
-          await writeFile(join(directory, 'restart.log'), log);
-        } catch (error) {
-          const log = `${error.stdout ?? ''}\n${error.stderr ?? ''}`;
-          await writeFile(join(directory, 'restart.log'), log);
-          throw new Error(`${error.code ?? 'RestoredReadFailed'}: ${log}`, {cause: error});
-        }
-        const restored = JSON.parse(await readFile(output, 'utf8'));
+        const restored = await observeInstalledRead(directory,
+          {entrance, ref, attemptId, submissionRef, capacity: consumer}, 'restart.json', 'restart.log');
         assert.notEqual(restored.pid, process.pid);
         // A terminated child PID may be reused; completed invocations, not PID
         // inequality between children, establish the process restart boundary.
