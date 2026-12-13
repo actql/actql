@@ -56,8 +56,6 @@ export class RequestHeld extends ClientError {
 
 const ownedClientFailures = new WeakMap<object, string>();
 
-export const readRefusalCodes = new Set(['ResultAccessDenied', 'ClientAuthenticationDenied']);
-
 export const ownedClientFailure = (code: string, details?: ClientErrorDetails) => {
   const error = new ClientError(code, details);
   ownedClientFailures.set(error, code);
