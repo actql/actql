@@ -1,3 +1,4 @@
+import {createRequire} from 'node:module';
 import {types as nodeTypes} from 'node:util';
 import {effectLedgerImplementationBounds} from './effect-ledger-implementation-bounds.mjs';
 
@@ -43,10 +44,7 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 
 export {fail as rejectInstalledEffectPlan, text as installedEffectPlanText};
 
-const recipeRuntimeUrl = new URL('../../_build/js/release/build/' +
-  'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-const {clientAdmitInstalledEffectRecipe} = await import(recipeRuntimeUrl.href) as
-  typeof import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+const requireRecipeRuntime = createRequire(import.meta.url);
 
 const recipeHost = Object.freeze({
   isProxy: nodeTypes.isProxy,
@@ -57,6 +55,10 @@ const recipeHost = Object.freeze({
 export function captureInstalledEffectPlanRecipe(recipe: object, maxOperations: number): InstalledEffectPlanRecipe;
 export function captureInstalledEffectPlanRecipe(recipe: unknown, maxOperations: number): InstalledEffectPlanRecipe | undefined;
 export function captureInstalledEffectPlanRecipe(recipe: unknown, maxOperations: number): InstalledEffectPlanRecipe | undefined {
+  // Loading the recipe adapter alone does not start the compiled Host runtime.
+  const {clientAdmitInstalledEffectRecipe} = requireRecipeRuntime(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  ) as typeof import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
   return clientAdmitInstalledEffectRecipe(recipe, maxOperations,
     effectLedgerImplementationBounds.maxEntryBytes, effectLedgerImplementationBounds.maxResponseBytes, recipeHost);
 }
