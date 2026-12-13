@@ -10,6 +10,7 @@ import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-forma
 for (const [name, failedPage] of [
   ['a reopened Host retries the first Effect retirement page and reclaims later captures', 'first'],
   ['an open Host retries a failed Effect retirement page and reclaims later captures', 'later'],
+  ['Host close continues to the next Effect Source page after retrying the first page', 'close'],
 ] as const) {
   test(name, {timeout: 180_000}, async t => {
     const runtime = new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
@@ -104,15 +105,26 @@ for (const [name, failedPage] of [
     const sourceCursors: string[] = [];
     const captureCursors: string[] = [];
     let refused = 0;
+    let closing = false;
     probe.beforeSource = cursor => {
       sourceCursors.push(cursor);
-      if (cursor === (failedPage === 'first' ? '' : firstCursor) && refused === 0) {
+      if ((failedPage === 'close' && cursor === '' && !closing) ||
+          (failedPage !== 'close' && cursor === (failedPage === 'first' ? '' : firstCursor) && refused === 0)) {
         refused++;
         throw new Error('Test unavailable Effect Source retirement page');
       }
     };
     probe.beforeCapture = cursor => captureCursors.push(cursor);
     const restarted = await open();
+    if (failedPage === 'close') {
+      assert.ok(refused > 0);
+      sourceCursors.length = 0;
+      closing = true;
+      await restarted.close();
+      assert.deepEqual(sourceCursors, ['', firstCursor]);
+      assert.equal(setup.writes().length, 0);
+      return;
+    }
     const signal = AbortSignal.timeout(15_000);
     // The first Source page can be read before startup closes the expired
     // Checkpoints. Check the later Sources and their Captures while open.

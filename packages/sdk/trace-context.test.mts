@@ -37,28 +37,41 @@ test('invalid or failing correlation is omitted without failing connection', asy
     assert.ok(options);
     requests.push(options); return Response.json(profile);
   });
-  for (const traceContext of [() => { throw new Error('SECRET_SENTINEL'); },
-    () => ({...parent, traceId: '0'.repeat(32)}), () => ({...parent, spanId: '\r\nHeader: injection'})]) {
+  const invalid = [
+    () => { throw new Error('SECRET_SENTINEL'); },
+    () => ({...parent, get spanId(): string { throw new Error('SECRET_SENTINEL'); }}),
+    () => ({...parent, traceId: '0'.repeat(32)}),
+    () => ({...parent, traceId: 'A'.repeat(32)}),
+    () => ({...parent, spanId: '0'.repeat(16)}),
+    () => ({...parent, spanId: '\r\nHeader: injection'}),
+    ...[-1, 0.5, 256, NaN, Infinity, '1' as unknown as number]
+      .map(traceFlags => () => ({...parent, traceFlags})),
+  ];
+  for (const traceContext of invalid) {
     const client = await connect('actql://host.invalid/workspace', {token: 'credential', traceContext});
     await client.close();
   }
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, invalid.length);
   for (const request of requests) assert.equal(new Headers(request.headers).has('traceparent'), false);
 });
 
 test('SDK snapshots correlation getters once before constructing the header', async t => {
-  let reads = 0;
+  const reads: string[] = [];
   let headers: HeadersInit | undefined;
   t.mock.method(globalThis, 'fetch', async (_url: FetchInput, options?: RequestInit) => {
     assert.ok(options);
     headers = options.headers; return Response.json(profile);
   });
   const client = await connect('actql://host.invalid/workspace', {
-    token: 'credential', traceContext: () => ({...parent,
-      get traceId() { return ++reads === 1 ? parent.traceId : '\r\nSECRET_SENTINEL'; },
+    token: 'credential', traceContext: () => ({
+      get traceId() { reads.push('traceId'); return parent.traceId; },
+      get spanId() { reads.push('spanId'); return parent.spanId; },
+      get traceFlags() { reads.push('traceFlags'); return 254; },
+      get baggage() { return assert.fail('read baggage'); },
+      get tracestate() { return assert.fail('read tracestate'); },
     }),
   });
   await client.close();
-  assert.equal(reads, 1);
-  assert.equal(new Headers(headers).get('traceparent'), `00-${parent.traceId}-${parent.spanId}-01`);
+  assert.deepEqual(reads, ['traceId', 'spanId', 'traceFlags']);
+  assert.equal(new Headers(headers).get('traceparent'), `00-${parent.traceId}-${parent.spanId}-00`);
 });

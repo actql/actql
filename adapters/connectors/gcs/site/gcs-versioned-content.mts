@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 import {createHash} from 'node:crypto';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
@@ -288,8 +289,7 @@ export async function readGcsVersionedContent(options: ContentOptions) {
     signal.throwIfAborted();
     if (charge === undefined || charge === null) fail('GcsContentChargeMissing');
     if (response.body.length > maxBytes) fail('GcsContentResponseBytesExceeded');
-    if (!response.accepted || (response.statusCode !== 200 &&
-        !(response.statusCode === 206 && rangeSize !== undefined))) fail('GcsContentResourceRejected');
+    if (!acceptedCredentialResponse(response, rangeSize !== undefined)) fail('GcsContentResourceRejected');
     const headers = responseHeaders(response, phase === 'media' ? contentEncoding : 'identity', rangeSize);
     if (headers.has('x-goog-generation') &&
         headers.get('x-goog-generation') !== target.generation) {

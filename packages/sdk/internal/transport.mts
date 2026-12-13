@@ -1,9 +1,11 @@
 // One bounded Host transport. Dispatch tracking distinguishes local no-send
 // from uncertain delivery; neither transport errors nor HTTP codes authorize retries.
 import {boundedHostJson, controlValue} from './transport-response.mjs';
+import {classifyHostHttpFailure, hostHttpResponseSucceeded, hostOperationIsSubmission,
+  projectHostTraceHeaders} from './client-observation.generated.mjs';
 import {validConnectionStringCredential} from '../connection-string.mjs';
 import {connectionFailure} from './connection-options.mjs';
-import {ClientError, fail, ownedClientFailure, readRefusalCodes, requestCancellationCause} from './errors.mjs';
+import {ClientError, fail, ownedClientFailure, requestCancellationCause} from './errors.mjs';
 import {captureResponse} from './data.mjs';
 import {retainCancellationExplanation} from './run-observation.mjs';
 import {submissionNotSent, submissionUnknown} from './submission-observation.mjs';
@@ -25,16 +27,12 @@ export type RuntimeHostPort = LifecyclePort & {
   perform(...args: Parameters<InProcessHostPort['perform']>): unknown;
   answerCheckpoint?: (...args: Parameters<NonNullable<InProcessHostPort['answerCheckpoint']>>) => unknown;
 };
-interface TraceContext {traceId?: unknown; spanId?: unknown; traceFlags?: number}
 type DirectLoopback = (url: URL, options: {
   method: 'POST'; headers: Record<string, string>; body: string; signal?: AbortSignal; redirect: 'error';
 }) => Promise<Response>;
 
 // Return the import promise itself so only the existing loopback branch yields.
 export const loadLoopbackTransport = (): Promise<{requestLoopbackClient: DirectLoopback | undefined}> => import('#loopback-http');
-
-const isSubmission = (operation: ClientHostOperation) => operation === 'submit-intent' ||
-  operation === 'submit-named-intent' || operation === 'restart-intent';
 
 export function createTransport(selected: Selected, port: RuntimeHostPort | undefined,
   isClosed: () => boolean, directLoopback?: DirectLoopback) {
@@ -64,6 +62,7 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
   const exchange = async (operation: ClientHostOperation, body: Record<string, unknown> = {}, signal?: AbortSignal,
     submitContext?: object, cancellationContext?: CancellationContext, sourceProducer?: SourceProducer): Promise<unknown> => {
     if (isClosed()) fail('ClientClosed');
+    const submission = hostOperationIsSubmission(operation);
     if (port !== undefined) {
       let request: InProcessHostRequest;
       try { request = structuredClone({connection: selected.wire, ...body}) as InProcessHostRequest; }
@@ -77,7 +76,7 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
           signal?.throwIfAborted();
           dispatchedCancellations.add(cancellationContext);
         }
-        if (isSubmission(operation)) {
+        if (submission) {
           signal?.throwIfAborted();
           dispatchedSubmissions.add(submitContext!);
         }
@@ -89,7 +88,7 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
         return value;
       }
       catch (cause) {
-        if (isSubmission(operation)) {
+        if (submission) {
           if (!dispatchedSubmissions.has(submitContext!)) {
             throw submissionNotSent(submitContext, cause);
           }
@@ -125,38 +124,28 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
       signal?.throwIfAborted();
       dispatchedCancellations.add(cancellationContext);
     }
-    if (isSubmission(operation)) {
+    if (submission) {
       signal?.throwIfAborted();
       dispatchedSubmissions.add(submitContext!);
     }
     try {
-      let traceparent;
+      let traceHeaders;
       try {
-        // Correlation only: no baggage, tracestate, arbitrary header injection
-        // or changed authorization/semantic request identity.
-        const parent = selected.traceContext?.();
-        const {traceId, spanId, traceFlags} = (parent ?? {}) as TraceContext;
-        if (typeof traceId === 'string' && /^[a-f0-9]{32}$/u.test(traceId) &&
-            !/^0+$/u.test(traceId) && typeof spanId === 'string' && /^[a-f0-9]{16}$/u.test(spanId) &&
-            !/^0+$/u.test(spanId) && Number.isInteger(traceFlags) &&
-            (traceFlags as number) >= 0 && (traceFlags as number) <= 255) {
-          traceparent = `00-${traceId}-${spanId}-${((traceFlags as number) & 1)
-            .toString(16).padStart(2, '0')}`;
-        }
+        traceHeaders = projectHostTraceHeaders(selected.traceContext?.());
       } catch { /* Optional correlation cannot reject the request. */ }
       response = await (directLoopback ?? fetch)(new URL(
         `actql/client/0.1/${operation}`, selected.endpoint,
       ), {
         method: 'POST',
         headers: {authorization: `Bearer ${credential}`,
-          ...(traceparent === undefined ? {} : {traceparent}),
+          ...traceHeaders,
           'content-type': 'application/json'},
         body: payload,
         ...(signal === undefined ? {} : {signal}),
         redirect: 'error',
       });
     } catch (cause) {
-      if (isSubmission(operation)) {
+      if (submission) {
         throw submissionUnknown(submitContext,
           selected.redactCredentialErrors ? undefined : cause);
       }
@@ -164,21 +153,17 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
         selected.redactCredentialErrors || operation === 'connect' ? {} : {cause}),
           cancellationContext, 'outcome_unknown');
     }
-    if (!response.ok) {
-      let error;
-      try { error = await boundedHostJson(response); } catch {}
-      const code = typeof (error as {code?: unknown} | null | undefined)?.code === 'string' &&
-        /^[A-Za-z][A-Za-z0-9_]{0,79}$/u.test((error as {code: string}).code)
-        ? (error as {code: string}).code : `HostHTTP${response.status}`;
-      if (isSubmission(operation)) {
-        throw submissionUnknown(submitContext, new ClientError(code));
-      }
-      if (operation === 'read' && readRefusalCodes.has(code)) {
-        throw ownedClientFailure(code, {status: response.status});
-      }
-      throw new ClientError(code, {status: response.status});
+    const status = response.status;
+    if (hostHttpResponseSucceeded(status)) return response;
+    let error;
+    try { error = await boundedHostJson(response); } catch {}
+    const {kind, code} = classifyHostHttpFailure(operation, status,
+      (error as {code?: unknown} | null | undefined)?.code);
+    switch (kind) {
+      case 'submissionUnknown': throw submissionUnknown(submitContext, new ClientError(code));
+      case 'ownedReadRefusal': throw ownedClientFailure(code, {status});
+      case 'refused': throw new ClientError(code, {status});
     }
-    return response;
   };
   const responseValue = async (response: unknown, maxWireBytes?: number) => {
     try { return await controlValue(response, maxWireBytes); }

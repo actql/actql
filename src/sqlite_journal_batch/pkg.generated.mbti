@@ -26,6 +26,23 @@ pub(all) struct ExactRow {
   body : Bytes
 }
 
+pub(all) enum PointRead {
+  PointBody(Int64?)
+  PointHeader
+  PointExtent
+  PointOriginal(Int64, Int64)
+}
+pub fn PointRead::metadata_only(Self) -> Bool
+pub fn PointRead::select(Self) -> Selection
+pub fn PointRead::validate_row(Self, Int64, Int64, Int64, Bool) -> Result[Unit, PointRowIssue]
+
+pub(all) enum PointRowIssue {
+  InvalidPointRecord
+  InvalidPointHeader
+  PointOriginalChanged
+  PointBodyTooLarge
+}
+
 pub(all) enum RowIssue {
   BodyTooLarge
   InvalidRecord

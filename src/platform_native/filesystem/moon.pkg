@@ -21,6 +21,7 @@ options(
     "writer_custody_native_wbtest.mbt": [ "native" ],
     "writer_custody_unsupported_wbtest.mbt": [ "not", "native" ],
     "filesystem_native.mbt": [ "native" ],
+    "writer_cleanup_native.mbt": [ "native" ],
     "ordinary_file_native.mbt": [ "native" ],
     "ordinary_file_unsupported.mbt": [ "not", "native" ],
     "ordinary_file_native_wbtest.mbt": [ "native" ],

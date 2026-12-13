@@ -85,7 +85,7 @@ fn step_text_operand_fixture(
     0,
     -1,
     terms,
-    workspace=Some(fixture.workspace),
+    workspace=fixture.workspace,
     text_source=if fast { Some(fixture.source) } else { None },
   )
 }
@@ -250,7 +250,7 @@ test "Text operands reject changed coordinates projection and foreign source" {
       },
       -1,
       1,
-      workspace=Some(fixture.workspace),
+      workspace=fixture.workspace,
       text_source=Some(source),
     )
     assert_true(result is Err(InvalidInput))
@@ -284,7 +284,7 @@ test "arbitrary presence and general cell readers retain the checked path" {
           presence.val += 1
           Ok(true)
         }),
-        workspace=Some(fixture.workspace),
+        workspace=fixture.workspace,
         text_source=Some(fixture.source),
       )
       is Ok(None),
@@ -556,7 +556,7 @@ test "Text operands keep the original malformed UTF16 refusal and release their 
             0,
             -1,
             1,
-            workspace=Some(workspace),
+            workspace~,
             text_source=if fast { Some(source) } else { None },
           ) {
           Err(Limit) => {
@@ -621,7 +621,7 @@ test "Text operands cannot resume under an equal-valued foreign producer source"
       0,
       -1,
       1,
-      workspace=Some(original.workspace),
+      workspace=original.workspace,
       text_source=Some(foreign.source),
     )
     is Err(InvalidInput),
