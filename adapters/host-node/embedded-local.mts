@@ -4763,6 +4763,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type EffectRetirementPage = Readonly<{holdings: readonly string[]; next: string | undefined}>;
     type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
     const effectRetirementRuntime = moon as typeof moon & {
+      clientNodeEffectRetirementDelayMs(stopped: boolean, sourcePending: boolean, capturePending: boolean,
+        failed: boolean): number;
       clientReadNodeEffectSourceRetirementPage(journal: typeof canonicalJournal.scopedFacts, after: string): unknown;
       clientFundNodeEffectCaptureConstruction(plaintext: number, maximum: number, fund: (bytes: bigint) => boolean): boolean;
       clientMatchNodeEffectCaptureLocator(expected: EffectCaptureLocator, observed: EffectCaptureLocator): boolean;
@@ -8783,19 +8785,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let effectRetirementFlight: Promise<void> | undefined;
     let effectRetirementAfter: string | undefined;
     let effectCaptureRetirementAfter: string | undefined = '';
-    function continueEffectRetirement() {
-      if (modelRecoveryStopped ||
-          (effectRetirementAfter === undefined && effectCaptureRetirementAfter === undefined)) return;
+    function continueEffectRetirement(failed = false) {
+      const delayMs = effectRetirementRuntime.clientNodeEffectRetirementDelayMs(modelRecoveryStopped,
+        effectRetirementAfter !== undefined, effectCaptureRetirementAfter !== undefined, failed);
+      if (delayMs === 0) return;
       effectRetirementTimer = setTimeout(() => {
+        let pageFailed = false;
         effectRetirementFlight = (async () => {
           if (effectRetirementAfter !== undefined) {
             effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter);
           } else if (effectCaptureRetirementAfter !== undefined) {
             effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
           }
-          continueEffectRetirement();
-        })().catch(reportEffectRetirementFailure).finally(() => {effectRetirementFlight = undefined;});
-      }, 1);
+        })().catch(cause => {
+          pageFailed = true;
+          reportEffectRetirementFailure(cause);
+        }).finally(() => {
+          effectRetirementFlight = undefined;
+          continueEffectRetirement(pageFailed);
+        });
+      }, delayMs);
       effectRetirementTimer.unref();
     }
     function armCheckpointRecoveryTimer() {

@@ -2164,6 +2164,8 @@ jobs:
           node --test adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs
       - name: Test restart with multiple pages of approved Effects
         run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/approved-effect-startup-pages.test.mjs
+      - name: Test Effect retirement after a transient page failure
+        run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/effect-retirement-pages.test.mjs
       - name: Recover incomplete Effect capture custody after process death
         run: |
           node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
