@@ -88,6 +88,59 @@ for (const [name, source, terminal] of [
   });
 }
 
+test('ordinary Local rolls back its physical start when the execution-owner receipt is refused', async t => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-physical-start-owner-refusal-'));
+  const prepare = DatabaseSync.prototype.prepare;
+  const runStatement = StatementSync.prototype.run;
+  const inserts = new WeakSet();
+  const refusal = new Error('test refused the execution-owner receipt');
+  const fault = Promise.withResolvers();
+  let host, refused = 0;
+  t.after(async () => {
+    await host?.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+    const statement = Reflect.apply(prepare, this, [sql]);
+    if (this.location('main') === storePath(root) &&
+        (sql === localSqliteFormat.insertRecord || sql === localSqliteFormat.insertRecordIfAbsent)) {
+      inserts.add(statement);
+    }
+    return statement;
+  });
+  t.mock.method(StatementSync.prototype, 'run', function(...args) {
+    if (inserts.has(this) && (args[0]?.['?1'] ?? args[0]) === 'client_local_execution_owners') {
+      if (refused === 0) {
+        refused++;
+        fault.resolve();
+        throw refusal;
+      }
+    }
+    return Reflect.apply(runStatement, this, args);
+  });
+  host = await open({stateDir: root});
+  const run = await host.startSource('SELECT 9 AS answer', {format: 'sql'});
+  const signal = AbortSignal.timeout(15000);
+  let stopWaiting;
+  try {
+    await Promise.race([fault.promise, new Promise((_, reject) => {
+      stopWaiting = () => reject(signal.reason);
+      signal.addEventListener('abort', stopWaiting, {once: true});
+    })]);
+  } finally {signal.removeEventListener('abort', stopWaiting);}
+  const status = await run.status();
+  assert.equal(status.result_available, false);
+  assert.equal(refused, 1);
+  const original = new DatabaseSync(storePath(root), {readOnly: true});
+  try {
+    assert.equal(original.prepare(`SELECT count(*) AS n FROM actql_records
+      WHERE namespace IN ('client_local_execution_owners', 'public_index')`).get().n, 0);
+    const {body} = original.prepare(`SELECT body FROM actql_records WHERE namespace='client_runs'`).get();
+    assert.equal(JSON.parse(Buffer.from(body).toString('utf8')).physical_start_claimed, false);
+  } finally {original.close();}
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
 for (const applied of [false, true]) {
   test(`ordinary Local observes its publication when a COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-reply-'));

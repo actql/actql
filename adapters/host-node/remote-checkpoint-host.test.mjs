@@ -1278,6 +1278,29 @@ test('a claimed start with lost execution observation reconciles after restart',
     assert.deepEqual(unknown.next_action,
       {kind: 'reconcile_run', reason: 'execution_unknown'});
     assert.equal(unknown.control.physical_stop, 'unknown');
+    const ownerDatabase = new DatabaseSync(join(hostRoot, stateDirectory, journalDatabaseFile));
+    try {
+      const rows = ownerDatabase.prepare(`SELECT record_key, revision, body FROM actql_records
+        WHERE namespace = 'client_local_execution_owners'`).all();
+      assert.equal(rows.length, 1);
+      const [actual] = rows;
+      const owner = JSON.parse(Buffer.from(actual.body).toString('utf8'));
+      const foreign = '00000000-0000-0000-0000-000000000000';
+      assert.notEqual(owner.anchor_identity, foreign);
+      const changed = Buffer.from(JSON.stringify({...owner, anchor_identity: foreign}));
+      assert.equal(changed.length, actual.body.byteLength);
+      const replace = ownerDatabase.prepare(`UPDATE actql_records SET body = ?
+        WHERE namespace = 'client_local_execution_owners' AND record_key = ? AND revision = ?`);
+      assert.equal(replace.run(changed, actual.record_key, actual.revision).changes, 1);
+      try {
+        const unchanged = await attached.reconcile();
+        assert.equal(unchanged.status, 'needs_reconciliation');
+        assert.deepEqual(unchanged.control, unknown.control);
+        assert.equal(restarted.dispatches(), 0);
+      } finally {
+        assert.equal(replace.run(actual.body, actual.record_key, actual.revision).changes, 1);
+      }
+    } finally {ownerDatabase.close();}
     const reconciled = await attached.reconcile();
     assert.equal(reconciled.status, 'failed');
     assert.equal(reconciled.result_available, false);
