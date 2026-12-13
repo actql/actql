@@ -29,7 +29,8 @@ fn effect_receipt_has_state(
   state : String,
 ) -> Bool {
   let rows = effect_receipt_rows(receipt.value).unwrap()
-  for row in rows {
+  for index in 0..<@json.array_count(rows) {
+    let row = @json.array_at(rows, index).unwrap()
     if @json.object_field(row, "state") is Some(@json.String(value)) &&
       value == state {
       return true
@@ -379,7 +380,9 @@ pub fn admit_effect_set_apply_receipt_evidence_view(
   }
   let mut all_unattempted = true
   for receipt in receipts {
-    for row in effect_receipt_rows(receipt.value).unwrap() {
+    let rows = effect_receipt_rows(receipt.value).unwrap()
+    for index in 0..<@json.array_count(rows) {
+      let row = @json.array_at(rows, index).unwrap()
       match @json.object_field(row, "state") {
         Some(@json.String("unattempted")) => ()
         _ => all_unattempted = false

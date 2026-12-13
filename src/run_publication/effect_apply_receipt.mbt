@@ -12,11 +12,79 @@ pub(all) enum EffectApplyReceiptBindingIssue {
 ///|
 fn effect_receipt_rows(
   value : @json.CanonicalValue,
-) -> Array[@json.CanonicalValue]? {
+) -> @json.FrozenArray[@json.CanonicalValue]? {
   match @json.object_field(value, "rows") {
-    Some(@json.Array(frozen)) => Some(@json.array_values(frozen))
+    Some(@json.Array(frozen)) => Some(frozen)
     _ => None
   }
+}
+
+///|
+fn effect_receipt_row_at(
+  rows : @json.FrozenArray[@json.CanonicalValue],
+  index : Int32,
+  row_cid : String,
+  read~ : (@json.FrozenArray[@json.CanonicalValue], Int32) -> @json.CanonicalValue? = @json.array_at,
+) -> @json.CanonicalValue? {
+  guard read(rows, index) is Some(row) &&
+    evidence_string(row, "row_preview_cid") == Some(row_cid) &&
+    @json.object_field(row, "row_index") is Some(@json.Number(position)) &&
+    position == index.to_double() else {
+    return None
+  }
+  Some(row)
+}
+
+///|
+fn effect_receipt_attempt_sequence(row : @json.CanonicalValue) -> Int64? {
+  match @json.object_field(row, "attempt_sequence") {
+    Some(@json.Number(value)) => Some(value.to_int64())
+    _ => None
+  }
+}
+
+///|
+/// Read a row of an ordered member receipt by its Preview ordinal. The
+/// returned values are state, dispatch, ledger head, outcome, and attempt.
+pub fn effect_apply_receipt_ordered_row(
+  receipt : PublicationContract,
+  index : Int32,
+  row_cid : String,
+) -> (String, String?, String?, String?, Int64?)? {
+  guard receipt.name == "effect_apply_receipt" &&
+    effect_receipt_rows(receipt.value) is Some(rows) &&
+    effect_receipt_row_at(rows, index, row_cid) is Some(row) &&
+    evidence_string(row, "state") is Some(state) else {
+    return None
+  }
+  Some(
+    (
+      state,
+      evidence_string(row, "dispatch_entry_cid"),
+      evidence_string(row, "ledger_head_cid"),
+      evidence_string(row, "outcome_receipt_cid"),
+      effect_receipt_attempt_sequence(row),
+    ),
+  )
+}
+
+///|
+fn effect_apply_receipt_find_row(
+  receipt : PublicationContract,
+  row_cid : String,
+  read~ : (@json.FrozenArray[@json.CanonicalValue], Int32) -> @json.CanonicalValue? = @json.array_at,
+) -> @json.CanonicalValue? {
+  guard receipt.name == "effect_apply_receipt" &&
+    effect_receipt_rows(receipt.value) is Some(rows) else {
+    return None
+  }
+  for index in 0..<@json.array_count(rows) {
+    let row = read(rows, index).unwrap()
+    if evidence_string(row, "row_preview_cid") == Some(row_cid) {
+      return Some(row)
+    }
+  }
+  None
 }
 
 ///|
@@ -25,20 +93,9 @@ pub fn effect_apply_receipt_row_field(
   row_cid : String,
   field : String,
 ) -> String? {
-  if receipt.name != "effect_apply_receipt" {
-    return None
-  }
-  guard effect_receipt_rows(receipt.value) is Some(rows) else { return None }
-  for row in rows {
-    if @json.object_field(row, "row_preview_cid") is Some(@json.String(cid)) &&
-      cid == row_cid {
-      match @json.object_field(row, field) {
-        Some(@json.String(value)) => return Some(value)
-        _ => return None
-      }
-    }
-  }
-  None
+  effect_apply_receipt_find_row(receipt, row_cid).bind(row => {
+    evidence_string(row, field)
+  })
 }
 
 ///|
@@ -54,41 +111,33 @@ pub fn effect_apply_receipt_row_attempt_sequence(
   receipt : PublicationContract,
   row_cid : String,
 ) -> Int64? {
-  if receipt.name != "effect_apply_receipt" {
-    return None
-  }
-  guard effect_receipt_rows(receipt.value) is Some(rows) else { return None }
-  for row in rows {
-    if @json.object_field(row, "row_preview_cid") is Some(@json.String(cid)) &&
-      cid == row_cid {
-      match @json.object_field(row, "attempt_sequence") {
-        Some(@json.Number(value)) => return Some(value.to_int64())
-        _ => return None
-      }
-    }
-  }
-  None
+  effect_apply_receipt_find_row(receipt, row_cid).bind(
+    effect_receipt_attempt_sequence,
+  )
 }
 
 ///|
-fn effect_apply_receipt_consistent(value : @json.CanonicalValue) -> Bool {
+fn effect_apply_receipt_consistent(
+  value : @json.CanonicalValue,
+  insert_cid~ : (Set[String], String) -> Bool = Set::insert_and_check,
+) -> Bool {
   guard effect_receipt_rows(value) is Some(rows) else { return false }
-  let seen : Array[String] = []
+  let seen : Set[String] = Set([])
   let batch_states : Map[String, (Bool, Bool)] = Map([])
   let mut success = false
   let mut accepted = false
   let mut unknown = false
   let mut failure = false
   let mut dispatched = false
-  for row in rows {
+  for index in 0..<@json.array_count(rows) {
+    let row = @json.array_at(rows, index).unwrap()
     guard @json.object_field(row, "row_preview_cid") is Some(@json.String(cid)) &&
       @json.object_field(row, "state") is Some(@json.String(state)) else {
       return false
     }
-    if seen.contains(cid) {
+    if !insert_cid(seen, cid) {
       return false
     }
-    seen.push(cid)
     if @json.object_field(row, "batch_result_cid")
       is Some(@json.String(batch_cid)) {
       let (had_success, had_rollback) = batch_states
@@ -178,18 +227,14 @@ pub fn admit_effect_apply_receipt_for_member(
     Some(rows) => rows
     None => return Err(RowPartitionMismatch)
   }
-  if rows.length() != expected_rows.length() {
+  let count = @json.array_count(rows)
+  if count != expected_rows.length() {
     return Err(RowPartitionMismatch)
   }
-  for index in 0..<rows.length() {
-    let row = rows[index]
-    let expected_cid = effect_preview_ordered_row_identity(
-      preview, member_index, index,
-    )
-    guard @json.object_field(row, "row_preview_cid") is Some(@json.String(cid)) &&
-      Some(cid) == expected_cid &&
-      @json.object_field(row, "row_index") is Some(@json.Number(position)) &&
-      position == index.to_double() else {
+  for index in 0..<count {
+    guard effect_preview_ordered_row_identity(preview, member_index, index)
+      is Some(expected_cid) &&
+      effect_receipt_row_at(rows, index, expected_cid) is Some(_) else {
       return Err(RowPartitionMismatch)
     }
   }
