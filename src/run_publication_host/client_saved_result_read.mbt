@@ -26,6 +26,13 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(
 }
 
 ///|
+priv struct SavedResultWriteFailure[Attempt, Cause] {
+  issue : ClientSavedResultReadIssue[Cause]
+  attempt : Attempt?
+  retry_terminal : Bool
+}
+
+///|
 async fn[Mark, Evidence, Attempt, Cause] confirm_saved_result_write(
   journal : ClientSavedResultJournal[Mark, Evidence, Attempt, Cause],
   phase : ClientSavedResultWritePhase,
@@ -40,31 +47,44 @@ async fn[Mark, Evidence, Attempt, Cause] confirm_saved_result_write(
   ],
 ) -> Result[
   (Mark?, @publication.ResultDeliveryCompletionOrigin),
-  (ClientSavedResultReadIssue[Cause], Attempt?),
+  SavedResultWriteFailure[Attempt, Cause],
 ] {
   match outcome {
     Committed(mark) => Ok((mark, FirstDelivery))
     Conflict(issue) | DefinitelyNotCommitted(issue) | Unavailable(issue) =>
-      Err((issue, None))
+      Err({ issue, attempt: None, retry_terminal: false, })
     OutcomeUnknown(attempt, cause) => {
-      let unknown = SavedResultCommitUnknown(phase, attempt_id, cause)
-      guard attempt is Some(attempt) else { return Err((unknown, None)) }
+      let issue = SavedResultCommitUnknown(phase, attempt_id, cause)
+      guard attempt is Some(attempt) else {
+        return Err({ issue, attempt: None, retry_terminal: false, })
+      }
+      let predecessor = Ref(false)
       let observed = (journal.read_attempt)(
         attempt,
         ObserveSavedResultWrite(mark, plan.mutations),
         reply => {
-          reply.original is SavedResultWriteOriginal(rows) &&
-          matches_saved_result_successor(plan.mutations, rows)
+          guard reply.original is SavedResultWriteOriginal(rows) else {
+            return false
+          }
+          if matches_saved_result_successor(plan.mutations, rows) {
+            return true
+          }
+          predecessor.val = phase is SavedResultTerminalWrite &&
+            matches_saved_result_terminal_predecessor(plan, rows)
+          predecessor.val
         },
       ) catch {
-        _ => return Err((unknown, Some(attempt)))
+        _ =>
+          return Err({ issue, attempt: Some(attempt), retry_terminal: false, })
       }
       // A lookup can finish the terminal response. Delivery cannot resume after a lost START response.
       match observed {
+        Ok(true) if predecessor.val =>
+          Err({ issue, attempt: None, retry_terminal: true, })
         Ok(true) if phase is SavedResultTerminalWrite =>
           Ok((None, RecoveredDeliveryCommit))
-        Ok(_) => Err((unknown, None))
-        Err(_) => Err((unknown, Some(attempt)))
+        Ok(_) => Err({ issue, attempt: None, retry_terminal: false, })
+        Err(_) => Err({ issue, attempt: Some(attempt), retry_terminal: false, })
       }
     }
   }
@@ -87,6 +107,45 @@ fn matches_saved_result_successor(
     }
   }
   true
+}
+
+///|
+fn matches_saved_result_terminal_predecessor(
+  plan : ClientJournalPhysicalWritePlan,
+  rows : FixedArray[ClientJournalPhysicalRow?],
+) -> Bool {
+  guard plan.guards.length() == 1 && rows.length() == plan.mutations.length() else {
+    return false
+  }
+  let { namespace_name, row: original, } = plan.guards[0]
+  let mut head_matched = false
+  for i, change in plan.mutations {
+    if change.expected_revision is Some(revision) {
+      guard !head_matched &&
+        change.target.namespace_name == namespace_name &&
+        change.target.key == original.key &&
+        revision == original.revision &&
+        rows[i] is Some(row) &&
+        row.key == original.key &&
+        row.revision == original.revision &&
+        row.body == original.body else {
+        return false
+      }
+      head_matched = true
+    } else {
+      guard change.retains_exact_original() else { return false }
+      // Another delivery may already own the same immutable receipt.
+      if rows[i] is Some(row) &&
+        (
+          row.key != change.target.key ||
+          row.revision != 0L ||
+          row.body != change.body
+        ) {
+        return false
+      }
+    }
+  }
+  head_matched
 }
 
 ///|
@@ -240,7 +299,7 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
       .map(reply => {
         @publication.ContinueResultDelivery((start, reply.0, progress))
       })
-      .map_err(failure => failure.0)
+      .map_err(failure => failure.issue)
     },
     delivery => {
       let (start, _, progress) = delivery
@@ -384,8 +443,14 @@ fn[Evidence] saved_result_terminal_plan(
     record,
     receipt,
   )
+  let (key, revision, body) = terminal.streaming_head()
   {
-    guards: [],
+    guards: [
+      {
+        namespace_name: @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+        row: { key, revision, body, },
+      },
+    ],
     mutations: saved_result_mutations(terminal.mutations()),
     exact_replacement: None,
   }
@@ -441,11 +506,13 @@ fn[Mark, Evidence, Attempt, Cause] bind_saved_result_terminal_write(
       )
       let confirmed = confirmation
         .map(reply => reply.1)
-        .map_err(failure => failure.0)
+        .map_err(failure => failure.issue)
       phase.val = match (outcome, confirmation) {
         (DefinitelyNotCommitted(_) | Unavailable(_), _) =>
           WriteSavedResultTerminal
-        (OutcomeUnknown(_, cause), Err((_, Some(attempt)))) =>
+        (OutcomeUnknown(_, _), Err({ retry_terminal: true, .. })) =>
+          WriteSavedResultTerminal
+        (OutcomeUnknown(_, cause), Err({ attempt: Some(attempt), .. })) =>
           ObserveSavedResultTerminal(attempt, cause)
         (Committed(_) | Conflict(_) | OutcomeUnknown(_, _), _) =>
           SavedResultTerminalReturned(confirmed)
