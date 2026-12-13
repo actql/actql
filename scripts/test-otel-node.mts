@@ -1,9 +1,8 @@
 // The distribution job has already built the Node runtimes. OTel remains an
 // optional package; neither the SDK nor a normal Local install needs its deps.
 import './prepare-otel-node-tests.mjs';
-import {runFocusedTests} from './test-execution.mjs';
-process.exitCode = runFocusedTests('node', [
-  '--test-concurrency=1',
+import {runFocusedNodeTestFiles} from './test-execution.mjs';
+process.exitCode = runFocusedNodeTestFiles([
   'packages/sdk/trace-context.test.mjs',
   'adapters/host-common/observation.test.mjs',
   'adapters/host-node/client-observation-journal.test.mjs',

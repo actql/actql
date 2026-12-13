@@ -565,16 +565,16 @@ fn review_construction_inventory_parts(
   output_nodes : Int32,
   output_depth : Int32,
   geometry~ : @encode.EncodingConstructionGeometry? = None,
+  retained_review_copies~ : Int64 = 2L,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,
 )? {
   let n = output_nodes.to_int64()
   let d = output_depth.to_int64()
-  // Two Common RunEvidence values (issued and Checkpoint-admitted), the
-  // Checkpoint's detached JSON body, both complete wire Strings, Host token
-  // views/arrays and the response bytes may coexist through evidence.hold.
-  // Keep these returned DATA on the SAME Run control until retirement.
+  // The issued RunEvidence, the Checkpoint's detached JSON body, the complete
+  // wire, Host token views and response bytes can coexist through evidence
+  // hold. A caller that re-admits the wire also keeps a second complete value.
   let canonical = match geometry {
     None =>
       @shape.collection_construction_extent({
@@ -597,9 +597,11 @@ fn review_construction_inventory_parts(
         output_depth,
         0,
       ).map(value => {
-        record_headers: 2L * value.retained.record_headers + 24L,
-        reference_slots: 2L * value.retained.reference_slots + 64L,
-        scalar_words: 2L * value.retained.scalar_words + 24L,
+        record_headers: retained_review_copies * value.retained.record_headers +
+        24L,
+        reference_slots: retained_review_copies * value.retained.reference_slots +
+        64L,
+        scalar_words: retained_review_copies * value.retained.scalar_words + 24L,
       })
   }
   guard canonical is Some(canonical) &&
@@ -615,9 +617,7 @@ fn review_construction_inventory_parts(
     return None
   }
   let returned : EffectPreviewIdentityConstructionInventory = {
-    // originalReview performs its strict admission AFTER the first synchronous
-    // projection returns. Keep that later parser/hash/writer envelope here;
-    // completion cannot return it before the Checkpoint caller has adopted it.
+    // Preserve the output codec workspace through the Checkpoint hold.
     record_headers: canonical.record_headers +
     host.record_headers +
     output.record_headers,
@@ -627,9 +627,10 @@ fn review_construction_inventory_parts(
     scalar_words: canonical.scalar_words +
     host.scalar_words +
     output.scalar_words,
-    // Two canonical forests, the Host forest and two independently encoded
-    // complete wires. Original Preview/policy strings remain on prior owners.
-    owned_utf16_units: 5L * review_bytes.to_int64() + output.owned_utf16_units,
+    // The Host forest and the complete wire for each retained value. Original
+    // Preview/policy strings remain on their existing owners.
+    owned_utf16_units: (3L + retained_review_copies) * review_bytes.to_int64() +
+    output.owned_utf16_units,
     owned_wire_bytes: 4L * review_bytes.to_int64() + output.owned_wire_bytes,
   }
   let temporary : EffectPreviewIdentityConstructionInventory = {

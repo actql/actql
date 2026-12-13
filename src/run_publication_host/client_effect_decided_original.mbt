@@ -65,11 +65,14 @@ pub fn[E] observe_client_decided_effect_checkpoint(
         _ => false
       })
     }) &&
-    read_client_effect_material_journal_packet(materials_wire) is Ok(materials) &&
-    materials.request_scope_cid == row.key &&
-    materials.run_definition_cid == definition_cid &&
-    materials.materials_cid ==
-    "sha256:" + @sha.hex(@utf8.encode(materials.materials_wire)) else {
+    read_client_effect_material_journal_packet(
+      materials_wire,
+      read_journal,
+      custody_lost,
+      fund_workspace=Some(bytes => fund(bytes.to_int(), 1, 1)),
+    )
+    is Ok(materials) &&
+    materials.matches_run(row.key, definition_cid) else {
     return Err(custody_lost)
   }
   let inspection : ClientRunJournalInspection = {

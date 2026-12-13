@@ -136,6 +136,7 @@ export function retainPrivateRawCleanup(descriptor: PrivateCleanup, content: Pri
 type EvidenceReadFailure = {code?: unknown; cleanupHandle?: unknown} | null | undefined;
 type PrivateEvidenceRead = Readonly<{
   releaseBytes(): string;
+  observedHolding(): SelectedPhysicalHoldingRecord;
   confirm(binding: unknown): Promise<SelectedPhysicalHoldingRecord>;
 }>;
 // The original read checks the namespace, manifest, and each selected object path.
@@ -386,6 +387,10 @@ export function createPrivatePublicationEvidence(
       return wire;
     };
     const context = Object.freeze({releaseBytes,
+      observedHolding() {
+        if (!reading || record === undefined) fail('PublicationPrivateEvidenceUnavailable');
+        return record;
+      },
       confirm(binding: unknown) {
         if (!reading) fail('PublicationPrivateEvidenceUnavailable');
         if (!exactKeys(binding, ['name', 'semanticCid', 'holdingCid', 'wire']) ||

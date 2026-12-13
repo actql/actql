@@ -10,6 +10,7 @@ pub struct ClientEffectRunJournalAppend {
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
+  material_chunks : Array[(String, String)]
   explanation : ClientJournalPhysicalMutation?
   node_original : (
     ClientLocalNodeValuesPublicationBinding,
@@ -117,17 +118,25 @@ pub fn ClientEffectRunJournalAppend::write_plan(
     return None
   }
   let (issued, run) = self.run.mutations()
-  let mutations : FixedArray[ClientJournalPhysicalMutation] = match
-    self.explanation {
-    Some(explanation) =>
-      [issued, run, by_id, by_definition, explanation, self.ready]
-    None => [issued, run, by_id, by_definition, self.ready]
+  let mutations : Array[ClientJournalPhysicalMutation] = [
+    issued, run, by_id, by_definition,
+  ]
+  for (key, body) in self.material_chunks {
+    mutations.push({
+      target: { namespace_name: CLIENT_TASK_MATERIAL_NAMESPACE, key, },
+      expected_revision: None,
+      body: @utf8.encode(body),
+    })
   }
+  if self.explanation is Some(explanation) {
+    mutations.push(explanation)
+  }
+  mutations.push(self.ready)
   Some({
     guards: [
       { namespace_name: self.ready.target.namespace_name, row: self.preparing, },
     ],
-    mutations,
+    mutations: FixedArray::from_array(mutations),
     exact_replacement: None,
   })
 }
@@ -147,14 +156,18 @@ pub fn client_effect_run_journal_append_wire_workspace(
   let existing_units = key.length().to_int64() +
     candidate.preparing.key.length().to_int64() +
     candidate.locator.0.length().to_int64()
+  let mut material_units = 0L
+  for (key, body) in candidate.material_chunks {
+    material_units += key.length().to_int64() + body.length().to_int64()
+  }
   // Five decoded bodies and three owned-by-caller keys may all require
   // quoting. Six bytes per input unit cover JSON escapes. The fixed
   // envelope includes both decimal revisions, key literals and punctuation.
   let output_bytes = Int64::min(
     1048576L,
-    6L * (decoded_bytes + existing_units) + 256L,
+    6L * (decoded_bytes + existing_units + material_units) + 512L,
   ).to_int()
-  guard @encode.text_writer_construction_inventory(output_bytes, 24, 3)
+  guard @encode.text_writer_construction_inventory(output_bytes, 29, 3)
     is Some(writer) else {
     return None
   }
@@ -181,12 +194,11 @@ pub fn client_effect_run_journal_append_wire(
     candidate.run,
   )
   let before = candidate.preparing
-  let no_tasks : ClientTaskMaterialsOriginal[Unit]? = None
   client_submitted_run_candidate_wire(
     (key, before.key, before.body, body, candidate.ready.body),
     issued=Some((issued_revision, count)),
     reference_locator=Some(candidate.locator),
-    task_materials=no_tasks,
+    material_chunks=Some(candidate.material_chunks),
     preparing_revision=before.revision,
   )
 }
@@ -300,6 +312,10 @@ pub fn[E] prepare_client_effect_run_journal_append(
   indexed_store~ : Bool = false,
   publication_store~ : ClientLocalNodeValuesPublicationBinding? = None,
   source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
+  before_ready_construction~ : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
 ) -> Result[ClientEffectRunJournalAppend, ClientRunJournalAppendIssue[E]] {
   let materials = material.originals
   let record = snapshot.record
@@ -424,8 +440,8 @@ pub fn[E] prepare_client_effect_run_journal_append(
   }
   let definition_cid = @publication.publication_contract_identity(definition)
   let reference = client_submission_reference_record_wire(record.reference)
-  let packet = match
-    client_effect_material_journal_packet_wire({
+  let (packet, material_chunks) = match
+    prepare_client_effect_material_journal_packet({
       intent_cid: client_submitted_intent_cid(intent),
       materials_cid: material.cid,
       materials_wire: material.wire,
@@ -465,8 +481,11 @@ pub fn[E] prepare_client_effect_run_journal_append(
       preparing.revision,
       InitializeSavedObservation,
       restart_cid=record.restart_cid,
+      before_construction=before_ready_construction,
     ) {
-    Ok(value) => value
+    Ok(value) if value.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES =>
+      value
+    Ok(_) => return Err(Encoding(CapacityExceeded))
     Err(issue) => return Err(Encoding(issue))
   }
   let locator = match
@@ -481,6 +500,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
     preparing,
     ready,
     locator,
+    material_chunks,
     explanation: material.explanation,
     node_original: publication_store.map(binding => (binding, materials)),
   })
@@ -495,8 +515,8 @@ pub fn client_effect_run_journal_candidate_workspace(
   snapshot : ClientSavedSubmissionSnapshot,
 ) -> (Int64, Int64)? {
   let materials = material.originals
-  guard @encode.quoted_string_construction_extent(material.wire)
-    is Some((wire, _)) &&
+  guard client_task_material_original_construction_capacity(material.wire)
+    is Some((material_retained, material_scratch)) &&
     @encode.quoted_string_construction_extent(
       client_submission_reference_record_wire(snapshot.record.reference),
     )
@@ -515,7 +535,7 @@ pub fn client_effect_run_journal_candidate_workspace(
     is Some((authorization, _)) else {
     return None
   }
-  let packet = Int64::min(131072L, 512L + wire + reference)
+  let packet = Int64::min(131072L, 1024L + reference)
   let observation = Int64::min(131072L, 128L + prepared + authorization)
   // Both envelopes emit valid JSON with no literal control code units.
   // Quoting those newly emitted bytes at most doubles their extent.
@@ -563,6 +583,12 @@ pub fn client_effect_run_journal_candidate_workspace(
       owned_wire_bytes: maximum.to_int64() +
       3L * material.wire.length().to_int64(),
     })
+    is Some(work) else {
+    return None
+  }
+  guard @execution.checked_preparation_add_product(held, material_retained, 1L)
+    is Some(held) &&
+    @execution.checked_preparation_add_product(work, material_scratch, 1L)
     is Some(work) else {
     return None
   }

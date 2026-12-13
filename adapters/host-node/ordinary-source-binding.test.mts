@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {validateSourceInventory} from './client-request-journal.mjs';
+import {validateSourceInventory} from './client-request-journal-records.mjs';
 import {ordinarySourceDescriptors, verifyOrdinarySourceBinding} from './ordinary-source-binding.mjs';
 import {boundSourceInventoryFixture} from './fixtures/ordinary-source-binding.fixture.mjs';
 type Fixture = ReturnType<typeof boundSourceInventoryFixture>;

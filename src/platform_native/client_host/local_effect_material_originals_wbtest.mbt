@@ -36,6 +36,7 @@ test "Native original Effect admission forwards the same epoch and acceptance op
   let record = host.journal.retained(request).unwrap().unwrap()
   let packet = read_effect_material_original_packet(
     record.effect_material_originals.unwrap(),
+    host.database,
   ).unwrap()
   assert_eq(packet.submission_reference, reference.wire)
   assert_eq(
@@ -227,6 +228,7 @@ test "Native Host commits original Effect packet and Submission Run together the
   }
   let packet = read_effect_material_original_packet(
     record.effect_material_originals.unwrap(),
+    host.database,
   ).unwrap()
   // A different packet must not replace accepted custody, even if its outer
   // Run/request/intent remain equal. Exercise the same private commit seam.
@@ -240,10 +242,10 @@ test "Native Host commits original Effect packet and Submission Run together the
       host.authority_scope_cid("operator", "cli", epoch_test_crypto()).unwrap(),
       true,
       effect_material_originals=Some(
-        effect_material_original_packet_wire({
+        prepare_effect_material_original_packet({
           ..packet,
           materials_wire: packet.materials_wire + " ",
-        }).unwrap(),
+        }).unwrap().0,
       ),
       operations=standalone_journal_access(host.journal.database),
     )
@@ -469,30 +471,50 @@ test "Native original packet lookup refuses tampering foreign context and replac
     let before = host.journal.retained(request).unwrap().unwrap()
     let packet = read_effect_material_original_packet(
       before.effect_material_originals.unwrap(),
+      host.database,
     ).unwrap()
-    let changed = match mutation {
-      "wire" => { ..packet, materials_wire: packet.materials_wire + " ", }
-      "cid" => { ..packet, materials_cid: "sha256:" + "f".repeat(64), }
-      "intent" => { ..packet, intent_cid: "sha256:" + "f".repeat(64), }
-      "request" => { ..packet, request_scope_cid: "sha256:" + "f".repeat(64), }
-      "run" => { ..packet, run_definition_cid: "sha256:" + "f".repeat(64), }
-      _ => { ..packet, submission_reference: "{}", }
+    let (table_name, key, damaged) = if mutation == "wire" {
+      let (_, chunks) = prepare_effect_material_original_packet(packet).unwrap()
+      let (key, body) = chunks[0]
+      ("client_task_run_materials", key, @utf8.encode(body + " "))
+    } else {
+      let changed = match mutation {
+        "cid" => { ..packet, materials_cid: "sha256:" + "f".repeat(64), }
+        "intent" => { ..packet, intent_cid: "sha256:" + "f".repeat(64), }
+        "request" =>
+          { ..packet, request_scope_cid: "sha256:" + "f".repeat(64), }
+        "run" => { ..packet, run_definition_cid: "sha256:" + "f".repeat(64), }
+        _ => { ..packet, submission_reference: "{}", }
+      }
+      let (locator, _) = prepare_effect_material_original_packet(changed).unwrap()
+      (
+        "client_runs",
+        @host.client_request_scope_cid(request),
+        run_record_body({ ..before, effect_material_originals: Some(locator), }).unwrap(),
+      )
     }
+    // Corrupt the physical original so that even a foreign locator reaches the
+    // lookup. The ordinary writer is allowed to reject such a locator first.
+    let read = () => {
+      read_client_journal_value(host.database, table_name, key, None)
+    }
+    let row = read().unwrap()
     host.journal
     .transaction(() => {
-      host.journal
-      .save({
-        ..before,
-        effect_material_originals: Some(
-          effect_material_original_packet_wire(changed).unwrap(),
-        ),
-      })
+      compare_exchange_client_journal_value(
+        host.database,
+        table_name,
+        key,
+        row.revision,
+        damaged,
+        standalone_journal_access(host.database),
+      )
       .map(_ => ())
+      .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
     })
     .unwrap()
-    let corrupted = run_record_body(
-      host.journal.retained(request).unwrap().unwrap(),
-    ).unwrap()
+    let corrupted = read().unwrap()
+    assert_eq(corrupted.body, damaged)
     assert_true(
       host.lookup_submitted_effect_material_original(
         epoch_test_crypto(),
@@ -504,10 +526,9 @@ test "Native original packet lookup refuses tampering foreign context and replac
       )
       is Err(Journal(CustodyLost)),
     )
-    assert_eq(
-      run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap(),
-      corrupted,
-    )
+    let after = read().unwrap()
+    assert_eq(after.revision, corrupted.revision)
+    assert_eq(after.body, corrupted.body)
     assert_false(before.dispatch_reserved)
     assert_false(before.physical_start_claimed)
     host.close().unwrap()
@@ -557,18 +578,36 @@ test "Native original packet lookup refuses tampering foreign context and replac
 }
 
 ///|
-test "Native packet record budget exhaustion rolls back Run admission without increasing the existing cap" {
-  let document = native_client_effect_fixture_document.replace(
-    old="e\\u0301\\r\\n",
-    new="\\\\".repeat(12000),
-  )
+test "Native oversized Run row rolls back its material packet and submission" {
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
     "local-effect-original-record-cap",
-    document~,
   )
   let before = host.journal.retained_submission(reference).unwrap().unwrap()
+  let calls : Array[String] = []
+  let original = journal_test_operation_access(host.database, calls)
+  let material_keys : Array[String] = []
+  let operations = {
+    ..original,
+    insert: (table, key, body) => {
+      let inserted = (original.insert)(table, key, body)
+      if table == "client_task_run_materials" && inserted is Ok(0L) {
+        material_keys.push(key)
+      }
+      inserted
+    },
+    compare_exchange: (table, key, revision, body) => {
+      if table == "client_runs" && !material_keys.is_empty() {
+        // Submit the final Run replacement one byte over the real SQLite row
+        // extent after the material row has been written in this transaction.
+        let oversized = body + Bytes::make(131073 - body.length(), b' ')
+        (original.compare_exchange)(table, key, revision, oversized)
+      } else {
+        (original.compare_exchange)(table, key, revision, body)
+      }
+    },
+  }
   assert_true(
-    host.accept_submitted_effect_material_original(
+    host.accept_submitted_effect_material_with_policy(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -579,8 +618,17 @@ test "Native packet record budget exhaustion rolls back Run admission without in
       definition,
       issued,
       1002.0,
+      None,
+      None,
+      operations~,
     )
-    is Err(Journal(CapacityExceeded)),
+    is Err(Journal(Physical(@sqlite.BodyTooLarge))),
+  )
+  assert_eq(material_keys.length(), 1)
+  assert_true(calls.contains("rollback"))
+  assert_true(
+    host.database.read("client_task_run_materials", material_keys[0])
+    is Err(@sqlite.NotFound),
   )
   assert_eq(
     host.journal.retained_submission(reference).unwrap().unwrap().revision,
@@ -616,7 +664,7 @@ test "Native first original packet acceptance rechecks current authority before 
       issued,
       request=Some(request),
     ).unwrap()
-    let wire = effect_material_original_packet_wire({
+    let (wire, material_chunks) = prepare_effect_material_original_packet({
       intent_cid: preparation.intent_cid,
       materials_cid: @host.client_effect_normalization_materials_cid(materials).unwrap(),
       materials_wire: @host.client_effect_issued_normalization_materials_wire(
@@ -653,6 +701,7 @@ test "Native first original packet acceptance rechecks current authority before 
         authority.scope,
         true,
         effect_material_originals=Some(wire),
+        effect_material_chunks=material_chunks,
         current_fence=Some(current),
         operations=standalone_journal_access(host.journal.database),
       )

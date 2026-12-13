@@ -3,7 +3,7 @@ import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding, re
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim, nodeValuesPendingStart}
   from './client-values-dispatch-reservation.mjs';
 import type {BindNodeSourceCaptures, NodeValuesDispatchReservation, NodeValuesPhysicalContinuation,
-  NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
+  NodeValuesPendingStart, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, sourceFreeValuesPolicyOriginal, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJournalOriginal,
@@ -62,9 +62,15 @@ type EffectCheckpointGate = Readonly<{
 }>;
 type EffectCheckpointReceipt = Readonly<{checkpointCid: string; checkpointId: string;
   runId: string; runState: WireRunState; runStateWire: string}>;
-type EffectCheckpointCapture = Readonly<{body: Uint8Array; claims: readonly EffectDispatchClaim[]; originals: readonly Readonly<{
+export type EffectCaptureLocator = Readonly<{holding_cid: string; ciphertext_cid: string; byte_count: bigint}>;
+type EffectCheckpointCapture = Readonly<{claims: readonly EffectDispatchClaim[]; originals: readonly Readonly<{
   namespace_name: string; row: Readonly<{key: string; revision: bigint; body: Uint8Array}>;
-}>[]; source_shares: readonly Readonly<{original: object; member_source: object}>[]; source_record_bytes: number}>;
+}>[]; source_shares: readonly Readonly<{original: object; member_source: object}>[]; source_record_bytes: number;
+  publish(options: Readonly<{
+    reserve(locator: EffectCaptureLocator): Promise<void>;
+    fund(bytes: bigint): boolean;
+  }>): Promise<EffectCaptureLocator>}>;
+type EffectCheckpointCaptureParts = Omit<EffectCheckpointCapture, 'publish'>;
 type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string, review: unknown,
   capture: EffectCheckpointCapture) => Promise<EffectCheckpointReceipt>;
 type PersistEffectTargetCheckpoint = (input: EffectCheckpointGate, continuation: string,
@@ -82,20 +88,26 @@ type EffectWaitingRuntime = Readonly<{
     approval: string, continuation: string, review: string,
     storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
     maxReservations: bigint, resumed: EffectCheckpointReplacement | undefined, clock: (() => bigint) | undefined): SynchronousRuntimeData;
-  clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1] | undefined,
+  clientReserveNodeEffectWaitingCapture(journal: Journal['scopedFacts'], claim: PhysicalEffect[1] | undefined,
     body: string, binding: Readonly<{authorization_context_cid: string; environment_binding_cid: string}>,
     at: string, fundRun: NodeValuesSubmissionOriginal['fundRun'],
     fundCheckpoint: NodeValuesSubmissionOriginal['fundEncode'],
     fundEncoding: (bytes: number, nodes: number, depth: number, held: number) => boolean,
-    assertCurrent: () => void, approval: string, continuation: string, review: unknown,
+    assertCurrent: () => void, approval: string, continuation: string,
     storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
-    maxReservations: bigint, capture: EffectCheckpointCapture,
+    capture: EffectCheckpointCaptureParts, locator: EffectCaptureLocator,
     resumed: EffectCheckpointReplacement | undefined, access: EffectWaitAccess | undefined,
-    clock: (() => bigint) | undefined): SynchronousRuntimeData;
+    clock: (() => bigint) | undefined): object;
+  clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1] | undefined,
+    assertCurrent: () => void, review: unknown,
+    storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
+    maxReservations: bigint, capture: EffectCheckpointCaptureParts, resumed: EffectCheckpointReplacement | undefined,
+    waiting: object, confirmed: EffectCaptureLocator): SynchronousRuntimeData;
 }>;
 type EffectStart = Readonly<{
   requested: object;
   definition: object;
+  startCurrent(at: string): boolean;
   modelCompiled?: unknown;
   firstWrite: Omit<EffectFirstWrite, 'policy' | 'publisher'>;
   run(scope: Omit<DispatchScope, 'retainExecution'> & Readonly<{
@@ -104,9 +116,9 @@ type EffectStart = Readonly<{
     persistCheckpoint: PersistEffectCheckpoint;
     persistTargetCheckpoint: PersistEffectTargetCheckpoint;
     selectModelJournal?: SelectModelJournal;
+    observeUncertainCancellation?(): void;
     retainExecution(execution: Parameters<PhysicalEffect[0]>[0]): void;
   }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>; status?: string}> | undefined>;
-  observeBeforeStart: TrackOptions['observeStopped'];
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
 type PublisherSelection =
@@ -154,7 +166,9 @@ type Installation = Readonly<{
   allowPreworkCancellation?: true;
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
   failPreDispatch?(submission: Submission, reserved: NodeValuesDispatchReservation,
-    current: () => boolean, policy: InstalledPolicy): void;
+    current: () => boolean, policy: InstalledPolicy, at?: string): void;
+  failEffectDispatchBarrier(submission: Submission, committed: NodeValuesPendingStart,
+    current: () => boolean, policy: InstalledPolicy): Promise<void>;
 }> & PublisherSelection;
 
 const isDispatchDefinition = (definition: BoundPlan['plan']['runDefinition']): definition is DispatchDefinition =>
@@ -197,6 +211,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       ports.push(selected);
       return selected;
     }, {
+      runEvidence,
       readRunScopes: () => readNodeModelScopes(moon, journal, ref.runDefinitionCid, inputRun.fundBody),
       unresolved: () => ports.some(port => port.unresolved()),
     });
@@ -396,13 +411,23 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         checkpointId: runtimeField(receipt, 1) as string, runId: runtimeField(receipt, 2) as string,
         runState: JSON.parse(runStateWire) as WireRunState, runStateWire});
     };
-    const persist: PersistEffectCheckpoint = (gate, continuation, review, capture) => original.withCheckpointEvidenceKey(evidence => {
+    const persist: PersistEffectCheckpoint = async (gate, continuation, review, capture) => {
       const {body, binding, approval} = checkpointInput(gate);
-      return receiptOf(control.withCheckpointReview(review, admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
-        body, binding, now(), fundRun, fundEncode, (bytes, nodes, depth, held) => fundEncode(bytes + held, nodes, depth),
-        assertCurrent, approval, continuation, admitted, {...evidence, fund: fundEvidence},
-        evidenceLimit, capture, resumed, access, clock)));
-    });
+      const {publish, ...parts} = capture;
+      let waiting: object | undefined;
+      const confirmed = await publish({fund: fundEvidence, async reserve(locator) {
+        waiting = await original.withCheckpointEvidenceKey(evidence =>
+          runtime.clientReserveNodeEffectWaitingCapture(journal.scopedFacts, claim,
+            body, binding, now(), fundRun, fundEncode, (bytes, nodes, depth, held) => fundEncode(bytes + held, nodes, depth),
+            assertCurrent, approval, continuation, {...evidence, fund: fundEvidence}, parts, locator,
+            resumed, access, clock));
+      }});
+      if (waiting === undefined) throw unavailable();
+      const reserved = waiting;
+      return original.withCheckpointEvidenceKey(evidence => receiptOf(control.withCheckpointReview(review,
+        admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim, assertCurrent,
+          admitted, {...evidence, fund: fundEvidence}, evidenceLimit, parts, resumed, reserved, confirmed))));
+    };
     const persistTarget: PersistEffectTargetCheckpoint = (gate, continuation, review) => original.withCheckpointEvidenceKey(evidence => {
       const {body, binding, approval} = checkpointInput(gate);
       return receiptOf(runtime.clientCommitNodeEffectTargetWaiting(journal.scopedFacts, claim, body, binding, now(),
@@ -422,12 +447,12 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     },
     effect(submission: Submission, prepared: NodeValuesSubmissionOriginal,
         prepare: (policy: InstalledPolicy) => EffectStart) {
-      const {effect, committed} = withInstalledPolicy(submission, prepared, policy => {
+      const {effect, committed, policy} = withInstalledPolicy(submission, prepared, policy => {
         const effect = prepare(policy);
         if (effect.modelCompiled !== undefined && original.bindModelJournal === undefined) throw unavailable();
         const committed = prepared.effectFirstWrite({...effect.firstWrite, policy: policy.original,
           publisher: selectPublicationBinding(effect.definition)});
-        return {effect, committed};
+        return {effect, committed, policy};
       });
       const {ref} = committed;
       original.observeAdmission?.(ref, prepared.request.requestId);
@@ -444,20 +469,30 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       original.track(submission, ref, {
         async run(scope) {
           const reservation = await reserve(input);
+          scope.signal.throwIfAborted();
+          const at = now();
+          if (!effect.startCurrent(at)) {
+            if (original.failPreDispatch === undefined) throw unavailable();
+            original.failPreDispatch(submission, reservation, current, policy, at);
+            return undefined;
+          }
           const entered = claim(reservation, input, async (bindStop, originalClaim, assertSameOwner) => {
             const modelJournal = effect.modelCompiled === undefined ? undefined : selectModelJournalFor(prepared,
               nodeEffectModelJournalOriginal(moon, control, originalClaim, effect.modelCompiled), ref);
             const waiting = bindEffectCheckpoint(prepared, originalClaim, assertSameOwner,
               bytes => original.fundModelEvidence(prepared, bytes));
             let checkpoint: Readonly<{checkpointCid: string}> | undefined;
+            let unresolvedEffect = false;
             const result = await effect.run({...scope, ref, claim: originalClaim, selectModelJournal: modelJournal,
-              persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget, retainExecution(execution) {
+              persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget,
+              observeUncertainCancellation() {unresolvedEffect = true;}, retainExecution(execution) {
                 const observe = bindStop(execution, waiting.observe);
                 scope.retainExecution(execution, (receipt, outcome) => {
                   if (checkpoint !== undefined) return observe(receipt, {checkpoint,
                     causes: {...stopFacts(ref, false), failureObserved: false}});
                   const failureObserved = outcome === 'failed';
-                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved}});
+                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved,
+                    unresolvedEffects: unresolvedEffect}});
                 });
               },
             });
@@ -467,7 +502,12 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
           if (entered.kind !== 'entered') throw unavailable();
           return entered.output;
         },
-        observeStopped: effect.observeBeforeStart,
+        barrierFailureOutcome: 'failed',
+        observeStopped(outcome, beforeStart) {
+          if (beforeStart && outcome === 'failed') {
+            return original.failEffectDispatchBarrier(submission, committed, current, policy);
+          }
+        },
       });
       return Object.freeze({ref, durability: 'durable' as const, revision: 0});
     },

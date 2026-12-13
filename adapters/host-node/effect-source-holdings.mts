@@ -21,6 +21,11 @@ type Store = Pick<Capture['store'], 'storeAuthorityCid' | 'commitPhysicalHolding
 type SetStore = Store & Pick<Capture['store'], 'retainEffectCaptureCustody'>;
 type SetStorage = Pick<SetStore, 'storeAuthorityCid'> & Partial<Omit<SetStore, 'storeAuthorityCid'>>;
 type ReadStore = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'consumePhysicalHolding'>;
+type ConsumeTableRows = (accept: (chunk: Uint8Array) => void) => Promise<Readonly<{cid: unknown; bytes: number}>>;
+export type ReadPreparedTableSource = (loan: EffectSourceExportLoan, maxBytes: number,
+  accept: Parameters<ConsumeTableRows>[0]) => ReturnType<ConsumeTableRows>;
+export type ReadSavedTableSource = (source: Source, artifact: Wire, maxBytes: number,
+  accept: Parameters<ConsumeTableRows>[0]) => ReturnType<ConsumeTableRows>;
 type RecoveredStore = ReadStore & Pick<Capture['store'], 'storeAuthorityCid' | 'inspectPhysicalHolding'>;
 type Payload = Readonly<{
   summary: Readonly<{artifact?: Contract; logicalCid: string; rowCount: number}>;
@@ -74,27 +79,35 @@ type LiveRead = Readonly<{
   holding: Readonly<{holdingCid: string}>; store: ReadStore;
   control: Readonly<{tableInputMatchesSource(tableInput: object, artifact: Wire, identity: object): boolean}>;
   tableInput: object; identity: object; maxBytes: number; signal?: AbortSignal;
+  readPreparedSource?: ReadPreparedTableSource;
 }>;
 type RecoveredRead<PreviewView extends object> = Readonly<{
   store: RecoveredStore; source: Source; artifact: Wire; tablePreview: PreviewView;
   control: Pick<Capture['control'], 'capturedEffectSourceArtifactCid' | 'capturedEffectSourceStoreAuthorityCid' |
     'capturedEffectSourceHoldingCid'> & Readonly<{recoveredTablePreviewMatchesSource(preview: PreviewView, source: Source): boolean}>;
   maxBytes: number; signal?: AbortSignal; assertAvailable(): void;
+  readSavedSource?: ReadSavedTableSource;
 }>;
 type ReadOptions = Readonly<{
-  store: ReadStore; holdingCid: string; physicalCid: unknown; physicalBytes: number;
+  consume: ConsumeTableRows; physical?: Readonly<{cid: unknown; bytes: number}>;
   logicalCid: string; rowCount: number; maxBytes: number; signal?: AbortSignal;
 }>;
 // The recovered typed view must retain this exact source token. Captured
 // computation custody is confirmed by its existing owner before calling here.
 export async function readRecoveredEffectTableInput<PreviewView extends object>({store, control, source,
-  artifact, tablePreview, maxBytes, signal, assertAvailable}: RecoveredRead<PreviewView>) {
+  artifact, tablePreview, maxBytes, signal, assertAvailable, readSavedSource}: RecoveredRead<PreviewView>) {
   if (control.recoveredTablePreviewMatchesSource(tablePreview, source) !== true ||
       control.capturedEffectSourceArtifactCid(source) !== artifact.identity ||
       control.capturedEffectSourceStoreAuthorityCid(source) !== store.storeAuthorityCid ||
       !Number.isSafeInteger(maxBytes) || maxBytes < 1 ||
       typeof assertAvailable !== 'function') {
     throw new TypeError('ForeignRecoveredTableSource');
+  }
+  const body = JSON.parse(artifact.wire) as Readonly<{logical_result_cid: string; actual_row_count: number}>;
+  if (readSavedSource !== undefined) {
+    assertAvailable();
+    return readRetainedTableRows({consume: accept => readSavedSource(source, artifact, maxBytes, accept),
+      logicalCid: body.logical_result_cid, rowCount: body.actual_row_count, maxBytes, signal});
   }
   const holdingCid = control.capturedEffectSourceHoldingCid(source);
   const holding = await store.inspectPhysicalHolding(holdingCid);
@@ -103,21 +116,19 @@ export async function readRecoveredEffectTableInput<PreviewView extends object>(
     throw new TypeError('UnavailableRecoveredTableSource');
   }
   assertAvailable();
-  const body = JSON.parse(artifact.wire) as Readonly<{logical_result_cid: string; actual_row_count: number}>;
-  return readRetainedTableRows({store, holdingCid,
-    physicalCid: holding.objects[0].cid, physicalBytes: holding.objects[0].byte_count,
+  return readRetainedTableRows({consume: accept => store.consumePhysicalHolding(holdingCid, 0, accept),
+    physical: {cid: holding.objects[0].cid, bytes: holding.objects[0].byte_count},
     logicalCid: body.logical_result_cid, rowCount: body.actual_row_count, maxBytes, signal});
 }
 
 // Live and recovered inputs share the same Store read and exact-byte checks;
 // this helper is not another physical read or cleanup owner.
-async function readRetainedTableRows({store, holdingCid, physicalCid, physicalBytes,
+async function readRetainedTableRows({consume, physical,
   logicalCid, rowCount, maxBytes, signal}: ReadOptions): Promise<readonly unknown[]> {
   signal?.throwIfAborted();
   const chunks: Buffer[] = [];
   let bytes = 0;
-  const read = await store.consumePhysicalHolding(holdingCid, 0,
-    chunk => {
+  const read = await consume(chunk => {
       signal?.throwIfAborted();
       bytes += chunk.byteLength;
       if (bytes > maxBytes) throw new RangeError('TableSourceByteLimit');
@@ -128,7 +139,7 @@ async function readRetainedTableRows({store, holdingCid, physicalCid, physicalBy
   // Relation binding without normalization or defaults for absent columns.
   const logical = createHash('sha256').update('{"sort":"relation","value":')
     .update(body).update('}').digest('hex');
-  if (read.cid !== physicalCid || read.bytes !== physicalBytes ||
+  if (read.bytes !== bytes || (physical !== undefined && (read.cid !== physical.cid || read.bytes !== physical.bytes)) ||
       `sha256:${logical}` !== logicalCid) {
     throw new TypeError('ForeignTableSourceBytes');
   }
@@ -202,7 +213,7 @@ export function createPinnedEffectSourceHoldings({
   // The existing physical-holding read owner excludes retirement while bytes are
   // consumed; a prepared object path or a matching content CID is not custody.
   async function readPinnedEffectTableInput({holding, store, control,
-    tableInput, identity, maxBytes, signal}: LiveRead) {
+    tableInput, identity, maxBytes, signal, readPreparedSource}: LiveRead) {
     const owner = pinnedEffectSourceHoldings.get(holding);
     if (owner?.store !== store || owner?.control !== control ||
         !Number.isSafeInteger(maxBytes) || maxBytes < 1 ||
@@ -211,8 +222,15 @@ export function createPinnedEffectSourceHoldings({
           owner.payload.localResultArtifact, identity) !== true) {
       throw new TypeError('ForeignTableSourceHolding');
     }
-    return readRetainedTableRows({store, holdingCid: holding.holdingCid,
-      physicalCid: owner.payload.physical.cid, physicalBytes: owner.payload.physical.bytes,
+    const loan = preparedEffectSourceOwners.get(owner.payload)?.borrowed?.loan;
+    if ((loan === undefined) !== (readPreparedSource === undefined)) {
+      throw new TypeError('ForeignTableSourceHolding');
+    }
+    const consume: ConsumeTableRows = loan === undefined
+      ? accept => store.consumePhysicalHolding(holding.holdingCid, 0, accept)
+      : accept => readPreparedSource!(loan, maxBytes, accept);
+    return readRetainedTableRows({consume,
+      physical: owner.payload.physical,
       logicalCid: owner.payload.summary.logicalCid, rowCount: owner.payload.summary.rowCount,
       maxBytes, signal});
   }

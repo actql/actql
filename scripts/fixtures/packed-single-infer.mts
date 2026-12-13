@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type {FixtureModelPorts} from './source-multi-infer-evidence.mjs';
-import {readCombinedModelEvidence} from './model-custody-fixture.mjs';
+import {cancelPausedModelRun, readCombinedModelEvidence} from './model-custody-fixture.mjs';
 import {providerBindingOriginals} from './model-provider-binding-fixture.mjs';
 import {inferTerminalFailureData, createInferFailureObserver, packedLocalApprovalFailureData} from './packed-infer-preparation-diagnostic.mjs';
 import {execFileSync} from 'node:child_process';
@@ -49,7 +49,6 @@ const keyMaterial = approval && existsSync(keyPath)
 if (approval && !existsSync(keyPath)) writeFileSync(keyPath,
   JSON.stringify(keyMaterial), {mode: 0o600});
 const authorization: {
-  leaseMs: number;
   reviewReaders: string[];
   hostKey: {keyId: string; privateKey: string};
   reviewers: {keyId: string; reviewerId: string; principalId: string; publicKey: string}[];
@@ -58,7 +57,6 @@ const authorization: {
   faultInjection?: (name: string) => Promise<void>;
   [name: string]: unknown;
 } = {
-  leaseMs: 1000,
   reviewReaders: [userInfo().username],
   hostKey: {keyId: 'packed-host', privateKey: keyMaterial.privateKey},
   reviewers: [{keyId: 'packed-reviewer', reviewerId: 'packed-reviewer',
@@ -85,6 +83,7 @@ const authorization: {
 let calls = 0;
 let run: Awaited<ReturnType<import('@actql/sdk').Client['start']>>;
 let cancelled = false;
+let modelSettlementPaused = false;
 let physicalStopConfirmed = mode !== 'approval-stop-cancel';
 let releasePhysicalStop!: () => void;
 const physicalStop = new Promise<void>(resolve => { releasePhysicalStop = resolve; });
@@ -103,11 +102,10 @@ authorization.observe = localApproval ? (name, detail) => {
   emit:value=>console.error(JSON.stringify(value)), readCalls:()=>calls,
 });
 authorization.faultInjection = async name => {
-  if (mode === 'approval-stop-cancel' && name === 'infer_model_settlement_committed' && !cancelled) {
-    await ready;
-    await run.cancel();
-    cancelled = true;
-    // Keep the real dispatch operation live until the fixture acknowledges stop.
+  if (mode === 'approval-stop-cancel' && name === 'infer_model_settlement_committed') {
+    modelSettlementPaused = true;
+    // Hold the original dispatch before publication until the fixture has
+    // an accepted cancellation and can acknowledge physical stop.
     await physicalStop;
   }
   if (mode === 'capture' && name === 'infer_capture_committed') {
@@ -229,15 +227,21 @@ try {
       }
       const deadline = Date.now() + 20_000;
       if (mode === 'approval-stop-cancel') {
-        while (!cancelled && Date.now() < deadline)
-          await new Promise(resolve => setTimeout(resolve, 20));
-        assert.equal(cancelled, true);
-        stopBeforeAcknowledgement = (await run.status()).status;
-        assert.notEqual(stopBeforeAcknowledgement, 'cancelled');
-        assert.notEqual(stopBeforeAcknowledgement, 'succeeded');
-        assert.equal(calls, 1);
-        physicalStopConfirmed = true;
-        releasePhysicalStop();
+        try {
+          while (!modelSettlementPaused && Date.now() < deadline)
+            await new Promise(resolve => setTimeout(resolve, 20));
+          assert.equal(modelSettlementPaused, true, 'Model did not pause after saving its response');
+          await cancelPausedModelRun(run, deadline);
+          const beforeStop = await run.status();
+          assert.equal(beforeStop.control?.cancellation_requested, true);
+          stopBeforeAcknowledgement = beforeStop.status;
+          assert.notEqual(stopBeforeAcknowledgement, 'cancelled');
+          assert.notEqual(stopBeforeAcknowledgement, 'succeeded');
+          assert.equal(calls, 1);
+          physicalStopConfirmed = true;
+        } finally {
+          releasePhysicalStop();
+        }
         let terminal;
         do {
           terminal = await run.status();
@@ -250,9 +254,10 @@ try {
         await assert.rejects(run.result('answer').all());
         console.log(JSON.stringify({mode, transport, beforePhysicalStop: stopBeforeAcknowledgement, afterPhysicalStop: terminal.status, calls}));
       } else {
+      const signal = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
       let state;
       do {
-        state = await run.wait();
+        state = await run.wait({signal});
         if (state.status === (stopped ? 'cancelled' : 'succeeded')) break;
         assert.ok(['running', 'resuming', 'waiting_checkpoint'].includes(state.status), JSON.stringify(state));
         await new Promise(resolve => setTimeout(resolve, 20));

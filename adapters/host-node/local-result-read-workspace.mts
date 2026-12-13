@@ -36,6 +36,7 @@ type RequestMemory = RequestPreparationState['context']['requestMemory'];
 type ReadBinding<Args extends unknown[] = []> =
   (parent: unknown, request: Request, ...args: Args) => unknown;
 type ReserveCaptureScratch = (peak: number) => boolean;
+type ReserveJournalScratch = (reserve: () => boolean) => boolean;
 type Runtime = Readonly<{
   clientProgramReserveRequestResultRead:
     ReadBinding<[maxRow: number, frame: number, schemaUnits: number, maxNodes: number, desiredWindow: number]>;
@@ -47,6 +48,8 @@ type Runtime = Readonly<{
   clientProgramReserveRequestResultConstruction?: ReadBinding<[peak: number]>;
   clientProgramWithRequestResultCaptureScratch?: ReadBinding<[
     use: (reserve: ReserveCaptureScratch) => boolean]>;
+  clientProgramWithRequestEffectDispatchOriginal?: ReadBinding<[
+    write: (fund: ReserveJournalScratch) => boolean]>;
   clientProgramReserveRequestJournalRowConstruction?: ReadBinding<[bytes: number, nodes: number, depth: number]>;
   clientProgramReserveRequestResultJournalDecode?: ReadBinding<[
     submission: boolean, phase: string, bytes: number, textUnits: bigint, nodes: number, depth: number
@@ -386,6 +389,15 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       if (failed !== undefined) throw failed.cause;
       if (returned === undefined) return unavailable();
       return returned.value;
+    },
+    withEffectDispatchOriginal(request: ResultMetadataRequest, write: (fund: ReserveJournalScratch) => void): void {
+      const entry = original(request);
+      const bind = runtime.clientProgramWithRequestEffectDispatchOriginal;
+      if (!entry.active || bind === undefined) return unavailable();
+      checked(bind(entry.state.parent, request, fund => {
+        write(fund);
+        return true;
+      }));
     },
     journalConstruction(request: ResultMetadataRequest, bytes: number, nodes: number, depth: number): true {
       const entry = original(request);

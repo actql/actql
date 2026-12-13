@@ -283,42 +283,86 @@ pub fn prepare_client_run_pre_dispatch_refusal(
   at : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
-  let pending = reserved.selected.pending
+  guard !reserved.selected.physical else { return Err(OriginalUnavailable) }
+  prepare_client_unstarted_run_failure(
+    reserved.selected.pending,
+    reserved.row,
+    reserved.submission,
+    true,
+    saved,
+    at,
+    fund,
+  )
+}
+
+///|
+/// The barrier stopped the exact admitted Effect before any reservation.
+pub fn prepare_client_effect_dispatch_barrier_refusal(
+  pending : ClientLocalNodeValuesPendingStart,
+  saved : ClientLocalSavedRunOriginal,
+  at : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
+  guard pending.companion is Effect(_) else { return Err(OriginalUnavailable) }
+  prepare_client_unstarted_run_failure(
+    pending,
+    pending.run,
+    pending.submission,
+    false,
+    saved,
+    at,
+    fund,
+  )
+}
+
+///|
+fn prepare_client_unstarted_run_failure(
+  pending : ClientLocalNodeValuesPendingStart,
+  before : ClientJournalPhysicalRow,
+  submitted : ClientJournalPhysicalRow,
+  reserved : Bool,
+  saved : ClientLocalSavedRunOriginal,
+  at : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
   let (row, run) = saved.run()
   let (snapshot, _, _) = saved.originals()
-  guard !reserved.selected.physical &&
-    pending.companion is Compiled(compiled) &&
-    run.dispatch_reserved &&
+  guard run.dispatch_reserved == reserved &&
     !run.physical_start_claimed &&
-    !run.cancellation_requested() &&
     run.checkpoint is None &&
-    row.key == reserved.row.key &&
-    row.body == reserved.row.body &&
-    snapshot.submission.key == reserved.submission.key &&
+    row.key == before.key &&
+    snapshot.submission.key == submitted.key &&
     client_submission_reference_record_wire(snapshot.record.reference) ==
     client_submission_reference_record_wire(pending.reference) &&
     client_submitted_intent_wire(snapshot.record.intent) ==
     client_submitted_intent_wire(pending.intent) &&
-    reserved.row.revision < 2147483647L &&
+    before.revision < 2147483647L &&
     client_request_identity_relation(run.request, pending.request) ==
     SameRequest &&
     @publication.publication_contract_identity(run.definition) ==
     @publication.publication_contract_identity(pending.definition) else {
     return Err(OriginalUnavailable)
   }
-  let revision = reserved.row.revision + 1L
+  // A committed cancellation already owns the outcome of this unstarted Run.
+  if !reserved && run.cancellation_requested() {
+    return Ok(None)
+  }
+  guard !run.cancellation_requested() && row.body == before.body else {
+    return Err(OriginalUnavailable)
+  }
+  let revision = before.revision + 1L
   let repeat = row.revision == revision
   // Dispatch can be reserved against Preparing before the outer Ready
   // write. Status can subsequently record Running. The saved reader
   // authenticated the same Ready admission and Run. This write guards the
   // currently observed row, including its exact mutable state bytes.
-  guard (row.revision == reserved.row.revision || repeat) &&
+  guard (row.revision == before.revision || repeat) &&
     (
-      snapshot.submission.revision > reserved.submission.revision ||
+      snapshot.submission.revision > submitted.revision ||
       (
         !repeat &&
-        snapshot.submission.revision == reserved.submission.revision &&
-        snapshot.submission.body == reserved.submission.body
+        snapshot.submission.revision == submitted.revision &&
+        snapshot.submission.body == submitted.body
       )
     ) else {
     return Err(OriginalUnavailable)
@@ -328,20 +372,49 @@ pub fn prepare_client_run_pre_dispatch_refusal(
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
   }
-  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
-    @publication.issue_effect_free_unpublished_run_state_wire(
-      run_id,
-      at,
-      client_compiled_run_result_names(compiled),
-      true,
-      true,
-      65536,
-      8192,
-      64,
-    )
-    is Ok(wire) else {
+  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) else {
     return Err(OriginalUnavailable)
   }
+  let wire = match pending.companion {
+    Compiled(compiled) =>
+      @publication.issue_effect_free_unpublished_run_state_wire(
+        run_id,
+        at,
+        client_compiled_run_result_names(compiled),
+        true,
+        true,
+        65536,
+        8192,
+        64,
+      )
+    Effect(materials) if !reserved =>
+      @publication.issue_confirmed_dispatch_barrier_failure_run_state_wire(
+        run_id,
+        at,
+        client_effect_compilation_result_names(materials.compilation),
+        65536,
+        8192,
+        64,
+      )
+    Effect(materials) if !client_effect_run_start_current(
+        materials.allowed,
+        run.definition,
+        at,
+      ) =>
+      @publication.issue_pre_checkpoint_unpublished_run_state_wire(
+        run_id,
+        at,
+        client_effect_compilation_result_names(materials.compilation),
+        true,
+        true,
+        65536,
+        8192,
+        64,
+        effect_authorization_expired=true,
+      )
+    _ => return Err(OriginalUnavailable)
+  }
+  guard wire is Ok(wire) else { return Err(OriginalUnavailable) }
   let control : @publication.RunControlFacts = {
     revision: revision.to_int(),
     cancellation_requested: false,

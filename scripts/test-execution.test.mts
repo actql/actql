@@ -227,6 +227,28 @@ test('whole-file execution requires every discovered case without a historical c
   check("test('failed regression', () => { throw new Error('original failure'); });", 1);
 });
 
+test('an empty required Node file cannot borrow passing cases from another file', t => {
+  const cwd = fixture(t);
+  const passing = join(cwd, 'passing.test.mjs'), second = join(cwd, 'second.test.mjs');
+  const helper = new URL('./test-execution.mjs', import.meta.url).href;
+  const run = () => spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import {runFocusedNodeTestFiles} from ${JSON.stringify(helper)};
+     process.exitCode = runFocusedNodeTestFiles(process.argv.slice(1), {cwd: process.cwd(), requireAllPassed: true});`,
+    passing, second], {cwd, env: childEnv, encoding: 'utf8', timeout: 10000});
+  const real = "import test from 'node:test'; test('authored case', () => {});";
+  writeFileSync(passing, real);
+  writeFileSync(second, 'export {};');
+  const failed = run();
+  assert.ifError(failed.error);
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.match(failed.stdout, /authored case/u);
+  assert.match(failed.stderr, /second\.test\.mjs/u);
+  writeFileSync(second, real);
+  const passed = run();
+  assert.ifError(passed.error);
+  assert.equal(passed.status, 0, passed.stderr);
+});
+
 test('filtered coverage follows newly registered tests without running their bodies', t => {
   const cwd = fixture(t), file = join(cwd, 'selected.mjs');
   const fixtureSource = `

@@ -339,7 +339,6 @@ test "Run ID locator transport carries its exact preimage inside the original ad
   )
   let wire = client_submitted_run_candidate_wire(
     fields,
-    task_materials=(None : ClientTaskMaterialsOriginal[Unit]?),
     preparing_revision=0L,
     run_id_locator=Some(plan),
   ).unwrap()
@@ -364,7 +363,6 @@ test "Run ID locator transport carries its exact preimage inside the original ad
   assert_true(
     client_submitted_run_candidate_wire(
       ("foreign", fields.1, fields.2, fields.3, fields.4),
-      task_materials=(None : ClientTaskMaterialsOriginal[Unit]?),
       preparing_revision=0L,
       run_id_locator=Some(plan),
     )

@@ -32,8 +32,7 @@ function projector(vector){
     const review=checked(moon.clientProgramProjectEffectReview(original,vector.previewWire,
       policy.authorityScopeCid,policy.approvalClaims,policy.redactionPolicyCid,
       bounds.maxWireBytes,bounds.maxNodes,bounds.maxDepth));
-    return Object.freeze({identity:moon.strategyRunEvidenceIdentity(review),
-      wire:moon.strategyRunEvidenceJson(review)});
+    return control.admitRunEvidence('review_projection', moon.strategyRunEvidenceJson(review), bounds);
   };
 }
 
@@ -162,13 +161,27 @@ test('copied and foreign Preview DATA cannot reach the Common projection issuer'
 
 test('missing or foreign original projection refuses before a sealed Effect wait is persisted',async t=>{
   const f=await fixture(t),installed=await f.open(),vector=vectors[0];
-  for(const projectReview of [undefined,projector(vectors[2]),()=>({identity:C('9'),wire:vector.reviewWire})]){
+  const original=projector(vector);
+  for(const projectReview of [undefined,projector(vectors[2]),()=>({identity:C('9'),wire:vector.reviewWire}),
+    (subject,bounds)=>({...original(subject,bounds)})]){
     const gate=await f.authorization(installed,vector,{projectReview});
     const result=await gate.authorize('effect_commit',tuple,{subjectCid:vector.preview.effect_preview_cid});
     assert.notEqual(result.action,'waiting',JSON.stringify(result));
     assert.notEqual(result.action,'dispatch',JSON.stringify(result));
     gate.close();
     assert.equal((await installed.listCheckpoints({principalId:'reviewer',after:'',limit:10})).items.length,0);
+  }
+});
+
+test('the original sealed Review must fit the current Checkpoint bounds',()=>{
+  const vector=vectors[0];
+  const subject={authorityScopeCid:C('7'),approvalClaims:['effect_scope_approved'],redactionPolicyCid:C('8')};
+  const review=projector(vector)(subject,limits);
+  const maxWireBytes=Buffer.byteLength(review.wire);
+  for(const extra of [0,-1]){
+    assert.equal(control.effectCheckpointReviewMatches(review,vector.preview.effect_preview_cid,
+      subject.authorityScopeCid,subject.approvalClaims,subject.redactionPolicyCid,{...limits,maxWireBytes:maxWireBytes+extra}),
+    extra===0);
   }
 });
 

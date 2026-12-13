@@ -10,7 +10,7 @@ import {prepareHealthPackages, mockWorkflowMetrics, execute} from './health-moni
 import {packedEffectControlCases, runMockEffectControls} from './packed-mock-effect-controls.mjs';
 import {runPackedAccountControls} from './packed-account-controls.mjs';
 import {packedModelControlPhases, runPackedModelControls} from './packed-model-controls.mjs';
-import {runPackedProjectFileStoreInventory} from './packed-project-file-store-inventory.mjs';
+import {packedProjectFileStoreInventoryPhases, runPackedProjectFileStoreInventory} from './packed-project-file-store-inventory.mjs';
 import {runPackedDependencyBoundaries} from './packed-project-dependency-boundary.mjs';
 import {verifyNodeBenchmarkPackages, nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
 
@@ -368,7 +368,7 @@ export async function completedLargeRowCapture(collection: string, capturePid?: 
 async function runCollectionConsumer({prepared, root, repository, command, report, cleanup}: ConsumerOptions) {
   const collection = join(root, 'collection'); await mkdir(collection);
   const members = ['scripts/fixtures/packed-result-collection.mjs',
-    'scripts/fixtures/record-approval/scoped-fds.fixture.mjs'];
+    'scripts/fixtures/packed-collection-program.fixture.mjs', 'scripts/fixtures/record-approval/scoped-fds.fixture.mjs'];
   for (const path of members) {
     await mkdir(dirname(join(collection, path)), {recursive: true});
     await copyFile(join(repository, path), join(collection, path));
@@ -599,9 +599,11 @@ export async function runPackedReadmeWorkflows(root: string) {
     await runMockEffectControls({prepared, root, repository, command, records: report.controls, failures});
     report.complete = failures.length === 0 && report.account.completed && report.acquiredSerialization.complete &&
       report.dependencyBoundaries.complete &&
-      report.fileInventory.cases.length === 6 &&
-      report.fileInventory.cases.every((row, index) => row.completed && row.status === 'passed' &&
-        row.case === (index < 3 ? 'rows101' : 'members17') && row.phase === ['capture', 'approve', 'saved'][index % 3]) &&
+      report.fileInventory.cases.length === packedProjectFileStoreInventoryPhases.length &&
+      packedProjectFileStoreInventoryPhases.every((expected, index) => {
+        const row = report.fileInventory.cases[index]!;
+        return row.completed && row.status === 'passed' && row.case === expected.case && row.phase === expected.phase;
+      }) &&
       report.model.every(row => row.completed && row.status === 'passed') && report.collection.every(row => row.completed ||
         row.unexecutedReason?.startsWith('Known limit: ') === true) &&
       report.projectFiles.every(row => row.completed) &&

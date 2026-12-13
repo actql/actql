@@ -28,6 +28,7 @@ type SavedStatusSource = Readonly<{
   rollback(): void;
   fundBody: Funding['body'];
   fundDecode: Funding['run'];
+  fundSubmission: Funding['submission'];
   fundEncode: Funding['nested'];
 }>;
 type StatusResult = Readonly<{wire: string}> | Readonly<{kind: 'refused' | 'cancelled' | 'state'; code: string; cause: unknown}>;
@@ -153,6 +154,7 @@ export function bindNodeValuesRunState(moon: unknown,
       },
       fundBody: fund.body,
       fundDecode: fund.run,
+      fundSubmission: fund.submission,
       fundEncode: fund.nested,
     }, fundStatus, async () => {
       try {await release();}

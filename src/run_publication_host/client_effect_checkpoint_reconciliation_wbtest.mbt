@@ -315,7 +315,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
     [{ locator, key, basis, }],
   ]
-  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
     claims, read,
   )
   guard saved is Ok([recovered]) else {
@@ -325,19 +325,40 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   assert_eq(recovered.dispatch.cid, dispatch.cid)
   assert_eq(recovered.member_index, 0)
   assert_eq(recovered.row_index, 0)
-  assert_eq(recovered.response.body, bytes)
+  guard recovered.response is Some(response) else { fail("missing response") }
+  assert_eq(response.body, bytes)
   assert_true(
-    recovered.response.protocol is HttpOriginal(credential, 200) &&
-    credential == use_cid,
+    response.protocol is HttpOriginal(credential, 200) && credential == use_cid,
   )
   let custody_key = { namespace_name: "client_effect_custody", key: run_key, }
   let custody = records[custody_key]
   records[custody_key] = { ..custody, body: @utf8.encode(base), }
-  let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+  let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
     claims, read,
   )
   assert_true(missing_witness is Err(DispatchOriginalChanged))
+  let bytes_key = {
+    namespace_name: "client_effect_response_bytes",
+    key: raw_key,
+  }
+  let metadata_original = records[metadata_key]
+  let bytes_original = records[bytes_key]
+  records.remove(metadata_key)
+  records.remove(bytes_key)
+  records[custody_key] = { ..custody, revision: 1L, body: @utf8.encode(base), }
+  let unanswered : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+    claims, read,
+  )
+  guard unanswered is Ok([attempt]) else {
+    fail(
+      "the acknowledged dispatch must be recoverable after its reply is lost",
+    )
+  }
+  assert_eq(attempt.dispatch.cid, dispatch.cid)
+  assert_true(attempt.response is None)
   records[custody_key] = custody
+  records[metadata_key] = metadata_original
+  records[bytes_key] = bytes_original
   fn prepare(selected : ClientEffectClosedOriginal, use_id, body, outcome) {
     let result : Result[_, ClientEffectDispatchWriteIssue[String]] = selected.prepare_dispatch_batch_outcomes(
       preview,
@@ -347,6 +368,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
       body,
       read,
       (_, _, _) => Ok(()),
+      before_receipt_encode=(_, _, _) => Ok(()),
     )
     result
   }
@@ -379,6 +401,37 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   }
   assert_eq(replacement.revision, 3L)
   assert_eq(replacement.original.row.key, run_key)
+  let final_outcome = original
+    .hold_final_catalog_outcome([terminal], Some(plan))
+    .unwrap()
+  let receipt_key : ClientJournalPhysicalKey = {
+    namespace_name: "client_effect_row_receipt",
+    key: receipt_cid,
+  }
+  assert_true(records.get(receipt_key) is None)
+  let projected = original
+    .read_catalog_dispatch_receipt_set(
+      preview,
+      claims,
+      Some(final_outcome),
+      read,
+      (_, _, _) => Ok(()),
+    )
+    .unwrap()
+  assert_eq(
+    @publication.effect_set_apply_receipt_disposition(projected.outcomes),
+    0,
+  )
+  let final_write = projected.terminal_plan(run_row, b"terminal Checkpoint")
+  assert_eq(final_write.mutations.length(), 3)
+  assert_eq(final_write.mutations[0].expected_revision, Some(run_row.revision))
+  assert_eq(final_write.mutations[0].body, b"terminal Checkpoint")
+  guard final_write.exact_replacement is Some(final_witness) else {
+    fail("the terminal Run needs the original custody comparison")
+  }
+  assert_eq(final_witness.original.row.revision, custody.revision)
+  assert_eq(final_witness.body, replacement.body)
+  assert_true(records.get(receipt_key) is None)
   for mutation in plan.mutations {
     records[mutation.target] = inventory_row(
       mutation.target.key,
@@ -391,10 +444,6 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     replacement.body,
     revision=replacement.revision,
   )
-  let receipt_key : ClientJournalPhysicalKey = {
-    namespace_name: "client_effect_row_receipt",
-    key: receipt_cid,
-  }
   assert_eq(records.get(receipt_key).unwrap().body, @utf8.encode(receipt_wire))
   let advanced = records
     .get({ namespace_name: "client_runs", key: run_key, })
@@ -425,6 +474,33 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     0,
   )
   assert_eq(raw_reads, 1)
+  let observed = @checkpoint.issue_waiting_exit_run_state(
+      checkpoint.state.run_id,
+      checkpoint.updated_at,
+      checkpoint.declared_results,
+      [preview_cid],
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap()
+  let uncertain = { ..reopened, checkpoint: { ..next, state: observed, }, }
+  let checkpoint_cid = next.artifact.checkpoint_cid
+  assert_true(
+    uncertain.matches_catalog_reconciliation(checkpoint_cid, advanced),
+  )
+  assert_false(
+    uncertain.matches_catalog_reconciliation(checkpoint_cid, run_row),
+  )
+  assert_false(uncertain.matches_catalog_reconciliation(cid("b"), advanced))
+  assert_false(
+    uncertain.matches_catalog_reconciliation(checkpoint_cid, {
+      ..advanced,
+      body: b"other original",
+    }),
+  )
+  assert_false(
+    reopened.matches_catalog_reconciliation(checkpoint_cid, advanced),
+  )
   records.remove(receipt_key)
   assert_true(
     prepare(reopened, use_cid, bytes, outcome) is Err(DispatchOriginalChanged),

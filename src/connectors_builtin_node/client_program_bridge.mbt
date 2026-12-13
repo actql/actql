@@ -9923,8 +9923,19 @@ pub fn client_node_effect_checkpoint_review_matches(
   authority : String,
   claims : FixedArray[String],
   redaction_policy : String?,
+  max_wire_bytes : Int32?,
+  max_nodes : Int32?,
+  max_depth : Int32?,
 ) -> Bool {
   guard preview is Some(preview) else { return false }
+  match (max_wire_bytes, max_nodes, max_depth) {
+    (None, None, None) => ()
+    (Some(bytes), Some(nodes), Some(depth)) =>
+      if !@publication.run_evidence_value_fits(review, bytes, nodes, depth) {
+        return false
+      }
+    _ => return false
+  }
   @publication.effect_review_projection_matches(
     review,
     preview,

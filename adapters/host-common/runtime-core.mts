@@ -416,7 +416,8 @@ type DirectCommonBindings = Readonly<{
   strategyRunEvidenceSeal(name: string, body_wire: string, max_wire_bytes: number, max_nodes: number,
     max_depth: number): unknown;
   clientNodeEffectCheckpointReviewMatches(review: unknown, previewCid: string | undefined, authorityScopeCid: string,
-    claims: readonly string[], redactionPolicyCid: string | undefined): boolean;
+    claims: readonly string[], redactionPolicyCid: string | undefined,
+    maxWireBytes?: number, maxNodes?: number, maxDepth?: number): boolean;
   strategyRunPublicationAdmit(template: unknown, prepared: unknown, authorization: unknown,
     compiled_plan: unknown): unknown;
 }>;
@@ -1019,6 +1020,7 @@ function publicationControl(moon: RuntimeBindings) {
         orderings: capture.orderings.map(token), retentions: capture.retentions.map(token),
         durable_bindings: capture.durableBindings.map(token), manifest: token(capture.manifest),
         computation_receipt: token(capture.computationReceipt), captured_run: token(capture.capturedRun),
+        prepared_capture: recoveredEffectCaptures.get(capture.capturedRun as object),
       }, sources.map(effectSourceToken));
     },
     withNodeEffectLocalArtifact,
@@ -1027,8 +1029,9 @@ function publicationControl(moon: RuntimeBindings) {
       return use(evidenceToken(review));
     },
     effectCheckpointReviewMatches: (review: unknown, previewCid: string | undefined, authorityScopeCid: string,
-      claims: readonly string[], redactionPolicyCid?: string) =>
-      moon.clientNodeEffectCheckpointReviewMatches(evidenceToken(review), previewCid, authorityScopeCid, claims, redactionPolicyCid),
+      claims: readonly string[], redactionPolicyCid?: string, limits?: WireLimits) =>
+      moon.clientNodeEffectCheckpointReviewMatches(evidenceToken(review), previewCid, authorityScopeCid,
+        claims, redactionPolicyCid, limits?.maxWireBytes, limits?.maxNodes, limits?.maxDepth),
     issueRunInvocation(template: unknown, observation: unknown, limits: WireLimits) {
       limits = captureContractLimits(limits, 'Run Invocation');
       return inspect(checked(moon.strategyIssueRunInvocation(

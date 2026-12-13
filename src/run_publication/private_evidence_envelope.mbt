@@ -47,6 +47,20 @@ pub fn private_evidence_record_bytes(
 }
 
 ///|
+/// Quote the same private envelope when the physical Store owns its extent.
+pub fn private_evidence_physical_record_bytes(
+  plaintext : Int32,
+  object_limit : Int32,
+) -> Int32? {
+  guard object_limit >= private_evidence_envelope_fixed &&
+    plaintext > 0 &&
+    plaintext <= (object_limit - private_evidence_envelope_fixed) / 4 * 3 else {
+    return None
+  }
+  Some(private_evidence_envelope_fixed + 4 * ((plaintext + 2) / 3))
+}
+
+///|
 pub(all) enum PrivateEvidenceExtent {
   EvidenceLeaf
   ModelInput

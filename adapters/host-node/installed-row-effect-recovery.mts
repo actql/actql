@@ -101,20 +101,24 @@ type JournalProgress = Readonly<{
   targetGuards(work: number): unknown;
   recorded(entries: readonly unknown[]): void;
 }>;
+type JournalEffectObservation = Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
 export type RunJournalEffectRecovery = Readonly<{
   prepare(facts: Parameters<Ledger['recoverClaimFacts']>[0], keys: Keys): JournalProgress;
   dispatch(recorded: JournalProgress['recorded']): RunJournalRowDispatch;
   recover(facts: ReconcileFacts, recorded: JournalProgress['recorded'],
-    project: (memberIndex: number, rowIndex: number, observation: Readonly<{
-      useCid: string; statusCode: number; body: Uint8Array;
-    }>) => Promise<ReadProjection>): Promise<void>;
+    project: (memberIndex: number, rowIndex: number, observation: JournalEffectObservation) => Promise<ReadProjection>,
+    lookup?: (memberIndex: number, rowIndex: number) => Promise<Readonly<{
+      observation: JournalEffectObservation; projected: ReadProjection;
+    }> | undefined>): Promise<void>;
   confirmSources(): unknown;
 }>;
+export type RecordedJournalEffectRecovery = Pick<RunJournalEffectRecovery, 'prepare' | 'recover'> &
+  Readonly<{dispatch?: undefined; confirmSources?: undefined}>;
 type Facts<Member extends MemberRef> = Readonly<{
   moon: Runtime; control: RecoveryControl; store: unknown; prepared?: unknown; recovered: Recovered; continuation: Continuation;
   signal?: AbortSignal; retainRecoveryOwner?(owner: CloseOwner): void;
   targetReads?: RouteOptions<Member>['targetReads']; managedEffect?: ManagedRun<Member>; updateTargetSelections?: Selection;
-  contentRun?: unknown; principalId?: string; journalRecovery?: RunJournalEffectRecovery;
+  contentRun?: unknown; principalId?: string; journalRecovery?: RunJournalEffectRecovery | RecordedJournalEffectRecovery;
 }>;
 type ContentChild = Readonly<{
   prepare(): unknown; release(): unknown; status(): Readonly<{pending: boolean}>;
@@ -277,6 +281,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
       submitted?.assertCurrent();
       assertCurrent?.();
     };
+    const recordedOnly = journalRecovery !== undefined && journalRecovery.dispatch === undefined;
     const ledger = journalRecovery === undefined ? openLedger(requestIdentity, controlConstruction) : undefined;
     // The handle is released exactly once: it is marked released only after
     // its close succeeds, so a failed close stays this owner's pending
@@ -405,6 +410,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
               return await journalRecovery.recover({members: claims, preview: ledgerPreview, signal: recoverySignal},
                 progress!.recorded, async (memberIndex, rowIndex, observation) => {
                   const projected = projectStoredResponse(memberIndex, rowIndex, observation);
+                  if (recordedOnly) return projected;
                   const confirmation = route!.startResponseConfirmation({memberIndex, rowIndex, projected,
                     current: currents![memberIndex], signal: recoverySignal});
                   if (confirmation === undefined) return projected;
@@ -484,6 +490,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
               signal: refreshSignal, preflight: basePreflight({
                 effects: body.effects, members, requestScope, limits})}),
             bindDispatch: journalRecovery === undefined ? route.bindDispatch(ledger!)
+              : journalRecovery.dispatch === undefined ? () => reject('InstalledRowEffectDispatchUnavailable')
               : route.bindDispatchThrough(journalRecovery.dispatch(progress!.recorded)),
             authorization: {gate: singular?.authorization, scopes: scopes(members)}},
           receipt: {ledger, preview: applyPreview, commonMoon: moon,
@@ -502,7 +509,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
           cleanupOwner: ledgerOwner,
           dispose: closeRecovery});
       };
-      for (const owner of owners) {
+      for (const owner of recordedOnly ? [] : owners) {
         if (owner.owned.prepareRecoveredContentChild === undefined) continue;
         if (typeof retainRecoveryOwner !== 'function') {
           reject('InstalledEffectRecoveryCustodyRequired');

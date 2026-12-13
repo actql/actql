@@ -261,7 +261,7 @@ pub fn client_local_signing_use_prepare(@remote_credential.LocalSigningCredentia
 
 pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUse) -> String raise NodeHostFailure
 
-pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?) -> Bool
+pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
@@ -3378,6 +3378,8 @@ pub fn client_program_whole_source_target(@client_row_source_host.RowInputAcquis
 pub fn client_program_whole_source_target__js(@client_row_source_host.RowInputAcquisition) -> FixedArray[String]
 
 pub fn client_program_with_relation_sample_journal(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientCheckedRelationSampleProfile, @client_local_host.InstalledRelationSamplePrefix, () -> Bool, (String, String, String, String, String, () -> Bool, Int32) -> Bool) -> Result[Unit, @client_local_host.InstalledRelationSampleAdoptionIssue]
+
+pub fn client_program_with_request_effect_dispatch_original(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, ((() -> Bool) -> Bool) -> Bool) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_with_request_result_capture_scratch(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, ((Int32) -> Bool) -> Bool) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 

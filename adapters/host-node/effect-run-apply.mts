@@ -387,7 +387,8 @@ export async function authorizeCapturedEffectSet({
   moon, capturedInputs, preflight: suppliedPreflight, members,
   maxFrontierWork, signal, refreshPreflight, authorization,
 }: Omit<CapturedApply, 'ledger' | 'dispatchRow' | 'bindDispatch'>,
-    frontier: CapturedApply['ledger']['frontierFromCapturedHeads']) {
+    frontier: CapturedApply['ledger']['frontierFromCapturedHeads'],
+    observeCommitTimeout?: () => void) {
   if (!moon || !capturedInputs || !suppliedPreflight ||
       !Array.isArray(members) || members.length === 0 ||
       (refreshPreflight !== undefined &&
@@ -472,6 +473,7 @@ export async function authorizeCapturedEffectSet({
         checkpoint: last.checkpoint, authorization: authorized.decisions})};
   }
   if (last?.action !== 'dispatch') {
+    if (last?.action === 'failure' && last.reason === 'timeout') observeCommitTimeout?.();
     throw Object.assign(new ExecutionAuthorizationError(last), {
       subjectCid, resume: authorized.claim,
     });
@@ -658,4 +660,29 @@ export async function applyRecoveredEffectSet({
     identity, authorization: authorized.decisions,
     readAuthorization: readDecisions, resume: authorized.claim,
     admission: entered});
+}
+
+// Preserve the already admitted target reads, refresh and Effect Commit
+// decision. The Journal supplies fresh physical claims for this same apply.
+export function prepareAuthorizedDirectEffectSet<Physical>(
+    admission: Extract<Awaited<ReturnType<typeof authorizeCapturedEffectSet>>, {kind: 'dispatch'}>,
+    prepareDispatch: (facts: Parameters<BindDispatch>[0]) => (physical: Physical) => (row: Readonly<{
+      memberIndex: number; rowIndex: number; claim: EffectDispatchClaim; currentPreflight: object;
+    }>) => unknown,
+    maxFrontierWork: number,
+    signal: AbortSignal | undefined) {
+  const {control, ownedMembers, refreshed, subjectCid, authorized} = admission;
+  if (authorized.claim !== undefined || authorized.admission !== undefined || refreshed === undefined) {
+    fail('InvalidDirectEffectClaim');
+  }
+  const bindDispatch = prepareDispatch({members: ownedMembers, subjectCid, signal,
+    decisions: authorized.decisions});
+  return (physical: Physical, frontier: FrontierOptions['frontier']) => {
+    const dispatch = bindDispatch(physical);
+    return driveAdmittedFrontier({
+      control, frontier, members: ownedMembers, maxFrontierWork, signal,
+      dispatchRow: row => dispatch({...row, currentPreflight: refreshed}),
+      currentPreflight: refreshed,
+    });
+  };
 }

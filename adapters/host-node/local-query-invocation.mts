@@ -96,7 +96,7 @@ export function prepareTimedClientInvocation({control, preparedProgram, requestI
   const retained = retainedDefinitionWire === undefined ? undefined :
     JSON.parse(retainedDefinitionWire) as RetainedHeader | null;
   const queryInvocation: QueryInvocation = retained === undefined
-    ? {request: requestIdentity, createdAt: sampleOriginalQueryTime(), preparation: undefined}
+    ? {request: requestIdentity, createdAt: instant(at), preparation: undefined}
     : {request: requestIdentity};
   if (retained === undefined) {
     retainedInvocation.createdAt = queryInvocation.createdAt;

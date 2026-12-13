@@ -233,11 +233,55 @@
     },
   });
   const initialControl = createInitialControlInstallationOwner(operational);
+  type ManagedResources = typeof import('./ordinary-node-resource-runtime.cjs');
+  let managedResources: ManagedResources | undefined;
+  let selectedFiles: (() => object) | undefined;
+
+
+  function assertSelectedHostCurrent(held: InstallationOriginals) {
+    initialControl.requireOperational();
+    operational!.assertCurrent(held);
+  }
+
+  function managedPorts(operation: keyof Pick<ManagedResources,
+      'prepareOriginalLocalPreparationPorts' | 'prepareOriginalManagedRunPorts' |
+      'prepareOriginalLocalMockModelRunPorts' | 'prepareOriginalLocalContentRunPorts'>,
+      original: object, input: object) {
+    if (preparationOriginals === undefined) unavailable();
+    assertSelectedHostCurrent(preparationOriginals!);
+    return managedResources![operation](original, input);
+  }
+
 
   // Publish the same immutable callback table before synchronous namespace
   // initialization can reenter this Module. Capturing it is not an operational
   // admission; currentStartup still refuses before that original handoff exists.
   module.exports = {
+    assertSelectedHostCurrent,
+    selectedLocalFilesNative() {
+      currentStartup();
+      if (selectedFiles === undefined) unavailable();
+      return selectedFiles!();
+    },
+    prepareCombinedHostJournal(held: InstallationOriginals) {
+      assertSelectedHostCurrent(held);
+      const namespace = startup!.initialControlHostNamespace;
+      const prepare = Object.getOwnPropertyDescriptor(namespace, 'prepareSelectedHostJournal');
+      if (typeof prepare?.value !== 'function') unavailable();
+      return applyOriginal(prepare!.value, namespace, [held, () => assertSelectedHostCurrent(held)]);
+    },
+    prepareOriginalLocalPreparationPorts(original: object, input: object) {
+      return managedPorts('prepareOriginalLocalPreparationPorts', original, input);
+    },
+    prepareOriginalManagedRunPorts(original: object, input: object) {
+      return managedPorts('prepareOriginalManagedRunPorts', original, input);
+    },
+    prepareOriginalLocalMockModelRunPorts(original: object, input: object) {
+      return managedPorts('prepareOriginalLocalMockModelRunPorts', original, input);
+    },
+    prepareOriginalLocalContentRunPorts(original: object, input: object) {
+      return managedPorts('prepareOriginalLocalContentRunPorts', original, input);
+    },
     connectInitialControlHostPreparation(kind: unknown, rawInput: unknown) {
       // An immutable image or exported callback is not an intake issuer. Keep
       // absence before raw reads, current callbacks or candidate construction.
@@ -491,6 +535,19 @@
           join(dirname(sdkEntry), '_internal', 'openai-chat.mjs')).openAIChatStaticOriginals);
       } catch { unavailable(); }
     }
+    if (initialControlPackageOriginal !== undefined) {
+      const root = join(__dirname, '..', '..');
+      const {tmpdir} = require('node:os') as typeof import('node:os');
+      const {declareHostJournalServiceRecipe} = require('./host-journal-service-recipe.cjs') as
+        typeof import('./host-journal-service-recipe.cjs');
+      const {loadOrdinaryLocalFilesNative} = require('./host-journal-native-image.cjs') as
+        typeof import('./host-journal-native-image.cjs');
+      const {directoryLimits} = declareHostJournalServiceRecipe(initialControlDeclaration!);
+      const limits = Object.freeze({maxImageBytes: directoryLimits.maxImageBytes, temporaryDirectory: tmpdir()});
+      const images = Object.getOwnPropertyDescriptor(initialControlPackageOriginal, 'nativeImages')?.value;
+      selectedFiles = () => loadOrdinaryLocalFilesNative(root, images, limits, currentStartup).operations;
+    }
+    managedResources = require('./ordinary-node-resource-runtime.cjs') as ManagedResources;
     const initialControlHostNamespace = initialControlImages?.initializeHostNamespace();
     const consumerProperty = initialControlHostNamespace === undefined ? undefined :
       Object.getOwnPropertyDescriptor(initialControlHostNamespace, 'connectInitialControlHostPreparation');

@@ -2063,6 +2063,8 @@ pub fn[T, E] with_program_commit_validation_view_in_read(ClientProgramCapture, @
 
 pub fn[I] with_request_captured_task_journal_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, (@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool) -> Result[Unit, @run_publication_host.ClientTaskRunMaterialsIssue]
 
+pub fn[I] with_request_effect_dispatch_original(ClientRequestPreparation[I], I, ((() -> Bool) -> Bool) -> Bool) -> Result[Unit, ClientRequestPreparationIssue]
+
 pub fn[I] with_request_result_capture_scratch(ClientRequestPreparation[I], I, ((Int32) -> Bool) -> Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn yield_installed_effect_operation_construction_workspace(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]

@@ -15,7 +15,7 @@ type RawName = 'model_raw_response' | 'lookup_raw_response';
 type WireName = Exclude<typeof holdingNames[number], RawName>;
 type WireBinding = BindingFields & Readonly<{name: WireName; contentCid?: never; byteCount?: never}>;
 type RawBinding = BindingFields & Readonly<{contentCid: string; byteCount: number}>;
-type HoldingRequest = [binding: WireBinding, rawBytes?: undefined] |
+type HoldingRequest = [binding: WireBinding, rawBytes?: undefined, beforeCommit?: BeforeHoldingCommit] |
   [binding: RawBinding & Readonly<{name: RawName}>, rawBytes: Uint8Array];
 type PhysicalHolding = Readonly<{
   version: 'actql-local-physical-holding/0.1';
@@ -24,6 +24,7 @@ type PhysicalHolding = Readonly<{
   manifest_cid: string;
   objects: readonly Readonly<{cid: string; byte_count: number}>[];
 }>;
+export type BeforeHoldingCommit = (record: PhysicalHolding) => Awaitable<void>;
 type PreparedOwner = Readonly<{
   status(): Readonly<{pending: boolean}>;
   release(): Awaitable<unknown>;
@@ -97,7 +98,8 @@ const writableFailure = (error: unknown): WritableFailure => {
 };
 
 export function preparePrivatePublicationHolding(store: HoldingStore, ...request: HoldingRequest): HoldingOwner;
-export function preparePrivatePublicationHolding(store: HoldingStore, binding: HoldingBinding, rawBytes?: Uint8Array) {
+export function preparePrivatePublicationHolding(store: HoldingStore, binding: HoldingBinding, rawBytes?: Uint8Array,
+  beforeCommit?: BeforeHoldingCommit) {
   const lookupRaw = binding?.name === 'lookup_raw_response';
   const raw = lookupRaw || binding?.name === 'model_raw_response';
   const prepareRaw = lookupRaw ? 'prepareLookupRawEvidence' : 'prepareModelRawEvidence';
@@ -168,6 +170,7 @@ export function preparePrivatePublicationHolding(store: HoldingStore, binding: H
       operation = (async () => {
         const existing = await confirm();
         if (existing !== undefined) {
+          if (beforeCommit !== undefined) await beforeCommit(existing);
           await releaseUnused();
           record = existing;
           committed = true;
@@ -206,6 +209,7 @@ export function preparePrivatePublicationHolding(store: HoldingStore, binding: H
             }))),
           });
         }
+        if (beforeCommit !== undefined) await beforeCommit(record!);
         try {
           await store.commitPhysicalHolding(record!, prepared);
         } catch (error) {

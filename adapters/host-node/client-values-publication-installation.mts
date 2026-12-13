@@ -176,6 +176,11 @@ type Runtime = Readonly<{
     schemas: readonly string[], scoped: ScopedFacts, bindPayload: BindResumedEffectPayload, clock: () => bigint,
     limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
     physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object; account(): unknown}>): unknown;
+  clientCommitNodeDirectEffectPublication(draft: object, prepared: object, receipts: object, store: object,
+    schemas: readonly string[], bindPayload: BindResumedEffectPayload,
+    limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
+    physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object; account(): unknown}>): unknown;
+  clientCommitNodeCatalogEffectPublication: Runtime['clientCommitNodeResumedEffectPublication'];
   clientNodePublicationWriteError(issue: unknown): unknown;
   clientSelectNodeStoredPublicationObservation(unscoped: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -379,16 +384,21 @@ export function bindNodeValuesPublicationInstallation(
     }};
   }
 
-  async function writePayload<Sealed>(bindStorage: BindPayloadStorage, original: object,
-    initial: Parameters<BindPayloadStorage>[1], seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
-    const payload = bindStorage(original, initial);
-    payload.saveIntent();
+  async function finishNewPayload<Sealed>(payload: ReturnType<BindPayloadStorage>,
+      seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
     payload.reserveCapacity();
     payload.saveReserved();
     payload.startWriting();
     const file = (await payload.allocate()).acquireFile();
     while (!file.copyNext()) { /* The same synchronous file and export loan. */ }
     return seal(file);
+  }
+
+  async function writePayload<Sealed>(bindStorage: BindPayloadStorage, original: object,
+      initial: Parameters<BindPayloadStorage>[1], seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
+    const payload = bindStorage(original, initial);
+    if (payload.saveIntent() !== undefined) throw new TypeError('InvalidClientNodeValuesResultPayload');
+    return finishNewPayload(payload, seal);
   }
 
   function sealResultPayload({request, attempt, control}: PublisherContext, port: object,
@@ -430,7 +440,7 @@ export function bindNodeValuesPublicationInstallation(
       signal?.throwIfAborted();
       assertCurrent();
       enteredOutputs.add(output);
-      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits));
+      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits, signal));
       signal?.throwIfAborted();
       assertCurrent();
       return sealed;
@@ -468,6 +478,20 @@ export function bindNodeValuesPublicationInstallation(
         derivation: capturedContract(selected.publication.derivation),
         ordering: capturedContract(selected.publication.ordering),
         durableBinding: capturedContract(selected.publication.durableBinding)})};
+  }
+
+  function commitEffect(commit: Runtime['clientCommitNodeResumedEffectPublication']) {
+    return (draft: object, opened: object, receipts: object, schemas: readonly string[],
+        bindPayload: BindResumedEffectPayload, clock: () => bigint, limits: WireLimits, access: ResumedEffectPublicationAccess) => {
+      const policy = journalInstallation.policy?.original;
+      if (policy === undefined) throw new TypeError('ClientNodeValuesPublisherUnavailable');
+      const result = commit.call(runtime, draft, opened, receipts, original,
+        schemas, journal.scopedFacts, bindPayload, clock,
+        {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
+        database.store, {...access, policy, account: publisherAccount});
+      if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
+      return checked(result);
+    };
   }
 
   const installation = Object.freeze({
@@ -555,7 +579,9 @@ export function bindNodeValuesPublicationInstallation(
                   return true;
                 })) as object & Readonly<{then?: never}>));
           if (initial === undefined) throw new TypeError('InvalidClientNodeEffectDependencyPayload');
-          const sealed = await writePayload(bindStorage, original, initial, file => file.sealEffectSource());
+          const payload = bindStorage(original, initial);
+          const reuse = payload.saveIntent('effectDependency');
+          const sealed = reuse === undefined ? await finishNewPayload(payload, file => file.sealEffectSource()) : await reuse();
           signal?.throwIfAborted();
           assertCurrent();
           return sealed;
@@ -577,20 +603,23 @@ export function bindNodeValuesPublicationInstallation(
                   return true;
                 })) as object & Readonly<{then?: never}>));
           if (initial === undefined) throw new TypeError('InvalidClientNodeEffectSourcePayload');
-          const sealed = await writePayload(bindStorage, original, initial, file => file.sealEffectSource());
+          const payload = bindStorage(original, initial);
+          const reuse = payload.saveIntent();
+          const sealed = reuse === undefined ? await finishNewPayload(payload, file => file.sealEffectSource()) : await reuse();
           signal?.throwIfAborted();
           assertCurrent();
           return sealed;
         },
       }));
     },
-    commitResumedEffect(draft: object, opened: object, receipts: object, schemas: readonly string[],
-        bindPayload: BindResumedEffectPayload, clock: () => bigint, limits: WireLimits, access: ResumedEffectPublicationAccess) {
+    commitResumedEffect: commitEffect(runtime.clientCommitNodeResumedEffectPublication),
+    commitCatalogEffect: commitEffect(runtime.clientCommitNodeCatalogEffectPublication),
+    commitDirectEffect(draft: object, prepared: object, receipts: object, schemas: readonly string[],
+        bindPayload: BindResumedEffectPayload, limits: WireLimits, access: ResumedEffectPublicationAccess) {
       const policy = journalInstallation.policy?.original;
       if (policy === undefined) throw new TypeError('ClientNodeValuesPublisherUnavailable');
-      const result = runtime.clientCommitNodeResumedEffectPublication(draft, opened, receipts, original,
-        schemas, journal.scopedFacts, bindPayload, clock,
-        {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
+      const result = runtime.clientCommitNodeDirectEffectPublication(draft, prepared, receipts, original,
+        schemas, bindPayload, {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
         database.store, {...access, policy, account: publisherAccount});
       if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
       return checked(result);

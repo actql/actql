@@ -6,6 +6,7 @@ import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {admitHostRootFormat} from './host-root-format.mjs';
+import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
 import {registerSqliteOpenRecorder, sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';
 
 test('public Source and Effect publication reuse an installation without opening a Run journal', async t => {
@@ -28,6 +29,7 @@ test('public Source and Effect publication reuse an installation without opening
         load: () => assert.fail('publication must not open a Run'),
         publish(_profile, original) {
           assert.equal(original.root, directory);
+          assert.equal(openStoreOwnerLease(join(directory, 'publication')).close(), true);
           calls.push(name);
           return name;
         },
@@ -48,6 +50,8 @@ test('public Source and Effect publication reuse an installation without opening
     /(?:^|\/)(?:client|client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
   await assert.rejects(lstat(join(directory, 'state')), {code: 'ENOENT'});
   await assert.rejects(lstat(join(directory, 'account-initialization.json')), {code: 'ENOENT'});
+  await assert.rejects(lstat(join(directory, 'checkpoints')), {code: 'ENOENT'});
+  await assert.rejects(lstat(join(directory, 'host-format.json')), {code: 'ENOENT'});
 });
 
 async function captureRootFiles(root) {

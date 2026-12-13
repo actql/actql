@@ -1733,7 +1733,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const focused=new URL('./test-execution.mjs',import.meta.url).href;
       const files=nativeInstalledIngressSelection();
       await withInstalledFileCapacityObservations(env, () => run(process.execPath,['--input-type=module','-e',
-        `import {runFocusedTests} from ${JSON.stringify(focused)};process.exitCode=runFocusedTests('node',${JSON.stringify(files)},{cwd:process.cwd(),requireAllPassed:true});`]));
+        `import {runFocusedNodeTestFiles} from ${JSON.stringify(focused)};process.exitCode=runFocusedNodeTestFiles(${JSON.stringify(files)},{cwd:process.cwd(),requireAllPassed:true});`]));
     };
     // Node launches only the installed npm entry. Neither it nor the Native child
     // can discover a compiler, a repository executable, a provider or a Node Host.

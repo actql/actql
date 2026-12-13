@@ -22,6 +22,9 @@ const explicitStartup = process.execArgv.some(value =>
   value === '@actql/node/selected-infer-startup' || value === '@actql/local-node/selected-infer-startup');
 const owner: object = explicitStartup ? require('./infer-trusted-node-preload.cjs') : Object.freeze({});
 const apply = Reflect.apply, descriptor = Object.getOwnPropertyDescriptor;
+const combined = descriptor(owner, 'prepareCombinedHostJournal')?.value as
+  ((originals: HostJournalOriginals) => JournalInstallation) | undefined;
+
 const own = Object.hasOwn, freeze = Object.freeze, NativePromise = Promise;
 const names = ['prepareHostJournalInstallation', 'assertHostJournalInstallationCurrent',
   'closeHostJournalInstallation', 'openHostJournalRequestJournal', 'originalHostPublicationOwnership',
@@ -71,6 +74,7 @@ function close(state: SelectedJournal): Promise<unknown> {
 
 export async function prepareHostJournalInstallation(sameOriginals: HostJournalOriginals) {
   if (!explicitStartup) return prepareOrdinaryHostJournal(sameOriginals);
+  if (typeof combined === 'function') return apply(combined, owner, [sameOriginals]);
   // Root retains any partially acquired original and forwards its own error /
   // cleanupHandle if this await fails. Never retry by issuing a replacement.
   const original = await invoke(0, [sameOriginals]);

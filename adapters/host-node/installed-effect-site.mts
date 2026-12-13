@@ -36,7 +36,7 @@ import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs'
 import type {ControlWork} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffect} from './installed-row-effect.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
-import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
+import type {RecordedJournalEffectRecovery, RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -90,7 +90,7 @@ type Gate = Authorization['gate'] & Cleanup;
 type AuthorizeFacts = Readonly<{
   runId: string; runDefinitionCid: string; runDefinition: unknown; unitId: string;
   declaredResults: readonly string[]; reviewWire: string; continuationWire: string;
-  projectReview(policy: ReviewArgs[1], limits: ReviewArgs[2]): SynchronousRuntimeData;
+  projectReview(policy: ReviewArgs[1], limits: ReviewArgs[2]): ReturnType<PreviewControl['projectEffectComputationReview']>;
   requestedStop?: unknown; assertRequestedStopCurrent?: Current;
   beforeDefer(): void | Promise<void>; targetReads?: TargetReads;
 }>;
@@ -137,11 +137,19 @@ type Opened = Readonly<{execution?: Physical; checkedHost?: unknown; cleanupOwne
   modelUnknown?: boolean}>;
 type CapturedFacts = Facts & Readonly<{
   assertUpdateSelectionCurrent?: Current; observePreEffectFailure?(): void;
+  observeCommitTimeout?(): void;
   publicationPlan?: unknown; contentOwner?: object;
   retainEffectResults?: import('./installed-row-effect-capture-entry.mjs').EffectResultRetention;
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
-  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[]): void;
+  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
+  completeDirectEffect?(stage: JournalEffectCapture,
+    prepareDirectDispatch: NonNullable<JournalEffectCapture['prepareDirectDispatch']>,
+    admission: Extract<Awaited<ReturnType<typeof authorizeCapturedEffectSet>>, {kind: 'dispatch'}>,
+    continuationWire: string, retainPayloadReader: (owner: Cleanup) => void):
+    Promise<Readonly<{status: 'published' | 'needs_reconciliation' | 'failed_effect_set' |
+      'failed_without_effect_dispatch'}>>;
+  readPreparedTableSource?: import('./effect-source-holdings.mjs').ReadPreparedTableSource;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
 }>;
@@ -173,12 +181,19 @@ type SiteOptions = Readonly<{
 type InstalledEffectRecovery = Readonly<{
   validate(facts: RecoverySelection): unknown;
   prepare(facts: Parameters<SiteOptions['prepareRecovered']>[0] &
-    Readonly<{journalRecovery: RunJournalEffectRecovery}>): Awaitable<RecoveredStage>;
+    Readonly<{journalRecovery: RunJournalEffectRecovery | RecordedJournalEffectRecovery}>): Awaitable<RecoveredStage>;
 }>;
-const installedEffectRecoveries = new WeakMap<object, InstalledEffectRecovery>();
+const defaultEffectResumeLeaseMs = 60_000;
+const installedEffectSites = new WeakMap<object, Readonly<{
+  leaseMs: number; recovery?: InstalledEffectRecovery;
+}>>();
 
 export function installedEffectRecovery(site: object | undefined) {
-  return site === undefined ? undefined : installedEffectRecoveries.get(site);
+  return site === undefined ? undefined : installedEffectSites.get(site)?.recovery;
+}
+
+export function installedEffectResumeLeaseMs(site: object | undefined) {
+  return (site === undefined ? undefined : installedEffectSites.get(site)?.leaseMs) ?? defaultEffectResumeLeaseMs;
 }
 
 const fail: (code: string) => never = code => {
@@ -588,12 +603,13 @@ export type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | '
   assertRequestedStopCurrent?: Current;
 }>;
 
-export async function runRecoveredJournalEffect<Value>({
+export async function runRecoveredJournalEffect<Value extends Readonly<{status: string}>>({
   facts, prepare, authorize, complete, interrupted, retainExecution, beginPhysicalWork, release,
 }: Readonly<{
   facts: Facts;
   prepare(ports: Readonly<{retainRecoveryOwner(owner: Physical): void;
     retainConstructionOwner(owner: Construction): void;
+    retainRecoveryResources(owner: RecoveryResources): void;
     retainAuthorization(owner: Cleanup): void}>): Awaitable<Readonly<{
       stage: JournalRecoveredStage; targetReads?: TargetReads;
     }>>;
@@ -610,6 +626,7 @@ export async function runRecoveredJournalEffect<Value>({
   const {stage, targetReads} = await prepare({
     retainRecoveryOwner: custody.attachPhysical,
     retainConstructionOwner: custody.retainConstruction,
+    retainRecoveryResources: custody.retainRecoveryResources,
     retainAuthorization: custody.retainAuthorization,
   });
   custody.attach(stage);
@@ -626,10 +643,13 @@ export async function runRecoveredJournalEffect<Value>({
     let observed;
     try {observed = await interrupted(stage, cause);}
     catch (completion) {throw interruptedCompletionFailure(cause, completion);}
-    if (observed !== undefined) return observed;
-    throw cause;
+    if (observed === undefined) throw cause;
+    projectEffectApplication(facts.observation, facts.ref, observed);
+    return observed;
   }
-  return complete(stage, progress);
+  const result = await complete(stage, progress);
+  projectEffectApplication(facts.observation, facts.ref, result);
+  return result;
 }
 
 function recordUnknown(facts: Facts, result: Result, stage: OwnedStage) {
@@ -655,7 +675,7 @@ export function createInstalledEffectSite({environmentWire,
   queryTableBindings,
   queryTableWriteAccesses,
   targetReadInventory, targetReadAuthorization,
-  claimant = 'installed-effect-host', leaseMs = 60_000}: SiteOptions) {
+  claimant = 'installed-effect-host', leaseMs = defaultEffectResumeLeaseMs}: SiteOptions) {
   if (typeof environmentWire !== 'string' || !environmentWire ||
       typeof prepareCaptured !== 'function' ||
       typeof prepareRecovered !== 'function' ||
@@ -803,10 +823,19 @@ export function createInstalledEffectSite({environmentWire,
       let failed = false;
       try {
         facts.assertUpdateSelectionCurrent?.();
-        const gate = await authorization(facts, stage, async () => {
+        let directContinuation: string | undefined;
+        const scopedFacts: Facts = facts.completeDirectEffect === undefined ? facts : {
+          ...facts, effectAuthorization(input) {
+            directContinuation = input.continuationWire;
+            return facts.effectAuthorization!(input);
+          },
+        };
+        const gate = await authorization(scopedFacts, stage, async () => {
           facts.assertUpdateSelectionCurrent?.();
           if ('captureWire' in stage) {
-            facts.retainEffectCapture!(stage.captureWire, stage.apply.members.flatMap(member => member.claims));
+            facts.assertUpdateSelectionCurrent?.();
+            facts.retainEffectCapture!(stage.captureWire, stage.apply.members.flatMap(member => member.claims),
+              stage.computation.capturedRun.identity);
             return;
           }
           // The approved continuation must be able to reconstruct exact
@@ -826,26 +855,45 @@ export function createInstalledEffectSite({environmentWire,
         if ('captureWire' in stage) {
           const control = runtimeCore(moon).effectApplicationControl;
           const preview = stage.ledgerPreview;
-          const admission = await authorizeCapturedEffectSet({...stage.apply, moon, signal,
-            authorization: {gate, scopes: stage.scopes}}, (_inputs, members, work) => {
-            // A fresh physical claim has no row attempts. The scoped Journal
-            // cannot issue those before the original Checkpoint is recorded.
-            const claims = members.map(member => member.claims);
-            return control.setFrontierFromLedger(preview,
-              claims.map(rows => rows.map(row => row.scope)),
-              claims.map(rows => rows.map(row => row.locator)),
-              claims.map(rows => rows.map(row => row.key)),
-              claims.map(rows => rows.map(row => row.basis)),
-              claims.map(rows => rows.map(() => undefined)),
-              claims.map(rows => rows.map(() => false)),
-              members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
-          });
+          let admission: Awaited<ReturnType<typeof authorizeCapturedEffectSet>>;
+          try {
+            admission = await authorizeCapturedEffectSet({...stage.apply, moon, signal,
+              authorization: {gate, scopes: stage.scopes}}, (_inputs, members, work) => {
+              // A fresh physical claim has no row attempts. The scoped Journal
+              // cannot issue those before the original Checkpoint is recorded.
+              const claims = members.map(member => member.claims);
+              return control.setFrontierFromLedger(preview,
+                claims.map(rows => rows.map(row => row.scope)),
+                claims.map(rows => rows.map(row => row.locator)),
+                claims.map(rows => rows.map(row => row.key)),
+                claims.map(rows => rows.map(row => row.basis)),
+                claims.map(rows => rows.map(() => undefined)),
+                claims.map(rows => rows.map(() => false)),
+                members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
+            }, facts.observeCommitTimeout);
+          } catch (error) {
+            // Authorization and Preview refresh above have no dispatch port.
+            // A denied request can finish through the existing physical-stop
+            // path as a definitive refusal before an Effect claim exists.
+            if (isEffectApplyPreflightRejection(error) ||
+                error instanceof ExecutionAuthorizationError &&
+                  error.authorization?.action === 'deny') {
+              facts.observePreEffectFailure?.();
+              return Object.freeze({status: 'failed_without_effect_dispatch'});
+            }
+            throw error;
+          }
           if (admission.kind === 'finished' && admission.result.status === 'waiting') {
             return Object.freeze({status: 'waiting_checkpoint', checkpoint: admission.result.checkpoint});
           }
-          // The combined sender requires a saved Checkpoint. An immediate
-          // permit here has not entered a dispatch or called the provider.
+          // A direct permit reaches the sender with its current continuation
+          // only for captures with a direct sender. Table commits require approval.
           if (admission.kind === 'dispatch') {
+            if (facts.completeDirectEffect !== undefined && directContinuation !== undefined &&
+                stage.prepareDirectDispatch !== undefined) {
+              return await facts.completeDirectEffect(stage, stage.prepareDirectDispatch,
+                admission, directContinuation, custody.retainAuthorization);
+            }
             return Object.freeze({status: 'failed_without_effect_dispatch'});
           }
           fail('ClientNodeValuesEffectSettlementUnavailable');
@@ -1129,9 +1177,10 @@ export function createInstalledEffectSite({environmentWire,
       }
     },
   });
-  if (prepareJournalRecovery !== undefined) installedEffectRecoveries.set(site, Object.freeze({
-    validate: facts => validateRecoveredInstallation?.(facts),
+  const recovery: InstalledEffectRecovery | undefined = prepareJournalRecovery === undefined ? undefined : Object.freeze({
+    validate: (facts: RecoverySelection) => validateRecoveredInstallation?.(facts),
     prepare: prepareJournalRecovery,
-  }));
+  });
+  installedEffectSites.set(site, {leaseMs, recovery});
   return site;
 }

@@ -8,6 +8,7 @@
 // retain exact data keys. The fixture uses the existing inline literal form.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -17,6 +18,8 @@ import {withFixtureConnector} from
   '../host-common/connector-manifest.fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {effectHost} from './fixtures/installed-row-effect.fixture.mjs';
+import {combinedRowFixtureKeys, fixtureRowWriteRecipe, openCombinedRowEffectFixture}
+  from './fixtures/combined-row-effect.fixture.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {createLocalAuthorizationGate} from './local-account-config.mjs';
 import {currentEffectLiteralKeyVectors} from '../../scripts/effect-literal-key-vectors.mjs';
@@ -26,7 +29,6 @@ const connection = 'fixture:records';
 const mappingRef = 'mapping:fixture.records.json.v1';
 const recordId = 'record-1';
 const transportLimit = 16_384;
-const stoppedCode = 'FixtureStoppedBeforeJsonProjection';
 
 // Independent expected-byte encoder: fixtures already contain valid finite
 // JSON values. In particular this does not call the SDK encoder under test.
@@ -95,7 +97,7 @@ async function mappingEnvironment(payloadContract = {nullable: false, type: 'jso
 
 async function installationFor(t, {changeRequestValue, payloadContract, beforePayload,
   stopBeforeProjection = false, responsePayload = {ok: true},
-  requestChildMode, targetReadOutcome = 'allow', kind = 'update'} = {}) {
+  requestChildMode, targetReadOutcome = 'allow', kind = 'update', loseReply = false, combined = false} = {}) {
   const {environmentWire, mapping} = await mappingEnvironment(payloadContract, kind);
   const root = await mkdtemp(join(tmpdir(), 'actql-installed-row-json-'));
   const closers = [];
@@ -178,6 +180,7 @@ async function installationFor(t, {changeRequestValue, payloadContract, beforePa
     };
     try {
       const effect = await createInstalledRowEffect({moon,
+        managedPlanRecipe: combined ? fixtureRowWriteRecipe(moon, `fixture:${kind}`) : undefined,
         mappings: [{resource: 'records', mappingRef,
           mappingCid: mapping.mapping_contract_cid, body: dataJson(mapping)}],
         environmentWire, connectorId: 'fixture',
@@ -262,27 +265,35 @@ async function installationFor(t, {changeRequestValue, payloadContract, beforePa
                 change.after.value, change.target_row_identity))]};
           },
           requestCid,
-          async send({request}) {
+          async send({request, physicalOperation}) {
             assert.ok(Buffer.byteLength(request.wire, 'utf8') <= transportLimit);
             assert.equal(request.target, kind === 'create' ? undefined : recordId);
-            sends.push(request.wire);
-            before = structuredClone(request.value);
-            const body = Buffer.from(dataJson({record_id: recordId,
-              echoed: request.value.payload, opaque: responsePayload}), 'utf8');
-            assert.ok(body.byteLength <= transportLimit,
-              'fixture response exceeds the explicit provider byte limit');
-            return {observation: {useCid: cid({credential_use: sends.length}),
-              statusCode: 201, body}, headers: undefined};
+            let pending = true;
+            physicalOperation?.retainPhysicalChild({status: () => ({pending})});
+            try {
+              physicalOperation?.chargeBytes(BigInt(Buffer.byteLength(request.wire, 'utf8')));
+              sends.push(request.wire);
+              before = structuredClone(request.value);
+              if (loseReply) throw new Error('FixtureProviderReplyLost');
+              const body = Buffer.from(dataJson({record_id: recordId,
+                echoed: request.value.payload, opaque: responsePayload}), 'utf8');
+              assert.ok(body.byteLength <= transportLimit,
+                'fixture response exceeds the explicit provider byte limit');
+              physicalOperation?.chargeBytes(BigInt(body.byteLength));
+              return {observation: {useCid: cid({credential_use: sends.length}),
+                statusCode: 201, body}, headers: undefined};
+            } finally {
+              pending = false;
+            }
           },
           project({observation}) {
             assert.equal(observation.statusCode, 201);
             assert.ok(observation.body.byteLength <= transportLimit);
             projections.push(Buffer.from(observation.body).toString('utf8'));
-            // The common owner records the physical response before this
-            // hook, so a stop here must recover without another send.
+            // Interrupt projection after the Journal owns the original reply.
             if (stopPending) {
               stopPending = false;
-              throw Object.assign(new Error(stoppedCode), {code: stoppedCode});
+              throw new Error('FixtureStoppedBeforeJsonProjection');
             }
             return {kind: 'typed-success-response', outcome: {
               state: 'applied', result: JSON.parse(projections.at(-1))}};
@@ -385,84 +396,117 @@ test('guarded child cleanup pending retains the same failure and original cleanu
   }
 });
 
-test('installed JSON update preserves approved value and exact recovered outcome keys',
-  async t => {
-    // Inline Program literals currently require canonical keys. The provider
-    // response is independent opaque data and deliberately uses both spellings.
-    const payload = {é: 1, nested: [{line: 'unchanged'}]};
-    // JSON.parse makes __proto__ an own data property. Every paired key below
-    // is distinct JSON data, including inside arrays and an ordinary $json.
-    const responsePayload = JSON.parse('{"é":1,"e\\u0301":2,' +
-      '"line\\r\\nkey":3,"line\\nkey":4,"lone\\rkey":5,' +
-      '"":null,"__proto__":{"constructor":"data"},' +
-      '"nested":[{"$json":{"é":"composed","e\\u0301":"decomposed"}},' +
-      '{"text":"e\\u0301\\r\\nunchanged"}]}');
-    const expectedValue = {payload: {$json: payload}};
-    const expectedResult = {record_id: recordId, echoed: {$json: payload},
-      opaque: responsePayload};
-    const installation = await installationFor(t, {stopBeforeProjection: true,
-      responsePayload});
-    const state = join(installation.root, 'host');
-    const firstEffect = await installation.load();
-    const first = await effectHost(t, installation, state, {effect: firstEffect});
-    const stopped = await first.run(programFor(payload), 'json-restart')
-      .then(() => undefined, error => error);
-    assert.equal(stopped?.code, stoppedCode, diagnostic(stopped));
-    assert.equal(installation.sends.length, 1);
-    assert.equal(installation.writeGrants(), 1);
-    assert.ok(installation.readGrants() >= 2,
-      'Preview and preflight must both read the guarded target');
-    assert.equal(installation.sends[0], dataJson(expectedValue));
-    assert.deepEqual(installation.preparedValues, [expectedValue]);
+function responseRecords(root) {
+  const database = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const records = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+    return {
+      responses: records.all('client_effect_response_bytes').map(({body}) => Buffer.from(body).toString('utf8')),
+      outcomes: records.all('client_effect_row_receipt').map(({body}) =>
+        JSON.parse(Buffer.from(body).toString('utf8')).typed_outcome),
+    };
+  } finally {
+    database.close();
+  }
+}
 
-    const {stage} = first.outcomes[0];
-    const previewWire = first.control.effectComputationPreviewWire(stage.preview);
-    const change = JSON.parse(previewWire).effects[0].changes[0];
-    assert.deepEqual(change.after, {state: 'present', value: expectedValue});
-    assert.deepEqual(change.intended_changes,
-      {state: 'present', value: expectedValue});
-    assert.equal(change.target_row_identity, recordId,
-      'update correlation remains a scalar primary identity');
-    assert.deepEqual(change.before,
-      {state: 'present', value: {payload: {$json: {previous: true}}}});
-    const claim = stage.apply.members[0].claims[0];
-    const stored = stage.apply.ledger.readClaimedResponse(claim);
-    assert.ok(stored, 'physical response must be durable before projection');
-    assert.equal(Buffer.from(stored.responseBytes).toString('utf8'),
-      installation.projections[0]);
-    assert.deepEqual(JSON.parse(installation.projections[0]), expectedResult);
-    assert.equal(stage.apply.ledger.readClaimedOutcome(claim), undefined,
-      'interrupted projection must not fabricate a typed outcome');
-    const continuation = JSON.parse(stage.continuationWire);
-    const runDefinitionCid = stopped.accepted.ref.runDefinitionCid;
-    assert.equal(installation.recoveryCalls(), 0);
-    await first.close();
-    firstEffect.close();
-
-    const second = await effectHost(t, installation, state,
-      {effect: await installation.load()});
-    const resumed = await second.resume('json-restart', runDefinitionCid,
-      continuation).then(value => value, error => ({error}));
-    assert.equal(resumed.error, undefined, diagnostic(resumed.error));
-    assert.equal(resumed.result.status, 'published');
-    assert.equal(second.outcomes.length, 1);
-    assert.equal(installation.recoveryCalls(), 1, 'resume invoked the original UPDATE recovery callback');
-    assert.equal(installation.sends.length, 1,
-      'recovery must not repeat the physical send');
-    assert.equal(installation.writeGrants(), 1,
-      'stored-response recovery must not acquire another write grant');
-    assert.deepEqual(installation.preparedValues, [expectedValue, expectedValue],
-      'recovery rebuilds the request from the exact approved Preview');
-    assert.deepEqual(installation.projections,
-      [installation.projections[0], installation.projections[0]]);
-    assert.equal(second.control.effectComputationPreviewWire(
-      resumed.stage.preview), previewWire);
-    const recoveredClaim = resumed.stage.receipt.members[0].rowOwners[0].claim;
-    const saved = resumed.stage.receipt.ledger.readClaimedOutcome(recoveredClaim);
-    assert.ok(saved, 'recovered typed outcome must be stored in the Ledger');
-    assert.deepEqual(JSON.parse(saved.outcomeJson).typed_outcome,
-      {state: 'applied', result: expectedResult});
+async function approvedJsonUpdate(t, {payload, entrance = 'json', responsePayload = {ok: true}, loseReply = false}) {
+  const installation = await installationFor(t, {stopBeforeProjection: !loseReply, responsePayload, loseReply, combined: true});
+  const keys = combinedRowFixtureKeys();
+  const recoveredPreviews = [];
+  const open = async () => openCombinedRowEffectFixture({directory: join(installation.root, 'host'),
+    effect: await installation.load(), resource: 'records', resultNames: ['answer'], keys,
+    countReads: installation.readGrants, onClose: installation.onClose,
+    observeRecovery(wire) {recoveredPreviews.push(JSON.parse(wire));},
   });
+  const host = await open();
+  const waiting = await host.run(programFor(payload), `json-restart-${entrance}`, entrance);
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  const [checkpoint] = (await host.reviewer.checkpoints()).items;
+  const ref = host.ref;
+  const preview = host.previews[0].body;
+  const [change] = preview.effects[0].changes;
+  const value = {payload: {$json: payload}};
+  assert.deepEqual(change.before,
+    {state: 'present', value: {payload: {$json: {previous: true}}}});
+  assert.deepEqual(change.after, {state: 'present', value});
+  assert.deepEqual(change.intended_changes, {state: 'present', value});
+  assert.equal(change.target_row_identity, recordId);
+  assert.deepEqual(installation.sends, []);
+  const approved = await host.reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+    {signer: {...host.signer, authorityScopeCid: ref.authorityScopeCid}});
+  assert.equal(approved.results[0].status, 'committed');
+  const execution = await host.submitter.attach(ref);
+  assert.equal((await execution.wait({signal: AbortSignal.timeout(10_000)})).status, 'needs_reconciliation');
+  assert.deepEqual(installation.sends, [dataJson(value)]);
+  assert.equal(installation.writeGrants(), 1);
+  assert.ok(installation.readGrants() >= 2, 'Preview and preflight both read the guarded target');
+  assert.deepEqual(installation.preparedValues, [value, value]);
+  assert.deepEqual(recoveredPreviews, [preview]);
+  await host.close();
+  return {installation, open, ref, value, preview, recoveredPreviews};
+}
+
+async function assertRecoveredJsonReply(t, {payload, entrance, responsePayload = {ok: true}}) {
+  const {installation, open, ref, value, preview, recoveredPreviews} =
+    await approvedJsonUpdate(t, {payload, entrance, responsePayload});
+  const expectedResult = {record_id: recordId, echoed: {$json: payload}, opaque: responsePayload};
+  const reply = dataJson(expectedResult);
+  assert.deepEqual(responseRecords(installation.root), {responses: [reply], outcomes: []});
+  assert.deepEqual(installation.projections, [reply]);
+  assert.equal(installation.recoveryCalls(), 1);
+  const reads = installation.readGrants();
+
+  const host = await open();
+  const execution = await host.submitter.attach(ref);
+  assert.deepEqual(execution.ref, ref);
+  assert.equal((await execution.status()).status, 'needs_reconciliation');
+  const terminal = await execution.reconcile({signal: AbortSignal.timeout(10_000)});
+  assert.equal(terminal.status, 'succeeded');
+  const rows = [];
+  for await (const row of execution.result('answer').rows()) rows.push(row);
+  assert.deepEqual(rows, [{id: recordId}]);
+  assert.deepEqual(installation.preparedValues, [value, value, value]);
+  assert.deepEqual(recoveredPreviews, [preview, preview]);
+  assert.deepEqual(responseRecords(installation.root),
+    {responses: [reply], outcomes: [{state: 'applied', result: expectedResult}]});
+  assert.deepEqual(installation.projections, [reply, reply]);
+  assert.equal(installation.recoveryCalls(), 2);
+  assert.equal(installation.readGrants(), reads);
+
+  await host.close();
+  const recheck = await open();
+  const retained = await recheck.submitter.attach(ref);
+  assert.equal((await retained.reconcile()).status, 'succeeded');
+  assert.deepEqual(installation.sends, [dataJson(value)]);
+  assert.equal(installation.writeGrants(), 1);
+  assert.equal(installation.recoveryCalls(), 2);
+  assert.deepEqual(installation.projections, [reply, reply]);
+}
+
+test('installed JSON update preserves approved value and exact recovered outcome keys after reopening', async t => {
+  const payload = {é: 1, nested: [{line: 'unchanged'}]};
+  // The opaque response retains distinct keys, including own __proto__.
+  const responsePayload = JSON.parse('{"é":1,"e\\u0301":2,' +
+    '"line\\r\\nkey":3,"line\\nkey":4,"lone\\rkey":5,' +
+    '"":null,"__proto__":{"constructor":"data"},' +
+    '"nested":[{"$json":{"é":"composed","e\\u0301":"decomposed"}},' +
+    '{"text":"e\\u0301\\r\\nunchanged"}]}');
+  await assertRecoveredJsonReply(t, {payload, responsePayload});
+});
+
+test('installed JSON update with no saved reply remains uncertain without another send', async t => {
+  const {installation, open, ref, value} = await approvedJsonUpdate(t, {payload: {next: true}, loseReply: true});
+  const host = await open();
+  const execution = await host.submitter.attach(ref);
+  assert.deepEqual(execution.ref, ref);
+  assert.equal((await execution.reconcile({signal: AbortSignal.timeout(10_000)})).status, 'needs_reconciliation');
+  assert.deepEqual(responseRecords(installation.root), {responses: [], outcomes: []});
+  assert.deepEqual(installation.projections, []);
+  assert.deepEqual(installation.sends, [dataJson(value)]);
+  assert.equal(installation.writeGrants(), 1);
+});
+
 
 for (const [label, authoredKey, changedKey] of [
   ['NFC', 'é', 'e\u0301'],
@@ -497,37 +541,10 @@ for (const [label, authoredKey, changedKey] of [
 
 
 for (const entrance of ['program', 'json', 'yaml']) {
-  test(`raw Effect JSON keys survive ${entrance} Program Preview Ledger and restart`, async t => {
+  test(`raw Effect JSON keys survive ${entrance} Preview, Journal and restart`, async t => {
     const payload = {'é': 1, 'e\u0301': 2, '\r': 3, '\n': 4, '\r\n': 5,
       nested: [{$json: {'e\u0301': 'e\u0301\r\nvalue'}}]};
-    const expectedValue = {payload: {$json: payload}};
-    const installation = await installationFor(t, {stopBeforeProjection: true});
-    const state = join(installation.root, 'host');
-    const firstEffect = await installation.load();
-    const first = await effectHost(t, installation, state, {effect: firstEffect});
-    const program = programFor(payload);
-    const stopped = await first.run(entrance === 'program' ? program : JSON.stringify(program),
-      `raw-json-${entrance}`, entrance === 'program' ? {} : {kind: 'aql', format: entrance})
-      .then(() => undefined, error => error);
-    assert.equal(stopped?.code, stoppedCode, diagnostic(stopped));
-    assert.deepEqual(installation.preparedValues, [expectedValue]);
-    const {stage} = first.outcomes[0];
-    const previewWire = first.control.effectComputationPreviewWire(stage.preview);
-    assert.deepEqual(JSON.parse(previewWire).effects[0].changes[0].after.value, expectedValue);
-    assert.equal(installation.sends[0], dataJson(expectedValue));
-    const continuation = JSON.parse(stage.continuationWire);
-    const runDefinitionCid = stopped.accepted.ref.runDefinitionCid;
-    await first.close(); firstEffect.close();
-    const second = await effectHost(t, installation, state,
-      {effect: await installation.load()});
-    const resumed = await second.resume(`raw-json-${entrance}`, runDefinitionCid, continuation);
-    assert.equal(resumed.result.status, 'published');
-    const claim = resumed.stage.receipt.members[0].rowOwners[0].claim;
-    const saved = resumed.stage.receipt.ledger.readClaimedOutcome(claim);
-    assert.deepEqual(JSON.parse(saved.outcomeJson).typed_outcome.result.echoed,
-      {$json: payload});
-    assert.equal(second.control.effectComputationPreviewWire(resumed.stage.preview), previewWire);
-    assert.equal(installation.sends.length, 1);
+    await assertRecoveredJsonReply(t, {payload, entrance});
   });
 }
 

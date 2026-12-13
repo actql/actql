@@ -796,6 +796,8 @@ pub fn issue_computed_input_relation(ResultOrderingEvidence, PublicationContract
 
 pub fn issue_confirmed_cancelled_unpublished_run_state_wire(String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
+pub fn issue_confirmed_dispatch_barrier_failure_run_state_wire(String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
+
 pub fn issue_content_model_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[BoundModelSlotCapture], Array[BoundContentGeneration], Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]
 
 pub fn issue_content_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[BoundContentGeneration], Int32, Int32, Int32) -> Result[PublicationContract, RunEvidenceValueIssue]
@@ -882,7 +884,7 @@ pub fn issue_native_file_lookup_batch_plan(String, PublicationContract, Publicat
 
 pub fn issue_native_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
 
-pub fn issue_pre_checkpoint_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool) -> Result[String, RunStateIssue]
+pub fn issue_pre_checkpoint_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool, effect_authorization_expired? : Bool) -> Result[String, RunStateIssue]
 
 pub fn issue_prepared_captured_effect_dependency_inventory(PreparedCapturedEffectDependencyInventory, (Int32) -> Bool) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue]
 
@@ -1247,6 +1249,8 @@ pub fn prepared_captured_effect_run_sources(PublicationContract, PublicationCont
 pub fn prepared_effect_preview_dispatch_usage(PreparedEffectPreviewDispatch) -> (Int32, Int32, Int32)
 
 pub fn private_evidence_aad(String, String) -> Bytes?
+
+pub fn private_evidence_physical_record_bytes(Int32, Int32) -> Int32?
 
 pub fn private_evidence_plaintext_limit(Int32) -> Int32
 

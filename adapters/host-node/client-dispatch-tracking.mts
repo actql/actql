@@ -16,7 +16,8 @@ type TrackedEntry<Ref extends DispatchRef> = {
   ref: Ref;
   settled: boolean;
   abort: AbortController;
-  observeStopped?: (outcome: Outcome) => unknown;
+  cancellationRequested?: boolean;
+  observeStopped?: (outcome: Outcome, beforeStart: boolean) => unknown;
   retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   physicalStarted?: boolean;
@@ -44,6 +45,7 @@ type SourceInput = Readonly<{
 }>;
 type DispatchRun = Readonly<{
   signal: AbortSignal;
+  cancellationRequested(): boolean;
   acquireSource(input: SourceInput): unknown;
   beginPhysicalWork(): void;
   observePreEffectFailure(): void;
@@ -51,7 +53,7 @@ type DispatchRun = Readonly<{
 }>;
 type TrackingOptions = Readonly<{
   run(scope: DispatchRun): unknown;
-  observeStopped(outcome: Outcome): unknown;
+  observeStopped(outcome: Outcome, beforeStart: boolean): unknown;
   barrierFailureOutcome?: Outcome;
   returnsAfterConfirmedStop?(cause: unknown): boolean;
   retryStopAfterCancellation?(): boolean;
@@ -110,6 +112,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
       failureStage = 'dispatch_execution';
       return run(Object.freeze({
       signal: entry.abort.signal,
+      cancellationRequested: () => entry.cancellationRequested === true,
       acquireSource({preparedProgram, preparedSource, sourceAccess}: SourceInput) {
         return acquireSource(entry, preparedProgram, preparedSource, sourceAccess, {originalEvidence: true});
       },

@@ -78,12 +78,17 @@ async ({root, directory, run, recordTarball}) => {
     sourceEnvironment, environment}));
   const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS: inputs};
   for (const name of ['NODE_PATH', 'NODE_OPTIONS', 'MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
-  const args = nodeTestArguments(['--test-concurrency=1', 'adapters/host-node/infer-evaluation-public.test.mjs',
-    'adapters/host-node/source-multi-infer-evidence-public.test.mjs']);
-  args[1] = '--test-reporter=' + pathToFileURL(join(root, 'scripts/test-execution-reporter.mjs')).href;
-  const stdout = run(process.execPath, args, {cwd: root, env: runtimeEnv, timeout: 600000});
-  assertAllTestsPassed('node', process.execPath, args, {status: 0, stdout});
-  console.log(stdout.trimEnd());
+  const deadline = performance.now() + 600000;
+  for (const file of ['adapters/host-node/infer-evaluation-public.test.mjs',
+    'adapters/host-node/source-multi-infer-evidence-public.test.mjs']) {
+    const args = nodeTestArguments([file]);
+    args[1] = '--test-reporter=' + pathToFileURL(join(root, 'scripts/test-execution-reporter.mjs')).href;
+    const timeout = Math.floor(deadline - performance.now());
+    assert(timeout > 0, 'Packed INFER evaluation deadline exhausted');
+    const stdout = run(process.execPath, args, {cwd: root, env: runtimeEnv, timeout});
+    assertAllTestsPassed('node', process.execPath, args, {status: 0, stdout});
+    console.log(stdout.trimEnd());
+  }
   const receipts = [];
   for (const transport of ['local', 'https']) for (const mode of ['disabled', 'sampling-zero']) {
     const receipt = JSON.parse(await readFile(join(directory, `evaluation-${transport}-${mode}.json`), 'utf8'));

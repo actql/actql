@@ -303,7 +303,7 @@ pub fn client_captured_task_first_run_rows_wire(
       (candidate.locator.target.key, candidate.locator.body),
     ),
     run_id_locator=Some(candidate.by_id),
-    task_materials=Some(candidate.task_materials),
+    material_chunks=Some(candidate.task_materials.chunks),
     preparing_revision=before.revision,
   )
 }

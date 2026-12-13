@@ -1081,8 +1081,10 @@ fn stored_file_effect_computation_matches(
     evidence_string(receipt.value, "invocation_cid") ==
     Some(invocation.identity) &&
     evidence_object(capture.value, "effect_context") is Ok(context) &&
+    publication_contract_wire_usage(capture)
+    is Some((capture_bytes, capture_nodes, capture_depth)) &&
     evidence_identity_valid(
-      context, "effect_context_cid", max_bytes, max_nodes, max_depth,
+      context, "effect_context_cid", capture_bytes, capture_nodes, capture_depth,
     ) &&
     evidence_object(capture.value, "receipt") is Ok(original) &&
     @json.object_without_field(original, "receipt_identity_cid") is Some(before) &&

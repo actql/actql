@@ -25,14 +25,14 @@ export function projectFileStoreRows101() {
     expectedFiles:Object.freeze(expected.map(Object.freeze))});
 }
 
-export function projectFileStoreMembers17() {
+function projectFileStoreMembers(count: 2 | 17) {
   const body='{"id":1}\n';
-  const files=Array.from({length:17},(_,index)=>({path:`member-${String(index).padStart(2,'0')}.jsonl`,body}));
+  const files=Array.from({length:count},(_,index)=>({path:`member-${String(index).padStart(2,'0')}.jsonl`,body}));
   const effects=Object.fromEntries(files.map((_,index)=>[
     `save${String(index).padStart(2,'0')}`,{command:{from:{result:'content'},
       target:{published_store:{...store}},contract:`command:${connection}.local.files.store.v1`,
-      input:{path:{literal:files[(index*5)%17].path},content:{field:'content'}}}}]));
-  const program={version:'actql/0.1',id:'project-file-store-17definitions-one-row',
+      input:{path:{literal:files[(index*5)%count].path},content:{field:'content'}}}}]));
+  const program={version:'actql/0.1',id:`project-file-store-${count}definitions-one-row`,
     stages:[{id:'source',inputs:{},steps:[
       {values:{schema:{id:{type:'number',nullable:false}},rows:[{id:1}]},as:'seed'},
       {serialize:{format:'jsonl',fields:['id'],name:'one.jsonl',preserve_order:true,
@@ -40,15 +40,23 @@ export function projectFileStoreMembers17() {
       results:{content:{from:'attachment',fields:['name','content','media_type','size_bytes','row_count']}},effects}],
     results:{answer:{from:{stage:'source',result:'content'}}}};
   return Object.freeze({name:program.id,format:'json',source:JSON.stringify(program),
-    inputs:Object.freeze([]),expectedWrites:17,expectedDefinitions:17,resultName:'answer',
+    inputs:Object.freeze([]),expectedWrites:count,expectedDefinitions:count,resultName:'answer',
     expectedProjection:Object.freeze([Object.freeze({name:'one.jsonl',size_bytes:Buffer.byteLength(body),row_count:1})]),
     expectedFiles:Object.freeze(files.map(Object.freeze))});
+}
+
+export function projectFileStoreMembers2() {
+  return projectFileStoreMembers(2);
+}
+
+export function projectFileStoreMembers17() {
+  return projectFileStoreMembers(17);
 }
 
 export const projectFileStoreInventoryAcceptance=Object.freeze({
   // Keep the existing Project Local connector declarations and original
   // operator Account. `source` and `destination` are actual distinct roots;
-  // destination.files is one installed Local STORE owner in both cases.
+  // destination.files is one installed Local STORE owner across the cases.
   installation:'ordinary Project Local files/contents and required STORE approval',
   budgetBytes:512*1024**2,
   // Functional acquisition/Compute headroom, shared by every installed platform.

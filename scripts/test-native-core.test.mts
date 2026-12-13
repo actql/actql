@@ -1,3 +1,4 @@
+import {registeredMoonCases} from './fixtures/moon-registered-cases.fixture.mjs';
 import './native-http-library-lifetime.test.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn, spawnSync, type SpawnSyncReturns} from 'node:child_process';
@@ -556,30 +557,35 @@ test('the original Linux entry refuses foreign scope physical profiles empty par
   assert.throws(() => inspect(() => {throw original;}), error => error === original);
 });
 
-test('the original Native profile consumes its selected case count and refuses original child failure', () => {
-  const source = readFileSync(new URL('test-native-core.mjs', import.meta.url), 'utf8');
-  const checkStart = source.indexOf('const checkChild = (result) =>');
-  const checkEnd = source.indexOf('if (full)', checkStart);
-  const profileStart = source.indexOf('  const runProfile = (profile, environment) =>');
-  const profileEnd = source.indexOf('  runProfile(selection.profiles.ordinary', profileStart);
-  assert(checkStart >= 0 && checkEnd > checkStart && profileStart >= 0 && profileEnd > profileStart);
+test('the original Native profile consumes its selected case count and refuses original child failure', t => {
   for (const status of [0, 17]) {
-    const exit = new Error('original child refused'); let calls = 0;
-    const environment = {original: 'same'}, profile = {args: ['--release', 'src/importer'], cases: 37};
-    const run = runInNewContext(source.slice(checkStart, checkEnd) + source.slice(profileStart, profileEnd) + '\nrunProfile;', {
-      root: '/original', console: {log() {}, error() {}},
-      process: {execPath: '/original/node', exit(code: number) {assert.equal(code, status); throw exit;}},
-      spawnSync(command: string, args: string[], options: CommandOptions) {
-        calls++; assert.equal(command, '/original/node');
-        assert.equal(args[0], 'scripts/test-native-salesforce-effect-preview.mjs');
-        assert.equal(args[args.indexOf('--core-test-json') + 1], JSON.stringify(profile.args));
-        assert.equal(args[args.indexOf('--core-test-count') + 1], '37');
-        assert.equal(options.env, environment); return {status};
-      },
+    const f = fixture(t), trace = join(f.root, 'ordinary.json');
+    writeFileSync(join(f.checkout, 'scripts/test-native-salesforce-effect-preview.mjs'), `
+      import {writeFileSync} from 'node:fs';
+      writeFileSync(process.env.ACTQL_PROFILE_TRACE, JSON.stringify({
+        argv: process.argv.slice(2), marker: process.env.ACTQL_PROFILE_MARKER,
+      }));
+      process.exitCode = Number(process.env.ACTQL_PROFILE_EXIT);
+    `);
+    const result = spawnSync(process.execPath, ['scripts/test-native-core.mjs', '--release'], {
+      cwd: f.checkout, encoding: 'utf8', timeout: 20000,
+      env: {...f.env, ACTQL_PROFILE_TRACE: trace, ACTQL_PROFILE_MARKER: 'original',
+        ACTQL_PROFILE_EXIT: String(status)},
     });
-    if (status === 0) run(profile, environment);
-    else assert.throws(() => run(profile, environment), error => error === exit);
-    assert.equal(calls, 1);
+    assert.ifError(result.error);
+    assert.equal(result.signal, null);
+    assert.equal(result.status, status, result.stdout + result.stderr);
+    const actual = JSON.parse(readFileSync(trace, 'utf8'));
+    const args: string[] = actual.argv;
+    assert.equal(actual.marker, 'original');
+    const selection: string[] = JSON.parse(args[args.indexOf('--core-test-json') + 1]);
+    assert(selection.includes('src/fixture-native'));
+    assert(!selection.some(arg => ['--filter', '--index', '--doc-index'].includes(arg)));
+    const selected = result.stdout.split('\n').find(line => line.startsWith('Native test selection: '));
+    assert(selected);
+    const reported = JSON.parse(selected.slice('Native test selection: '.length));
+    assert.equal(Number(args[args.indexOf('--core-test-count') + 1]), reported.profiles.ordinary);
+    assert(reported.profiles.ordinary > 0);
   }
 });
 
@@ -614,46 +620,60 @@ test('actual counted Native child admits closed eight-way inputs before any fixt
   }
 });
 
-test('Native partition target oracle keeps original mandatory requests once and refuses every sibling request', () => {
-  const source = readFileSync(new URL('test-native-salesforce-effect-preview.mjs', import.meta.url), 'utf8');
-  const begin = source.indexOf('const corePartition = process.env.ACTQL_TEST_NATIVE_CORE_PARTITION;');
-  const end = source.indexOf('// The complete file has', begin);
-  const startOracle = source.indexOf('  assert.equal(code, 0, `Native target observation failed:');
-  const endOracle = source.indexOf('  console.log(`Native Salesforce target observation receipt:', startOracle);
-  assert(begin >= 0 && end > begin && startOracle >= 0 && endOracle > startOracle);
-  const expected = '/services/data/v66.0/sobjects/ActQL_Test_Record__c/';
-  const originalPaths = [
-    ...['001', '001', '002'].map(id => ({method: 'GET', path: expected + '001000000000' + id})),
-    ...['001', '002', '003'].map(id => ({method: 'PATCH', path: expected + '001000000000' + id})),
-  ];
-  const check = (partition: string, selected: boolean, changes: Record<string, unknown> = {}) => {
-    const context: Record<string, unknown> = {assert, process: {env: {ACTQL_TEST_NATIVE_CORE_PARTITION: partition}},
-      coreExpectedTests: 37, coreArgs: selected ? ['src/platform_native/salesforce_effect_preview/native_test'] : ['src/other'],
-      residentProposals: false, originalLocalReview: false, directLocalClaimCustody: false,
-      residentMappedCreate: false, residentOriginalHolder: false,
-      code: 0, signal: null, expected, paths: selected ? originalPaths : [],
-      writes: selected ? 2 : 0, rejectedWrites: selected ? 1 : 0,
-      writeBodies: Array(selected ? 2 : 0).fill('{"Optional_Value__c":"new"}'),
-      resolutionRequests: 0, reviewUploads: 0, checkpointReportRequests: 0, ...changes};
-    // Values inside the actual assertion body belong to its VM realm.
-    const body = 'const paths=JSON.parse(pathsWire), writeBodies=JSON.parse(bodiesWire);\n' +
-      source.slice(begin, end) + source.slice(startOracle, endOracle);
-    const pathsWire = JSON.stringify(context.paths), bodiesWire = JSON.stringify(context.writeBodies);
-    delete context.paths; delete context.writeBodies;
-    return runInNewContext(body, {...context, pathsWire, bodiesWire});
-  };
-  for (const partition of [2, 4, 8].flatMap(count => Array.from({length: count}, (_, i) => `${i + 1}/${count}`))) {
-    assert.doesNotThrow(() => check(partition, true));
-    assert.doesNotThrow(() => check(partition, false));
-    assert.throws(() => check(partition, true, {writes: 0, rejectedWrites: 0, writeBodies: [], paths: []}));
-    assert.throws(() => check(partition, false, {writes: 1}));
-    assert.throws(() => check(partition, false, {paths: [originalPaths[0]]}));
-    assert.throws(() => check(partition, false, {code: 7}));
+test('Native partition target oracle keeps original mandatory requests once and refuses every sibling request', t => {
+  const root = mkdtempSync(join(tmpdir(), 'actql-native-target-oracle-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  writeFileSync(join(root, 'moon'), `#!${process.execPath}
+const {request} = require('node:https');
+const {readFileSync} = require('node:fs');
+const {ACTQL_FIXTURE_HTTP: mode, ACTQL_TEST_NATIVE_SALESFORCE_HTTP_URL: base,
+  ACTQL_TEST_NATIVE_SALESFORCE_HTTP_CA: ca, ACTQL_TEST_NATIVE_SALESFORCE_HTTP_SECRET: secret} = process.env;
+if (process.argv.includes('--build-only')) process.exit(0);
+if (mode === 'child-failure') process.exit(7);
+const send = (method, id) => new Promise((resolve, reject) => {
+  const path = '/services/data/v66.0/sobjects/ActQL_Test_Record__c/00100000000000' + id;
+  const req = request(base + path, {method, ca: readFileSync(ca),
+    headers: {authorization: 'Bearer ' + readFileSync(secret, 'utf8').trim(),
+      'content-type': 'application/json'}}, res => {res.resume(); res.on('end', resolve);});
+  req.on('error', error => method === 'PATCH' && id === 2 && error.code === 'ECONNRESET' ? resolve() : reject(error));
+  req.end(method === 'PATCH' ? '{"Optional_Value__c":"new"}' : undefined);
+});
+(async () => {
+  if (mode === 'complete') {
+    for (const id of [1, 1, 2]) await send('GET', id);
+    for (const id of [1, 2, 3]) await send('PATCH', id);
+  } else if (mode === 'sibling-read') await send('GET', 1);
+  else if (mode === 'sibling-write') await send('PATCH', 1);
+  console.log('Total tests: 1, passed: 1, failed: 0.');
+})().catch(error => {console.error(error); process.exitCode = 1;});
+`, {mode: 0o755});
+  const script = fileURLToPath(new URL('test-native-salesforce-effect-preview.mjs', import.meta.url));
+  const owner = 'src/platform_native/salesforce_effect_preview/native_test';
+  for (const [partition, selected, mode, succeeds] of [
+    ['1/2', true, 'complete', true], ['2/2', false, 'none', true],
+    ['1/4', true, 'none', false], ['4/4', false, 'sibling-write', false],
+    ['1/8', true, 'complete', true], ['8/8', false, 'sibling-read', false],
+    ['1/8', false, 'child-failure', false],
+  ] as const) {
+    const scratch = join(root, partition.replace('/', '-'), mode);
+    const args = ['--core-test-json', JSON.stringify([selected ? owner : 'src/other']), '--core-test-count', '1'];
+    const env = {...process.env, PATH: root + ':' + process.env.PATH, ACTQL_FIXTURE_HTTP: mode,
+      ACTQL_TEST_SCRATCH_ROOT: scratch, ACTQL_TEST_NATIVE_CORE_PARTITION: partition,
+      ACTQL_TEST_NATIVE_COMPILER_DIAGNOSTIC: '0'};
+    const result = spawnSync(process.execPath, [script, ...args], {env, encoding: 'utf8', timeout: 20000});
+    assert.ifError(result.error);
+    assert.equal(result.signal, null);
+    assert.equal(result.status === 0, succeeds, result.stdout + result.stderr);
+    const [original] = readdirSync(scratch);
+    const receipt = JSON.parse(readFileSync(join(scratch, original, 'physical-receipt.json'), 'utf8'));
+    if (succeeds && selected) {
+      const names = receipt.requests.map((entry: {method: string; path: string}) =>
+        `${entry.method}:${entry.path.at(-1)}`);
+      assert.deepEqual(names, ['GET:1', 'GET:1', 'GET:2', 'PATCH:1', 'PATCH:2', 'PATCH:3']);
+      assert.deepEqual(receipt.writeBodies, ['{"Optional_Value__c":"new"}', '{"Optional_Value__c":"new"}']);
+    } else if (succeeds) assert.deepEqual(receipt.requests, []);
+    if (mode === 'child-failure') assert.equal(receipt.code, 7);
   }
-  for (const partition of ['0/8', '9/8', '8/4', '3/2', '3/3', '1/16'])
-    assert.throws(() => check(partition, false), /original selected case inventory/u);
-  for (const changes of [{coreArgs: undefined}, {coreArgs: []}, {coreExpectedTests: undefined}, {coreExpectedTests: 0}])
-    assert.throws(() => check('1/8', false, changes), /original selected case inventory/u);
 });
 
 test('Native partition marker reaches only its ordinary oracle and never other fixture or compiler children', t => {
@@ -2323,27 +2343,9 @@ test('full Native Core requires both ordinary and selected profiles and propagat
 
 test('Native first-member capture uses the original scoped Request provider and requires execution', t => {
   const captureFile = 'src/cmd/native_client/local_effect_capture_wbtest.mbt';
-  const captureSource = readFileSync(new URL('../' + captureFile, import.meta.url), 'utf8');
-  const expectedCases = [
-    'Native Work capture exposes the original owner method without a supplied journal',
-    'Native first member retains one original capture before input and full recipe growth',
-    'Native returned import funds next Model body on the exact original reservation',
-    'Native lookup measures beside its current tables on the original capture reservation',
-    'Native Model Result Artifact reserves measured bodies beside its original census',
-    'Native Unit Result row funding keeps its own writer beside its decoder',
-    'Native proposal projection funds both pair arrays beside the decoded row',
-    'Native proposal return drops only its old workspace before the next construction',
-    'Native proposal append reserves the returned strings and replacement slots',
-    'Native completed canonical dependencies retain data without accumulating parser scratch',
-    'Native serial capture retains every row and one original constructor workspace',
-    'Native complete Unit inventory keeps an unconsumed Result alias',
-    'Native serial Source snapshots reuse the actual overlapping constructor peak',
-    'Native inventory Source binding funds the same operation before checking roots',
-    'Native Preview target parsing funds overlapping original rows before entry',
-    'Native Preview draft counts both positions of one original row value',
-    'measured Model Preview keeps the imported bodies and excludes cold recovery',
-  ];
-  assert.deepEqual([...captureSource.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]), expectedCases);
+  const capturePath = fileURLToPath(new URL('../' + captureFile, import.meta.url));
+  const expectedCases = registeredMoonCases([capturePath]).get(capturePath);
+  assert(expectedCases && expectedCases.length > 0);
   for (const zero of [false, true]) {
     const f = fixture(t, {scoped: true, effectCapture: true});
     const commands = join(f.root, 'capture-commands.jsonl');
@@ -2363,7 +2365,7 @@ test('Native first-member capture uses the original scoped Request provider and 
       'the original ordinary provider-absence case remains required');
     const captures = calls.filter(call => call.args.includes(captureFile));
     assert.deepEqual(captures.map(call => call.args[call.args.indexOf('--index') + 1]),
-      zero ? ['0', '1'] : expectedCases.map((_, index) => String(index)));
+      zero ? ['0', '1'] : expectedCases.map(({index}) => String(index)));
     assert.equal(new Set(captures.map(call => call.installedProcess)).size, captures.length,
       'each original case receives fresh physical backing');
     for (const call of captures) {

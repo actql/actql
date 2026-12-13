@@ -11,9 +11,9 @@ import {assessPerformanceEvidence, operationTargets, publicLatencyTarget} from '
 
 const hash = (b: BinaryLike) => createHash('sha256').update(b).digest('hex');
 type FixtureOptions = Pick<Parameters<typeof runNodeProcessBenchmark>[0], 'mode' | 'operation'> &
-  {fail?: string; closeFailure?: string};
+  {fail?: string; closeFailure?: string; cpuAdvancesAfterClose?: boolean};
 async function fixture(t: TestContext, {mode = 'diagnostic', operation = 'cold-existing', fail = '',
-  closeFailure}: Partial<FixtureOptions> = {}) {
+  closeFailure, cpuAdvancesAfterClose = false}: Partial<FixtureOptions> = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-process-collector-test-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const base = join(root, 'consumer/node_modules/@actql/node'); await mkdir(base, {recursive: true});
@@ -40,7 +40,19 @@ export async function open({stateDir}) {
     :text==="SELECT 'é😀' AS label"?[{label:'é😀'}]:text.includes('JOIN rhs')?[{id:1,label:'joined'}]
     :text.includes('SUM(amount)')?[{total:'4.00'}]
     :text.includes('UNION ALL')?[{id:1},{id:2}]:[{id:1}]}),
-  close:async()=>{await event('close');${fail === 'close' ? "throw new Error('cleanup pending');" : ''}
+  close:async()=>{await event('close');
+   ${cpuAdvancesAfterClose ? `
+    const end = process.cpuUsage();
+    let sampled = false;
+    process.cpuUsage = previous => {
+      // Any later sample has advanced beyond both counters at operation start.
+      const advance = sampled ? Math.max(end.user, end.system) + 1 : 0;
+      sampled = true;
+      return {user: end.user + advance - (previous?.user ?? 0),
+        system: end.system + advance - (previous?.system ?? 0)};
+    };
+   ` : ''}
+   ${fail === 'close' ? "throw new Error('cleanup pending');" : ''}
    ${closeFailure === undefined ? '' : `throw ${closeFailure};`}}};
 }`);
   await writeFile(join(base, 'index.mjs'), code, {mode: 0o644});
@@ -91,6 +103,20 @@ test('cold-existing uses initialized same-candidate state then a distinct NEW Ru
   assert(assessment.missing.includes(`${operationTargets['cold-existing'].samples} successful raw samples`));
   assert.equal(assessment.summary.p95Ms, null);
   assert.equal(report.fullAcceptance, false);
+});
+test('process totals and operation deltas use one closing CPU snapshot', async t => {
+  const options = await fixture(t, {cpuAdvancesAfterClose: true});
+  const {latency: [{samples}]} = await runNodeProcessBenchmark(options);
+  assert.equal(samples.length, 3);
+  for (const row of samples) {
+    assert.equal(row.verified, true);
+    const child = row.childObservation!;
+    for (const [total, operation] of [[row.cpuUserUs, child.operationCpuUserUs],
+      [row.cpuSystemUs, child.operationCpuSystemUs]]) {
+      assert(Number.isSafeInteger(operation) && operation! >= 0 && operation! <= total!,
+        `Operation CPU ${operation} falls outside the process total ${total}`);
+    }
+  }
 });
 test('final initialization records thirty real child processes and thirty distinct empty states', async t => {
   const options = await fixture(t, {operation: 'first-init', mode: 'final'});

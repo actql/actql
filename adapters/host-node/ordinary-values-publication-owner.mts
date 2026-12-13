@@ -67,6 +67,16 @@ export async function openOrdinaryValuesPublisher(
     const payloadChildren = new Set<() => Promise<boolean>>();
     const rawObjects = original.store.bindPhysicalObjects!(configuration.maxObjects, configuration.maxObjectBytes);
     let privateEvidence: ReturnType<typeof bindCombinedKeyedRawPublication> | undefined;
+    function openPrivateEvidence(key: Uint8Array | undefined) {
+      const selected = validateConfiguration({...supplied as object, storeAuthorityCid: authorityCid, privateEvidenceKey: key});
+      const {maxObjects, maxObjectBytes} = selected;
+      const child = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
+        privateEvidenceKey: selected.privateEvidenceKey, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
+      rawObjects, assertOwnerCurrent, prepared.directoryBootstrap?.readDirectory,
+      () => original.store.read(rows => rows.namespaceUsage('publication_payload') ?? {bytes: 0n, objects: 0n}));
+      payloadChildren.add(child.close);
+      return child;
+    }
     function rawUsage() {
       if (rawObjects.recoveryRequired) fail('PublicationStoreCleanupPending');
       if (privateEvidence !== undefined) return privateEvidence.usage();
@@ -176,6 +186,28 @@ export async function openOrdinaryValuesPublisher(
         }
       };
     }
+    function preparePayloadReader(requireCurrent: () => undefined, transaction?: true) {
+      assertOwnerCurrent();
+      const child = state.preparePayloadReader(() => {
+        requireCurrent();
+        assertOwnerCurrent();
+        return undefined;
+      }, transaction);
+      let closed = false;
+      let closingReader: Promise<boolean> | undefined;
+      const close = () => {
+        if (closed) return Promise.resolve(true);
+        return closingReader ??= child.close().then(observed => {
+          if (observed.pending) return false;
+          closed = true;
+          payloadChildren.delete(close);
+          return true;
+        }).finally(() => { closingReader = undefined; });
+      };
+      payloadChildren.add(close);
+      return Object.freeze({start: child.start, observeGeneration: child.observeGeneration,
+        withReclamation: child.withReclamation, close, status: () => Object.freeze({pending: !closed})});
+    }
     prepared.phase = 'adopted';
     prepared.recoveryReady = true;
     return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage, withCheckpointEvidenceKey,
@@ -201,41 +233,13 @@ export async function openOrdinaryValuesPublisher(
       bindPrivateEvidence(key: Uint8Array | undefined) {
         assertOwnerCurrent();
         if (privateEvidence !== undefined) fail('PublicationStoreOwnershipLost');
-        const selected = validateConfiguration({...supplied as object, storeAuthorityCid: authorityCid, privateEvidenceKey: key});
-        const {maxObjects, maxObjectBytes} = selected;
-        privateEvidence = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
-          privateEvidenceKey: selected.privateEvidenceKey, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
-        rawObjects, assertOwnerCurrent, prepared.directoryBootstrap?.readDirectory,
-        () => original.store.read(rows => rows.namespaceUsage('publication_payload') ?? {bytes: 0n, objects: 0n}));
-        payloadChildren.add(privateEvidence.close);
-        return privateEvidence;
+        return privateEvidence = openPrivateEvidence(key);
       },
       authorityInScope() {
         assertOwnerCurrent();
         return authorityCid;
       },
-      preparePayloadReader(requireCurrent: () => undefined, transaction?: true) {
-        assertOwnerCurrent();
-        const child = state.preparePayloadReader(() => {
-          requireCurrent();
-          assertOwnerCurrent();
-          return undefined;
-        }, transaction);
-        let closed = false;
-        let closingReader: Promise<boolean> | undefined;
-        const close = () => {
-          if (closed) return Promise.resolve(true);
-          return closingReader ??= child.close().then(observed => {
-            if (observed.pending) return false;
-            closed = true;
-            payloadChildren.delete(close);
-            return true;
-          }).finally(() => { closingReader = undefined; });
-        };
-        payloadChildren.add(close);
-        return Object.freeze({start: child.start, observeGeneration: child.observeGeneration,
-          withReclamation: child.withReclamation, close, status: () => Object.freeze({pending: !closed})});
-      },
+      preparePayloadReader,
       bindPayloadStorage(moon: unknown, requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean) {
         assertOwnerCurrent();
         const publisherCurrent = (): undefined => {
@@ -243,17 +247,18 @@ export async function openOrdinaryValuesPublisher(
           assertOwnerCurrent();
           return undefined;
         };
-        return bindNodeValuesPayloadStorage(moon, original, capacity, publisherCurrent, fundBody, rawUsage, name => {
-          publisherCurrent();
-          const physical = original.observePhysical();
-          const child = state.preparePayloadArea(name, physical.managedRoot, () => {
+        return bindNodeValuesPayloadStorage(moon, original, journal, capacity, publisherCurrent, assertOwnerCurrent,
+          fundBody, rawUsage, name => {
             publisherCurrent();
-            if (original.observePhysical() !== physical) fail('PublicationStoreOwnershipLost');
-            return undefined;
-          });
-          payloadChildren.add(child.close);
-          return child;
-        });
+            const physical = original.observePhysical();
+            const child = state.preparePayloadArea(name, physical.managedRoot, () => {
+              publisherCurrent();
+              if (original.observePhysical() !== physical) fail('PublicationStoreOwnershipLost');
+              return undefined;
+            });
+            payloadChildren.add(child.close);
+            return child;
+          }, preparePayloadReader);
       },
     });
   } catch (primary) {

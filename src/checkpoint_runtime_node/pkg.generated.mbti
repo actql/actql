@@ -22,6 +22,8 @@ pub fn effect_resume_claim_decide(String, String, Double, Double, String, String
 
 pub fn effect_settlement_completion_allowed(String) -> Bool
 
+pub fn effect_source_read_checkpoint_id(String, String) -> String?
+
 pub fn effect_target_read_checkpoint_id(String, Int32) -> String
 
 pub fn model_call_attempt_admit(String, Int32, String, String, Double) -> String

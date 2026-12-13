@@ -449,3 +449,41 @@ test "Submitted intent grammar refuses one byte short before construction" {
   finish_request_result_metadata(owner, input).unwrap()
   abort_request_preparation_after_cleanup(owner).unwrap()
 }
+
+///|
+test "dispatch returns the original after Write and preserves response funding" {
+  let input = [1]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  reserve_request_result_read_construction(owner, input, 1000).unwrap()
+  let original = @resources.ledger_usage(owner.ledger)
+  for index in 1..<=5 {
+    with_request_effect_dispatch_original(owner, input, fund => {
+      guard fund(() => {
+        reserve_request_result_read_construction(owner, input, 2000) is Ok(_)
+      }) else {
+        abort("dispatch original reserve rejected")
+      }
+      reserve_request_result_read_construction(owner, input, 300).unwrap()
+      let in_write = @resources.ledger_usage(owner.ledger)
+      guard in_write.reserved_execution_bytes ==
+        original.reserved_execution_bytes + 2000L + 300L * index.to_int64() else {
+        abort("dispatch original returned during the Write")
+      }
+      true
+    }).unwrap()
+    let returned = @resources.ledger_usage(owner.ledger)
+    assert_eq(
+      returned.reserved_retention_bytes,
+      original.reserved_retention_bytes + 300L * index.to_int64(),
+    )
+    assert_eq(
+      returned.reserved_execution_bytes,
+      original.reserved_execution_bytes + 300L * index.to_int64(),
+    )
+  }
+  abort_request_preparation_after_cleanup(owner).unwrap()
+}

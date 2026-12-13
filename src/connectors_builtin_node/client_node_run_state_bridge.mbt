@@ -22,6 +22,11 @@ extern "js" fn NodeStatusServices::fund_decode(
 ) -> ClientNodeJournalDecodeFunding = "(services) => services.fundDecode"
 
 ///|
+extern "js" fn NodeStatusServices::fund_submission(
+  self : Self,
+) -> ClientNodeJournalDecodeFunding = "(services) => services.fundSubmission"
+
+///|
 extern "js" fn NodeStatusServices::fund_encode(
   self : Self,
 ) -> (Int32, Int32, Int32) -> Bool = "(services) => services.fundEncode"
@@ -48,8 +53,10 @@ fn read_node_saved_status_original(
         current: () => true,
         fund_body: services.fund_body(),
         fund_run: services.fund_decode(),
+        fund_submission: Some(services.fund_submission()),
         fund_nested: services.fund_encode(),
         fund_construction: None,
+        with_dispatch_original: None,
       }
       match
         read_node_effect_resume_original(rows.record_reader(), input, access) {
@@ -154,6 +161,7 @@ pub fn client_restore_journal_saved_run_state(
 pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
+  unresolved_effects : Bool
   prework_cancellation : Bool
 }
 
@@ -250,14 +258,15 @@ fn issue_node_unpublished_run_state(
       !cancelled ||
       !physical_start_claimed ||
       facts.failure_observed ||
-      facts.unresolved_model_calls
+      facts.unresolved_model_calls ||
+      facts.unresolved_effects
     ) {
     return Err(2)
   }
   let unresolved = stop
-    .map(facts => facts.unresolved_model_calls)
+    .map(facts => facts.unresolved_model_calls || facts.unresolved_effects)
     .unwrap_or(false)
-  // Stopping the local worker cannot resolve an entered Model response.
+  // Stopping the local worker cannot resolve an entered Model or Effect response.
   let outcome = match stop {
     Some(_) if unresolved => None
     Some(_) if cancelled => Some(@publication.RunOutcomeStatus::Cancelled)

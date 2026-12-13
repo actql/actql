@@ -16,6 +16,7 @@ struct ClientLocalSavedRunOriginal {
     @checkpoint.CheckpointKind,
   )?
   cancellable_checkpoint : ClientCheckpointJournalRecord?
+  effect_reconciliation_checkpoint : @checkpoint.SealedCheckpoint?
   effect_retirement_checkpoint : @checkpoint.SealedCheckpoint?
   published_effect_preview : String?
   published_captured_model : Bool
@@ -162,7 +163,15 @@ pub fn[E] inspect_client_local_saved_run_reference(
   let materials = match run.effect_material_originals {
     None => None
     Some(wire) =>
-      match read_client_effect_material_journal_packet(wire) {
+      match
+        read_client_effect_material_journal_packet(
+          wire,
+          read,
+          custody_lost,
+          fund_workspace=fund_nested.map(fund => {
+            bytes => fund(bytes.to_int(), 1, 1)
+          }),
+        ) {
         Ok(packet) if packet.matches_run(
             row.key,
             @publication.publication_contract_identity(run.definition),
@@ -174,7 +183,10 @@ pub fn[E] inspect_client_local_saved_run_reference(
     (
       value.is_unapproved_cancellation() ||
       (
-        value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+        (
+          value.artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+          (companion && value.artifact.checkpoint.kind == @checkpoint.EffectSet)
+        ) &&
         value.state.status == @publication.Cancelled &&
         value.resume_intent.map(intent => intent.state) ==
         Some(@checkpoint.ResumeCompleted)
@@ -256,7 +268,10 @@ pub fn[E] inspect_client_local_saved_run_reference(
         )
       ) {
       Some(value)
-    } else if cancellable_kind &&
+    } else if (
+        cancellable_kind ||
+        (!companion && value.artifact.checkpoint.kind == @checkpoint.ReadAccess)
+      ) &&
       value.effect_authorization is Some(_) &&
       value.resume_intent is None &&
       value.unknown_effects.is_empty() &&
@@ -318,6 +333,9 @@ pub fn[E] inspect_client_local_saved_run_reference(
           snapshot: {
             ..snapshot,
             physical_start_unclaimed: !run.physical_start_claimed,
+            effect_start_without_checkpoint: saved_effect_start_without_checkpoint(
+              owner_required, run,
+            ),
             physically_unstarted: !run.physical_start_claimed &&
             (
               owner_required is Some(SavedSourceOwnerRequired) ||
@@ -348,6 +366,18 @@ pub fn[E] inspect_client_local_saved_run_reference(
             )
           }),
           cancellable_checkpoint,
+          effect_reconciliation_checkpoint: checkpoint.bind(value => {
+            if companion &&
+              value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+              value.state.status == @publication.NeedsReconciliation &&
+              value.effect_ledger.any(entry => {
+                entry.state is (@effect.Dispatching | @effect.Unknown)
+              }) {
+              Some(value.artifact)
+            } else {
+              None
+            }
+          }),
           effect_retirement_checkpoint,
           published_effect_preview,
           published_captured_model,
@@ -448,12 +478,13 @@ pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(
       // that belonged to a previous phase of the same Run.
       if self.snapshot.state_original is Some(state) &&
         state.original.status != status &&
-        // Closing a waiting Model updates the Checkpoint and leaves the
+        // Closing a waiting Model or Effect updates the Checkpoint and leaves the
         // earlier execution observation in the submission. Its exact
         // cancelled original authorizes retirement of the Source capture.
         !(source_capture &&
         (status, intent_state, kind)
-        is (Cancelled, None, @checkpoint.ModelInvocation) &&
+        is (Cancelled, None, @checkpoint.ModelInvocation | @checkpoint.EffectSet
+        ) &&
         state.original.status is Running) {
         return None
       }
@@ -490,13 +521,15 @@ pub fn ClientLocalSavedRunOriginal::publication_binding(
 }
 
 ///|
-/// A completed Model Checkpoint and its captured Result are published in one
+/// A completed Model or Effect Checkpoint and its Result are published in one
 /// Write. The submission observation can still be from execution. Source
 /// capture retirement must confirm the published head before using these rows.
 pub fn ClientLocalSavedRunOriginal::published_source_capture_retirement_preimage(
   self : Self,
 ) -> ClientOriginalModelRetirementPreimage? {
-  guard self.published_captured_model &&
+  guard (
+      self.published_captured_model || self.published_effect_preview is Some(_)
+    ) &&
     self.snapshot.state_original is Some(state) &&
     state.original.status is (@publication.Running | @publication.Resuming) &&
     client_saved_submission_run_row(self.snapshot) is Some(run) else {
@@ -542,6 +575,13 @@ pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(
     Some({ checkpoint: Some(entries), .. }) => entries[:]
     _ => []
   }
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::effect_reconciliation_checkpoint(
+  self : Self,
+) -> @checkpoint.SealedCheckpoint? {
+  self.effect_reconciliation_checkpoint
 }
 
 ///|
@@ -752,7 +792,48 @@ pub fn ClientLocalSavedRunOriginal::supports_cancellation(self : Self) -> Bool {
 
 ///|
 pub fn ClientLocalSavedRunOriginal::can_attach(self : Self) -> Bool {
-  self.check_projection() is Ok(_) || self.checkpoint_status_original is Some(_)
+  self.check_projection() is Ok(_) ||
+  self.checkpoint_status_original is Some(_) ||
+  self.observes_saved_effect_state()
+}
+
+///|
+/// A retained observation permits status reads of the same Run without
+/// restoring execution authority or overriding a Model proof requirement.
+fn ClientLocalSavedRunOriginal::observes_saved_effect_state(
+  self : Self,
+) -> Bool {
+  self.support() is Some(SavedEffectOwnerRequired) &&
+  self.snapshot.state_original is Some(state) &&
+  !state.requires_model_proof()
+}
+
+///|
+/// Only the authenticated Run can select a committed publication for this
+/// physical start. Neither the Run nor a retained publication grants dispatch.
+pub fn ClientLocalSavedRunOriginal::claimed_effect_without_checkpoint(
+  self : Self,
+) -> Bool {
+  let (_, run) = self.run()
+  saved_effect_start_without_checkpoint(self.owner_required, run)
+}
+
+///|
+fn saved_effect_start_without_checkpoint(
+  owner_required : ClientLocalSavedRunSupport?,
+  run : ClientRunJournalEncoding,
+) -> Bool {
+  owner_required is Some(SavedEffectOwnerRequired) &&
+  run.physical_start_claimed &&
+  run.checkpoint is None
+}
+
+///|
+/// The physical Result read still checks the publication and deletion fence.
+pub fn ClientLocalSavedRunOriginal::can_read_committed_result(
+  self : Self,
+) -> Bool {
+  self.check_projection() is Ok(_) || self.claimed_effect_without_checkpoint()
 }
 
 ///|

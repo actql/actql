@@ -1,3 +1,4 @@
+import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -89,4 +90,68 @@ for (const n of [31,32,50]) test(`completed JOIN scratch retirement preserves co
     const attached=await db.attach(ref);
     assert.deepEqual(await attached.result('answer').all(),expected);
   } finally {await db.close();await rm(stateDir,{recursive:true,force:true});}
+});
+
+
+test('public Graph check uses the installed law and refuses a missing or foreign law', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-installed-graph-law-'));
+  const child = `
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    import {join} from 'node:path';
+    import {readFile} from 'node:fs/promises';
+    const [stateDir, variant] = process.argv.slice(1);
+    let opened = 0;
+    const originalOpen = fs.openSync;
+    fs.openSync = function(path, ...options) {
+      if (!String(path).endsWith('/spec/dependencies/actql-graph-laws.json')) return originalOpen(path, ...options);
+      opened++;
+      if (variant === 'missing') throw Object.assign(new Error('Graph law unavailable'), {code:'ENOENT'});
+      if (variant === 'foreign') {
+        const alternate = join(stateDir, 'foreign.json');
+        fs.mkdirSync(stateDir, {recursive: true});
+        fs.writeFileSync(alternate, JSON.stringify({value_law_id: 'foreign.graph.law'}));
+        return originalOpen(alternate, ...options);
+      }
+      return originalOpen(path, ...options);
+    };
+    fs.promises.readFile = async (path, ...options) => {
+      if (!String(path).endsWith('/spec/dependencies/actql-graph-laws.json')) return readFile(path, ...options);
+      opened++;
+      if (variant === 'missing') throw Object.assign(new Error('Graph law unavailable'), {code: 'ENOENT'});
+      const value = await readFile(path, ...options);
+      return variant === 'foreign' ? JSON.stringify({...JSON.parse(value), value_law_id: 'foreign.graph.law'}) : value;
+    };
+    syncBuiltinESMExports();
+    let db, refusal;
+    try {
+      const {connectEmbeddedLocal} = await import('./adapters/host-node/embedded-local.mjs');
+      const accountConfiguration = JSON.stringify({version:'actql-execution-account-config/0.1',
+        account_id:'graph-law-test', entries:[{entry_id:'allow', outcome:'allow', principal:{all:true},
+          connection:{all:true}, resource:{all:true}, operation:{all:true}, exclusions:[]}]});
+      db = await connectEmbeddedLocal({mode:'local', owner:'local',
+        installation:{directory:stateDir, authorization:{accountConfiguration}}});
+      const result = await db.check('WITH n AS (SELECT 1 AS node_key), g AS (GRAPH ' +
+        "(NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES))) FROM g |> components(kind: 'weak') |> SELECT component_size",
+        {kind: 'text', scope: 'bound_input', format: 'aql-text'});
+      if (result.outcome !== 'completed' || result.report?.verdict !== 'verified') refusal = result;
+    } catch (error) {refusal = error;} finally {
+      await db?.close();
+      fs.openSync = originalOpen;
+      fs.promises.readFile = readFile;
+      syncBuiltinESMExports();
+    }
+    assert(opened > 0, String(refusal));
+    if (variant === 'original') assert.equal(refusal, undefined);
+    else assert.notEqual(refusal, undefined, variant);
+  `;
+  try {
+    for (const variant of ['original', 'missing', 'foreign']) {
+      const result = spawnSync(process.execPath, ['--input-type=module', '-e', child, join(root, variant), variant],
+        {encoding: 'utf8', timeout: 15000, cwd: process.cwd()});
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, `${variant}: ${result.stdout}${result.stderr}`);
+    }
+  } finally {await rm(root, {recursive: true, force: true});}
 });

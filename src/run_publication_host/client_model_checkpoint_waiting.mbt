@@ -604,7 +604,15 @@ fn[E] read_model_checkpoint_submission(
   }
   original.bind(saved => {
     read_model_effect_material(
-      run_row, run, saved, custody_lost, fund_task_read,
+      run_row,
+      run,
+      saved,
+      (table, key) => {
+        guard current() else { return Err(custody_lost) }
+        read(table, key)
+      },
+      custody_lost,
+      fund_task_read,
     ).map(material => (saved, material))
   })
 }
@@ -614,6 +622,7 @@ fn[E] read_model_effect_material(
   row : ClientJournalPhysicalRow,
   run : ClientRunJournalEncoding,
   saved : ClientSavedSubmissionSnapshot,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   fund : ((Int64) -> Result[Unit, E])?,
 ) -> Result[ClientEffectMaterialJournalPacket?, E] {
@@ -628,15 +637,21 @@ fn[E] read_model_effect_material(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  guard read_client_effect_material_journal_packet(wire) is Ok(material) &&
-    material.matches_run(
-      row.key,
-      @publication.publication_contract_identity(run.definition),
-    ) &&
-    material.matches_submission(saved.record) else {
-    return Err(custody_lost)
-  }
-  Ok(Some(material))
+  read_client_effect_material_journal_packet(
+    wire,
+    read,
+    custody_lost,
+    fund_workspace=Some(reserve),
+  ).bind(material => {
+    guard material.matches_run(
+        row.key,
+        @publication.publication_contract_identity(run.definition),
+      ) &&
+      material.matches_submission(saved.record) else {
+      return Err(custody_lost)
+    }
+    Ok(Some(material))
+  })
 }
 
 ///|

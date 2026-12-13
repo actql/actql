@@ -16,8 +16,8 @@ process.exitCode=await runLocalCheck({root,heavy:false,timeoutSeconds:180,graceS
    })),
  {name:'Independent JS/Python vectors and mutations',command:process.execPath,args:[
   '--input-type=module','-e',
-  "import {runFocusedTests} from './scripts/test-execution.mjs'; process.exitCode=runFocusedTests('node',process.argv.slice(1),{cwd:process.cwd()});",'--',
-  '--test-concurrency=1','scripts/public-wire-language-vectors.test.mjs',
+  "import {runFocusedNodeTestFiles} from './scripts/test-execution.mjs'; process.exitCode=runFocusedNodeTestFiles(process.argv.slice(1),{cwd:process.cwd()});",'--',
+  'scripts/public-wire-language-vectors.test.mjs',
   'scripts/public-wire-language-mutations.test.mjs','scripts/python-client-wire-codec.test.mjs',
  ],env},
  {name:'Actual Native production codec vectors',command:process.execPath,

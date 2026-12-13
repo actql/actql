@@ -54,6 +54,7 @@ pub struct EffectfulFinalRunEvidence {
   priv manifest : PublicationContract
   priv declared_results : Array[String]
   priv captured_run : PublicationContract
+  priv captured_extent : (Int32, Int32, Int32)?
   priv final_receipt : PublicationContract
   priv outcomes : EffectSetApplyReceiptEvidence
 }
@@ -147,6 +148,7 @@ pub fn admit_retained_effectful_final_run_evidence(
     manifest,
     declared_results,
     captured_run,
+    captured_extent: computation.bind(value => value.captured_extent),
     final_receipt,
     outcomes,
   })
@@ -1145,6 +1147,7 @@ fn issue_retained_effectful_final_run(
     manifest: original.manifest,
     declared_results,
     captured_run: original.captured_run,
+    captured_extent: computation.captured_extent,
     final_receipt,
     outcomes,
   })

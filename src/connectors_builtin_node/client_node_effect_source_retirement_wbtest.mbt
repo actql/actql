@@ -196,8 +196,6 @@ test "the Effect holding entry skips published and fenced originals before loadi
     65536,
     64,
   ).unwrap()
-  let capacity : ClientNodePublicationCapacity = { bytes: 4096L, objects: 2L, }
-  let files = client_bind_node_model_evidence_files(journal, root, capacity).unwrap()
   let scope : ClientNodeEffectSourceRetirementScope = {
     namespace_id: "source-free-policy-scope",
     authority_scope_cid: scope_cid,
@@ -206,12 +204,14 @@ test "the Effect holding entry skips published and fenced originals before loadi
     max_record_bytes,
   }
   let access : ClientNodeEffectJournalAccess = {
+    with_dispatch_original: None,
     current: () => true,
     fund_body: _ => true,
     fund_construction: None,
     fund_run: (_, _, _, _, _, _) => {
       abort("Published input attempted to restore a Run")
     },
+    fund_submission: None,
     fund_nested: (_, _, _) => {
       abort("Published input attempted to read nested Run material")
     },
@@ -224,12 +224,8 @@ test "the Effect holding entry skips published and fenced originals before loadi
     with_captured_sources: (_, _, _) => {
       abort("Published input attempted to restore shared evidence")
     },
-    storage: {
-      key: b"",
-      files,
-      max_record_bytes,
-      remaining_capacity: () => capacity,
-      fund: _ => abort("Published input attempted to open encrypted evidence"),
+    fund_capture: _ => {
+      abort("Published input attempted to open encrypted evidence")
     },
     live: _ => false,
     stopped: _ => {
@@ -437,6 +433,7 @@ extern "js" fn effect_retirement_test_files(
   #|        return {status: 0, device, inode, size};
   #|      } catch (err) { if (err.code === 'ENOENT') return {status: 1}; throw err; }
   #|    },
+  #|    inspectFileDirectory() { return {status: 1}; },
   #|    reclaimFileGeneration(root, name) {
   #|      if (failUnlink) return {status: 2};
   #|      fs.unlinkSync(path.join(root, name));
@@ -992,4 +989,101 @@ test "retiring an earlier Effect holding leaves the shared payload and reservati
   assert_eq(original_model_state_test_footprint(database)[1:].to_owned(), [
     0, 0, 0,
   ])
+}
+
+///|
+test "aborted result reclamation returns only an exact unpublished generation's capacity" {
+  for replaced in [false, true] {
+    let root = model_state_test_directory()
+    defer remove_model_state_test_directory(root)
+    let database = open_original_model_state_test_database(
+      root, "fixture", b"Run",
+    )
+    defer close_original_model_state_test_database(database)
+    let seeded = seed_effect_source_reclamation(database)
+    let request = @payload.publication_payload_record_request(seeded.record)
+    let key = seeded.payload.key
+    let name = @payload.publication_payload_object_name(request)
+    let generation = observed_effect_retirement_generation(
+      create_effect_retirement_test_file(root, name),
+    ).unwrap()
+    let record = seeded.record
+    @payload.commit_publication_payload_transition(
+      @payload.prepare_publication_payload_reserved(record).unwrap(),
+      true,
+    ).unwrap()
+    |> ignore
+    @payload.commit_publication_payload_transition(
+      @payload.prepare_publication_payload_writing(record).unwrap(),
+      true,
+    ).unwrap()
+    |> ignore
+    @payload.commit_publication_payload_transition(
+      @payload.prepare_publication_payload_owned(record, {
+        device: generation.device,
+        inode: generation.inode,
+      }).unwrap(),
+      true,
+    ).unwrap()
+    |> ignore
+    set_effect_retirement_test_payload(
+      database,
+      key,
+      @payload.publication_payload_record_revision(record),
+      @utf8.encode(
+        @payload.publication_payload_record_durable_json(record).unwrap(),
+      ),
+    )
+    let allocation = @payload.encode_publication_payload_allocation(
+      @payload.prepare_publication_payload_allocation_name(request, 1L),
+      Some({ device: 1UL, inode: 2UL, }),
+    )
+    add_original_model_state_test_row(
+      database,
+      @payload.publication_payload_allocation_namespace(),
+      key,
+      allocation,
+    )
+    let original : ClientNodeValuesResultPayload = {
+      request,
+      record,
+      confirm_digest: _ => panic(),
+      start_replay: () => panic(),
+      bind_result: Some((_, _, _, _) => panic()),
+      effect_source: None,
+      effect_dependency_digest: None,
+      allocation_owner: Some((0, allocation)),
+      replay: Finished,
+    }
+    if replaced {
+      preserve_effect_retirement_test_file(root, name)
+      ignore(create_effect_retirement_test_file(root, name))
+    }
+    let journal = original_model_state_test_journal(
+      database,
+      bind_original_model_state_test_points(database),
+      "",
+    )
+    let outcome = client_reclaim_node_aborted_result_payload(
+      journal,
+      original,
+      effect_retirement_test_files(false),
+      effect_retirement_test_root(root),
+      () => (),
+    )
+    if replaced {
+      assert_true(outcome is Err(_))
+      assert_true(effect_retirement_test_file_present(root, name))
+      assert_eq(original_model_state_test_footprint(database)[1:].to_owned(), [
+        1, 1, 742,
+      ])
+    } else {
+      assert_true(outcome is Ok(_))
+      assert_false(effect_retirement_test_file_present(root, name))
+      assert_eq(@payload.publication_payload_record_state(record), Reclaimed)
+      assert_eq(original_model_state_test_footprint(database)[1:].to_owned(), [
+        0, 0, 0,
+      ])
+    }
+  }
 }

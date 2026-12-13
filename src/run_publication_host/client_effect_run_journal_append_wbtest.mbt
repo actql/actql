@@ -200,12 +200,17 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_eq(write.guards.length(), 1)
   assert_eq(write.guards[0].namespace_name, "client_submitted_intents")
   assert_eq(write.guards[0].row.body, before.body)
-  assert_eq(write.mutations.length(), 5)
+  assert_eq(write.mutations.length(), 6)
   assert_eq(write.mutations[0].expected_revision, Some(issued_revision))
   assert_eq(write.mutations[1].body, body)
   assert_eq(write.mutations[3].target.key, locator.0)
-  assert_eq(write.mutations[4].expected_revision, Some(before.revision))
-  assert_eq(write.mutations[4].body, ready)
+  assert_eq(
+    write.mutations[4].target.namespace_name,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+  )
+  assert_eq(write.mutations[4].body, @utf8.encode(wire))
+  assert_eq(write.mutations[5].expected_revision, Some(before.revision))
+  assert_eq(write.mutations[5].body, ready)
   if !normalized {
     let wires : ClientEffectRunExplanationWires = {
       compiled_plan: "{}",
@@ -230,9 +235,9 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       .unwrap()
       .write_plan(locators)
       .unwrap()
-    assert_eq(extended.mutations.length(), 6)
-    let original = extended.mutations[4]
-    assert_eq(extended.mutations[5].body, ready)
+    assert_eq(extended.mutations.length(), 7)
+    let original = extended.mutations[5]
+    assert_eq(extended.mutations[6].body, ready)
     let point = client_effect_run_explanation_point(request)
     assert_eq(original.target.namespace_name, point.namespace_name)
     assert_eq(original.target.key, point.key)
@@ -292,13 +297,13 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   ).unwrap()
   assert_eq(offer.guards[1].namespace_name, "client_submission_epoch")
   assert_eq(offer.guards[1].row.body, authority.body)
-  assert_eq(offer.mutations[5].expected_revision, Some(authority.revision))
-  assert_eq(offer.mutations[5].body, epoch_authority_fixture_body("1500"))
+  assert_eq(offer.mutations[6].expected_revision, Some(authority.revision))
+  assert_eq(offer.mutations[6].body, epoch_authority_fixture_body("1500"))
   assert_eq(
-    offer.mutations[6].target.namespace_name,
+    offer.mutations[7].target.namespace_name,
     CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
   )
-  assert_eq(offer.mutations[6].target.key, client_request_scope_cid(request))
+  assert_eq(offer.mutations[7].target.key, client_request_scope_cid(request))
   let successor = Array::from_fixed_array(offer.mutations).map(mutation => {
     let revision = mutation.successor_revision()
     (
@@ -402,6 +407,27 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     node_claim,
   )
   assert_eq((predecessor.revision, predecessor.body), (1L, dispatch_body))
+  let source_capture_run = node_claim
+    .effect_source_capture_original(request, definition)
+    .unwrap()
+  assert_eq(
+    (
+      source_capture_run.key,
+      source_capture_run.revision,
+      source_capture_run.body,
+    ),
+    (predecessor.key, predecessor.revision + 1L, claim_body),
+  )
+  assert_true(
+    node_dispatch.effect_source_capture_original(request, definition) is None,
+  )
+  assert_true(
+    node_claim.effect_source_capture_original(
+      { ..request, caller_request_id: "another-request", },
+      definition,
+    )
+    is None,
+  )
   let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
     claim_body,
   ).unwrap()
@@ -438,6 +464,19 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(row.checkpoint is None)
   let packet = read_client_effect_material_journal_packet(
     row.effect_material_originals.unwrap(),
+    (namespace_name, key) => {
+      inventory_read(
+        candidate.material_chunks.map(chunk => {
+          (
+            CLIENT_TASK_MATERIAL_NAMESPACE,
+            inventory_row(chunk.0, @utf8.encode(chunk.1)),
+          )
+        }),
+        namespace_name,
+        key,
+      )
+    },
+    "material custody lost",
   ).unwrap()
   assert_eq(packet.materials_wire, wire)
   assert_eq(packet.submission_reference, reference.wire)
@@ -680,7 +719,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     configuration_cid: Some("sha256:" + "5".repeat(64)),
   }
   let (target_plan, target_waiting) = node_claim
-    .prepare_effect_target_waiting(
+    .prepare_effect_read_waiting(
       target,
       target_approval,
       resume_binding,
@@ -745,7 +784,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     is Err(Checkpoint(UnsupportedReview)),
   )
   assert_true(
-    node_dispatch.prepare_effect_target_waiting(
+    node_dispatch.prepare_effect_read_waiting(
       target,
       target_approval,
       resume_binding,
@@ -901,6 +940,11 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     ("client_effect_custody", witness),
     ("client_checkpoint_id_index", cp_location),
   ]
+  for entry in successor {
+    if entry.0 == CLIENT_TASK_MATERIAL_NAMESPACE {
+      actual_rows.push(entry)
+    }
+  }
   let early_rows = actual_rows.copy()
   early_rows[2] = ("client_runs", inventory_row(key, body))
   let selected_policy = (
@@ -1042,6 +1086,83 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_false(active.owns_resume_claim("original-intent", previous))
   assert_false(active.owns_resume_claim("another-intent", current))
   assert_true(active.owns_resume_claim("original-intent", current))
+  let source_original = hosted_waiting.checkpoint.artifact.checkpoint
+  let source = @checkpoint.seal_checkpoint(
+    {
+      ..source_original,
+      checkpoint_id: @checkpoint.effect_source_read_checkpoint_id(
+        resumed.run_id,
+        source_original.required_artifact_cid,
+      ).unwrap(),
+      kind: @checkpoint.ReadAccess,
+      phase: @checkpoint.Preflight,
+      requirements: [@checkpoint.InvocationScopeApproved],
+    },
+    cp_limits,
+  ).unwrap()
+  let before_source_read = {
+    ..active,
+    checkpoint: {
+      ..active.checkpoint,
+      artifact: source,
+      effect_ledger: [],
+      effect_authorization: active.checkpoint.effect_authorization.map(authorization => {
+        ..authorization,
+        requested_claims: [],
+      }),
+    },
+    companion: false,
+  }
+  let after_source_read = {
+    ..before_source_read,
+    checkpoint: {
+      ..before_source_read.checkpoint,
+      source_read_entered_generation: Some(2L),
+    },
+  }
+  assert_true(
+    before_source_read.prepare_resume(
+      "next-owner",
+      2001L,
+      1000L,
+      active.checkpoint.binding,
+      (_, _, _) => Ok(()),
+    )
+    is Ok(ReserveEffectResume(_)),
+  )
+  assert_true(
+    after_source_read.prepare_resume(
+      "next-owner",
+      2001L,
+      1000L,
+      active.checkpoint.binding,
+      (_, _, _) => Ok(()),
+    )
+    is Ok(EffectResumeBusy),
+  )
+  let target_active = {
+    ..active,
+    companion: false,
+    checkpoint: {
+      ..active.checkpoint,
+      artifact: target,
+      effect_authorization: Some(target_approval),
+    },
+  }
+  fn stopped_read(original : ClientEffectClosedOriginal, claim, sampled) {
+    original.prepare_stopped_read_resume("original-intent", claim, sampled, (
+      _,
+      _,
+      _,
+    ) => Ok(()))
+  }
+  assert_true(stopped_read(active, current, 1999L) is Err(InvalidOriginal))
+  assert_true(
+    stopped_read(target_active, previous, 1999L) is Err(InvalidOriginal),
+  )
+  assert_true(
+    stopped_read(target_active, current, 2000L) is Err(ResumeFenceStale),
+  )
   let snapshot = { ..hosted_waiting.submission, run: Some(waiting), }
   let stop_binding = active.checkpoint.binding
   assert_true(
@@ -1153,6 +1274,70 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       revoked_binding=Some(changed_binding),
     )
     is Err(ResumeFenceStale),
+  )
+  let cancelled_run = {
+    ..hosted_waiting.run,
+    cancellation_head: Some(cancellation_journal_head_fixture),
+  }
+  let logical_scope = client_request_logical_scope(cancelled_run.request)
+  let preview = partial_review.checkpoint.required_artifact_cid
+  let correlation = "\"1\""
+  let dispatch_key = @effect.prepare_effect_dispatch_key(
+    logical_scope, preview, correlation, 128, 16, 4,
+  ).unwrap()
+  let locator = @effect.prepare_logical_item_locator(
+    logical_scope, "program", "unit", "save", correlation, 64, 128, 16, 4,
+  ).unwrap()
+  let basis = @effect.prepare_effect_ledger_basis(
+    logical_scope, locator, dispatch_key, scope, scope, scope, scope, scope, "unavailable",
+    scope, scope,
+  ).unwrap()
+  let (effect_ledger, _) = prepare_effect_ledger_entries(
+    client_request_scope_cid(cancelled_run.request),
+    preview,
+    [{ locator, key: dispatch_key, basis, }],
+    None,
+  ).unwrap()
+  let cancelled : ClientEffectClosedOriginal = {
+    ..settlement,
+    current: Some((waiting, (cancelled_run, policy, observation))),
+    checkpoint: { ..settlement.checkpoint, effect_ledger, },
+  }
+  fn stop_effect(
+    original : ClientEffectClosedOriginal,
+    binding : @checkpoint.ResumeBinding,
+    claim : @checkpoint.ResumeClaim,
+    now : Int64,
+  ) {
+    original.prepare_unsent_refusal(
+      definition_cid,
+      "original-intent",
+      claim,
+      now,
+      (_, _, _) => Ok(()),
+      stop_binding=Some(binding),
+    )
+  }
+  assert_true(
+    stop_effect(cancelled, stop_binding, current, 1999L)
+    is Ok((ClosedUnsentEffect({ status: @publication.Cancelled, .. }), Some(_))),
+  )
+  assert_true(
+    stop_effect(cancelled, changed_binding, current, 1999L)
+    is Ok((EffectNoLongerResuming, None)),
+  )
+  for (claim, now) in [(previous, 1999L), (current, 2000L)] {
+    assert_true(
+      stop_effect(cancelled, stop_binding, claim, now) is Err(ResumeFenceStale),
+    )
+  }
+  let cancelled_uncertain : ClientEffectClosedOriginal = {
+    ..cancelled,
+    checkpoint: uncertain.checkpoint,
+  }
+  assert_true(
+    stop_effect(cancelled_uncertain, stop_binding, current, 1999L)
+    is Ok((EffectAlreadyEntered, None)),
   )
   let proof = first_effect_fixture_rejection_proof(
     partial_review, definition_cid, "reviewer", at, cp_limits,
@@ -1422,7 +1607,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   }
   let page = client_checkpoint_pending_page(scope, "", 1).unwrap()
   let listing = @encode.writer(8192, 54, 8)
-  let reads : Array[String] = []
+  let reads : Array[(String, String)] = []
   page
   .write(
     listing,
@@ -1434,7 +1619,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         binding,
         cp_location,
         (table, key) => {
-          reads.push(table)
+          reads.push((table, key))
           Ok(indexed.read(table, key))
         },
         row => {
@@ -1455,9 +1640,22 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   )
   .unwrap()
   assert_eq(@encode.finish(listing), "{\"items\":[" + body + "]}")
-  assert_eq(reads, [
-    "client_runs", "client_run_reference_index", "client_submitted_intents", "client_effect_custody",
+  assert_eq(reads.map(pair => pair.0), [
+    "client_runs",
+    "client_run_reference_index",
+    "client_submitted_intents",
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    CLIENT_TASK_MATERIAL_NAMESPACE,
+    "client_effect_custody",
   ])
+  assert_eq(
+    reads
+    .filter(pair => pair.0 == CLIENT_TASK_MATERIAL_NAMESPACE)
+    .map(pair => pair.1),
+    client_task_material_read_keys(client_request_scope_cid(request)),
+  )
   assert_true(view.pending_page_original(until) is None)
   let expired_listing = @encode.writer(8192, 54, 8)
   page
@@ -1863,11 +2061,11 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     Ok(())
   })
   assert_true(
-    prepare_waiting_effect_entries(scope_cid, preview, claims, fund)
+    prepare_effect_ledger_entries(scope_cid, preview, claims, fund)
     is Err(Encoding(CapacityExceeded)),
   )
   assert_true(
-    prepare_waiting_effect_entries(
+    prepare_effect_ledger_entries(
       scope_cid,
       preview,
       [claims[0], claims[0]],
@@ -1879,7 +2077,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     claims[index]
   })
   assert_true(
-    prepare_waiting_effect_entries(scope_cid, "another-preview", bounded, fund)
+    prepare_effect_ledger_entries(scope_cid, "another-preview", bounded, fund)
     is Err(ForeignOriginal),
   )
   assert_eq(quoted, [])
@@ -1896,7 +2094,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
       claim_for(1, "archive", scope, preview),
     ] {
     assert_true(
-      prepare_waiting_effect_entries(
+      prepare_effect_ledger_entries(
         scope_cid,
         preview,
         [claims[0], { ..altered, key, }],
@@ -1905,7 +2103,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
       is Err(ForeignOriginal),
     )
   }
-  let (different_members, _) = prepare_waiting_effect_entries(
+  let (different_members, _) = prepare_effect_ledger_entries(
     scope_cid,
     preview,
     [claims[0], claim_for(0, "archive", scope, preview)],
@@ -1920,7 +2118,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     different_members[0].logical_item_locator_cid,
     different_members[1].logical_item_locator_cid,
   )
-  let (entries, extent) = prepare_waiting_effect_entries(
+  let (entries, extent) = prepare_effect_ledger_entries(
     scope_cid, preview, bounded, fund,
   ).unwrap()
   assert_eq(entries.length(), CLIENT_EFFECT_DISPATCH_RUN_ROWS)
@@ -1935,7 +2133,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
   )
   assert_true(entries.all(entry => entry.state is @effect.Prepared))
   assert_true(
-    prepare_waiting_effect_entries(
+    prepare_effect_ledger_entries(
       scope_cid,
       preview,
       bounded,
