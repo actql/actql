@@ -245,3 +245,26 @@ test "Journal totals track exact rows including zero and signed width" {
     is Err(TotalsOverflow),
   )
 }
+
+///|
+test "journal usage totals select the exact mutation and require one changed row" {
+  assert_true(
+    @capacity_arithmetic.journal_namespace_usage_write(0L, 1L)
+    is InsertNamespaceUsage,
+  )
+  assert_true(
+    @capacity_arithmetic.journal_namespace_usage_write(1L, 1L)
+    is ReplaceNamespaceUsage,
+  )
+  assert_true(
+    @capacity_arithmetic.journal_namespace_usage_write(1L, 2L)
+    is ReplaceNamespaceUsage,
+  )
+  assert_true(
+    @capacity_arithmetic.journal_namespace_usage_write(1L, 0L)
+    is RemoveNamespaceUsage,
+  )
+  assert_false(@capacity_arithmetic.journal_usage_write_confirmed(0L))
+  assert_true(@capacity_arithmetic.journal_usage_write_confirmed(1L))
+  assert_false(@capacity_arithmetic.journal_usage_write_confirmed(2L))
+}

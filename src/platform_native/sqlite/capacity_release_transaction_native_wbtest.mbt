@@ -347,3 +347,16 @@ test "real capacity body refusal keeps its whole SQLite reason after failed roll
     database.close_checked().unwrap()
   }
 }
+
+///|
+test "journal usage write keeps the physical refusal ahead of the affected row count" {
+  assert_true(journal_usage_write_result(0, [101L, 0L, 1L]) is Ok(_))
+  assert_true(journal_usage_write_result(0, [101L, 0L, 0L]) is Err(2))
+  assert_true(journal_usage_write_result(0, [101L, 0L, 2L]) is Err(2))
+  // A finalization refusal wins over zero affected rows, just as for a write
+  // that changed a row. Neither can confirm the caller's transaction.
+  assert_true(journal_usage_write_result(0, [101L, 5L, 0L]) is Err(3))
+  assert_true(journal_usage_write_result(0, [101L, 262L, 1L]) is Err(3))
+  assert_true(journal_usage_write_result(0, [19L, 5L, 0L]) is Err(-1))
+  assert_true(journal_usage_write_result(5, [101L, 0L, 1L]) is Err(5))
+}

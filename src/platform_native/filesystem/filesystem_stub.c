@@ -152,7 +152,6 @@ typedef struct {
   uint64_t inode;
   int64_t size;
   bool ready;
-  bool eof;
   bool finished;
   // 0: not attempted, 1: acknowledged, -1: sticky diagnostic/unconfirmed.
   // A consumed descriptor number is never a retirement acknowledgement.
@@ -1346,7 +1345,7 @@ int32_t actql_native_filesystem_test_observation_mutation(
   actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length,
   int32_t kind
 ) {
-  if (root == NULL || root->fd < 0 || (kind != 1 && kind != 2)) return 0;
+  if (root == NULL || root->fd < 0 || kind < 1 || kind > 3) return 0;
   char *text = actql_copy_text(name, length);
   if (text == NULL || !actql_valid_name(text, (size_t)length)) {free(text); return 0;}
   int descriptor = openat(root->fd, text, O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
@@ -1356,7 +1355,11 @@ int32_t actql_native_filesystem_test_observation_mutation(
   bool valid = fstat(descriptor, &stat) == 0 && S_ISREG(stat.st_mode) && stat.st_size == 3;
   bool changed = false;
   if (valid) {
-    changed = kind == 1 ? fchmod(descriptor, 0600) == 0 : pwrite(descriptor, "xyz", 3, 0) == 3;
+    if (kind == 3) {
+      changed = pwrite(descriptor, "d", 1, 3) == 1;
+    } else {
+      changed = kind == 1 ? fchmod(descriptor, 0600) == 0 : pwrite(descriptor, "xyz", 3, 0) == 3;
+    }
   }
   return close(descriptor) == 0 && changed;
 }
@@ -2374,40 +2377,83 @@ int32_t actql_native_filesystem_writer_close_retaining_files(
   return 0;
 }
 
-int32_t actql_native_filesystem_writer_cancel(
-  actql_native_filesystem_writer *writer
-) {
-  if (writer == NULL) return 0;
-  if (writer->close_result < 0) return -1;
-  if (!writer->ready) return 0;
-  if (writer->cancelled) return 0;
+// Test fixture: consume the descriptor without giving the Owner a close ACK.
+int32_t actql_native_filesystem_test_consume_writer_descriptor(actql_native_filesystem_writer *writer) {
+  return close(writer->fd) == 0;
+}
+
+int32_t actql_native_filesystem_writer_close_observation(actql_native_filesystem_writer *writer) {
+  return writer->close_result;
+}
+
+int32_t actql_native_filesystem_writer_cancelled(actql_native_filesystem_writer *writer) {
+  return writer->cancelled;
+}
+
+int32_t actql_native_filesystem_writer_close_for_cleanup(actql_native_filesystem_writer *writer) {
   writer->cleanup_requested = true;
   writer->sealed = false;
   actql_replace_bounded_error(&writer->error,
     writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, NULL);
-  if (actql_close_writer_file(writer) != 0) return -1;
+  return actql_close_writer_file(writer);
+}
 
-  if (writer->final_name != NULL) {
-    int result = actql_remove_owned_name(
-      writer,
-      writer->final_name,
-      &writer->final_present
-    );
-    if (result != 0) return result;
-  }
-  int result = actql_remove_owned_name(
-    writer,
-    writer->staging_name,
-    &writer->staging_present
-  );
-  if (result != 0) return result;
-  if (actql_sync_root(writer->root) != 0) {
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "sync Store root", errno);
-    return -1;
-  }
-  writer->cancelled = true;
+static const char *actql_writer_cleanup_name(actql_native_filesystem_writer *writer, int32_t final) {
+  return final ? writer->final_name : writer->staging_name;
+}
+
+int32_t actql_native_filesystem_writer_cleanup_name_pending(
+  actql_native_filesystem_writer *writer, int32_t final
+) {
+  return actql_writer_cleanup_name(writer, final) != NULL &&
+    (final ? writer->final_present : writer->staging_present);
+}
+
+int32_t actql_native_filesystem_writer_stat_cleanup_name_once(
+  actql_native_filesystem_writer *writer, int32_t final, uint64_t *observation
+) {
+  struct stat status;
+  if (fstatat(writer->root->fd, actql_writer_cleanup_name(writer, final),
+        &status, AT_SYMLINK_NOFOLLOW) != 0) return errno;
+  observation[0] = (uint64_t)S_ISREG(status.st_mode);
+  observation[1] = (uint64_t)status.st_dev;
+  observation[2] = (uint64_t)status.st_ino;
+  observation[3] = (uint64_t)status.st_size;
   return 0;
+}
+
+int32_t actql_native_filesystem_writer_remove_cleanup_name_once(
+  actql_native_filesystem_writer *writer, int32_t final
+) {
+  return unlinkat(writer->root->fd, actql_writer_cleanup_name(writer, final), 0) == 0
+    ? 0 : errno;
+}
+
+void actql_native_filesystem_writer_ack_cleanup_name(
+  actql_native_filesystem_writer *writer, int32_t final
+) {
+  if (final) writer->final_present = false;
+  else writer->staging_present = false;
+}
+
+int32_t actql_native_filesystem_writer_sync_cleanup_root_once(
+  actql_native_filesystem_writer *writer
+) {
+  return actql_sync_root(writer->root) == 0 ? 0 : errno;
+}
+
+void actql_native_filesystem_writer_ack_cleanup(actql_native_filesystem_writer *writer) {
+  writer->cancelled = true;
+}
+
+int32_t actql_native_filesystem_missing_errno(void) { return ENOENT; }
+
+void actql_native_filesystem_writer_record_cleanup_error(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t operation, int32_t error
+) {
+  actql_replace_bounded_errno_error(&writer->error,
+    writer->root == NULL ? 0 : writer->root->diagnostic_ceiling,
+    (const char *)operation, error);
 }
 
 int64_t actql_native_filesystem_writer_written(
@@ -2603,6 +2649,12 @@ moonbit_bytes_t actql_native_filesystem_reader_open_error(
     reader == NULL ? 0 : reader->diagnostic_ceiling);
 }
 
+void actql_native_filesystem_reader_discard_chunk(actql_native_filesystem_reader *reader) {
+  free(reader->chunk);
+  reader->chunk = NULL;
+  reader->chunk_length = 0;
+}
+
 // Prepare the same bounded buffer before borrowing it across a physical read.
 int64_t actql_native_filesystem_reader_begin_chunk(
   actql_native_filesystem_reader *reader,
@@ -2617,9 +2669,7 @@ int64_t actql_native_filesystem_reader_begin_chunk(
     return -1;
   }
   actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, NULL);
-  free(reader->chunk);
-  reader->chunk_length = 0;
-  reader->eof = false;
+  actql_native_filesystem_reader_discard_chunk(reader);
   reader->chunk = malloc((size_t)max_bytes);
   if (reader->chunk == NULL) {
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "read buffer allocation failed");
@@ -2643,31 +2693,23 @@ void actql_native_filesystem_reader_observe_read_error(
   actql_native_filesystem_reader *reader,
   int32_t error
 ) {
-  free(reader->chunk);
-  reader->chunk = NULL;
+  actql_native_filesystem_reader_discard_chunk(reader);
   actql_replace_bounded_errno_error(&reader->error, reader->diagnostic_ceiling, "read committed file", error);
 }
 
-int32_t actql_native_filesystem_reader_observe_chunk(
-  actql_native_filesystem_reader *reader,
-  int32_t count
+int64_t actql_native_filesystem_reader_generation_size(
+  actql_native_filesystem_reader *reader
 ) {
-  if (count == 0) {
-    free(reader->chunk);
-    reader->chunk = NULL;
-    reader->eof = true;
-    return 0;
-  }
-  if (reader->offset > reader->size ||
-      count > reader->size - reader->offset) {
-    free(reader->chunk);
-    reader->chunk = NULL;
-    actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "generation mismatch");
-    return 1;
-  }
+  return reader->size;
+}
+
+void actql_native_filesystem_reader_retain_chunk(
+  actql_native_filesystem_reader *reader,
+  int32_t count,
+  int64_t next_position
+) {
   reader->chunk_length = count;
-  reader->offset += (int64_t)count;
-  return 0;
+  reader->offset = next_position;
 }
 
 moonbit_bytes_t actql_native_filesystem_reader_chunk(
@@ -2677,12 +2719,6 @@ moonbit_bytes_t actql_native_filesystem_reader_chunk(
   moonbit_bytes_t bytes = moonbit_make_bytes_raw(length);
   if (length > 0) memcpy(bytes, reader->chunk, (size_t)length);
   return bytes;
-}
-
-int32_t actql_native_filesystem_reader_eof(
-  actql_native_filesystem_reader *reader
-) {
-  return reader != NULL && reader->eof;
 }
 
 static int32_t actql_native_filesystem_reader_close_once(

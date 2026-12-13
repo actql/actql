@@ -70,41 +70,27 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_read_journal_capacity_store(
 
 /* Named physical operation values correspond to the independent bindings
  * below. SQLite rows are matched exactly before replacing or deleting. */
-static int32_t actql_journal_usage_write_finish(actql_native_sqlite_database *database,
-    sqlite3_stmt *statement, int code) {
+static void actql_journal_usage_write_finish(actql_native_sqlite_database *database,
+    sqlite3_stmt *statement, int code, int64_t *reply) {
   int64_t changes = 0;
   if (code == SQLITE_OK) {
     code = actql_step_journal_write(database, statement);
-    if (code == SQLITE_DONE) {
-      changes = database->library->changes64(database->database);
-      code = SQLITE_OK;
-    }
+    if (code == SQLITE_DONE) changes = database->library->changes64(database->database);
   }
-  if (statement != NULL) {
-    int finalized = database->library->finalize(statement);
-    if (code == SQLITE_OK) code = finalized;
-  }
-  if (code != SQLITE_OK) {
+  const int finalized = statement == NULL ? SQLITE_OK : database->library->finalize(statement);
+  if ((code != SQLITE_OK && code != SQLITE_DONE) || finalized != SQLITE_OK)
     actql_database_error(database, "canonical Journal usage write refused");
-    return actql_operation_code(code);
-  }
-  return changes == 1 ? 0 : 2;
+  reply[0] = code;
+  reply[1] = finalized;
+  reply[2] = changes;
 }
 
-MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_write_journal_namespace_usage(
-    actql_native_sqlite_database *database, int32_t operation,
+static int32_t actql_write_journal_namespace_usage(
+    actql_native_sqlite_database *database, const char *sql,
     moonbit_bytes_t namespace_name, int32_t namespace_length,
-    int64_t old_count, int64_t old_bytes, int64_t old_objects,
-    int64_t next_count, int64_t next_bytes, int64_t next_objects) {
+    const int64_t *arguments, int32_t argument_count, int64_t *reply) {
   int32_t scope = actql_canonical_capacity_usage_scope(database);
   if (scope != 0) return scope;
-  const char *sql;
-  switch (operation) {
-    case 0: sql = ACTQL_LOCAL_SQLITE_INSERT_CAPACITY_USAGE; break;
-    case 1: sql = ACTQL_LOCAL_SQLITE_REPLACE_CAPACITY_USAGE; break;
-    case 2: sql = ACTQL_LOCAL_SQLITE_DELETE_CAPACITY_USAGE; break;
-    default: return -1;
-  }
   actql_clear_result(database);
   actql_native_sqlite_library *library = database->library;
   sqlite3_stmt *statement = NULL;
@@ -112,22 +98,35 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_write_journal_namespace_usage(
     database->database, sql, -1, &statement, NULL);
   if (code == SQLITE_OK) code = library->bind_text(statement, 1,
     (const char *)namespace_name, namespace_length, SQLITE_STATIC);
-  if (operation != 0) {
-    if (code == SQLITE_OK) code = library->bind_int64(statement, 2, old_count);
-    if (code == SQLITE_OK) code = library->bind_int64(statement, 3, old_bytes);
-    if (code == SQLITE_OK) code = library->bind_int64(statement, 4, old_objects);
-  }
-  if (operation != 2) {
-    int parameter = operation == 0 ? 2 : 5;
-    if (code == SQLITE_OK) code = library->bind_int64(statement, parameter, next_count);
-    if (code == SQLITE_OK) code = library->bind_int64(statement, parameter + 1, next_bytes);
-    if (code == SQLITE_OK) code = library->bind_int64(statement, parameter + 2, next_objects);
-  }
-  return actql_journal_usage_write_finish(database, statement, code);
+  for (int32_t index = 0; code == SQLITE_OK && index < argument_count; index++)
+    code = library->bind_int64(statement, index + 2, arguments[index]);
+  actql_journal_usage_write_finish(database, statement, code, reply);
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_insert_journal_namespace_usage(
+    actql_native_sqlite_database *database, moonbit_bytes_t namespace_name,
+    int32_t namespace_length, const int64_t *next, int64_t *reply) {
+  return actql_write_journal_namespace_usage(database, ACTQL_LOCAL_SQLITE_INSERT_CAPACITY_USAGE,
+    namespace_name, namespace_length, next, 3, reply);
+}
+
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_replace_journal_namespace_usage(
+    actql_native_sqlite_database *database, moonbit_bytes_t namespace_name,
+    int32_t namespace_length, const int64_t *previous_and_next, int64_t *reply) {
+  return actql_write_journal_namespace_usage(database, ACTQL_LOCAL_SQLITE_REPLACE_CAPACITY_USAGE,
+    namespace_name, namespace_length, previous_and_next, 6, reply);
+}
+
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_remove_journal_namespace_usage(
+    actql_native_sqlite_database *database, moonbit_bytes_t namespace_name,
+    int32_t namespace_length, const int64_t *previous, int64_t *reply) {
+  return actql_write_journal_namespace_usage(database, ACTQL_LOCAL_SQLITE_DELETE_CAPACITY_USAGE,
+    namespace_name, namespace_length, previous, 3, reply);
 }
 
 MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_write_journal_capacity_store(
-    actql_native_sqlite_database *database, int64_t previous, int64_t next) {
+    actql_native_sqlite_database *database, int64_t previous, int64_t next, int64_t *reply) {
   int32_t scope = actql_canonical_capacity_usage_scope(database);
   if (scope != 0) return scope;
   actql_clear_result(database);
@@ -142,5 +141,6 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_write_journal_capacity_store(
   if (code == SQLITE_OK) code = library->bind_int64(statement, 5, next);
   if (code == SQLITE_OK) code = library->bind_blob(statement, 6, NULL, 0, SQLITE_STATIC);
   if (code == SQLITE_OK) code = library->bind_blob(statement, 7, NULL, 0, SQLITE_STATIC);
-  return actql_journal_usage_write_finish(database, statement, code);
+  actql_journal_usage_write_finish(database, statement, code, reply);
+  return 0;
 }

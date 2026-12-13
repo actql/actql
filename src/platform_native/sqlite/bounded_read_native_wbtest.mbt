@@ -271,3 +271,64 @@ test "observed scan rejects changed storage type before copying body" {
   assert_true(bounded_readback_empty(database))
   database.close_checked().unwrap()
 }
+
+///|
+test "point query preserves independent statement reuse and original extent admission" {
+  let (library, _, root) = existing_database_fixture()
+  let database = library
+    .open_database(root + "/point-read-cursor.sqlite3", 4L)
+    .unwrap()
+  database.insert_with_body_extent("rows", "長", b"12345", 5L).unwrap()
+  |> ignore
+  database.insert("rows", "a", b"one").unwrap() |> ignore
+  let measured = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  let before = scan_sql_prepares(1)
+  assert_eq(
+    database.read_with_body_limit("rows", "a", 3L).unwrap().body,
+    b"one",
+  )
+  assert_true(
+    database.read_with_body_limit("rows", "a", 2L) is Err(BodyTooLarge),
+  )
+  assert_true(bounded_readback_empty(database))
+  assert_eq(database.scan_after("rows", "").unwrap().key, "a")
+  assert_true(database.read("rows", "長") is Err(Physical(_)))
+  assert_true(bounded_readback_empty(database))
+  assert_true(database.read("rows", "missing") is Err(NotFound))
+  if measured {
+    assert_eq(scan_sql_prepares(1) - before, 2L)
+  }
+  assert_true(database.read_header("rows", "長") is Err(Physical(_)))
+  let header = database.observe_body_extent("rows", "長").unwrap()
+  assert_eq(header.body_bytes, 5L)
+  assert_true(bounded_readback_empty(database))
+  assert_eq(
+    database.read_exact_body_extent("rows", "長", header).unwrap().body,
+    b"12345",
+  )
+  assert_true(
+    database.read_exact_body_extent("rows", "長", { ..header, body_bytes: 4L, })
+    is Err(Collision),
+  )
+  assert_true(bounded_readback_empty(database))
+  assert_true(observed_scan_body_text(database))
+  assert_true(database.observe_body_extent("rows", "長") is Err(Physical(_)))
+  assert_true(
+    database.read_exact_body_extent("rows", "長", header) is Err(Collision),
+  )
+  assert_true(bounded_readback_empty(database))
+  database.close_checked().unwrap()
+}
+
+///|
+test "record cursor close failures retain the original point and scan outcome order" {
+  let found : Result[Unit, NativeSqliteIssue] = Ok(())
+  let missing : Result[Unit, NativeSqliteIssue] = Err(NotFound)
+  let busy : Result[Unit, NativeSqliteIssue] = Err(Busy)
+  assert_true(record_cursor_requires_finish(found, true, false))
+  assert_true(record_cursor_requires_finish(found, false, false))
+  assert_true(record_cursor_requires_finish(missing, true, false))
+  assert_false(record_cursor_requires_finish(missing, false, false))
+  assert_false(record_cursor_requires_finish(busy, true, false))
+  assert_true(record_cursor_requires_finish(busy, false, true))
+}

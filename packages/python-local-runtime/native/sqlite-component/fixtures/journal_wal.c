@@ -10,6 +10,7 @@
 #include "owned_region.h"
 #include "scoped_read.h"
 #include "../../../../../src/platform_native/sqlite/sqlite_stub.c"
+#include "point_read_probe.h"
 #include "record_seed.h"
 #include "../../../../../src/platform_native/remote_journal/inspection_stub.c"
 
@@ -21,9 +22,10 @@ static void close_database(actql_native_sqlite_database *database) {
 }
 
 static void read_original(actql_native_sqlite_database *database) {
-    assert(actql_native_sqlite_database_read(database,
-        (moonbit_bytes_t)"ns", 2, (moonbit_bytes_t)"key", 3) == 0);
-    assert(database->result_revision == 0 && database->result_body_length == 8);
+    point_read_observation row = observe_point_read(database,
+        (moonbit_bytes_t)"ns", 2, (moonbit_bytes_t)"key", 3, 65536);
+    assert(row.status == 0 && row.finished == 0);
+    assert(row.revision == 0 && database->result_body_length == 8);
     assert(memcmp(database->result_body, "original", 8) == 0);
 }
 
@@ -235,8 +237,9 @@ int main(int argc, char **argv) {
             "SELECT body FROM actql_records WHERE namespace='ns'",
             -1, &statement, NULL) == SQLITE_NOMEM);
         assert(statement == NULL);
-        assert(actql_native_sqlite_database_read(writer,
-            (moonbit_bytes_t)"ns", 2, (moonbit_bytes_t)"key", 3) == -1);
+        point_read_observation row = observe_point_read(writer,
+            (moonbit_bytes_t)"ns", 2, (moonbit_bytes_t)"key", 3, 65536);
+        assert(row.status == -1);
         assert(writer->database == original_database && writer->opened);
         assert(library->selected_api == original_api &&
             library->dynamic_library == original_module && library->database_children == 1);
@@ -334,8 +337,9 @@ int main(int argc, char **argv) {
         assert(generic->journal_descriptor_ack == NULL);
         if (command_bounds) {
             unsigned char key[512]; memset(key, 'k', sizeof(key)); key[511] = '0';
-            assert(actql_native_sqlite_database_read(generic,
-                (moonbit_bytes_t)"bounded", 7, key, sizeof(key)) == 0);
+            point_read_observation row = observe_point_read(generic,
+                (moonbit_bytes_t)"bounded", 7, key, sizeof(key), 131072);
+            assert(row.status == 0 && row.finished == 0);
             assert(generic->result_body_length == 131072 && generic->result_body[0] == 'A');
         } else read_original(generic);
         close_database(generic);

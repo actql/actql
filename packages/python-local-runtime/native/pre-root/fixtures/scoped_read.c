@@ -400,7 +400,8 @@ static void fixture_read_original_chunk(actql_native_filesystem_reader *reader) 
     int64_t position = actql_native_filesystem_reader_begin_chunk(reader, 32);
     assert(position == 0);
     int32_t count = actql_native_filesystem_read_at_once(reader, 32, position);
-    assert(count == 11 && actql_native_filesystem_reader_observe_chunk(reader, count) == 0);
+    assert(count == 11 && actql_native_filesystem_reader_generation_size(reader) == 11);
+    actql_native_filesystem_reader_retain_chunk(reader, count, 11);
     assert(actql_native_filesystem_scoped_reader_leave(reader) == 0);
 }
 

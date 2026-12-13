@@ -116,6 +116,33 @@ pub(all) enum JournalReservationTotalsIssue {
 }
 
 ///|
+pub(all) enum JournalNamespaceUsageWrite {
+  InsertNamespaceUsage
+  ReplaceNamespaceUsage
+  RemoveNamespaceUsage
+}
+
+///|
+pub fn journal_namespace_usage_write(
+  previous_count : Int64,
+  next_count : Int64,
+) -> JournalNamespaceUsageWrite {
+  if previous_count == 0L {
+    InsertNamespaceUsage
+  } else if next_count == 0L {
+    RemoveNamespaceUsage
+  } else {
+    ReplaceNamespaceUsage
+  }
+}
+
+///|
+/// A usage row advances only after exactly one target matched the original.
+pub fn journal_usage_write_confirmed(changed : Int64) -> Bool {
+  changed == 1L
+}
+
+///|
 /// Advance the exact namespace inventory by one selected reservation change.
 /// A zero amount still occupies one position. The empty namespace is (0,0,0).
 pub fn journal_reservation_totals_after(

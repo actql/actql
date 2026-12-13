@@ -151,10 +151,6 @@ extern "C" fn writer_seal_ffi(
 
 ///|
 #borrow(writer)
-extern "C" fn writer_cancel_ffi(writer : Writer) -> Int32 = "actql_native_filesystem_writer_cancel"
-
-///|
-#borrow(writer)
 extern "C" fn writer_written_ffi(writer : Writer) -> Int64 = "actql_native_filesystem_writer_written"
 
 ///|
@@ -266,7 +262,19 @@ extern "C" fn filesystem_interrupted_errno_ffi() -> Int32 = "actql_native_filesy
 
 ///|
 #borrow(reader)
-extern "C" fn reader_observe_chunk_ffi(reader : Reader, count : Int32) -> Int32 = "actql_native_filesystem_reader_observe_chunk"
+extern "C" fn reader_generation_size_ffi(reader : Reader) -> Int64 = "actql_native_filesystem_reader_generation_size"
+
+///|
+#borrow(reader)
+extern "C" fn reader_retain_chunk_ffi(
+  reader : Reader,
+  count : Int32,
+  next_position : Int64,
+) -> Unit = "actql_native_filesystem_reader_retain_chunk"
+
+///|
+#borrow(reader)
+extern "C" fn reader_discard_chunk_ffi(reader : Reader) -> Unit = "actql_native_filesystem_reader_discard_chunk"
 
 ///|
 #borrow(reader)
@@ -278,10 +286,6 @@ extern "C" fn reader_observe_read_error_ffi(
 ///|
 #borrow(reader)
 extern "C" fn reader_chunk_ffi(reader : Reader) -> Bytes = "actql_native_filesystem_reader_chunk"
-
-///|
-#borrow(reader)
-extern "C" fn reader_eof_ffi(reader : Reader) -> Bool = "actql_native_filesystem_reader_eof"
 
 ///|
 #borrow(reader)
@@ -664,15 +668,6 @@ pub fn Writer::adopt_name(
 }
 
 ///|
-pub fn Writer::cancel(self : Writer) -> Result[Unit, NativeFilesystemIssue] {
-  match writer_cancel_ffi(self) {
-    0 => Ok(())
-    2 => Err(GenerationMismatch)
-    _ => Err(Cleanup(writer_message(self)))
-  }
-}
-
-///|
 pub fn Writer::written(self : Writer) -> Int64 {
   writer_written_ffi(self)
 }
@@ -906,11 +901,25 @@ pub fn Reader::next(
     failure => -failure == filesystem_interrupted_errno_ffi(),
   )
   match observed {
+    Ok(0) => {
+      reader_discard_chunk_ffi(self)
+      Ok({ bytes: reader_chunk_ffi(self), eof: true, })
+    }
     Ok(count) =>
-      if reader_observe_chunk_ffi(self, count) == 0 {
-        Ok({ bytes: reader_chunk_ffi(self), eof: reader_eof_ffi(self), })
-      } else {
-        Err(GenerationMismatch)
+      match
+        @physical_operations.advance_file_read_offset(
+          position,
+          reader_generation_size_ffi(self),
+          count,
+        ) {
+        Some(next_position) => {
+          reader_retain_chunk_ffi(self, count, next_position)
+          Ok({ bytes: reader_chunk_ffi(self), eof: false, })
+        }
+        None => {
+          reader_discard_chunk_ffi(self)
+          Err(GenerationMismatch)
+        }
       }
     Err(failure) => {
       reader_observe_read_error_ffi(self, -failure)

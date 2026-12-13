@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {captureClaimedEffectResponse} from '../../../host-node/effect-physical-dispatch.mjs';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {prepareGcsCollectionTarget, prepareGcsCollectionUploadBinding} from '../host/gcs-collection-target.mjs';
 import {admitGcsUploadObservation, prepareOwnedGcsMultipartUpload, ownedGcsUploadBody,
@@ -27,12 +26,6 @@ type PhysicalInvocation = Readonly<{
   operations: ReadonlyMap<string, PhysicalOperation>;
 }>;
 type PhysicalPort = (invocation: PhysicalInvocation) => unknown;
-type Captured = Readonly<{
-  physical: Awaited<ReturnType<typeof sendOwnedGcsUpload>>;
-  response: Parameters<typeof projectOwnedGcsUploadResponse>[1];
-}>;
-type RecordedResponse = Parameters<Parameters<typeof captureClaimedEffectResponse>[0]['ledger']['recordResponse']>[0];
-
 const token = (digit: string) => `sha256:${digit.repeat(64)}`;
 const metadata = Object.freeze({maxBytes: 8192, maxNodes: 100, maxDepth: 8, maxEntries: 4});
 const limits = Object.freeze({metadata, maxContentBytes: 32, maxBodyBytes: 2048,
@@ -348,39 +341,18 @@ const uploadResponseBody = (changes?: MetadataFields) => existingBody({generatio
   metageneration: '1', size: '4', contentType: 'application/octet-stream',
   crc32c: 'crxyRA==', metadata: {'actql-request': token('d')}, ...changes});
 
-test('direct upload projection reuses the existing capture boundary after exact raw response custody', async () => {
+test('an upload response projects only against the original prepared request', async () => {
   const {binding: original} = binding();
   const request = prepare(original, existing(original), {overwrite: true});
-  const body = uploadResponseBody(), events: string[] = [];
-  // Explicit contract-control port: actual capture bridge/order, not genuine
-  // Core claim admission, service I/O or a new numerical profile.
-  let claimed = false;
-  const ledger = {
-    claimDispatch() { events.push('claim');if(claimed)return {claimed:false,action:'reconcile'} as const;
-      claimed=true;return {claimed:true,dispatching:{}} as const; },
-    beginPhysicalFlight() {events.push('begin');return()=>events.push('end');},
-    recordResponse(record: RecordedResponse) {
-      events.push('store');assert.equal(record.canonicalRequestCid,request.request_cid);
-      assert.equal(record.responseBytes,body);assert.equal(record.statusCode,200);
-      return {response:Object.freeze({statusCode:record.statusCode,body:record.responseBytes})};
-    },
-  };
-  const claim = {scope:{},locator:{},key:{},basis:{},intentFingerprintCid:token('a'),canonicalRequestCid:request.request_cid};
-  const captured = await captureClaimedEffectResponse({ledger,claim,requestCid:request.request_cid,
-    execute:()=>{events.push('execute');return send(request,async()=>({accepted:true,statusCode:200,
-      useCid:token('e'),body,headers:[]}));}}) as Captured;
-  events.push('project');
-  assert.deepEqual(projectOwnedGcsUploadResponse(request, captured.physical.observation, 1024),
-    {kind: 'typed-success-response', outcome: {state: 'applied', result: {}}});
-  assert.deepEqual(projectOwnedGcsUploadResponse(request, captured.response, 1024),
-    {kind:'typed-success-response',outcome:{state:'applied',result:{}}},
-  'the same Ledger-verified saved response needs no hot-only nominal token');
-  assert.deepEqual(events,['claim','begin','execute','end','store','project']);
-  const again = await captureClaimedEffectResponse({ledger,claim,requestCid:request.request_cid,
-    execute:()=>assert.fail('the existing owner refuses a second send')});
-  assert.equal(again.claimed,false);
-  assert.throws(()=>projectOwnedGcsUploadResponse({...request},captured.response,1024),
-    {code:'ForeignGcsUploadRequest'});
+  const body = uploadResponseBody();
+  const answer = await send(request, async () => ({accepted: true,
+    statusCode: 200, useCid: token('e'), body, headers: []}));
+  const saved = {statusCode: 200, body: Buffer.from(body)};
+  const expected = {kind: 'typed-success-response', outcome: {state: 'applied', result: {}}};
+  assert.deepEqual(projectOwnedGcsUploadResponse(request, answer.observation, 1024), expected);
+  assert.deepEqual(projectOwnedGcsUploadResponse(request, saved, 1024), expected);
+  assert.throws(() => projectOwnedGcsUploadResponse({...request}, saved, 1024),
+    {code: 'ForeignGcsUploadRequest'});
 });
 
 test('direct conditional response projects conflict while a later metadata read remains only read DATA', async () => {

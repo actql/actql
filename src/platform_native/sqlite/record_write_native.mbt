@@ -52,7 +52,7 @@ fn Database::write_record(
   }
   let maximum = match extent {
     Some(bytes) => bytes
-    None => scan_body_limit_ffi(self)
+    None => cursor_body_limit_ffi(self)
   }
   match mutation.admit(maximum, body.length().to_int64()) {
     Ok(_) => ()

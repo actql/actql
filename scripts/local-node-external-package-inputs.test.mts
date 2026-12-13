@@ -22,7 +22,7 @@ import {localNodePackageInputs,
 import {buildLocalNodeAdapters, inspectExternalLocalNodeAdapterGraph} from './build-local-node-adapters.mjs';
 import {buildExternalLocalNodeRuntime} from './build-runtime-packages.mjs';
 import {ownHttpRequest} from '../adapters/host-common/http-exchange.mjs';
-import {fixtureHttpValidation} from '../adapters/host-common/fixtures/credential-http.fixture.mjs';
+import {fixtureCommonRuntime, fixtureHttpValidation} from '../adapters/host-common/fixtures/credential-http.fixture.mjs';
 import {receive} from '../adapters/site-node/https-credential-response.mjs';
 import {prepareInstalledStandardCreatePlanRecipe, prepareInstalledEffectManagedPlan}
   from '../adapters/host-node/installed-effect-plan.mjs';
@@ -579,7 +579,7 @@ for (const mode of ['ok', 'hold', 'lost-response']) {
       ...(effect ? {body: '{"key":"original","note":"literal note"}'} : {}),
       requestBytes: effect ? Buffer.byteLength('{"key":"original","note":"literal note"}') : 0,
       secret: 'fixture-only-token', headers: [], signal: controller.signal,
-      maxResponseBytes: 4096, binding, observeResponseBytes: count => {charges.push(count);}},
+      maxResponseBytes: 4096, responseLimits: fixtureCommonRuntime, binding, observeResponseBytes: count => {charges.push(count);}},
     code => {throw Object.assign(new Error(code), {code});});
     pending.then(value => {outcome = {kind: 'resolved', value};}, error => {outcome = {kind: 'rejected', error};});
     const request = binding.request!;

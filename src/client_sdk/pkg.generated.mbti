@@ -7,9 +7,17 @@ import {
 }
 
 // Values
+pub fn classify_host_http_failure(String, Int32, String?) -> HostHttpFailure
+
 pub fn control_response_wire_limit() -> Int32
 
 pub fn count_control_response_bytes(Double, Double, Double) -> Double?
+
+pub fn host_http_response_succeeded(Int32) -> Bool
+
+pub fn host_http_traceparent(String, String, Double) -> String?
+
+pub fn host_operation_is_submission(String) -> Bool
 
 pub fn make_wait_request(RunReference, @json.Json, @json.Json) -> Result[RunObservationRequest, WaitRequestIssue]
 
@@ -39,6 +47,12 @@ pub(all) enum ClientReplyIssue[Cause] {
 pub(all) enum ClientTransportIssue[Cause] {
   InterruptedOrUnconfirmed(Cause)
   TransportFailed(Cause)
+}
+
+pub(all) enum HostHttpFailure {
+  SubmissionUnknown(String)
+  OwnedReadRefusal(String)
+  Refused(String)
 }
 
 pub struct RunObservation {

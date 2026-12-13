@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Calendar request sequencing only. Catalog meaning, original authorization,
 // Credential use, RowRun reservation and physical custody retain their owners.
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -110,7 +111,7 @@ async function execute(original: Prepared, received?: (response: Observation) =>
     // projection failure. Neither failure nor zero rows proves no prior send.
     const charge = await context.callbacks.chargeResponse(response.body);
     await verify();
-    if (!response.accepted || response.statusCode !== 200) fail('CalendarFreeBusyReadRejected');
+    if (!acceptedCredentialResponse(response)) fail('CalendarFreeBusyReadRejected');
     const page = checked(provider.calendarProjectFreeBusy(response.body, query,
       limits.maxResponseBytes, limits.maxNodes, limits.maxDepth, limits.maxCalendars,
       limits.maxRows, limits.maxBodyBytes, limits.maxValueNodes, limits.maxValueTextBytes));
