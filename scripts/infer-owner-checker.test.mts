@@ -25,7 +25,6 @@ import * as originalMoon from
   '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {canonicalText} from './check-canonical-json.mjs';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
-import {openLocalPublicationStore} from '../adapters/store-local/publication-store.mjs';
 import {interceptContentDirectorySync, openCombinedWorkspaceContent}
   from '../adapters/host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {openNodeInferOperation} from '../adapters/host-node/infer-operation.mjs';
@@ -37,8 +36,6 @@ import {inferTaskRunAdmission, inferTaskPublicationPlan} from
   '../adapters/host-node/local-values-plan.mjs';
 import {inferPublicationExecution} from
   '../adapters/host-node/infer-result-publication.mjs';
-import {publishCompletedEffectFreeRun} from
-  '../adapters/host-common/completed-run-publication.mjs';
 
 import type {installNodeModelContinuation} from '../adapters/host-node/installed-model-continuation.mjs';
 import type {TestContext} from 'node:test';
@@ -1340,7 +1337,7 @@ async function issueOwnedInferObservation(operation: InferOperation, control: Pu
   }
 }
 
-test('issued INFER output uses the ordinary retained Result exporter', async t => {
+test('issued INFER output supplies its original Result to the retained publisher', async t => {
   // Publication reads the journal and annotations retained by this SAME
   // Request. A standalone checker token cannot supply either original.
   const preparation = await openFundedClientPreparation({moon, environment: environment()});
@@ -1365,8 +1362,7 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
       connection: {all: true}, resource: {all: true},
       operation: {any_of: ['infer']}, exclusions: []}],
   }));
-  const directory = await mkdtemp(join(tmpdir(), 'actql-infer-result-'));
-  let issued, publication, store, stored;
+  let issued, publication;
   try {
     operation.bindRun(control, admitted);
     operation.bindDispatch(control, {...admitted, account,
@@ -1384,46 +1380,29 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
       binding: publication!.binding, compiled: admitted.compiled,
       preparedProgram: prepared});
     assert.deepEqual(execution.resultInventory.map(item => item.name), ['answer']);
-    store = await openLocalPublicationStore({directory, storeAuthorityCid: scope,
-      capacityBytes: 20 * 1024 * 1024, maxObjectBytes: 10000000, maxObjects: 100,
-      maxContractNodes: 100000, maxContractDepth: 100}, control);
     const plan = publication.plan;
-    stored = await execution.storePublicationResult(0, store, {
-      ...plan.results[0], outputLimits: plan.outputLimits as Parameters<typeof execution.storePublicationResult>[2]['outputLimits'],
+    const retain = {...plan.results[0],
+      outputLimits: plan.outputLimits as Parameters<typeof execution.retainPublicationResult>[1]['outputLimits'],
       contractLimits: plan.contractLimits, runDefinition: plan.runDefinition,
-      invocation: plan.invocation});
-    let text = '';
-    await store.consumeObject(stored.physical.cid, chunk => {
-      text += Buffer.from(chunk).toString('utf8');
-    });
-    assert.deepEqual(JSON.parse(text),
-      [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
-    assert.equal(stored.occurrence.name, 'answer');
-    assert.equal((stored.publication.artifact as {name: string}).name, 'result_artifact');
-    await stored.prepared.release();
-    stored = undefined;
-    const published = await publishCompletedEffectFreeRun({
-      ...plan, execution, store, control, signal: undefined} as unknown as Parameters<typeof publishCompletedEffectFreeRun>[0]);
-    assert.equal(published!.results.length, 1);
-    const key = {namespaceId: 'infer-store', authorityScopeCid: scope,
-      runDefinitionCid: admitted.runDefinition.identity};
-    assert.notEqual(await store.confirmCommittedIndex(key), undefined);
-    const definitionCid = published!.evidence.definitions[0].identity;
-    const chunks: Buffer[] = [];
-    const consumed = await store.consumeCommittedResult(key, definitionCid,
-      request => request.runDefinitionCid === key.runDefinitionCid &&
-        request.resultDefinitionCid === definitionCid,
-      chunk => chunks.push(Buffer.from(chunk)));
-    assert.equal(consumed.rowCount, 1);
-    assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')),
-      [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
+      invocation: plan.invocation};
+    const beforeStorage = new Error('Stop after checking the issued Result');
+    const expected = [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}];
+    // The installed INFER test exercises the actual sealing and cold read.
+    // Stop at that boundary here rather than constructing a fake saved Run or binding.
+    await assert.rejects(execution.retainPublicationResult(0, retain, ({infer}, output, rows) => {
+      assert.ok(infer && output);
+      assert.equal(rows.rows, 1);
+      assert.deepEqual(rows.resultFields, ['id', 'outcome', 'value']);
+      assert.equal(rows.bytes, Buffer.byteLength(canonicalText(expected)));
+      assert.equal(rows.orderedRowsCid, cid(expected));
+      throw beforeStorage;
+    }), error => error === beforeStorage);
     assert.equal(fixture.calls(), 1);
   } catch (error) {
     t.diagnostic(inspect(error, {depth: 5}));
     await (error as CheckerFailure).cleanupHandle?.retry();
     throw error;
   } finally {
-    await stored?.prepared.release();
     if (publication) moon.clientProgramReleaseInferInvocationBinding(publication!.binding);
     if (issued) {
       moon.clientProgramReleaseInferInvocationBinding(issued.binding);
@@ -1431,8 +1410,6 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
         issued.active)), true);
     }
     await operation.close();
-    await store?.close();
-    await rm(directory, {recursive: true, force: true});
   }
 });
 
