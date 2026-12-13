@@ -515,6 +515,47 @@ test('an injected Salesforce Effect Site resumes its approved Set through the co
 test('an observed Salesforce Effect Set resumes its approval through the combined Journal',
   t => approvedSetResumes(t, resources, true, true));
 
+test('an approved Salesforce Effect retries transient recovery on the same Host without duplicate writes',
+  async t => {
+    const x = await setup(t);
+    const {execution, checkpoint} = await heldSet(t, x, 'effect-recovery-retry', true);
+    await answer(t, x, checkpoint, 'approved', execution.ref.authorityScopeCid, true);
+    assert.equal(writesOf(x.installation.org).length, 0);
+
+    let preparations = 0;
+    const instrumentation: RemoteOptions = {configuration: x.configuration, decisionOptions: {leaseMs: 1000}, combinedSite: true,
+      instrument: {hooks: hooks => ({
+        ...hooks,
+        leaseMs: 1000,
+        async prepareJournalRecovery(facts) {
+          preparations++;
+          assert.equal(writesOf(x.installation.org).length, 0);
+          if (preparations === 1) throw new Error('TemporaryProviderPreparationFailure');
+          return hooks.prepareJournalRecovery(facts);
+        },
+      })}};
+    const host = await remoteHost(t, x.installation, x.directory, instrumentation);
+    const original = await (await host.as('owner-token')).attach(execution.ref);
+    const completed = await waitFor(async () => {
+      const state = await original.status();
+      return state.status === 'succeeded' ? state : undefined;
+    });
+    assert.deepEqual(original.ref, execution.ref);
+    assert.equal(completed.run_id, (checkpoint.subject as RunCheckpointSubject).runId);
+    assert.equal(preparations, 2);
+    assert.deepEqual(writesOf(x.installation.org).map(item =>
+      [item.method, item.path!.split('/').slice(-2).join('/')]), ids.map(id => ['PATCH', 'Test_Record__c/' + id]));
+    await host.close();
+
+    const reopened = await remoteHost(t, x.installation, x.directory, instrumentation);
+    const retained = await (await reopened.as('owner-token')).attach(execution.ref);
+    assert.equal((await retained.status()).status, 'succeeded');
+    assert.equal((await retained.status()).run_id, completed.run_id);
+    assert.equal(preparations, 2);
+    assert.equal(writesOf(x.installation.org).length, 2);
+    await reopened.close();
+  });
+
 for (const reopen of [false, true]) {
   test(`an approved Salesforce Effect can be cancelled without a write ${reopen ? 'across a Host restart' : 'on the same Host'}`,
     async t => {
