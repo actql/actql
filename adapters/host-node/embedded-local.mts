@@ -2451,6 +2451,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   // domains as trusted implementation responsibility, NOT zero bytes or RSS.
   const host = preparation?.host ?? {};
   let modelRuntimeClosing = false;
+  let openingRetainedLocalEffectJournal = false;
   let preparedSourceEnvironment: Readonly<{
     moon: Parameters<typeof retireSourceAliasPublicationOriginal>[0];
     environment: Parameters<typeof retireSourceAliasPublicationOriginal>[1];
@@ -3187,7 +3188,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         installationSourcePreparation === undefined) {
       // Adopt and compare the original Account before loading any provider
       // for a Local connection to an already published HTTPS installation.
+      openingRetainedLocalEffectJournal = true;
       projectCanonicalHost = await openCanonicalHost(REALIZATION_KEY);
+      openingRetainedLocalEffectJournal = false;
     }
     if (mockSourceInstallation) {
       // Consume the SAME selected physical Source preparation. An explicit
@@ -9310,10 +9313,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const failure = await retainInstalledHostInitializationFailure(cause,
       {initialControl: preparation.initialControl});
     const retained = retainInstalledHostRuntimeFailure(failure, retireModelRuntime);
-    // Preserve the cleanup carrier until its owner finishes. Once complete,
-    // report a combined Journal acquisition failure as a Host open failure.
+    // The retained Local reader exposes its original Journal refusal once
+    // cleanup completes. Other Journal acquisition failures keep the Host wrapper.
     if (retained === failure && failure.cleanupHandle.status().pending === false) {
-      throw isCanonicalJournalOpenFailure(cause) ? failure : cause;
+      throw !openingRetainedLocalEffectJournal && isCanonicalJournalOpenFailure(cause) ? failure : cause;
     }
     throw retained;
   }
