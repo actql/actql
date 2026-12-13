@@ -22,6 +22,10 @@ test "file observation keeps original mode generation and same Reader" {
   let original = root.observe_file("file").unwrap()
   assert_eq(original.mode().unwrap(), 0o644)
   assert_eq(original.generation().unwrap().size, 3L)
+  assert_eq(
+    root.observe_file("file").unwrap().generation_facts().unwrap(),
+    original.generation_facts().unwrap(),
+  )
   original.check_current().unwrap()
   let reader = original.open_reader_with_custody().unwrap()
   assert_eq(reader.next(3).unwrap().bytes, b"abc")
@@ -43,6 +47,10 @@ test "observed file refuses mode change and same size overwrite" {
       original.generation().unwrap(),
     )
     assert_true(original.check_current() is Err(GenerationMismatch))
+    assert_true(
+      root.observe_file("file").unwrap().generation_facts().unwrap() !=
+      original.generation_facts().unwrap(),
+    )
     guard original.open_reader_with_custody() is Err(failure) else {
       fail("changed observation admitted a Reader")
     }

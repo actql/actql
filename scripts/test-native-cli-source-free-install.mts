@@ -6,7 +6,7 @@ import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {execFile} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {createReadStream, type ReadStream} from 'node:fs';
-import {lstat, mkdir, readFile, readdir, writeFile, unlink} from 'node:fs/promises';
+import {chmod, cp, lstat, mkdir, readFile, readdir, rename, stat, utimes, writeFile, unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -902,6 +902,90 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   await writeFile(join(project, 'runtime.json'), runtimeWire, {flag: 'wx', mode: 0o600});
   return {configuration: ['--mode', 'local', '--config-root', project, '--config-file', 'operator.json'],
     environmentCid: environment.evidence_bundle_cid, maxRows};
+}
+
+// Mutate only an independent copy of the installed asset. The original
+// package remains available to the remaining consumers in the same lane.
+export async function observeNativeRuntimeVerification({
+  root, runtimeRoot, binary, environment, assets,
+}: {root: string; runtimeRoot: string; binary: string; environment: NodeJS.ProcessEnv; assets: OperatorAssets}) {
+  const runtime = join(root, 'runtime-verification-image');
+  await mkdir(runtime, {mode: 0o700});
+  for (const name of ['local-runtime.json', 'data', 'lib', 'licenses']) {
+    await cp(join(runtimeRoot, name), join(runtime, name), {recursive: true});
+  }
+  const runtimeWire = await readFile(join(runtime, 'local-runtime.json'), 'utf8');
+  const manifest = JSON.parse(runtimeWire) as {libraries: {role: string; path: string}[]};
+  const libraries = Object.fromEntries(manifest.libraries.map(item => [item.role, join(runtime, item.path)]));
+  const project = join(root, 'runtime-verification-owner');
+  const {configuration} = await prepareNativeNumericOperator({
+    project, assets, libraries: libraries as OperatorLibraries, runtimeWire, maxRows: 16, includeSqlResult: true,
+  });
+  const selection = JSON.parse(environment.ACTQL_NATIVE_LOCAL_RUNTIME!) as {root: string};
+  const asset = join(runtime, 'data/fragment.json');
+  const original = await readFile(asset);
+  const changed = Buffer.from(original);
+  changed[0] ^= 1;
+  const record = join(project, 'runtime-verification');
+  let invocation = 0;
+  const run = (args: string[], expected = 0) =>
+    captureNativeMockCommand(binary, [...configuration, ...args], {
+      cwd: project, stderrPath: join(project, `verification-${++invocation}.stderr`),
+      env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: JSON.stringify({...selection, root: runtime})},
+    }).then(result => {
+      assert.equal(expected, 0, 'the original runtime should have refused');
+      return result.stderr;
+    }, (failure: {exitCode: number | null; signal: string | null; stderr: string}) => {
+      assert.equal(failure.exitCode, expected, failure.stderr);
+      assert.equal(failure.signal, null);
+      return failure.stderr;
+    });
+  const hashSpans = (stderr: string) => stderr.split('\n')
+    .filter(line => line.startsWith('ACTQL_NATIVE_PHASE '))
+    .map(line => JSON.parse(line.slice('ACTQL_NATIVE_PHASE '.length)) as NativePhase)
+    .find(phase => phase.tag === 31)?.begins;
+  const check = ['check', 'values.json', '--json'];
+  await writeFile(join(project, 'values.json'), crossJoinDocument, {mode: 0o600});
+  const cold = hashSpans(await run(['adopt', '--initialize-signing', '--json']));
+  assert(cold !== undefined && cold > 2);
+  assert.equal(hashSpans(await run(check)), 2, 'warm verification should hash only the manifest');
+  await chmod(record, 0o400);
+  assert.equal(hashSpans(await run(check)), cold, 'read-only verification record must trigger a full check');
+  assert.equal(hashSpans(await run(check)), 2);
+  await unlink(record);
+  assert.equal(hashSpans(await run(check)), cold, 'missing verification record must trigger a full check');
+  await writeFile(record, 'invalid record', {mode: 0o600});
+  assert.equal(hashSpans(await run(check)), cold, 'malformed verification record must trigger a full check');
+  const refused: string[] = [];
+  for (const kind of ['one byte', 'replacement', 'same size changed mtime', 'same size restored mtime']) {
+    const time = 1_700_000_000;
+    await utimes(asset, time, time);
+    assert.equal(hashSpans(await run(check)), cold, 'changed generation with intact bytes must refresh verification');
+    assert.equal(hashSpans(await run(check)), 2);
+    const before = await stat(asset, {bigint: true});
+    if (kind === 'replacement') {
+      const replacement = join(runtime, 'replacement-asset');
+      await writeFile(replacement, changed, {flag: 'wx', mode: Number(before.mode & 0o777n)});
+      await rename(replacement, asset);
+      assert.notEqual((await stat(asset, {bigint: true})).ino, before.ino);
+    } else {
+      await writeFile(asset, changed);
+      if (kind === 'same size restored mtime') await utimes(asset, time, time);
+      if (kind === 'same size changed mtime') await utimes(asset, time + 1, time + 1);
+    }
+    const after = await stat(asset, {bigint: true});
+    assert.equal(after.size, before.size);
+    if (kind === 'same size restored mtime') {
+      assert.equal(after.mtimeNs, before.mtimeNs);
+      assert.notEqual(after.ctimeNs, before.ctimeNs);
+    }
+    const error = await run(check, 1);
+    assert.match(error, /LocalCommandPreparationUnavailable:acquire:runtime/u);
+    assert((hashSpans(error) ?? 0) > 2, 'changed bytes must take the full verification path');
+    refused.push(kind);
+    await writeFile(asset, original);
+  }
+  return {cold, warm: 2, refused};
 }
 
 // Independently reopen the same native holding with the source removed.
@@ -1943,6 +2027,8 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1',
       }});
     const binary = join(platformRoot, 'bin/actql-native-client');
+    await phase('Native runtime reuses checked generations and refuses changed bytes', () =>
+      observeNativeRuntimeVerification({root, runtimeRoot: platformRoot, binary, environment, assets: numericAssets}));
     const savedArrow = await phase('Native saved Result delivers Arrow IPC without another physical generation', () =>
       observeNativeSavedArrow({project: join(root, 'saved-arrow'), assets: numericAssets,
         libraries: numericLibraries, runtimeWire, cli, readArrow: async (args, cwd) => {

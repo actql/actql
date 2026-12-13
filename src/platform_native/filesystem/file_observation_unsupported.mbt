@@ -26,6 +26,13 @@ pub fn NativeFileObservation::generation(
 }
 
 ///|
+pub fn NativeFileObservation::generation_facts(
+  _self : NativeFileObservation,
+) -> Result[Bytes, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn NativeFileObservation::mode(
   _self : NativeFileObservation,
 ) -> Result[Int32, NativeFilesystemIssue] {

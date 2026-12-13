@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -1085,6 +1086,12 @@ int32_t actql_native_filesystem_private_root_identity(
   return 1;
 }
 
+int32_t actql_native_filesystem_root_writable(actql_native_filesystem_root *root) {
+  struct statvfs status;
+  return root != NULL && root->fd >= 0 && fstatvfs(root->fd, &status) == 0 &&
+    (status.f_flag & ST_RDONLY) == 0 && faccessat(root->fd, ".", W_OK, 0) == 0;
+}
+
 
 /* Lock this already adopted descriptor. No path or new descriptor supplies
  * ownership. Its existing Root close returns the lock after owned children. */
@@ -1475,6 +1482,29 @@ static void actql_projection_put(unsigned char *output, uint64_t value) {
     output[index] = (unsigned char)(value & 255);
     value >>= 8;
   }
+}
+
+int32_t actql_native_filesystem_observed_file_facts(
+  actql_native_observed_file_stat *observation, moonbit_bytes_t output,
+  int32_t capacity
+) {
+  if (observation == NULL || observation->issue_kind != 0 ||
+      capacity != 56 || ACTQL_PRIVATE_PROJECTION_PLATFORM == 0) return 0;
+  const struct stat *file = &observation->original;
+  uint64_t facts[] = {
+    (uint64_t)file->st_dev, (uint64_t)file->st_ino, (uint64_t)file->st_size,
+#ifdef __APPLE__
+    (uint64_t)file->st_mtimespec.tv_sec, (uint64_t)file->st_mtimespec.tv_nsec,
+    (uint64_t)file->st_ctimespec.tv_sec, (uint64_t)file->st_ctimespec.tv_nsec,
+#else
+    (uint64_t)file->st_mtim.tv_sec, (uint64_t)file->st_mtim.tv_nsec,
+    (uint64_t)file->st_ctim.tv_sec, (uint64_t)file->st_ctim.tv_nsec,
+#endif
+  };
+  for (size_t index = 0; index < sizeof(facts) / sizeof(facts[0]); ++index) {
+    actql_projection_put(output + index * 8, facts[index]);
+  }
+  return 1;
 }
 
 static uint64_t actql_projection_get(const unsigned char *input) {

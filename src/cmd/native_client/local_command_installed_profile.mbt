@@ -271,6 +271,32 @@ fn local_command_default_publication_snapshot(
 }
 
 ///|
+/// The optional receipt lives in the selected private configuration or
+/// installation Owner, outside the fixed package inventory.
+fn local_command_runtime_verification_root(
+  matches : @argparse.Matches,
+) -> String? raise ClientStop {
+  if optional(matches, "config-file") is Some(_) {
+    let root = required(matches, "config-root")
+    return if local_product_path(root) { Some(root) } else { None }
+  }
+  if optional(matches, "state-dir") is Some(state) {
+    return if local_product_path(state) { Some(state) } else { None }
+  }
+  if required(matches, "mode") == "local" &&
+    !local_project_requires_read(matches) {
+    return local_product_bounded_home().bind(home => {
+      if local_product_path(home) {
+        Some(home + "/.actql-local")
+      } else {
+        None
+      }
+    })
+  }
+  None
+}
+
+///|
 // Successful parse precedes this call. The exact initial launcher context and
 // compiled source are retained by the same early entry. Store the same carrier
 // BEFORE its first backing/Host/Root/Reader acquisition, including failures.
@@ -351,7 +377,15 @@ fn prepare_native_command_invocation(
   )
   command_preparation_invocation.val = Some(original)
   command_preparation_result(
-    original.acquire(root, source, platform, manifest),
+    original.acquire(
+      root,
+      source,
+      platform,
+      manifest,
+      verification_root=local_command_runtime_verification_root(matches) catch {
+        _ => None
+      },
+    ),
     stage=Some("acquire"),
   )
   command_preparation_result(original.enter(), stage=Some("enter"))

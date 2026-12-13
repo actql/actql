@@ -56,6 +56,11 @@ pub fn Root::private_ownership(
 }
 
 ///|
+pub fn Root::writable(_self : Root) -> Bool {
+  false
+}
+
+///|
 pub fn Root::bootstrap_parent_ownership(
   _self : Root,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {

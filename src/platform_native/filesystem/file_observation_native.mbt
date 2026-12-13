@@ -81,6 +81,14 @@ extern "C" fn observed_file_inode_ffi(stat : NativeObservedFileStat) -> UInt64 =
 extern "C" fn observed_file_size_ffi(stat : NativeObservedFileStat) -> Int64 = "actql_native_filesystem_observed_file_size"
 
 ///|
+#borrow(stat, output)
+extern "C" fn observed_file_facts_ffi(
+  stat : NativeObservedFileStat,
+  output : Bytes,
+  capacity : Int32,
+) -> Bool = "actql_native_filesystem_observed_file_facts"
+
+///|
 #borrow(stat)
 extern "C" fn observed_file_mode_ffi(stat : NativeObservedFileStat) -> Int32 = "actql_native_filesystem_observed_file_mode"
 
@@ -137,6 +145,20 @@ pub fn NativeFileObservation::generation(
     inode: observed_file_inode_ffi(self.stat),
     size: observed_file_size_ffi(self.stat),
   })
+}
+
+///|
+/// Copy the device, inode, size, mtime and ctime from this observation.
+/// The bytes cannot open a file or restore custody.
+pub fn NativeFileObservation::generation_facts(
+  self : NativeFileObservation,
+) -> Result[Bytes, NativeFilesystemIssue] {
+  let facts = Bytes::make(56, 0)
+  if observed_file_facts_ffi(self.stat, facts, facts.length()) {
+    Ok(facts)
+  } else {
+    Err(GenerationMismatch)
+  }
 }
 
 ///|

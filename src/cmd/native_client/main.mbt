@@ -2181,6 +2181,10 @@ async fn execute_and_write_native_reply(
       }
     }
   }
+  if command_preparation_invocation.val is Some(original) &&
+    original.runtime is Some(runtime) {
+    runtime.remember_verified_generations()
+  }
   if local_payload_already_streamed(matches) {
     return
   }

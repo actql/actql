@@ -359,6 +359,7 @@ fn LocalCommandPreparationOriginal::acquire(
   source : String,
   platform : String,
   manifest_digest : String,
+  verification_root~ : String? = None,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   if self.host is Some(_) ||
     self.closing ||
@@ -369,7 +370,14 @@ fn LocalCommandPreparationOriginal::acquire(
   }
   let result = match self.acquire_physical_read() {
     Err(issue) => Err(issue)
-    Ok(_) => self.acquire_runtime(root, source, platform, manifest_digest)
+    Ok(_) =>
+      self.acquire_runtime(
+        root,
+        source,
+        platform,
+        manifest_digest,
+        verification_root~,
+      )
   }
   if result is Err(issue) {
     self.retain_primary(issue)
@@ -571,6 +579,7 @@ fn LocalCommandPreparationOriginal::acquire_runtime(
   source : String,
   platform : String,
   manifest_digest : String,
+  verification_root~ : String? = None,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   native_timing_begin(10)
   defer native_timing_end(10)
@@ -599,6 +608,7 @@ fn LocalCommandPreparationOriginal::acquire_runtime(
         manifest_digest,
         profile.diagnostic_ceiling,
         command_preparation=true,
+        verification_root~,
       ) {
       Ok(value) => value
       Err(Pending(value, issue)) => {

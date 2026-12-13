@@ -12,6 +12,7 @@ struct NativeLocalPackagedRuntime {
   mut reader : @filesystem.Reader?
   mut reader_open_failure : @filesystem.NativeReaderOpenFailure?
   mut root_open_failure : @filesystem.NativeRootOpenFailure?
+  mut verification : NativeLocalRuntimeVerification?
   original_read : (@arena.InstalledArenaHost, @arena.InstalledArenaOriginalRead)?
   mut original_resources : @arena.InstalledArenaLocalHostResources?
   command_preparation : Bool
@@ -221,6 +222,7 @@ fn local_runtime_empty(
     reader: None,
     reader_open_failure: None,
     root_open_failure: None,
+    verification: None,
     original_read,
     original_resources,
     command_preparation,
@@ -276,6 +278,34 @@ fn local_runtime_read_member(
   expected_mode~ : Int32? = None,
   allow_empty~ : Bool = false,
 ) -> String raise LocalRuntimeStop {
+  let original = local_runtime_observe_member(
+    root,
+    name,
+    bytes,
+    collect,
+    expected_mode~,
+    allow_empty~,
+  )
+  let body = local_runtime_read_observed_member(
+    runtime,
+    original,
+    bytes,
+    Some(hash),
+    collect,
+  )
+  runtime.witnesses.push(original)
+  body
+}
+
+///|
+fn local_runtime_observe_member(
+  root : @filesystem.Root,
+  name : String,
+  bytes : Int64,
+  collect : Bool,
+  expected_mode~ : Int32? = None,
+  allow_empty~ : Bool = false,
+) -> @filesystem.NativeFileObservation raise LocalRuntimeStop {
   let original = root.observe_file(name).map_err(issue => Physical(issue))
     |> local_runtime_result
   let generation = original.generation().map_err(issue => Physical(issue))
@@ -291,6 +321,17 @@ fn local_runtime_read_member(
     mode {
     local_runtime_stop(Changed)
   }
+  original
+}
+
+///|
+fn local_runtime_read_observed_member(
+  runtime : NativeLocalPackagedRuntime,
+  original : @filesystem.NativeFileObservation,
+  bytes : Int64,
+  hash : String?,
+  collect : Bool,
+) -> String raise LocalRuntimeStop {
   let reader = match original.open_reader_with_custody() {
     Ok(reader) => reader
     Err(failure) => {
@@ -302,7 +343,7 @@ fn local_runtime_read_member(
   native_timing_count(16)
   // Hash every member through the shared bounded incremental implementation.
   // Physical failures retain this original Reader for the existing cleanup.
-  let hasher = @sha.hasher()
+  let hasher = hash.map(_ => @sha.hasher())
   // Reader.next returns owned immutable Bytes, independently of its C scratch.
   // Keep a complete metadata chunk directly. Short reads use one destination
   // bounded by the admitted size, rather than growing a byte-at-a-time Array.
@@ -317,7 +358,7 @@ fn local_runtime_read_member(
   while !done {
     let chunk = reader.next(65536).map_err(issue => Physical(issue))
       |> local_runtime_result
-    if !chunk.bytes.is_empty() {
+    if !chunk.bytes.is_empty() && hasher is Some(hasher) {
       // Attribute the digest transform separately from Reader and component
       // preparation. Empty EOF chunks add no digest work.
       native_timing_begin(31)
@@ -351,19 +392,20 @@ fn local_runtime_read_member(
   |> local_runtime_result
   reader.finish().map_err(issue => Physical(issue)) |> local_runtime_result
   runtime.reader = None
-  let digest = {
-    native_timing_begin(31)
-    defer native_timing_end(31)
-    @sha.finish_hex(hasher) catch {
-      _ => local_runtime_stop(Limit)
+  if hasher is Some(hasher) && hash is Some(hash) {
+    let digest = {
+      native_timing_begin(31)
+      defer native_timing_end(31)
+      @sha.finish_hex(hasher) catch {
+        _ => local_runtime_stop(Limit)
+      }
     }
-  }
-  if digest != hash {
-    local_runtime_stop(Changed)
+    if digest != hash {
+      local_runtime_stop(Changed)
+    }
   }
   original.check_current().map_err(issue => Physical(issue))
   |> local_runtime_result
-  runtime.witnesses.push(original)
   if collect {
     if copied.to_int64() != bytes {
       local_runtime_stop(Changed)
@@ -420,6 +462,7 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   manifest_sha256 : String,
   diagnostic_ceiling : Int32,
   command_preparation~ : Bool = false,
+  verification_root~ : String? = None,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original_read is Some((host, original)) else {
     return Err(Refused(OriginalReadUnavailable))
@@ -444,7 +487,17 @@ pub fn open_native_local_packaged_runtime_in_original_read(
     ) {
     Ok(root) =>
       local_runtime_capture(
-        runtime, root, root_path, source_sha, platform, manifest_sha256,
+        runtime,
+        root,
+        root_path,
+        source_sha,
+        platform,
+        manifest_sha256,
+        verification_root=if command_preparation {
+          verification_root.map(path => (path, diagnostic_ceiling))
+        } else {
+          None
+        },
       )
     Err(failure) => {
       let issue : NativeLocalPackagedRuntimeIssue = Physical(failure.issue())
@@ -514,6 +567,7 @@ fn local_runtime_capture(
   source_sha : String,
   platform : String,
   manifest_sha256 : String,
+  verification_root~ : (String, Int32)? = None,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeIssue] {
   let result = try {
     local_runtime_retain_root(runtime, root)
@@ -536,13 +590,13 @@ fn local_runtime_capture(
       |> local_runtime_result
     runtime.manifest = Some(manifest)
     runtime.selection = Some((root_path, source_sha, platform, manifest_sha256))
-    let bodies : Map[String, String] = Map([])
     // The existing admitted member Owner emits licenses, libraries, then
     // assets. Retain each group's original parent once, not once per file.
     // This is capture-local Root reuse, never a cached current/Allow result.
     let mut parent_name = ""
     let mut parent = root
-    for entry in @host.client_native_local_runtime_members(manifest) {
+    let members = @host.client_native_local_runtime_members(manifest)
+    for entry in members {
       let parts = entry.path.split("/").map(part => part.to_owned()).to_array()
       if parts[0] != parent_name {
         parent = match runtime.original_read {
@@ -561,13 +615,35 @@ fn local_runtime_capture(
         local_runtime_retain_root(runtime, parent)
         parent_name = parts[0]
       }
-      let collect = parts[0] == "data"
-      let body = local_runtime_read_member(
-        runtime,
+      let original = local_runtime_observe_member(
         parent,
         parts[1],
         entry.bytes,
-        entry.sha256,
+        parts[0] == "data",
+      )
+      runtime.witnesses.push(original)
+    }
+    let record = local_runtime_generation_record(
+      runtime, verification_root, manifest_sha256, members,
+    )
+    let reuse = match (runtime.verification, record) {
+      (Some(owner), Some(record)) =>
+        local_runtime_read_verification(runtime, owner, record)
+      _ => false
+    }
+    let bodies : Map[String, String] = Map([])
+    for index, entry in members {
+      let original = runtime.witnesses[index + 1]
+      let collect = entry.path.has_prefix("data/")
+      let body = local_runtime_read_observed_member(
+        runtime,
+        original,
+        entry.bytes,
+        if reuse {
+          None
+        } else {
+          Some(entry.sha256)
+        },
         collect,
       )
       if collect {
@@ -580,8 +656,7 @@ fn local_runtime_capture(
         _ => 0
       }
       if runtime.original_read is Some(_) && command_kind != 0 {
-        let observation = runtime.witnesses[runtime.witnesses.length() - 1]
-        let component = observation
+        let component = original
           .command_component_member(
             command_kind,
             source_sha,
@@ -634,7 +709,16 @@ fn local_runtime_capture(
     }
     runtime.ready = true
     match runtime.local_runtime_check_originals() {
-      Ok(_) => Ok(runtime)
+      Ok(_) => {
+        if runtime.verification is Some(owner) {
+          if reuse {
+            local_runtime_close_verification(runtime) |> local_runtime_result
+          } else {
+            owner.pending = record
+          }
+        }
+        Ok(runtime)
+      }
       Err(issue) => Err(issue)
     }
   } catch {
@@ -974,6 +1058,9 @@ fn NativeLocalPackagedRuntime::local_runtime_close_originals(
       return Err(CleanupPending)
     }
     self.root_open_failure = None
+  }
+  if local_runtime_close_verification(self) is Err(_) {
+    return Err(CleanupPending)
   }
   while !self.roots.is_empty() {
     let root = self.roots[self.roots.length() - 1]

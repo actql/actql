@@ -418,6 +418,16 @@ pub fn Root::private_ownership(
 }
 
 ///|
+#borrow(root)
+extern "C" fn root_writable_ffi(root : Root) -> Bool = "actql_native_filesystem_root_writable"
+
+///|
+/// Observe directory access and mount flags without creating a file.
+pub fn Root::writable(self : Root) -> Bool {
+  root_writable_ffi(self)
+}
+
+///|
 /// Recheck a user-owned bootstrap parent and its original no-follow namespace.
 /// This is physical metadata, not private-state ownership or an operation permit.
 /// Exclusive children still require their original witness and private_ownership.

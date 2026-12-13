@@ -1701,6 +1701,15 @@ This is physical metadata, not named Root restoration, content digest, current
 Account authorization, compatibility or a complete package witness. The existing
 product caller must separately perform those checks and account for retained
 observation memory before capture. Syntax/descriptor fit does not supply funding.
+The installed Native command can reuse verified member digests from one receipt
+in its existing private configuration or installation directory. It always
+validates the manifest and compares the complete cohort of fresh observations
+before reusing any digest. Missing, unreadable, or changed receipts and
+unwritable receipt directories leave the full member verification in place.
+The receipt contains physical facts and the verified digests. It confers no
+authorization and does not replace the live Root, Reader, or component witness.
+The installed command refreshes it only after successful full verification and
+command completion.
 The intended product integration replaces generation-only witness storage rather
 than simultaneously retaining both representations; its holding/ARC evidence
 must be checked at that connection. No new numeric profile is admitted here.
