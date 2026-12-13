@@ -8786,19 +8786,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let effectRetirementFlight: Promise<void> | undefined;
     let effectRetirementAfter: string | undefined;
     let effectCaptureRetirementAfter: string | undefined = '';
-    function continueEffectRetirement() {
+    function continueEffectRetirement(delayMs = 1) {
       if (modelRecoveryStopped ||
           (effectRetirementAfter === undefined && effectCaptureRetirementAfter === undefined)) return;
       effectRetirementTimer = setTimeout(() => {
+        let retryDelayMs: number | undefined;
         effectRetirementFlight = (async () => {
           if (effectRetirementAfter !== undefined) {
             effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter);
           } else if (effectCaptureRetirementAfter !== undefined) {
             effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
           }
-          continueEffectRetirement();
-        })().catch(reportEffectRetirementFailure).finally(() => {effectRetirementFlight = undefined;});
-      }, 1);
+        })().catch(cause => {
+          // Keep the failed cursor and give an unavailable Store time to recover.
+          retryDelayMs = 1_000;
+          reportEffectRetirementFailure(cause);
+        }).finally(() => {
+          effectRetirementFlight = undefined;
+          continueEffectRetirement(retryDelayMs);
+        });
+      }, delayMs);
       effectRetirementTimer.unref();
     }
     function armCheckpointRecoveryTimer() {
