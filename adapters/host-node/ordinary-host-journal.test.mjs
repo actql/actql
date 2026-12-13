@@ -340,12 +340,38 @@ test('installed Journal forwards the same prepared Store ownership exactly once'
 });
 
 test('installed Journal close retains a pending Store acquisition until it is released', async () => {
-  const {open} = await rootFixture();
+  const {root, open} = await rootFixture();
   const first = await open();
-  const opening = assert.rejects(first.prepareCanonicalRoot());
-  assert.equal((await first.close()).pending, false);
-  await opening;
-  const successor = await open();
-  try {assert.equal(await successor.prepareCanonicalRoot(), 'fresh');}
-  finally {assert.equal((await successor.close()).pending, false);}
+  const publication = join(root, 'publication');
+  const entered = Promise.withResolvers();
+  const allow = Promise.withResolvers();
+  const mkdir = fs.promises.mkdir;
+  fs.promises.mkdir = async function(path, ...args) {
+    if (path === publication) {
+      entered.resolve();
+      await allow.promise;
+    }
+    return Reflect.apply(mkdir, this, [path, ...args]);
+  };
+  syncBuiltinESMExports();
+  try {
+    const acquisition = first.prepareCanonicalRoot();
+    await Promise.race([entered.promise, acquisition]);
+    const refused = assert.rejects(acquisition);
+    let finished = false;
+    const closing = first.close().then(result => {finished = true; return result;});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(finished, false);
+    allow.resolve();
+    await refused;
+    assert.equal((await closing).pending, false);
+    const successor = await open();
+    try {assert.equal(await successor.prepareCanonicalRoot(), 'fresh');}
+    finally {assert.equal((await successor.close()).pending, false);}
+  } finally {
+    allow.resolve();
+    fs.promises.mkdir = mkdir;
+    syncBuiltinESMExports();
+    await first.close();
+  }
 });
