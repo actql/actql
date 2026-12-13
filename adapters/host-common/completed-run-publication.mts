@@ -105,9 +105,12 @@ type FreeControl = CommonPublicationControl & FreePublication['control'] & Reado
     signal?: AbortSignal, resource?: unknown): Awaitable<Contract>;
 }>;
 type Source = EffectPublication['effectSources'][number];
-type SourceMember = Readonly<{memberIndex: number; artifact: Contract; schema?: Schema}>;
+type SourceSchemaRef = Pick<Schema, 'cid'>;
+type SourceMember = Readonly<{memberIndex: number; artifact: Contract; schema?: SourceSchemaRef}>;
 type LocalSource = CommonObject & Readonly<{kind: 'captured-local-effect-source'}>;
-type SourceHolding = SourceMember & Readonly<{source: Source; localEvidence: LocalSource; record: HoldingRecord}>;
+type SourceHolding = SourceMember & Readonly<{
+  schema?: Schema; source: Source; localEvidence: LocalSource; record: HoldingRecord;
+}>;
 type ConnectorRecovery = Readonly<{memberIndex: number; kind: string; observationCid: string; wire: string}>;
 type ConnectorRecoveryInput = Readonly<{memberIndex: number; kind: string | undefined;
   observationCid: string | undefined; wire: string | undefined}>;
@@ -223,13 +226,13 @@ type RetainedEffect = Readonly<{
   recoveryResources?: RecoveryResources;
 }>;
 // The exact DATA is still checked by the existing guards and original Common admission.
-type CaptureRecord = Readonly<{
+type CaptureRecord<MemberSchema extends SourceSchemaRef = Schema> = Readonly<{
   version: string; store_authority_cid: string; run_definition: string; invocation: string;
   definitions: readonly string[]; artifacts: readonly string[]; derivations: readonly string[];
   orderings: readonly string[]; retentions: readonly string[]; durable_bindings: readonly string[];
   result_schemas: readonly Schema[]; manifest: string; computation_receipt: string; captured_run: string;
   effect_dependency_payloads: readonly DependencyFacts[]; preview: string; authoring_context: string;
-  effect_source_artifacts: readonly Readonly<{member_index: number; artifact: string; schema?: Schema}>[];
+  effect_source_artifacts: readonly Readonly<{member_index: number; artifact: string; schema?: MemberSchema}>[];
   connector_recovery: readonly Readonly<{member_index: number; kind: string; observation_cid: string; wire: string}>[];
 }>;
 
@@ -799,7 +802,7 @@ async function prepareCompletedEffectfulCapture({
   invocation, observation, normalizationJournal, authoringContext,
   receiptEvidence, captureEvidence, preview, plans, effectSourceHoldings,
   connectorRecovery, contractLimits, signal,
-}: EffectCaptureInput, storeAuthorityCid: string) {
+}: EffectCaptureInput, storeAuthorityCid: string, encodeSourceSchema: (schema: Schema) => SourceSchemaRef) {
   validateExecution(execution);
   const owner = completedResultOwners.get(storedResults);
   if (owner?.execution !== execution || owner.control !== control ||
@@ -990,7 +993,7 @@ async function prepareCompletedEffectfulCapture({
     authoring_context: authoringContext.wire,
     effect_source_artifacts: ownedHoldings.map(value => Object.freeze({
       member_index: value.memberIndex, artifact: value.artifact.wire,
-      ...(value.schema === undefined ? {} : {schema: value.schema}),
+      ...(value.schema === undefined ? {} : {schema: encodeSourceSchema(value.schema)}),
     })),
     connector_recovery: ownedConnectorRecovery.map(value => Object.freeze({
       member_index: value.memberIndex, kind: value.kind,
@@ -1020,7 +1023,9 @@ async function prepareCompletedEffectfulCapture({
 export async function captureCompletedEffectfulComputationEvidence(
   options: EffectCaptureInput & Readonly<{store: Pick<CaptureStore, 'storeAuthorityCid'>}>,
 ) {
-  const {issued, captureRecordWire} = await prepareCompletedEffectfulCapture(options, options.store.storeAuthorityCid);
+  // The Journal restores the Source from its retained Artifact and verifies its schema identity.
+  const {issued, captureRecordWire} = await prepareCompletedEffectfulCapture(options, options.store.storeAuthorityCid,
+    ({cid}) => ({cid}));
   return Object.freeze({computation: issued, wire: captureRecordWire});
 }
 
@@ -1055,7 +1060,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
   const {store, execution, storedResults, control, runDefinition, invocation, preview} = options;
   const storeAuthorityCid = store.storeAuthorityCid;
   const {owner, ownedHoldings, captureHolding, captureRecordWire, sourceSchemas, prepared, issued} =
-    await prepareCompletedEffectfulCapture(options, storeAuthorityCid);
+    await prepareCompletedEffectfulCapture(options, storeAuthorityCid, schema => schema);
   if (owner.effectSourceSchemaInputs === undefined) {
     owner.effectSourceSchemaInputs = Object.freeze(sourceSchemas);
     owner.effectSourceSchemas = [];
@@ -1415,9 +1420,10 @@ async function withCompletedEffectfulCaptureRecord<Value>(store: PhysicalCapture
   }
 }
 
-function readCompletedEffectfulCaptureRecord(captureRecordWire: string, storeAuthorityCid: string, admittedRun: Contract) {
-  let captured: CaptureRecord;
-  try {captured = JSON.parse(captureRecordWire) as CaptureRecord;}
+function readCompletedEffectfulCaptureRecord<MemberSchema extends SourceSchemaRef>(
+    captureRecordWire: string, storeAuthorityCid: string, admittedRun: Contract) {
+  let captured: CaptureRecord<MemberSchema>;
+  try {captured = JSON.parse(captureRecordWire) as CaptureRecord<MemberSchema>;}
   catch (error) {fail('InvalidCompletedEffectfulCaptureRecord', error);}
   if (!exactKeys(captured, [
     'version', 'store_authority_cid', 'run_definition', 'invocation',
@@ -1438,7 +1444,7 @@ function readCompletedEffectfulCaptureRecord(captureRecordWire: string, storeAut
   return captured;
 }
 
-function admitCompletedEffectfulCapture(captured: CaptureRecord, admittedRun: Contract, control: CaptureControl,
+function admitCompletedEffectfulCapture(captured: CaptureRecord<SourceSchemaRef>, admittedRun: Contract, control: CaptureControl,
     contractLimits: Limits, original?: Readonly<{manifestCid: unknown; resources?: RecoveryResources}>) {
   const admit = (name: string, wire: string) => control.admit(name, wire, contractLimits);
   const definitions = captured.definitions.map(wire =>
@@ -1484,9 +1490,10 @@ function admitCompletedEffectfulCapture(captured: CaptureRecord, admittedRun: Co
 
 // The scoped Store supplies the already authenticated capture and original
 // Run. Signing and recovery share the existing computation-chain admission.
-function selectCompletedEffectfulRecoveryMembers(
-    captured: CaptureRecord, admitted: ReturnType<typeof admitCompletedEffectfulCapture>,
-    storeAuthorityCid: string, control: CaptureControl, contractLimits: Limits) {
+function selectCompletedEffectfulRecoveryMembers<MemberSchema extends SourceSchemaRef>(
+    captured: CaptureRecord<MemberSchema>, admitted: ReturnType<typeof admitCompletedEffectfulCapture>,
+    storeAuthorityCid: string, control: CaptureControl, contractLimits: Limits,
+    validSourceSchema: (schema: MemberSchema) => boolean) {
   const {admit, invocation, capturedRun, preview, chain, preparedRoute} = admitted;
   const sourceInventory = captured.effect_source_artifacts.map(item => {
     if (!exactKeys(item, ['member_index', 'artifact',
@@ -1496,8 +1503,7 @@ function selectCompletedEffectfulRecoveryMembers(
     }
     const artifact = admit('effect_source_artifact', item.artifact);
     const schema = item.schema;
-    if (schema !== undefined && (!exactKeys(schema, ['cid', 'wire']) ||
-        typeof schema.wire !== 'string' ||
+    if (schema !== undefined && (!validSourceSchema(schema) ||
         schema.cid !== JSON.parse(artifact.wire).result_schema_cid)) {
       fail('InvalidCompletedEffectSourceSchema');
     }
@@ -1551,10 +1557,11 @@ export function admitCompletedEffectfulRecoveryRecord(
     wire: string, storeAuthorityCid: string, runDefinition: Contract,
     control: CaptureControl, contractLimits: Limits,
     original?: Readonly<{manifestCid: unknown; resources: RecoveryResources}>) {
-  const captured = readCompletedEffectfulCaptureRecord(wire, storeAuthorityCid, runDefinition);
+  const captured = readCompletedEffectfulCaptureRecord<SourceSchemaRef>(wire, storeAuthorityCid, runDefinition);
   const admitted = admitCompletedEffectfulCapture(captured, runDefinition, control, contractLimits, original);
   const {sourceHoldings, connectorRecovery} =
-    selectCompletedEffectfulRecoveryMembers(captured, admitted, storeAuthorityCid, control, contractLimits);
+    selectCompletedEffectfulRecoveryMembers(captured, admitted, storeAuthorityCid, control, contractLimits,
+      schema => exactKeys(schema, ['cid']));
   return Object.freeze({admitted, sources: sourceHoldings, connectorRecovery,
     resultSchemas: captured.result_schemas, dependencyPayloads: captured.effect_dependency_payloads});
 }
@@ -1593,13 +1600,14 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
       maxNodes: contractLimits.maxNodes, maxDepth: contractLimits.maxDepth});
   }
   let captured: CaptureRecord | undefined =
-    readCompletedEffectfulCaptureRecord(captureRecordWire, store.storeAuthorityCid, admittedRun);
+    readCompletedEffectfulCaptureRecord<Schema>(captureRecordWire, store.storeAuthorityCid, admittedRun);
   const admitted = admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits,
     {manifestCid: record.manifest_cid, resources: recoveryResources});
   const {definitions, artifacts, derivations, orderings, retentions, durableBindings,
     count, invocation, manifest, computationReceipt, capturedRun, preview} = admitted;
   const {sourceInventory, sourceHoldings, connectorRecovery} =
-    selectCompletedEffectfulRecoveryMembers(captured, admitted, store.storeAuthorityCid, control, contractLimits);
+    selectCompletedEffectfulRecoveryMembers(captured, admitted, store.storeAuthorityCid, control, contractLimits,
+      schema => exactKeys(schema, ['cid', 'wire']) && typeof schema.wire === 'string');
   for (const {source, artifact} of sourceHoldings) {
     const holdingCid = control.capturedEffectSourceHoldingCid(source);
     const holding = await store.inspectPhysicalHolding(holdingCid);
