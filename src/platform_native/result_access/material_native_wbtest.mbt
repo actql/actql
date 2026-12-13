@@ -131,34 +131,78 @@ test "Native bounded SDK row receiver separates delivery from stdout authorizati
 
 ///|
 test "Native table output continues only the unwritten suffix" {
-  let offers : Array[(Bytes, UInt64)] = []
-  assert_eq(
-    write_material_table_with(b"abcde-extra", 5, (bytes, length) => {
-      offers.push((bytes, length))
+  let offers : Array[(Int32, Bytes, Int32, Int32)] = []
+  let table = b"abcde-extra"
+  assert_true(
+    write_material_table_with(table[:5], (fd, bytes, offset, length) => {
+      offers.push((fd, bytes, offset, length))
       if offers.length() == 1 {
-        2L
+        Ok(2)
       } else {
-        3L
+        Ok(3)
       }
-    }),
-    0,
+    })
+    is Ok(_),
   )
-  assert_eq(offers, [(b"abcde-extra", 5UL), (b"cde", 3UL)])
+  assert_eq(offers, [(1, b"abcde-extra", 0, 5), (1, b"abcde-extra", 2, 3)])
 }
 
 ///|
 test "Native table output stops when the next write makes no progress" {
   let mut writes = 0
-  assert_eq(
-    write_material_table_with(b"xyz", 3, (_, _) => {
+  let table = b"xyz"
+  assert_true(
+    write_material_table_with(table[:], (_, _, _, _) => {
       writes += 1
       if writes == 1 {
-        1L
+        Ok(1)
       } else {
-        0L
+        Ok(0)
       }
-    }),
-    -1,
+    })
+    is Err(NoProgress),
   )
   assert_eq(writes, 2)
+}
+
+///|
+#borrow(path)
+extern "C" fn material_test_temporary_file(path : Bytes) -> Int32 = "mkstemp"
+
+///|
+#borrow(path)
+extern "C" fn material_test_open(path : Bytes, flags : Int32) -> Int32 = "open"
+
+///|
+#borrow(path)
+extern "C" fn material_test_unlink(path : Bytes) -> Int32 = "unlink"
+
+///|
+extern "C" fn material_test_close(fd : Int32) -> Int32 = "close"
+
+///|
+#borrow(buffer)
+extern "C" fn material_test_read(
+  fd : Int32,
+  buffer : Bytes,
+  length : UInt64,
+) -> Int64 = "read"
+
+///|
+test "Native table output reports one file write and its OS failure" {
+  let root = @env.get_env_var("TMPDIR").unwrap_or("/tmp")
+  let path = @utf8.encode(root + "/actql-physical-write-XXXXXX\u{0}")
+  let writer = material_test_temporary_file(path)
+  assert_true(writer >= 0)
+  defer material_test_unlink(path) |> ignore
+  defer material_test_close(writer) |> ignore
+  assert_eq(native_material_write_once(writer, b"!abc?", 1, 3), Ok(3))
+  let reader = material_test_open(path, 0)
+  assert_true(reader >= 0)
+  defer material_test_close(reader) |> ignore
+  let contents = Bytes::make(8, b'\x00')
+  assert_eq(material_test_read(reader, contents, 8UL), 3L)
+  assert_eq(contents[:3].to_owned(), b"abc")
+  // EBADF from the same write operation on an open read-only descriptor.
+  assert_eq(native_material_write_once(reader, b"!abc?", 1, 3), Err(9))
 }

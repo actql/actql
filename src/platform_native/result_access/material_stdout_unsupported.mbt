@@ -1,4 +1,6 @@
 ///|
-fn material_write_table_bytes(_bytes : Bytes, _length : Int32) -> Int32 {
-  -3
+fn material_write_table_bytes(
+  _bytes : Bytes,
+) -> Result[Unit, @physical.FileWriteFailure[Int32]]? {
+  None
 }

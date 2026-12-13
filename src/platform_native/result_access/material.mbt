@@ -456,11 +456,12 @@ pub fn NativeResultMaterialReceiver::write_table(
     return Err(MaterialNotComplete)
   }
   let bytes = @utf8.encode(table)
-  let written = material_write_table_bytes(bytes, bytes.length())
-  if written != 0 {
-    return Err(MaterialOutputUnknown(written))
+  match material_write_table_bytes(bytes) {
+    Some(Ok(_)) => Ok({ confirmed_bytes: bytes.length(), })
+    Some(Err(@physical.NoProgress | @physical.System(_))) =>
+      Err(MaterialOutputUnknown(-1))
+    None => Err(MaterialOutputUnknown(-3))
   }
-  Ok({ confirmed_bytes: bytes.length(), })
 }
 
 ///|
