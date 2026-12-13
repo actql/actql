@@ -189,12 +189,15 @@ const externalDuplicate = selection.externalDuplicate === true;
 if (externalDuplicate) assert(external);
 const mistral = selection.provider === 'mistral';
 const failedAnswer = selection.terminalFailure;
+const selectedAnswerFault = selection.answerFault;
 const selectedSafetyFinish = selection.safetyFinish;
 const httpStatus = selection.httpStatus;
 assert([200, 401, 429, 503].includes(httpStatus));
 const httpFailure = httpStatus === 200 ? undefined : httpStatus === 429 ? 'rate_limit' : 'provider_error';
 const outcomeFailure = failedAnswer ?? httpFailure;
 assert([undefined, 'truncated', 'refusal', 'safety_rejected', 'schema_invalid'].includes(failedAnswer));
+assert(selectedAnswerFault === undefined ||
+  (failedAnswer === 'schema_invalid' && ['malformed', 'type-invalid'].includes(selectedAnswerFault)));
 if (failedAnswer === 'safety_rejected') {
   assert(selection.provider === 'google'
     ? ['RECITATION', 'BLOCKLIST'].includes(selectedSafetyFinish)
@@ -208,7 +211,8 @@ const trackOriginal = directHttp || capabilities || mixed || mistral || response
 const work = workflowWorkObservation({createObservation: createHostObservationConnection, trackOriginal});
 const diagnostic = normalProviderDiagnostics({phase, work, write: writeFile});
 assert.deepEqual(Object.keys(selection).sort(),
-  [...(capabilities ? ['capabilities'] : []),
+  [...(selectedAnswerFault === undefined ? [] : ['answerFault']), ...(capabilities ? ['capabilities'] : []),
+    ...(directCompleteRefusal ? ['directCompleteRefusal'] : []),
     ...(directHttp ? ['directHttp', 'directPartialRaw', 'directResponseLoss'] : []), ...(externalDuplicate ? ['externalDuplicate'] : []), 'httpStatus',
     ...(interruption === undefined ? [] : ['interruption']),
     ...(selection.provider === undefined ? [] : ['provider']),
