@@ -37,7 +37,7 @@ const orgId = '00D000000000001EAA';
 async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [],
   configuredEffect = false, includeModel = true, effectPermission = 'delegate',
   failFirstCommit = false, renewAfterCapture = false, renewDuringSourceRead = false,
-  broadSources = false, loseEffectReply = false, leaseMs, coldLease} = {}) {
+  broadSources = false, loseEffectReply = false, leaseMs, coldLease, beforeSourceRead} = {}) {
   if (renewAfterCapture || renewDuringSourceRead) t.mock.timers.enable({apis: ['setInterval']});
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
@@ -110,7 +110,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
       profile.accountConfigurationWire = JSON.stringify(sourceAccount);
       await writeFile(profiles[side], JSON.stringify(profile));
     }
-    sourceObserver = observeTwoSourceProvider(duckdb, sources.databases);
+    sourceObserver = observeTwoSourceProvider(duckdb, sources.databases, beforeSourceRead);
     t.after(() => sourceObserver.restore());
   }
   const reviewer = generateKeyPairSync('ed25519');
@@ -681,6 +681,74 @@ for (const {title, includeModel, immediate, renewAfterCapture, broadSources, los
   assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')).sort(),
     [join('publication', '.actql-publication-owner.sqlite3'), join('state', 'client.sqlite3')]);
 });
+
+for (const cancellation of ['run', 'request']) {
+  test(`public ${cancellation} cancellation stops a claimed Source before downstream Effect dispatch`,
+    {timeout: 60000}, async t => {
+    const hold = Promise.withResolvers();
+    let entered = false;
+    const {root, writes, open, waitFor, signer, program} = await modelEffectFixture(t, {
+      sourceBacked: true, delegatedSources: ['right'], configuredEffect: true,
+      includeModel: false, effectPermission: 'allow',
+      async beforeSourceRead({database}) {
+        if (database.split('/').at(-1) !== 'right.duckdb') return;
+        entered = true;
+        await hold.promise;
+      },
+    });
+    let session = await open();
+    let run = await session.client.start(program(), {
+      submissionRef: session.client.newSubmission({nonce: `cancel-claimed-source-${cancellation}`}),
+    });
+    const {ref} = run;
+    const checkpoint = await waitFor(async () =>
+      (await session.client.checkpoints()).items.find(item => item.kind === 'read_access'), 'Source approval');
+    const originalClaim = () => {
+      const journal = new DatabaseSync(join(root, 'state', 'state', 'client.sqlite3'), {readOnly: true});
+      try {
+        const records = journal.prepare(
+          "SELECT body FROM actql_records WHERE namespace = 'client_runs'",
+        ).all();
+        assert.equal(records.length, 1);
+        const checkpointOriginal = JSON.parse(JSON.parse(Buffer.from(records[0].body)).checkpoint);
+        assert.equal(JSON.parse(checkpointOriginal.checkpoint).checkpoint_cid, checkpoint.checkpointCid);
+        return JSON.parse(checkpointOriginal.resume_intent);
+      } finally { journal.close(); }
+    };
+    let claimed;
+    try {
+      const answer = await session.client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+      assert.equal(answer.results[0].status, 'committed');
+      await waitFor(() => entered, 'claimed Source reaches the physical reader');
+      claimed = originalClaim();
+      assert.equal(claimed.state, 'claimed');
+      const requestId = submittedRequestId(run);
+      const receipt = cancellation === 'run' ? await run.cancel() : await session.client.cancelRequest(requestId);
+      assert.equal(receipt.kind, 'accepted', JSON.stringify(receipt));
+      assert.deepEqual(cancellation === 'run' ? receipt.cancellation.ref : receipt.ref, ref);
+      const beforeStop = await run.status();
+      assert.equal(beforeStop.run_id, checkpoint.subject.runId);
+      assert.equal(beforeStop.control.cancellation_requested, true);
+      assert.notEqual(beforeStop.control.physical_stop, 'confirmed');
+      assert.equal(originalClaim().state, 'claimed');
+      assert.equal(writes().length, 0);
+    } finally { hold.resolve(); }
+    const stopped = await waitFor(async () => {
+      const state = await run.status();
+      return state.status === 'cancelled' && state.control.physical_stop === 'confirmed' ? state : undefined;
+    }, 'claimed Source cancellation reaches the stopped outcome');
+    assert.equal(stopped.run_id, checkpoint.subject.runId);
+    const completed = originalClaim();
+    assert.equal(completed.state, 'completed');
+    assert.equal(completed.claimant, claimed.claimant);
+    assert.equal(completed.generation, claimed.generation);
+    await session.close();
+    session = await open();
+    run = await session.client.attach(ref);
+    assert.deepEqual(await run.status(), stopped);
+    assert.equal(writes().length, 0);
+  });
+}
 
 test('a reopened Host resumes an approved Source after the saved lease expires', async t => {
   const {root, writes, open, waitFor, sourceObserver, signer, program} =

@@ -233,6 +233,13 @@ pub fn[E] inspect_client_local_saved_run_reference(
     if value.is_pending_target_resume() ||
       (
         value.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+        value.effect_authorization is Some(_) &&
+        value.state.status == @publication.Resuming &&
+        value.resume_intent.map(intent => intent.state) ==
+        Some(@checkpoint.ResumeClaimed)
+      ) ||
+      (
+        value.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
         value.state.status == @publication.Cancelled &&
         value.resume_intent.map(intent => intent.state) ==
         Some(@checkpoint.ResumeCompleted) &&

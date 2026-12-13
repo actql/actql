@@ -154,7 +154,8 @@ export async function installTwoSourceFixtures({root, fixture, duckdb}: {
 
 // Observe the real Native driver. Equal bytes cannot conceal use of the wrong
 // installed database, and installing an unused source must not open it.
-export function observeTwoSourceProvider(duckdb: NativeDuckDB, databases: Databases) {
+export function observeTwoSourceProvider(duckdb: NativeDuckDB, databases: Databases,
+  beforeRead?: (command: SourceReadCommand) => Promise<void>) {
   const {DuckDBInstance, DuckDBPreparedStatement, DuckDBConnection,
     DuckDBExtractedStatements} = duckdb;
   const sourceDatabases = new Set(Object.values(databases));
@@ -201,7 +202,11 @@ export function observeTwoSourceProvider(duckdb: NativeDuckDB, databases: Databa
         `source scan retains exact physical identity: ${JSON.stringify({database,
           expectedDatabases: [...sourceDatabases], sql: preparedSql.get(this)})}`);
       if (!sessions.has(connection)) sessions.set(connection, ++sourceReadSessions);
-      sourceReadCommands.push({session: sessions.get(connection), database, sql: preparedSql.get(this)} as SourceReadCommand);
+      const command = {session: sessions.get(connection), database, sql: preparedSql.get(this)} as SourceReadCommand;
+      sourceReadCommands.push(command);
+      if (beforeRead !== undefined) {
+        return beforeRead(command).then(() => Reflect.apply(original.stream, this, args));
+      }
     }
     return Reflect.apply(original.stream, this, args);
   };
