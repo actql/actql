@@ -472,7 +472,9 @@ static void actql_replace_bounded_errno_error(
 }
 
 #define ACTQL_FILESYSTEM_RECLAIM_LINKAGE static
+#define ACTQL_NODE_DIRECTORY_REMOVAL
 #include "../../../../src/platform_native/filesystem/filesystem_reclaim.inc"
+#undef ACTQL_NODE_DIRECTORY_REMOVAL
 
 typedef struct {
   actql_native_filesystem_root root;

@@ -3036,3 +3036,32 @@ int32_t actql_native_filesystem_root_diagnostic_ceiling(
 ) {
   return root == NULL ? 0 : root->diagnostic_ceiling;
 }
+
+int32_t actql_native_filesystem_stat_directory_removal_once(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, uint64_t *observation
+) {
+  actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, NULL);
+  struct stat status;
+  if (fstatat(root->fd, (const char *)name, &status, AT_SYMLINK_NOFOLLOW) != 0)
+    return errno;
+  observation[0] = (uint64_t)S_ISDIR(status.st_mode);
+  observation[1] = (uint64_t)status.st_dev;
+  observation[2] = (uint64_t)status.st_ino;
+  return 0;
+}
+
+int32_t actql_native_filesystem_remove_directory_once(
+  actql_native_filesystem_root *root, moonbit_bytes_t name
+) {
+  return unlinkat(root->fd, (const char *)name, AT_REMOVEDIR) == 0 ? 0 : errno;
+}
+
+int32_t actql_native_filesystem_directory_not_empty_errno(void) { return ENOTEMPTY; }
+int32_t actql_native_filesystem_directory_exists_errno(void) { return EEXIST; }
+
+void actql_native_filesystem_record_directory_removal_error(
+  actql_native_filesystem_root *root, moonbit_bytes_t operation, int32_t error
+) {
+  actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+    (const char *)operation, error);
+}
