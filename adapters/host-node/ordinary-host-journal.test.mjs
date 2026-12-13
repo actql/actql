@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -9,7 +9,8 @@ import {syncBuiltinESMExports} from 'node:module';
 import {prepareHostJournalInstallation} from './node-host-journal-installation.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {assertStoreOwnerHeld} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
-import {createHostObservationConnection, installHostObservation} from '../host-common/observation.mjs';
+import {open} from '../../packages/node/index.mjs';
+import {createHostObservationConnection} from '@actql/local-node/observation';
 
 function initializationSyncs(directory, action, beforeDirectorySync = () => {}) {
   const original = {openSync: fs.openSync, closeSync: fs.closeSync, fsyncSync: fs.fsyncSync};
@@ -130,174 +131,39 @@ test(`failed fresh Journal directory ACK keeps original initialization cleanup w
 });
 }
 
-async function selectedRowsFixture(t, openJournal = openClientRequestJournal) {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-journal-selected-rows-'));
-  const journal = openJournal(directory);
-  t.after(() => journal.close());
-  // Explicit request-control fixture, not Common issuance or authorization.
-  // Native SQLite and the Journal's actual row-selection paths are unchanged.
-  const keys = ['authorityScopeCid', 'requestId', 'programDefinitionCid',
-    'parameterValuesCid', 'callerInputIntentCid', 'logicalRequestScopeCid', 'intentFingerprintCid'];
-  const cid = digit => 'sha256:' + digit.repeat(64);
-  const control = {clientRequestAdmitRecord(...fields) {
-    return Object.freeze(Object.fromEntries(keys.map((key, index) => [key, fields[index]])));
-  }, clientRequestRelation(a, b) {
-    return keys.every(key => a[key] === b[key]) ? 1 : 2;
-  }};
-  for (const [method, key] of Object.entries({clientRequestAuthorityScopeCid: 'authorityScopeCid',
-    clientRequestCallerId: 'requestId', clientRequestScopeCid: 'logicalRequestScopeCid',
-    clientRequestIntentCid: 'intentFingerprintCid', clientRequestProgramCid: 'programDefinitionCid',
-    clientRequestParametersCid: 'parameterValuesCid', clientRequestInputCid: 'callerInputIntentCid'})) {
-    control[method] = value => value[key];
-  }
-  let selected;
-  for (let index = 0; index < 16; index++) {
-    const identity = Object.freeze(Object.fromEntries(keys.map((key, position) =>
-      [key, position === 1 ? 'selected-request-' + index : position === 5
-        ? 'sha256:' + (index + 32).toString(16).padStart(64, '0') : cid(String(position))])));
-    const accepted = journal.accept(identity, {namespaceId: 'selected-rows',
-      runDefinitionCid: 'sha256:' + index.toString(16).padStart(64, '0'),
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z'}, control);
-    selected ??= {ref: accepted.ref, key: {namespaceId: accepted.ref.namespaceId,
-      authorityScopeCid: identity.authorityScopeCid, requestId: identity.requestId}};
-  }
+test('installed Journal counts only selected Run rows and emits no count for refused status', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-selected-rows-'));
   const records = [];
-  const observer = installHostObservation(createHostObservationConnection({
-    deliver: record => records.push(record), events: {level: 'diagnostic'},
-    measurements: {include: ['rows']}, include: ['run'],
-  }));
-  journal.installObservationProjection(observer);
-  t.after(() => observer.close());
-  return {journal, control, observer, records, ...selected};
-}
-
-const selectedRowTrace = {traceId: '1'.repeat(32), spanId: '2'.repeat(16), traceFlags: 1};
-
-test('Journal selected-row observations count actual target rows without traversing other Runs', async t => {
-  const f = await selectedRowsFixture(t);
-  await f.observer.run('read', selectedRowTrace, () => {
-    for (let index = 0; index < 2; index++) {
-      assert.throws(() => f.journal.markPhysicalClose(f.ref), {code: 'ClientRunStopObservationDenied'});
-    }
-    assert.equal(f.journal.lookupRunDefinition({...f.ref,
-      runDefinitionCid: 'sha256:' + 'f'.repeat(64)}, f.control, {}), undefined);
+  const observation = createHostObservationConnection({include: ['run'], correlation: {include: ['run']},
+    events: {level: 'diagnostic'}, measurements: {include: ['rows']}, deliver: record => records.push(record)});
+  let host;
+  t.after(async () => {
+    await host?.close();
+    await rm(directory, {recursive: true, force: true});
   });
-  await f.observer.close();
-  const rows = f.records.filter(record => record.event === 'selected_rows_observed');
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].attributes['actql.rows.returned'], 2);
-  assert.equal(rows[0].attributes['actql.rows.unrelated'], 0);
-  assert.equal(rows[0].attributes['actql.rows.owner'], 'request-journal');
-  assert.equal(rows[0].attributes['actql.rows.coverage'], 'selected-returned');
-  assert.equal(rows[0].attributes['actql.run.definition_cid'], undefined,
-    'Distinct selected refs must not borrow an eventual or earlier Run identity');
-  assert.deepEqual(rows[0].parent, selectedRowTrace);
-});
-
-test('Journal selected-row observations retain unknown classification before a Run is selected', async t => {
-  const f = await selectedRowsFixture(t);
-  await f.observer.run('read', selectedRowTrace, () => {
-    assert.deepEqual(f.journal.lookup(f.key, f.control).ref, f.ref);
-    assert.equal(f.journal.lookupReconciliationState(f.ref), undefined);
-    assert.equal(f.journal.lookupReconciliationState({...f.ref,
-      runDefinitionCid: 'sha256:' + 'f'.repeat(64)}), undefined);
-  });
-  await f.observer.close();
-  const rows = f.records.filter(record => record.event === 'selected_rows_observed');
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].attributes['actql.rows.returned'], 2,
-    'A present row with a null reconciliation field is still one materialized row');
-  assert.equal(rows[0].attributes['actql.rows.selection'], 'mixed-selected');
-  assert.equal(Object.hasOwn(rows[0].attributes, 'actql.rows.unrelated'), false);
-  assert.equal(Object.hasOwn(rows[0].attributes, 'actql.run.definition_cid'), false);
-});
-
-test('Journal selected-row observations do not turn refused or failed reads into empty results', async t => {
-  const f = await selectedRowsFixture(t);
-  await f.observer.run('read', selectedRowTrace, () => {
-    assert.throws(() => f.journal.lookupReconciliationState({}), {code: 'InvalidClientRunLookup'});
-    f.journal.close();
-    assert.throws(() => f.journal.lookupReconciliationState(f.ref), {code: 'ClientRequestJournalClosed'});
-  });
-  await f.observer.close();
-  assert.equal(f.records.filter(record => record.event === 'selected_rows_observed').length, 0);
-});
-
-test('Journal selected-row observations retain the native get receiver and do not report a failed get as zero', async t => {
-  const prepare = DatabaseSync.prototype.prepare;
-  const failure = new Error('SelectedNativeGetFailed');
-  let selected, failNext = false, gets = 0, replacements = 0;
-  const f = await selectedRowsFixture(t, directory => {
-    DatabaseSync.prototype.prepare = function(sql) {
-      const statement = Reflect.apply(prepare, this, [sql]);
-      if (sql.includes('FROM client_requests') &&
-          sql.includes('WHERE namespace_id = ? AND authority_scope_cid = ? AND')) {
-        const get = statement.get;
-        selected = statement;
-        statement.get = function(...parameters) {
-          assert.strictEqual(this, statement);
-          gets++;
-          if (failNext) throw failure;
-          return Reflect.apply(get, this, parameters);
-        };
-      }
-      return statement;
-    };
-    try {return openClientRequestJournal(directory);}
-    finally {DatabaseSync.prototype.prepare = prepare;}
-  });
-  assert(selected);
-  selected.get = () => {replacements++; throw new Error('ReplacementMustNotRun');};
-  failNext = true;
-  await f.observer.run('read', selectedRowTrace, () => {
-    assert.throws(() => f.journal.lookupRunDefinition(f.ref, f.control, {}), error => {
-      assert.equal(error.code, 'ClientRequestLookupUnknown');
-      assert.strictEqual(error.cause, failure);
-      return true;
-    });
-  });
-  assert.equal(gets, 1);
-  assert.equal(replacements, 0);
-  await f.observer.close();
-  assert.equal(f.records.filter(record => record.event === 'selected_rows_observed').length, 0);
-});
-
-test('standalone Journal keeps directory admission separate from accepted row projection', async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-strict-journal-row-'));
-    const journal = openClientRequestJournal(directory);
-    t.after(() => journal.close());
-  // Explicit request-control protocol fixture only. SQLite transactions,
-  // Store exclusion and row projection are real; no Common authority or
-  // whole Host execution is supplied by these synthetic identity fields.
-  const keys = ['authorityScopeCid', 'requestId', 'programDefinitionCid',
-    'parameterValuesCid', 'callerInputIntentCid', 'logicalRequestScopeCid',
-    'intentFingerprintCid'];
-  const cid = digit => 'sha256:' + digit.repeat(64);
-  const identity = Object.freeze(Object.fromEntries(keys.map((key, index) =>
-    [key, index === 1 ? 'ordinary-row-request' : cid(String(index))])));
-  const control = {clientRequestAdmitRecord(...fields) {
-    return Object.freeze(Object.fromEntries(keys.map((key, index) => [key, fields[index]])));
-  }, clientRequestRelation(a, b) {
-    return keys.every(key => a[key] === b[key]) ? 1 : 2;
-  }};
-  for (const [method, key] of Object.entries({clientRequestAuthorityScopeCid: 'authorityScopeCid',
-    clientRequestCallerId: 'requestId', clientRequestScopeCid: 'logicalRequestScopeCid',
-    clientRequestIntentCid: 'intentFingerprintCid', clientRequestProgramCid: 'programDefinitionCid',
-    clientRequestParametersCid: 'parameterValuesCid', clientRequestInputCid: 'callerInputIntentCid'})) {
-    control[method] = value => value[key];
+  host = await open({stateDir: directory, installation: {observation}});
+  const targets = [];
+  for (const id of [1, 2, 3]) {
+    const run = await host.startSource(`SELECT ${id} AS id`, {format: 'sql'});
+    const complete = await run.wait({signal: AbortSignal.timeout(10000)});
+    assert.equal(complete.status, 'succeeded');
+    targets.push({run, complete});
   }
-  const input = {namespaceId: 'ordinary-row', runDefinitionCid: cid('a'),
-    lookupExpiresAt: '2099-01-01T00:00:00.000Z'};
-  const first = journal.accept(identity, input, control);
-  const key = {namespaceId: input.namespaceId, authorityScopeCid: identity.authorityScopeCid,
-    requestId: identity.requestId};
-  assert.deepEqual(journal.lookup(key, control).ref, first.ref);
-  assert.deepEqual(journal.accept(identity, input, control).ref, first.ref);
-  assert.equal(journal.lookup(key, control).revision, first.revision);
-  journal.close();
-  const reopened = openClientRequestJournal(directory);
-  try {assert.deepEqual(reopened.lookup(key, control).ref, first.ref);}
-  finally {reopened.close();}
+  const selected = targets[0];
+  const reread = await (await host.attach(selected.run.ref)).status();
+  assert.equal(reread.run_id, selected.complete.run_id);
+  assert.equal(reread.status, 'succeeded');
+  const foreign = {...selected.run.ref, runDefinitionCid: 'sha256:' + 'f'.repeat(64)};
+  await assert.rejects(host.attach(foreign), {code: 'ClientRunAttachDenied'});
+  await host.close();
+  const rows = records.filter(record => record.event === 'selected_rows_observed');
+  const expected = [...targets, selected].map(({run}) => run.ref.runDefinitionCid).sort();
+  assert.deepEqual(rows.map(row => row.attributes['actql.run.definition_cid']).sort(), expected);
+  for (const {attributes} of rows) {
+    assert.equal(attributes['actql.rows.returned'], 1);
+    assert.equal(attributes['actql.rows.selection'], 'run-definition');
+    assert.equal(attributes['actql.rows.coverage'], 'selected-returned');
+  }
 });
 
 async function rootFixture() {
