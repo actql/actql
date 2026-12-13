@@ -152,7 +152,6 @@ typedef struct {
   uint64_t inode;
   int64_t size;
   bool ready;
-  bool eof;
   bool finished;
   // 0: not attempted, 1: acknowledged, -1: sticky diagnostic/unconfirmed.
   // A consumed descriptor number is never a retirement acknowledgement.
@@ -1346,7 +1345,7 @@ int32_t actql_native_filesystem_test_observation_mutation(
   actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length,
   int32_t kind
 ) {
-  if (root == NULL || root->fd < 0 || (kind != 1 && kind != 2)) return 0;
+  if (root == NULL || root->fd < 0 || kind < 1 || kind > 3) return 0;
   char *text = actql_copy_text(name, length);
   if (text == NULL || !actql_valid_name(text, (size_t)length)) {free(text); return 0;}
   int descriptor = openat(root->fd, text, O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
@@ -1356,7 +1355,11 @@ int32_t actql_native_filesystem_test_observation_mutation(
   bool valid = fstat(descriptor, &stat) == 0 && S_ISREG(stat.st_mode) && stat.st_size == 3;
   bool changed = false;
   if (valid) {
-    changed = kind == 1 ? fchmod(descriptor, 0600) == 0 : pwrite(descriptor, "xyz", 3, 0) == 3;
+    if (kind == 3) {
+      changed = pwrite(descriptor, "d", 1, 3) == 1;
+    } else {
+      changed = kind == 1 ? fchmod(descriptor, 0600) == 0 : pwrite(descriptor, "xyz", 3, 0) == 3;
+    }
   }
   return close(descriptor) == 0 && changed;
 }
@@ -2603,6 +2606,12 @@ moonbit_bytes_t actql_native_filesystem_reader_open_error(
     reader == NULL ? 0 : reader->diagnostic_ceiling);
 }
 
+void actql_native_filesystem_reader_discard_chunk(actql_native_filesystem_reader *reader) {
+  free(reader->chunk);
+  reader->chunk = NULL;
+  reader->chunk_length = 0;
+}
+
 // Prepare the same bounded buffer before borrowing it across a physical read.
 int64_t actql_native_filesystem_reader_begin_chunk(
   actql_native_filesystem_reader *reader,
@@ -2617,9 +2626,7 @@ int64_t actql_native_filesystem_reader_begin_chunk(
     return -1;
   }
   actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, NULL);
-  free(reader->chunk);
-  reader->chunk_length = 0;
-  reader->eof = false;
+  actql_native_filesystem_reader_discard_chunk(reader);
   reader->chunk = malloc((size_t)max_bytes);
   if (reader->chunk == NULL) {
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "read buffer allocation failed");
@@ -2643,31 +2650,23 @@ void actql_native_filesystem_reader_observe_read_error(
   actql_native_filesystem_reader *reader,
   int32_t error
 ) {
-  free(reader->chunk);
-  reader->chunk = NULL;
+  actql_native_filesystem_reader_discard_chunk(reader);
   actql_replace_bounded_errno_error(&reader->error, reader->diagnostic_ceiling, "read committed file", error);
 }
 
-int32_t actql_native_filesystem_reader_observe_chunk(
-  actql_native_filesystem_reader *reader,
-  int32_t count
+int64_t actql_native_filesystem_reader_generation_size(
+  actql_native_filesystem_reader *reader
 ) {
-  if (count == 0) {
-    free(reader->chunk);
-    reader->chunk = NULL;
-    reader->eof = true;
-    return 0;
-  }
-  if (reader->offset > reader->size ||
-      count > reader->size - reader->offset) {
-    free(reader->chunk);
-    reader->chunk = NULL;
-    actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "generation mismatch");
-    return 1;
-  }
+  return reader->size;
+}
+
+void actql_native_filesystem_reader_retain_chunk(
+  actql_native_filesystem_reader *reader,
+  int32_t count,
+  int64_t next_position
+) {
   reader->chunk_length = count;
-  reader->offset += (int64_t)count;
-  return 0;
+  reader->offset = next_position;
 }
 
 moonbit_bytes_t actql_native_filesystem_reader_chunk(
@@ -2677,12 +2676,6 @@ moonbit_bytes_t actql_native_filesystem_reader_chunk(
   moonbit_bytes_t bytes = moonbit_make_bytes_raw(length);
   if (length > 0) memcpy(bytes, reader->chunk, (size_t)length);
   return bytes;
-}
-
-int32_t actql_native_filesystem_reader_eof(
-  actql_native_filesystem_reader *reader
-) {
-  return reader != NULL && reader->eof;
 }
 
 static int32_t actql_native_filesystem_reader_close_once(

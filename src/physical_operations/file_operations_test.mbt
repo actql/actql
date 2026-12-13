@@ -83,3 +83,20 @@ test "file and directory sync keep the same handle and stop at a final observati
   assert_true(directory is Err("EIO"))
   assert_eq(attempts, [12, 12, 24])
 }
+
+///|
+test "a physical read advances only within the original generation" {
+  assert_eq(@physical_operations.advance_file_read_offset(1L, 3L, 2), Some(3L))
+  assert_eq(@physical_operations.advance_file_read_offset(1L, 3L, 3), None)
+  assert_eq(@physical_operations.advance_file_read_offset(3L, 3L, 1), None)
+  assert_eq(@physical_operations.advance_file_read_offset(4L, 3L, 1), None)
+  let limit = 9223372036854775807L
+  assert_eq(
+    @physical_operations.advance_file_read_offset(limit - 1L, limit, 1),
+    Some(limit),
+  )
+  assert_eq(
+    @physical_operations.advance_file_read_offset(limit - 1L, limit, 2),
+    None,
+  )
+}
