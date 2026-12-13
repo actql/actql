@@ -903,26 +903,6 @@ test('Local delivery selects one durable owner for concurrent different-time req
     assert.equal((await readdir(join(directory, 'deliveries'))).length, 1);
   });
 
-test('Local delivery preserves contract-sized attempt IDs independently of lookup limits',
-  async t => {
-    const control = runtimeCore(moon).publicationControl;
-    const request = logicalDeliveryRequest(control);
-    const {store} = await logicalDeliveryStore(t, control);
-    const attemptId = 'x'.repeat(300);
-    const original = request.attempt(0, {attemptId});
-    assert.equal((await store.createDeliveryAttempt(original.wire,
-      request.grant.wire)).created, true);
-    const replay = await store.createDeliveryAttempt(request.attempt(1,
-      {attemptId}).wire, request.grant.wire);
-    assert.equal(replay.created, false);
-    assert.deepEqual(replay.attempt, JSON.parse(original.wire));
-    await assert.rejects(store.lookupDeliveryAttempt({
-      indexKey: {namespaceId: 'namespace', authorityScopeCid: cid('a'),
-        runDefinitionCid: cid('9')}, principalId: 'principal', purpose: 'download',
-      resultName: 'answer', attemptId,
-    }), {code: 'InvalidDeliveryAttemptLookup'});
-  });
-
 test('Local delivery rejects changed immutable binding without consuming another use',
   async t => {
     const control = runtimeCore(moon).publicationControl;

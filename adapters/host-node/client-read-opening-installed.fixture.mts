@@ -18,7 +18,7 @@ import type {createLocalReadAuthorizations} from './local-result-authorization.m
 import type {createClientHttpHandler} from './client-http.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
   completion?: 'commit' | 'fail' | 'lost-reply'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
@@ -27,6 +27,7 @@ const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, t
   retainedQueryTime?: true;
   missingRunRecord?: true;
   unsupportedWrite?: string;
+  replayFormats?: true;
   invalidOperationInput?: {name: string; program: Parameters<Awaited<ReturnType<typeof connect>>['start']>[0]; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
   output: string; ref?: WireRunRef; attemptId?: string; damagedAttemptId?: string; submissionRef?: WireSubmissionRef;
 };
@@ -321,7 +322,7 @@ function admissionOriginal(runRef: WireRunRef) {
 }
 
 let client, host, server, endpoint: string | undefined;
-const retainedDeliveryRecords = damagedAttemptId === undefined ? undefined : deliveryRecords();
+const retainedDeliveryRecords = damagedAttemptId === undefined && !replayFormats ? undefined : deliveryRecords();
 const counts = () => ({readers, physicalStarts, interruptions, admissions: admissions().rows.length});
 try {
   if (entrance === 'local') client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
@@ -695,6 +696,22 @@ try {
     const result = run.result('answer');
     const before = admissions();
     const first = await result.deliveryAttempt(attemptId);
+    const replays = [];
+    if (replayFormats) {
+      assert(endpoint);
+      const read = new URL('actql/client/0.1/read', endpoint);
+      for (const format of ['jsonl', 'csv']) {
+        const response = await fetch(read, {
+          method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer fixture-token'},
+          body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
+            ref, resultName: 'answer', attemptId, format}),
+          signal: AbortSignal.timeout(10000),
+        });
+        replays.push({format, status: response.status,
+          body: response.ok ? await response.text() : await response.json()});
+        assert.deepEqual(deliveryRecords(), retainedDeliveryRecords);
+      }
+    }
     let refused;
     if (damagedAttemptId !== undefined) {
       assert.notEqual(damagedAttemptId, attemptId);
@@ -709,7 +726,8 @@ try {
     assert.deepEqual(admissions(), before);
     if (retainedDeliveryRecords !== undefined) assert.deepEqual(deliveryRecords(), retainedDeliveryRecords);
     await writeFile(output, JSON.stringify({ref: run.ref, status,
-      first, second, refused, admissions: before, counters: {lost, readers, physicalStarts}}));
+      first, second, refused, ...(replayFormats ? {replays} : {}),
+      admissions: before, counters: {lost, readers, physicalStarts}}));
   } else {
     assert(phase !== undefined || completion !== undefined || failedReadCommitLoss ||
       terminator !== undefined || lookupFailures || deliveryObservation);
