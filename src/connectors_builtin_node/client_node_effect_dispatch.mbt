@@ -1212,8 +1212,38 @@ fn close_node_effect_unpublished(
 }
 
 ///|
+#export_name("clientRenewNodeEffectResume")
+pub fn client_renew_node_effect_resume(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  clock : () -> Int64,
+  lease_ms : Int64,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[Int64, ClientNodeEffectResolutionIssue] {
+  commit_node_effect_write(
+    journal,
+    access,
+    RenewLease,
+    (loan, funding) => read_node_effect_resume_original(loan, input, funding),
+    (original, _, fund_output, _) => {
+      original
+      .renew_effect_resume(
+        input.intent_id,
+        input.claim,
+        input.resume_binding,
+        clock(),
+        lease_ms,
+        fund_output,
+      )
+      .map_err(issue => ClientNodeEffectResolutionIssue::Resolution(issue))
+    },
+  )
+}
+
+///|
 priv enum ClientNodeEffectJournalWrite {
   IssueDispatch(() -> Int64)
+  RenewLease
   SaveResponse
   SaveUnknown
   SaveOutcome
@@ -1292,6 +1322,7 @@ fn[Reply] commit_node_effect_write(
   let (refusal, unknown) = match write {
     IssueDispatch(_) =>
       ("EffectDispatchOriginalUnavailable", "EffectDispatchCommitUnknown")
+    RenewLease => ("ResumeClaimStale", "CheckpointResumeCommitUnknown")
     SaveResponse =>
       ("EffectResponseOriginalUnavailable", "EffectResponseCommitUnknown")
     SaveUnknown =>
@@ -1328,7 +1359,7 @@ fn[Reply] commit_node_effect_write(
           // A response-only Write gives no owned output back to the
           // caller. Its encoder and transaction buffers end with the Write.
           let output = match write {
-            SaveResponse | SaveUnknown => funding
+            RenewLease | SaveResponse | SaveUnknown => funding
             IssueDispatch(_) | SaveOutcome => access
           }
           prepare(

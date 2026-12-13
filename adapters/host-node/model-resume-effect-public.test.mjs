@@ -142,7 +142,12 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
   const runtimeSource = await readFile(new URL('./infer-operation.mjs', import.meta.url));
   let advancedColdEffectClock = false;
   const open = async (cold = false) => {
-    if (cold && coldLease !== undefined) t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+    if (cold && coldLease !== undefined) {
+      t.mock.timers.enable({
+        apis: coldLease.renew || coldLease.expire ? ['Date', 'setInterval'] : ['Date'],
+        now: Date.now(),
+      });
+    }
     const effect = configuredEffect ? undefined : await installed.load({accountConfigurationWire: account});
     mapping ??= effect?.mappings[0];
     let effectOptions;
@@ -155,7 +160,17 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
           leaseMs: coldLease.siteLeaseMs,
           prepareJournalRecovery(facts) {
             if (cold && !advancedColdEffectClock) {
-              t.mock.timers.tick(coldLease.advanceMs);
+              if (coldLease.renew) {
+                // Let the same owner renew on a cadence below the original
+                // one-second expiry, then resume beyond that original deadline.
+                for (let step = 0; step < 4; step++) t.mock.timers.tick(350);
+              } else if (coldLease.expire) {
+                // Move the clock past the expiry before the scheduled timer runs.
+                t.mock.timers.setTime(Date.now() + 1100);
+                t.mock.timers.tick(1);
+              } else {
+                t.mock.timers.tick(coldLease.advanceMs);
+              }
               advancedColdEffectClock = true;
             }
             return hooks.prepareJournalRecovery(facts);
@@ -221,6 +236,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
     failedEffectCommits: () => failedEffectCommit, captureRenewals: () => captureRenewals,
     sourceReadRenewals: () => sourceReadRenewals,
     advancedColdEffectClock: () => advancedColdEffectClock,
+    observations,
     expectedModelInputs, providerRequests: () => installed.org.seen.length,
     computationCount: () => observations.filter(({name}) => name === 'effect_computation_completed').length,
     dispatchFailures: () => observations.filter(({name}) => name === 'dispatch_failed')
@@ -255,6 +271,12 @@ test('public Effect recovery uses the Site default with a short Host lease',
 test('public Effect recovery keeps an explicit Site lease after reopening',
   t => checkModelEffect(t, {coldLease: {siteLeaseMs: 120_000, advanceMs: 60_100}}));
 
+test('public Effect recovery renews a live claim without a second send',
+  t => checkModelEffect(t, {coldLease: {siteLeaseMs: 1000, renew: true}}));
+
+test('public Effect recovery refuses to renew an expired claim before sending',
+  t => checkModelEffect(t, {coldLease: {siteLeaseMs: 1000, expire: true}}));
+
 test('public Model approval publishes the same Run after renewal during Effect capture',
   t => checkModelEffect(t, {renewAfterCapture: true}));
 
@@ -264,7 +286,7 @@ test('the same Run handle observes a directly allowed Effect after Model approva
 
 async function checkModelEffect(t, {effectPermission = 'delegate', failFirstCommit = false, renewAfterCapture = false, coldLease} = {}) {
   const {modelInputs, writes, open, waitFor, signer, program, installed, failedEffectCommits, captureRenewals,
-    expectedModelInputs, providerRequests, advancedColdEffectClock} = await modelEffectFixture(t, {effectPermission, failFirstCommit,
+    expectedModelInputs, providerRequests, advancedColdEffectClock, observations} = await modelEffectFixture(t, {effectPermission, failFirstCommit,
     renewAfterCapture, coldLease, leaseMs: renewAfterCapture ? 60_000 : failFirstCommit ? 1_000 : undefined});
   let session = await open();
   const submissionRef = session.client.newSubmission({nonce: 'public-model-effect'});
@@ -337,6 +359,16 @@ async function checkModelEffect(t, {effectPermission = 'delegate', failFirstComm
     {checkpoint: effectCheckpoint, decision: 'approved'}],
   {signer: {...signer, authorityScopeCid: ref.authorityScopeCid}});
   assert.equal(effectAnswer.results[0].status, 'committed');
+  if (coldLease?.expire) {
+    await waitFor(() => observations.find(event => event.name === 'effect_resume_renewal_failed'));
+    assert.ok(advancedColdEffectClock());
+    const state = await run.status();
+    assert.equal(state.status, 'resuming');
+    assert.equal(state.run_id, modelCheckpoint.subject.runId);
+    await session.close();
+    assert.equal(writes().length, 0);
+    return;
+  }
   const terminal = await waitFor(async () => {
     const state = await run.wait({signal: AbortSignal.timeout(20_000)});
     return ['running', 'resuming'].includes(state.status) ? undefined : state;
