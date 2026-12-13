@@ -7,7 +7,7 @@ import {syncBuiltinESMExports} from 'node:module';
 import {join, resolve} from 'node:path';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {pathToFileURL} from 'node:url';
-import {assertEffectInputRetired, observeEffectInput} from './observe-effect-input-retirement.mjs';
+import {assertEffectInputRetired, observeEffectInputRetirement} from './observe-effect-input-retirement.mjs';
 
 type PublicClient = {
   close(): Promise<void>;
@@ -32,7 +32,7 @@ const openedDatabases = recorder.observeCombinedRunJournal(installation);
 const {connect} = await import(pathToFileURL(join(resolve(consumerPath), 'node_modules/@actql/node/index.mjs')).href) as
   {connect(options: unknown): Promise<PublicClient>};
 const open = () => connect({mode: 'local', installation: {directory: installation}, profile: 'mock'});
-const before = observeEffectInput(installation, material);
+const before = observeEffectInputRetirement(installation, material);
 assert.deepEqual(before.reservation, {bytes: 742, objects: 1});
 
 type ScanCounts = {pages: number; keys: number; points: number; published: number; savedRuns: number};
@@ -116,7 +116,7 @@ try {
     assert.ok(counts.cold.points > 0 && counts.close.points > 0);
     if (reads.length !== 0) assert.deepEqual(counts, reads[0]!.counts);
     reads.push({completed, counts});
-    assert.deepEqual(observeEffectInput(installation, material), before);
+    assert.deepEqual(observeEffectInputRetirement(installation, material), before);
   }
 
   // Publication selection needs the indexed pointer only. Give each fixture
@@ -166,7 +166,7 @@ try {
     });
     assert.deepEqual(counts, reads[0]!.counts);
     publishedReads.push({published: count, counts});
-    assert.deepEqual(observeEffectInput(installation, material), before);
+    assert.deepEqual(observeEffectInputRetirement(installation, material), before);
   }
   const cleanup = new DatabaseSync(databaseFile);
   try {
@@ -199,12 +199,12 @@ try {
   assert.equal(sweep.cold.keys, 16);
   assert.equal(sweep.close.pages, 2);
   assert.equal(sweep.close.keys, 17);
-  const after = observeEffectInput(installation, material);
+  const after = observeEffectInputRetirement(installation, material, 'retired');
   assertEffectInputRetired(before, after);
   const done = new DatabaseSync(databaseFile, {readOnly: true});
   try {
     assert.equal(done.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'effect_source_custody' AND revision = 1")
-      .get()?.n, 1001);
+      .get()?.n, 1000);
   } finally {done.close();}
   const dbOpens = openedDatabases();
   assert.equal(dbOpens.legacy, 0);

@@ -163,7 +163,7 @@ test "the Effect holding entry skips published and fenced originals before loadi
   let max_record_bytes = 65536
   let custody = Json::object({
     "cleanup_complete": Json::boolean(false),
-    "holding_cid": Json::string(saved.custody.key),
+    "holding_cid": Json::string(saved.custody.unwrap().0.key),
     "payload_request": Json::string(
       @payload.publication_payload_request_json(request).unwrap(),
     ),
@@ -184,7 +184,7 @@ test "the Effect holding entry skips published and fenced originals before loadi
   )
   set_effect_retirement_test_custody(
     database,
-    saved.custody.key,
+    saved.custody.unwrap().0.key,
     @utf8.encode(wire),
     0,
   )
@@ -244,7 +244,7 @@ test "the Effect holding entry skips published and fenced originals before loadi
     assert_true(
       client_retire_node_effect_source_holding(
         journal,
-        saved.custody.key,
+        saved.custody.unwrap().0.key,
         scope,
         access,
         originals,
@@ -262,7 +262,7 @@ test "the Effect holding entry skips published and fenced originals before loadi
   // The publication mark still excludes custody from both recovery scans.
   set_effect_retirement_test_custody(
     database,
-    saved.custody.key,
+    saved.custody.unwrap().0.key,
     @utf8.encode(wire),
     2,
   )
@@ -274,7 +274,7 @@ test "the Effect holding entry skips published and fenced originals before loadi
   assert_true(
     client_retire_node_effect_source_holding(
       journal,
-      saved.custody.key,
+      saved.custody.unwrap().0.key,
       scope,
       access,
       originals,
@@ -290,7 +290,7 @@ test "the Effect holding entry skips published and fenced originals before loadi
       .record_reader()
       .matches(
         NODE_EFFECT_CUSTODY_NAMESPACE,
-        saved.custody.key,
+        saved.custody.unwrap().0.key,
         Some({ revision: 2L, body: @utf8.encode(wire), }),
       ) &&
       rows
@@ -381,8 +381,12 @@ fn seed_effect_source_reclamation(
   )
   seed_effect_source_retirement_capacity(database, material)
   {
-    custody: { key: material, revision: 0L, body: b"original custody", },
-    completed_custody: b"completed custody",
+    custody: Some(
+      (
+        { key: material, revision: 0L, body: b"original custody", },
+        b"completed custody",
+      ),
+    ),
     payload: { key: material, revision: 0L, body: payload, },
     allocation: Some({
       key: material,
@@ -969,16 +973,16 @@ test "retiring an earlier Effect holding leaves the shared payload and reservati
     1, 1, 742,
   ])
   let retired : @publication_host.ClientJournalPhysicalRow = {
-    ..selected.custody,
+    ..selected.custody.unwrap().0,
     revision: 1L,
-    body: selected.completed_custody,
+    body: selected.custody.unwrap().1,
   }
   let mut erased = 0
   reclaim_node_effect_source_last_holding(
     journal,
     {
       ..selected,
-      custody: shared,
+      custody: Some((shared, selected.custody.unwrap().1)),
       peers: [{ namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE, row: retired, }],
     },
     _ => true,

@@ -17,7 +17,7 @@ import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConst
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {deriveInstalledRowWrite} from './installed-row-effect-standard-write.mjs';
 import {fixtureHttpCredential, fixtureHttpRuntime, fixtureHttpValidation} from '../host-common/fixtures/credential-http.fixture.mjs';
-import {bindRunJournalCatalogEffect, bindRunJournalEffectRecovery, createInstalledRowEffectPhysicalRoute}
+import {bindRunJournalRecordedEffect, bindRunJournalEffectRecovery, createInstalledRowEffectPhysicalRoute}
   from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 
@@ -495,7 +495,7 @@ test('failed original confirmation request retains its same control workspace an
   assert.equal(h.readCalls.length, 0);
 });
 
-for (const kind of ['resume', 'catalog']) {
+for (const kind of ['resume', 'recorded']) {
   test(`combined ${kind} authorizes the original shared response once before reading it`, async () => {
     const events = [];
     const requestCid = 'sha256:' + 'a'.repeat(64);
@@ -515,14 +515,14 @@ for (const kind of ['resume', 'catalog']) {
     const moon = {
       clientNodeEffectProjectionIsTerminal,
       clientSelectNodeUnsettledEffectResponseReads: select,
-      clientSelectNodeCatalogEffectResponseReads: select,
+      clientSelectNodeRecordedEffectResponseReads: select,
       clientReadNodeUnsettledEffectResponses: (...args) => read(args.at(-1)),
-      clientReadNodeCatalogEffectResponses: (...args) => read(args.at(-1)),
+      clientReadNodeRecordedEffectResponses: (...args) => read(args.at(-1)),
     };
     const access = {};
     const recovered = kind === 'resume'
       ? bindRunJournalEffectRecovery(moon, {}, {input: {}}, access, access, () => 0n, false, () => {})
-      : bindRunJournalCatalogEffect(moon, {}, {}, access);
+      : bindRunJournalRecordedEffect(moon, {}, {}, access);
     const members = [{claims: [{}]}, {claims: [{}]}];
     const recover = allowed => recovered.recover({members, preview: {}},
       async binding => {

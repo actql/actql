@@ -33,7 +33,7 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
 import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-result-retention-variants.mjs';
-import {observeEffectInput} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
+import {assertRetiredEffectInputCapacity, observeEffectInputRetirement} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {multipleTargetMockProjectFiles} from './fixtures/mock-multiple-targets.fixture.mjs';
 
 type MockAccountOptions = Parameters<typeof initializeOrdinaryMockAccount>[0];
@@ -2659,15 +2659,21 @@ test('ordinary actual Mock Host releases a shared Effect input only after the la
   const cwd = process.cwd();
   const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
     installation: {directory: installation}, profile: 'mock'});
-  let client, material: string | undefined, sharedRelease: ReturnType<typeof observeEffectInput> | undefined;
+  let client, material: string | undefined, sharedRelease: ReturnType<typeof observeEffectInputRetirement> | undefined;
   const exec = DatabaseSync.prototype.exec;
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = exec.call(this, sql);
     if (sql === 'COMMIT' && material !== undefined && sharedRelease === undefined &&
         this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get()) {
-      const retired = this.prepare(`SELECT COUNT(*) AS n FROM actql_records
-        WHERE namespace = 'effect_source_custody' AND revision = 1 AND length(record_key) = 71`).get();
-      if (retired?.n === 1) sharedRelease = observeEffectInput(installation, material);
+      const holdings = this.prepare(`SELECT revision FROM actql_records
+        WHERE namespace = 'effect_source_custody' AND length(record_key) = 71 ORDER BY revision`).all();
+      const revisions = holdings.map(row => row.revision);
+      if (revisions.filter(revision => revision === 1).length === 1) {
+        assert.deepEqual(revisions, [0, 1], 'the other holding is still pending after the first retirement');
+        assert.ok(this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'effect_source_custody' AND record_key = ?")
+          .get(material + '/shared'), 'the share marker still exists after the first retirement');
+        sharedRelease = observeEffectInputRetirement(installation, material);
+      }
     }
     return result;
   });
@@ -2691,7 +2697,7 @@ test('ordinary actual Mock Host releases a shared Effect input only after the la
       originalMaterial = Buffer.from(markers[0]!.body as Uint8Array).toString('utf8');
       assert.ok(holdings.some(({record_key}) => record_key === originalMaterial));
     } finally {database.close();}
-    const before = observeEffectInput(installation, originalMaterial);
+    const before = observeEffectInputRetirement(installation, originalMaterial);
     assert.equal(before.state, 'sealed');
     assert.ok(before.reservation && before.generationPresent && before.allocationPresent);
     material = originalMaterial;
@@ -2708,15 +2714,17 @@ test('ordinary actual Mock Host releases a shared Effect input only after the la
     assert.equal(sharedRelease.allocationPresent, true);
     assert.deepEqual(sharedRelease.reservation, before.reservation);
     assert.deepEqual(sharedRelease.capacity, before.capacity);
-    const after = observeEffectInput(installation, material);
+    const after = observeEffectInputRetirement(installation, material, 'retired');
     assert.equal(after.state, 'reclaimed');
     assert.equal(after.generationPresent, false);
     assert.equal(after.allocationPresent, false);
     assert.equal(after.reservation, null);
-    assert.deepEqual(after.capacity, {
-      bytes: before.capacity.bytes - before.reservation.bytes,
-      objects: before.capacity.objects - before.reservation.objects,
-    });
+    assertRetiredEffectInputCapacity(before, after);
+    const retired = new DatabaseSync(path, {readOnly: true});
+    try {
+      assert.equal(retired.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'effect_source_custody'")
+        .get()?.n, 0, 'both holdings and the share marker are removed');
+    } finally {retired.close();}
     t.diagnostic(`Shared reservation: ${before.reservation.bytes} B / ${before.reservation.objects} at release one, 0 / 0 at release two`);
   } finally {
     try {await client?.close();} finally {process.chdir(cwd);}

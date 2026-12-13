@@ -786,6 +786,17 @@ pub fn ClientLocalSavedRunOriginal::effect_input_retirement_state(
 }
 
 ///|
+/// The same authenticated ledger states used by the unsent refusal Write.
+pub fn ClientLocalSavedRunOriginal::effect_input_retirement_is_unsent(
+  self : Self,
+) -> Bool {
+  self.effect_retirement_checkpoint is Some(_) &&
+  self.checkpoint_companion &&
+  self.snapshot.inspection is Some({ checkpoint: Some(entries), .. }) &&
+  entries.all(entry => entry.state is @effect.Prepared)
+}
+
+///|
 pub fn ClientLocalSavedRunOriginal::supports_cancellation(self : Self) -> Bool {
   self.check_projection() is Ok(_) || self.cancellable_checkpoint is Some(_)
 }

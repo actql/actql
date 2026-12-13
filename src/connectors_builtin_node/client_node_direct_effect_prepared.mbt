@@ -804,21 +804,19 @@ pub fn client_select_node_direct_effect_capture(
 /// After the physical read, compare its original locator and Run in the
 /// same Journal Read that authenticates continuation and ledger. This read
 /// cannot reconstruct the executing owner or grant another dispatch.
-#export_name("clientObserveNodeDirectEffect")
-pub fn client_observe_node_direct_effect(
+#export_name("clientOpenNodeRecordedDirectEffect")
+pub fn client_open_node_recorded_direct_effect(
   journal : @node_journal.Journal,
   selected : ClientNodeDirectEffectCaptureObservation,
   storage : ClientNodeModelEvidenceStorage,
   preview : @publication.EffectPreviewIdentity,
   access : ClientNodeEffectJournalAccess,
-) -> Result[
-  @publication_host.ClientObservedDirectEffectLedger?,
-  ClientNodeEffectResolutionIssue,
-] {
+  fund_submission : ClientNodeJournalDecodeFunding,
+) -> Result[ClientNodeRecordedEffectOriginal?, ClientNodeEffectResolutionIssue] {
   journal
   .read_snapshot(rows => {
     access.assert_current()
-    let (original, run) = selected.saved.run()
+    let (original, _) = selected.saved.run()
     let reader = rows.record_reader()
     let { capture, witness, anchor_cid, .. } = selected
     guard reader.matches(
@@ -856,8 +854,8 @@ pub fn client_observe_node_direct_effect(
       is Ok(Some(continuation)) else {
       return Err(Changed)
     }
-    @publication_host.read_client_direct_effect_ledger(
-      run,
+    selected.saved
+    .open_recorded_direct_effect(
       preview,
       "sha256:" + @sha.hex(continuation),
       (table, key, bound) => {
@@ -868,7 +866,55 @@ pub fn client_observe_node_direct_effect(
         }
       },
       (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
-    ).map_err(issue => Dispatch(issue))
+    )
+    .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
+    .bind(ledger => {
+      guard ledger is Some(ledger) else { return Ok(None) }
+      let continuation = @utf8.decode(continuation) catch {
+        _ => return Err(Changed)
+      }
+      guard node_effect_capture_provider_version(continuation)
+        is Some(
+          "actql-installed-row-effect-continuation/0.1"
+          | "actql-installed-row-effect-routing/0.1",
+        ) else {
+        return Ok(None)
+      }
+      ledger
+      .read_resume_submission(
+        target => {
+          records
+          .point(
+            target.key.namespace_name,
+            target.key.key,
+            target.max_body_bytes,
+          )
+          .map_err(issue => Read(issue))
+        },
+        (bytes, nodes, depth) => {
+          access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
+        },
+        peak => access.fund_saved_task(peak),
+        phase => {
+          client_fund_node_submitted_journal_decode(phase, fund_submission)
+        },
+        Changed,
+        peak => access.fund_saved_task(peak),
+      )
+      .map(submission => {
+        Some({
+          owner: RecordedDirectEffect(ledger, capture),
+          run: original,
+          preview_cid: ledger.preview_cid,
+          original: submission,
+          continuation,
+          capture: selected.locator,
+          ledger: ledger.entries,
+          final_outcome: None,
+          table_catalog: false,
+        })
+      })
+    })
   })
   .map_err(cause => Loan(cause))
   .bind(value => value)

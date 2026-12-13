@@ -8,6 +8,7 @@
 // fail with ReadComputeEffectNotConnected: that is the path not being
 // connected, not a Salesforce defect, and never counts as passing.
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {request as httpsRequest} from 'node:https';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
@@ -502,25 +503,53 @@ test('a missing or altered durable Effect input or upstream dependency is refuse
     for (const role of ['effect-input', 'upstream-dependency'] as const) {
       for (const kind of ['missing', 'altered']) {
         const label = `${role} ${kind}`;
-        const setup = await readComputeEffectInstallation(t);
-        const first = await setup.openHost();
-        const execution = await heldForApproval(setup, first,
-          `rce-${role}-${kind}`);
-        await first.close();
-        const second = await setup.openHost();
-        await approveHeldSet(second, execution);
-        await second.close();
-        await setup.damageHeld(role, kind);
-        const queries = setup.queries();
-        const {state} = await resumed(setup, execution);
-        assert.equal(state.status, 'failed', `${label}: ${state.status}`);
-        assert.equal(setup.queries(), queries, label);
-        assert.equal(setup.writes().length, 0, label);
-        assert.deepEqual(setup.org.records(), [
-          {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1'},
-          {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2'},
-          {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3'},
-        ], label);
+        await t.test(label, async t => {
+          const setup = await readComputeEffectInstallation(t);
+          const first = await setup.openHost();
+          const owner = await first.as('owner-token');
+          const healthyRows = [{id: 'healthy-result'}];
+          const healthy = await owner.startSource(JSON.stringify(effectProgram({}, healthyRows)), {
+            format: 'json', submissionRef: await setup.persistSubmission(
+              owner.newSubmission({nonce: `rce-healthy-${role}-${kind}`})),
+          });
+          assert.equal((await healthy.wait({signal: AbortSignal.timeout(10_000)})).status, 'succeeded', label);
+          assert.deepEqual(await healthy.result('answer').all(), healthyRows, label);
+          const preserved = await setup.heldObjects();
+          const execution = await heldForApproval(setup, first,
+            `rce-${role}-${kind}`);
+          await first.close();
+          const second = await setup.openHost();
+          await approveHeldSet(second, execution);
+          await second.close();
+          const damaged = await setup.damageHeld(role, kind, preserved[role]);
+          const queries = setup.queries();
+          const {host, state} = await resumed(setup, execution);
+          assert.equal(state.status, 'failed', `${label}: ${state.status}`);
+          assert.equal(state.result_available, false, label);
+          assert.equal(setup.queries(), queries, label);
+          assert.equal(setup.writes().length, 0, label);
+          assert.deepEqual(setup.org.records(), [
+            {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1'},
+            {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2'},
+            {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3'},
+          ], label);
+          const same = await (await host.as('owner-token')).attach(healthy.ref);
+          assert.deepEqual(same.ref, healthy.ref, label);
+          assert.equal((await same.status()).status, 'succeeded', label);
+          assert.deepEqual(await same.result('answer').all(), healthyRows, label);
+          await host.close();
+          assert.deepEqual(await setup.heldObjects(), preserved, label);
+          assert.deepEqual(setup.effectCustodyCounts(), {source: 0, continuation: 0}, label);
+          await assert.rejects(readFile(damaged), {code: 'ENOENT'}, label);
+          const reopened = await setup.openHost();
+          const reader = await reopened.as('owner-token');
+          const kept = await reader.attach(healthy.ref);
+          assert.deepEqual(await kept.result('answer').all(), healthyRows, label);
+          assert.equal((await (await reader.attach(execution.ref)).status()).status, 'failed', label);
+          await reopened.close();
+          assert.equal(setup.queries(), queries, label);
+          assert.equal(setup.writes().length, 0, label);
+        });
       }
     }
   });

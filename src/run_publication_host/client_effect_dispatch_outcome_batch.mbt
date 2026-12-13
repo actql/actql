@@ -52,19 +52,29 @@ pub fn[E] ClientEffectClosedOriginal::has_unsettled_http_response(
   guard self.current is Some((_, (run, _, _))) && self.companion else {
     return Err(DispatchOriginalChanged)
   }
-  let (heads, dispatches) = client_effect_dispatch_heads(
-    self.checkpoint.effect_ledger,
-  )
+  has_unsettled_effect_http_response(run, self.checkpoint.effect_ledger, read)
+}
+
+///|
+fn[E] has_unsettled_effect_http_response(
+  run : ClientRunJournalEncoding,
+  entries : Array[@effect.EffectLedgerEntry],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  include_settled~ : Bool = false,
+) -> Result[Bool, ClientEffectDispatchWriteIssue[E]] {
+  let (heads, dispatches) = client_effect_dispatch_heads(entries)
   let scope = client_request_scope_cid(run.request)
   let read_original = (table, key, bound) => {
     read(table, key, bound).map_err(cause => DispatchRead(cause))
   }
   for locator, head in heads {
-    guard head.state is @effect.Dispatching || head.state is @effect.Unknown else {
-      continue
-    }
+    let unsettled = head.state is (@effect.Dispatching | @effect.Unknown)
+    guard unsettled || include_settled else { continue }
     guard dispatches.get(locator) is Some(dispatch) else {
-      return Err(DispatchOriginalChanged)
+      if unsettled {
+        return Err(DispatchOriginalChanged)
+      }
+      continue
     }
     let original = read_client_effect_response_original(
       scope,
@@ -85,23 +95,18 @@ pub fn[E] ClientEffectClosedOriginal::has_unsettled_http_response(
 }
 
 ///|
-fn[E] ClientEffectClosedOriginal::unsettled_dispatch_targets(
-  self : Self,
+fn[E] unsettled_effect_dispatch_targets(
+  run : ClientRunJournalEncoding,
+  entries : Array[@effect.EffectLedgerEntry],
+  preview : String,
   members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
 ) -> Result[
   Array[(Int32, Int32, @effect.EffectLedgerEntry)],
   ClientEffectDispatchWriteIssue[E],
 ] {
-  guard self.current is Some((_, (run, _, _))) && self.companion else {
-    return Err(DispatchOriginalChanged)
-  }
-  let checkpoint = self.checkpoint
-  let (heads, dispatches) = client_effect_dispatch_heads(
-    checkpoint.effect_ledger,
-  )
+  let (heads, dispatches) = client_effect_dispatch_heads(entries)
   let targets = []
   let scope = client_request_scope_cid(run.request)
-  let preview = checkpoint.artifact.checkpoint.required_artifact_cid
   let selected : Set[String] = Set([])
   for member_index, claims in members {
     for row_index, claim in claims {
@@ -130,22 +135,18 @@ fn[E] ClientEffectClosedOriginal::unsettled_dispatch_targets(
 }
 
 ///|
-/// Select stored provider observations without borrowing their bodies. One
-/// physical response may be shared by several members under the same request.
-pub fn[E] ClientEffectClosedOriginal::select_saved_response_reads(
-  self : Self,
+/// Select stored response metadata without borrowing the provider bodies.
+fn[E] select_saved_effect_response_reads(
+  run : ClientRunJournalEncoding,
+  entries : Array[@effect.EffectLedgerEntry],
+  preview : String,
   members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
 ) -> Result[
   FixedArray[ClientEffectSavedResponseRead],
   ClientEffectDispatchWriteIssue[E],
 ] {
-  guard self.current is Some((_, (run, _, _))) else {
-    return Err(DispatchOriginalChanged)
-  }
-  self
-  .unsettled_dispatch_targets(members)
-  .bind(targets => {
+  unsettled_effect_dispatch_targets(run, entries, preview, members).bind(targets => {
     let scope = client_request_scope_cid(run.request)
     let selected : Array[ClientEffectSavedResponseRead] = []
     let groups : Map[(String, String), Int32] = Map([])
@@ -194,21 +195,21 @@ pub fn[E] ClientEffectClosedOriginal::select_saved_response_reads(
 
 ///|
 /// Read the admitted attempts and their exact authorized response bodies.
-pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
-  self : Self,
+fn[E] read_unsettled_effect_dispatches(
+  owner : ClientEffectLedgerOwner,
+  run : ClientRunJournalEncoding,
+  key : String,
+  entries : Array[@effect.EffectLedgerEntry],
+  checkpoint : ClientCheckpointJournalRecord?,
+  preview : String,
   members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  authorized~ : FixedArray[ClientEffectSavedResponseRead],
+  authorized : FixedArray[ClientEffectSavedResponseRead],
 ) -> Result[
   FixedArray[ClientEffectUnsettledDispatch],
   ClientEffectDispatchWriteIssue[E],
 ] {
-  guard self.current is Some((row, (run, _, _))) else {
-    return Err(DispatchOriginalChanged)
-  }
-  self
-  .unsettled_dispatch_targets(members)
-  .bind(targets => {
+  unsettled_effect_dispatch_targets(run, entries, preview, members).bind(targets => {
     if targets.is_empty() {
       return Ok([])
     }
@@ -227,10 +228,12 @@ pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
       let (_, _, dispatch) = target
       selected.dispatches[dispatch.cid] = None
     }
-    read_effect_dispatch_witness(
+    read_effect_ledger_witness(
+      owner,
       run,
-      self.checkpoint,
-      row.key,
+      entries,
+      checkpoint,
+      key,
       read,
       responses=Some(selected),
     ).bind(_ => {
@@ -250,6 +253,54 @@ pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
       )
     })
   })
+}
+
+///|
+pub fn[E] ClientEffectClosedOriginal::select_saved_response_reads(
+  self : Self,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+) -> Result[
+  FixedArray[ClientEffectSavedResponseRead],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  guard self.current is Some((_, (run, _, _))) && self.companion else {
+    return Err(DispatchOriginalChanged)
+  }
+  select_saved_effect_response_reads(
+    run,
+    self.checkpoint.effect_ledger,
+    self.checkpoint.artifact.checkpoint.required_artifact_cid,
+    members,
+    read,
+  )
+}
+
+///|
+pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
+  self : Self,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  authorized~ : FixedArray[ClientEffectSavedResponseRead],
+) -> Result[
+  FixedArray[ClientEffectUnsettledDispatch],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  guard self.current is Some((row, (run, _, _))) && self.companion else {
+    return Err(DispatchOriginalChanged)
+  }
+  let checkpoint = self.checkpoint
+  read_unsettled_effect_dispatches(
+    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
+    run,
+    row.key,
+    checkpoint.effect_ledger,
+    Some(checkpoint),
+    checkpoint.artifact.checkpoint.required_artifact_cid,
+    members,
+    read,
+    authorized,
+  )
 }
 
 ///|

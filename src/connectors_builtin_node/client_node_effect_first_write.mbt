@@ -1821,10 +1821,17 @@ pub(all) struct ClientNodeEffectResumeMaterials {
 }
 
 ///|
-pub struct ClientNodeCatalogEffectOriginal {
-  scope : ClientNodeEffectCheckpointScope
-  checkpoint_id : String
-  checkpoint_cid : String
+priv enum ClientNodeRecordedEffectOwner {
+  RecordedCheckpointEffect(ClientNodeEffectCheckpointScope, String, String)
+  RecordedDirectEffect(
+    @publication_host.ClientRecordedDirectEffect,
+    @publication_host.ClientJournalPhysicalExactRow,
+  )
+}
+
+///|
+pub struct ClientNodeRecordedEffectOriginal {
+  priv owner : ClientNodeRecordedEffectOwner
   run : @publication_host.ClientJournalPhysicalRow
   preview_cid : String
   original : @publication_host.ClientEffectResumeSubmission
@@ -1838,21 +1845,19 @@ pub struct ClientNodeCatalogEffectOriginal {
 ///|
 fn read_node_catalog_effect_original(
   loan : @node_sqlite.SqliteRecordLoan,
-  opened : ClientNodeCatalogEffectOriginal,
+  opened : ClientNodeRecordedEffectOriginal,
   access : ClientNodeEffectJournalAccess,
 ) -> Result[
   @publication_host.ClientEffectClosedOriginal,
   ClientNodeEffectResolutionIssue,
 ] {
-  read_node_effect_checkpoint(
-    loan,
-    opened.scope,
-    opened.checkpoint_id,
-    access,
-    None,
-  ).bind(value => {
+  guard opened.owner
+    is RecordedCheckpointEffect(scope, checkpoint_id, checkpoint_cid) else {
+    return Err(Changed)
+  }
+  read_node_effect_checkpoint(loan, scope, checkpoint_id, access, None).bind(value => {
     guard value is @publication_host.ClosedEffect(selected) &&
-      selected.matches_catalog_reconciliation(opened.checkpoint_cid, opened.run) else {
+      selected.matches_catalog_reconciliation(checkpoint_cid, opened.run) else {
       return Err(Changed)
     }
     Ok(selected)
@@ -1922,7 +1927,7 @@ pub fn client_open_node_catalog_effect_original(
   storage : ClientNodeModelEvidenceStorage,
   table_installed : Bool,
   row_installed : Bool,
-) -> Result[ClientNodeCatalogEffectOriginal?, ClientNodeEffectResolutionIssue] {
+) -> Result[ClientNodeRecordedEffectOriginal?, ClientNodeEffectResolutionIssue] {
   guard @publication_host.client_publication_store_binding_body(
       namespace_id, authority, device, inode,
     )
@@ -1981,9 +1986,9 @@ pub fn client_open_node_catalog_effect_original(
             reader, selected, access, fund_submission,
           ).map(original => {
             Some({
-              scope,
-              checkpoint_id,
-              checkpoint_cid,
+              owner: RecordedCheckpointEffect(
+                scope, checkpoint_id, checkpoint_cid,
+              ),
               run,
               original,
               continuation,
