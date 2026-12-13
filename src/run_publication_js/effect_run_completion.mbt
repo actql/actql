@@ -8,9 +8,9 @@ extern "js" fn effect_progress_status(
 ) -> String = "(progress) => progress.status"
 
 ///|
-extern "js" fn effect_publication_error_code(
-  cause : JsEffectRunCompletionValue,
-) -> String = "(cause) => cause?.code"
+pub type JsEffectPublicationOutcome = @publication_host.ClientEffectPublication[
+  JsEffectRunCompletionValue,
+]
 
 ///|
 extern "js" fn resolve_effect_progress(
@@ -33,9 +33,9 @@ extern "js" fn effect_unpublished_reply(
 ) -> JsEffectRunCompletionValue = "(status, progress, issuedSet) => Object.freeze({status, progress, issuedSet})"
 
 ///|
-extern "js" fn throw_effect_publication_error(
-  cause : JsEffectRunCompletionValue,
-) -> JsEffectRunCompletionValue = "(cause) => { throw cause; }"
+pub type JsPublishEffectOutcome = () -> @js_async.Promise[
+  JsEffectPublicationOutcome,
+]
 
 ///|
 extern "js" fn with_effect_receipt(
@@ -46,43 +46,50 @@ extern "js" fn with_effect_receipt(
 ) -> @js_async.Promise[JsEffectRunCompletionValue] = "(issued, publish) => issued.then(publish)"
 
 ///|
-extern "js" fn settle_effect_publication(
-  publish : () -> @js_async.Promise[JsEffectRunCompletionValue],
-  fulfilled : (JsEffectRunCompletionValue) -> JsEffectRunCompletionValue,
-  rejected : (JsEffectRunCompletionValue) -> JsEffectRunCompletionValue,
-) -> @js_async.Promise[JsEffectRunCompletionValue] =
-  #|async (publish, fulfilled, rejected) => {
-  #|  let completed;
-  #|  try { completed = await publish(); } catch (cause) { return rejected(cause); }
-  #|  return fulfilled(completed);
-  #|}
+extern "js" fn map_effect_publication(
+  published : @js_async.Promise[JsEffectPublicationOutcome],
+  project : (JsEffectPublicationOutcome) -> JsEffectRunCompletionValue,
+) -> @js_async.Promise[JsEffectRunCompletionValue] = "(published, project) => published.then(project)"
 
 ///|
 /// A waiting Effect has no receipt. A publication refusal can classify an
-/// issued Set, while failure to issue that Set retains its original cause.
+/// issued Set, while failures in the receipt and Store ports retain their
+/// original causes.
 pub fn complete_effect_run_publication_js(
   progress : JsEffectRunCompletionValue,
   issue : () -> @js_async.Promise[JsEffectRunCompletionValue],
   publish : (JsEffectRunCompletionValue) -> @js_async.Promise[
-    JsEffectRunCompletionValue,
+    JsEffectPublicationOutcome,
   ],
 ) -> @js_async.Promise[JsEffectRunCompletionValue] {
   if effect_progress_status(progress) == "waiting" {
     return resolve_effect_progress("waiting", progress)
   }
   with_effect_receipt(issue(), issued => {
-    settle_effect_publication(
-      () => publish(issued),
-      completed => effect_published_reply(progress, issued, completed),
-      cause => {
-        match effect_publication_error_code(cause) {
-          "EffectfulRunNeedsReconciliation" =>
-            effect_unpublished_reply("needs_reconciliation", progress, issued)
-          "EffectfulRunFailed" =>
-            effect_unpublished_reply("failed", progress, issued)
-          _ => throw_effect_publication_error(cause)
-        }
-      },
-    )
+    map_effect_publication(publish(issued), outcome => {
+      match outcome {
+        @publication_host.Published(completed) =>
+          effect_published_reply(progress, issued, completed)
+        @publication_host.NeedsReconciliation =>
+          effect_unpublished_reply("needs_reconciliation", progress, issued)
+        @publication_host.Failed =>
+          effect_unpublished_reply("failed", progress, issued)
+      }
+    })
   })
+}
+
+///|
+extern "js" fn refused_effect_progress() -> JsEffectRunCompletionValue = "() => Object.freeze({status: 'refused', dispatched: 0})"
+
+///|
+pub fn report_refused_effect_publication_js(
+  disposition : @publication.EffectRunPublicationDisposition,
+  issued : JsEffectRunCompletionValue,
+) -> JsEffectRunCompletionValue {
+  let status = match disposition {
+    @publication.NeedsReconciliation => "needs_reconciliation"
+    @publication.Publishable | @publication.Failed => "failed"
+  }
+  effect_unpublished_reply(status, refused_effect_progress(), issued)
 }

@@ -36,36 +36,22 @@ const {approveHeldSet, readComputeEffectInstallation, waitFor} =
 const {effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-effect.fixture.mjs');
 hooks.deregister();
 
-test('Effect publication classifies only a publication failure after an issued receipt', async () => {
+test('Effect publication keeps Store exceptions and issues no receipt while waiting', async () => {
   const {clientCompleteEffectRunPublication: complete} =
     await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
   const waiting = Object.freeze({status: 'waiting', dispatched: 0});
   const progress = Object.freeze({status: 'interrupted', dispatched: 0});
   const receipt = Object.freeze({receipt: 'original'});
-  const completed = Object.freeze({result: 'original'});
   const issue = async () => receipt;
-  const publish = async (issued: unknown) => {
-    assert.equal(issued, receipt);
-    return completed;
-  };
-
   assert.deepEqual(await complete(waiting,
     () => assert.fail('Issued a receipt before the Effect finished'),
     () => assert.fail('Published before the Effect finished')), {status: 'waiting', progress: waiting});
-  assert.deepEqual(await complete(progress, issue, publish),
-    {status: 'published', progress, issuedSet: receipt, completed});
-
-  for (const [code, status] of [
-    ['EffectfulRunNeedsReconciliation', 'needs_reconciliation'],
-    ['EffectfulRunFailed', 'failed'],
-  ] as const) {
+  for (const code of ['EffectfulRunNeedsReconciliation', 'EffectfulRunFailed', 'StoreFailure']) {
     const failure = Object.assign(new Error(code), {code});
-    const result = await complete(progress, issue, async (issued: unknown) => {
+    await assert.rejects(complete(progress, issue, async issued => {
       assert.equal(issued, receipt);
       throw failure;
-    });
-    assert.deepEqual(result, {status, progress, issuedSet: receipt});
-    assert.ok(Object.isFrozen(result));
+    }), (cause: unknown) => cause === failure);
     await assert.rejects(complete(progress, async () => { throw failure; },
       () => assert.fail('Published after receipt issuance failed')),
     (cause: unknown) => cause === failure);

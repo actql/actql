@@ -240,7 +240,7 @@ pub fn client_commit_node_resumed_effect_publication(ClientNodeRetainedEffectPub
 
 pub fn client_commit_recovered_node_direct_model_stop(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, ClientNodeStoppedModelSettlement?, @run_publication_host.ClientLocalNodeModelJournalOriginal, FixedArray[ClientNodeRecoveredModelScope], String, (Int64) -> Bool, () -> Unit, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[Bool, @journal.HostError]
 
-pub fn client_complete_effect_run_publication(@run_publication_js.JsEffectRunCompletionValue, () -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue], (@run_publication_js.JsEffectRunCompletionValue) -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]
+pub fn client_complete_effect_run_publication(@run_publication_js.JsEffectRunCompletionValue, () -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue], (@run_publication_js.JsEffectRunCompletionValue) -> @js_async.Promise[@run_publication_host.ClientEffectPublication[@run_publication_js.JsEffectRunCompletionValue]]) -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]
 
 pub fn client_complete_node_content_evidence_startup(@journal.WriteRows, ClientNodeLocalJournalInstallation, Bytes) -> Result[Unit, @journal.HostError]
 
@@ -6370,6 +6370,10 @@ pub fn client_project_submission_lookup_miss(NodeSubmissionLookupData, String?) 
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
+pub fn client_publish_completed_effect(@run_publication_js.JsCompletedEffectPublicationPorts) -> @js_async.Promise[@run_publication_host.ClientEffectPublication[@run_publication_js.JsEffectRunCompletionValue]]
+
+pub fn client_publish_effect_outcome(@run_publication.EffectRunPublicationDisposition, () -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication_host.ClientEffectPublication[@run_publication_js.JsEffectRunCompletionValue]]
+
 pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
 
 pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
@@ -6503,6 +6507,8 @@ pub fn client_renew_node_effect_resume(@journal.Journal, ClientNodeEffectResumeA
 pub fn client_renew_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
 
 pub fn client_renew_node_source_read(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64, Int64) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue]
+
+pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
 pub fn client_request_admit_record(String, String, String, String, String, String, String) -> @run_publication_host.ClientRequestIdentity?
 
@@ -7168,7 +7174,7 @@ pub fn strategy_effect_set_frontier_ready_member(@effect_application.EffectSetFr
 
 pub fn strategy_effect_set_frontier_ready_row(@effect_application.EffectSetFrontier, Int32) -> Int32
 
-pub fn strategy_effect_set_receipt_run_disposition(@run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> Int32 raise NodeHostFailure
+pub fn strategy_effect_set_receipt_run_disposition(@run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.EffectRunPublicationDisposition raise NodeHostFailure
 
 pub fn strategy_effectful_computation_evidence_chain_valid(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, Int32, Int32, Int32) -> Bool
 

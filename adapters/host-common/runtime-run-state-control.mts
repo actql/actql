@@ -23,7 +23,26 @@ export type RunCancellationFacts = Readonly<{
 }>;
 
 // Opaque handles and Result variants are owned by the compiled Common.
+declare const dispositionType: unique symbol;
+declare const publicationOutcomeType: unique symbol;
+
+export type EffectPublicationDisposition = Readonly<{[dispositionType]: true}>;
+export type EffectPublicationOutcome<Published> = Readonly<{[publicationOutcomeType]: Published}>;
+type PublishEffectOutcome = <Published>(disposition: EffectPublicationDisposition,
+  publish: () => Promise<Published>) => Promise<EffectPublicationOutcome<Published>>;
+type PublishCompletedEffect = <Published>(ports: Readonly<{
+  confirmCapture(): Promise<boolean>;
+  confirmRecord(): Promise<boolean>;
+  openPrivate(): () => Promise<unknown>;
+  publish(): Promise<EffectPublicationOutcome<Published>>;
+  rememberFailure(error: unknown): void;
+  markPublished(): void;
+  releasePayloads(): Promise<unknown>;
+}>) => Promise<EffectPublicationOutcome<Published>>;
+
 type CommonRunStateBindings = Readonly<{
+  clientPublishEffectOutcome: PublishEffectOutcome;
+  clientPublishCompletedEffect: PublishCompletedEffect;
   strategyEffectSetReceiptRunDisposition(preview: unknown, setWire: string, memberWires: readonly string[],
     maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
   strategyEffectReconciliationRunState(preview: unknown, setWire: string, memberWires: readonly string[],
@@ -60,6 +79,8 @@ export function createRunStateControls(moon: CommonRunStateBindings, {
 }: PublicationPorts) {
   return {
     effectRunStateControls: {
+      publishEffectOutcome: moon.clientPublishEffectOutcome,
+      publishCompletedEffect: moon.clientPublishCompletedEffect,
       effectSetReceiptRunDisposition(preview: object, receipts: Receipts, limits: Limits) {
         issuanceLimits(limits, 'Effect Set Run disposition');
         const ownedPreview = computationPreviewTokens.get(preview);
@@ -72,7 +93,7 @@ export function createRunStateControls(moon: CommonRunStateBindings, {
         return checked(moon.strategyEffectSetReceiptRunDisposition(
           ownedPreview, receipts.setWire, receipts.memberWires,
           limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
-        )) as number;
+        )) as EffectPublicationDisposition;
       },
       // The public state of a Run whose complete admitted Effect Set has
       // unknown outcomes: `needs_reconciliation` naming exactly those Effects.

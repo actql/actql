@@ -4497,8 +4497,12 @@ test('admitted source-free Effect Run computes through the installed Host',
           contractLimits: publicationLimits,
           now: () => '2026-09-24T00:00:03.000Z', signal: undefined,
         };
-        const published = await publishCompletedEffectfulRun(
-          publicationOptions);
+        const completePublication = () => moon.clientCompleteEffectRunPublication(
+          {status: 'applied'}, async () => issuedSet,
+          receipt => publishCompletedEffectfulRun({...publicationOptions, issuedSet: receipt}));
+        const publicationResult = await completePublication();
+        assert.equal(publicationResult.status, 'published');
+        const published = publicationResult.completed;
         assert.equal(published.publication.committed, true);
         assert.equal(published.publication.state, 'succeeded');
         const indexBody = JSON.parse(published.publication.index.wire);
@@ -4512,8 +4516,9 @@ test('admitted source-free Effect Run computes through the installed Host',
         };
         assert.notEqual(await store.inspectCommittedIndex(
           committedPublicationKey), undefined);
-        const replay = await publishCompletedEffectfulRun(
-          publicationOptions);
+        const replayResult = await completePublication();
+        assert.equal(replayResult.status, 'published');
+        const replay = replayResult.completed;
         assert.equal(replay.publication.idempotent, true);
         assert.equal(physicalSends, 2);
       } finally {
@@ -5429,10 +5434,11 @@ test('owned update Plan matches approved rows and rejects altered intent',
           'unknown_outcome');
         assert.deepEqual(JSON.parse(issued.set.wire).effects.map(
           member => member.state), ['unknown', 'applied']);
-        await assert.rejects(publishCompletedEffectfulRun({
+        const publicationResult = await moon.clientCompleteEffectRunPublication(
+          {status: 'applied'}, async () => issued, receipt => publishCompletedEffectfulRun({
           execution, store, storedResults, control, computation,
           preview: admittedPreview, ledger: resumedProgress,
-          issuedSet: issued,
+          issuedSet: receipt,
           request: {namespaceId: 'namespace-a', authorityScopeCid: cid('a'),
             publicationPolicyCid: cid('e'),
             publicationTargetCid: cid('f'),
@@ -5442,7 +5448,9 @@ test('owned update Plan matches approved rows and rejects altered intent',
             startedAt: '2026-09-24T00:00:02.000Z'},
           contractLimits: publicationLimits,
           now: () => '2026-09-24T00:00:03.000Z', signal: undefined,
-        }), {code: 'EffectfulRunNeedsReconciliation'});
+        }));
+        assert.equal(publicationResult.status, 'needs_reconciliation');
+        assert.equal(publicationResult.issuedSet, issued);
         assert.equal(await store.inspectCommittedIndex({namespaceId: 'namespace-a',
           authorityScopeCid: cid('a'),
           runDefinitionCid: runDefinitionContract.identity}), undefined);

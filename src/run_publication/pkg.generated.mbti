@@ -670,6 +670,8 @@ pub fn effect_set_apply_receipt_disposition(EffectSetApplyReceiptEvidence) -> In
 
 pub fn effect_set_apply_receipt_matches_members(EffectSetApplyReceiptEvidence, EffectPreviewIdentity, Array[PublicationContract]) -> Bool
 
+pub fn effect_set_apply_receipt_publication_disposition(EffectSetApplyReceiptEvidence) -> EffectRunPublicationDisposition
+
 pub fn effect_set_apply_receipt_run_status(EffectSetApplyReceiptEvidence) -> String
 
 pub fn effect_set_apply_reconciliation_effects(EffectSetApplyReceiptEvidence) -> Result[Array[String], RunStateIssue]
@@ -2542,6 +2544,13 @@ pub(all) enum EffectRowReconciliationIssue {
   ForeignDispatch
   ForeignOutcome
   Encoding
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EffectRunPublicationDisposition {
+  Publishable
+  NeedsReconciliation
+  Failed
 }
 
 type EffectSavedResponseEvidence

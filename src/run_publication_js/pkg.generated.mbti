@@ -3,11 +3,12 @@ package "actql/actql/run_publication_js"
 
 import {
   "actql/actql/run_publication",
+  "actql/actql/run_publication_host",
   "moonbitlang/core/async/js_async",
 }
 
 // Values
-pub fn complete_effect_run_publication_js(JsEffectRunCompletionValue, () -> @js_async.Promise[JsEffectRunCompletionValue], (JsEffectRunCompletionValue) -> @js_async.Promise[JsEffectRunCompletionValue]) -> @js_async.Promise[JsEffectRunCompletionValue]
+pub fn complete_effect_run_publication_js(JsEffectRunCompletionValue, () -> @js_async.Promise[JsEffectRunCompletionValue], (JsEffectRunCompletionValue) -> @js_async.Promise[@run_publication_host.ClientEffectPublication[JsEffectRunCompletionValue]]) -> @js_async.Promise[JsEffectRunCompletionValue]
 
 pub fn drive_authorized_result_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
 
@@ -17,6 +18,12 @@ pub fn feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, B
 
 pub fn observe_result_delivery_sink_js(Int32, JsResultDeliverySinkReport) -> JsResultDeliverySinkProgress?
 
+pub fn publish_completed_effect_js(JsCompletedEffectPublicationPorts) -> @js_async.Promise[@run_publication_host.ClientEffectPublication[JsEffectRunCompletionValue]]
+
+pub fn publish_effect_outcome_js(@run_publication.EffectRunPublicationDisposition, () -> @js_async.Promise[JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication_host.ClientEffectPublication[JsEffectRunCompletionValue]]
+
+pub fn report_refused_effect_publication_js(@run_publication.EffectRunPublicationDisposition, JsEffectRunCompletionValue) -> JsEffectRunCompletionValue
+
 pub fn result_delivery_sink_refusal_js(Int32, JsResultDeliverySinkReport) -> @run_publication.DeliverySinkWriteRefusal?
 
 pub fn sink_write_progress_js(@run_publication.DeliverySinkWriteRefusal) -> JsResultDeliverySinkProgress
@@ -24,6 +31,9 @@ pub fn sink_write_progress_js(@run_publication.DeliverySinkWriteRefusal) -> JsRe
 // Errors
 
 // Types and methods
+#external
+pub type JsCompletedEffectPublicationPorts
+
 type JsDurableResultRows
 
 #external
@@ -45,5 +55,8 @@ pub type JsResultDeliverySinkProgress
 pub type JsResultDeliverySinkReport
 
 // Type aliases
+pub type JsEffectPublicationOutcome = @run_publication_host.ClientEffectPublication[JsEffectRunCompletionValue]
+
+pub type JsPublishEffectOutcome = () -> @js_async.Promise[@run_publication_host.ClientEffectPublication[JsEffectRunCompletionValue]]
 
 // Traits
