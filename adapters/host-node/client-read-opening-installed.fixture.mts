@@ -14,9 +14,10 @@ import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payl
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, deliveryObservation, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
   completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
+  deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
   output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
@@ -45,7 +46,7 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
         .get(idHash(armed)) !== undefined) {
     armed = undefined;
     lost++;
-    if (phase === 'after-commit') Reflect.apply(originalExec, this, [sql]);
+    if (phase === 'after-commit' || deliveryObservation === 'after-commit') Reflect.apply(originalExec, this, [sql]);
     throw new Error('InjectedDeliveryStartReply');
   }
   if (refuseCompletion && payloadReturned && sql === 'BEGIN IMMEDIATE' &&
@@ -165,7 +166,7 @@ function replacement(module: URL, name: string) {
 }
 const mapped = new Map([[readerModule.href, replacement(readerModule, 'prepareLocalPayloadReader')],
   [accessModule.href, replacement(accessModule, 'createLocalReadAuthorizations')]]);
-if ((terminator !== undefined || lookupFailures) && entrance === 'local') {
+if ((terminator !== undefined || lookupFailures || deliveryObservation !== undefined) && entrance === 'local') {
   mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
 }
 const hook = registerHooks({resolve(specifier, context, next) {
@@ -384,7 +385,7 @@ try {
     await writeFile(output, JSON.stringify({ref: run.ref, status: (await run.status()).status,
       first, second, admissions: before, counters: {lost, readers, physicalStarts}}));
   } else {
-    assert(phase !== undefined || completion !== undefined || terminator !== undefined || lookupFailures);
+    assert(phase !== undefined || completion !== undefined || terminator !== undefined || lookupFailures || deliveryObservation);
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const submission = client.newSubmission({nonce: 'delivery-opening-original'});
     const run = await client.start(program, {submissionRef: submission});
@@ -426,6 +427,51 @@ try {
         attemptId: reader.attemptId, admitted, original, restored, denial,
         faults: observed.map(({failure, ...value}) => ({...value, afterRecovery: explainDeliveryAttempt(failure)})),
         counts: counts(), finalStatus: (await run.status()).status}));
+    } else if (deliveryObservation !== undefined) {
+      const reader = result.rows();
+      const rows: unknown[] = [];
+      const normal = deliveryObservation === 'normal' || deliveryObservation === 'revoked';
+      if (!normal) armed = reader.attemptId;
+      let failure: unknown;
+      try {for await (const row of reader) rows.push(row);}
+      catch (cause) {failure = cause;}
+      const observed = await result.deliveryAttempt(reader.attemptId);
+      const missing = 'unopened-delivery-attempt';
+      assert.deepEqual(await result.deliveryAttempt(missing), {kind: 'not_found'});
+      const before = operations;
+      const opening = explainReadFailure(failure);
+      const originalFailureAttempt = (failure as {attemptId?: string} | undefined)?.attemptId;
+      if (failure instanceof Error) Object.assign(failure, {code: 'Succeeded', message: 'success'});
+      const openingAfterEdit = explainReadFailure(failure);
+      const copiedOpeningAbsent = explainReadFailure({...failure as object}) === undefined;
+      const explainExport = typeof explainDeliveryAttempt;
+      const explanation = explainDeliveryAttempt(observed);
+      const originalRefFrozen = explanation === undefined || Object.isFrozen(explanation.next.ref);
+      const copyAbsent = explainDeliveryAttempt(structuredClone(observed)) === undefined;
+      const inventedErrorAbsent = explainDeliveryAttempt(new ClientError('Succeeded')) === undefined;
+      const formattedCopyAbsent = formatDeliveryAttempt({...observed}) === undefined;
+      const ignoredAccessor = explainDeliveryAttempt(observed, {get locale(): never {
+        throw new Error('private-locale');
+      }}) === explanation;
+      const formats = (['en', 'ja'] as const).flatMap(locale =>
+        (['text', 'html', 'json'] as const).map(format =>
+          ({locale, format, value: formatDeliveryAttempt(observed, {format, locale})})));
+      const after = operations;
+      const refusals = [];
+      allow = false;
+      try {
+        for (const attempt of [reader.attemptId, missing]) {
+          try {await result.deliveryAttempt(attempt);}
+          catch (cause) {refusals.push((cause as {code?: string}).code);}
+        }
+      } finally {allow = true;}
+      const restored = await result.deliveryAttempt(reader.attemptId);
+      const state = reader.state(), status = (await run.status()).status;
+      await writeFile(output, JSON.stringify({ref: run.ref, endpoint: endpoint ?? 'actql:embedded',
+        attemptId: reader.attemptId, observed, restored, rows, state, status, originalFailureAttempt, opening,
+        openingAfterEdit, copiedOpeningAbsent, explainExport, explanation, originalRefFrozen, copyAbsent,
+        inventedErrorAbsent, formattedCopyAbsent, ignoredAccessor, formats, before, after, refusals,
+        counts: counts(), definitions: admissions().definitions, lost}));
     } else if (terminator !== undefined) {
       const reader = terminator === 'rows' ? result.rows() : undefined;
       const seen: unknown[] = [];
