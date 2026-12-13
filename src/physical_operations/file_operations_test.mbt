@@ -18,3 +18,40 @@ test "a failed file write never retries the rest of the buffer" {
   assert_eq(writes, [(5, payload, 1, 3), (5, payload, 2, 2)])
   assert_true(result is Err(System(9)))
 }
+
+///|
+test "file reads retry only interruption at the same byte range" {
+  let calls : Array[(Int32, Int32, Int32)] = []
+  let actual = @physical_operations.read_exact(
+    5,
+    Bytes::make(4, b'\x00'),
+    (fd, _, offset, length) => {
+      calls.push((fd, offset, length))
+      match calls.length() {
+        1 => Err("EINTR")
+        2 => Ok(2)
+        3 => Err("EINTR")
+        _ => Err("EIO")
+      }
+    },
+    failure => failure == "EINTR",
+  )
+  assert_eq(calls, [(5, 0, 4), (5, 0, 4), (5, 2, 2), (5, 2, 2)])
+  assert_true(actual is Err(ReadSystem("EIO")))
+}
+
+///|
+test "file reads keep early end of input distinct from a system failure" {
+  let calls = Ref(0)
+  let actual = @physical_operations.read_exact(
+    5,
+    Bytes::make(4, b'\x00'),
+    (_, _, _, _) => {
+      calls.val += 1
+      Ok(if calls.val == 1 { 2 } else { 0 })
+    },
+    (_ : String) => false,
+  )
+  assert_eq(calls.val, 2)
+  assert_true(actual is Err(ShortRead))
+}

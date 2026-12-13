@@ -2592,13 +2592,14 @@ moonbit_bytes_t actql_native_filesystem_reader_open_error(
     reader == NULL ? 0 : reader->diagnostic_ceiling);
 }
 
-int32_t actql_native_filesystem_reader_next(
+// Prepare the same bounded buffer before borrowing it across a physical read.
+int64_t actql_native_filesystem_reader_begin_chunk(
   actql_native_filesystem_reader *reader,
   int32_t max_bytes
 ) {
   if (reader == NULL || !reader->ready || reader->fd < 0 ||
       reader->finished) {
-    return 2;
+    return -2;
   }
   if (max_bytes <= 0 || max_bytes > 1048576) {
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "invalid read size");
@@ -2606,37 +2607,54 @@ int32_t actql_native_filesystem_reader_next(
   }
   actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, NULL);
   free(reader->chunk);
-  reader->chunk = NULL;
   reader->chunk_length = 0;
   reader->eof = false;
-  unsigned char *chunk = malloc((size_t)max_bytes);
-  if (chunk == NULL) {
+  reader->chunk = malloc((size_t)max_bytes);
+  if (reader->chunk == NULL) {
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "read buffer allocation failed");
     return -1;
   }
-  ssize_t count;
-  do {
-    count = read(reader->fd, chunk, (size_t)max_bytes);
-  } while (count < 0 && errno == EINTR);
-  if (count < 0) {
-    int read_error = errno;
-    free(chunk);
-    actql_replace_bounded_errno_error(&reader->error, reader->diagnostic_ceiling, "read committed file", read_error);
-    return -1;
-  }
+  return reader->offset;
+}
+
+int32_t actql_native_filesystem_read_at_once(
+  actql_native_filesystem_reader *reader,
+  int32_t length,
+  int64_t position
+) {
+  ssize_t count = pread(reader->fd, reader->chunk, (size_t)length, (off_t)position);
+  return count < 0 ? -errno : (int32_t)count;
+}
+
+int32_t actql_native_filesystem_interrupted_errno(void) { return EINTR; }
+
+void actql_native_filesystem_reader_observe_read_error(
+  actql_native_filesystem_reader *reader,
+  int32_t error
+) {
+  free(reader->chunk);
+  reader->chunk = NULL;
+  actql_replace_bounded_errno_error(&reader->error, reader->diagnostic_ceiling, "read committed file", error);
+}
+
+int32_t actql_native_filesystem_reader_observe_chunk(
+  actql_native_filesystem_reader *reader,
+  int32_t count
+) {
   if (count == 0) {
-    free(chunk);
+    free(reader->chunk);
+    reader->chunk = NULL;
     reader->eof = true;
     return 0;
   }
   if (reader->offset > reader->size ||
       count > reader->size - reader->offset) {
-    free(chunk);
+    free(reader->chunk);
+    reader->chunk = NULL;
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "generation mismatch");
     return 1;
   }
-  reader->chunk = chunk;
-  reader->chunk_length = (int32_t)count;
+  reader->chunk_length = count;
   reader->offset += (int64_t)count;
   return 0;
 }
