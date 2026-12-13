@@ -112,6 +112,31 @@ for (const decision of ['approved', 'rejected']) {
   });
 }
 
+test('public Model HTTPS rejects foreign signatures and original bindings without admitting a provider call', async t => {
+  const f = await fixture(t, {transport: 'https'});
+  const waiting = f.phase('wait');
+  const before = combinedWaitingClosure(f, waiting.ref);
+  const refused = f.phase('foreign-model-answers');
+  assert.deepEqual(refused.ref, waiting.ref);
+  assert.equal(refused.before, 'waiting_checkpoint');
+  assert.equal(refused.after, 'waiting_checkpoint');
+  assert.deepEqual(refused.attempts, [
+    ['Resolution', 'ResolutionAuthenticationFailed'],
+    ['compatibility approval', 'ResolutionAuthenticationFailed'],
+    ['reviewProjectionCid', 'InvalidResolution'],
+    ['preparedInvocationCid', 'InvalidResolution'],
+  ].map(([label, reason]) => ({label, results: [{
+    checkpointCid: waiting.summary.checkpointCid, status: 'invalid', reason,
+  }]})));
+  assert.deepEqual(combinedWaitingClosure(f, waiting.ref), before);
+  assertSends(f, []);
+  const approved = f.phase('approve');
+  assertSameRun(waiting, approved);
+  assert.equal(approved.status, 'succeeded');
+  assert.deepEqual(approved.rows, expectedRows());
+  assertSends(f, ['alpha']);
+});
+
 function readCombinedModelRun(f) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
   try {

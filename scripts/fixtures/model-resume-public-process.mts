@@ -934,6 +934,36 @@ const execute = async () => { try {
     });
     return;
   }
+  if (phase === 'foreign-model-answers') {
+    const summary = read<CheckpointSummary>('model_invocation-summary.json');
+    const ref = read<RunReference>('run.json');
+    const selected = await client!.attach(ref);
+    const before = await selected.status();
+    const attempts = [];
+    for (const label of ['Resolution', 'compatibility approval'] as const) {
+      let signatures = 0;
+      const answer = await signCheckpointAnswer(summary, 'approved', {...signer, sign: bytes => {
+        signatures++;
+        const foreign = signatures === (label === 'Resolution' ? 2 : 1);
+        return sign(null, bytes, foreign ? keys.hostPrivate : keys.reviewerPrivate);
+      }});
+      assert.equal(signatures, 2);
+      const resolution = await client!.resolveCheckpoints([answer]);
+      attempts.push({label, results: resolution.results});
+      assert.equal(calls().length, 0);
+    }
+    for (const field of ['reviewProjectionCid', 'preparedInvocationCid'] as const) {
+      const foreign = {...summary, [field]: cid({foreign: field})};
+      const answer = await signCheckpointAnswer(foreign, 'approved', signer);
+      const resolution = await client!.resolveCheckpoints([answer]);
+      attempts.push({label: field, results: resolution.results});
+      assert.equal(calls().length, 0);
+    }
+    const after = await selected.status();
+    assert.deepEqual(after.control, before.control);
+    output({ref, before: before.status, after: after.status, attempts});
+    return;
+  }
   if (phase === 'probe-expired-source-model-approval') {
     const saved = await client!.attach(read<RunReference>('run.json'));
     const resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('expired-model-signed.json'));
