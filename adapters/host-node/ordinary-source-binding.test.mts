@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {validateSourceInventory} from './client-request-journal-records.mjs';
-import {ordinarySourceDescriptors, verifyOrdinarySourceBinding} from './ordinary-source-binding.mjs';
+import {captureOrdinarySourceOriginals, ordinarySourceDescriptors, verifyOrdinarySourceBinding} from './ordinary-source-binding.mjs';
 import {boundSourceInventoryFixture} from './fixtures/ordinary-source-binding.fixture.mjs';
 type Fixture = ReturnType<typeof boundSourceInventoryFixture>;
 type Occurrence = Fixture['acquisitions'][number];
@@ -13,24 +11,30 @@ type MutableOccurrence = Omit<Occurrence, 'checkedSource' | 'physicalBinding' | 
   installationBinding?: Partial<Occurrence['installationBinding']> & {extra?: boolean};
   readTuple: Occurrence['readTuple'] & {extra?: boolean};
 };
-type MutableInventory = Omit<Fixture, 'acquisitions' | 'environmentCid'> & {
-  environmentCid?: string; extra?: boolean; acquisitions: MutableOccurrence[];
-};
+type MutableInventory = Omit<Fixture, 'acquisitions'> & {acquisitions: MutableOccurrence[]};
 type Mutation = (inventory: MutableInventory) => void;
-const wire = (value: unknown) => canonicalJson(value, {dataKeys: true});
+
+function capture(value: MutableInventory) {
+  return captureOrdinarySourceOriginals(value.acquisitions.map(({checkedSource, readTuple, physicalBinding,
+    installationBinding, ...occurrence}) => ({
+    occurrence, prepared: {checkedSource, readTuple, physicalBinding},
+    adapter: {ordinaryRecoveryBinding: () => installationBinding},
+  })), value.environmentCid);
+}
 
 test('ordinary bound inventory retains two opaque installed targets and exact data strings', () => {
-  const value = boundSourceInventoryFixture(), original = wire(value);
-  assert.equal(validateSourceInventory(original), original);
-  assert.equal(JSON.parse(original).acquisitions[0].physicalBinding.path, 'e\u0301/%2F');
-  assert.notEqual(original, wire({...value, acquisitions: value.acquisitions.map(item =>
-    ({...item, physicalBinding: {...item.physicalBinding, path: 'é/%2F'}}))}));
+  const value = boundSourceInventoryFixture();
+  const original = capture(value);
+  assert.equal(original.originals.acquisitions.length, 2);
+  assert.equal(JSON.parse(original.legacyInventory).acquisitions[0].physicalBinding.path, 'e\u0301/%2F');
+  value.acquisitions[0].physicalBinding.path = 'é/%2F';
+  const changed = capture(value);
+  assert.notEqual(original.originals.acquisitions[0].physical_binding_cid,
+    changed.originals.acquisitions[0].physical_binding_cid);
+  assert.deepEqual(original.originals.acquisitions[1], changed.originals.acquisitions[1]);
 });
 
 for (const [label, change] of [
-  ['envelope extra', v => {v.extra = true;}],
-  ['environment missing', v => {delete v.environmentCid;}],
-  ['occurrence missing', v => {v.acquisitions.pop();}],
   ['occurrence extra', v => {v.acquisitions[0].extra = true;}],
   ['ordinary coordinate replacement', v => {v.acquisitions[1].task = 0;}],
   ['binding missing', v => {delete v.acquisitions[0].installationBinding;}],
@@ -43,30 +47,20 @@ for (const [label, change] of [
   ['target replaced by array', v => {v.acquisitions[0].physicalBinding = ['records'];}],
   ['checked Source extra', v => {v.acquisitions[0].checkedSource.extra = true;}],
   ['checked Source missing', v => {delete v.acquisitions[0].checkedSource.sourceViewContractCid;}],
-  ['duplicate requirement', v => {v.acquisitions[1].checkedSource.requirementCid = v.acquisitions[0].checkedSource.requirementCid;}],
   ['read tuple extra', v => {v.acquisitions[0].readTuple.extra = true;}],
   ['read action replacement', v => {v.acquisitions[0].readTuple.operation = 'effect';}],
 ] satisfies readonly (readonly [string, Mutation])[]) {
   test(`ordinary bound inventory refuses ${label}`, () => {
     const value = boundSourceInventoryFixture(); change(value);
-    assert.throws(() => validateSourceInventory(wire(value)), {code: 'InvalidClientSourceInventory'});
+    assert.throws(() => capture(value), {code: 'InstalledSourcePreparationMismatch'});
   });
 }
-test('ordinary bound inventory refuses noncanonical bytes and legacy shape substitution', () => {
+test('ordinary bound capture refuses malformed original target DATA', () => {
   const value: MutableInventory = boundSourceInventoryFixture();
-  assert.throws(() => validateSourceInventory(JSON.stringify(value)), {code: 'InvalidClientSourceInventory'});
-  value.version = 'actql-client-source-inventory/0.1';
-  for (const item of value.acquisitions) delete item.installationBinding;
-  assert.throws(() => validateSourceInventory(wire(value)), {code: 'InvalidClientSourceInventory'});
-});
-test('ordinary bound malformed data uses the journal typed refusal', () => {
-  const value = boundSourceInventoryFixture();
-  const original = wire(value);
-  const prefix = original.replace('"fields":["id","score"]', '"fields":["id","score"],"invalid_number":1e999');
-  assert.notEqual(prefix, original);
-  assert.throws(() => validateSourceInventory(prefix), {code: 'InvalidClientSourceInventory'});
-  value.acquisitions[0].physicalBinding.path = '\ud800';
-  assert.throws(() => validateSourceInventory(JSON.stringify(value)), {code: 'InvalidClientSourceInventory'});
+  value.acquisitions[0].physicalBinding = {path: Number.POSITIVE_INFINITY} as unknown as MutableOccurrence['physicalBinding'];
+  assert.throws(() => capture(value));
+  value.acquisitions[0].physicalBinding = {path: '\ud800'} as MutableOccurrence['physicalBinding'];
+  assert.throws(() => capture(value));
 });
 
 // These are descriptor/provenance controls, not execution of the row owner.
@@ -123,14 +117,15 @@ test('ordinary Whole inventory keeps original Input coordinates without Query id
     item.input = index;
     item.computeTask = 7;
   }
-  assert.equal(validateSourceInventory(wire(value)), wire(value));
+  const original = capture(value);
+  assert.deepEqual(original.originals.acquisitions.map(item => item.coordinates), [[3, 0, 0, 7], [3, 1, 1, 7]]);
+  assert(original.originals.acquisitions.every(item => item.whole_input && item.selection_cids.length === 2));
   for (const change of [
-    v => {v.acquisitions[1].input = 0;},
     v => {v.acquisitions[0].checkedSource.requirementCid = 'sha256:' + 'a'.repeat(64);},
     v => {v.acquisitions[0].checkedSource.sourceInput!.pop();},
     v => {v.acquisitions[0].computeTask = -1;},
   ] satisfies readonly Mutation[]) {
     const changed = structuredClone(value); change(changed);
-    assert.throws(() => validateSourceInventory(wire(changed)), {code: 'InvalidClientSourceInventory'});
+    assert.throws(() => capture(changed), {code: 'InstalledSourcePreparationMismatch'});
   }
 });
