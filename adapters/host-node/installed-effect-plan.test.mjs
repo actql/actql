@@ -61,6 +61,61 @@ test('shared control readers retain each plugin bound and restore full capacity 
   }
 });
 
+test('recipe admission retains physical operations and refuses conflicting credential routes', () => {
+  const extent = Object.freeze({});
+  const responseExtent = () => assert.fail('admission must not invoke physical callbacks');
+  const operation = name => Object.freeze({operation: name, extent});
+  const write = (slot, operationIndex) => Object.freeze({
+    phase: 'write', slot, operationIndex, maxRequestBytes: 32, maxResponseBytes: 64,
+    responseExtent, discardResponseProjection: true,
+  });
+  const recipe = (rowOperations, credentialOperations) => Object.freeze({
+    memberOperations: Object.freeze([]), rowOperations: Object.freeze(rowOperations),
+    credentialOperations: Object.freeze(credentialOperations),
+  });
+  const rows = [operation('create'), operation('update')];
+  const admitted = captureInstalledEffectPlanRecipe(recipe(rows, [write('absent', 0), write('present', 1)]), 2);
+  assert.deepEqual(admitted.rowOperations, rows);
+  assert.equal(admitted.rowOperations[0].extent, extent);
+  assert.equal(admitted.credentialOperations[1].responseExtent, responseExtent);
+  assert(Object.isFrozen(admitted.credentialOperations[1]));
+
+  for (const invalid of [
+    recipe(rows, [write('absent', 0)]),
+    recipe(rows, [write('absent', 0), write('present', 0)]),
+    recipe([rows[0], rows[0]], [write('absent', 0), write('present', 1)]),
+    recipe(rows, [write('absent', 0), write('absent', 1)]),
+    recipe(rows, [write('absent', 0), Object.freeze({...write('present', 1), maxTargetBytes: 2147483648})]),
+  ]) {
+    assert.throws(() => captureInstalledEffectPlanRecipe(invalid, 2), {code: 'InvalidInstalledEffectPlanRecipe'});
+  }
+  assert.throws(() => captureInstalledEffectPlanRecipe(recipe(rows, [write('absent', 0), write('present', 1)]), 1),
+    {code: 'InvalidInstalledEffectPlanRecipe'});
+});
+
+test('recipe admission refuses accessor and proxy operations without reading their contents', () => {
+  const inaccessible = () => assert.fail('admission must not read an accessor or proxy');
+  const getter = Object.freeze({get operation() { return inaccessible(); }, extent: {}});
+  const proxy = new Proxy(Object.freeze({operation: 'write', extent: {}}), {ownKeys: inaccessible});
+  for (const operation of [getter, proxy]) {
+    const recipe = Object.freeze({memberOperations: Object.freeze([]), rowOperations: Object.freeze([operation])});
+    assert.throws(() => captureInstalledEffectPlanRecipe(recipe, 1), {code: 'InvalidInstalledEffectPlanRecipe'});
+  }
+});
+
+test('a supplied physical write extent must be a callback', () => {
+  const base = Object.freeze({
+    memberOperations: Object.freeze([]),
+    rowOperations: Object.freeze([Object.freeze({operation: 'write', extent: {}})]),
+  });
+  const physicalWrite = Object.freeze({operationIndex: 0, transferBytes: 0n});
+  assert.deepEqual(captureInstalledEffectPlanRecipe(Object.freeze({...base, physicalWrite}), 1).physicalWrite,
+    physicalWrite);
+  assert.throws(() => captureInstalledEffectPlanRecipe(Object.freeze({...base,
+    physicalWrite: Object.freeze({...physicalWrite, inputExtent: undefined})}), 1),
+    {code: 'InvalidInstalledEffectPlanRecipe'});
+});
+
 test('automatic standard recipe forwards original constructor capacities and keeps all physical phases distinct', () => {
   for (const beforeSend of [false,true]) {
     const profile={}, capacities=Array.from({length:6},()=>Object.freeze({})), calls=[];

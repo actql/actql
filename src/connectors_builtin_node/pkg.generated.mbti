@@ -72,6 +72,8 @@ pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecisi
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
 
+pub fn client_admit_installed_effect_recipe(JsEffectRecipeValue, JsEffectRecipeValue, Double, Double, JsEffectRecipeHost) -> JsEffectRecipeValue
+
 pub fn client_admit_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectResumeMaterials, ClientNodeEffectResolutionIssue]
 
 pub fn client_admit_node_effect_signing_materials(ClientNodeEffectSigningOriginal, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Result[@run_publication_host.ClientEffectRunMaterials, ClientEffectOriginalBridgeIssue]
@@ -9719,6 +9721,12 @@ pub type JsEffectCreateCheckValue
 
 #external
 pub type JsEffectPreviewOrder
+
+#external
+pub type JsEffectRecipeHost
+
+#external
+pub type JsEffectRecipeValue
 
 #external
 pub type JsEffectRequestFacts
