@@ -27,7 +27,7 @@ pub(all) struct FileSealSteps[Issue] {
 /// seal only after the final generation check succeeds.
 pub fn[Issue] seal_admitted_file(
   progress : FileSealProgress,
-  staging_unavailable : Issue,
+  staging_unavailable : () -> Issue,
   steps : FileSealSteps[Issue],
 ) -> Result[Unit, Issue] {
   if progress.staging_open {
@@ -42,7 +42,7 @@ pub fn[Issue] seal_admitted_file(
     }
   }
   if !progress.final_present {
-    guard progress.staging_present else { return Err(staging_unavailable) }
+    guard progress.staging_present else { return Err(staging_unavailable()) }
     if (steps.link_final_exclusive)() is Err(issue) {
       return Err(issue)
     }

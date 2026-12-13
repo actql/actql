@@ -142,14 +142,6 @@ extern "C" fn writer_append_ffi(
 ) -> Int32 = "actql_native_filesystem_writer_append"
 
 ///|
-#borrow(writer, name)
-extern "C" fn writer_seal_ffi(
-  writer : Writer,
-  name : Bytes,
-  length : Int32,
-) -> Int32 = "actql_native_filesystem_writer_seal"
-
-///|
 #borrow(writer)
 extern "C" fn writer_written_ffi(writer : Writer) -> Int64 = "actql_native_filesystem_writer_written"
 
@@ -612,26 +604,6 @@ pub fn Writer::seal(
     return Err(InvalidName)
   }
   self.seal_named_file(final_name)
-}
-
-///|
-fn Writer::seal_named_file(
-  self : Writer,
-  final_name : String,
-) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
-  let encoded = @utf8.encode(final_name)
-  match writer_seal_ffi(self, encoded, encoded.length()) {
-    0 =>
-      Ok({
-        device: writer_device_ffi(self),
-        inode: writer_inode_ffi(self),
-        size: writer_written_ffi(self),
-      })
-    1 => Err(Conflict)
-    2 => Err(GenerationMismatch)
-    3 => Err(WriterClosed)
-    _ => Err(Seal(writer_message(self)))
-  }
 }
 
 ///|

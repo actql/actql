@@ -35,7 +35,7 @@ test "seal confirms the generation before staging removal and again after parent
   let calls : Array[String] = []
   let result = @file_seal.seal_admitted_file(
     fresh_seal,
-    "staging unavailable",
+    () => "staging unavailable",
     record_seal_steps(calls, ""),
   )
   assert_true(result is Ok(_))
@@ -55,7 +55,7 @@ test "every seal failure stops at its original step" {
     let calls : Array[String] = []
     let result = @file_seal.seal_admitted_file(
       fresh_seal,
-      "staging unavailable",
+      () => "staging unavailable",
       record_seal_steps(calls, failure),
     )
     assert_eq(result, Err(failure))
@@ -69,7 +69,7 @@ test "seal resumes after a link or parent sync failure using the retained progre
   let closed = { ..fresh_seal, staging_open: false, }
   let result = @file_seal.seal_admitted_file(
     closed,
-    "staging unavailable",
+    () => "staging unavailable",
     record_seal_steps(calls, "link final"),
   )
   assert_eq(result, Err("link final"))
@@ -79,7 +79,7 @@ test "seal resumes after a link or parent sync failure using the retained progre
   let linked = { ..closed, final_present: true, }
   let result = @file_seal.seal_admitted_file(
     linked,
-    "staging unavailable",
+    () => "staging unavailable",
     record_seal_steps(calls, "sync parent"),
   )
   assert_eq(result, Err("sync parent"))
@@ -89,7 +89,7 @@ test "seal resumes after a link or parent sync failure using the retained progre
   let staging_removed = { ..linked, staging_present: false, }
   let result = @file_seal.seal_admitted_file(
     staging_removed,
-    "staging unavailable",
+    () => "staging unavailable",
     record_seal_steps(calls, ""),
   )
   assert_true(result is Ok(_))
@@ -102,7 +102,7 @@ test "seal refuses to link when neither staging nor an acknowledged final name r
   let progress = { ..fresh_seal, staging_open: false, staging_present: false, }
   let result = @file_seal.seal_admitted_file(
     progress,
-    "staging unavailable",
+    () => "staging unavailable",
     record_seal_steps(calls, ""),
   )
   assert_eq(result, Err("staging unavailable"))
