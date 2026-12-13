@@ -552,7 +552,7 @@ pub fn client_acquired_infer_prefix_owner(PreparedClientProgram, Int32, Int32) -
 
 pub async fn[Original, Cause] client_attach_run(ClientAttachRequest, ClientAttachPorts[Original, Cause]) -> Result[Original, ClientAttachIssue[Cause]]
 
-pub fn client_cancel_paused_checkpoint(ClientCancellationJournalAppend[ClientLocalSavedRunOriginal], String, Bool) -> Result[(String, ClientJournalPhysicalExactRow?, Bool)?, ClientJournalEncodingIssue]
+pub fn client_cancel_paused_checkpoint(ClientLocalSavedRunOriginal, ClientRunCancellationAction, () -> String, String, () -> Bool) -> Result[(String, ClientJournalPhysicalExactRow?, Bool)?, ClientJournalEncodingIssue]
 
 pub fn[R] client_cancellation_append_accepted_head(ClientCancellationJournalAppend[R]) -> ClientAcceptedCancellationHead?
 
@@ -580,7 +580,7 @@ pub fn client_cancellation_journal_row_body(ClientCancellationJournalEncoding) -
 
 pub fn client_cancellation_lookup_wire(ClientCancellationJournalEncoding) -> String?
 
-pub fn client_cancellation_pending_effect_target(ClientCancellationJournalAppend[ClientLocalSavedRunOriginal]) -> (String, String, String, String)?
+pub fn client_cancellation_pending_effect_target(ClientLocalSavedRunOriginal, ClientRunCancellationAction) -> (String, String, String, String)?
 
 pub fn[E] client_cancellation_rejection_wire(ClientCancellationIdentity, String, ClientCancellationJournalOperationIssue[E]) -> String?
 
@@ -2015,6 +2015,8 @@ pub fn client_request_authority_scope_cid(ClientRequestIdentity) -> String
 pub fn client_request_caller_id(ClientRequestIdentity) -> String
 
 pub fn client_request_cancellation_inventory_row_bound(String) -> Int64?
+
+pub fn client_request_cancellation_journal_write_completion(ClientRequestCancellationJournalWrite) -> (ClientJournalPhysicalExactRow?, Bool, (String, String, String, String)?)
 
 pub fn client_request_cancellation_journal_write_outcome(ClientRequestCancellationJournalWrite) -> (ClientRunCancellationAction, (String, Int64)?)
 
@@ -3460,9 +3462,9 @@ pub fn prepare_client_remote_effect_task_physical_start(ClientRemoteEffectTaskPr
 
 pub fn prepare_client_remote_task_physical_start(ClientRemoteTaskProgress, String, String, ClientRequestIdentity, ClientRequestIdentity, String, Bool, Bool, Bool, Bool, Bool) -> Result[Bool, ClientRemoteTaskStartIssue]
 
-pub fn[E] prepare_client_request_cancellation_journal_write(ClientRequestCancellationTarget, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientRequestCancellationRun) -> Result[Bool, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], () -> Bool, ClientLocalNodeValuesInstalledPolicy, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E]) -> Result[ClientRequestCancellationJournalWrite, ClientRequestCancellationTransferIssue[E]]
+pub fn[E] prepare_client_request_cancellation_journal_write(ClientRequestCancellationTarget, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientRequestCancellationRun) -> Result[Bool, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], () -> Bool, ClientLocalNodeValuesInstalledPolicy, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], String, (String) -> Bool) -> Result[ClientRequestCancellationJournalWrite, ClientRequestCancellationTransferIssue[E]]
 
-pub fn[E] prepare_client_request_cancellation_run_transfer(ClientRequestCancellationTarget, ClientJournalPhysicalRow, (ClientRequestCancellationRun) -> Result[Bool, E], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], () -> Bool, ClientLocalNodeValuesInstalledPolicy, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E]) -> Result[(ClientRunCancellationAction, ClientRequestCancellationRunTransfer?), ClientRequestCancellationTransferIssue[E]]
+pub fn[E] prepare_client_request_cancellation_run_transfer(ClientRequestCancellationTarget, ClientJournalPhysicalRow, (ClientRequestCancellationRun) -> Result[Bool, E], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], () -> Bool, ClientLocalNodeValuesInstalledPolicy, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], String, (String) -> Bool) -> Result[(ClientRunCancellationAction, ClientRequestCancellationRunTransfer?), ClientRequestCancellationTransferIssue[E]]
 
 pub fn prepare_client_request_identity(PreparedClientProgram, String, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
@@ -8337,6 +8339,9 @@ pub struct ClientRequestCancellationRunTransfer {
   request_receipt : Bytes
   run : ClientJournalPhysicalMutation
   receipt : ClientJournalPhysicalMutation
+  retire : ClientJournalPhysicalExactRow?
+  closed_waiting_checkpoint : Bool
+  pending_effect : (String, String, String, String)?
 }
 
 pub struct ClientRequestCancellationTarget {

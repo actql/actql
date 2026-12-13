@@ -662,7 +662,7 @@ import {createHash, createPrivateKey, generateKeyPairSync, sign} from 'node:cryp
 import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createServer} from 'node:https';
-import {createRequire} from 'node:module';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {mock} from 'node:test';
 import {observeTwoSourceProvider} from './two-source-public-query.mjs';
@@ -820,6 +820,20 @@ if (composed) {
           installation: model.installation, runtimeSource,
           publicationControl: installedCore.runtimeCore(moon).publicationControl})};
   }
+}
+const stopBeforeSourceDeletion = process.env.PACKED_STOP_BEFORE_SOURCE_DELETION;
+if (stopBeforeSourceDeletion !== undefined) {
+  const files = process.getBuiltinModule('node:fs/promises');
+  const unlink = files.unlink;
+  files.unlink = async function(path) {
+    if (path === stopBeforeSourceDeletion) {
+      assert.ok(sourceObservation);
+      writeFileSync('interrupted-source-reads.json', JSON.stringify(sourceObservation.snapshot()));
+      process.exit(78);
+    }
+    return unlink(path);
+  };
+  syncBuiltinESMExports();
 }
 let remoteHost;
 let remoteServer;
@@ -2178,6 +2192,18 @@ try {
       continue;
     }
     if (sourceReadApproval) {
+      const stateDirectory = rceEnvironment.ACTQL_LOCAL_STATE_DIR!;
+      function sourceCustody(runId: string) {
+        const db = new DatabaseSync(join(stateDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const row = db.prepare(`SELECT body FROM actql_records
+            WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`).get(runId);
+          const usage = db.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects
+            FROM actql_capacity_usage WHERE namespace = 'client_model_resource_cut'`).get();
+          return {reservation: row === undefined ? undefined : Buffer.from(row.body as Uint8Array),
+            bytes: Number(usage?.bytes ?? 0), objects: Number(usage?.objects ?? 0)};
+        } finally {db.close();}
+      }
       const databases = JSON.parse(await readFile(join(root,
         'composition-databases.json'), 'utf8'));
       const sources = [databases.left, databases.right];
@@ -2187,14 +2213,56 @@ try {
         {step: 'source-answer', output: 'approved', exit: 77},
         {step: 'source-resume', output: 'held', exit: 77},
         {step: 'answer', output: 'approved', exit: 77},
-        {step: 'rce-resume', argument: 'resubmit', exit: 0},
+        {step: 'rce-resume', argument: 'resubmit', exit: 0, interruptRetirement: true},
         {step: 'rce-resume', argument: 'resubmit', exit: 0},
       ];
       let observations;
       for (const [index, phase] of phases.entries()) {
+        let interrupted: {runId: string; auxiliary: string[]; returned: ReturnType<typeof sourceCustody>} | undefined;
+        if (transport === 'local' && phase.interruptRetirement) {
+          const checkpoint = JSON.parse(await readFile(join(root, 'source-effect-checkpoint.json'), 'utf8'));
+          const runId = checkpoint.subject.runId as string;
+          const directory = join(stateDirectory, 'checkpoints');
+          const attempt = join(directory, 'attempts', 'effect-' + runId + '.json');
+          const manifest = JSON.parse(await readFile(attempt, 'utf8')) as {holdings: {holding_cid: string}[]};
+          const pending = manifest.holdings.map(holding => join(directory, 'private-store',
+            'physical-holding-deletions', holding.holding_cid.slice(7) + '.json'));
+          assert.equal(pending.length, 2);
+          const held = sourceCustody(runId);
+          assert.ok(held.reservation);
+          await runChild('effect-run.mjs', {...rceEnvironment, PACKED_STOP_BEFORE_SOURCE_DELETION: pending[0]},
+            ['rce-resume', 'resubmit'], 78);
+          const stopped = JSON.parse(await readFile(join(root, 'interrupted-source-reads.json'), 'utf8'));
+          assert.equal(stopped.sourceReadSessions, 0);
+          assert.deepEqual(stopped.sourceProviderOpens, []);
+          assert.deepEqual(stopped.sourceReadCommands, []);
+          const returned = sourceCustody(runId);
+          assert.equal(held.bytes - returned.bytes, held.reservation.readUInt32LE(4));
+          assert.equal(held.objects - returned.objects, held.reservation.readUInt32LE(0));
+          const auxiliary = [...pending, attempt];
+          await Promise.all(auxiliary.map(path => access(path)));
+          interrupted = {runId, auxiliary, returned};
+        }
         const output = (await runChild('effect-run.mjs', rceEnvironment,
           [phase.step, ...(phase.argument === undefined ? [] : [phase.argument])],
           phase.exit)).trim();
+        if (interrupted !== undefined) {
+          const {runId, auxiliary, returned} = interrupted;
+          const remains = await Promise.all(auxiliary.map(path => access(path).then(() => true, error => {
+            if (error.code !== 'ENOENT') throw error;
+            return false;
+          })));
+          const remainingFiles = remains.filter(Boolean).length;
+          const recovered = sourceCustody(runId);
+          console.log('packed interrupted Source capture retirement ' + JSON.stringify({
+            auxiliaryBefore: auxiliary.length, auxiliaryAfter: remainingFiles,
+            afterCapacityReturn: {bytes: returned.bytes, objects: returned.objects},
+            afterRecovery: {bytes: recovered.bytes, objects: recovered.objects},
+          }));
+          assert.equal(remainingFiles, 0, 'recovery must remove every Source capture auxiliary file');
+          assert.equal(returned.reservation?.[8], 3, 'capacity return keeps the existing recovery entry');
+          assert.deepEqual(recovered, {reservation: undefined, bytes: returned.bytes, objects: returned.objects});
+        }
         if (phase.output !== undefined) assert.equal(output, phase.output);
         else {
           normalResult = JSON.parse(output);

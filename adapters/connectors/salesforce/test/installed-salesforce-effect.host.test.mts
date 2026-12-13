@@ -716,8 +716,13 @@ test('an approved Salesforce Effect retries transient recovery on the same Host 
     await reopened.close();
   });
 
-for (const reopen of [false, true]) {
-  test(`an approved Salesforce Effect can be cancelled without a write ${reopen ? 'across a Host restart' : 'on the same Host'}`,
+for (const {reopen, byRequest} of [
+  {reopen: false, byRequest: false},
+  {reopen: true, byRequest: false},
+  {reopen: false, byRequest: true},
+  {reopen: true, byRequest: true},
+]) {
+  test(`an approved Salesforce Effect can be cancelled${byRequest ? ' by request ID' : ''} without a write ${reopen ? 'across a Host restart' : 'on the same Host'}`,
     async t => {
       const x = await setup(t);
       const root = join(x.directory, 'state');
@@ -737,11 +742,18 @@ for (const reopen of [false, true]) {
       const approval = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
         {signer: {...signer, authorityScopeCid: ref.authorityScopeCid}});
       assert.deepEqual(approval.results.map(item => item.status), ['committed']);
+      assert.equal(writesOf(x.installation.org).length, 0);
 
-      const receipt = await run.cancel();
+      const receipt = byRequest
+        ? await client.cancelRequest(submittedRequestId(run))
+        : await run.cancel();
       assert.equal(receipt.kind, 'accepted');
-      assert.equal(receipt.cancellation.kind, 'accepted');
-      assert.deepEqual(receipt.cancellation.ref, ref);
+      if ('cancellation' in receipt) {
+        assert.equal(receipt.cancellation.kind, 'accepted');
+        assert.deepEqual(receipt.cancellation.ref, ref);
+      } else {
+        assert.deepEqual(receipt.ref, ref);
+      }
       if (reopen) {
         await host.close();
         host = await open();

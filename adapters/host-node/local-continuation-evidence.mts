@@ -561,6 +561,7 @@ export function openSourceCaptureFiles(stateDirectory: string,
   async function readRetirement(runId: string, keyId: string, definitionCid: string, current: Current) {
     const ledger = await readLedger(runId, keyId, definitionCid, current);
     if (ledger === undefined) return undefined;
+    if (ledger.holdings.length === 0) fail('SourceCaptureCustodyUnavailable');
     const logical: SourceCaptureLogicalHolding[] = [];
     const held: SourceCaptureFileHolding[] = [];
     for (const entry of ledger.holdings) {
@@ -655,15 +656,20 @@ export function openSourceCaptureFiles(stateDirectory: string,
     return removed;
   }
 
-  async function finishRetirement(ledger: Ledger, current: Current) {
-    for (const entry of ledger.holdings) {
+  async function finishRetirement(runId: string, ledger: Ledger | undefined, current: Current) {
+    for (const directory of [attempts, privateStore, deletions]) {
+      current();
+      if (!(await lstat(directory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+    }
+    for (const entry of ledger?.holdings ?? []) {
       current();
       try { await unlink(deletionPath(entry.holding_cid)); }
       catch (error) { if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error; }
     }
     await syncDirectoryPath(deletions);
     current();
-    await unlink(join(attempts, `${ledger.prepare_attempt_id}.json`));
+    try { await unlink(attempt(runId).path); }
+    catch (error) { if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error; }
     await syncDirectoryPath(attempts);
     current();
   }

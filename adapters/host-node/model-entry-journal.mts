@@ -209,6 +209,7 @@ type SourceCaptureRetirementRuntime = Readonly<{
   clientCheckNodeSourceCaptureRetirementObject(selected: object, holding: SourceCaptureFileHolding,
     directory: string, key: Uint8Array, deletionRecorded: boolean, fund: Run['fundBody']): unknown;
   clientFinishNodeSourceCaptureRetirement(selected: object, removed: SourceCaptureRetirement['logical']): unknown;
+  clientCompleteNodeSourceCaptureRetirement(selected: object): unknown;
   clientReleaseNodeEmptySourceCapture(cleanup: object): unknown;
 }>;
 
@@ -303,19 +304,25 @@ export async function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFa
     return;
   }
   if (suffix !== undefined) original = await files.readRetirement(runId, keyId, definitionCid, requireCurrent);
-  const selected = runtimeUnboxedReferenceOption(receive(runtime.clientBeginNodeSourceCaptureRetirement(cleanup,
+  const retirement = runtimeUnboxedReferenceOption(receive(runtime.clientBeginNodeSourceCaptureRetirement(cleanup,
     namespaceId, cold, suffix !== undefined, original?.logical ?? [], original?.held ?? [], fund))) as object | undefined;
-  if (selected === undefined) return;
-  if (original === undefined) throw sourceCaptureUnavailable();
+  if (retirement === undefined) return;
+  let selected = runtimeField(retirement, 0) as object;
   try {
-    const removed = await files.retire(original.ledger, async (entry, recorded) => {
-      await withKey(({key}) => {
-        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
-        receive(runtime.clientCheckNodeSourceCaptureRetirementObject(selected, entry, files.privateStore, key, recorded, fund));
-      });
-    }, requireCurrent);
-    receive(runtime.clientFinishNodeSourceCaptureRetirement(selected, removed));
-    await files.finishRetirement(original.ledger, requireCurrent);
+    const capacityReturned = runtimeField(retirement, 1);
+    if (typeof capacityReturned !== 'boolean') throw sourceCaptureUnavailable();
+    if (!capacityReturned) {
+      if (original === undefined) throw sourceCaptureUnavailable();
+      const removed = await files.retire(original.ledger, async (entry, recorded) => {
+        await withKey(({key}) => {
+          if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+          receive(runtime.clientCheckNodeSourceCaptureRetirementObject(selected, entry, files.privateStore, key, recorded, fund));
+        });
+      }, requireCurrent);
+      selected = receive<object>(runtime.clientFinishNodeSourceCaptureRetirement(selected, removed));
+    }
+    await files.finishRetirement(runId, original?.ledger, requireCurrent);
+    receive(runtime.clientCompleteNodeSourceCaptureRetirement(selected));
   } catch (cause) {
     // Only selected physical retirement transfers cleanup to Host close.
     throw Object.assign(new Error('PublicationStoreCleanupPending', {cause}),
