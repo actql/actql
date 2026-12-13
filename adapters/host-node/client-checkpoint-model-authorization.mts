@@ -9,6 +9,13 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 type GateOptions = NonNullable<Parameters<typeof createLocalAuthorizationGate>[0]>;
 type Gate = Awaited<ReturnType<typeof createLocalAuthorizationGate>>;
 type Deferral = NonNullable<GateOptions['deferral']>;
+export type ModelCheckpointJournal = Deferral['journal'];
+type CheckpointBody = Parameters<ModelCheckpointJournal['persistCheckpoint']>[0];
+type ModelAttachInput = CheckpointBody & Readonly<{body: Readonly<{kind: string}>}>;
+export type ModelCheckpointPort = Pick<ModelCheckpointJournal, 'persistCheckpoint' | 'submitResolution'> & Readonly<{
+  modelParentResume?: Readonly<{claim: Readonly<{runId: string}>; checkpointCid: string}>;
+  attachModelCallSetCheckpoint?(input: ModelAttachInput): ReturnType<ModelCheckpointJournal['persistCheckpoint']>;
+}>;
 type RunUnit = Readonly<{runId: string; runDefinitionCid: string; unitId: string}>;
 type ModelApproval = RunUnit & Readonly<{
   scopeCid: string; tuple: Parameters<Gate['authorize']>[1];

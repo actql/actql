@@ -27,6 +27,7 @@ import {selectedInferOriginalCurrentStateCodec,
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {createCheckpointModelCustody} from './client-checkpoint-model-custody.mjs';
+import type {ModelCheckpointJournal, ModelCheckpointPort} from './client-checkpoint-model-authorization.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
 import type {NodeModelResourceCutJournal, NodeModelRunEvidence, readNodeModelScopes, RestoredModelCall}
@@ -102,12 +103,7 @@ type OriginalPreparation = Readonly<{
   nodeInstallation: Parameters<Control['checkCheckedClientInferOriginalParkedStorageOrigin']>[6];
   metadataInstallation: Parameters<typeof selectedInferOriginalCurrentStateCodec>[0];
 }>;
-type ModelCheckpointJournal = NonNullable<NonNullable<Parameters<typeof createLocalAuthorizationGate>[0]>['deferral']>['journal'];
-type ModelJournalPort = Pick<ModelCheckpointJournal, 'persistCheckpoint' | 'submitResolution'> & Readonly<{
-  modelParentResume?: Readonly<{claim: Readonly<{runId: string}>; checkpointCid: string}>;
-  attachModelCallSetCheckpoint?: ModelCheckpointJournal['persistCheckpoint'];
-}>;
-type ModelContinuationJournalPort = ModelJournalPort & Required<Pick<ModelCheckpointJournal, 'admitResume'>> & Readonly<{
+type ModelContinuationJournalPort = ModelCheckpointPort & Required<Pick<ModelCheckpointJournal, 'admitResume'>> & Readonly<{
   modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
 }>;
 type ModelCallState = Awaited<ReturnType<ModelCallObservationJournal['observeImmediateModelCall']>>['state'];
