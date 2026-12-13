@@ -10,22 +10,23 @@ import type {createCheckpointHeldRecovery} from './client-checkpoint-held-recove
 import type {EffectAuthorizationJournal} from './client-checkpoints.mjs';
 import type {createLocalAuthorizationGate as installGate} from './local-account-config.mjs';
 import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
-import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 
 type Options = NonNullable<Parameters<typeof installGate>[0]>;
 type Gate = Awaited<ReturnType<typeof installGate>>;
 type Configuration = Pick<Options, 'accountConfiguration' | 'context'> & Readonly<{sourceRef?: string}>;
 type Source = Readonly<{configuration: Configuration; gate: Pick<Gate, 'configurationCid' | 'contextCid'>}>;
-type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
-type View = NonNullable<ReturnType<Journal['inspect']>>;
-type SourceCaptureView = Pick<View, 'prepareAttemptId' | 'runId' | 'runDefinitionCid'> & Readonly<{kind: string}>;
+type SourceCaptureView = Readonly<{
+  kind: string; prepareAttemptId: string | null; runId: string; runDefinitionCid: string;
+}>;
+type View = SourceCaptureView & Readonly<{continuationStateCid: string}>;
+type JournalPort = Pick<EffectAuthorizationJournal, 'persistCheckpoint' | 'submitResolution'>;
 type Deferral = NonNullable<Options['deferral']>;
 export type ComputationSourceAuthorization = Readonly<{
   runId: string; runDefinitionCid: string; unitId: string; occurrence: CapturedOccurrence;
   declaredResults: readonly string[]; continuation(): Promise<string> | string; beforeDefer(): unknown;
 }>;
 type AuthorizationInput = ComputationSourceAuthorization & Readonly<{
-  journalPort?: Pick<Journal, 'persistCheckpoint' | 'submitResolution'>;
+  journalPort?: JournalPort;
 }>;
 type Ports = Readonly<{
   installedSource: ReturnType<typeof createCheckpointSourceSelection>;
@@ -57,7 +58,7 @@ export function createCheckpointSourceSelection<Installed extends Source>({sourc
 }
 
 type SourceAuthorizationOwner = Omit<Ports, 'journal' | 'evidence'> & Readonly<{
-  journalPort: NonNullable<AuthorizationInput['journalPort']> | EffectAuthorizationJournal;
+  journalPort: JournalPort;
   runValidUntil?: string;
   hold(runId: string, runDefinitionCid: string, reviewWire: string, continuationWire: string):
     PromiseLike<readonly string[]>;
@@ -219,7 +220,10 @@ type Approval = Readonly<{
 type ReadApproval = ReturnType<ReturnType<typeof createCheckpointHeldRecovery>['admittedRead']>;
 type AcquisitionPorts = Readonly<{
   admittedReads: ReadonlyMap<string, ReadonlyMap<string, ReadApproval>>;
-  journal: Pick<ReturnType<typeof openSqliteCheckpointJournal>, 'getPreparation' | 'committedApprovalAt'>;
+  journal: Readonly<{
+    getPreparation(id: string): Readonly<{cancelRequested?: boolean}> | undefined;
+    committedApprovalAt(checkpointCid: string): Readonly<{current: boolean}>;
+  }>;
 }>;
 
 export function createCheckpointAcquisitionAccess({admittedReads, journal}: AcquisitionPorts) {

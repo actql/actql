@@ -68,6 +68,14 @@ type EffectCheckpointReply = Readonly<{
 export type EffectAuthorizationJournal = ResumeJournal & Pick<Deferral['journal'], 'submitResolution'> & Readonly<{
     persistCheckpoint(input: EffectCheckpointInput): EffectCheckpointReply | PromiseLike<EffectCheckpointReply>;
   }>;
+export type CheckpointContinuationClaim = Readonly<{intentId: string; claimant: string; generation: number}> & (
+  Readonly<{runId: string; prepareAttemptId?: never}> |
+  Readonly<{runId?: never; prepareAttemptId: string}>);
+export type CheckpointContinuationJournal = Pick<EffectAuthorizationJournal, 'persistCheckpoint' | 'submitResolution'> & Readonly<{
+  committedApprovalAt(checkpointCid: string): Readonly<{current: boolean}>;
+  completeResume(claim: CheckpointContinuationClaim,
+    outcome: Readonly<{checkpoint: EffectCheckpointInput}>): unknown;
+}>;
 type ResumeArguments = Parameters<Gate['resume']>;
 type Resumption = NonNullable<ResumeArguments[2]>['resumption'];
 export type EffectAuthorization = RunUnit & Readonly<{
