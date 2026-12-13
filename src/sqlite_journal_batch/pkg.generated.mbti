@@ -6,6 +6,10 @@ pub const BATCH_SLOTS : Int32 = 32
 
 pub const SUBMISSION_NAMES_NAMESPACE : String = "client_submission_names"
 
+pub fn buffered_point_copy_sql(Bool) -> String
+
+pub fn buffered_point_header_sql(Bool) -> String
+
 pub fn[E] collect(Array[Target], Int64, () -> Result[Bool, E], (Int32) -> Int64?, () -> Bytes?, (String) -> E) -> Result[BatchResult, E]
 
 pub fn select(Int32, Int32) -> String

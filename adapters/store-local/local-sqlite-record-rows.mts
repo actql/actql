@@ -1,6 +1,6 @@
 import type {SQLOutputValue} from 'node:sqlite';
-import type {NodeSqliteRecordBindings, NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan}
-  from '../host-common/sqlite-transaction.mjs';
+import {bindNodeSqliteRecordPoints, type NodeSqliteRecordHeader, type NodeSqliteRecordLoan,
+  type NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import type {LocalSqliteStoreRole} from './local-sqlite-format-inspection.mjs';
 
@@ -49,7 +49,7 @@ type ReadTarget =
   | Readonly<{kind: 'key'; key: RecordKey}>
   | Readonly<{kind: 'after'; key: RecordKey}>
   | Readonly<{kind: 'singleton'; key: RecordKey}>;
-type RecordHeader = Readonly<{key: string; revision: bigint; bodyBytes: bigint}>;
+type RecordHeader = NodeSqliteRecordHeader;
 type ExactRecord = Readonly<{key: RecordKey; revision: bigint; body: Uint8Array}>;
 type Capacity = Readonly<{bytes: bigint; objects: bigint}>;
 type NamespaceUsage = Capacity & Readonly<{reservations: bigint}>;
@@ -89,10 +89,10 @@ export function prepareLocalSqliteStoreUsage(database: LocalSqlitePointConnectio
 // Every operation requires that same connection and a live admitted scope.
 export function prepareLocalSqliteRecordRows(
   database: LocalSqliteConnection, role?: LocalSqliteStoreRole,
-  points?: NodeSqliteRecordBindings,
 ) {
+  const points = bindNodeSqliteRecordPoints(database, format.matchExactRecord);
   const observed = new WeakMap<RecordHeader,
-    Readonly<{scope: object; kind: ReadTarget['kind']; namespace: string; key: string}>>();
+    Readonly<{scope: object; namespace: string; key: string}>>();
   const loans = new WeakMap<object, Readonly<{currentScope(): object; write: boolean}>>();
   const current = (rows: object, writeRequested = false) => {
     const loan = loans.get(rows);
@@ -107,15 +107,11 @@ export function prepareLocalSqliteRecordRows(
     statement.setReadBigInts(true);
     return statement;
   };
-  const observeRecord = points?.header ?? numberRows(format.observeRecord);
   const observeNextRecord = numberRows(format.observeNextRecord);
   let locateRunDefinition: LocalSqliteStatement | undefined;
   let readPublicationEvidence: LocalSqliteStatement | undefined;
-  let observeSingletonRecord: LocalSqliteStatement | undefined;
-  let copyExactSingletonRecord: LocalSqliteStatement | undefined;
-  const copyExactRecord = points?.body ?? database.prepare(format.copyExactRecord);
   const copyExactNextRecord = database.prepare(format.copyExactNextRecord);
-  const matchExactRecord = points?.exact ?? database.prepare(format.matchExactRecord);
+  const matchExactRecord = points.exact;
   const insertRecord = database.prepare(format.insertRecord);
   const replaceRecord = database.prepare(format.replaceRecord);
   const insertRecordIfAbsent = database.prepare(format.insertRecordIfAbsent);
@@ -142,30 +138,27 @@ export function prepareLocalSqliteRecordRows(
       throw new Error('LocalSqliteRecordHeaderUnavailable');
     }
     const header = Object.freeze({key: recordKey, revision, bodyBytes});
-    observed.set(header, {scope, kind: target.kind, namespace: target.key.namespace, key: target.key.key});
+    observed.set(header, {scope, namespace: target.key.namespace, key: target.key.key});
     return header;
   };
   const methods = Object.freeze({
     recordLoan(): NodeSqliteRecordLoan {
       const loan = loans.get(this);
-      if (points === undefined || loan === undefined) throw new Error('LocalSqliteStoreScopeUnavailable');
+      if (loan === undefined) throw new Error('LocalSqliteStoreScopeUnavailable');
       return points.bind(loan.currentScope);
     },
     recordWriteLoan(): NodeSqliteRecordWriteLoan {
       const loan = loans.get(this);
-      if (points === undefined || loan?.write !== true) throw new Error('LocalSqliteStoreWriteScopeRequired');
+      if (loan?.write !== true) throw new Error('LocalSqliteStoreWriteScopeRequired');
       return points.bindWrite(loan.currentScope, insertRecord, replaceRecord, insertRecordIfAbsent, removeExactRecord);
     },
     observe(target: ReadTarget): RecordHeader | undefined {
       const scope = current(this);
-      if (target.kind === 'singleton') {
-        observeSingletonRecord ??= numberRows(format.observeSingletonRecord);
-        const {namespace, key} = target.key;
-        const row = observeSingletonRecord.get(namespace, key);
-        return row === undefined ? undefined : retainHeader(key, row.revision, row.body_bytes, scope, target);
+      const {namespace, key} = target.key;
+      if (target.kind !== 'after') {
+        return points.observe(scope, namespace, key, target.kind === 'singleton');
       }
-      const statement = target.kind === 'key' ? observeRecord : observeNextRecord;
-      const row = statement.get(target.key.namespace, target.key.key);
+      const row = observeNextRecord.get(namespace, key);
       return row === undefined ? undefined : retainHeader(row.record_key, row.revision, row.body_bytes, scope, target);
     },
     observeRunDefinitionOwner(definitionCid: string): RecordHeader | undefined {
@@ -175,23 +168,18 @@ export function prepareLocalSqliteRecordRows(
       if (row === undefined) return undefined;
       const key = row.record_key;
       if (typeof key !== 'string') throw new Error('LocalSqliteRecordHeaderUnavailable');
-      return retainHeader(key, row.revision, row['length(body)'], scope, {kind: 'key', key: {namespace: 'client_runs', key}});
+      return points.remember(scope, 'client_runs', key, row.revision, row['length(body)']);
     },
     copyExact(target: ReadTarget, header: RecordHeader): Uint8Array {
       const scope = current(this);
       const {namespace, key} = target.key;
+      if (target.kind !== 'after') {
+        return points.copy(scope, namespace, key, target.kind === 'singleton', header);
+      }
       const original = observed.get(header);
       if (original === undefined || original.scope !== scope || original.namespace !== namespace ||
-          original.kind !== target.kind || original.key !== key) throw new Error('LocalSqliteRecordChanged');
-      let row: LocalSqliteRow | undefined;
-      if (target.kind === 'after') {
-        row = copyExactNextRecord.get(namespace, key, header.key, header.revision, header.bodyBytes);
-      } else if (key === header.key) {
-        // The same Write may have inserted a sibling after taking this header.
-        const copy = target.kind === 'singleton'
-          ? (copyExactSingletonRecord ??= database.prepare(format.copyExactSingletonRecord)) : copyExactRecord;
-        row = copy.get(namespace, key, header.revision, header.bodyBytes);
-      }
+          original.key !== key) throw new Error('LocalSqliteRecordChanged');
+      const row = copyExactNextRecord.get(namespace, key, header.key, header.revision, header.bodyBytes);
       if (row === undefined || !(row.body instanceof Uint8Array)) throw new Error('LocalSqliteRecordChanged');
       return row.body;
     },

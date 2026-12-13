@@ -2,7 +2,7 @@
 package "actql/actql/platform_node/sqlite_scope"
 
 // Values
-pub fn client_bind_node_sqlite_record_points(SqliteDatabase, String, String, String) -> SqlitePointBindings
+pub fn client_bind_node_sqlite_record_points(SqliteDatabase, String) -> SqlitePointBindings
 
 pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> NodeSqliteScope
 
@@ -11,6 +11,8 @@ pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransacti
 pub fn client_is_node_store_owner_artifact(String) -> Bool
 
 pub fn client_open_node_store_owner_lease(String, (String) -> () -> Bool) -> NodeStoreOwnerLease
+
+pub fn client_read_node_sqlite_singleton(SqliteDatabase, String, String, Int64, (Int64, Int64) -> Bool, () -> Bytes) -> Bytes
 
 // Errors
 

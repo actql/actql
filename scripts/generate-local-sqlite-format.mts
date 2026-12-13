@@ -97,6 +97,8 @@ const moon = process.env.ACTQL_MOON ?? (process.env.MOON_HOME ? join(process.env
 const roster: {
   readonly namespaces: readonly {readonly name: string; readonly formatBinding?: string}[];
   readonly nativeBootstrap: readonly string[];
+  readonly recordPoint: Readonly<Record<'observeRecord' | 'observeSingletonRecord' |
+    'copyExactRecord' | 'copyExactSingletonRecord', string>>;
 } = JSON.parse(execFileSync(moon, ['run', '--target', 'js', '--frozen', 'src/cmd/local_sqlite_format'], {
   cwd: fileURLToPath(root), encoding: 'utf8',
 }));
@@ -175,8 +177,6 @@ const recordKey = keyPredicate(definition.keyColumns.records);
 const sameRecord = recordKey + ' AND revision = ?3 AND length(body) = length(?4) AND body = ?4';
 const replaceExactRecord = 'UPDATE main.actql_records SET revision = ?5, body = ?6 WHERE ' +
   sameRecord + ' AND revision < ?5';
-const noSiblingRecord = ' AND NOT EXISTS (SELECT 1 FROM main.actql_records ' +
-  'WHERE namespace = ?1 AND record_key <> ?2)';
 const nextInNamespace = 'SELECT record_key FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ' +
   'ORDER BY record_key LIMIT 1';
 const capacityKey = keyPredicate(definition.keyColumns.capacity);
@@ -196,15 +196,12 @@ const storage = {
   readHeader: 'SELECT revision, length(body) FROM main.actql_records WHERE ' + recordKey,
   readBoundedBody: 'SELECT revision, length(body), CASE WHEN length(body) <= ?3 THEN body END ' +
     'FROM main.actql_records WHERE ' + recordKey,
-  observeRecord: 'SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE ' + recordKey,
-  observeSingletonRecord: 'SELECT revision, length(body) AS body_bytes FROM main.actql_records WHERE ' +
-    recordKey + noSiblingRecord,
+  observeRecord: roster.recordPoint.observeRecord,
+  observeSingletonRecord: roster.recordPoint.observeSingletonRecord,
   observeNextRecord: 'SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records ' +
     'WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1',
-  copyExactRecord: 'SELECT body FROM main.actql_records WHERE ' + recordKey +
-    ' AND revision = ?3 AND length(body) = ?4',
-  copyExactSingletonRecord: 'SELECT body FROM main.actql_records WHERE ' + recordKey +
-    ' AND revision = ?3 AND length(body) = ?4' + noSiblingRecord,
+  copyExactRecord: roster.recordPoint.copyExactRecord,
+  copyExactSingletonRecord: roster.recordPoint.copyExactSingletonRecord,
   copyExactNextRecord: 'SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 ' +
     'AND revision = ?4 AND length(body) = ?5 AND record_key = (' + nextInNamespace + ')',
   matchExactRecord: 'SELECT 1 FROM main.actql_records WHERE ' + sameRecord,

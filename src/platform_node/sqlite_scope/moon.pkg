@@ -4,4 +4,4 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/sqlite_journal_batch" @batch,
-} for "wbtest"
+}

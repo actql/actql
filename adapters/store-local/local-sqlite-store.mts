@@ -1,7 +1,7 @@
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {bindNodeSqliteScope,
   type ObserveSqliteCommitLoss, type SqliteLoan} from '../host-common/sqlite-transaction.mjs';
-import {localSqliteCombinedFormat, localSqliteFormat} from './local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat} from './local-sqlite-format.generated.mjs';
 import {assertLocalSqliteCatalog, assertLocalSqliteStoreProfile, captureLocalSqliteStoreFormat,
   localSqliteFormatErrorCode, type LocalSqliteStoreFormatSelection} from './local-sqlite-format-inspection.mjs';
 import {prepareLocalSqliteRecordRows, type LocalSqliteConnection} from './local-sqlite-record-rows.mjs';
@@ -45,7 +45,7 @@ export function bindLocalSqliteStore(
   const {catalog: format, profile} = captureLocalSqliteStoreFormat(role, selection.profile, formatMismatch);
   const original = selection.physicalOriginal;
   if (original !== undefined && original.database !== database) throw new Error('ForeignLocalSqlitePhysicalOriginal');
-  const {scope, prepareRecordPoints} = bindNodeSqliteScope(database, assertCurrent, original === undefined ? unchanged :
+  const scope = bindNodeSqliteScope(database, assertCurrent, original === undefined ? unchanged :
     () => original.assertCurrent(), original !== undefined);
   function run<Result extends SynchronousRuntimeData>(
     write: boolean, sample: boolean, use: (loan: SqliteLoan, stamp: number) => Result,
@@ -59,8 +59,7 @@ export function bindLocalSqliteStore(
     }, onRollback, commitLost, recover);
     return result;
   }
-  const prepare = () => prepareLocalSqliteRecordRows(database, role, prepareRecordPoints(
-    localSqliteFormat.observeRecord, localSqliteFormat.copyExactRecord, localSqliteFormat.matchExactRecord));
+  const prepare = () => prepareLocalSqliteRecordRows(database, role);
   const borrow = selection.kind === 'fresh'
     ? run<BorrowRows>(true, false, loan => {
       if (database.prepare('PRAGMA main.application_id').get()?.application_id !== 0 ||

@@ -1,7 +1,7 @@
 import {localSqliteNativeArguments, prepareLocalSqliteStoreUsage,
   type LocalSqliteConnection, type LocalSqlitePointConnection} from './local-sqlite-record-rows.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
-import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
+import {createSqliteTransaction, readNodeSqliteSingleton} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat as format,
   localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 
@@ -134,22 +134,6 @@ export function captureLocalSqliteStoreProfile(
     journalAdoption: selectedAdoption, installationRows: selectedRows});
 }
 
-function readExactSingleton(
-  database: LocalSqlitePointConnection, namespace: string, key: string, maxBodyBytes: bigint,
-  admitHeader: (revision: bigint, bytes: bigint) => boolean, fail: () => never,
-): Uint8Array {
-  const header = database.prepare(format.observeSingletonRecord);
-  header.setReadBigInts(true);
-  const row = header.get(namespace, key);
-  if (row === undefined || !isLimit(row.revision) || !isLimit(row.body_bytes) ||
-      row.body_bytes === 0n || row.body_bytes > maxBodyBytes ||
-      !admitHeader(row.revision, row.body_bytes)) return fail();
-  const body = database.prepare(format.copyExactSingletonRecord)
-    .get(namespace, key, row.revision, row.body_bytes)?.body;
-  if (!(body instanceof Uint8Array) || BigInt(body.byteLength) !== row.body_bytes) return fail();
-  return body;
-}
-
 export function assertLocalSqliteStoreProfile(
   database: LocalSqlitePointConnection, profile: LocalSqliteStoreProfile, fail: () => never,
 ): void {
@@ -164,13 +148,13 @@ export function assertLocalSqliteStoreProfile(
   }
   if (profile.epochAuthority !== undefined) {
     const {maxBodyBytes, admit} = profile.epochAuthority;
-    const body = readExactSingleton(database, 'client_submission_epoch', 'authority', maxBodyBytes,
+    const body = readNodeSqliteSingleton(database, 'client_submission_epoch', 'authority', maxBodyBytes,
       () => true, fail);
     if (admit(body) !== true) fail();
   }
   if (profile.journalAdoption !== undefined) {
     const {namespace, key, maxBodyBytes, body: expected} = profile.journalAdoption;
-    const body = readExactSingleton(database, namespace, key, maxBodyBytes,
+    const body = readNodeSqliteSingleton(database, namespace, key, maxBodyBytes,
       (revision, bytes) => revision === 0n && bytes === BigInt(expected.byteLength), fail);
     if (Buffer.compare(body, expected) !== 0) fail();
   }

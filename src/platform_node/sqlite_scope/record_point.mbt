@@ -94,16 +94,10 @@ pub fn SqliteRecordLoan::observe(
     return Ok(None)
   }
   let observed_key = sqlite_header_key(header)
-  let revision = sqlite_header_revision(header)
-  let extent = sqlite_header_extent(header)
   guard sqlite_value_is_text(observed_key) &&
-    sqlite_value_is_integer(revision) &&
-    sqlite_value_is_integer(extent) else {
-    return Err(PointHeaderInvalid)
-  }
-  let revision = sqlite_integer_value(revision)
-  let extent = sqlite_integer_value(extent)
-  guard sqlite_text_value(observed_key) == key && revision >= 0L && extent >= 0L else {
+    sqlite_text_value(observed_key) == key &&
+    point_geometry(sqlite_header_revision(header), sqlite_header_extent(header))
+    is Some((revision, extent)) else {
     return Err(PointHeaderInvalid)
   }
   Ok(Some({ revision, body_bytes: extent, }))
@@ -127,11 +121,10 @@ pub fn SqliteRecordLoan::read(
     return Err(PointUnfunded)
   }
   self.require_current()
-  let row = sqlite_point_body(self.body, namespace_name, key, revision, extent)
-  guard !sqlite_row_missing(row) else { return Err(PointChanged) }
-  let body = sqlite_body_value(row)
-  guard sqlite_value_is_bytes(body) else { return Err(PointChanged) }
-  Ok(Some({ revision, body: sqlite_bytes_value(body), }))
+  match copy_original_point(self.body, namespace_name, key, revision, extent) {
+    Some(body) => Ok(Some({ revision, body, }))
+    None => Err(PointChanged)
+  }
 }
 
 ///|
@@ -409,13 +402,17 @@ pub fn SqliteRecordWriteLoan::scan_pending_content(
 #export_name("clientBindNodeSqliteRecordPoints")
 pub fn client_bind_node_sqlite_record_points(
   database : SqliteDatabase,
-  header_sql : String,
-  body_sql : String,
   exact_sql : String,
 ) -> SqlitePointBindings {
-  let header = sqlite_prepare_record(database, header_sql)
+  let header = sqlite_prepare_record(
+    database,
+    @batch.buffered_point_header_sql(false),
+  )
   sqlite_read_integer_columns(header)
-  let body = sqlite_prepare_record(database, body_sql)
+  let body = sqlite_prepare_record(
+    database,
+    @batch.buffered_point_copy_sql(false),
+  )
   let exact = sqlite_prepare_record(database, exact_sql)
   let body_slice = Ref(None)
   let linked_page = Ref(None)
@@ -426,6 +423,14 @@ pub fn client_bind_node_sqlite_record_points(
   let bounded_key_range = Ref(None)
   let pending_effect_holdings = Ref(None)
   let replace_exact = Ref(None)
+  let custody : SqlitePointCustody = {
+    database,
+    header,
+    body,
+    singleton_header: Ref(None),
+    singleton_body: Ref(None),
+    originals: sqlite_create_header_origins(),
+  }
   let bind = current => {
     database,
     header,
@@ -439,20 +444,27 @@ pub fn client_bind_node_sqlite_record_points(
     pending_effect_holdings,
     current,
   }
-  sqlite_point_bindings(header, body, exact, bind, (
-    current,
-    insert,
-    replace,
-    insert_if_absent,
-    remove,
-  ) => {
-    records: bind(current),
-    insert,
-    replace,
-    replace_exact,
-    insert_if_absent,
-    remove,
-  })
+  sqlite_point_bindings(
+    exact,
+    bind,
+    (current, insert, replace, insert_if_absent, remove) => {
+      records: bind(current),
+      insert,
+      replace,
+      replace_exact,
+      insert_if_absent,
+      remove,
+    },
+    (scope, namespace_name, key, singleton) => {
+      custody.observe(scope, namespace_name, key, singleton)
+    },
+    (scope, namespace_name, key, singleton, original) => {
+      custody.copy(scope, namespace_name, key, singleton, original)
+    },
+    (scope, namespace_name, key, revision, extent) => {
+      custody.remember(scope, namespace_name, key, false, revision, extent)
+    },
+  )
 }
 
 ///|
@@ -577,8 +589,6 @@ extern "js" fn sqlite_bytes_value(value : SqliteValue) -> Bytes = "(value) => va
 
 ///|
 extern "js" fn sqlite_point_bindings(
-  header : SqliteStatement,
-  body : SqliteStatement,
   exact : SqliteStatement,
   bind : (() -> NodeSqliteLoanIdentity) -> SqliteRecordLoan,
   bind_write : (
@@ -588,4 +598,7 @@ extern "js" fn sqlite_point_bindings(
     SqliteStatement,
     SqliteStatement,
   ) -> SqliteRecordWriteLoan,
-) -> SqlitePointBindings = "(header, body, exact, bind, bindWrite) => ({header, body, exact, bind, bindWrite})"
+  observe : (NodeSqliteLoanIdentity, String, String, Bool) -> SqliteObservedHeader,
+  copy : (NodeSqliteLoanIdentity, String, String, Bool, SqliteObservedHeader) -> Bytes,
+  remember : (NodeSqliteLoanIdentity, String, String, SqliteValue, SqliteValue) -> SqliteObservedHeader,
+) -> SqlitePointBindings = "(exact, bind, bindWrite, observe, copy, remember) => ({exact, bind, bindWrite, observe, copy, remember})"

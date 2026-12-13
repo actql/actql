@@ -2,9 +2,7 @@
 test "record key scans prepare once per projection across SQLite Read loans" {
   let database = record_scan_test_database()
   let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
-  let points = client_bind_node_sqlite_record_points(
-    database, "SELECT 1", "SELECT 1", "SELECT 1",
-  )
+  let points = client_bind_node_sqlite_record_points(database, "SELECT 1")
   let expired = Ref(None)
   let pages = []
   let prepares = []
@@ -54,10 +52,7 @@ test "record key scans prepare once per projection across SQLite Read loans" {
 test "Relation Sample points retain ordinal and port selection with funded receipt-only reads" {
   let database = sample_point_test_database()
   let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
-  let points = client_bind_node_sqlite_record_points(
-    database, "SELECT record_key, revision, length(body) AS body_bytes FROM actql_records WHERE namespace = ? AND record_key = ?",
-    "SELECT 1", "SELECT 1",
-  )
+  let points = client_bind_node_sqlite_record_points(database, "SELECT 1")
   let run = "sha256:" + "a".repeat(64)
   let first = "sha256:" + "b".repeat(64)
   let second = "sha256:" + "c".repeat(64)
@@ -135,10 +130,10 @@ extern "js" fn record_scan_test_database() -> SqliteDatabase =
   #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
   #|  const database = new DatabaseSync(':memory:');
   #|  database.exec(`CREATE TABLE actql_records (
-  #|    namespace TEXT NOT NULL, record_key TEXT NOT NULL,
+  #|    namespace TEXT NOT NULL, record_key TEXT NOT NULL, revision INTEGER NOT NULL, body BLOB NOT NULL,
   #|    PRIMARY KEY (namespace, record_key)
   #|  );
-  #|  INSERT INTO actql_records VALUES ('first', 'é'), ('first', 'a'), ('second', 'b')`);
+  #|  INSERT INTO actql_records VALUES ('first', 'é', 0, X'00'), ('first', 'a', 0, X'00'), ('second', 'b', 0, X'00')`);
   #|  const prepare = database.prepare.bind(database);
   #|  database.keyScanPrepares = 0;
   #|  database.prepare = sql => {
