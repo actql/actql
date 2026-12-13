@@ -12,9 +12,9 @@ import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 
-const {directory, entrance, phase, output, ref, attemptId} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, output, ref, attemptId} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
-  output: string; ref?: WireRunRef; attemptId?: string;
+  completion?: 'commit' | 'fail'; output: string; ref?: WireRunRef; attemptId?: string;
 };
 const hostDirectory = join(await realpath(directory), 'host');
 const journalPath = join(hostDirectory, 'state/client.sqlite3');
@@ -24,6 +24,10 @@ const keys = generateKeyPairSync('ed25519');
 const originalExec = DatabaseSync.prototype.exec;
 let armed: string | undefined;
 let allow = true, physicalStarts = 0, lost = 0, readers = 0;
+const returningReader = Promise.withResolvers<void>();
+const releaseReader = Promise.withResolvers<void>();
+let payloadReturned = false, completionRefusals = 0, refuseCompletion = completion === 'fail';
+let completionReadStarted = false;
 
 // The pending transaction must contain this SDK attempt's original START.
 // A cold open, an unrelated read, or a later completion cannot trip the cut.
@@ -35,6 +39,11 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
     lost++;
     if (phase === 'after-commit') Reflect.apply(originalExec, this, [sql]);
     throw new Error('InjectedDeliveryStartReply');
+  }
+  if (refuseCompletion && payloadReturned && sql === 'BEGIN IMMEDIATE' &&
+      this.location('main') === journalPath) {
+    completionRefusals++;
+    throw new Error('InjectedDeliveryCompletionWriteRefusal');
   }
   return Reflect.apply(originalExec, this, [sql]);
 };
@@ -49,9 +58,19 @@ fixture[fixtureKey] = {
   prepareLocalPayloadReader(original: typeof prepareLocalPayloadReader): typeof prepareLocalPayloadReader {
     return (...args) => {
       const reader = original(...args);
+      let selected = false;
       return Object.freeze({...reader, start(...input: Parameters<typeof reader.start>) {
         readers++;
+        selected = completionReadStarted;
         return reader.start(...input);
+      }, async close() {
+        if (selected) {
+          returningReader.resolve();
+          await releaseReader.promise;
+        }
+        const closed = await reader.close();
+        if (selected) payloadReturned = true;
+        return closed;
       }});
     };
   },
@@ -139,59 +158,125 @@ try {
     await writeFile(output, JSON.stringify({ref: run.ref, status: (await run.status()).status,
       first, second, admissions: before, counters: {lost, readers, physicalStarts}}));
   } else {
-    assert(phase);
+    assert(phase !== undefined || completion !== undefined);
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const run = await client.start(program, {submissionRef: client.newSubmission({nonce: 'delivery-opening-original'})});
     assert.equal((await run.wait()).status, 'succeeded');
     const result = run.result('answer');
-    const baseline = result.rows();
-    assert.deepEqual(await Array.fromAsync(baseline), [{id: 1}, {id: 2}]);
-    const complete = await result.deliveryAttempt(baseline.attemptId);
-    assert.equal(complete.kind, 'found');
-    assert.equal(complete.record?.state, 'succeeded');
-    assert.notEqual(complete.hostReleaseReceipt, null);
-    assert.equal(admissions().rows.length, 1, '[check-mutation:read-opening-no-retry]');
-    const reader = result.rows();
-    armed = reader.attemptId;
-    const rows: unknown[] = [];
-    let failure: unknown;
-    try {for await (const row of reader) rows.push(row);}
-    catch (cause) {failure = cause;}
-    const original = failure as {attemptId?: string; rowsYielded?: number} | undefined;
-    assert.equal(original?.attemptId, reader.attemptId);
-    assert.equal(original?.rowsYielded, 0);
-    assert.deepEqual(rows, []);
-    assert.equal(reader.state(), 'open_unknown');
-    assert.equal(reader.rowsYielded(), 0);
-    await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
-    const saved = admissions();
-    const committed = phase === 'after-commit';
-    assert.equal(saved.definitions, 1);
-    const observed = await result.deliveryAttempt(reader.attemptId);
-    if (committed) {
-      assert.equal(observed.kind, 'found');
-      assert.equal(observed.attempt.run_definition_cid, run.ref.runDefinitionCid);
-      assert.equal(observed.attempt.result_name, 'answer');
-      assert.equal(observed.record?.state, 'streaming');
-      assert.equal(observed.record?.sequence, 0);
-      assert.equal(observed.record?.delivery_attempt_cid, observed.attempt.delivery_attempt_cid);
-      assert.equal(observed.hostReleaseReceipt, null);
-      const record = saved.rows.find(row => row.attempt.attempt_id === reader.attemptId);
-      assert(record);
-      assert.deepEqual(observed.attempt, record.attempt);
-      assert.equal(record.grant.max_uses, 1);
-      assert.equal(record.usage.use_count, 1);
-      assert.deepEqual(record.usage.delivery_attempt_cids, [observed.attempt.delivery_attempt_cid]);
-    } else assert.deepEqual(observed, {kind: 'not_found'});
-    assert.deepEqual(await result.deliveryAttempt('different-original-attempt'), {kind: 'not_found'});
-    allow = false;
-    try {await assert.rejects(result.deliveryAttempt(reader.attemptId));}
-    finally {allow = true;}
-    assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
-    assert.deepEqual(admissions(), saved);
-    assert.equal((await run.status()).status, 'succeeded');
-    await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed, admissions: saved,
-      counters: {lost, readers, physicalStarts}}));
+    if (completion !== undefined) {
+      completionReadStarted = true;
+      const reader = result.rows();
+      const iterator = reader[Symbol.asyncIterator]();
+      try {
+        assert.deepEqual(await iterator.next(), {done: false, value: {id: 1}});
+        assert.deepEqual(await iterator.next(), {done: false, value: {id: 2}});
+        await returningReader.promise;
+        const pending = await result.deliveryAttempt(reader.attemptId);
+        assert.equal(pending.kind, 'found');
+        assert.equal(pending.record?.state, 'streaming');
+        assert.equal(pending.hostReleaseReceipt, null);
+        assert.equal(reader.state(), 'prefix');
+        const before = admissions();
+        assert.equal(before.rows.length, 1);
+        assert.equal(before.definitions, 1);
+        assert.equal(before.rows[0].grant.max_uses, 1);
+        assert.equal(before.rows[0].usage.use_count, 1);
+        const final = iterator.next();
+        releaseReader.resolve();
+        if (completion === 'commit') {
+          assert.deepEqual(await final, {done: true, value: undefined});
+          assert.equal(reader.state(), 'complete');
+        } else {
+          await assert.rejects(final, (failure: {attemptId?: string; rowsYielded?: number}) =>
+            failure.attemptId === reader.attemptId && failure.rowsYielded === 2);
+          assert.equal(reader.state(), 'prefix');
+          assert(completionRefusals > 0);
+        }
+        const initial = await result.deliveryAttempt(reader.attemptId);
+        assert.equal(initial.kind, 'found');
+        assert.deepEqual(initial.attempt, pending.attempt);
+        assert.equal(initial.record?.state, completion === 'commit' ? 'succeeded' : 'streaming');
+        assert.equal(initial.hostReleaseReceipt === null, completion === 'fail');
+        assert.deepEqual(await result.deliveryAttempt(reader.attemptId), initial);
+        assert.deepEqual(admissions(), before);
+        assert.equal((await run.status()).status, 'succeeded');
+        const expectCloseRetry = completion === 'fail' && entrance === 'local';
+        if (expectCloseRetry) {
+          const refusalsBeforeClose = completionRefusals;
+          await assert.rejects(client.close(), (failure: {code?: string; cleanupPending?: boolean; cleanupHandle?: unknown}) =>
+            failure.code === 'ClientCleanupPending' && failure.cleanupPending === true &&
+            failure.cleanupHandle === undefined);
+          assert(completionRefusals > refusalsBeforeClose);
+          assert.equal(reader.state(), 'prefix');
+          assert.deepEqual(admissions(), before);
+          refuseCompletion = false;
+          await client.close();
+          client = undefined;
+          assert.equal(reader.state(), 'prefix');
+          assert.deepEqual(admissions(), before);
+        }
+        await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed: initial,
+          admissions: before, counters: {lost, readers, physicalStarts}, expectCloseRetry}));
+        if (completion === 'fail' && entrance === 'https') {
+          // Keep the refusal in effect until the original process is gone.
+          // A graceful Host close can retry the retained completion write.
+          process.exit(0);
+        }
+      } finally {
+        releaseReader.resolve();
+        await iterator.return?.();
+        refuseCompletion = false;
+      }
+    } else {
+      const baseline = result.rows();
+      assert.deepEqual(await Array.fromAsync(baseline), [{id: 1}, {id: 2}]);
+      const complete = await result.deliveryAttempt(baseline.attemptId);
+      assert.equal(complete.kind, 'found');
+      assert.equal(complete.record?.state, 'succeeded');
+      assert.notEqual(complete.hostReleaseReceipt, null);
+      assert.equal(admissions().rows.length, 1, '[check-mutation:read-opening-no-retry]');
+      const reader = result.rows();
+      armed = reader.attemptId;
+      const rows: unknown[] = [];
+      let failure: unknown;
+      try {for await (const row of reader) rows.push(row);}
+      catch (cause) {failure = cause;}
+      const original = failure as {attemptId?: string; rowsYielded?: number} | undefined;
+      assert.equal(original?.attemptId, reader.attemptId);
+      assert.equal(original?.rowsYielded, 0);
+      assert.deepEqual(rows, []);
+      assert.equal(reader.state(), 'open_unknown');
+      assert.equal(reader.rowsYielded(), 0);
+      await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
+      const saved = admissions();
+      const committed = phase === 'after-commit';
+      assert.equal(saved.definitions, 1);
+      const observed = await result.deliveryAttempt(reader.attemptId);
+      if (committed) {
+        assert.equal(observed.kind, 'found');
+        assert.equal(observed.attempt.run_definition_cid, run.ref.runDefinitionCid);
+        assert.equal(observed.attempt.result_name, 'answer');
+        assert.equal(observed.record?.state, 'streaming');
+        assert.equal(observed.record?.sequence, 0);
+        assert.equal(observed.record?.delivery_attempt_cid, observed.attempt.delivery_attempt_cid);
+        assert.equal(observed.hostReleaseReceipt, null);
+        const record = saved.rows.find(row => row.attempt.attempt_id === reader.attemptId);
+        assert(record);
+        assert.deepEqual(observed.attempt, record.attempt);
+        assert.equal(record.grant.max_uses, 1);
+        assert.equal(record.usage.use_count, 1);
+        assert.deepEqual(record.usage.delivery_attempt_cids, [observed.attempt.delivery_attempt_cid]);
+      } else assert.deepEqual(observed, {kind: 'not_found'});
+      assert.deepEqual(await result.deliveryAttempt('different-original-attempt'), {kind: 'not_found'});
+      allow = false;
+      try {await assert.rejects(result.deliveryAttempt(reader.attemptId));}
+      finally {allow = true;}
+      assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
+      assert.deepEqual(admissions(), saved);
+      assert.equal((await run.status()).status, 'succeeded');
+      await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed, admissions: saved,
+        counters: {lost, readers, physicalStarts}}));
+    }
   }
 } finally {
   try {
