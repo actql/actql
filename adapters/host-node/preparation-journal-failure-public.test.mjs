@@ -2,9 +2,10 @@ import test, {before} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
-import {mkdtemp, realpath, rm} from 'node:fs/promises';
+import fs, {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, sep} from 'node:path';
+import {syncBuiltinESMExports} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -326,11 +327,32 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
     const points = new WeakMap();
     const starts = new WeakSet();
     const admission = new WeakSet();
+    const stagedFiles = [];
+    const directorySyncs = [];
     let client, reading = false, startWrites = 0, faults = 0;
     t.after(async () => {
       try { await client?.close(); }
       finally { await rm(stateDir, {recursive: true, force: true}); }
     });
+    if (applied) {
+      const openFile = fs.open;
+      const publication = join(stateDir, 'publication');
+      const staging = join(publication, 'staging') + sep;
+      const openMock = t.mock.method(fs, 'open', async function (path, ...options) {
+        const handle = await Reflect.apply(openFile, this, [path, ...options]);
+        if (reading && typeof path === 'string' && path.startsWith(publication + sep)) {
+          if (path.startsWith(staging)) stagedFiles.push(path);
+          const sync = handle.sync;
+          handle.sync = async function () {
+            if ((await handle.stat()).isDirectory()) directorySyncs.push(path);
+            return Reflect.apply(sync, this, []);
+          };
+        }
+        return handle;
+      });
+      syncBuiltinESMExports();
+      t.after(() => { openMock.mock.restore(); syncBuiltinESMExports(); });
+    }
     t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
       const statement = Reflect.apply(prepare, this, [sql]);
       if (sql === localSqliteFormat.insertRecordIfAbsent) inserts.set(statement, this);
@@ -386,6 +408,10 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
       ...(journalReturn ? {code: 'ClientHostFailure'} : {})});
     reading = false;
     assert.deepEqual(rows, []);
+    if (applied) {
+      assert.deepEqual(stagedFiles, [], 'START uses the SQLite row without another file writer');
+      assert.deepEqual(directorySyncs, [], 'START never waits for a shadow publication directory sync');
+    }
     assert.equal(reader.state(), 'open_unknown');
     assert.equal(reader.rowsYielded(), 0);
     await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});

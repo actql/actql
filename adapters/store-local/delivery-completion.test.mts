@@ -4,8 +4,6 @@ import {mkdtemp, open, readdir, rm, type FileHandle} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
-import fs from 'node:fs/promises';
-import {syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
@@ -523,23 +521,6 @@ test('delivery START refuses copied or foreign originals and a mismatched initia
   assert.deepEqual(syncs, []);
 });
 
-test('native START acquires no redundant semantic writer', async t => {
-  const f = await fixture(t, undefined, false);
-  const {store, root, control} = f;
-  const original = control.captureIssuedDeliveryAttempt(root.attempt, root.index, root.manifest, root.grant, limits);
-  const originalOpen = fs.open;
-  fs.open = async (...args) => {
-    if (typeof args[0] === 'string' && args[0].startsWith(join(f.directory, 'staging', 'object-'))) {
-      assert.fail('native metadata must not acquire another semantic payload FD');
-    }
-    return Reflect.apply(originalOpen, fs, args);
-  };
-  syncBuiltinESMExports();
-  t.after(() => {fs.open = originalOpen; syncBuiltinESMExports();});
-  assert.equal((await store.beginDeliveryAttempt(original, root.streaming)).created,true);
-  assert.equal((await readdir(join(f.directory, 'staging'))).length, 0);
-});
-
 test('actual delivery caller captures START and does not append another initial record', async t => {
   const f = await fixture(t, undefined, false);
   let beginCalls = 0, records = 0, writes = 0;
@@ -593,24 +574,6 @@ test('denial at admission prevents joint START and protected row exposure', asyn
   await assert.rejects(deliverPublishedResult(options), {code: 'ResultDeliveryDenied'});
   assert.equal(writes, 0);
   assert.equal(await lookupDelivery(f.store, options), undefined);
-});
-
-test('native START does not invoke obsolete file representation ACK callbacks', async t => {
-  let armed = false;
-  const f = await fixture(t, (path, phase) => {
-    if (armed) {
-      throw Object.assign(new Error('lost START ACK reply'), {code: 'EIO'});
-    }
-  }, false);
-  const original = f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,
-    f.root.manifest,f.root.grant,limits);
-  armed = true;
-  assert.equal((await f.store.beginDeliveryAttempt(original,f.root.streaming)).created,true);
-  assert.equal((await f.store.beginDeliveryAttempt(original,f.root.streaming)).created,false);
-  armed = false;
-  await f.store.close();
-  const recovered = await f.reopen();
-  assert.equal((await recovered.latestDeliveryRecord(f.root.attempt.identity))?.state, 'streaming');
 });
 
 test('actual joint START uses one native claim COMMIT and restores only its selected original', async t => {
