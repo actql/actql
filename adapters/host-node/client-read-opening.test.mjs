@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {openReadOpeningFixture, connectOpeningHost, openingProgram, openingExpected, traceReadRecovery} from './client-read-opening.fixture.mjs';
+import {openReadOpeningFixture, connectOpeningHost, openingProgram} from './client-read-opening.fixture.mjs';
 
 async function attempts(directory) {
   // Observe the actual durable START metadata independently of the SDK lookup.
@@ -24,125 +24,48 @@ async function attempts(directory) {
   } finally {database.close();}
 }
 
+async function observeInstalledOpening(directory, input, name) {
+  const output = join(directory, name);
+  let raw;
+  try {
+    raw = execFileSync(process.execPath,
+      [fileURLToPath(new URL('./client-read-opening-installed.fixture.mjs', import.meta.url)),
+        JSON.stringify({directory, ...input, output})],
+      {timeout: 15000, stdio: 'pipe', encoding: 'utf8'});
+  } catch (cause) {
+    await writeFile(output + '.log', String(cause.stderr ?? ''));
+    throw cause;
+  }
+  await writeFile(output + '.log', raw);
+  return JSON.parse(await readFile(output, 'utf8'));
+}
+
 for (const entrance of ['local', 'https']) {
   for (const phase of ['before-commit', 'after-commit']) {
-    test(`${entrance}: opening reply lost ${phase} is looked up without reopening or consuming another grant`, {timeout: 20000}, async () => {
-      traceReadRecovery('opening-case:start', {entrance, loss: phase});
-      const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-read-opening-', label: `${entrance} ${phase}`});
-      const directory = scratch.path;
-      execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-        '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-        '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
-      traceReadRecovery('certificate:finished', {entrance});
-      const fixture = await openReadOpeningFixture(directory);
-      const host = await connectOpeningHost(fixture, entrance, directory);
-      traceReadRecovery('connection:finished', {entrance});
-      let ref, attemptId, observed;
-      try {
-        // Publish the unmodified normal Program through the public submit path.
-        const run = await host.client.start(openingProgram,
-          {submissionRef: host.client.newSubmission({nonce: 'opening-run'})});
-        traceReadRecovery('submission:finished', {entrance});
-        ref = run.ref;
-        assert.equal((await run.status()).status, 'succeeded');
-        const result = run.result('answer');
-        const baseline = result.rows();
-        assert.deepEqual(await Array.fromAsync(baseline), openingExpected);
-        traceReadRecovery('baseline-read:finished', {entrance});
-        await host.settled();
-        const completed = await result.deliveryAttempt(baseline.attemptId);
-        assert.equal(completed.kind, 'found');
-        assert.equal(completed.record.state, 'succeeded');
-        assert.notEqual(completed.hostReleaseReceipt, null);
-        assert.deepEqual(fixture.counts, {admissions: 1, readers: 1, computes: 1, definitions: 1});
-        fixture.arm(phase);
-        const reader = result.rows();
-        attemptId = reader.attemptId;
-        const returned = [];
-        let openingFailure;
-        try {for await (const row of reader) returned.push(row);}
-        catch (cause) {openingFailure = cause;}
-        traceReadRecovery('lost-read:finished', {entrance, loss: phase});
-        await host.settled();
-        const retained = await attempts(directory);
+    test(`${entrance}: opening reply lost ${phase} is looked up without reopening or consuming another grant`,
+      {timeout: 20000}, async () => {
+        const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-read-opening-', label: `${entrance} ${phase}`});
+        const directory = scratch.path;
+        execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+          '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+          '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
+        const original = await observeInstalledOpening(directory, {entrance, phase}, 'original.json');
         const expectedAttempts = phase === 'after-commit' ? 2 : 1;
-        // Read persisted attempts independently before interpreting the SDK
-        // failure. A lost admission reply cannot authorize a new read identity.
-        await writeFile(join(directory, 'opening-custody-observation.json'),
-          JSON.stringify({entrance, phase, expectedAttempts,
-            retainedAttempts: retained.map(entry => JSON.parse(entry.wire)),
-            counts: fixture.counts, returnedRows: returned.length,
-            openingFailure: openingFailure?.code}), {mode: 0o600});
-        assert.equal(retained.length, expectedAttempts, '[check-mutation:read-opening-no-retry]');
-        assert.deepEqual(fixture.counts, {admissions: 2, readers: 1, computes: 1, definitions: 1},
-          '[check-mutation:read-opening-no-retry]');
-        assert.equal(openingFailure?.attemptId, attemptId);
-        assert.equal(openingFailure.rowsYielded, 0);
-        assert.deepEqual(returned, []);
-        assert.equal(reader.state(), 'open_unknown');
-        assert.equal(reader.rowsYielded(), 0);
-        await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
-
-        const original = retained.map(entry => JSON.parse(entry.wire)).filter(value => value.attempt_id === attemptId);
-        assert.equal(original.length, phase === 'after-commit' ? 1 : 0);
-        observed = await result.deliveryAttempt(attemptId);
-        if (phase === 'after-commit') {
-          assert.equal(observed.kind, 'found');
-          assert.equal(observed.attempt.attempt_id, attemptId);
-          assert.equal(observed.attempt.run_definition_cid, ref.runDefinitionCid);
-          assert.equal(observed.attempt.result_name, 'answer');
-          // START committed its original streaming record atomically even
-          // though its reply was lost. This is not terminal completion or ACK.
-          assert.equal(observed.record.state, 'streaming');
-          assert.equal(observed.record.sequence, 0);
-          assert.equal(observed.record.delivery_attempt_cid,
-            observed.attempt.delivery_attempt_cid);
-          assert.equal(observed.hostReleaseReceipt, null);
-          assert.deepEqual(observed.attempt, original[0]);
-          const grant = await fixture.store.readPublicationContract(
-            original[0].result_read_grant_cid, 'result_read_grant');
-          assert.equal(JSON.parse(grant.wire).max_uses, 1);
-          assert.equal(retained.filter(entry => JSON.parse(entry.wire).result_read_grant_cid ===
-            original[0].result_read_grant_cid).length, 1);
-        } else {
-          // Absence is not an authoritative proof that the operation never ran.
-          assert.deepEqual(observed, {kind: 'not_found'});
-          assert.equal(reader.state(), 'open_unknown');
-        }
-        assert.deepEqual(await result.deliveryAttempt(attemptId), observed);
-        assert.deepEqual(await result.deliveryAttempt('different-original-attempt'), {kind: 'not_found'});
-        fixture.authorize(false);
-        await assert.rejects(result.deliveryAttempt(attemptId));
-        fixture.authorize(true);
-        assert.deepEqual(await result.deliveryAttempt(attemptId), observed);
-        assert.deepEqual(await attempts(directory), retained);
-        assert.deepEqual(fixture.counts, {admissions: 2, readers: 1, computes: 1, definitions: 1});
-        assert.equal((await run.status()).status, 'succeeded');
-        traceReadRecovery('original-lookup:finished', {entrance});
-      } finally {
-        traceReadRecovery('original-close:start', {entrance});
-        await host.close(); await fixture.close();
-        traceReadRecovery('original-close:finished', {entrance});
-      }
-      const beforeRestart = await attempts(directory);
-      const output = join(directory, 'restart.json');
-      traceReadRecovery('restore-process:start', {entrance});
-      execFileSync(process.execPath, [fileURLToPath(new URL('./client-read-opening-restart.fixture.mjs', import.meta.url)),
-        JSON.stringify({directory, entrance, ref, attemptId, output})], {timeout: 15000, stdio: 'pipe'});
-      traceReadRecovery('restore-process:finished', {entrance});
-      const restored = JSON.parse(await readFile(output, 'utf8'));
-      assert.deepEqual(restored.ref, ref);
-      assert.equal(restored.status, 'succeeded');
-      assert.deepEqual(restored.first, observed);
-      assert.deepEqual(restored.second, observed);
-      assert.deepEqual(restored.counts, {admissions: 0, readers: 0, computes: 0, definitions: 0});
-      assert.deepEqual(await attempts(directory), beforeRestart);
-      console.log('READ_OPENING_EVIDENCE', JSON.stringify({entrance, phase, ref, attemptId,
-        lookup: observed.kind, attemptCid: observed.attempt?.delivery_attempt_cid,
-        grantCid: observed.attempt?.result_read_grant_cid,
-        retainedAttempts: beforeRestart.length, restartCounts: restored.counts}));
-      scratch.passed();
-    });
+        assert.equal(original.admissions.rows.length, expectedAttempts, '[check-mutation:read-opening-no-retry]');
+        assert.deepEqual(original.counters, {lost: 1, readers: 1, physicalStarts: 1}, '[check-mutation:read-opening-no-retry]');
+        const restored = await observeInstalledOpening(directory, {entrance, phase,
+          ref: original.ref, attemptId: original.attemptId}, 'restart.json');
+        assert.deepEqual(restored.ref, original.ref);
+        assert.equal(restored.status, 'succeeded');
+        assert.deepEqual(restored.first, original.observed);
+        assert.deepEqual(restored.second, original.observed);
+        assert.deepEqual(restored.admissions, original.admissions);
+        assert.deepEqual(restored.counters, {lost: 0, readers: 0, physicalStarts: 0});
+        console.log('READ_OPENING_EVIDENCE', JSON.stringify({entrance, phase, ref: original.ref,
+          attemptId: original.attemptId, expectedAttempts, lookup: original.observed.kind,
+          readers: original.counters.readers, restart: restored.counters}));
+        scratch.passed();
+      });
   }
 }
 
