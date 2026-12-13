@@ -75,6 +75,10 @@ pub fn check_execution_write(ExecutionMapping, WriteProjection, bodies? : Array[
 
 pub fn check_write_capability_request(WriteCapabilityEvidence, SingleWriteRequest, String) -> Result[Unit, WriteCapabilityIssue]
 
+pub fn classify_collection_write_observation(WriteCollectionRequest, Int32, Bytes, WriteCollectionResponseLimits) -> WriteHttpObservation[WriteCollectionResponse, WriteCollectionResponseIssue]
+
+pub fn classify_single_write_observation(SingleWriteRequest, Int32, Bytes, WriteCollectionResponseLimits) -> WriteHttpObservation[WriteSingleResponse, WriteSingleResponseIssue]
+
 pub fn delete_projection_matches_binding(DeleteProjection, CatalogObservationBinding) -> Bool
 
 pub fn delete_projection_matches_local_binding(DeleteProjection, LocalCatalogObservationBinding) -> Bool
@@ -1058,6 +1062,12 @@ pub(all) struct WriteCollectionResponseLimits {
   max_nodes : Int32
   max_depth : Int32
   max_rows : Int32
+}
+
+pub(all) enum WriteHttpObservation[Response, Issue] {
+  Classified(Response)
+  Unclassified(Issue)
+  UntypedProviderResponse
 }
 
 #derive(Eq, @debug.Debug)

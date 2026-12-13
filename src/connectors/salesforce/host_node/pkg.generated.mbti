@@ -53,6 +53,10 @@ pub fn salesforce_check_execution_single_write(@catalog.ExecutionMapping, @catal
 
 pub fn salesforce_check_write_capability_request(@catalog.WriteCapabilityEvidence, @catalog.SingleWriteRequest, String) -> Unit raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_classify_collection_write_observation(@catalog.WriteCollectionRequest, Int32, Bytes, Int32, Int32, Int32, Int32, JsWriteObservation) -> JsWriteObservationReply
+
+pub fn salesforce_classify_single_write_observation(@catalog.SingleWriteRequest, Int32, Bytes, Int32, Int32, Int32, JsWriteObservation) -> JsWriteObservationReply
+
 pub fn salesforce_collection_write_request_body(@catalog.WriteCollectionRequest) -> String
 
 pub fn salesforce_collection_write_request_boundary_cid(@catalog.WriteCollectionRequest, Int32) -> String raise SalesforceCatalogBridgeIssue
@@ -82,8 +86,6 @@ pub fn salesforce_collection_write_request_target_identity(@catalog.WriteCollect
 pub fn salesforce_collection_write_response_row_applied(@catalog.WriteCollectionResponse, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_collection_write_response_row_cid(@catalog.WriteCollectionResponse, Int32) -> String raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_collection_write_response_row_count(@catalog.WriteCollectionResponse) -> Int32
 
 pub fn salesforce_drive_query_http(JsQueryHttpPort) -> @js_async.Promise[JsQueryHttpValue]
 
@@ -197,8 +199,6 @@ pub fn salesforce_prepare_write_target_identity(@catalog.WriteProjection, Int32,
 
 pub fn salesforce_project_collection_effect_outcome(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteCollectionResponse, Int32, Int32, Int32, Int32) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_project_collection_write_response(@catalog.WriteCollectionRequest, Int32, Bytes, Int32, Int32, Int32, Int32) -> @catalog.WriteCollectionResponse raise SalesforceCatalogBridgeIssue
-
 pub fn salesforce_project_listing(Bytes, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_project_listing_for(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Array[String]) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
@@ -206,10 +206,6 @@ pub fn salesforce_project_listing_for(Bytes, Int32, Int32, Int32, Int32, Int32, 
 pub fn salesforce_project_listing_for__js(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String]) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_project_single_effect_outcome(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, @catalog.WriteSingleResponse, Int32, Int32, Int32, Int32) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_project_single_write_rejection(@catalog.SingleWriteRequest, Int32, Bytes, Int32, Int32, Int32) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_project_single_write_success(@catalog.SingleWriteRequest, Int32, Bytes, Int32, Int32, Int32) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_query_page_response_sha256(@catalog.QueryPage) -> String
 
@@ -299,10 +295,6 @@ pub fn salesforce_single_write_request_target_json(@catalog.SingleWriteRequest) 
 
 pub fn salesforce_single_write_request_value(@catalog.SingleWriteRequest) -> String
 
-pub fn salesforce_single_write_success_projection(@catalog.WriteSingleResponse) -> Array[String] raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_single_write_success_projection__js(@catalog.WriteSingleResponse) -> FixedArray[String] raise SalesforceCatalogBridgeIssue
-
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> Array[Array[String]] raise SalesforceDeclarationBridgeIssue
 
 pub fn salesforce_source_evidence_members__js(@catalog.StaticDeclaration) -> FixedArray[FixedArray[String]] raise SalesforceDeclarationBridgeIssue
@@ -372,6 +364,10 @@ pub(all) suberror SalesforceDeclarationBridgeIssue {
 type JsQueryHttpPort
 
 type JsQueryHttpValue
+
+type JsWriteObservation
+
+type JsWriteObservationReply
 
 // Type aliases
 

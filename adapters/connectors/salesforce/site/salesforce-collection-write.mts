@@ -6,13 +6,15 @@ import {invokeScopedCredentialOperation, ownInvocationContext} from
   '../../../host-common/owned-invocation-context.mjs';
 
 import type {SalesforceWriteObservation, SalesforceWriteLimits, SalesforceWriteInvocation,
-  SalesforceRequestScope, SalesforceWriteScope} from './salesforce-single-write.mjs';
+  SalesforceRequestScope, SalesforceWriteScope, SalesforceUntypedWriteReply} from './salesforce-single-write.mjs';
 
 type CollectionLimits = SalesforceWriteLimits & Readonly<{maxRows: number}>;
+type SalesforceCollectionWriteReply = SalesforceUntypedWriteReply |
+  Readonly<{kind: 'typed-row-response'; observation: SalesforceWriteObservation; result: unknown; rowCount: number}>;
 type Runtime = Readonly<{
-  salesforceProjectCollectionWriteResponse(request: unknown, status: number, body: Uint8Array,
-    bytes: number, nodes: number, depth: number, rows: number): unknown;
-  salesforceCollectionWriteResponseRowCount(response: unknown): number;
+  salesforceClassifyCollectionWriteObservation(request: unknown, status: number, body: Uint8Array,
+    bytes: number, nodes: number, depth: number, rows: number,
+    observation: SalesforceWriteObservation): SalesforceCollectionWriteReply;
   salesforceCollectionWriteRequestRowCount(request: unknown): number;
   salesforceCollectionWriteRequestGrantOperation(request: unknown): string;
   salesforceCollectionWriteRequestOrgId(request: unknown): string;
@@ -45,24 +47,9 @@ export function projectSalesforceCollectionObservation({
       !(observation.body instanceof Uint8Array)) {
     fail('InvalidSalesforceCollectionObservation');
   }
-  // A non-success status is typed only as a documented request-level
-  // rejection (every row failed); otherwise every row stays unknown.
-  const success = observation.statusCode! >= 200 && observation.statusCode! < 300;
-  try {
-    const projected = checked(moon.salesforceProjectCollectionWriteResponse(
-      request, observation.statusCode!, observation.body,
-      limits.maxResponseBytes, limits.maxNodes, limits.maxDepth,
-      limits.maxRows));
-    return Object.freeze({
-      kind: 'typed-row-response', observation,
-      result: projected,
-      rowCount: moon.salesforceCollectionWriteResponseRowCount(projected),
-    });
-  } catch (cause) {
-    return success
-      ? Object.freeze({kind: 'unclassified-response', observation, cause})
-      : Object.freeze({kind: 'provider-response', observation});
-  }
+  return moon.salesforceClassifyCollectionWriteObservation(
+    request, observation.statusCode!, observation.body,
+    limits.maxResponseBytes, limits.maxNodes, limits.maxDepth, limits.maxRows, observation);
 }
 
 // One physical Collections call for rows of one admitted continue member.

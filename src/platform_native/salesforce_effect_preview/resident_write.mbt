@@ -703,24 +703,16 @@ fn settle_original_row_response(
       limits.response.max_rows != 1 {
       return Err(ForeignRequest)
     }
-    let projected = if response.status_code >= 200 && response.status_code < 300 {
-      @catalog.project_write_single_success(
-        response.status_code,
-        response.body,
-        @catalog.single_write_request_kind(context.request),
-        limits.response,
-      )
-    } else {
-      @catalog.project_write_single_rejection(
-        response.status_code,
-        response.body,
+    let typed = match
+      @catalog.classify_single_write_observation(
         context.request,
+        response.status_code,
+        response.body,
         limits.response,
-      )
-    }
-    let typed = match projected {
-      Ok(value) => value
-      Err(_) => return Err(UnclassifiedResponse)
+      ) {
+      Classified(value) => value
+      Unclassified(_) | UntypedProviderResponse =>
+        return Err(UnclassifiedResponse)
     }
     let outcome = match
       @catalog.project_single_effect_outcome(

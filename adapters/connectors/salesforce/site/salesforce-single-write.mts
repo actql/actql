@@ -16,12 +16,15 @@ export type SalesforceRequestScope = [namespace: unknown, principal: unknown, en
   generation: unknown, registration: unknown, revision: unknown, origin: unknown, run: unknown, dispatch: unknown];
 export type SalesforceWriteScope = Readonly<Record<'operation' | 'namespaceId' | 'principal' | 'environment' | 'siteKey' | 'siteGeneration' |
   'connectorRegistration' | 'connectorRevision' | 'resourceOrigin' | 'runInvocationCid' | 'dispatchRequestCid', unknown>>;
+export type SalesforceUntypedWriteReply =
+  Readonly<{kind: 'provider-response'; observation: SalesforceWriteObservation}> |
+  Readonly<{kind: 'unclassified-response'; observation: SalesforceWriteObservation; cause: unknown}>;
+type SalesforceSingleWriteReply = SalesforceUntypedWriteReply |
+  Readonly<{kind: 'typed-failure-response'; observation: SalesforceWriteObservation; response: unknown}> |
+  Readonly<{kind: 'typed-success-response'; observation: SalesforceWriteObservation; response: unknown; result: unknown}>;
 type Runtime = Readonly<{
-  salesforceProjectSingleWriteRejection(request: unknown, status: number, body: Uint8Array,
-    bytes: number, nodes: number, depth: number): unknown;
-  salesforceProjectSingleWriteSuccess(request: unknown, status: number, body: Uint8Array,
-    bytes: number, nodes: number, depth: number): unknown;
-  salesforceSingleWriteSuccessProjection(response: unknown): unknown;
+  salesforceClassifySingleWriteObservation(request: unknown, status: number, body: Uint8Array,
+    bytes: number, nodes: number, depth: number, observation: SalesforceWriteObservation): SalesforceSingleWriteReply;
   salesforceSingleWriteRequestGrantOperation(request: unknown): string;
   salesforceSingleWriteRequestOrgId(request: unknown): string;
   salesforceSingleWriteRequestMethod(request: unknown): string;
@@ -52,34 +55,9 @@ export function projectSalesforceSingleObservation({
       !(observation.body instanceof Uint8Array)) {
     fail('InvalidSalesforceSingleObservation');
   }
-  if (observation.statusCode! < 200 || observation.statusCode! >= 300) {
-    // Only a documented rejection of this request is a definite failure.
-    // Any other non-success response stays an unclassified provider
-    // response, and the write stays unknown.
-    try {
-      const rejected = checked(moon.salesforceProjectSingleWriteRejection(
-        request, observation.statusCode!, observation.body,
-        limits.maxResponseBytes, limits.maxNodes, limits.maxDepth));
-      return Object.freeze({kind: 'typed-failure-response', observation,
-        response: rejected});
-    } catch {
-      return Object.freeze({kind: 'provider-response', observation});
-    }
-  }
-  try {
-    const projected = checked(moon.salesforceProjectSingleWriteSuccess(
-      request, observation.statusCode!, observation.body,
-      limits.maxResponseBytes, limits.maxNodes, limits.maxDepth));
-    return Object.freeze({
-      kind: 'typed-success-response', observation,
-      response: projected,
-      result: checked(moon.salesforceSingleWriteSuccessProjection(projected)),
-    });
-  } catch (cause) {
-    // An HTTP success with an invalid or unsupported response is not a
-    // confirmed Effect success. Preserve the exact bounded observation.
-    return Object.freeze({kind: 'unclassified-response', observation, cause});
-  }
+  return moon.salesforceClassifySingleWriteObservation(
+    request, observation.statusCode!, observation.body,
+    limits.maxResponseBytes, limits.maxNodes, limits.maxDepth, observation);
 }
 
 // This reports a bounded physical observation, not an Effect outcome. The
