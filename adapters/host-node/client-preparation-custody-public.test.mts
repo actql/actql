@@ -182,6 +182,7 @@ test('cold Explanation refuses foreign Facts and bounds the physical read before
   const original = await host.start(program(7));
   assert.equal((await original.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
   const expected = await original.explain();
+  const plan = await original.plan();
   assert.equal(expected.explanation.state, 'projected');
   await host.close();
 
@@ -222,6 +223,7 @@ test('cold Explanation refuses foreign Facts and bounds the physical read before
       reads.length = 0;
       await assert.rejects(saved.explain(), {code});
       assert.deepEqual(reads, expectedReads);
+      assert.deepEqual(await saved.plan(), plan);
       const observed = select.get(namespace);
       assert.equal(observed?.revision, retained.revision);
       assert.deepEqual(Buffer.from(observed?.body as Uint8Array), body);
