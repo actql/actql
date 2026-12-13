@@ -67,14 +67,15 @@ pub fn[E] ClientEffectClosedOriginal::prepare_partial_revalidation_refusal(
     return Err(changed)
   }
   let scope = client_request_scope_cid(run.request)
-  let by_key : Map[String, @effect.EffectLedgerEntry] = Map([])
+  let by_key : Map[(String, String), @effect.EffectLedgerEntry] = Map([])
   for head in heads {
+    let key = (head.original_membership_cid, head.dispatch_key_cid)
     guard head.logical_request_scope_cid == scope &&
       head.effect_preview_cid == preview_cid &&
-      !by_key.contains(head.dispatch_key_cid) else {
+      !by_key.contains(key) else {
       return Err(changed)
     }
-    by_key[head.dispatch_key_cid] = head
+    by_key[key] = head
   }
   let receipts : Map[String, @publication.PublicationContract] = Map([])
   let (witness, _, _) = match
@@ -93,7 +94,9 @@ pub fn[E] ClientEffectClosedOriginal::prepare_partial_revalidation_refusal(
   let bounds = client_effect_receipt_wire_limits()
   let members = []
   for index in 0..<@publication.effect_preview_member_count(preview) {
-    guard @publication.effect_preview_row_count(preview, index) is Some(rows) else {
+    guard @publication.effect_preview_member_identity(preview, index)
+      is Some(member_cid) &&
+      @publication.effect_preview_row_count(preview, index) is Some(rows) else {
       return Err(changed)
     }
     let member_heads = Array(capacity=rows)
@@ -101,10 +104,10 @@ pub fn[E] ClientEffectClosedOriginal::prepare_partial_revalidation_refusal(
     for ordinal in 0..<rows {
       guard @publication.effect_preview_row_key(preview, index, ordinal)
         is Some(key) &&
-        by_key.get(key) is Some(head) else {
+        by_key.get((member_cid, key)) is Some(head) else {
         return Err(changed)
       }
-      by_key.remove(key)
+      by_key.remove((member_cid, key))
       member_heads.push(Some(head))
       member_receipts.push(receipts.get(head.logical_item_locator_cid))
     }

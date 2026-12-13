@@ -397,26 +397,29 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_revalidation_refusal(
   .bind(result => {
     guard result is (ClosedUnsentEffect(_), Some(plan)) else { return Ok(None) }
     let bounds = client_effect_receipt_wire_limits()
-    let prepared : Set[String] = Set([])
+    // Distinct Preview members can use the same row dispatch key.
+    let prepared : Set[(String, String)] = Set([])
     for entry in checkpoint.effect_ledger {
-      guard entry.effect_preview_cid == preview_cid &&
-        !prepared.contains(entry.dispatch_key_cid) else {
+      let key = (entry.original_membership_cid, entry.dispatch_key_cid)
+      guard entry.effect_preview_cid == preview_cid && !prepared.contains(key) else {
         return Err(InvalidOriginal)
       }
-      prepared.insert(entry.dispatch_key_cid)
+      prepared.insert(key)
     }
     let members = []
     for index in 0..<@publication.effect_preview_member_count(preview) {
-      guard @publication.effect_preview_row_count(preview, index) is Some(rows) else {
+      guard @publication.effect_preview_member_identity(preview, index)
+        is Some(member_cid) &&
+        @publication.effect_preview_row_count(preview, index) is Some(rows) else {
         return Err(InvalidOriginal)
       }
       for row in 0..<rows {
         guard @publication.effect_preview_row_key(preview, index, row)
           is Some(key) &&
-          prepared.contains(key) else {
+          prepared.contains((member_cid, key)) else {
           return Err(InvalidOriginal)
         }
-        prepared.remove(key)
+        prepared.remove((member_cid, key))
       }
       if before_encode(
           bounds.max_wire_bytes,

@@ -832,10 +832,14 @@ for (const order of [resources, [...resources].reverse()]) {
   }
 }
 
-for (const boundary of ['read', 'commit'] as const) {
-  test(`a cold HTTPS Effect fails without provider I/O when ${boundary} is revoked before any send`,
+for (const {boundary, targets, subject} of [
+  {boundary: 'read', targets: undefined, subject: 'Effect'},
+  {boundary: 'commit', targets: undefined, subject: 'Effect'},
+  {boundary: 'commit', targets: resources, subject: 'two-target Effect Set'},
+] as const) {
+  test(`a cold HTTPS ${subject} fails without provider I/O when ${boundary} is revoked before any send`,
     async t => {
-      const x = await setup(t);
+      const x = await setup(t, {targets});
       const combinedSite = true;
       const {execution, checkpoint} = await heldSet(t, x, 'prepared-effect-refused', combinedSite);
       await answer(t, x, checkpoint, 'approved', execution.ref.authorityScopeCid, combinedSite);
@@ -848,14 +852,18 @@ for (const boundary of ['read', 'commit'] as const) {
           return {states, rowReceipts: read.all('client_effect_row_receipt').length};
         } finally {db.close();}
       };
-      assert.deepEqual(ledger(), {states: ['prepared', 'prepared'], rowReceipts: 0});
+      const unsent = {states: Array.from({length: (targets?.length ?? 1) * ids.length}, () => 'prepared'), rowReceipts: 0};
+      assert.deepEqual(ledger(), unsent);
       assert.equal(writesOf(x.installation.org).length, 0);
       const before = x.installation.org.seen.length;
       const configuration = hostConfiguration({[boundary]: 'deny'});
       const host = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
       const attached = await (await host.as('owner-token')).attach(execution.ref);
       assert.deepEqual(attached.ref, execution.ref);
-      const state = await attached.wait({signal: AbortSignal.timeout(20_000)});
+      const state = await attached.wait({signal: AbortSignal.timeout(20_000)}).catch(error => {
+        t.diagnostic(JSON.stringify(diagnostics.slice(-4)));
+        throw error;
+      });
       assert.deepEqual((await attached.status()).terminal_error, state.terminal_error);
       assert.equal(state.status, 'failed', JSON.stringify(diagnostics.slice(-4)));
       assert.equal(state.run_id, (checkpoint.subject as RunCheckpointSubject).runId);
@@ -865,7 +873,7 @@ for (const boundary of ['read', 'commit'] as const) {
       });
       assert.equal(state.result_available, false);
       assert.equal((await host.close())?.storeCleanupPending, false);
-      assert.deepEqual(ledger(), {states: ['prepared', 'prepared'], rowReceipts: 0});
+      assert.deepEqual(ledger(), unsent);
       const reopened = await remoteHost(t, x.installation, x.directory, {configuration, combinedSite});
       const saved = await (await (await reopened.as('owner-token')).attach(execution.ref)).status();
       assert.deepEqual([saved.run_id, saved.status, saved.terminal_error],
