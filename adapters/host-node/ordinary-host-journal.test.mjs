@@ -1,134 +1,118 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {prepareHostJournalInstallation} from './node-host-journal-installation.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
 import {assertStoreOwnerHeld} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {open} from '../../packages/node/index.mjs';
 import {createHostObservationConnection} from '@actql/local-node/observation';
 
-function initializationSyncs(directory, action, beforeDirectorySync = () => {}) {
+async function withStateDirectorySync(directory, action, beforeSync = () => {}) {
   const original = {openSync: fs.openSync, closeSync: fs.closeSync, fsyncSync: fs.fsyncSync};
-  const paths = new Map(), files = [], directories = [];
+  const paths = new Map();
+  let acknowledged = 0;
   fs.openSync = function(path, ...args) {
     const fd = Reflect.apply(original.openSync, this, [path, ...args]);
-    paths.set(fd, path); return fd;
+    paths.set(fd, path);
+    return fd;
   };
   fs.closeSync = function(fd) {
-    const result = Reflect.apply(original.closeSync, this, [fd]);
-    paths.delete(fd); return result;
+    try {return Reflect.apply(original.closeSync, this, [fd]);}
+    finally {paths.delete(fd);}
   };
   fs.fsyncSync = function(fd) {
-    const stat = fs.fstatSync(fd), root = fs.statSync(directory);
-    const isRoot = stat.isDirectory() && stat.dev === root.dev && stat.ino === root.ino;
-    if (isRoot) beforeDirectorySync({files: [...files], directories: [...directories]});
+    const selected = paths.get(fd) === directory;
+    if (selected) beforeSync();
     const result = Reflect.apply(original.fsyncSync, this, [fd]);
-    if (isRoot) directories.push({files: [...files]});
-    else if (typeof paths.get(fd) === 'string' && paths.get(fd).endsWith('-format.json')) files.push(paths.get(fd));
+    if (selected) acknowledged++;
     return result;
   };
   syncBuiltinESMExports();
-  try {return {result: action(), files, directories};}
-  finally {Object.assign(fs, original); syncBuiltinESMExports();}
+  try {
+    await action();
+    return acknowledged;
+  } finally {
+    Object.assign(fs, original);
+    syncBuiltinESMExports();
+  }
 }
 
-test('fresh Journal initialization shares one actual directory ACK after every original marker file ACK', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-journal-initial-sync-'));
-  let journal;
-  t.after(() => journal?.close());
-  const observed = initializationSyncs(directory, () => journal = openClientRequestJournal(directory));
-  assert.equal(observed.files.length, 8, 'all original marker files retain their real file fsync');
-  assert.equal(new Set(observed.files).size, 8);
-  assert.equal(observed.directories.length, 1, 'one real final directory ACK covers the fresh initialization');
-  assert.deepEqual(observed.directories[0].files, observed.files, 'all marker ACKs precede the directory ACK');
-  journal.close();
-  const db = new DatabaseSync(join(directory, 'client-requests.sqlite3'), {readOnly: true});
-  let authority;
-  try {authority = db.prepare('SELECT * FROM client_submission_epoch_authority').get();}
-  finally {db.close();}
-  const reopened = initializationSyncs(directory, () => journal = openClientRequestJournal(directory));
-  assert.equal(reopened.files.length, 0);
-  assert.equal(reopened.directories.length, 0, 'unchanged reopen does not repeat initialization ACKs');
-  journal.close();
-  const after = new DatabaseSync(join(directory, 'client-requests.sqlite3'), {readOnly: true});
-  try {assert.deepEqual(after.prepare('SELECT * FROM client_submission_epoch_authority').get(), authority);}
-  finally {after.close();}
+function originalJournalRecords(database) {
+  const rows = database.prepare('SELECT namespace, record_key, revision, body FROM actql_records ORDER BY namespace, record_key').all();
+  assert(rows.length > 0, 'The combined Journal has its initial records');
+  return rows.map(({body, ...header}) => ({
+    ...header, digest: createHash('sha256').update(body).digest('hex'),
+  }));
+}
+
+test('installed Journal commits its original records before one directory acknowledgement', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-combined-directory-ack-')));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const state = join(root, 'state');
+  const readback = () => {
+    const database = new DatabaseSync(join(state, 'client.sqlite3'), {readOnly: true});
+    try {return originalJournalRecords(database);}
+    finally {database.close();}
+  };
+  let original;
+  const openAndClose = async () => {const host = await open({stateDir: root}); await host.close();};
+  assert.equal(await withStateDirectorySync(state, openAndClose, () => {original = readback();}), 1);
+  const issuance = ({namespace, record_key}) => namespace === 'client_submission_epoch' && record_key === 'authority';
+  const originalAuthority = original.filter(issuance);
+  assert.equal(originalAuthority.length, 1);
+  const afterFreshOpen = readback();
+  assert.deepEqual(afterFreshOpen.filter(record => !issuance(record)), original.filter(record => !issuance(record)));
+  assert.equal(afterFreshOpen.find(issuance).revision, originalAuthority[0].revision + 1);
+  assert.equal(await withStateDirectorySync(state, openAndClose), 0);
+  const afterColdOpen = readback();
+  assert.deepEqual(afterColdOpen.filter(record => !issuance(record)), original.filter(record => !issuance(record)));
+  assert.equal(afterColdOpen.find(issuance).revision, afterFreshOpen.find(issuance).revision + 1);
 });
 
-test('legacy Journal refusal issues no marker file or directory acknowledgement', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-journal-legacy-sync-'));
-  const path = join(directory, 'client-requests.sqlite3');
-  const legacy = new DatabaseSync(path);
-  try {
-    legacy.exec("CREATE TABLE client_requests(original TEXT); INSERT INTO client_requests VALUES ('original');");
-  } finally {legacy.close();}
-  fs.writeFileSync(join(directory, 'journal-format.json'), JSON.stringify({
-    version: 'actql-client-request-journal/0.1', isolation: 'execution-namespace',
-  }), {mode: 0o600});
-  const names = fs.readdirSync(directory).sort();
-  const bytes = names.map(name => fs.readFileSync(join(directory, name)));
-  const observed = initializationSyncs(directory, () =>
-    assert.throws(() => openClientRequestJournal(directory), {code: 'UnknownClientRequestJournalFormat'}));
-  assert.deepEqual(observed.files, []);
-  assert.deepEqual(observed.directories, []);
-  assert.deepEqual(fs.readdirSync(directory).sort(), names);
-  assert.deepEqual(names.map(name => fs.readFileSync(join(directory, name))), bytes);
-});
-
-for (const failClose of [false, true]) {
-test(`failed fresh Journal directory ACK keeps original initialization cleanup with close ${failClose ? 'pending' : 'complete'}`, async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-journal-failed-sync-'));
-  const originalOpen = DatabaseSync.prototype.open, originalClose = DatabaseSync.prototype.close;
-  const primary = Object.assign(new Error('initial directory ACK failed'), {code: 'EIO'});
-  const cleanup = new Error('original initialization close pending');
-  let database, journal, failure, closes = 0, attempted = 0, authority;
-  DatabaseSync.prototype.open = function() {
-    const result = Reflect.apply(originalOpen, this, []); database = this; return result;
-  };
-  DatabaseSync.prototype.close = function() {
-    if (this === database && ++closes === 1 && failClose) throw cleanup;
-    return Reflect.apply(originalClose, this, []);
-  };
-  try {
-    assert.throws(() => initializationSyncs(directory,
-      () => journal = openClientRequestJournal(directory), ({files}) => {
-        attempted++;
-        assert.equal(files.length, 8, 'failure is at the final directory ACK, after actual file ACKs');
-        authority = database.prepare('SELECT * FROM client_submission_epoch_authority').get();
-        assert.equal(database.prepare('SELECT count(*) AS n FROM client_requests').get().n, 0);
-        throw primary;
-      }), error => {
-      failure = error;
-      if (!failClose) return error === primary;
-      return error.primaryFailure === primary && error.cleanupHandle.status().pending === true;
+for (const failFirstClose of [false, true]) {
+  test(`a refused combined Journal directory acknowledgement retains its original cause and ${failFirstClose ? 'retries' : 'closes'} the connection`, async t => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-combined-directory-refusal-')));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const state = join(root, 'state'), path = join(state, 'client.sqlite3');
+    const openNative = DatabaseSync.prototype.open, closeNative = DatabaseSync.prototype.close;
+    const primary = Object.assign(new Error('initial directory acknowledgement refused'), {code: 'EIO'});
+    const cleanup = new Error('initial Journal close refused');
+    let database, opens = 0, closes = 0, calls = 0, failure;
+    t.mock.method(DatabaseSync.prototype, 'open', function(...args) {
+      const result = Reflect.apply(openNative, this, args);
+      if (this.location('main') === path) {database = this; opens++;}
+      return result;
     });
-    assert.equal(journal, undefined, 'no Journal is published without its directory ACK');
-    assert.equal(attempted, 1);
-    assert.equal(closes, 1);
-    assert.equal(database.isOpen, failClose);
-    if (failClose) {
-      assert.equal(failure.cleanupHandle.retry().pending, false);
-      assert.equal(failure.cleanupHandle.retry().pending, false);
-      assert.equal(closes, 2, 'same native connection closes exactly once successfully');
-    }
+    t.mock.method(DatabaseSync.prototype, 'close', function(...args) {
+      if (this === database && ++closes === 1 && failFirstClose) throw cleanup;
+      return Reflect.apply(closeNative, this, args);
+    });
+    const openRejected = () => assert.rejects(open({stateDir: root}), cause => {
+      failure = cause;
+      return cause.code === 'InstalledHostInitializationFailed' && cause.primaryFailure === primary;
+    });
+    assert.equal(await withStateDirectorySync(state, openRejected, () => {
+      calls++;
+      assert(database);
+      assert.equal(database.isTransaction, false);
+      assert(originalJournalRecords(database).every(row => row.namespace !== 'client_runs'));
+      throw primary;
+    }), 0);
+    assert.equal(calls, 1);
+    assert.equal(opens, 1);
+    assert.equal(closes, failFirstClose ? 2 : 1);
     assert.equal(database.isOpen, false);
-  } finally {
-    DatabaseSync.prototype.open = originalOpen; DatabaseSync.prototype.close = originalClose;
-    if (database?.isOpen) Reflect.apply(originalClose, database, []);
-  }
-  journal = openClientRequestJournal(directory);
-  t.after(() => journal.close());
-  const observer = new DatabaseSync(join(directory, 'client-requests.sqlite3'), {readOnly: true});
-  try {
-    assert.deepEqual(observer.prepare('SELECT * FROM client_submission_epoch_authority').get(), authority);
-    assert.equal(observer.prepare('SELECT count(*) AS n FROM client_requests').get().n, 0);
-  } finally {observer.close();}
-});
+    if (failFirstClose) {
+      assert(failure.cleanupErrors.some(error => error.error === cleanup));
+      assert.equal((await failure.cleanupHandle.retry()).pending, false);
+      assert.equal(closes, 2);
+    }
+  });
 }
 
 test('installed Journal counts only selected Run rows and emits no count for refused status', async t => {
