@@ -897,6 +897,21 @@ function sourceCaptureReservation(root, runId) {
   } finally { database.close(); }
 }
 
+test('public Model https: cold start resumes distinct Runs after a batch answer without resending', async t => {
+  const f = await fixture(t, {transport: 'https', resumeAfterAnswer: false});
+  const batch = f.phase('cold-batch-answers');
+  assert.deepEqual(batch.resolution.results.map(result => result.status), ['committed', 'committed', 'committed']);
+  assert.deepEqual(batch.statuses, ['resuming', 'resuming', 'cancelled']);
+  assertSends(f, []);
+
+  const expected = batch.runs.map((run, index) => ({...run, status: index < 2 ? 'succeeded' : 'cancelled'}));
+  const sends = () => f.lines('provider-calls.jsonl').map(call => call.text).sort();
+  assert.deepEqual(f.phase('cold-batch-reopen').runs, expected);
+  assert.deepEqual(sends(), ['alpha', 'bravo']);
+  assert.deepEqual(f.phase('cold-batch-reopen').runs, expected);
+  assert.deepEqual(sends(), ['alpha', 'bravo']);
+});
+
 test('public Source and Model local: Project files survive approval and cold reopen', async t => {
   const f = await fixture(t, {projectFiles: true, observeSourceModelBoundary: true});
   mkdirSync(join(f.root, 'data'));
