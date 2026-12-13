@@ -222,17 +222,6 @@ int32_t actql_native_filesystem_inspect_generation(
   return 0;
 }
 
-ACTQL_FILESYSTEM_RECLAIM_LINKAGE
-int32_t actql_native_filesystem_sync_root(
-  actql_native_filesystem_root *root
-) {
-  if (root == NULL || root->fd < 0) return -1;
-  actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, NULL);
-  if (actql_sync_root(root) == 0) return 0;
-  actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "sync Store root", errno);
-  return -1;
-}
-
 // Reports the identity of a directory below the root: 0 with the identity,
 // 1 when absent, 2 when the name is not a directory, -1 otherwise.
 ACTQL_FILESYSTEM_RECLAIM_LINKAGE

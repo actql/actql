@@ -55,3 +55,31 @@ test "file reads keep early end of input distinct from a system failure" {
   assert_eq(calls.val, 2)
   assert_true(actual is Err(ShortRead))
 }
+
+///|
+test "file and directory sync keep the same handle and stop at a final observation" {
+  let attempts : Array[Int32] = []
+  let file = @physical_operations.sync_handle(
+    12,
+    fd => {
+      attempts.push(fd)
+      if attempts.length() == 1 {
+        Err("EINTR")
+      } else {
+        Ok(())
+      }
+    },
+    error => error == "EINTR",
+  )
+  let directory = @physical_operations.sync_handle(
+    24,
+    fd => {
+      attempts.push(fd)
+      Err("EIO")
+    },
+    error => error == "EINTR",
+  )
+  assert_true(file is Ok(_))
+  assert_true(directory is Err("EIO"))
+  assert_eq(attempts, [12, 12, 24])
+}

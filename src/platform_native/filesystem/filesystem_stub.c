@@ -294,6 +294,17 @@ static void actql_replace_bounded_errno_error(
 
 #include "filesystem_reclaim.inc"
 
+MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_sync_root_once(
+  actql_native_filesystem_root *root
+) {
+  if (root == NULL || root->fd < 0) return EBADF;
+  actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, NULL);
+  if (actql_sync_root(root) == 0) return 0;
+  int error = errno;
+  actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "sync Store root", error);
+  return error;
+}
+
 static moonbit_bytes_t actql_copy_diagnostic(const char *text, int32_t ceiling) {
   size_t length;
   if (!actql_diagnostic_length(text, ceiling, &length) || length > INT32_MAX)

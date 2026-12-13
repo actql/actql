@@ -6,6 +6,8 @@ pub fn[File, Failure] read_exact(File, Bytes, (File, Bytes, Int32, Int32) -> Res
 
 pub fn[Value, Failure] retry_interrupted(() -> Result[Value, Failure], (Failure) -> Bool) -> Result[Value, Failure]
 
+pub fn[Handle, Failure] sync_handle(Handle, (Handle) -> Result[Unit, Failure], (Failure) -> Bool) -> Result[Unit, Failure]
+
 pub fn[File, Failure] write_all(File, BytesView, (File, Bytes, Int32, Int32) -> Result[Int32, Failure]) -> Result[Unit, FileWriteFailure[Failure]]
 
 // Errors
