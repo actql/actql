@@ -39,6 +39,18 @@ pub fn check_effect_set_footprint_conflicts(
   max_targets : Int32,
   max_work : Int32,
 ) -> Result[Unit, EffectFootprintIssue] {
+  check_effect_footprint_work(members, max_members, max_targets, max_work).map(_ => {
+    ()
+  })
+}
+
+///|
+fn check_effect_footprint_work(
+  members : Array[EffectMemberFootprint],
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
+) -> Result[Int32, EffectFootprintIssue] {
   if max_members < 1 ||
     max_members > 1000 ||
     max_targets < 0 ||
@@ -48,14 +60,25 @@ pub fn check_effect_set_footprint_conflicts(
     members.length() > max_members {
     return Err(InvalidLimits)
   }
-  let mut work = 0
-  let mut targets = 0
-  for index in 0..<members.length() {
-    work += 1
-    if work > max_work {
-      return Err(CapacityExceeded)
+  let remaining = Ref(max_work)
+  // Charge one unit per member or target validation and per index operation.
+  // The indexes grow only for entries actually encountered.
+  let spend = () => {
+    if remaining.val == 0 {
+      false
+    } else {
+      remaining.val -= 1
+      true
     }
-    let current = members[index]
+  }
+  let effect_ids : Map[String, Int32] = Map([])
+  let boundaries : Map[String, Int32] = Map([])
+  // The first index identifies a cross-member overlap. The last index
+  // distinguishes a duplicate in the current member from an earlier owner.
+  let owners : Map[(String, String, String, String), (Int32, Int32)] = Map([])
+  let mut targets = 0
+  for index, current in members {
+    guard spend() else { return Err(CapacityExceeded) }
     if !canonical_bounded_text(current.effect_id, 4096) {
       return Err(InvalidMember)
     }
@@ -69,58 +92,70 @@ pub fn check_effect_set_footprint_conflicts(
       return Err(CapacityExceeded)
     }
     targets += current.provider_object_identity_cids.length()
-    for target_index in 0..<current.provider_object_identity_cids.length() {
-      work += 1
-      if work > max_work {
-        return Err(CapacityExceeded)
-      }
-      let target = current.provider_object_identity_cids[target_index]
+    let mut first_overlap = None
+    for target in current.provider_object_identity_cids {
+      guard spend() else { return Err(CapacityExceeded) }
       if !effect_cid_valid(target) {
         return Err(InvalidFootprint)
       }
-      for prior_target in 0..<target_index {
-        work += 1
-        if work > max_work {
-          return Err(CapacityExceeded)
+      let key = (
+        current.provider_boundary_cid,
+        current.provider_namespace,
+        current.resource_identity_scheme_cid,
+        target,
+      )
+      guard spend() else { return Err(CapacityExceeded) }
+      let first_owner = match owners.get(key) {
+        Some((_, last)) if last == index => return Err(OverlappingTarget)
+        Some((first, _)) => {
+          first_overlap = Some(
+            first_overlap.map_or(first, earlier => Int32::min(earlier, first)),
+          )
+          first
         }
-        if current.provider_object_identity_cids[prior_target] == target {
-          return Err(OverlappingTarget)
-        }
+        None => index
       }
+      guard spend() else { return Err(CapacityExceeded) }
+      owners[key] = (first_owner, index)
     }
-    for prior_index in 0..<index {
-      work += 1
-      if work > max_work {
-        return Err(CapacityExceeded)
-      }
-      let prior = members[prior_index]
-      if prior.effect_id == current.effect_id {
-        return Err(InvalidMember)
-      }
-      if prior.provider_boundary_cid != current.provider_boundary_cid {
-        continue
-      }
-      if prior.provider_namespace != current.provider_namespace ||
-        prior.resource_identity_scheme_cid !=
-        current.resource_identity_scheme_cid ||
-        prior.kind != ExactTargets ||
-        current.kind != ExactTargets {
-        return Err(UnprovenIndependence)
-      }
-      for target in current.provider_object_identity_cids {
-        for prior_target in prior.provider_object_identity_cids {
-          work += 1
-          if work > max_work {
-            return Err(CapacityExceeded)
-          }
-          if target == prior_target {
-            return Err(OverlappingTarget)
-          }
+    // All accepted members in a shared boundary agree with its first member.
+    // Only that member can be the earliest independence failure.
+    guard spend() else { return Err(CapacityExceeded) }
+    let first_boundary = boundaries.get(current.provider_boundary_cid)
+    let conflict = match first_boundary {
+      Some(first) => {
+        let prior = members[first]
+        if prior.provider_namespace != current.provider_namespace ||
+          prior.resource_identity_scheme_cid !=
+          current.resource_identity_scheme_cid ||
+          prior.kind != ExactTargets ||
+          current.kind != ExactTargets {
+          Some((first, UnprovenIndependence))
+        } else {
+          first_overlap.map(first => (first, OverlappingTarget))
         }
       }
+      None => None
+    }
+    guard spend() else { return Err(CapacityExceeded) }
+    let duplicate_id = effect_ids.get(current.effect_id)
+    // The old traversal reported the first offending prior member. A reused
+    // effect ID wins over a footprint conflict with that same member.
+    if conflict is Some((first, issue)) &&
+      duplicate_id.map_or(true, earlier => first < earlier) {
+      return Err(issue)
+    }
+    if duplicate_id is Some(_) {
+      return Err(InvalidMember)
+    }
+    guard spend() else { return Err(CapacityExceeded) }
+    effect_ids[current.effect_id] = index
+    if first_boundary is None {
+      guard spend() else { return Err(CapacityExceeded) }
+      boundaries[current.provider_boundary_cid] = index
     }
   }
-  Ok(())
+  Ok(max_work - remaining.val)
 }
 
 ///|
