@@ -95,7 +95,10 @@ globalThis.fetch = () => { throw new Error('NetworkOnPackedLocalRun'); };
 assert.throws(() => import.meta.resolve('@actql/local-node/effect-run'),
   {code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 for (const path of [
-  'host-node/client-request-journal.mjs', 'host-node/sqlite-checkpoint-journal.mjs',
+  'host-node/client-request-journal.mjs', 'host-node/client-request-journal-records.mjs',
+  'host-node/client-request-journal-submission-originals.mjs', 'host-node/client-request-journal-attempts.mjs',
+  'host-node/sqlite-checkpoint-journal.mjs', 'host-node/sqlite-checkpoint-journal-storage.mjs',
+  'host-node/sqlite-checkpoint-journal-wire.mjs', 'host-node/sqlite-checkpoint-journal-close.mjs',
   'host-node/client-run-start.mjs',
   'host-node/sqlite-effect-ledger.mjs', 'store-local/publication-store.mjs',
   'store-local/delivery-attempt-index.mjs',

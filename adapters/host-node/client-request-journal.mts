@@ -23,13 +23,13 @@ import {admission, admissionEvidenceShape, assertKeyedInventoryRequest, assertSo
   createJournalKeyedLookupStorage, createJournalRunRecords, createJournalRunStart, createJournalRunObservations,
   admitJournalRunDefinitionRow, readJournalRunDefinitionRow, retainJournalRunStateFrame, sameRunStateRow,
   reinspectJournalRunAfterPhysicalClose, reinspectJournalRunForSigning, reinspectJournalRunStopAfterStatePublication,
-  structuralExplanationOriginalShape, text, validateSourceInventory,
+  structuralExplanationOriginalShape, text, validateSourceInventory, readJournalExplanationOriginal,
+  explanationReadSelection, probeJournalExplanation, readJournalExplanation,
+  insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
   type InteractivePhysicalStart, type SampleStartClaim} from './client-request-journal-records.mjs';
 import {explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable,
   admitJournalDirectory, syncDirectory, columns, selectColumns,
-  snapshotJournalConfiguration, initializeJournalPrimaryStorage, readJournalExplanationOriginal,
-  explanationReadSelection, probeJournalExplanation, readJournalExplanation,
-  insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
+  snapshotJournalConfiguration, initializeJournalPrimaryStorage,
   validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody,
   assertJournalIntentCustody, assertJournalCancellationCustody} from './client-request-journal-format.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
