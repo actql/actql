@@ -1075,6 +1075,43 @@ for (const transport of ['Local', 'HTTPS']) {
   });
 }
 
+test('unsigned HTTPS Account rechecks the configured file before accepting more work', async t => {
+  const directory = await mkdtemp(join(scratch, 'unsigned-account-current-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const accountConfig = join(directory, 'account.json');
+  await writeFile(accountConfig, runAcceptanceConfiguration('allow'), {mode: 0o600});
+  const host = await remoteHost(t, {accountConfig}, {directory});
+  const client = await host.as('owner-token');
+  const allowed = await client.startSource(document, {format: 'json'});
+  assert.equal((await allowed.wait()).status, 'succeeded');
+  assert.deepEqual((await client.checkpoints()).items, []);
+  const laterRef = client.newSubmission({nonce: 'unsigned-after-config-change'});
+  await writeFile(accountConfig, runAcceptanceConfiguration('deny'), {mode: 0o600});
+  await assert.rejects(client.startSource(document, {format: 'json', submissionRef: laterRef}),
+    error => {
+      const attempt = getSubmissionAttempt(error);
+      assert.equal(error.code, 'SubmissionRefused');
+      assert.equal(attempt.kind, 'refused');
+      assert.equal(attempt.reason, 'authorization');
+      assert.equal(attempt.guarantee, 'attempt_uncommitted_unconsumed');
+      return true;
+    });
+  assert.equal(host.dispatches(), 1);
+  await client.close();
+});
+
+test('unsigned HTTPS Account rejects a nonfunction diagnostic observer before a Run can open', async t => {
+  const directory = await mkdtemp(join(scratch, 'unsigned-account-observer-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  for (const observe of [null, {}]) {
+    await assert.rejects(remoteHost(t, {accountConfiguration: runAcceptanceConfiguration('allow'), observe}, {directory}),
+      error => {
+        const failure = error.primaryFailure ?? error.cause;
+        return failure instanceof TypeError && failure.message === 'InvalidDiagnosticObserver';
+      });
+  }
+});
+
 test('HTTPS without an Account does not issue an epoch or send a submission', async t => {
   const allowed = await remoteHost(t, protectedHost('allow'));
   const issuer = await allowed.as('owner-token');
