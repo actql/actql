@@ -107,6 +107,7 @@ type EffectWaitingRuntime = Readonly<{
 type EffectStart = Readonly<{
   requested: object;
   definition: object;
+  startCurrent(at: string): boolean;
   modelCompiled?: unknown;
   firstWrite: Omit<EffectFirstWrite, 'policy' | 'publisher'>;
   run(scope: Omit<DispatchScope, 'retainExecution'> & Readonly<{
@@ -165,7 +166,7 @@ type Installation = Readonly<{
   allowPreworkCancellation?: true;
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
   failPreDispatch?(submission: Submission, reserved: NodeValuesDispatchReservation,
-    current: () => boolean, policy: InstalledPolicy): void;
+    current: () => boolean, policy: InstalledPolicy, at?: string): void;
 }> & PublisherSelection;
 
 const isDispatchDefinition = (definition: BoundPlan['plan']['runDefinition']): definition is DispatchDefinition =>
@@ -208,6 +209,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       ports.push(selected);
       return selected;
     }, {
+      runEvidence,
       readRunScopes: () => readNodeModelScopes(moon, journal, ref.runDefinitionCid, inputRun.fundBody),
       unresolved: () => ports.some(port => port.unresolved()),
     });
@@ -443,12 +445,12 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     },
     effect(submission: Submission, prepared: NodeValuesSubmissionOriginal,
         prepare: (policy: InstalledPolicy) => EffectStart) {
-      const {effect, committed} = withInstalledPolicy(submission, prepared, policy => {
+      const {effect, committed, policy} = withInstalledPolicy(submission, prepared, policy => {
         const effect = prepare(policy);
         if (effect.modelCompiled !== undefined && original.bindModelJournal === undefined) throw unavailable();
         const committed = prepared.effectFirstWrite({...effect.firstWrite, policy: policy.original,
           publisher: selectPublicationBinding(effect.definition)});
-        return {effect, committed};
+        return {effect, committed, policy};
       });
       const {ref} = committed;
       original.observeAdmission?.(ref, prepared.request.requestId);
@@ -465,6 +467,13 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       original.track(submission, ref, {
         async run(scope) {
           const reservation = await reserve(input);
+          scope.signal.throwIfAborted();
+          const at = now();
+          if (!effect.startCurrent(at)) {
+            if (original.failPreDispatch === undefined) throw unavailable();
+            original.failPreDispatch(submission, reservation, current, policy, at);
+            return undefined;
+          }
           const entered = claim(reservation, input, async (bindStop, originalClaim, assertSameOwner) => {
             const modelJournal = effect.modelCompiled === undefined ? undefined : selectModelJournalFor(prepared,
               nodeEffectModelJournalOriginal(moon, control, originalClaim, effect.modelCompiled), ref);

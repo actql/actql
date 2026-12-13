@@ -287,7 +287,6 @@ pub fn prepare_client_run_pre_dispatch_refusal(
   let (row, run) = saved.run()
   let (snapshot, _, _) = saved.originals()
   guard !reserved.selected.physical &&
-    pending.companion is Compiled(compiled) &&
     run.dispatch_reserved &&
     !run.physical_start_claimed &&
     !run.cancellation_requested() &&
@@ -328,20 +327,40 @@ pub fn prepare_client_run_pre_dispatch_refusal(
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
   }
-  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
-    @publication.issue_effect_free_unpublished_run_state_wire(
-      run_id,
-      at,
-      client_compiled_run_result_names(compiled),
-      true,
-      true,
-      65536,
-      8192,
-      64,
-    )
-    is Ok(wire) else {
+  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) else {
     return Err(OriginalUnavailable)
   }
+  let wire = match pending.companion {
+    Compiled(compiled) =>
+      @publication.issue_effect_free_unpublished_run_state_wire(
+        run_id,
+        at,
+        client_compiled_run_result_names(compiled),
+        true,
+        true,
+        65536,
+        8192,
+        64,
+      )
+    Effect(materials) if !client_effect_run_start_current(
+        materials.allowed,
+        run.definition,
+        at,
+      ) =>
+      @publication.issue_pre_checkpoint_unpublished_run_state_wire(
+        run_id,
+        at,
+        client_effect_compilation_result_names(materials.compilation),
+        true,
+        true,
+        65536,
+        8192,
+        64,
+        effect_authorization_expired=true,
+      )
+    _ => return Err(OriginalUnavailable)
+  }
+  guard wire is Ok(wire) else { return Err(OriginalUnavailable) }
   let control : @publication.RunControlFacts = {
     revision: revision.to_int(),
     cancellation_requested: false,

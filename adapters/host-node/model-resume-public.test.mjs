@@ -37,6 +37,7 @@ if (packedInputs === undefined) {
 
 const processFixture = fileURLToPath(new URL('../../scripts/fixtures/model-resume-public-process.mjs', import.meta.url));
 const modelResumeLeaseMs = 8_000;
+const crashedResumeLeaseMs = 1000;
 const expectedRows = (count = 1, acquired = false) => [
   {id: acquired ? 1 : '1', outcome: 'ok', value: {reason: null, risk: 'high'}},
   {id: acquired ? 2 : '2', outcome: 'ok', value: {reason: null, risk: 'low'}},
@@ -586,7 +587,7 @@ for (const transport of ['local', 'https']) {
   }
 
   test(`public Model ${transport}: saved partial process crash resumes only unsent calls`, async t => {
-    const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
+    const f = await fixture(t, {transport, count: 3, leaseMs: crashedResumeLeaseMs, assertModelInputReleased: true});
     const waiting = f.phase('wait');
     assertInputReleased(waiting, 0);
     const crash = f.phase('approve-crash-saved', {}, 77);
@@ -604,7 +605,7 @@ for (const transport of ['local', 'https']) {
   });
 
   test(`public Model ${transport}: committed response before execution acknowledgement is observed without resend`, async t => {
-    const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
+    const f = await fixture(t, {transport, count: 3, leaseMs: crashedResumeLeaseMs, assertModelInputReleased: true});
     const waiting = f.phase('wait');
     assertInputReleased(waiting, 0);
     const lost = f.phase('approve-crash-response', {}, 77);
@@ -624,7 +625,7 @@ for (const transport of ['local', 'https']) {
 for (const transport of ['local', 'https']) {
   for (const onNonSuccess of ['outcomes', 'fail']) {
     test(`public Model ${transport}: saved/unknown/unsent crash preserves uncertainty under ${onNonSuccess}`, async t => {
-      const f = await fixture(t, {transport, count: 3, onNonSuccess});
+      const f = await fixture(t, {transport, count: 3, onNonSuccess, leaseMs: crashedResumeLeaseMs});
       const waiting = f.phase('wait');
       f.phase('approve-crash-unknown', {}, 77);
       assertSends(f, ['alpha', 'bravo']);
@@ -934,7 +935,7 @@ for (const transport of ['local', 'https']) {
 
 for (const corruption of ['additional capacity row', 'missing Entry', 'settlement without Entry']) {
   test(`public Model local: rejects a resumed predecessor with ${corruption}`, async t => {
-    const f = await fixture(t, {count: 3, onNonSuccess: 'outcomes'});
+    const f = await fixture(t, {count: 3, onNonSuccess: 'outcomes', leaseMs: crashedResumeLeaseMs});
     const waiting = f.phase('wait');
     f.phase('approve-crash-unknown', {}, 77);
     assertSends(f, ['alpha', 'bravo']);
@@ -1032,6 +1033,25 @@ test('public Source and Model local: Project files survive approval and cold reo
     assert.deepEqual(report.databases, {combined: 1, legacy: []});
     assert.deepEqual(report.journal, {runs: 2, dispatchReservations: 2, physicalReservations: 2});
   }
+});
+
+test('public Source and Model local: renewal during Source capture restore keeps the same Run', async t => {
+  const f = await fixture(t, {transport: 'local', acquired: true, leaseMs: 60_000});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.equal(waiting.source.sourceReadSessions, 1);
+  assertSends(f, []);
+
+  const approved = f.phase('approve', {changeSource: true, countSourceRestoreReads: true,
+    renewDuringSourceRestore: true});
+  assert.deepEqual(f.lines('source-restore-renewal.jsonl'), [{rosterRead: 1}]);
+  assertSameRun(waiting, approved);
+  assert.equal(approved.status, 'succeeded');
+  assert.deepEqual(approved.rows, expectedRows(1, true));
+  assert.equal(approved.source.sourceReadSessions, 0);
+  assert.equal(approved.calls, 1);
+  assertSends(f, ['alpha']);
+  assert.deepEqual(approved.sourceRestoreReads, {sources: 1, roster: 1, holdings: 1, decryptions: 1});
 });
 
 for (const transport of ['local', 'https']) {

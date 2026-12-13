@@ -4961,7 +4961,7 @@ async function stalledHost(t, {stallAt, extra = {}} = {}) {
   let stall = stallAt !== undefined;
   let released;
   const stalled = new Promise(resolve => { released = resolve; });
-  const host = await remoteHost(t, protectedHost('delegate', {leaseMs: 1000,
+  const host = await remoteHost(t, protectedHost('delegate', {
     ...extra,
     async faultInjection(name) {
       steps.push(name);
@@ -5041,7 +5041,7 @@ for (const [label, stallAt, withRun] of [
   ['after the dispatch reservation', 'dispatch_reserved', true],
 ]) {
   test(`C3: a request cancelled ${label} never starts`, async t => {
-    const x = await stalledHost(t, {stallAt});
+    const x = await stalledHost(t, {stallAt, extra: {leaseMs: 1000}});
     await heldRequests(x.client, ['race-a']);
     await approveAll(x.reviewer, await allCheckpoints(x.reviewer));
     await waitFor(() => x.steps.includes(stallAt));
@@ -5181,7 +5181,7 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
       prepareManagedPlan: managed.prepareManagedPlan,
       environmentWire: fixture.environmentWire,
       privateEvidenceKey: Buffer.alloc(32, 74),
-      leaseMs: 1000,
+      ...(constructorFailure ? {} : {leaseMs: 1000}),
       targetReadAuthorization: {accountConfiguration: effectCommitConfiguration(),
         context: {principal: owner, contextCid: contentCid({targetFixture: directory})}},
       targetReadInventory: () => {
@@ -5341,7 +5341,8 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
         phase === 'recover' && refusal === 'read' ? 'deny' : 'allow',
         phase === 'recover' && refusal === 'commit' ? 'deny' : 'delegate'),
       checkpointTtlMs: refusal === 'answer_deadline' ? 3000 : 30000,
-      leaseMs: 1000, resumeAfterAnswer: false,
+      ...(constructorFailure ? {} : {leaseMs: 1000}),
+      resumeAfterAnswer: false,
       observe: (name, detail) => diagnostics.push({name, detail}),
     });
     if (phase === 'seed' || constructorFailure) {
