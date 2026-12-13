@@ -201,15 +201,11 @@ type OutputLimits = Parameters<ReturnType<typeof createInstalledRowEffectCapture
     'maxSchemaFields'|'maxSchemaBytes'|'maxSchemaNodes'|'maxSchemaDepth'|'maxBatchBytes', number>>;
 type TargetRecipes = ReturnType<typeof createInstalledRowEffectPlanCapture>['prepareInstalledTargetPlanRecipes'];
 type CapturedStage = Awaited<ReturnType<Capture>>;
-type JournalCapture = Extract<CapturedStage, {captureWire: string}>;
-type LegacyCapture = Exclude<CapturedStage, JournalCapture>;
-type JournalCaptureFacts = Readonly<{retainEffectCapture: NonNullable<CaptureInput['retainEffectCapture']>}>;
 type RoutedStage = Readonly<{
   environmentWire: string;
   assertPrepared: Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['assertPrepared'];
   prepareManagedPlan: ReturnType<typeof createInstalledRowEffectMembers>['prepareManagedPlan'];
-  prepareCaptured(facts: JournalCaptureFacts): Promise<JournalCapture | undefined>;
-  prepareCaptured(facts: unknown): Promise<LegacyCapture | undefined>;
+  prepareCaptured(facts: unknown): Promise<CapturedStage | undefined>;
   prepareRecovered(facts: unknown): ReturnType<ReturnType<typeof createInstalledRowEffectRecovery>>;
 }>;
 type SingleStage = Omit<RoutedStage,'assertPrepared'> & Readonly<{

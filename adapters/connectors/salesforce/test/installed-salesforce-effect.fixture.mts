@@ -25,9 +25,8 @@ import {createInstalledEffectSite} from '../../../host-node/installed-effect-sit
 import type {RunJournalRowDispatch} from '../../../host-node/installed-row-effect-physical-route.mjs';
 import {salesforceEffectSiteHooks} from '../host/installed-salesforce-effect-hooks.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {effectHost as createRowEffectHost} from '../../../host-node/fixtures/installed-row-effect.fixture.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION, checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect,
-  publishInstalledSalesforceEffect, salesforceEffectUnit} from
+  publishInstalledSalesforceEffect} from
   '../host/installed-salesforce-effect.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
   '../host/installed-salesforce-site.mjs';
@@ -60,12 +59,6 @@ type FixtureOptions = {
   siteProfile?: Record<string, unknown>; org?: Partial<SiteFixtureOptions>;
   principalId?: string; accountConfigurationWire?: string; connectorId?: string;
 };
-type HostFixture = Parameters<typeof createRowEffectHost>;
-type RowHostOptions = NonNullable<HostFixture[3]>;
-type Effect = Awaited<ReturnType<typeof loadInstalledSalesforceEffect>>;
-type Installation = Omit<HostFixture[1], 'load'> & {load?(): Effect | PromiseLike<Effect>};
-type HostOptions = Omit<RowHostOptions, 'effect'> & {effect?: Effect};
-type Host = Omit<Awaited<ReturnType<typeof createRowEffectHost>>, 'installed'> & {installed: Effect};
 type Column = {type: string; nullable?: boolean; precision?: number; scale?: number; items?: Column};
 type Schema = Readonly<Record<string, Column>>;
 const moon = generatedCommon as typeof generatedCommon & LoaderOptions['moon'] &
@@ -212,15 +205,6 @@ export function effectProgram(effects: Record<string, unknown>, rows: readonly u
     results: {rows: {from: 'selected', fields}},
     effects}],
     results: {answer: {from: {stage: 'source', result: 'rows'}}}};
-}
-
-// Compatibility name retains the original Salesforce unit projection; the
-// neutral test helper contains the same capture/recovery/cleanup assembly.
-export async function effectHost(t: HostFixture[0], installation: Installation, state: HostFixture[2], options: HostOptions = {}): Promise<Host> {
-  // The shared harness uses only the preparation and close operations here;
-  // the concrete Salesforce installation still owns the returned mappings.
-  return createRowEffectHost(t, installation as HostFixture[1], state, {...options, managed: true,
-    unitOf: salesforceEffectUnit} as RowHostOptions) as unknown as Promise<Host>;
 }
 
 export function installedSalesforceValues(t: TestContext, options: FixtureOptions) {

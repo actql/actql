@@ -61,7 +61,8 @@ type DecisionCall = {view: Parameters<Decide>[0]; signal: AbortSignal; settle(va
 type RemoteOptions = Partial<Pick<HostOptions, 'beforeDispatch' | 'observation' |
   'sourceProfilePaths' | 'resolveSourceSecret'>> &
   {decide?: Decide; resumeAfterAnswer?: boolean; configuration?: string; loseResolveReply?: boolean;
-    decisionOptions?: Partial<HostAuthorization>; instrument?: SiteFault; combinedSite?: boolean};
+    decisionOptions?: Partial<HostAuthorization>; instrument?: SiteFault; combinedSite?: boolean;
+    loadOptions?: Parameters<Installation['load']>[1]};
 type Client = Awaited<ReturnType<typeof connect>>;
 type ReplyDecision = Extract<Parameters<Client['resolveCheckpoints']>[0][number], {decision: string}>['decision'];
 type SignedAnswers = Awaited<ReturnType<Client['resolveCheckpoints']>>['signed'];
@@ -140,12 +141,12 @@ const tokens = new Map([['owner-token', owner],
 // One Host process over `directory` with the installed Effect as loaded now.
 async function remoteHost(t: TestContext, installation: Installation, directory: string, {configuration,
   resumeAfterAnswer = true, beforeDispatch, decide, loseResolveReply = false, sourceProfilePaths, resolveSourceSecret,
-  decisionOptions = {}, instrument,
+  decisionOptions = {}, instrument, loadOptions,
   combinedSite = instrument?.facts === undefined && instrument?.observeFailure === undefined,
   observation}: RemoteOptions = {}) {
   // The Host and its installed Site run under the same account text.
   const effect = await installation.load({
-    accountConfigurationWire: configuration});
+    accountConfigurationWire: configuration}, loadOptions);
   const hooks = salesforceEffectSiteHooks(effect);
   // The real Host's original key installation owns persisted private
   // evidence across these restarts; an arbitrary fixture Buffer cannot
@@ -1240,6 +1241,99 @@ for (const changed of ['Mapping', 'Site generation', 'runtime'] as const) {
   });
 }
 
+test('out-of-order Catalog refreshes preserve the exact dispatch original and frontier', async t => {
+  const x = await setup(t, {commit: 'allow'});
+  const rechecks: unknown[] = [];
+  const firstEntered = Promise.withResolvers<void>();
+  const firstReleased = Promise.withResolvers<void>();
+  t.after(() => firstReleased.resolve());
+  let blockNextResolution = false;
+  let resolutions = 0;
+  let checkedDispatch = false;
+  let dispatchCatalog: unknown;
+  const resolveSecret = x.installation.options.resolveSecret;
+  const loadOptions: NonNullable<RemoteOptions['loadOptions']> = {
+    salesforceMoon: Object.freeze({...salesforceMoon,
+      salesforceRecheckSingleWriteRequest(request: unknown, observation: unknown) {
+        rechecks.push(observation);
+        return salesforceMoon.salesforceRecheckSingleWriteRequest(request, observation);
+      }}),
+    async resolveSecret(...args) {
+      resolutions++;
+      if (blockNextResolution) {
+        blockNextResolution = false;
+        firstEntered.resolve();
+        await firstReleased.promise;
+      }
+      return Reflect.apply(resolveSecret, x.installation.options, args);
+    },
+  };
+  const host = await remoteHost(t, x.installation, x.directory, {
+    configuration: x.configuration, loadOptions, instrument: {hooks: hooks => ({
+      ...hooks,
+      async prepareCaptured(facts) {
+        const stage = await hooks.prepareCaptured(facts);
+        assert.ok(stage?.prepareDirectDispatch && stage.apply.refreshPreflight);
+        const refresh = stage.apply.refreshPreflight;
+        const prepare = stage.prepareDirectDispatch;
+        return {...stage, apply: {...stage.apply, async refreshPreflight(input) {
+          rechecks.length = 0;
+          blockNextResolution = true;
+          const first = Promise.allSettled([refresh(input)]);
+          try {
+            await firstEntered.promise;
+            const second = await refresh(input);
+            assert.ok(second);
+            dispatchCatalog = rechecks.at(-1);
+            assert.ok(dispatchCatalog);
+            assert.equal(writesOf(x.installation.org).length, 0);
+            rechecks.length = 0;
+            firstReleased.resolve();
+            const [completed] = await first;
+            assert.equal(completed.status, 'fulfilled');
+            const original = completed.value;
+            assert.ok(original);
+            const laterCatalog = rechecks.at(-1);
+            assert.ok(laterCatalog);
+            assert.notEqual(laterCatalog, dispatchCatalog);
+            assert.deepEqual(original.capabilities, second.capabilities);
+            rechecks.length = 0;
+            return second;
+          } finally {
+            firstReleased.resolve();
+            await first;
+          }
+        }}, prepareDirectDispatch(binding) {
+          const dispatch = prepare(binding);
+          return callback => {
+            const run = dispatch(callback);
+            return async row => {
+              if (!checkedDispatch) {
+                const before = {requests: x.installation.org.seen.length, resolutions};
+                await assert.rejects(run({...row, currentPreflight: {...row.currentPreflight}}),
+                  {code: 'InvalidInstalledRowEffectRoute'});
+                await assert.rejects(run({...row, claim: {...row.claim, key: {}}}),
+                  {code: 'InvalidInstalledRowEffectDispatch'});
+                assert.deepEqual({requests: x.installation.org.seen.length, resolutions}, before);
+                checkedDispatch = true;
+              }
+              return run(row);
+            };
+          };
+        }};
+      },
+    })},
+  });
+  const client = await host.as('owner-token');
+  const run = await client.startSource(x.program, {format: 'json',
+    submissionRef: client.newSubmission({nonce: 'original-refresh-and-frontier'})});
+  assert.equal((await run.wait({until: new Date(Date.now() + 15_000).toISOString()})).status, 'succeeded');
+  assert.equal(checkedDispatch, true);
+  assert.equal(writesOf(x.installation.org).length, ids.length);
+  assert.ok(rechecks.length >= ids.length);
+  assert.ok(rechecks.every(observation => observation === dispatchCatalog));
+});
+
 type IssuedCommitDecisions = readonly Awaited<ReturnType<typeof requireAuthorizedDispatch>>[];
 const substitutedCommits: [string, (current: IssuedCommitDecisions,
   foreign: IssuedCommitDecisions) => IssuedCommitDecisions, string][] = [
@@ -1261,7 +1355,7 @@ for (const [label, substitute, reason] of substitutedCommits) {
       combinedSite: true, instrument: {hooks: hooks => ({...hooks, async prepareCaptured(facts) {
         const stage = await hooks.prepareCaptured(facts);
         assert.ok(stage && 'captureWire' in stage && stage.prepareDirectDispatch !== undefined);
-        const subjectCid = moon.clientProgramEffectApplySubjectCid(stage.apply.capturedInputs);
+        const subjectCid = stage.apply.moon.clientProgramEffectApplySubjectCid(stage.apply.capturedInputs);
         assert.ok(typeof subjectCid === 'string');
         const prepare = stage.prepareDirectDispatch;
         const decisions = (subjectCid: string) => Promise.all(stage.scopes.map(scope =>

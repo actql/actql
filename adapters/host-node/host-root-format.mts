@@ -153,22 +153,6 @@ async function admitMarker(root: string): Promise<HostMarker> {
   return value as HostMarker;
 }
 
-export async function hasRetainedLegacyCheckpointJournal(root: string): Promise<boolean> {
-  if (!(await observeRootEntry(root))?.isDirectory() || !await entryExists(root, markerName)) return false;
-  const requests = join(root, 'requests');
-  const checkpoints = join(root, 'checkpoints');
-  const journal = join(checkpoints, 'journal');
-  if (!(await observeRootEntry(requests))?.isDirectory() || !(await observeRootEntry(checkpoints))?.isDirectory() ||
-      !(await observeRootEntry(journal))?.isDirectory() ||
-      !(await observeRootEntry(join(requests, 'journal-format.json')))?.isFile() ||
-      !(await observeRootEntry(join(requests, 'client-requests.sqlite3')))?.isFile() ||
-      !(await observeRootEntry(join(journal, 'checkpoint-journal.sqlite3')))?.isFile()) return false;
-  // Route only. Actual admission still checks the original journals under
-  // the existing Store owner before it opens either database.
-  await admitMarker(root);
-  return true;
-}
-
 // A durable selection record in the existing Host format, not an Account
 // permit. The same Store exclusion guards first adoption and its confirmation.
 // Keeping it outside the configuration directory detects missing adopted

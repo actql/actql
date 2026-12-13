@@ -171,8 +171,10 @@ type Execution = Readonly<{
   storePublicationResult(index: number, store: unknown, request: ResultRequest, signal?: AbortSignal,
     resource?: unknown): Awaitable<LiveResult>;
 }>;
+type ResultStore = Pick<CaptureStore, 'storeAuthorityCid'> &
+  Partial<Pick<CaptureStore, 'retirePhysicalHolding' | 'retireEffectCaptureCustody'>>;
 type ResultOptions = Readonly<{
-  execution: Execution; store: CaptureStore; control: ReleaseControl & AdmitControl;
+  execution: Execution; store: ResultStore; control: ReleaseControl & AdmitControl;
   runDefinition: Contract; invocation: Contract; results: readonly ResultPlan[];
   outputLimits: unknown; contractLimits: Limits; signal?: AbortSignal; resultProgress?: unknown;
 }>;
@@ -202,7 +204,7 @@ type DependencyOptions = Readonly<{
   dependencyInventoryWire: string; dependencyConstruction?: CommonObject;
 }>;
 type RetainedResult = {
-  execution: Execution | null; store: CaptureStore; control: ReleaseControl & AdmitControl;
+  execution: Execution | null; store: ResultStore; control: ReleaseControl & AdmitControl;
   runDefinition: Contract; retentions: readonly Contract[];
   releaseComplete: boolean; releaseFlight?: Promise<boolean>;
   cleanupFailure?: CompletedRunPublicationError;
@@ -688,6 +690,10 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
   owner.retainCapture = retainCapture;
   if (owner.releaseComplete) return Promise.resolve(false);
   if (owner.releaseFlight !== undefined) return owner.releaseFlight;
+  const retireHolding = (cid: string) => {
+    if (owner.store.retirePhysicalHolding === undefined) fail('InvalidCompletedRunResultSetOwner');
+    return owner.store.retirePhysicalHolding(cid);
+  };
   let flight: Promise<boolean>;
   flight = (async () => {
     if (owner.cleanupFailure !== undefined) {
@@ -710,7 +716,7 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
     if (owner.privateEffectOwner !== undefined &&
         !owner.capturePublished && !retainCapture) {
       await owner.privateEffectOwner.abort();
-      const retired = await owner.store.retirePhysicalHolding(
+      const retired = await retireHolding(
         owner.privateEffectOwner.binding.holdingCid,
       );
       if (retired.cleanup.status().pending) {
@@ -731,7 +737,7 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
         (error as CompletedRunPublicationError).cleanupHandle = owner.captureRecordOwner;
         throw error;
       }
-      const retired = await owner.store.retirePhysicalHolding(
+      const retired = await retireHolding(
         owner.captureRecordOwner.binding.holdingCid,
       );
       if (retired.cleanup.status().pending) {
@@ -746,7 +752,7 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
     }
     if (owner.captureHolding !== undefined && !owner.capturePublished &&
         !retainCapture) {
-      const retired = await owner.store.retirePhysicalHolding(
+      const retired = await retireHolding(
         owner.captureHolding.holding_cid,
       );
       if (retired.cleanup.status().pending) {
@@ -763,7 +769,7 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
     // holdings. Only an unpublished terminal capture may retire them.
     if (!retainCapture && !owner.capturePublished) {
       for (const holdingCid of owner.effectSourceHoldingCids ?? []) {
-        const retired = await owner.store.retirePhysicalHolding(holdingCid);
+        const retired = await retireHolding(holdingCid);
         if (retired.cleanup.status().pending) {
           const error = new CompletedRunPublicationError(
             'CompletedEffectSourceCleanupPending',
@@ -774,7 +780,7 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
           throw error;
         }
       }
-      await owner.store.retireEffectCaptureCustody(owner.runDefinition);
+      await owner.store.retireEffectCaptureCustody?.(owner.runDefinition);
     }
     owner.releaseComplete = true;
     return true;
