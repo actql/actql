@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
 import {lstat, mkdtemp, mkdir, opendir, readFile, readdir, rm, writeFile} from
   'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
@@ -56,10 +57,11 @@ test('public Source and Effect publication reuse an installation without opening
 
 async function captureRootFiles(root) {
   const files = (await readdir(root, {recursive: true})).sort();
-  return Promise.all(files.map(async path => {
+  return Promise.all(['.', ...files].map(async path => {
     const file = join(root, path);
     const stat = await lstat(file, {bigint: true});
-    return {path, inode: stat.ino, mode: stat.mode, contents: stat.isFile() ? await readFile(file) : undefined};
+    return {path, device: stat.dev, inode: stat.ino, mode: stat.mode, mtime: stat.mtimeNs,
+      contents: stat.isFile() ? await readFile(file) : undefined};
   }));
 }
 
@@ -79,7 +81,8 @@ test('public Local and HTTPS Hosts refuse old roots before opening any SQLite fi
   const observer = registerSqliteOpenRecorder();
   t.after(() => observer.deregister());
   const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
-  const openLocal = directory => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  const openLocal = (directory, authorization) => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory, authorization}});
   const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
     account_id: 'retired-root-test', entries: [{entry_id: 'allow', outcome: 'allow',
       principal: {all: true}, connection: {all: true}, resource: {all: true},
@@ -87,16 +90,29 @@ test('public Local and HTTPS Hosts refuse old roots before opening any SQLite fi
   let starts = 0;
   const opens = [
     openLocal,
-    directory => openInstalledRemoteHttpHost({directory, authenticate: () => userInfo().username,
-      authorization: {accountConfiguration}, beforeDispatch() {starts++;}}),
+    (directory, authorization = {accountConfiguration}) => openInstalledRemoteHttpHost({
+      directory, authenticate: () => userInfo().username, authorization, beforeDispatch() {starts++;}}),
   ];
+  const seedSeparateJournals = async root => {
+    for (const path of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3']) {
+      await mkdir(dirname(join(root, path)), {recursive: true});
+      seedJournal(root, path);
+    }
+  };
+  const keys = generateKeyPairSync('ed25519');
+  const signed = {accountConfiguration, hostKey: {
+    keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'}),
+  }, reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
+    publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}]};
   const priorLayouts = [
-    ['separate Request and Checkpoint journals', async root => {
-      for (const path of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3']) {
-        await mkdir(dirname(join(root, path)), {recursive: true});
-        seedJournal(root, path);
-      }
-    }],
+    ['separate Request and Checkpoint journals', seedSeparateJournals],
+    ['signed installation with an unsupported root marker', async root => {
+      await seedSeparateJournals(root);
+      await mkdir(join(root, 'publication'));
+      seedJournal(root, 'publication/delivery-attempts.sqlite3');
+      await writeFile(join(root, 'host-format.json'),
+        '{"version":"unsupported","isolation":"execution-namespace"}');
+    }, signed],
     ['publication-only root with a delivery index', async root => {
       await mkdir(join(root, 'publication'));
       seedJournal(root, 'publication/delivery-attempts.sqlite3');
@@ -109,7 +125,7 @@ test('public Local and HTTPS Hosts refuse old roots before opening any SQLite fi
       await writeFile(join(keyDirectory, 'private-evidence.key'), Buffer.alloc(32, 7), {mode: 0o600});
     }],
   ];
-  for (const [name, seed] of priorLayouts) {
+  for (const [name, seed, authorization] of priorLayouts) {
     await t.test(name, async () => {
       const root = await mkdtemp(join(parent, 'installation-'));
       await seed(root);
@@ -117,7 +133,7 @@ test('public Local and HTTPS Hosts refuse old roots before opening any SQLite fi
       for (const connect of opens) {
         const before = sqliteOpens.length;
         await assert.rejects(async () => {
-          const client = await connect(root);
+          const client = await connect(root, authorization);
           await client.close();
         }, error => (error.primaryFailure?.code ?? error.code) === 'LegacyHostRootFormat' &&
           error.cleanupPending !== true);
