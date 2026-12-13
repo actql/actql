@@ -12,6 +12,7 @@ import {runInNewContext} from 'node:vm';
 import {syncBuiltinESMExports} from 'node:module';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {encodePrivateEvidenceEnvelope} from './publication-store-private-evidence.mjs';
 
@@ -50,8 +51,6 @@ type Input = string | Uint8Array;
 type CipherArguments = [
   algorithm: 'aes-256-gcm', key: crypto.CipherKey, iv: BinaryLike, options?: crypto.CipherGCMOptions,
 ];
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-
 async function oldEnvelope(input: Input, {evidenceName = name, splitFinal = false} = {}) {
   let envelope: Buffer | undefined;
   // Evaluate only the frozen historical input. The current encoder and Store
@@ -79,6 +78,16 @@ async function oldEnvelope(input: Input, {evidenceName = name, splitFinal = fals
   const prepared = await prepare(evidenceName, input, semanticCid, typeof input === 'string');
   assert.equal(prepared.physicalCid, cid(envelope!));
   return envelope!;
+}
+
+function expectedEnvelope(wire: string, key: Uint8Array) {
+  const nonce = Buffer.alloc(12, 9);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
+  cipher.setAAD(aad(name, semanticCid));
+  const ciphertext = Buffer.concat([cipher.update(wire, 'utf8'), cipher.final()]);
+  return Buffer.from(JSON.stringify({version: 'actql-private-publication-evidence/0.1',
+    nonce: nonce.toString('base64'), tag: cipher.getAuthTag().toString('base64'),
+    ciphertext: ciphertext.toString('base64')}));
 }
 
 type Counts = {jsonEnvelope: number; stringEnvelopeCopy: number; crypto: number};
@@ -112,24 +121,39 @@ async function observeEncoding<T>(operation: (counts: Counts) => T | Promise<T>,
   }
 }
 
-async function fixture(t: TestContext) {
+async function standaloneFixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-envelope-'));
   const configuration = {directory, storeAuthorityCid: cid('envelope authority'),
     privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1024 * 1024,
     maxObjectBytes: 16384, maxObjects: 32, maxContractNodes: 4096, maxContractDepth: 64};
   const control = createPublicationContractControlFixture();
-  const stores: Store[] = [];
+  const store = await openLocalPublicationStore(configuration, control);
+  t.after(async () => {
+    assert.equal(await store.close(), true);
+    await rm(directory, {recursive: true, force: true});
+  });
+  return store;
+}
+
+async function combinedFixture(t: TestContext) {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-envelope-'));
+  const configuration = {directory, capacityBytes: 1024 * 1024,
+    maxObjectBytes: 16384, maxObjects: 32, maxContractNodes: 4096, maxContractDepth: 64};
+  const stores: Awaited<ReturnType<typeof openCombinedWorkspaceContent>>[] = [];
   t.after(async () => {
     for (const store of stores) assert.equal(await store.close(), true);
     await rm(directory, {recursive: true, force: true});
   });
-  const store = await openLocalPublicationStore(configuration, control);
-  stores.push(store);
-  return {configuration, control, stores, store};
+  async function openStore() {
+    const store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
+    stores.push(store);
+    return store;
+  }
+  return {store: await openStore(), openStore};
 }
 
 test('private envelope: encoding completes synchronously before the writer wait', async t => {
-  const {store} = await fixture(t);
+  const store = await standaloneFixture(t);
   const input = Uint8Array.from([0, 255, 13]);
   const original = await oldEnvelope(input, {evidenceName: 'model_raw_content'});
   await observeEncoding(async counts => {
@@ -149,7 +173,7 @@ test('private envelope: encoding completes synchronously before the writer wait'
 });
 
 test('private envelope: fixed old bytes and CID without full JSON String backing', async t => {
-  const {store} = await fixture(t);
+  const {store} = await combinedFixture(t);
   const rawBacking = Buffer.alloc(64, 88);
   rawBacking.set([0, 255, 13], 20);
   const inputs = ['', 'a', 'ab', 'abc', '{"p":null,"text":"é/e\u0301"}\r\n',
@@ -183,9 +207,9 @@ test('private envelope: nonempty crypto final preserves exact original serializa
 });
 
 test('private envelope: actual encrypted Store restart keeps old bytes/CID and no envelope copy', async t => {
-  const {configuration, control, stores, store} = await fixture(t);
+  const {store, openStore} = await combinedFixture(t);
   const wire = '{"p":null,"text":"é/e\u0301"}\r\n';
-  const original = await oldEnvelope(wire);
+  const original = await store.withEvidenceKey(({key}) => expectedEnvelope(wire, key));
   const {value: prepared, counts} = await observeEncoding(() =>
     store.preparePrivateEvidence(name, wire, semanticCid));
   const holdingCid = cid('envelope original holding');
@@ -193,8 +217,7 @@ test('private envelope: actual encrypted Store restart keeps old bytes/CID and n
     namespace: 'publication-private', holding_cid: holdingCid, manifest_cid: semanticCid,
     objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}]}, [prepared.prepared]);
   assert.equal(await store.close(), true);
-  const reopened = await openLocalPublicationStore(configuration, control);
-  stores.push(reopened);
+  const reopened = await openStore();
   assert.deepEqual(await reopened.readPrivateEvidence(name, semanticCid, holdingCid),
     Buffer.from(wire, 'utf8'));
   assert.equal(prepared.physicalCid, cid(original));
