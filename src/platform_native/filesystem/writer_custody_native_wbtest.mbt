@@ -118,3 +118,66 @@ test "Writer custody rejects malformed inputs without an acquired carrier" {
   }
   root.close().unwrap()
 }
+
+///|
+test "Native Writer cancellation preserves a replacement and retries only pending cleanup" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(path) else {
+    return
+  }
+  let root = open_root(path).unwrap()
+  let token = @env.now().to_string()
+  let name = "cancel-replacement-" + token
+  let original = root
+    .create_writer("cancel-original-stage-" + token, 1L)
+    .unwrap()
+  original.append(b"a").unwrap()
+  let recognized = original.seal(name).unwrap()
+  root.reclaim_generation(name, recognized).unwrap()
+  let replacement = root
+    .create_writer("cancel-replacement-stage-" + token, 2L)
+    .unwrap()
+  replacement.append(b"bc").unwrap()
+  let foreign = replacement.seal(name).unwrap()
+  assert_true(original.cancel() is Err(GenerationMismatch))
+  assert_true(root.verify_generation(name, foreign))
+  test_fail_root_sync(root, 1)
+  assert_true(replacement.cancel() is Err(Cleanup(_)))
+  assert_eq(root.inspect_generation(name).unwrap(), None)
+  let later = root.create_writer("cancel-later-stage-" + token, 3L).unwrap()
+  later.append(b"def").unwrap()
+  let later_generation = later.seal(name).unwrap()
+  replacement.cancel().unwrap()
+  assert_true(root.verify_generation(name, later_generation))
+  later.cancel().unwrap()
+  original.cancel().unwrap()
+  root.close().unwrap()
+}
+
+///|
+#borrow(writer)
+extern "C" fn test_consume_writer_descriptor(writer : Writer) -> Bool = "actql_native_filesystem_test_consume_writer_descriptor"
+
+///|
+test "Native Writer cancellation keeps the staging name after an unconfirmed close" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(path) else {
+    return
+  }
+  let root = open_root(path).unwrap()
+  let name = "cancel-close-unknown-" + @env.now().to_string()
+  let writer = root.create_writer(name, 3L).unwrap()
+  writer.append(b"abc").unwrap()
+  let original = root.inspect_generation(name).unwrap().unwrap()
+  assert_true(test_consume_writer_descriptor(writer))
+  guard writer.cancel() is Err(Cleanup(initial)) else {
+    fail("unconfirmed close admitted cleanup")
+  }
+  assert_true(root.verify_generation(name, original))
+  assert_true(writer.cleanup_pending())
+  guard writer.cancel() is Err(Cleanup(repeated)) else {
+    fail("a second cancellation acknowledged the unconfirmed close")
+  }
+  assert_eq(repeated, initial)
+  assert_true(root.verify_generation(name, original))
+  root.reclaim_generation(name, original).unwrap()
+  root.close().unwrap()
+}

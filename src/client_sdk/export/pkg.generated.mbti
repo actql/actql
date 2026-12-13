@@ -4,9 +4,15 @@ package "actql/actql/client_sdk/export"
 // Values
 pub fn bind_run_observation(JsonData, NodeObservationTransport, NodeObservationProjection) -> NodeRunObservationMethods
 
+pub fn classify_host_http_failure(String, Int32, JsonData) -> HostHttpFailureReply
+
 pub fn control_response_wire_limit() -> Int32
 
 pub fn count_control_response_bytes(Double, Double, Double) -> Double
+
+pub fn host_http_response_succeeded(Int32) -> Bool
+
+pub fn host_operation_is_submission(String) -> Bool
 
 pub fn resource_response_wire_limit(Int32) -> Int32
 
@@ -15,6 +21,9 @@ pub fn review_response_wire_limit(Int32) -> Int32
 // Errors
 
 // Types and methods
+#external
+pub type HostHttpFailureReply
+
 type JsonData
 
 type NodeObservationProjection
