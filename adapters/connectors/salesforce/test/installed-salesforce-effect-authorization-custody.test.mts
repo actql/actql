@@ -147,11 +147,14 @@ for (const boundary of ['target', 'commit', 'compute'] as const) {
       const installed = await installedSalesforceValues(t, {
         writes: [{resource: 'Test_Record__c', kind: 'update', fields: ['Name']}],
       });
-      const targetRead = recordEntry(installed.org.orgId, 'read', 'delegate');
+      const delegatedEntries = ['read', 'effect'].map(operation => recordEntry(installed.org.orgId, operation, 'delegate'));
       const {entries} = JSON.parse(installed.profile.accountConfigurationWire) as
         {entries: Parameters<typeof accountConfiguration>[0]};
-      assert.equal(entries.filter(entry => entry.entry_id === targetRead.entry_id).length, 1);
-      const account = accountConfiguration(entries.map(entry => entry.entry_id === targetRead.entry_id ? targetRead : entry));
+      for (const delegated of delegatedEntries) {
+        assert.equal(entries.filter(entry => entry.entry_id === delegated.entry_id).length, 1);
+      }
+      const account = accountConfiguration(entries.map(entry =>
+        delegatedEntries.find(delegated => delegated.entry_id === entry.entry_id) ?? entry));
       const selected = await installed.load();
       const {target, mappingRef} = selected.mappings[0]!;
       selected.close();
@@ -177,11 +180,16 @@ for (const boundary of ['target', 'commit', 'compute'] as const) {
 
       const diagnostics: {event: string; code?: string}[] = [];
       async function open() {
-        const host = await openSalesforceValuesHost({
+        const installation = {
           root: installed.root, profile: {...installed.profile, accountConfigurationWire: account},
           load: () => installed.load({accountConfigurationWire: account}),
-        }, keys, {leaseMs: 60_000, checkpointTtlMs: 60_000, afterRecoveredPreparation() { recoveries++; },
-          observe(event, value) { diagnostics.push({event, code: (value as {code?: string})?.code}); }});
+          // This test registers close below so a refused close also retries its retained cleanup.
+          onClose() {},
+        };
+        const options = {https: true, leaseMs: 60_000, checkpointTtlMs: 60_000,
+          afterRecoveredPreparation() { recoveries++; },
+          observe(event: string, value: unknown) { diagnostics.push({event, code: (value as {code?: string})?.code}); }};
+        const host = await openSalesforceValuesHost(installation, keys, options);
         let failure: PendingClose | undefined;
         const close = async () => {
           try { await host.close(); }
