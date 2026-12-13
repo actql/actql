@@ -1049,9 +1049,6 @@ const plus = (date: string, milliseconds: number) => new Date(Date.parse(date) +
   milliseconds).toISOString();
 const clientOperationError = (code: string, cause?: unknown) => Object.assign(
   new Error(code, cause === undefined ? undefined : {cause}), {code});
-async function refuseSubmissionWithoutReference(): Promise<never> {
-  throw clientOperationError('ClientSubmissionReferenceRequired');
-}
 // The installed source-free Debug policy is canonical configuration. Common
 // admits it again alongside the original Run's compiled map and intent.
 const sourceFreeDebugProfile = '{"execution":{"breakpoints":[],"default_until":"terminal","guards":null,' +
@@ -9067,7 +9064,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ...connectionPorts,
       captureResultObservation: resultObservation.captureResultObservation,
       check: combinedCheck, plan, staticEffectExplanation,
-      submit: refuseSubmissionWithoutReference,
       discovery: sourceProfile?.discovery,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
       submitNamedIntent: request => withSubmissionWork(request, submission.submitNamedAttempt),
