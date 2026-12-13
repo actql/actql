@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {lstatSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
-import {fail as refuseEvidenceKey, openNodeEvidenceKey} from './local-continuation-evidence.mjs';
+import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-area.mjs';
 import {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -137,11 +137,9 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     },
     async finishContentEvidenceStartup(runtime: unknown, authorityCid: string): Promise<void> {
       if (journal === undefined) return fail();
-      const pending = journal.contentEvidenceStartupPending();
-      if (kind === 'fresh' && !pending) refuseEvidenceKey('PrivateEvidenceKeyUnavailable');
-      const mode = kind === 'retained' && pending ? 'recovering' : kind;
-      (await openEvidenceKey(runtime, authorityCid, mode)).fill(0);
-      if (pending) journal.completeContentEvidenceStartup();
+      const plan = journal.planContentEvidenceStartup(true);
+      (await openEvidenceKey(runtime, authorityCid, plan.mode)).fill(0);
+      if (plan.complete) journal.completeContentEvidenceStartup();
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
         subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string, frame?: AccountFrame) {
@@ -238,7 +236,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       // Connector publication verifies the physical installation and its
       // retained Account and settings. Run policy is selected by Host startup.
       journal = openOrdinaryValuesJournal(moon, root, publicationOwner, state, project, selectedAccount, recipe);
-      if (journal.contentEvidenceStartupPending()) refuseEvidenceKey('PrivateEvidenceKeyUnavailable');
+      journal.planContentEvidenceStartup(false);
       return journal;
     },
     close: lease.close,

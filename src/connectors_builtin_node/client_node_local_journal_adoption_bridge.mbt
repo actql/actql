@@ -230,8 +230,7 @@ fn node_content_evidence_startup_unavailable() -> @node_journal.HostError {
 }
 
 ///|
-#export_name("clientNodeContentEvidenceStartupPending")
-pub fn client_node_content_evidence_startup_pending(
+fn node_content_evidence_startup_pending(
   rows : @node_journal.ReadRows,
   selected : ClientNodeLocalJournalInstallation,
   adoption : Bytes,
@@ -255,6 +254,36 @@ pub fn client_node_content_evidence_startup_pending(
     }
     _ => Err(node_content_evidence_startup_unavailable())
   }
+}
+
+///|
+#external
+type NodeContentEvidenceStartupPlan
+
+///|
+extern "js" fn node_content_evidence_startup_plan(
+  mode : String,
+  complete : Bool,
+) -> NodeContentEvidenceStartupPlan = "(mode, complete) => ({mode, complete})"
+
+///|
+#export_name("clientPlanNodeContentEvidenceStartup")
+pub fn client_plan_node_content_evidence_startup(
+  rows : @node_journal.ReadRows,
+  selected : ClientNodeLocalJournalInstallation,
+  adoption : Bytes,
+  kind : String,
+  can_finish : Bool,
+) -> Result[NodeContentEvidenceStartupPlan, @node_journal.HostError] {
+  node_content_evidence_startup_pending(rows, selected, adoption).bind(pending => {
+    match
+      @publication_host.plan_client_content_evidence_startup(
+        kind, pending, can_finish,
+      ) {
+      Some(mode) => Ok(node_content_evidence_startup_plan(mode, pending))
+      None => Err(node_content_evidence_startup_unavailable())
+    }
+  })
 }
 
 ///|

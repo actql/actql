@@ -10,6 +10,7 @@ const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
 const {namespace, key} = localSqliteContentEvidenceStartup;
 const state = join(root, stateDirectory);
 const databasePath = join(state, journalDatabaseFile);
+const keyPath = join(root, 'checkpoints', 'private-evidence.key');
 
 if (stop !== undefined) {
   let genesisCommitted = false;
@@ -18,8 +19,9 @@ if (stop !== undefined) {
   DatabaseSync.prototype.exec = function (sql) {
     const original = this.location('main') === databasePath;
     const commitsStartup = original && writing && sql === 'COMMIT';
-    if (commitsStartup && genesisCommitted && stop === 'before-key-ack' &&
-        fs.existsSync(join(root, 'checkpoints', 'private-evidence.key'))) process.kill(process.pid, 'SIGKILL');
+    if (commitsStartup && genesisCommitted && stop === 'before-key-ack' && fs.existsSync(keyPath)) {
+      process.kill(process.pid, 'SIGKILL');
+    }
     const result = Reflect.apply(exec, this, [sql]);
     if (original) {
       if (sql === 'BEGIN IMMEDIATE') writing = true;
@@ -38,6 +40,13 @@ if (stop !== undefined) {
       process.kill(process.pid, 'SIGKILL');
     }
     return result;
+  };
+  const link = fs.promises.link;
+  fs.promises.link = function (source, destination) {
+    if (genesisCommitted && stop === 'before-key-material' && destination === keyPath) {
+      process.kill(process.pid, 'SIGKILL');
+    }
+    return Reflect.apply(link, this, [source, destination]);
   };
   const fsync = fs.fsyncSync;
   fs.fsyncSync = function (fd) {

@@ -36,6 +36,7 @@ type PublisherInstallation = Readonly<{
   installation: SelectedNodeJournalInstallation;
   policy: NodeValuesInstalledPolicy | undefined;
 }>;
+type ContentEvidenceStartupPlan = Readonly<{mode: 'fresh' | 'retained' | 'recovering'; complete: boolean}>;
 export type ScopedFacts = Pick<NodeJournalFactStore<ReadRows, Rows>, 'read' | 'write' | 'recoverConfirmedWrite'> &
   Readonly<{readSnapshot: ReturnType<OpenStore>['read']}>;
 export type NodeValuesJournal = Readonly<{
@@ -49,7 +50,7 @@ export type NodeValuesJournal = Readonly<{
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
   sampleWireBytes: number;
   observeSubmissionEpoch(): bigint;
-  contentEvidenceStartupPending(): boolean;
+  planContentEvidenceStartup(canFinish: boolean): ContentEvidenceStartupPlan;
   completeContentEvidenceStartup(): void;
   close(): undefined;
   databaseClosed(): boolean;
@@ -89,8 +90,8 @@ type Runtime = Readonly<{
     installation: SelectedNodeJournalInstallation,
     authenticationKey: Uint8Array,
     write: Parameters<VisitStorage>[1]): boolean;
-  clientNodeContentEvidenceStartupPending(rows: ReadRows, installation: SelectedNodeJournalInstallation,
-    adoption: Uint8Array): unknown;
+  clientPlanNodeContentEvidenceStartup(rows: ReadRows, installation: SelectedNodeJournalInstallation,
+    adoption: Uint8Array, kind: OriginalState['kind'], canFinish: boolean): unknown;
   clientCompleteNodeContentEvidenceStartup(rows: Rows, installation: SelectedNodeJournalInstallation,
     adoption: Uint8Array): unknown;
   clientCheckNodeModelResourceCutsBeforeCommit(rows: ReadRows, maxRecords: number): undefined;
@@ -299,10 +300,11 @@ export function openNodeValuesJournal(original: OriginalState,
       submissionLimits: Object.freeze({maxRecords, maxRetainedIntentBytes: BigInt(maxDatabaseBytes)}),
       sampleWireBytes: inspectionBytes,
       observeSubmissionEpoch: epochIssuer.observeClock,
-      contentEvidenceStartupPending() {
+      planContentEvidenceStartup(canFinish: boolean) {
         return store.withTransactionCurrent(() => store.read(rows => startupResult(
-          keyStartupRuntime.clientNodeContentEvidenceStartupPending(rows, adoption.installation, adoption.profile.body),
-        ) === true));
+          keyStartupRuntime.clientPlanNodeContentEvidenceStartup(rows, adoption.installation,
+            adoption.profile.body, original.kind, canFinish),
+        ) as ContentEvidenceStartupPlan));
       },
       completeContentEvidenceStartup() {
         store.withTransactionCurrent(() => store.write(rows => {

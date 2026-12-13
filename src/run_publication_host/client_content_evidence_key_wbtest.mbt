@@ -134,6 +134,24 @@ test "Content reopens only the independent key of its original logical Store" {
 }
 
 ///|
+test "key startup requires the pending original before first creation or recovery" {
+  assert_eq(
+    plan_client_content_evidence_startup("fresh", true, true),
+    Some("fresh"),
+  )
+  assert_eq(plan_client_content_evidence_startup("fresh", false, true), None)
+  assert_eq(
+    plan_client_content_evidence_startup("retained", true, true),
+    Some("recovering"),
+  )
+  assert_eq(plan_client_content_evidence_startup("retained", true, false), None)
+  assert_eq(
+    plan_client_content_evidence_startup("retained", false, false),
+    Some("retained"),
+  )
+}
+
+///|
 test "key startup distinguishes directory presence from the original first installation" {
   assert_true(
     plan_client_content_key_directory("fresh", "", false, false, "")

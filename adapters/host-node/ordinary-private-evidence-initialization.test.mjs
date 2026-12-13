@@ -168,7 +168,7 @@ test('ordinary Host refuses a missing key on a completed empty installation, inc
   assert.deepEqual(await readdir(directory), []);
 });
 
-test('ordinary Host refuses pending evidence from a different adoption or with only the binding present', async t => {
+test('ordinary Host refuses a pending evidence record from a different adoption', async t => {
   const root = await startupRoot(t);
   const another = await startupRoot(t);
   for (const directory of [root, another]) {
@@ -178,22 +178,30 @@ test('ordinary Host refuses pending evidence from a different adoption or with o
   const own = readStartupPending(root).body;
   const foreign = readStartupPending(another).body;
   assert.notDeepEqual(own, foreign);
-  function replacePending(body) {
-    withStartupJournal(root, true, journal => {
-      journal.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ?')
-        .run(body, pendingNamespace, pendingKey);
-    });
-  }
-  replacePending(foreign);
+  withStartupJournal(root, true, journal => {
+    journal.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ?')
+      .run(foreign, pendingNamespace, pendingKey);
+  });
   assertStartupRefused(root);
+  await assert.rejects(stat(join(root, 'checkpoints')), {code: 'ENOENT'});
+  assert.deepEqual(readStartupPending(root).body, foreign);
+});
+
+test('ordinary Host refuses an incomplete evidence key after a process stops with only the original binding published', async t => {
+  const root = await startupRoot(t);
+  const stopped = runStartup(root, 'before-key-material');
+  assert.equal(stopped.signal, 'SIGKILL', stopped.stderr);
+  const pending = readStartupPending(root);
+  assert.equal(pending.body.byteLength, pendingBytes);
   const directory = join(root, 'checkpoints');
-  await assert.rejects(stat(directory), {code: 'ENOENT'});
-  replacePending(own);
-  await mkdir(directory, {mode: 0o700});
-  await writeFile(join(directory, PRIVATE_EVIDENCE_BINDING_FILE), 'a retained binding without its material', {mode: 0o600});
+  const binding = join(directory, PRIVATE_EVIDENCE_BINDING_FILE);
+  const before = (await readdir(directory)).sort();
+  const originalBinding = await readFile(binding);
+  await assert.rejects(stat(join(directory, PRIVATE_EVIDENCE_KEY_FILE)), {code: 'ENOENT'});
   assertStartupRefused(root);
-  assert.deepEqual(await readdir(directory), [PRIVATE_EVIDENCE_BINDING_FILE]);
-  assert.deepEqual(readStartupPending(root).body, own);
+  assert.deepEqual((await readdir(directory)).sort(), before);
+  assert.deepEqual(await readFile(binding), originalBinding);
+  assert.deepEqual(readStartupPending(root), pending);
 });
 
 test('ordinary concurrent first setup across processes admits only one key generation', {timeout: 15000}, async t => {

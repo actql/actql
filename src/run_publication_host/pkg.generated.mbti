@@ -3200,6 +3200,8 @@ pub fn parse_client_cancellation_receipt_kind(String) -> ClientRunCancellationAc
 
 pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
 
+pub fn plan_client_content_evidence_startup(String, Bool, Bool) -> String?
+
 pub fn plan_client_content_key_directory(String, String, Bool, Bool, String) -> ClientContentKeyDirectoryPlan
 
 pub fn plan_fact_manifest_identity_cid(PlanFactManifestIdentity) -> String

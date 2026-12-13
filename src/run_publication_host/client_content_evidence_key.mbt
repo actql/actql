@@ -10,6 +10,21 @@ pub(all) enum ClientContentKeyDirectoryPlan {
 }
 
 ///|
+/// Choose the key file plan only after the Journal has checked its pending original.
+pub fn plan_client_content_evidence_startup(
+  kind : String,
+  pending : Bool,
+  can_finish : Bool,
+) -> String? {
+  match (kind, pending, can_finish) {
+    ("fresh", true, true) => Some("fresh")
+    ("retained", true, true) => Some("recovering")
+    ("retained", false, _) => Some("retained")
+    _ => None
+  }
+}
+
+///|
 pub fn plan_client_content_key_directory(
   mode : String,
   root_admission : String,
