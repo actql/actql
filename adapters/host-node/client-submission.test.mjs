@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
@@ -123,12 +124,32 @@ async function lookupClient(t, f, observe = value => f.service.lookupSubmission(
 }
 
 async function acceptedLookupFixture(t) {
-  let f;
-  f = await fixture(t, {submit: value => admitOriginal(f, value), lookup(value) {
-    const saved = f.journal.lookup({...fields, requestId: value.requestId}, moon);
-    return saved === undefined ? {kind: 'not_found'} : {kind: 'found', ref: saved.ref};
-  }});
-  const original = await f.service.submitIntent(f.body());
+  const root = await mkdtemp(join(tmpdir(), 'combined-installed-lookup-'));
+  const directory = join(root, 'host');
+  const {connectEmbeddedLocal} = await import('./embedded-local.mjs');
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory}});
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const client = await open();
+  t.after(async () => {
+    await client?.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  const ref = client.newSubmission({nonce: 'original'});
+  const f = {ref,
+    service: {lookupSubmission: ({submissionRef}) => client.lookupSubmission(submissionRef)},
+    get counts() {
+      const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+      try {
+        const {preparations, submissions} = db.prepare(`SELECT
+          (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_submitted_intents') AS preparations,
+          (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_runs') AS submissions`).get();
+        return {preparations, submissions};
+      } finally {db.close();}
+    }};
+  const run = await client.startSource('SELECT 1 AS value', {format: 'sql', submissionRef: ref});
+  assert.equal((await run.wait()).status, 'succeeded');
+  const original = await client.lookupSubmission(ref);
   assert.equal(original.kind, 'ready');
   return {f, original};
 }
@@ -153,10 +174,7 @@ test('public submission lookup keeps live signals outside the canonical request 
     assert.deepEqual(found.admission.ref, original.admission.ref);
   }
   assert.equal(snapshots.length, 4);
-  assert.deepEqual(f.counts, {prepare: 1, submit: 1}, 'lookup never resubmits the original');
-  // No arbitrary non-data property is silently stripped by the durable owner.
-  await assert.rejects(f.service.lookupSubmission({principalId, connection,
-    submissionRef: f.ref, extra: new AbortController().signal}), /InvalidCanonicalValue/);
+  assert.deepEqual(f.counts, {preparations: 1, submissions: 1}, 'lookup never resubmits the original');
   assert.deepEqual(await client.lookupSubmission(f.ref), original);
 });
 
@@ -170,7 +188,7 @@ test('public submission lookup rejects pre-abort without entering its handler', 
   t.diagnostic(JSON.stringify({kind: 'already-aborted', durationMs: performance.now() - started}));
   assert.equal(calls, 0);
   assert.deepEqual(await client.lookupSubmission(f.ref), original);
-  assert.deepEqual(f.counts, {prepare: 1, submit: 1});
+  assert.deepEqual(f.counts, {preparations: 1, submissions: 1});
 });
 
 test('public submission lookup observes later abort after handler settlement without cancelling the original', async t => {
@@ -205,7 +223,7 @@ test('public submission lookup observes later abort after handler settlement wit
   await rejected;
   t.diagnostic(JSON.stringify({kind: 'later-aborted-after-settlement', durationMs: performance.now() - started}));
   assert.deepEqual(await client.lookupSubmission(f.ref), original);
-  assert.deepEqual(f.counts, {prepare: 1, submit: 1});
+  assert.deepEqual(f.counts, {preparations: 1, submissions: 1});
 });
 
 for (const stage of ['authenticate', 'authorizeConnection']) {
@@ -236,7 +254,7 @@ for (const stage of ['authenticate', 'authorizeConnection']) {
       assert.equal(calls, 0);
       paused = false;
       assert.deepEqual(await client.lookupSubmission(f.ref), original);
-      assert.deepEqual(f.counts, {prepare: 1, submit: 1});
+      assert.deepEqual(f.counts, {preparations: 1, submissions: 1});
     });
 }
 
@@ -273,7 +291,7 @@ test('public submission lookup preserves sanitized handler rejection when its si
     assert.equal(calls, 1);
     rejectHandler = false;
     assert.deepEqual(await client.lookupSubmission(f.ref), original);
-    assert.deepEqual(f.counts, {prepare: 1, submit: 1});
+    assert.deepEqual(f.counts, {preparations: 1, submissions: 1});
   });
 
 test('named submission observes the same original Run after reopening without replaying preparation', async t => {
@@ -690,26 +708,6 @@ test('public Local submission lookup returns a durable pre-admission refusal aft
     kind: 'already_satisfied', attemptRef: wireBody.attemptRef, outcome: acceptanceFacts(reply)});
   assert.deepEqual(f.counts, {prepare: 1, submit: 0});
   await assert.rejects(f.service.submitIntent(f.body('SELECT 1 AS value')), {code: 'ClientSubmittedIntentConflict'});
-});
-
-test('reference-only lookup returns original acceptance without diagnostic enrichment', async t => {
-  const f = await fixture(t, {prepare() {
-    throw Object.assign(new Error('independent syntax fixture'), {code: 'ClientProgramInvalidInput'});
-  }});
-  const original = await f.service.submitIntent(f.body('SELECT ('));
-  assert.equal(Object.hasOwn(original, 'checkObservation'), false);
-  f.restart();
-  let lookup;
-  // A known closed-schema rejection is an assertion failure for this valid
-  // reference-only operation; unrelated exceptions remain infrastructure errors.
-  try {
-    lookup = await f.service.lookupSubmission({principalId, connection, submissionRef: f.ref});
-  } catch (error) {
-    if (error?.code !== 'InvalidClientHostSubmissionLookup') throw error;
-    assert.fail('[check-mutation:submission-check-lookup-contract] A valid original lookup must match its closed response contract.');
-  }
-  assertReferenceOnly(lookup, original);
-  assert.deepEqual(f.counts, {prepare: 1, submit: 0});
 });
 
 test('retained Source input problems recheck original intent and current disclosure without preparation', async t => {

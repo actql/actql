@@ -867,6 +867,30 @@ for (const [entrance, open] of Object.entries(entrances)) {
   });
 }
 
+test('reference-only lookup returns original acceptance without diagnostic enrichment', async t => {
+  const client = await submissionObservationClient(t, 'local', configurations.allowed);
+  const submissionRef = client.newSubmission();
+  let original;
+  await assert.rejects(client.startSource('SELECT missing AS n FROM accounts', {format: 'sql', submissionRef}), error => {
+    assert.equal(error.code, 'SubmissionNotAccepted');
+    original = frontierSDK.getSubmissionOutcome(error);
+    assert.equal(original.kind, 'not_accepted');
+    assert.deepEqual(original.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
+    assert.equal(Object.hasOwn(original, 'checkObservation'), false);
+    return true;
+  });
+  const reopened = await client.reopen();
+  let lookup;
+  try {
+    lookup = await reopened.lookupSubmission(submissionRef);
+  } catch (error) {
+    if (error?.code !== 'InvalidClientHostSubmissionOutcome') throw error;
+    assert.fail('[check-mutation:submission-check-lookup-contract] A valid original lookup must match its closed response contract.');
+  }
+  assert.deepEqual(lookup, original, '[check-mutation:submission-check-lookup-contract]');
+  client.assertNoExecution();
+});
+
 for (const [entrance, open] of Object.entries(entrances)) {
   test(`${entrance}: typed Requirement frontiers retain context and ignore presentation order`, async t => {
     let responses = 0;
