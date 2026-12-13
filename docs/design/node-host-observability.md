@@ -10,7 +10,7 @@ Native, Workers and hosted multi-tenant export are not supported by this adapter
 | Observation | Existing source | Projection boundary |
 | --- | --- | --- |
 | Pre-Run check verdict | Common checker through `prepareSource` | After check returns; no invented Run or valid Program CID |
-| Run admission | `client-request-journal.acceptDefinition` | After semantic admission commit; only a new admission initializes optional consumption |
+| Run admission | Combined Journal Run admission | After semantic admission commit; only a new admission initializes optional consumption |
 | Task activation/completion | `strategy` activation and checked completion | Bounded internal hook after the confirmed operation; no output handle passed to exporters |
 | Model physical attempt | MoonBit `model_execution` actual invoke / installed clock adapter | Paired physical facts around provider or preflight invoke; exact Owner attempt CID; no approval, capture, or replay time |
 | Source acquisition interval | Existing selected Source adapter `open` | Inclusive acquisition time, including its validation/retention; not an inferred HTTP/DB request count or transport-only latency |
@@ -39,7 +39,7 @@ context correlate that observation after actual row consumption. An unavailable
 or retired reader and queue loss remain explicit; they do not become zero usage.
 These logical counters exclude durable Store history, shared Host holdings and
 JavaScript heap/RSS, and supply neither capacity nor a physical cleanup receipt.
-Diagnostic-level `rows` observations copy only the selected request-Journal
+Diagnostic-level `rows` observations copy only the selected Journal
 reader's fixed owner, selection, kind, returned-row and unrelated-row counts.
 The existing ingress context accumulates these scalars into one terminal record,
 without a durable observation transaction per native read. Before acceptance,
@@ -75,13 +75,11 @@ Their `selected-returned` coverage does not count database rows visited, hidden
 aggregate work, other readers, parses or cache hits. A missing hook or lost record
 is unavailable coverage, never an observed zero or a completeness certificate.
 No row body, query, key or authentication material enters this projection.
-The request Journal hooks its actual prepared `client_requests` gets, including
-the two targeted reconciliation projections. Full-ref/full-row reads compare
-the selected namespace, authority scope and Run identity. Request-key, CID-only
-and partial-row reads retain their actual returned count but do not invent a
-complete unrelated-Run classification. A failed native get emits no empty-row
-fact. Startup aggregates, other Journal tables and Store/Checkpoint readers are
-outside this selected-reader coverage.
+The installed Host reports the selected rows returned by its Run-state
+observation. The event is scoped to the original Run definition and identifies
+its coverage as `selected-returned`. An observation built from a supplied
+settlement does not count as a Journal read. Startup aggregates and
+Store/Checkpoint readers are outside this selected-reader coverage.
 
 Run ID correlation reuses only a positively resolved immutable identifier under
 the complete namespace, authority-scope and Run-definition tuple in that same

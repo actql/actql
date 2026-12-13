@@ -832,11 +832,6 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
     await assert.rejects(stat(join(root, 'account', 'account.json')), {code: 'ENOENT'});
   } finally {assert.equal((await first.close()).pending, false);}
 
-  const legacy = newJournal();
-  try {
-    await assert.rejects(legacy.admitRootFormat(root), {code: 'LegacyHostRootFormat'});
-  } finally {assert.equal((await legacy.close()).pending, false);}
-
   const retained = newJournal();
   try {
     assert.equal(await retained.prepareCanonicalRoot(), 'retained');
@@ -1436,7 +1431,7 @@ async function accountFixture() {
   const root = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-account-'));
   const originals = {host: {}, installation: {root}, generation: {}, supplier() {}, moduleLifetime: import.meta};
   const journal = prepareOrdinaryHostJournal(originals);
-  await journal.admitRootFormat(root);
+  assert.equal(await journal.prepareCanonicalRoot(), 'fresh');
   const state = {};
   const current = () => journal.assertInitializationCurrent();
   let store: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined;

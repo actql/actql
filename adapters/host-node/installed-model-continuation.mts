@@ -26,7 +26,8 @@ import {selectedInferOriginalCurrentStateCodec,
   snapshotInferOriginalCurrentStateCodec as originalCurrentCodecLimits} from './infer-original-installation.mjs';
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {installHostRunAcceptance} from './client-checkpoints.mjs';
+import type {createCheckpointModelCustody} from './client-checkpoint-model-custody.mjs';
+import type {bindInstalledModelAuthorization} from './client-checkpoint-model-authorization.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
 import type {NodeModelResourceCutJournal, NodeModelRunEvidence, readNodeModelScopes, RestoredModelCall}
@@ -102,8 +103,7 @@ type OriginalPreparation = Readonly<{
   nodeInstallation: Parameters<Control['checkCheckedClientInferOriginalParkedStorageOrigin']>[6];
   metadataInstallation: Parameters<typeof selectedInferOriginalCurrentStateCodec>[0];
 }>;
-type InstalledModelCheckpoint = NonNullable<Awaited<ReturnType<typeof installHostRunAcceptance>>['checkpoints']>;
-type ModelJournalPort = NonNullable<Parameters<InstalledModelCheckpoint['modelAuthorization']>[0]['journalPort']>;
+type ModelJournalPort = NonNullable<Parameters<ReturnType<typeof bindInstalledModelAuthorization>>[0]['journalPort']>;
 type ModelContinuationJournalPort = ModelJournalPort & Pick<Journal, 'admitResume'> & Readonly<{
   modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
 }>;
@@ -162,9 +162,10 @@ type GateOptions = Readonly<{
   modelWaitingCheckpoint?: SelectedModelContinuationJournalPort['modelWaitingCheckpoint'];
 }>;
 type RetainedCutFacts = ReturnType<CheckpointCustody['originalModelStateSavedFacts']>;
-type StorageBinding = Awaited<ReturnType<InstalledModelCheckpoint['observeModelOriginalStorageBindingSelected']>>;
-type StateReceipt = Awaited<ReturnType<InstalledModelCheckpoint['retainOriginalModelStateSelected']>>;
-type StateObservation = Awaited<ReturnType<InstalledModelCheckpoint['confirmOriginalModelStateSavedSelected']>>;
+type ModelStateCustody = ReturnType<typeof createCheckpointModelCustody>;
+type StorageBinding = Awaited<ReturnType<ModelStateCustody['observeModelOriginalStorageBindingSelected']>>;
+type StateReceipt = Awaited<ReturnType<ModelStateCustody['retainOriginalModelStateSelected']>>;
+type StateObservation = Awaited<ReturnType<ModelStateCustody['confirmOriginalModelStateSavedSelected']>>;
 type StorageRead = Readonly<{storageBinding: StorageBinding; runDefinition: RunDefinition}>;
 type StateRead = StorageRead & Readonly<{receipt: StateReceipt}>;
 type ModelActivation = Readonly<{

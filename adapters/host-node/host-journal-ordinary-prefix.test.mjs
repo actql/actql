@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {join, dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -9,6 +10,7 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {localModuleGraphInputs} from '../../scripts/adapter-module-graph.mjs';
 import {initialControlPackageOriginal, renderInitialControlPackageOriginal}
   from '../../scripts/initial-control-package-images.mjs';
+import {localNodeModelHttpCopySources} from '../../scripts/local-node-package-inputs.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const entries = ['adapters/host-node/client-request-journal.mjs',
@@ -17,6 +19,7 @@ const entries = ['adapters/host-node/client-request-journal.mjs',
   'adapters/host-node/node-host-result-installation.mjs',
   'adapters/host-node/node-source-managed-installation.mjs',
   'adapters/host-node/source-managed-original-input.mjs',
+  'adapters/host-node/original-model-http-transport.mjs',
   'adapters/host-node/node-public-initial-control-bootstrap.cjs',
   'adapters/host-node/node-initial-control-installation.mjs',
   'adapters/host-node/initial-control-host-input.mjs'];
@@ -29,7 +32,13 @@ async function fixture(label, {replaceBeforeJournalCapture, managedCompute = fal
     prefix: 'actql-journal-ordinary-service-', label});
   const root = join(scratch.path, 'node_modules/@actql/local-node');
   const hostRoot = join(scratch.path, 'host');
+  const transportManifest = createRequire(import.meta.url).resolve('undici/package.json');
+  const {version: transportVersion} = JSON.parse(readFileSync(transportManifest, 'utf8'));
+  cpSync(dirname(transportManifest), join(scratch.path, 'node_modules/undici'), {recursive: true});
   const sources = new Map(closure.map(path => [path, readFileSync(join(repository, path))]));
+  for (const {path, source} of localNodeModelHttpCopySources) {
+    sources.set(path, readFileSync(join(repository, source)));
+  }
   // The actual SDK/Wire sources keep their own package scopes (# imports).
   // Their installed copies are also captured by the normal inventory writer.
   for (const name of ['sdk', 'client-wire']) {
@@ -57,8 +66,9 @@ async function fixture(label, {replaceBeforeJournalCapture, managedCompute = fal
   }
   sources.set('package.json', Buffer.from(JSON.stringify({name: '@actql/local-node',
     version: '1.0.0', type: 'module', dependencies: {
-      '@actql/sdk': '0.0.0-development', '@actql/client-wire': '0.0.0-development'},
+      '@actql/sdk': '0.0.0-development', '@actql/client-wire': '0.0.0-development', undici: transportVersion},
     exports: {'.': './index.mjs',
+      './_internal/model-http-transport': './adapters/host-node/original-model-http-transport.mjs',
       './_internal/initial-control-public-dispatch': './initial-control-public-dispatch.cjs'},
     files: ['index.mjs', 'initial-control-public-dispatch.cjs', 'adapters', 'packages']})));
   sources.set('index.mjs', Buffer.from('import delivery from "./initial-control-public-dispatch.cjs";'+
@@ -148,6 +158,11 @@ async function fixture(label, {replaceBeforeJournalCapture, managedCompute = fal
     }
     `}
     export {snapshotInitialControlHostInput as readInitialControlHostInput} from './initial-control-host-input.mjs';
+    ${replaceBeforeJournalCapture !== undefined ? `
+    import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
+    export const assertOriginalHostRequestJournalFacilityCurrent =
+      originalClientRequestJournalFacility.assertOriginalClientRequestJournalFacilityCurrent;
+    ` : `
     export {openClientRequestJournal as openOriginalHostRequestJournal,
       observeOriginalClientRequestJournalCustody as observeOriginalHostRequestJournalCustody,
       assertOriginalClientRequestJournalFacilityCurrent as assertOriginalHostRequestJournalFacilityCurrent}
@@ -157,6 +172,7 @@ async function fixture(label, {replaceBeforeJournalCapture, managedCompute = fal
       closePreparedLocalPublicationStoreOwnership as closeOriginalHostPublicationOwnership}
       from '../store-local/publication-store.mjs';
     export {admitHostRootFormat as admitOriginalHostRootFormat} from './host-root-format.mjs';
+    `}
     const root=${JSON.stringify(hostRoot)}; let originals;
     export function assertInitialControlHostPreparation(value) {
       if(!originals||['host','installation','generation','supplier','moduleLifetime']
@@ -262,7 +278,7 @@ test('ordinary Journal service detects a replaced original and restoration canno
   f.scratch.passed();
 });
 
-test('pre-namespace SQLite method originals cannot be replaced by the later namespace baseline', async () => {
+test('pre-namespace SQLite method originals are checked without a standalone Journal opener', async () => {
   for (const replaceBeforeJournalCapture of ['prepare', 'iterate']) {
     const f = await fixture('ordinary Journal pre-namespace SQLite operation original',
       {replaceBeforeJournalCapture});

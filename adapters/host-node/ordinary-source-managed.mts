@@ -15,12 +15,9 @@ import {createOrdinarySourceRunCustody} from './ordinary-source-run-custody.mjs'
 import {constructRequestDomain, createOrdinarySourceModelMaterials} from './ordinary-source-model-materials.mjs';
 import resourceRuntime from './ordinary-node-resource-runtime.cjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {localContractLimits} from './local-values-plan.mjs';
-import {assertOriginalClientRequestJournal} from './client-request-journal.mjs';
 import {retireNodeInferOriginalRead, finishNodeInferOriginalReadScopes} from './infer-operation.mjs';
 import {inferOriginalReadStartupCapacity} from './infer-original-installation.mjs';
 import {readInstalledModelExecution} from './installed-model.mjs';
-import {sourceAliasDataGeometry} from './source-alias-construction.mjs';
 
 import type {OrdinarySourceRun} from './ordinary-source-run-custody.mjs';
 import type {SourceProducerCustody} from './ordinary-source-producer-custody.mjs';
@@ -28,7 +25,6 @@ import type {OrdinarySourceRequestState, OriginalExplanationJournal} from './ord
 import type {OrdinaryModelMaterialsState} from './ordinary-source-model-materials.mjs';
 import type {SourceReaderChild} from './ordinary-source-reader.mjs';
 import type {installedEffectModelPreparation} from './installed-effect-managed-run.mjs';
-import type {openClientRequestJournal} from './client-request-journal.mjs';
 
 type InstalledEffectModelRun = Parameters<typeof installedEffectModelPreparation>[0];
 type KeyedEffectPreparation = NonNullable<InstalledEffectModelRun['keyedPreparation']> & Readonly<{
@@ -40,7 +36,6 @@ type ModelCoordinate = readonly [stage: number, input: number, task: number];
 type RequestSnapshot = Readonly<{
   kind: string; input: unknown; parameters?: unknown; stopBefore?: unknown; readOnly?: unknown; executionProfile?: unknown;
 }>;
-type RequestJournal = ReturnType<typeof openClientRequestJournal>;
 type StaticPlanLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number;
   acquiredPlanAuthorization?: Readonly<{connection: () => boolean; accountMetadata: () => unknown;
     retainEgress(assertCurrent: () => void): void}>}>;
@@ -49,11 +44,6 @@ type StaticExplanationVisitor<Value> = (wires: StaticExplanationWires, assertCur
 type VerifyOriginalPolicy = (subject: unknown, options: Readonly<{signal: AbortSignal | undefined}>) => unknown;
 type StaticModelInstallation = Parameters<typeof readInstalledModelExecution>[2];
 type ModelExecutionRuntime = Parameters<typeof readInstalledModelExecution>[0];
-type EffectExplanationCapture = ReturnType<typeof runtimeCore>['publicationControl']['captureOriginalEffectRunPlan'];
-type EffectPlanEvidence = Parameters<EffectExplanationCapture>[3];
-type EffectExplanationFacts = Readonly<{
-  prepared: object; allowed: unknown; definition: unknown; runDefinition: Parameters<EffectExplanationCapture>[1];
-}>;
 type FundedRequest = Readonly<{
   kind: string | undefined; prepared: object;
   originalInputs: Readonly<{environment: unknown; parameters: undefined; parametersCursor: unknown}>;
@@ -81,12 +71,6 @@ type RequestComputationRuntime = Readonly<{
   clientProgramRequestParametersOriginal(parent: unknown, receipt: object): unknown;
   clientProgramPrepareRequestProgramModuleBody(parent: unknown, receipt: object, admission: unknown,
     retainedRelationOutput: boolean, invocation: unknown, maxWork: number | undefined): unknown;
-}>;
-type RequestEffectExplanationRuntime = Readonly<{
-  clientProgramTryCaptureEffectRunExplanation?(parent: unknown, receipt: object, allowed: unknown,
-    definition: unknown, maxBytes: number, maxNodes: number, maxDepth: number, maxWork: number): unknown;
-  clientProgramEffectRunExplanationWires?(scope: unknown, definition: unknown): unknown;
-  clientProgramDiscardEffectRunExplanation?(scope: unknown, definition: unknown, abandoned: boolean): unknown;
 }>;
 type RequestModelGraphRuntime = Readonly<{
   clientProgramPrepareRequestProviderModelGraph?(parent: unknown, receipt: object, occurrence: unknown,
@@ -242,7 +226,7 @@ type EffectBorrowMethods = NonNullable<OrdinarySourceRequestState['effectBorrowM
   }>;
 type State = OrdinarySourceRequestState & OrdinaryModelMaterialsState & {
   context: Readonly<{
-    runtime: SourceOccurrenceRuntime & RequestComputationRuntime & RequestEffectExplanationRuntime &
+    runtime: SourceOccurrenceRuntime & RequestComputationRuntime &
       RequestModelGraphRuntime & RequestRunRuntime & Partial<EffectBorrowMethods> &
       Parameters<typeof checkedPreparation>[0];
     environment?: unknown; preparedEnvironment?: unknown;
@@ -1311,75 +1295,6 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       current();
       return constructEffectMaterials(prepared, request, 'clientProgramIssueRequestEffectJournalMaterials',
         [allowed, definition, identity]) as object;
-    },
-    captureEffectRunExplanation<Evidence extends EffectPlanEvidence>(prepared: object, request: object, facts: EffectExplanationFacts,
-        readEvidence: (budget: number) => Evidence | undefined, journal: RequestJournal, hasIntent: boolean) {
-      current();
-      assertOriginalClientRequestJournal(journal);
-      const budget = journal.originalExplanationContextLimit();
-      if (budget === undefined) return undefined;
-      const producer = producerForRequest(request), state = producer?.preparation;
-      if (state?.preparationFailed) throw state.preparationFailure;
-      const methods = state?.effectBorrowMethods;
-      if (state === undefined || state.prepared !== prepared || facts.prepared !== prepared ||
-          state.compilationKind !== 'effectful' || state.holder === undefined ||
-          methods === undefined || state.preparing || state.adopting || state.originalExplanation !== undefined ||
-          methods.clientProgramEffectPreparationInputRead(state.holder) !== prepared) fail('ForeignInstalledSourceProducer');
-      const moon = state.context.runtime;
-      const capture = moon.clientProgramTryCaptureEffectRunExplanation;
-      const read = moon.clientProgramEffectRunExplanationWires;
-      const discard = moon.clientProgramDiscardEffectRunExplanation;
-      if (typeof capture !== 'function' || typeof read !== 'function' ||
-          typeof discard !== 'function') return undefined;
-      const selected = constructRequestDomain(state, () => {
-        const {maxNodes, maxDepth} = localContractLimits;
-        const scope = checked(capture(state.parent, producer!.receipt, facts.allowed, facts.definition,
-          budget, maxNodes, maxDepth, 10000));
-        if (scope === undefined) return undefined;
-        // Own the cleanup token before any canonical-wire getter or current check.
-        const original: NonNullable<State['originalExplanation']> = state.originalExplanation = Object.seal({scope, definition: facts.definition,
-          plan: undefined, factsWire: undefined, contextWire: undefined, invocationTemplateWire: undefined,
-          offered: false, acknowledged: false, returning: false, databaseClosed: false, journal,
-          methods: Object.freeze({returnCapture: discard})});
-        const wires = checked(read(scope, facts.definition));
-        if (!Array.isArray(wires) || wires.length !== 5 ||
-            wires.some(wire => typeof wire !== 'string' || wire.length === 0)) fail('InvalidClientRunExplanationOriginal');
-        const [compiledPlanWire, planViewWire, factsWire, contextWire, invocationTemplateWire] = wires;
-        current();
-        if (producerForRequest(request) !== producer || producer!.preparation !== state ||
-            state.prepared !== prepared || state.originalExplanation !== original ||
-            methods.clientProgramEffectPreparationInputRead(state.holder) !== prepared) fail('ForeignInstalledSourceProducer');
-        original.plan = Object.freeze({compiledPlanWire, planViewWire});
-        const evidence = readEvidence(budget);
-        // Measure the exact JSON without emitting a new copy. The submitted
-        // intent has a fixed 71-byte CID, counted here before the Journal adds it.
-        const candidate = Object.freeze({...evidence,
-          ...(hasIntent ? {submittedIntentCid: facts.runDefinition.identity} : {})});
-        const fits = evidence !== undefined && sourceAliasDataGeometry(candidate).jsonBytes <= BigInt(budget) &&
-          Buffer.byteLength(compiledPlanWire) + Buffer.byteLength(planViewWire) + Buffer.byteLength(factsWire) +
-            Buffer.byteLength(contextWire) + Buffer.byteLength(invocationTemplateWire) <= budget;
-        current();
-        if (producerForRequest(request) !== producer || producer!.preparation !== state ||
-            state.originalExplanation !== original ||
-            methods.clientProgramEffectPreparationInputRead(state.holder) !== prepared) fail('ForeignInstalledSourceProducer');
-        if (!fits) return undefined;
-        original.factsWire = factsWire;
-        original.contextWire = contextWire;
-        original.invocationTemplateWire = invocationTemplateWire;
-        const ticket = runtimeCore(state.context.runtime).publicationControl.captureOriginalEffectRunPlan(
-          original, facts.runDefinition, facts.prepared, evidence);
-        return Object.freeze({ticket, evidence});
-      });
-      if (selected === undefined && state.originalExplanation !== undefined) {
-        // The sizing frame and its wires have unwound before this return can
-        // restore the original working charge.
-        constructRequestDomain(state, () => {
-          if (!disposeOriginalExplanation(state, true)) fail('InstalledExplanationAdmissionCleanupPending');
-        });
-        current();
-        if (producerForRequest(request) !== producer || producer!.preparation !== state) fail('ForeignInstalledSourceProducer');
-      }
-      return selected;
     },
     admitEffectMaterials(prepared: object, request: object, wire: string, runDefinitionCid: string,
         compilation: unknown, identity: unknown, features: readonly unknown[]) {

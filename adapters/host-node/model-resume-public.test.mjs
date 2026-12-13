@@ -147,6 +147,18 @@ function readCombinedModelRun(f) {
   } finally {database.close();}
 }
 
+function directModelCancellationCustody(f) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const run = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    assert.ok(run);
+    const rows = database.prepare(`SELECT namespace, record_key, revision, hex(body) AS body
+      FROM actql_records WHERE namespace IN ('client_cancellations', 'client_model_call_originals',
+        'client_model_call_settlements') ORDER BY namespace, record_key`).all();
+    return {rows, head: JSON.parse(Buffer.from(run.body)).cancellation_head};
+  } finally { database.close(); }
+}
+
 function combinedWaitingClosure(f, ref) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
   try {
@@ -837,49 +849,37 @@ for (const transport of ['local', 'https']) {
 
   for (const commitLoss of ['before', 'after']) {
     test(`public Model ${transport}: sent unknown retains original cancellation after ${commitLoss} final COMMIT reply loss`, async t => {
-      // This control inspects the independent legacy cancellation fence and receipt.
-      const f = await fixture(t, {transport, commitLoss, immediate: true, legacyFence: true});
+      const f = await fixture(t, {transport, commitLoss, immediate: true});
       const entered = f.phase('sent-unknown', {providerReplyLoss: 'crash'}, 77);
       assert.equal(entered.boundary, 'provider_response_lost');
       // The send process exits before it can observe public Run state. Bind
       // its captured ref to the already-written original inventory, rather
       // than inventing a state response for the crashed process.
-      const original = {ref: entered.ref, runId: f.journal().scopes[0].run_id};
+      const original = {ref: entered.ref, runId: JSON.parse(readCombinedModelRun(f).run_definition).run_id};
       assert.equal(typeof original.runId, 'string');
       assertSends(f, ['alpha']);
-      assert.deepEqual(slotStates(f.journal()), ['EnteredUnknown']);
+      assert.deepEqual(combinedModelCalls(f, 1), ['EnteredUnknown']);
       const lost = f.phase('cancel-commit-loss', {providerReplyLoss: 'crash'});
       assertSameRun(original, lost);
       assert.equal(lost.status, 'needs_reconciliation', 'unresolved call cannot become cancelled');
-      const retainedRun = f.journal().runs[0];
-      assert.equal(retainedRun.status, 'needs_reconciliation');
-      assert.equal(JSON.parse(retainedRun.run_state_wire).status, 'needs_reconciliation');
       const cancelRef = f.read('cancel-ref.json');
       const expected = commitLoss === 'before' ? {kind: 'unknown', cancelRef}
         : {kind: 'found', cancellation: {ref: original.ref, cancelRef,
           kind: 'accepted', revision: cancelRef.expectedRevision + 1}};
       assert.deepEqual(lost.cancellationRecovery.first, expected);
       assert.deepEqual(lost.cancellationRecovery.second, expected);
-      const snapshot = cancellationCustody(f);
-      assert.equal(snapshot.issued, 1);
-      assert.equal(snapshot.operations.length, 1);
-      assert.equal(snapshot.requested, commitLoss === 'after' ? 1 : 0);
-      if (commitLoss === 'after') assert.deepEqual(
-        JSON.parse(snapshot.operations[0].outcome_wire), expected.cancellation);
-      else assert.equal(snapshot.operations[0].outcome_wire, null);
-      const attempts = f.journal().attempts;
-      assert.equal(attempts.length, 1);
-      assert.equal(attempts[0].state, 'EnteredUnknown');
-      assert.equal(f.journal().fences.length, 1);
+      const snapshot = directModelCancellationCustody(f);
+      assert.equal(Boolean(snapshot.head), commitLoss === 'after');
+      assert.equal(snapshot.rows.filter(row => row.namespace === 'client_cancellations').length,
+        commitLoss === 'after' ? 1 : 0);
+      assert.deepEqual(combinedModelCalls(f, 1), ['EnteredUnknown']);
       const lookup = f.phase('lookup-cancel-commit-loss', {expectedModelUnknown: true});
       assertSameRun(original, lookup);
       assert.equal(lookup.status, 'needs_reconciliation');
       assert.deepEqual(lookup.cancellationRecovery.first, expected);
       assert.deepEqual(lookup.cancellationRecovery.second, expected);
-      assert.deepEqual(cancellationCustody(f), snapshot);
-      assert.deepEqual(f.journal().attempts, attempts, 'lookup cannot settle an unknown provider response');
-      assert.deepEqual(f.journal().runs[0], retainedRun, 'restart cannot reopen the settled restoration');
-      assert.equal(f.journal().fences.length, 1);
+      assert.deepEqual(directModelCancellationCustody(f), snapshot,
+        'lookup cannot rewrite the original cancellation or settle an unknown provider response');
       assertSends(f, ['alpha']);
     });
   }

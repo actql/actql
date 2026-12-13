@@ -1,6 +1,5 @@
 import {composeInstalledSourceEnvironment, readInstalledSourceEnvironment,
   admitInstalledSourceFinalEnvironment, readInstalledHostEnvironment} from './installed-funded-environment.mjs';
-import {bindNodeRequestRunStatus} from './client-run-state.mjs';
 import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {createInstalledHostServices, installedSourceConfigurationReader,
@@ -33,7 +32,7 @@ import {createHash, createPublicKey, randomBytes, randomUUID} from 'node:crypto'
 import type {BinaryLike} from 'node:crypto';
 import type {InstalledRemoteHostOptions} from '../../packages/local-node/http-host.d.ts';
 import type {HostInstallation} from '../../packages/local-node/index.d.ts';
-import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
+import type {HostJournalOriginals, ValuesEpochOptions} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
 import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
@@ -48,18 +47,14 @@ import {isClientSubmitRejection, validClientConnection} from '../../packages/cli
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody,
-  assertOriginalClientRequestJournalFacilityCurrent}
-  from './client-request-journal.mjs';
-// The selected startup captures these exact existing Owner operations from
-// this namespace. An export alone supplies neither admission nor authority.
-export {openClientRequestJournal as openOriginalHostRequestJournal,
-  observeOriginalClientRequestJournalCustody as observeOriginalHostRequestJournalCustody,
-  assertOriginalClientRequestJournalFacilityCurrent as assertOriginalHostRequestJournalFacilityCurrent};
+import type {openClientRequestJournal} from './client-request-journal.mjs';
+import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
+// Keep the startup's correspondence check against the original native operations.
+export const assertOriginalHostRequestJournalFacilityCurrent =
+  originalClientRequestJournalFacility.assertOriginalClientRequestJournalFacilityCurrent;
 import {installNodeClientSubmission, issueNodeClientSubmissionEpoch, nodeSubmissionScopeCurrent} from './client-submission.mjs';
 import type {NodeValuesSourceSubmissionOriginal, NodeValuesSubmissionOriginal} from './client-submission.mjs';
-import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-format.mjs';
-export {admitHostRootFormat as admitOriginalHostRootFormat};
+import {rejectLegacyHostControlRoot} from './host-root-format.mjs';
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
 import {bindNodeValuesPublicationInstallation, RunObservationRefusal,
@@ -76,7 +71,8 @@ import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.m
 import {physicalContentReadWindowBytes, observeOriginalLocalPublisherDatabase}
   from '../store-local/publication-store.mjs';
 import {installNodeClientRunStart} from './client-run-start.mjs';
-import {installNodeClientEffectRun, installNodeEffectCompiler} from './client-effect-run.mjs';
+import {installNodeEffectCompiler} from './client-effect-compiler.mjs';
+import type {installNodeClientEffectRun} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
 import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
@@ -328,7 +324,6 @@ type OrdinarySourceArgs<Method extends keyof OrdinarySourceInstallation> =
   Parameters<Extract<OrdinarySourceInstallation[Method], (...args: never[]) => unknown>>;
 type OrdinaryFundedArgs = OrdinarySourceArgs<'fundedPreparation'>;
 type OrdinaryStaticEffectArgs = OrdinarySourceArgs<'withOriginalStaticEffectExplanation'>;
-type OrdinaryEffectExplanationArgs = OrdinarySourceArgs<'captureEffectRunExplanation'>;
 type OrdinaryEffectMaterialArgs = OrdinarySourceArgs<'admitEffectMaterials'>;
 type OrdinaryModelMaterialArgs = OrdinarySourceArgs<'prepareModelMaterials'>;
 type OrdinaryModelBindingArgs = OrdinarySourceArgs<'prepareModelBinding'>;
@@ -336,7 +331,6 @@ type EffectPlanOptions = Parameters<typeof prepareInstalledEffectManagedPlanRun<
 type UpdateOriginalInstallation = Parameters<typeof installUpdateTargetOriginals>[0];
 type EffectRunInstallation = Parameters<typeof installNodeClientEffectRun>[0];
 type EffectDefinitionPreparation = NonNullable<EffectRunInstallation['prepareDefinition']>;
-type EffectDefinitionExplanation = NonNullable<EffectRunInstallation['captureDefinitionExplanation']>;
 type FundedSubmitPreparation = NonNullable<Parameters<typeof installNodeClientProgramPreparation>[0]['getFundedPreparation']>;
 type InstalledSubmitPreparation = ReturnType<typeof installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>>;
 type RestoreSubmitOriginals = Pick<Parameters<typeof installNodeClientProgramPreparation>[0],
@@ -346,7 +340,6 @@ type EffectComputationInput = Parameters<typeof openAcquiredEffectComputation>[0
 type EffectRecoveryOptions = Parameters<typeof recoverAdmittedEffectRun>[0];
 type RecoveredEffect = Awaited<ReturnType<typeof recoverAdmittedEffectRun>>;
 type LocalCheckpointAnswer = ReturnType<typeof createLocalCheckpointAnswer>;
-type EffectRunOwner = ReturnType<typeof installNodeClientEffectRun>;
 type EffectExecute = EffectRunInstallation['execute'];
 type EffectExecutionFacts = Parameters<EffectExecute>[0] &
   Readonly<{retained?: ReturnType<ClientJournal['lookupRunDefinition']>}>;
@@ -378,7 +371,6 @@ type EffectTargetReadOriginals = Pick<TargetReadOptions, 'signal' | 'allowDefer'
   resume?: SourceReadResume; activeResume?: Pick<SourceReadResume, 'assertCurrent'> | Pick<ModelEffectResume, 'assertCurrent'>;
   observeCancellation?: ReturnType<ClientJournal['observeRunCancellation']>;
 }>;
-type RestoredEffectOriginal = Awaited<ReturnType<EffectRunOwner['restoreRetainedPreparation']>>;
 type EffectRestoration = Partial<ReturnType<ReturnType<typeof installUpdateTargetOriginals>['restoreRun']>>;
 type EffectRetirementResult = Awaited<ReturnType<typeof retireCompletedEffectfulCapture>>;
 type LoadedEffect = NonNullable<Awaited<ReturnType<typeof loadInstalledEffects>> |
@@ -623,15 +615,13 @@ type LocalInstallationSnapshot = Omit<LocalInstallationInput, 'calendarArtifact'
   effectProfilePaths?: LocalInstallationInput['effectProfilePaths'];
 };
 type SnapshotLeaseFactory = Parameters<typeof installLocalSnapshotStore>[0];
-type EmbeddedHostFault = NonNullable<Parameters<typeof installHostRunAcceptance>[0]['authorization']>['faultInjection'] &
+type EmbeddedHostFault = InstalledCheckpointAuthorization['faultInjection'] & ValuesEpochOptions &
   Readonly<{
     localSnapshotStoreFactory?(input: Readonly<{
       key: string; bytes: number; frame: number; parentDirectory: string; signal?: AbortSignal;
     }>): ReturnType<SnapshotLeaseFactory>;
-    submissionEpochTtlMs?: NonNullable<Parameters<typeof openClientRequestJournal>[1]>['submissionEpochTtlMs'];
-    submissionEpochNow?: NonNullable<Parameters<typeof openClientRequestJournal>[1]>['submissionEpochNow'];
   }>;
-type EmbeddedHostAuthorization = Omit<NonNullable<Parameters<typeof installHostRunAcceptance>[0]['authorization']>, 'faultInjection'> &
+type EmbeddedHostAuthorization = Omit<InstalledCheckpointAuthorization, 'faultInjection'> &
   Readonly<{siteKey?: string; faultInjection?: EmbeddedHostFault}>;
 type EmbeddedEffectSite = Omit<ReturnType<typeof createInstalledEffectSite>, 'queryTableBindings' | 'queryTableWriteAccesses'> &
   Readonly<{
@@ -669,8 +659,6 @@ type EmbeddedHostPreparation = Readonly<{
     principalId: string, hostCurrent?: () => void) => ReturnType<typeof createInstalledHostServices>;
   retainHostJournalPreparation: (root: string, principalId: string, journalDirectory: string) => void;
   prepareHostJournal: () => Promise<SelectedHostJournal>;
-  admitRootFormat: SelectedHostJournal['admitRootFormat'];
-  openRequestJournal: SelectedHostJournal['openRequestJournal'];
   openCanonicalValuesInstallation: OpenCanonicalValuesInstallation;
   prepareResultPublication: () => Promise<SelectedHostResult>;
   resultReadWorkspace: (runtime: BootstrapRuntime) => ReturnType<typeof createLocalResultReadWorkspace>;
@@ -729,9 +717,6 @@ type EmbeddedHostPreparation = Readonly<{
     prepared: object) => readonly (readonly [stage: number,
     input: number, task: number])[] | undefined;
   selectManagedDomainSourceInput: (runtime: PreparationRuntime, prepared: object, identity: unknown, stage: number, sourceIndex: number) => unknown;
-  captureEffectRunExplanation: (runtime: PreparationRuntime,
-    facts: OrdinaryEffectExplanationArgs[2],
-    readEvidence: Parameters<EffectDefinitionExplanation>[1], journal: OrdinaryEffectExplanationArgs[4], hasIntent: OrdinaryEffectExplanationArgs[5]) => ReturnType<EffectDefinitionExplanation>;
   prepareManagedEffectPlanRun: (runtime: PreparationRuntime,
     facts: EffectPlanOptions["facts"],
     selection: EffectPlanOptions['selection'], inputs: EffectPlanOptions['inputs'] & {sourceProfile?: EffectPlanOptions['sourceProfile']},
@@ -965,7 +950,7 @@ import {installPreparedProjectMockEffects, observeInstalledMockEffectResources}
 import {installedRuntimeBundleCid} from './source-profile-json.mjs';
 import {initializeOrdinaryMockAccount, mockAccountDirectory, prepareOrdinaryMockAccountSubjects}
   from './ordinary-mock-account.mjs';
-import {ordinaryHostJournalInstallation} from './ordinary-host-journal.mjs';
+import {isCanonicalJournalOpenFailure, ordinaryHostJournalInstallation} from './ordinary-host-journal.mjs';
 import {bindInstalledManagedSources, prepareConfiguredSourceInputs, prepareConfiguredSourceMember}
   from './installed-managed-source.mjs';
 import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun, finishInstalledEffectModelScope,
@@ -1059,9 +1044,6 @@ import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 export {
   openLocalPublicationStore as openOriginalHostPublicationStore,
   assertOriginalLocalPublicationStoreFacilityCurrent as assertOriginalHostPublicationStoreFacilityCurrent,
-  prepareLocalPublicationStoreOwnership as prepareOriginalHostPublicationOwnership,
-  assertOriginalPreparedLocalPublicationStoreOwnership as assertOriginalHostPublicationOwnershipCurrent,
-  closePreparedLocalPublicationStoreOwnership as closeOriginalHostPublicationOwnership,
 } from '../store-local/publication-store.mjs';
 import {prepareHostJournalInstallation} from './node-host-journal-installation.mjs';
 import {prepareHostResultPublicationInstallation} from './node-host-result-installation.mjs';
@@ -1072,13 +1054,13 @@ import type {installLocalSnapshotStore} from
 import {installCombinedCheckpointReads} from './client-checkpoint-review.mjs';
 import {createAuthorizationDecisionBudget} from '../host-common/authorization-gate.mjs';
 import {admitInstalledCheckpointSettings, checkpointSigner, hasInstalledCheckpointOptions, hasInstalledCheckpointSettings,
-  installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
+  openInstalledEffectCheckpointAuthorization, type InstalledCheckpointAuthorization, type installHostRunAcceptance,
   selectInstalledCheckpointProfile, installedCheckpointLimits, signedCheckpointProofs, withCombinedCheckpointDecision,
   withCombinedEffectDecision,
   hasInstalledHostDecider, installedHostDeciderOptions} from './client-checkpoints.mjs';
 import type {EffectAuthorizationJournal} from './client-checkpoints.mjs';
 import {ExecutionAuthorizationError, requireAuthorizedDispatch} from '../host-common/authorization-gate.mjs';
-import {checkpointRoles, installedEffectApprovalClaims, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
+import {checkpointRoles, installedEffectApprovalClaims, trustedReviewers, type EffectTarget} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
 import {installClientStaticEffectExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
@@ -3715,15 +3697,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           [textTime, true, true, true, true, calendarArtifact !== undefined, false], localContractLimits,
           {parent, input}) as ReturnType<InstalledModelRestoreArgs[4]> & ReturnType<typeof control.admitStoredClientInferRunOriginal>);
 
-  function installSubmissionPreparation(configured?: Readonly<{journal?: ClientJournal; restore: RestoreSubmitOriginals}>,
-      allowEffects = configured !== undefined && effectInstallation !== undefined,
-      explanationJournal: OrdinaryFundedArgs[4] = configured?.journal) {
+  function installSubmissionPreparation(restore: RestoreSubmitOriginals, allowEffects: boolean,
+      explanationJournal: OrdinaryFundedArgs[4]) {
     return installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>({moon, environment, valuesMaxRows,
       allowEffects,
       getFundedPreparation: (request, selected, verifier, signal) =>
         preparation.fundedPreparation(request, selected, verifier, signal, explanationJournal) as ReturnType<FundedSubmitPreparation>,
       verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2],
-      restoreInferOriginal: restoreInstalledInferOriginal(false), ...configured?.restore});
+      ...restore});
   }
   function installStaticOperations(connection: (request: HostConnectionInput) => boolean,
       accountMetadata: (request: HostRequest<'plan' | 'static-explanation'>) => boolean | undefined,
@@ -4611,7 +4592,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         ? {effectTarget: effectInstallation?.targetReadAuthorization}
         : {effectTargets: installedEffect.effects.filter(effect =>
           effect.targetReadAuthorization !== undefined).map(effect => ({
-          selectors: effect.effectSelectors as NonNullable<Parameters<typeof installHostRunAcceptance>[0]['effectTargets']>[number]['selectors'], authorization: effect.targetReadAuthorization!}))}),
+          selectors: effect.effectSelectors as EffectTarget['selectors'], authorization: effect.targetReadAuthorization!}))}),
       ...(sourceCheckpointInventory !== undefined
         ? {sources: sourceCheckpointInventory.sources, sourceInventory: sourceCheckpointInventory}
         : sourceProfile?.sources === undefined &&
@@ -5076,7 +5057,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
       }
     }
-    prepareSubmit = installSubmissionPreparation({restore: {restoreInferOriginal: restoreInstalledInferOriginal(textTimeEnabled)}},
+    prepareSubmit = installSubmissionPreparation({restoreInferOriginal: restoreInstalledInferOriginal(textTimeEnabled)},
       effectInstallation !== undefined, local.journal);
     const authorizeStaticPlan = (request: HostConnectionInput) =>
       hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
@@ -9377,9 +9358,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const failure = await retainInstalledHostInitializationFailure(cause,
       {initialControl: preparation.initialControl});
     const retained = retainInstalledHostRuntimeFailure(failure, retireModelRuntime);
-    // Use the owned carrier through finalization, not the original exception's
-    // potentially effectful cleanup getters. Only completed duties expose it.
-    if (retained === failure && failure.cleanupHandle.status().pending === false) throw cause;
+    // Preserve the cleanup carrier until its owner finishes. Once complete,
+    // report a combined Journal acquisition failure as a Host open failure.
+    if (retained === failure && failure.cleanupHandle.status().pending === false) {
+      throw isCanonicalJournalOpenFailure(cause) ? failure : cause;
+    }
     throw retained;
   }
 }
@@ -9590,27 +9573,14 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   let resultReadWorkspace: ReturnType<typeof createLocalResultReadWorkspace> | undefined;
   let hostJournal: SelectedHostJournal | undefined;
   let hostJournalClose: SelectedHostJournal['close'] | undefined;
-  let hostJournalOpen: SelectedHostJournal['openRequestJournal'] | undefined;
-  let hostJournalOpenValues: SelectedHostJournal['openCanonicalValuesInstallation'];
+  let hostJournalOpenValues: SelectedHostJournal['openCanonicalValuesInstallation'] | undefined;
   let valuesInstallationFlight: ReturnType<OpenCanonicalValuesInstallation> | undefined;
   let valuesPublication: Awaited<ReturnType<Awaited<ReturnType<OpenCanonicalValuesInstallation>>['openPublisher']>> | undefined;
-  let hostJournalCloseValues: SelectedHostJournal['closeValuesJournal'];
+  let hostJournalCloseValues: SelectedHostJournal['closeValuesJournal'] | undefined;
   let closeSelectedValuesJournal: (() => Promise<Readonly<{pending: boolean}>>) | undefined;
   let hostJournalOwnership: SelectedHostJournal['publicationOwnership'] | undefined;
   let hostJournalFlight: Promise<SelectedHostJournal> | undefined;
-  let hostJournalAdmitRootFormat: SelectedHostJournal['admitRootFormat'] | undefined;
   let hostJournalOpenAttempted = false;
-  function openSelectedHostJournal<Args extends unknown[], Journal>(
-      open: ((...args: Args) => Journal) | undefined, args: Args): Journal {
-    assertInitialControlHostPreparation(originals);
-    if (hostJournalOpenAttempted || hostJournal === undefined || typeof open !== 'function') {
-      throw clientOperationError('HostJournalPreparationUnavailable');
-    }
-    // Claim the original attempt before entering its factory. A partial open
-    // stays with this owner and cannot try another Journal format.
-    hostJournalOpenAttempted = true;
-    return Reflect.apply(open, hostJournal, args);
-  }
   let mockAnswers: InstalledMockAnswers | undefined;
   let mockModelProfile: unknown;
   let mockModelProfileRetire: BootstrapRuntime['clientProgramRetireMockProfile'];
@@ -9778,8 +9748,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (pending === undefined || !Object.hasOwn(pending, 'value') || pending.value !== false) {
         throw clientOperationError('HostJournalInstallationCleanupPending');
       }
-      hostJournal = hostJournalClose = hostJournalOpen = hostJournalOwnership = undefined;
-      hostJournalAdmitRootFormat = hostJournalOpenValues = hostJournalCloseValues = undefined;
+      hostJournal = hostJournalClose = hostJournalOwnership = undefined;
+      hostJournalOpenValues = hostJournalCloseValues = undefined;
       valuesInstallationFlight = undefined;
       hostJournalFlight = undefined;
       record.hostJournal = undefined;
@@ -9976,11 +9946,9 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         if (typeof hostJournalClose !== 'function') {
           throw clientOperationError('HostJournalInstallationCleanupPending');
         }
-        hostJournalOpen = original.openRequestJournal;
         hostJournalOpenValues = original.openCanonicalValuesInstallation;
         hostJournalCloseValues = original.closeValuesJournal;
         hostJournalOwnership = original.publicationOwnership;
-        hostJournalAdmitRootFormat = original.admitRootFormat;
         const current = original.assertCurrent;
         if (typeof current !== 'function') {
           throw clientOperationError('HostJournalPreparationUnavailable');
@@ -9990,16 +9958,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         return original;
       });
       return hostJournalFlight;
-    },
-    admitRootFormat(root: string) {
-      assertInitialControlHostPreparation(originals);
-      if (hostJournal === undefined || typeof hostJournalAdmitRootFormat !== 'function') {
-        throw clientOperationError('HostJournalPreparationUnavailable');
-      }
-      return Reflect.apply(hostJournalAdmitRootFormat, hostJournal, [root]);
-    },
-    openRequestJournal(directory: string, options: Parameters<SelectedHostJournal['openRequestJournal']>[1]) {
-      return openSelectedHostJournal(hostJournalOpen, [directory, options]);
     },
     openCanonicalValuesInstallation(...args: Parameters<OpenCanonicalValuesInstallation>) {
       assertInitialControlHostPreparation(originals);
@@ -10384,17 +10342,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         throw clientOperationError('ForeignInstalledSourcePreparation');
       }
       return preparation.prepareManagedComputeRun(runtime, prepared, request, sourceProfile, prepareInvocation, captureJournal);
-    },
-    captureEffectRunExplanation(runtime: PreparationRuntime, facts: OrdinaryEffectExplanationArgs[2],
-        readEvidence: Parameters<EffectDefinitionExplanation>[1], journal: OrdinaryEffectExplanationArgs[4],
-        hasIntent: OrdinaryEffectExplanationArgs[5]) {
-      const manager = sourceManaged ?? computeManaged;
-      if (runtime !== moon || manager === undefined) throw clientOperationError('ForeignInstalledComputePreparation');
-      if (typeof manager.captureEffectRunExplanation !== 'function') return undefined;
-      (sourceManaged === undefined ? assertManagedComputeInstallationCurrent :
-        assertSourceManagedInstallationCurrent)(manager, originals);
-      return manager.captureEffectRunExplanation(facts.prepared,
-        originalSourceManagedHostRequest(originals, facts.prepared), facts, readEvidence, journal, hasIntent);
     },
     prepareManagedEffectPlanRun(runtime: PreparationRuntime, facts: EffectPlanOptions['facts'],
         selection: EffectPlanOptions['selection'],

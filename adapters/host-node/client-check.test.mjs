@@ -29,6 +29,8 @@ import {installNodeClientCheck} from './client-check.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from
   './embedded-local.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
+import {createInstalledEffectSite} from './installed-effect-site.mjs';
+import {configuration as modelConfiguration} from '../../scripts/fixtures/installed-infer-fixture.mjs';
 import {selectInstalledHostEnvironment} from './installed-host-policy.mjs';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
 import {canonicalJson as sdkCanonicalJson, connectInProcess} from '../../packages/sdk/host-port.mjs';
@@ -6155,6 +6157,12 @@ async function checkOnlyEffectEnvironment() {
   return canonicalText(body);
 }
 
+function checkOnlyEffectSite(environmentWire, onEffect, onResume) {
+  return createInstalledEffectSite({environmentWire,
+    prepareManagedPlan: onEffect, prepareCaptured: onEffect,
+    prepareRecovered: onResume, prepareJournalRecovery: onResume});
+}
+
 // Actual installed providers are observed separately from Run admission.
 for (const entrance of ['local', 'http']) {
   test(`${entrance}: installed scoped authoring checks and supplementation execute only on explicit start`, async t => {
@@ -6174,9 +6182,9 @@ for (const entrance of ['local', 'http']) {
       llm: {transport: () => [{providerId: 'models/authoring-fixture',
         validatePrompt: () => false,
         invoke() {modelCalls++; throw new Error('UnexpectedAuthoringModelExecution');}}]},
-      effectInstallation: {environmentWire: await checkOnlyEffectEnvironment(),
-        execute() {effectCalls++; throw new Error('UnexpectedAuthoringEffectExecution');},
-        resume() {resumes++; throw new Error('UnexpectedAuthoringEffectResume');}}};
+      effectInstallation: checkOnlyEffectSite(await checkOnlyEffectEnvironment(),
+        () => {effectCalls++; throw new Error('UnexpectedAuthoringEffectExecution');},
+        () => {resumes++; throw new Error('UnexpectedAuthoringEffectResume');})};
     const configuration = {...configurations.allowed, seedAuthoringRows: true};
     const client = entrance === 'local' ? await localClient(t, configuration, installed)
       : await httpClient(t, configuration, undefined, installed);
@@ -6414,9 +6422,9 @@ for (const entrance of ['local', 'http']) {
       llm: {transport: () => [{providerId: 'models/protected-authoring-fixture',
         validatePrompt: () => false,
         invoke() {modelCalls++; throw new Error('UnexpectedProtectedAuthoringModelExecution');}}]},
-      effectInstallation: {environmentWire: await checkOnlyEffectEnvironment(),
-        execute() {effectCalls++; throw new Error('UnexpectedProtectedAuthoringEffectExecution');},
-        resume() {effectCalls++; throw new Error('UnexpectedProtectedAuthoringEffectResume');}}};
+      effectInstallation: checkOnlyEffectSite(await checkOnlyEffectEnvironment(),
+        () => {effectCalls++; throw new Error('UnexpectedProtectedAuthoringEffectExecution');},
+        () => {effectCalls++; throw new Error('UnexpectedProtectedAuthoringEffectResume');})};
     const clients = [];
     for (const configuration of [configurations.absent, configurations.denied, configurations.undecidable]) {
       clients.push(entrance === 'local' ? await localClient(t, configuration, installed)
@@ -6477,13 +6485,23 @@ for (const entrance of ['local', 'http']) {
     effectEnvironment.host_policy_profile = JSON.parse(hostEnvironment).host_policy_profile;
     delete effectEnvironment.evidence_bundle_cid;
     effectEnvironment.evidence_bundle_cid = contentCid(effectEnvironment);
-    const installed = {llm: {transport: () => [{providerId: 'models/diagnostic-fixture',
-      validatePrompt: () => false,
-      invoke() {modelCalls++; throw new Error('UnexpectedDiagnosticModelExecution');}}]},
-    effectInstallation: {environmentWire: canonicalText(effectEnvironment),
-      execute() {effectCalls++; throw new Error('UnexpectedDiagnosticEffectExecution');},
-      resume() {resumes++; throw new Error('UnexpectedDiagnosticEffectResume');}}};
-    const client = await submissionFixtureClient(t, entrance, configurations.denied, installed);
+    const model = modelConfiguration(JSON.parse(hostEnvironment));
+    const installed = {modelInstallation: model.installation,
+      llm: {transport: () => [{providerId: 'models/packed',
+        validatePrompt: () => false,
+        invoke() {modelCalls++; throw new Error('UnexpectedDiagnosticModelExecution');}}]},
+      effectInstallation: checkOnlyEffectSite(canonicalText(effectEnvironment),
+        () => {effectCalls++; throw new Error('UnexpectedDiagnosticEffectExecution');},
+        () => {resumes++; throw new Error('UnexpectedDiagnosticEffectResume');})};
+    const signedAuthorization = () => {
+      const privateKey = generateKeyPairSync('ed25519').privateKey.export({type: 'pkcs8', format: 'pem'});
+      const publicKey = generateKeyPairSync('ed25519').publicKey.export({type: 'spki', format: 'pem'});
+      return {accountConfiguration: submissionFixtureAccount,
+        hostKey: {keyId: 'authoring-host', privateKey},
+        reviewers: [{keyId: 'authoring-reviewer', reviewerId: 'authoring-reviewer', principalId: owner, publicKey}]};
+    };
+    const client = entrance === 'local' ? await localClient(t, configurations.denied, installed)
+      : await httpClient(t, configurations.denied, undefined, {...installed, authorization: signedAuthorization()});
     const program = {version: 'actql/0.1', id: 'installed-rejection',
       params: {n: {type: 'number'}},
       stages: [{id: 'main', inputs: {rows: {connector: 'crm/main', resource: 'r', view: 'v'}},

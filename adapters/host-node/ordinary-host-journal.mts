@@ -57,8 +57,7 @@ type ValuesInstallation = Readonly<{
   adoptedAuthorization: ValuesAuthorization;
   retainedStandardSourceAdopted: boolean;
 }>;
-type ValuesEpochOptions = Pick<NonNullable<Parameters<typeof openClientRequestJournal>[1]>,
-  'submissionEpochNow' | 'submissionEpochTtlMs'>;
+export type ValuesEpochOptions = Readonly<{submissionEpochNow?: () => number; submissionEpochTtlMs?: number}>;
 type RootAdmission = Awaited<ReturnType<typeof admitHostRootFormat>>;
 type CanonicalRootAdmission = 'fresh' | 'retained';
 type PublicationEvidence = NonNullable<Awaited<ReturnType<typeof preparePrivateEvidenceKeyInstallation>>>;
@@ -72,6 +71,12 @@ type OpenFailure = Readonly<{
   primaryFailure?: unknown;
   cleanupErrors?: unknown[];
 }>;
+const canonicalJournalOpenFailures = new WeakSet<object>();
+
+export function isCanonicalJournalOpenFailure(cause: unknown): boolean {
+  return cause !== null && typeof cause === 'object' && canonicalJournalOpenFailures.has(cause);
+}
+
 type OrdinaryJournalView = Readonly<{
   assertCurrent(): undefined;
   close(): Promise<CloseState>;
@@ -284,11 +289,14 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
     if (selectedJournal !== undefined) return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
     selectedJournal = kind;
     const work = Promise.resolve().then(async () => {
+      let acquiring = false;
       try {
         // Hold the same exclusion through physical acquisition and cleanup.
         await retainOwnership(kind === 'values' ? 'canonical' : 'legacy-format');
         current(); openAttempted = true;
+        acquiring = true;
         const opened = acquire();
+        acquiring = false;
         current();
         return opened;
       } catch (cause) {
@@ -302,6 +310,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
           primaryFailure?: unknown; cleanupErrors?: unknown[];
         } = Object.assign(new Error('InstalledHostJournalCleanupPending', {cause}),
           {code: 'InstalledHostJournalCleanupPending', cleanupPending: true});
+        if (kind === 'values' && acquiring) canonicalJournalOpenFailures.add(error);
         // The already-open Publisher still depends on this child. Its
         // original exclusion is released by the outer Host after Store close.
         error.cleanupHandle = kind === 'values'

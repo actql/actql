@@ -343,17 +343,18 @@
   }
   function bindJournalServiceNamespace(original: JournalService, namespace: unknown, journal: CallbackTable<JournalCallback>): JournalDisposition | undefined {
     if (original !== journalService || original.phase !== 'native-bound') journalUnavailable();
-    // Small component namespaces can omit the Journal. They retain only their
-    // original initial-control qualification; no partial Journal is issued.
-    if (Object.values(journal).some(value => typeof value !== 'function')) return undefined;
+    if (typeof journal.current !== 'function') return undefined;
     // Compare against the pre-namespace capture, not only the namespace's own
     // later baseline. Constructor equality alone cannot preserve method originals.
     assertJournalServiceNativeCurrent(original);
-    if (apply(journal.current!, namespace,
+    if (apply(journal.current, namespace,
       [original.native!.DatabaseSync, original.native!.StatementSync, original.native!.bindings]) !== undefined) {
       journalUnavailable();
     }
     assertJournalServiceNativeCurrent(original);
+    // The installed Host supplies the correspondence check and opens the
+    // combined Journal through its own owner. It supplies no standalone opener.
+    if (Object.values(journal).some(value => typeof value !== 'function')) return undefined;
     const temporaryDirectory = original.temporaryDirectory!;
     original.namespace = namespace;
     const recipe = original.recipe;

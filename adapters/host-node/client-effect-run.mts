@@ -1,15 +1,14 @@
-// Physical Host composition for the shared Effect compiler and Run owner.
-// The request journal applies MoonBit's atomic start decisions. This adapter
+// Standalone Run owner retained by the direct Request Journal fixtures.
+// The supplied journal applies MoonBit's atomic start decisions. This adapter
 // never schedules Effect apply or interprets a provider's unknown outcome.
-import {randomUUID} from 'node:crypto';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-export {openClientRequestJournal} from './client-request-journal.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {issuedEffectSetReceiptWires} from
   '../host-common/effect-receipt-custody.mjs';
 import {installNodeClientRunStart} from './client-run-start.mjs';
 import {originalModelRunWire} from './installed-model-originals.mjs';
-import {sampleOriginalQueryTime} from './query-evaluation-clock.mjs';
+import {installNodeEffectCompiler, effectCompilerLimits as limits,
+  effectRunDenied as denied, effectRunExpired as expired} from './client-effect-compiler.mjs';
 
 import type {WireConnection, WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
 import type {openClientRequestJournal} from './client-request-journal.mjs';
@@ -20,7 +19,7 @@ type Journal = Pick<ReturnType<typeof openClientRequestJournal>, 'admitOrLookupD
   'originalSubmittedIntent' | 'recordReconciliationState' | 'lookupReconciliationState' | 'markPreDispatchFailure'>;
 type DefinitionOptions = Parameters<Journal['admitOrLookupDefinition']>[1];
 type Retained = NonNullable<ReturnType<Journal['resolveDefinition']>>;
-type RunDefinition = NonNullable<Retained['runDefinition']>;
+export type RunDefinition = NonNullable<Retained['runDefinition']>;
 type AdmissionMaterial = NonNullable<Retained['runAdmissionEvidence']>;
 type OriginalIntent = ReturnType<Journal['originalSubmittedIntent']>;
 type Publication = Parameters<Journal['admitOrLookupDefinition']>[3] &
@@ -62,7 +61,7 @@ type Runtime = Readonly<{
   Parameters<Journal['originalSubmittedIntent']>[2] & Parameters<Journal['reserveDispatch']>[2] &
   Parameters<Journal['reservePhysicalStart']>[2] & Parameters<Journal['lookupDefinition']>[1];
 type MaybePromise<Value> = Value | PromiseLike<Value>;
-type ResultPolicy = NonNullable<AdmissionMaterial['resultPolicyOriginal']>;
+export type ResultPolicy = NonNullable<AdmissionMaterial['resultPolicyOriginal']>;
 type UpdateOriginals = ReturnType<typeof installUpdateTargetOriginals>;
 type ReserveOriginal = Parameters<UpdateOriginals['captureRun']>[1];
 type CapturedPrepared = Parameters<UpdateOriginals['validatePreparedOriginal']>[2];
@@ -70,8 +69,8 @@ type UpdateSelection = Partial<Pick<ReturnType<UpdateOriginals['restoreRun']>,
   'updateTargetSelections' | 'assertUpdateSelectionCurrent'>>;
 type RetainedUpdateMaterial = Parameters<UpdateOriginals['restoreRun']>[0];
 type RunUpdateEvidence = Parameters<UpdateOriginals['validateRun']>[0]['evidence'];
-type QueryTime = Readonly<{queryTimePreparation?: unknown; queryTime?: unknown}>;
-type Policy = Readonly<{createdAt: string; expiresAt: string; executionContextCid: string; hostPolicyCid: string}>;
+export type QueryTime = Readonly<{queryTimePreparation?: unknown; queryTime?: unknown}>;
+export type Policy = Readonly<{createdAt: string; expiresAt: string; executionContextCid: string; hostPolicyCid: string}>;
 type Accept = Readonly<{prepared: unknown; authorityScopeCid: string; requestId: string; namespaceId: string;
   principalId: string; connection: WireConnection; lookupExpiresAt: string; submission?: DefinitionOptions['submission']}>;
 type RequestFacts = Pick<Accept, 'prepared' | 'authorityScopeCid' | 'requestId'>;
@@ -115,15 +114,6 @@ type Installation<Value> = Readonly<{moon: Runtime; publicationControl?: Publica
   now?: () => string;
 }>;
 
-const limits = Object.freeze({maxWireBytes: 1000000, maxNodes: 100000,
-  maxDepth: 100});
-const denied = (): Error => Object.assign(new Error('ClientEffectRunDenied'),
-  {code: 'ClientEffectRunDenied'});
-const expired = (ref?: WireRunRef) => Object.assign(new Error('ClientEffectRunExpired'),
-  {code: 'ClientEffectRunExpired', ref});
-const unsupported = () => Object.assign(new Error('ClientProgramUnsupported'),
-  {code: 'ClientProgramUnsupported'});
-
 // Optional checked preparation DATA on this exact per-handle compiler thunk.
 // The selected Request already funded its one borrowed slot before returning
 // this tuple. It is never an Account decision, current proof or dispatch grant.
@@ -148,99 +138,9 @@ function checkInitialEffectPreparation(value: InitialPreparation, prepared: unkn
       moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunAuthorization(value.allowed)) !== evidence.authorization) throw denied();
 }
 
-type EffectCompilerInstallation = Pick<Installation<unknown>, 'moon' | 'validateInstallation' |
+export type EffectCompilerInstallation = Pick<Installation<unknown>, 'moon' | 'validateInstallation' |
   'updateTargetOriginals' | 'inferPlanFor' | 'resultPolicyOriginalFor'> &
   Readonly<{control: Publication; now(): string}>;
-
-export function installNodeEffectCompiler({moon, control, validateInstallation, updateTargetOriginals,
-  inferPlanFor, resultPolicyOriginalFor, now}: EffectCompilerInstallation) {
-  const queryTimeNames = ['clientProgramEffectRequiresQueryTime',
-    'clientProgramPrepareEffectQueryTime', 'clientProgramQueryTimeCreatedAt',
-    'clientProgramBindEffectQueryTime', 'clientProgramRestoreEffectQueryTimePreparation',
-    'clientProgramQueryTimeContext'];
-  const queryTimePorts = queryTimeNames.map(name => Object.getOwnPropertyDescriptor(moon, name)?.value);
-  const hasQueryTime = queryTimePorts.some(value => value !== undefined);
-  if (hasQueryTime && queryTimePorts.some(value => typeof value !== 'function')) {
-    throw new TypeError('InvalidClientEffectRunInstallation');
-  }
-  const queryTimeCall = (index: number, args: readonly unknown[]): unknown => Reflect.apply(queryTimePorts[index], moon, args);
-  const queryTimeRequired = (prepared: unknown) => {
-    if (!hasQueryTime) return false;
-    const required = checked(queryTimeCall(0, [prepared, limits.maxNodes, limits.maxNodes]));
-    if (typeof required !== 'boolean') throw denied();
-    return required;
-  };
-  const restoreQueryTime = (required: boolean, prepared: unknown, allowed: unknown, definition: unknown,
-    identity: unknown, retainedPreparation?: unknown): QueryTime => {
-    if (!required) return {};
-    const queryTimePreparation = retainedPreparation ?? checked(queryTimeCall(4,
-      [prepared, allowed, definition, identity]));
-    const queryTime = retainedPreparation === undefined
-      ? queryTimeCall(5, [queryTimePreparation])
-      : checked(queryTimeCall(3, [queryTimePreparation, prepared, allowed, definition, identity]));
-    if (queryTime === undefined) throw denied();
-    return {queryTimePreparation, queryTime};
-  };
-  const compilations = new WeakMap<object, unknown>();
-  const contentPolicies = new WeakMap<object, ResultPolicy>();
-  const compile = (prepared: unknown, policyFor = resultPolicyOriginalFor) => {
-    if (prepared === null || typeof prepared !== 'object') throw denied();
-    let compilation = compilations.get(prepared) ?? updateTargetOriginals?.compilationFor(prepared);
-    if (compilation !== undefined) {
-      validateInstallation?.({prepared, compilation});
-      return compilation;
-    }
-    const infer = inferPlanFor?.(prepared);
-    let contentPolicy;
-    if (infer === undefined && typeof moon.clientProgramEffectSerializationOccurrences === 'function' &&
-        moon.clientProgramEffectAcquisitionCount(prepared) === 0 &&
-        moon.clientProgramEffectSerializationOccurrences(prepared).length > 0) {
-      contentPolicy = policyFor?.(prepared);
-    }
-    let outcome;
-    if (contentPolicy !== undefined) {
-      if (contentPolicy?.kind !== 'data_policy' || typeof contentPolicy.cid !== 'string' ||
-          typeof contentPolicy.wire !== 'string' ||
-          typeof moon.clientProgramCompileLocalEffectsWithSourceFreePolicyBody !== 'function') {
-        throw new TypeError('InvalidHostResultDataPolicy');
-      }
-      outcome = moon.clientProgramCompileLocalEffectsWithSourceFreePolicyBody(prepared,
-        contentPolicy.cid, contentPolicy.wire, limits.maxWireBytes, limits.maxNodes, limits.maxDepth);
-    } else outcome = infer === undefined
-      ? moon.clientProgramCompileLocalEffects(prepared)
-      : Array.isArray(infer)
-        ? moon.clientProgramCompileLocalEffectsWithInfers(prepared, infer)
-        : moon.clientProgramCompileLocalEffectsWithInfer(prepared, infer);
-    if (moon.clientProgramEffectCompilationIssueCode(outcome) ===
-        'unsupported_program') throw unsupported();
-    compilation = checked(outcome);
-    if (contentPolicy !== undefined) contentPolicies.set(prepared, contentPolicy);
-    validateInstallation?.({prepared, compilation});
-    compilations.set(prepared, compilation);
-    return compilation;
-  };
-  const issue = (prepared: unknown, namespaceId: string, identity: unknown, policy: Policy,
-      requiresQueryTime: boolean, compiled: Compile) => {
-    const queryTimePreparation = requiresQueryTime
-      ? checked(queryTimeCall(1, [prepared, identity, sampleOriginalQueryTime()]))
-      : undefined;
-    const createdAt = queryTimePreparation === undefined ? policy.createdAt
-      : queryTimeCall(2, [queryTimePreparation]) as string;
-    const resultPolicyOriginal = contentPolicies.get(prepared as object) ?? resultPolicyOriginalFor?.(prepared);
-    const compilation = compiled();
-    const allowed = checked(moon.clientProgramIssueAllowedEffectRun(
-      compilation, policy.executionContextCid, policy.hostPolicyCid, policy.expiresAt));
-    const definition = checked(moon.clientProgramIssueEffectRunDefinition(
-      allowed, namespaceId, randomUUID(), createdAt, policy.expiresAt));
-    const queryTime = queryTimePreparation === undefined ? undefined
-      : checked(queryTimeCall(3, [queryTimePreparation, prepared, allowed, definition, identity]));
-    if (!moon.clientProgramEffectRunStartCurrent(allowed, definition, now())) throw expired();
-    const runDefinition = control.originalCheckedClientEffectPublication(allowed, definition, limits)
-      .runDefinition as RunDefinition;
-    return {queryTimePreparation, queryTime, resultPolicyOriginal, compilation, allowed, definition, runDefinition};
-  };
-  return Object.freeze({compile, issue, queryTimeRequired, restoreQueryTime});
-}
 
 export function installNodeClientEffectRun<Value>({moon,
   publicationControl: control = runtimeCore(moon).publicationControl,

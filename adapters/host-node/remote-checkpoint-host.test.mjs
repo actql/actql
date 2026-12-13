@@ -1,9 +1,7 @@
-import {writeSyntheticHistoricalHeldQuery} from '../../scripts/fixtures/synthetic-historical-held-query.mjs';
-import {writeSyntheticHistoricalHeldValues} from '../../scripts/fixtures/synthetic-historical-held-values.mjs';
 // The installed Remote Host with Run-acceptance protection, driven through
 // the public Client over HTTPS: allow, deny and missing configuration,
-// immediate Host answers, and a held request that is reviewed, answered and
-// resumed by the Host. The packed, multi-process acceptance is
+// immediate Host answers, and approval and recovery of admitted Runs.
+// The packed, multi-process acceptance is
 // scripts/test-packed-client-checkpoint.mjs.
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
@@ -11,9 +9,8 @@ import {nodeTestArguments} from '../../scripts/test-execution.mjs';
 import {observeEffectInput} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {assertPartialEffectSeedExit} from './fixtures/effect-crash-evidence.mjs';
 import {referenceEffectManagedFixture} from './fixtures/reference-effect-managed.fixture.mjs';
-import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.fixture.mjs';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
-import fsPromises, {access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from
+import fsPromises, {access, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from
   'node:fs/promises';
 import {constants as fsConstants, readFileSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:https';
@@ -26,8 +23,7 @@ import test, {after} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {types as utilTypes} from 'node:util';
 import {errorMonitor} from 'node:events';
-import {connect, RequestHeld, explainRequestLookup, explainSubmission, explainRequestCancellation,
-  getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
+import {connect, getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {resumeControlOperationRef} from '../../packages/client-wire/index.mjs';
 import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
@@ -35,7 +31,7 @@ import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {openEffectLedger} from './effect-ledger.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 import {localContractLimits, localOutputLimits} from './local-values-plan.mjs';
-import {exportPinnedEffectInput, preparePinnedEffectSourceHoldings,
+import {preparePinnedEffectSourceHoldings,
   preparePinnedEffectSourceSet, retainPinnedEffectDependencyPayloads}
   from './effect-input-export.mjs';
 import {verifyPinnedEffectPlan} from './effect-plan-verify.mjs';
@@ -676,7 +672,6 @@ const tokens = new Map([['owner-token', owner],
   ['reader-token', 'reader-principal'],
   ['stranger-token', 'stranger-principal']]);
 
-const historicalFixtureWriters = new WeakMap();
 
 // Fixture server shutdown does not acknowledge its Host's physical cleanup.
 // Retain the same Host after refusal and join overlapping calls to its flight.
@@ -890,48 +885,6 @@ test('Remote Host fixture retains its same close owner after refusal and joins o
     error.errors[0] === failing && error.errors[1] === retryFailure);
 });
 
-test('Remote Host fixture selects the seeded replacement once and retains it through pending close', async () => {
-  const original = new Error('OriginalReplacementCleanupPending');
-  const confirmed = Object.freeze({pending: []});
-  const events = [];
-  let initialCloses = 0, replacementCloses = 0, selections = 0, acknowledged = false;
-  const initial = {async close() {initialCloses++; events.push('initial-close');}};
-  const replacement = {async close() {
-    assert.equal(this, replacement);
-    replacementCloses++; events.push('replacement-close');
-    if (!acknowledged) throw original;
-    return confirmed;
-  }};
-  const foreign = {async close() {assert.fail('A pending original must not switch Hosts');}};
-  let current = initial;
-  const close = remoteHostClose({
-    closeAllConnections() {events.push('connections-close');},
-    close(done) {events.push('server-close'); queueMicrotask(done);},
-  }, () => {selections++; return current;});
-  // The real historical writer closes its first Host before opening its
-  // replacement. The fixture's eventual close must select that replacement.
-  await current.close();
-  current = replacement;
-  const first = close();
-  assert.equal(close(), first);
-  await assert.rejects(first, error => error === original);
-  assert.equal(initialCloses, 1);
-  assert.equal(replacementCloses, 1);
-  assert.deepEqual(events,
-    ['initial-close', 'connections-close', 'server-close', 'replacement-close']);
-  current = foreign;
-  acknowledged = true;
-  const retry = close();
-  assert.equal(close(), retry);
-  assert.equal(await retry, confirmed);
-  await close();
-  assert.equal(selections, 1);
-  assert.equal(initialCloses, 1);
-  assert.equal(replacementCloses, 2);
-  assert.deepEqual(events,
-    ['initial-close', 'connections-close', 'server-close', 'replacement-close', 'replacement-close']);
-});
-
 async function remoteHost(t, authorization, {directory,
   effectInstallation, effectProfilePath, connectorTable, sourceProfilePath, sourceProfilePaths, resolveSourceSecret, beforeDispatch,
   hostCapacityPolicy, httpObserver, observation, singleRequestConnections = false} = {}) {
@@ -947,7 +900,7 @@ async function remoteHost(t, authorization, {directory,
     authorization, effectInstallation, effectProfilePath, connectorTable, sourceProfilePath, sourceProfilePaths, resolveSourceSecret,
     hostCapacityPolicy, observation,
   });
-  let host = await openHost().catch(error => {
+  const host = await openHost().catch(error => {
     const failure = error.primaryFailure ?? error.cause ?? error;
     t.diagnostic(JSON.stringify({phase: 'open_host', code: error.code,
       primaryCode: failure.code, primaryName: failure.name,
@@ -956,28 +909,6 @@ async function remoteHost(t, authorization, {directory,
       frames: failure.stack?.split('\n').slice(1, 5)}));
     throw error;
   });
-  const seedHistorical = async originals => {
-    assert.equal(sourceProfilePaths, undefined);
-    await host.close();
-    const authored = [];
-    for (const [index, original] of originals.entries()) {
-      if (sourceProfilePath !== undefined) {
-        assert.equal(originals.length, 1, 'Only one finite historical Source original is authored');
-        authored.push(await writeSyntheticHistoricalHeldQuery({directory: join(root, 'state'),
-          document: original.document, requestId: original.requestId, authorization,
-          sourceProfile: JSON.parse(await readFile(sourceProfilePath, 'utf8')),
-          runtimeRootUrl: new URL('../../', import.meta.url),
-          effectEnvironmentWire: effectInstallation?.environmentWire}));
-        continue;
-      }
-      authored.push(await writeSyntheticHistoricalHeldValues({directory: join(root, 'state'),
-        document: original.document, requestId: original.requestId, authorization, mode: 'remote',
-        append: index !== 0, runtimeRootUrl: new URL('../../', import.meta.url),
-        effectEnvironmentWire: effectInstallation?.environmentWire}));
-    }
-    host = await openHost();
-    return authored;
-  };
   const responses = [];
   const server = createServer({key: tlsKey, cert: tlsCertificate},
     (request, response) => {
@@ -1002,11 +933,7 @@ async function remoteHost(t, authorization, {directory,
   const endpoint = `https://127.0.0.1:${server.address().port}/`;
   const options = token => ({mode: 'remote', endpoint, token,
     durability: 'durable'});
-  const as = async token => {
-    const client = await connect(options(token));
-    if (token === 'owner-token') historicalFixtureWriters.set(client, seedHistorical);
-    return client;
-  };
+  const as = token => connect(options(token));
   return {as, options, dispatches: () => dispatches, responses, close};
 }
 
@@ -1160,9 +1087,10 @@ function readTableJournal(directory, read) {
 }
 
 async function withTableCatalogHost(t, directory, fixture, resumeAfterAnswer, action, observe) {
-  const {accountConfiguration, connectorTable, effectProfilePath} = fixture;
+  const {accountConfiguration, connectorTable, effectProfilePath, checkpointTtlMs} = fixture;
   const host = await remoteHost(t, protectedHost(undefined, {
     accountConfiguration, resumeAfterAnswer, reviewReaders: ['reviewer-principal'], observe,
+    ...(checkpointTtlMs === undefined ? {} : {checkpointTtlMs}),
   }), {directory, ...(fixture.installTable === false ? {} : {connectorTable, effectProfilePath})});
   const clients = [];
   try {
@@ -1176,6 +1104,38 @@ async function withTableCatalogHost(t, directory, fixture, resumeAfterAnswer, ac
     finally {await host.close();}
   }
 }
+
+test('HTTPS expiry retires a Table capture after reopen without dispatch', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+  const directory = await mkdtemp(join(scratch, 'table-expiry-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const assertCombinedJournal = observeConfiguredSourceJournal(t);
+  const fixture = {...await tableCatalogFixture(directory, owner, 'succeeded'),
+    checkpointTtlMs: 1000};
+  await withTableCatalogHost(t, directory, {...fixture, installTable: false}, false,
+    as => as('owner-token'));
+  const {ref, checkpoint} = await withTableCatalogHost(t, directory, fixture, false, async as => {
+    const submitter = await as('owner-token');
+    const run = await submitter.startSource(fixture.document, {format: 'json',
+      submissionRef: submitter.newSubmission({nonce: 'table-capture-expiry'})});
+    await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+    const [checkpoint] = (await (await as('reviewer-token')).checkpoints()).items;
+    assert.equal(checkpoint.kind, 'effect_set');
+    return {ref: run.ref, checkpoint};
+  });
+  const holdings = join(directory, 'state', 'publication', 'physical-holdings');
+  assert.ok((await readdir(holdings)).length > 0);
+  await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+  t.mock.timers.setTime(Date.parse(checkpoint.expiresAt));
+  await withTableCatalogHost(t, directory, fixture, true, async as => {
+    const run = await (await as('owner-token')).attach(ref);
+    assert.deepEqual(run.ref, ref);
+    await waitFor(async () => ['failed', 'cancelled'].includes((await run.status()).status));
+  });
+  assert.deepEqual(await readdir(holdings), []);
+  await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+  assertCombinedJournal(join(directory, 'state'));
+});
 
 for (const [terminalStatus, sharedSource] of [['succeeded', false], ['failed', false], ['succeeded', true]]) {
   const catalogTest = sharedSource
@@ -2257,132 +2217,6 @@ test('signed HTTPS refuses a root with both existing Journal layouts', async t =
   assert.deepEqual(await Promise.all(originals.map(path => readFile(path))), before);
   assert.deepEqual(sqliteOpens.slice(firstOpen), []);
 });
-
-test('a synthetic historical held request is reviewed, answered and resumed by the Host',
-  async t => {
-    const resumeFailures = [];
-    const directory = await mkdtemp(join(scratch, 'held-reviewer-restart-'));
-    let host;
-    t.after(async () => {
-      await host?.close();
-      await rm(directory, {recursive: true, force: true});
-    });
-    const authorization = protectedHost('delegate', {faultInjection(name, detail) {
-      if (name === 'resume_failed' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(detail?.code ?? '')) {
-        resumeFailures.push(detail.code);
-      }
-    }});
-    let submissionPosts = 0;
-    host = await remoteHost(t, authorization, {directory, httpObserver: {
-      response(request) {
-        if (request.method === 'POST' && request.url === '/actql/client/0.1/submit-intent') {
-          submissionPosts++;
-        }
-      },
-    }});
-    let client = await host.as('owner-token');
-    await historicalFixtureWriters.get(client)([{requestId: 'held-a', document}]);
-    const held = await client.lookupRequest('held-a');
-    assert.equal(held.kind, 'held');
-    assert.equal(held.state, 'waiting_checkpoint');
-    assert.equal(host.dispatches(), 0);
-    // The original can be observed repeatedly. This historical observation
-    // cannot authorize risk restart without a current submitted reference;
-    // the SDK's separate public-name domain does not relabel its identity.
-    assert.deepEqual(await client.lookupRequest('held-a'), held);
-    await assert.rejects(client.startSource(document, {format: 'json', requestId: 'held-a', unresolvedHistory: held}),
-      {code: 'SubmissionReferenceRequired'});
-    // The separate same-submitted-identity test below preserves the actual
-    // changed-intent conflict control; missing restart reference is not that evidence.
-    const changed = JSON.parse(document);
-    changed.stages[0].steps[0].values.rows = [{id: 9}];
-    await assert.rejects(client.startSource(JSON.stringify(changed), {format: 'json', requestId: 'held-a', unresolvedHistory: held}),
-      {code: 'SubmissionReferenceRequired'});
-    const waitingLookup = await client.lookupRequest('held-a');
-    assert.equal(waitingLookup.state, 'waiting_checkpoint');
-    const waitingExplanation = explainRequestLookup(waitingLookup);
-    assert.equal(waitingExplanation.preparationState, 'waiting_checkpoint', '[check-mutation:request-held-public]');
-    assert.equal(explainRequestLookup(held).preparationState, 'waiting_checkpoint');
-    assert.deepEqual(waitingExplanation.next, {operation: 'lookupRequest', requestId: 'held-a',
-      lookupContext: {endpoint: host.options('owner-token').endpoint, scopeRef: client.profile.scopeRef}});
-    assert.equal(explainRequestLookup({...waitingLookup}), undefined);
-
-    let reviewer = await host.as('reviewer-token');
-    const reader = await host.as('reader-token');
-    const {items: [summary]} = await reviewer.checkpoints();
-    assert.equal(summary.checkpointCid, held.checkpoint.checkpointCid);
-    assert.equal(summary.subject.requestId, 'held-a');
-    assert.equal(JSON.stringify(summary).includes('"rows"'), false);
-    // Status, review and answer permissions are separate.
-    await assert.rejects(host.as('stranger-token'), {code:
-      'ClientConnectionDenied'});
-    // A reviewer has no submission epoch, even with an Owner-issued reference.
-    assert.equal(reviewer.profile.submissionEpoch, undefined);
-    const reviewerRef = client.newSubmission({nonce: 'reviewer-own'});
-    await assert.rejects(reviewer.startSource(document, {format: 'json',
-      submissionRef: reviewerRef}), {code: 'SubmissionEpochUnavailable'});
-    assert.equal(submissionPosts, 0);
-    await assert.rejects(reviewer.lookupRequest('held-a'),
-      {code: 'ClientConnectionDenied'});
-    await assert.rejects(reviewer.reviewCheckpoint(summary),
-      {code: 'CheckpointReviewDenied'});
-    await assert.rejects(client.reviewCheckpoint(summary),
-      {code: 'CheckpointReviewDenied'});
-    await assert.rejects(reader.reviewCheckpoint(`sha256:${'0'.repeat(64)}`),
-      {code: 'CheckpointReviewDenied'});
-    await assert.rejects(reader.reviewCheckpoint(summary, {maxBytes: 16}),
-      {code: 'CheckpointReviewTooLarge'});
-    const review = await reader.reviewCheckpoint(summary);
-    const projection = JSON.parse(new TextDecoder().decode(review.bytes));
-    assert.equal(projection.version, 'actql-run-review-projection/0.1');
-    assert.equal(projection.displayed_scope.request_id, 'held-a');
-    assert.equal(projection.displayed_scope.site_key, 'actql-remote-host');
-    await assert.rejects(reader.resolveCheckpoints([{checkpoint: summary,
-      decision: 'approved'}], {signer}), {code: 'CheckpointAnswerDenied'});
-    // Still nothing ran.
-    assert.equal(host.dispatches(), 0);
-
-    await Promise.all([client.close(), reviewer.close(), reader.close()]);
-    await host.close();
-    host = await remoteHost(t, authorization, {directory});
-    client = await host.as('owner-token');
-    reviewer = await host.as('reviewer-token');
-    const {items: [retained]} = await reviewer.checkpoints();
-    assert.deepEqual(retained, summary);
-    const reopenedReader = await host.as('reader-token');
-    assert.deepEqual((await reopenedReader.reviewCheckpoint(retained)).bytes, review.bytes);
-    await reopenedReader.close();
-
-    const answered = await reviewer.resolveCheckpoints([{checkpoint: retained,
-      decision: 'approved'}], {signer});
-    assert.deepEqual(answered.results.map(item => item.status),
-      ['committed']);
-    // A resend of the identical signed answer is a duplicate.
-    const again = await reviewer.resolveCheckpoints(answered.signed);
-    assert.deepEqual(again.results.map(item => item.status), ['duplicate']);
-    const found = await waitFor(async () => {
-      const lookup = await client.lookupRequest('held-a');
-      return lookup.kind === 'found' ? lookup : undefined;
-    }).catch(cause => {throw new Error(JSON.stringify({phase: 'historical_resume', resumeFailures}), {cause});});
-    assert.equal(explainRequestLookup(found).observation, 'run_reference_received');
-    assert.equal(waitingExplanation.preparationState, 'waiting_checkpoint');
-    const execution = await client.attach(found.ref);
-    // wait() returns the current state; a Client waits again until the Run
-    // is terminal.
-    assert.equal((await waitFor(async () => {
-      const state = await execution.wait();
-      return ['succeeded', 'failed', 'cancelled'].includes(state.status)
-        ? state : undefined;
-    })).status, 'succeeded');
-    assert.deepEqual(await execution.result('answer').all(),
-      [{id: 1}, {id: 2}]);
-    assert.equal(host.dispatches(), 1);
-    // Recovery returns the existing Run without authorizing another start.
-    assert.deepEqual((await client.lookupRequest('held-a')).ref, found.ref);
-    assert.deepEqual((await client.attach(found.ref)).ref, found.ref);
-    assert.equal(host.dispatches(), 1);
-    assert.deepEqual((await reviewer.checkpoints()).items, []);
-  });
 
 test('installed Effect factory resumes an approved captured Set',
   async t => {
@@ -3524,102 +3358,6 @@ test('one installed Host reads and applies independent Effects', async t => {
   await restarted.close();
 });
 
-test('coinstalled historical read and current commit approvals survive the same Host restart',
-  async t => {
-    const directory = await mkdtemp(join(scratch, 'source-effect-held-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const sourceProfilePath = await installedReadFixture(directory,
-      'delegate');
-    const fixture = await effectFixture();
-    const sends = [], diagnostics = [];
-    const hooks = {directory, mappingCids: fixture.mappingCids, sends};
-    const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
-      'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
-    const effectInstallation = createInstalledEffectSite({
-      prepareManagedPlan: managed.prepareManagedPlan,
-      environmentWire: fixture.environmentWire,
-      privateEvidenceKey: Buffer.alloc(32, 17),
-      prepareCaptured: facts => managed.stage(facts, false, owned => prepareReferenceCapture(facts, {...hooks, ...owned})),
-      prepareRecovered: facts => managed.stage(facts, true, owned => prepareReferenceRecovery(facts, {...hooks, ...owned})),
-    });
-    const options = {directory, sourceProfilePath, effectInstallation};
-    const account = (extra = {}) => {
-      const configuration = JSON.parse(effectCommitConfiguration(
-        'allow', 'delegate', ['answer', 'b']));
-      configuration.entries[1].connection = {all: true};
-      configuration.entries[1].resource = {all: true};
-      return protectedHost(undefined, {...extra,
-        accountConfiguration: canonicalJson(configuration),
-        observe(event, detail) {
-          const cause = detail?.cause;
-          diagnostics.push({event, code: cause?.code ?? detail?.code,
-            frames: cause?.stack?.split('\n').slice(0, 5)});
-        },
-      });
-    };
-    const first = await remoteHost(t, account({resumeAfterAnswer: false}),
-      options);
-    const client = await first.as('owner-token');
-    const [historicalRead] = await historicalFixtureWriters.get(client)([
-      {requestId: 'coinstalled-held-read', document: readDocument}]);
-    const waitingRead = await client.lookupRequest(historicalRead.requestId);
-    assert.equal(waitingRead.state, 'waiting_checkpoint');
-    assert.equal(waitingRead.checkpoint.checkpointCid, historicalRead.checkpointCid);
-    assert.deepEqual(journalRows(directory, 'SELECT run_id FROM runs'), []);
-    const effectSubmissionRef = client.newSubmission({nonce: 'coinstalled-held-effect'});
-    const effect = await client.startSource(fixture.document, {format: 'json', submissionRef: effectSubmissionRef});
-    await waitFor(async () => (await effect.status()).status ===
-      'waiting_checkpoint');
-    assert.deepEqual(sends, []);
-    const reviewer = await first.as('reviewer-token');
-    const checkpoints = (await reviewer.checkpoints()).items;
-    assert.deepEqual(checkpoints.map(item => item.kind).sort(),
-      ['effect_set', 'read_access']);
-    await first.close();
-    const answering = await remoteHost(t, account({resumeAfterAnswer: false}),
-      options);
-    const resumedReviewer = await answering.as('reviewer-token');
-    for (const checkpoint of checkpoints) {
-      const approved = await resumedReviewer.resolveCheckpoints([
-        {checkpoint, decision: 'approved'}], {signer: {...signer,
-          ...(checkpoint.kind === 'effect_set'
-            ? {authorityScopeCid: effect.ref.authorityScopeCid} : {})}});
-      assert.deepEqual(approved.results.map(item => item.status),
-        ['committed']);
-    }
-    assert.deepEqual(sends, []);
-    await answering.close();
-    const resumed = await remoteHost(t, account(), options);
-    const resumedClient = await resumed.as('owner-token');
-    const readLookup = await waitFor(async () => {
-      const found = await resumedClient.lookupRequest('coinstalled-held-read');
-      return found.kind === 'found' ? found : undefined;
-    });
-    assert.equal(readLookup.ref.authorityScopeCid, historicalRead.authorityScopeCid);
-    assert.deepEqual((await resumedClient.lookupSubmission(effectSubmissionRef)).admission.ref, effect.ref);
-    const read = await resumedClient.attach(readLookup.ref);
-    assert.equal((await read.wait()).status, 'succeeded');
-    assert.deepEqual((await read.result('b').all()).map(row => row.id)
-      .sort(), [2, 3, 3]);
-    const applied = await resumedClient.attach(effect.ref);
-    let status;
-    try {
-      await waitFor(async () => {
-        status = await applied.status();
-        assert.ok(!['failed', 'cancelled', 'needs_reconciliation'].includes(status.status),
-          'the approved Effect must successfully publish after restart');
-        return status.status === 'succeeded';
-      });
-    } catch (error) {
-      t.diagnostic(JSON.stringify({status, sends, diagnostics}));
-      throw error;
-    }
-    assert.deepEqual(await applied.result('answer').all(),
-      [{id: 1}, {id: 2}]);
-    assert.deepEqual(sends, [[0, 0], [0, 1]]);
-    await resumed.close();
-  });
-
 test('coinstalled read denial cannot authorize or suppress independent commit',
   async t => {
     const directory = await mkdtemp(join(scratch, 'source-effect-deny-'));
@@ -4065,321 +3803,6 @@ test('public HTTPS refuses an Effect Site without journal capture and recovery',
     path.startsWith(physicalDirectory + '/')), []);
 });
 
-test('rejected answers end the request without a Run; answers are per item',
-  async t => {
-    const host = await remoteHost(t, protectedHost('delegate'));
-    const client = await host.as('owner-token');
-    await heldRequests(client, ['batch-a', 'batch-b']);
-    const reviewer = await host.as('reviewer-token');
-    const {items} = await reviewer.checkpoints({limit: 1});
-    assert.equal(items.length, 1);
-    const page = await reviewer.checkpoints({limit: 1});
-    const rest = await reviewer.checkpoints({after: page.next, limit: 5});
-    const [first, second] = [...page.items, ...rest.items];
-    assert.notEqual(first.checkpointCid, second.checkpointCid);
-    const rejected = await reviewer.resolveCheckpoints([
-      {checkpoint: first, decision: 'rejected'}], {signer});
-    assert.deepEqual(rejected.results.map(item => item.status),
-      ['committed']);
-    // A contradicting answer for the same Checkpoint, and a new one for the
-    // second, in one batch: each result stands on its own.
-    const mixed = await reviewer.resolveCheckpoints([
-      {checkpoint: first, decision: 'approved'},
-      {checkpoint: second, decision: 'rejected'}], {signer});
-    assert.deepEqual(mixed.results.map(item => item.status),
-      ['conflicting', 'committed']);
-    for (const summary of [first, second]) {
-      const lookup = await client.lookupRequest(summary.subject.requestId);
-      assert.equal(lookup.state, 'ended');
-      assert.equal(lookup.endReason, 'rejected');
-      const explanation = explainRequestLookup(lookup);
-      assert.equal(explanation.preparationState, 'ended', '[check-mutation:request-ended-public]');
-      assert.equal(explanation.summary, 'The Host reports that preparation of this held request ended. No Run reference was returned.');
-      assert.equal(explanation.next.requestId, summary.subject.requestId);
-      for (const field of ['runStatus', 'stopped', 'notAccepted', 'endReason', 'terminalErrorCode']) {
-        assert.equal(Object.hasOwn(explanation, field), false);
-      }
-    }
-    assert.equal(host.dispatches(), 0);
-  });
-
-// These finite originals are synthetic historical-format recovery inputs.
-// Current public ingress cannot produce a new pre-Run hold from a bare ID.
-async function heldRequests(client, ids) {
-  const seed = historicalFixtureWriters.get(client);
-  assert.equal(typeof seed, 'function');
-  await seed(ids.map(requestId => {
-    const changed = JSON.parse(document);
-    changed.id = requestId;
-    return {requestId, document: JSON.stringify(changed)};
-  }));
-  for (const requestId of ids) {
-    const original = await client.lookupRequest(requestId);
-    assert.equal(original.kind, 'held');
-    assert.equal(original.state, 'waiting_checkpoint');
-    assert.equal(Object.hasOwn(original, 'ref'), false);
-  }
-}
-async function allCheckpoints(reviewer) {
-  const items = [];
-  let after;
-  do {
-    const page = await reviewer.checkpoints({after, limit: 100});
-    items.push(...page.items);
-    after = page.next;
-  } while (after !== undefined);
-  return items;
-}
-async function approveAll(reviewer, items) {
-  for (let index = 0; index < items.length; index += 16) {
-    const answered = await reviewer.resolveCheckpoints(items.slice(index,
-      index + 16).map(checkpoint => ({checkpoint, decision: 'approved'})),
-    {signer});
-    assert.ok(answered.results.every(item => item.status === 'committed'));
-  }
-}
-async function succeeded(client, requestId) {
-  const found = await waitFor(async () => {
-    const lookup = await client.lookupRequest(requestId);
-    return lookup.kind === 'found' ? lookup : undefined;
-  });
-  const execution = await client.attach(found.ref);
-  return waitFor(async () => (await execution.wait()).status === 'succeeded');
-}
-
-// The first claim stalls while a second request is approved; nothing else
-// (no submit, answer, lease retry or restart) wakes the Host afterwards.
-async function stalledSweep(t, {leaseMs, stallMs}) {
-  const started = [];
-  let stall = true;
-  let released;
-  const stalled = new Promise(resolve => { released = resolve; });
-  const host = await remoteHost(t, protectedHost('delegate', {
-    leaseMs,
-    async faultInjection(name) {
-      if (name === 'resume_claimed' && stall) {
-        stall = false;
-        await stalled;
-      }
-    }}), {beforeDispatch: ref => { started.push(ref.runDefinitionCid); }});
-  const client = await host.as('owner-token');
-  const reviewer = await host.as('reviewer-token');
-  await heldRequests(client, ['race-a', 'race-b']);
-  const [first, second] = await allCheckpoints(reviewer);
-  let startedWhileStalled;
-  try {
-    await approveAll(reviewer, [first]);
-    await waitFor(() => !stall);
-    await approveAll(reviewer, [second]);
-    await new Promise(resolve => setTimeout(resolve, stallMs));
-    startedWhileStalled = new Set(started);
-  } finally {
-    released();
-  }
-  const completed = new Map();
-  for (const requestId of ['race-a', 'race-b']) {
-    assert.equal(await succeeded(client, requestId), true, requestId);
-    const lookup = await client.lookupRequest(requestId);
-    assert.equal(lookup.kind, 'found');
-    completed.set(requestId, lookup.ref.runDefinitionCid);
-  }
-  const completedRuns = [...completed.values()];
-  assert.equal(new Set(completedRuns).size, 2);
-  assert.equal(startedWhileStalled.has(completed.get(first.subject.requestId)), false);
-  assert.deepEqual(started.sort(), completedRuns.sort());
-}
-
-test('an answer committed during a resume is not lost', async t => {
-  // The lease stays live: only the recorded wake continues the second one.
-  await stalledSweep(t, {leaseMs: 60_000, stallMs: 100});
-});
-
-test('a claim whose lease lapsed sends nothing and is retried by the Host',
-  async t => {
-    await stalledSweep(t, {leaseMs: 1000, stallMs: 1200});
-  });
-
-test('more than one page of approved requests resumes at Host start',
-  async t => {
-    // Pages of 5 over 12 requests: the same continuation as 101 requests
-    // over the default page of 100.
-    const count = 12;
-    const ids = Array.from({length: count}, (_, index) =>
-      `start-${String(index).padStart(3, '0')}`);
-    const directory = await mkdtemp(join(scratch, 'restart-'));
-    const answering = await remoteHost(t, protectedHost('delegate',
-      {resumeAfterAnswer: false, sweepPage: 5}), {directory});
-    const client = await answering.as('owner-token');
-    const reviewer = await answering.as('reviewer-token');
-    await heldRequests(client, ids);
-    const items = await allCheckpoints(reviewer);
-    assert.equal(items.length, count);
-    await approveAll(reviewer, items);
-    assert.equal(answering.dispatches(), 0);
-    await answering.close();
-    const restarted = await remoteHost(t, protectedHost('delegate',
-      {sweepPage: 5}), {directory});
-    const owner = await restarted.as('owner-token');
-    for (const requestId of ids) {
-      assert.equal(await succeeded(owner, requestId), true, requestId);
-    }
-    assert.equal(restarted.dispatches(), count);
-    await restarted.close();
-    await rm(directory, {recursive: true, force: true});
-  });
-
-test('a lost or corrupt request index is rebuilt from the held evidence',
-  async t => {
-    const directory = await mkdtemp(join(scratch, 'index-'));
-    const first = await remoteHost(t, protectedHost('delegate'),
-      {directory});
-    const client = await first.as('owner-token');
-    await heldRequests(client, ['index-a', 'index-b']);
-    await first.close();
-    const index = join(directory, 'state', 'checkpoints', 'held');
-    const files = (await readdir(index)).filter(name =>
-      name.endsWith('.json')).sort();
-    assert.equal(files.length, 2);
-    await rm(join(index, files[0]));
-    await writeFile(join(index, files[1]), '{not json');
-    const second = await remoteHost(t, protectedHost('delegate'),
-      {directory});
-    // After both Hosts' own cleanup.
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const reviewer = await second.as('reviewer-token');
-    const items = await allCheckpoints(reviewer);
-    assert.deepEqual(items.map(item => item.subject.requestId).sort(),
-      ['index-a', 'index-b']);
-    // The rebuilt entries are durable again.
-    assert.deepEqual((await readdir(index)).filter(name =>
-      name.endsWith('.json')).sort(), files);
-    await approveAll(reviewer, items);
-    const owner = await second.as('owner-token');
-    for (const requestId of ['index-a', 'index-b']) {
-      assert.equal(await succeeded(owner, requestId), true, requestId);
-    }
-    await second.close();
-  });
-
-test('closing during a resumed dispatch records its end before releasing',
-  async t => {
-    const directory = await mkdtemp(join(scratch, 'close-'));
-    const steps = [];
-    let released;
-    const stalled = new Promise(resolve => { released = resolve; });
-    const host = await remoteHost(t, protectedHost('delegate', {
-      async faultInjection(name) {
-        steps.push(name);
-        if (name === 'physical_start_reserved') await stalled;
-      }}), {directory});
-    // After the Host's own cleanup.
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const client = await host.as('owner-token');
-    const reviewer = await host.as('reviewer-token');
-    await heldRequests(client, ['close-a']);
-    await approveAll(reviewer, await allCheckpoints(reviewer));
-    await waitFor(() => steps.includes('physical_start_reserved'));
-    const closing = host.close();
-    released();
-    await closing;
-    assert.ok(steps.includes('computed'));
-    // The journal Run ended with the dispatch; no later start is needed.
-    const database = new DatabaseSync(join(directory, 'state',
-      'checkpoints', 'journal', 'checkpoint-journal.sqlite3'),
-    {readOnly: true});
-    try {
-      assert.deepEqual(database.prepare('SELECT status FROM runs').all()
-        .map(row => row.status), ['succeeded']);
-    } finally { database.close(); }
-    const ledgers = join(directory, 'state', 'checkpoints', 'attempts');
-    for (const file of await readdir(ledgers)) {
-      const ledger = JSON.parse(await readFile(join(ledgers, file), 'utf8'));
-      assert.ok(ledger.holdings.filter(item =>
-        item.name !== 'invocation_request').every(item =>
-        item.state === 'retired'), file);
-    }
-  });
-
-// DCI-R7 current recovery: observing and attaching the historical original
-// never starts it outside resumed authorization. A restart claiming that
-// unresolved history needs its original Ref; ordinary named submission is
-// a separate domain, not legacy submission acceptance.
-async function resubmittedWhileStalled(t, {leaseMs = 60_000,
-  checkpointTtlMs, wait = 0, untilExpired = false}) {
-  const steps = [];
-  let stall = true;
-  let released;
-  const stalled = new Promise(resolve => { released = resolve; });
-  t.after(() => released());
-  const host = await remoteHost(t, protectedHost('delegate', {
-    leaseMs, ...(checkpointTtlMs === undefined ? {} : {checkpointTtlMs}),
-    async faultInjection(name) {
-      steps.push(name);
-      if (name === 'definition_admitted' && stall) {
-        stall = false;
-        await stalled;
-      }
-    }}));
-  const client = await host.as('owner-token');
-  const reviewer = await host.as('reviewer-token');
-  await heldRequests(client, ['again-a']);
-  const historical = await client.lookupRequest('again-a');
-  assert.equal(historical.kind, 'held');
-  const items = await allCheckpoints(reviewer);
-  await approveAll(reviewer, items);
-  await waitFor(() => steps.includes('definition_admitted'));
-  // Past the Checkpoint's own answer deadline (which bounds the approval),
-  // measured from the Host's record rather than from test start.
-  const until = untilExpired ? Date.parse(items[0].expiresAt) + 300
-    : Date.now() + wait;
-  await new Promise(resolve => setTimeout(resolve,
-    Math.max(0, until - Date.now())));
-  const found = await client.lookupRequest('again-a');
-  assert.equal(found.kind, 'found');
-  const again = await client.attach(found.ref);
-  await assert.rejects(client.startSource(document, {format: 'json', requestId: 'again-a',
-    unresolvedHistory: historical}),
-    {code: 'SubmissionReferenceRequired'});
-  // Original lookup/attach starts nothing outside the approved resume claim.
-  await new Promise(resolve => setTimeout(resolve, 200));
-  assert.equal(steps.filter(name => name === 'physical_start_reserved')
-    .length, 0);
-  assert.equal(host.dispatches(), 0);
-  released();
-  const state = await waitFor(async () => {
-    const current = await again.wait();
-    return ['succeeded', 'failed', 'cancelled'].includes(current.status)
-      ? current : undefined;
-  });
-  return {state, starts: steps.filter(name =>
-    name === 'physical_start_reserved').length, steps};
-}
-
-test('historical lookup after approval expiry starts nothing',
-  async t => {
-    const {state, starts} = await resubmittedWhileStalled(t,
-      {checkpointTtlMs: 8000, untilExpired: true});
-    assert.equal(starts, 0);
-    assert.equal(state.status, 'failed');
-  });
-
-test('historical lookup during a valid resume starts the Run at most once',
-  async t => {
-    const {state, starts} = await resubmittedWhileStalled(t, {});
-    assert.equal(starts, 1);
-    assert.equal(state.status, 'succeeded');
-  });
-
-test('historical lookup while the resuming claim lapses starts the Run once',
-  async t => {
-    const {state, starts, steps} = await resubmittedWhileStalled(t,
-      {leaseMs: 1000, wait: 1300});
-    assert.equal(starts, 1);
-    assert.equal(state.status, 'succeeded');
-    // The lapsed claim started nothing; a later claim did.
-    assert.ok(steps.filter(name => name === 'resume_claimed').length >= 2);
-  });
-
 // DCI-R8 intent conflict belongs to the supported epoch-bound operation.
 // Historical bare lookup is observation only and cannot replace this control.
 test('same submitted identity preserves one Run and refuses changed intent', async t => {
@@ -4423,373 +3846,6 @@ test('same submitted identity preserves one Run and refuses changed intent', asy
   assert.equal(host.dispatches(), 1);
 });
 
-test('historical original recovery refuses damaged private evidence without dispatch', async t => {
-  const directory = await mkdtemp(join(scratch, 'intent-'));
-  const host = await remoteHost(t, protectedHost('delegate'), {directory});
-  t.after(() => rm(directory, {recursive: true, force: true}));
-  const client = await host.as('owner-token');
-  const reviewer = await host.as('reviewer-token');
-  const reader = await host.as('reader-token');
-  await heldRequests(client, ['done-a', 'held-b']);
-  const items = await allCheckpoints(reviewer);
-  await approveAll(reviewer, items.filter(item => item.subject.requestId === 'done-a'));
-  assert.equal(await succeeded(client, 'done-a'), true);
-  const ledgers = join(directory, 'state', 'checkpoints', 'attempts');
-  const ledgerOf = requestId => join(ledgers, `${items.find(item =>
-    item.subject.requestId === requestId).subject.prepareAttemptId}.json`);
-  const found = await client.lookupRequest('done-a');
-  assert.deepEqual(await (await client.attach(found.ref)).result('answer').all(), [{id: 1}, {id: 2}]);
-  // This completed Run retains its original request journal identity; private
-  // continuation evidence is no longer needed to observe the published Run.
-  const completedLedger = await readFile(ledgerOf('done-a'));
-  await writeFile(ledgerOf('done-a'), '{broken');
-  assert.deepEqual((await client.lookupRequest('done-a')).ref, found.ref);
-  assert.deepEqual(await (await client.attach(found.ref)).result('answer').all(), [{id: 1}, {id: 2}]);
-  await writeFile(ledgerOf('done-a'), completedLedger);
-  const heldPath = ledgerOf('held-b');
-  const original = await readFile(heldPath);
-  const summary = items.find(item => item.subject.requestId === 'held-b');
-  const review = await reader.reviewCheckpoint(summary);
-  const heldOriginal = await client.lookupRequest('held-b');
-  try {
-    for (const [label, damage] of [
-      ['corrupt', () => writeFile(heldPath, '{broken')],
-      ['missing', () => rm(heldPath)],
-      ['unreadable', async () => {await writeFile(heldPath, original); await chmod(heldPath, 0o000);}],
-    ]) {
-      await damage();
-      await assert.rejects(reader.reviewCheckpoint(summary),
-        {code: 'CheckpointReviewUnavailable', status: 410}, label);
-      assert.equal(host.dispatches(), 1, label);
-      assert.equal((await client.lookupRequest('held-b')).state, 'waiting_checkpoint', label);
-      // No supplied alternate intent may become a new submission from this ID.
-      const changed = JSON.parse(document);
-      changed.stages[0].steps[0].values.rows = [{id: 999}];
-      for (const text of [document, JSON.stringify(changed)]) {
-        await assert.rejects(client.startSource(text, {format: 'json', requestId: 'held-b',
-            unresolvedHistory: heldOriginal}),
-          {code: 'SubmissionReferenceRequired'});
-      }
-    }
-  } finally {
-    await chmod(heldPath, 0o600).catch(() => {});
-    await writeFile(heldPath, original);
-  }
-  assert.deepEqual((await reader.reviewCheckpoint(summary)).bytes, review.bytes);
-  await approveAll(reviewer, [summary]);
-  assert.equal(await succeeded(client, 'held-b'), true);
-  const restored = await client.lookupRequest('held-b');
-  assert.deepEqual(await (await client.attach(restored.ref)).result('answer').all(), [{id: 1}, {id: 2}]);
-  assert.equal(host.dispatches(), 2);
-});
-
-// DCI-R9: a Run from a held request cancelled through the public Client
-// before its physical start ends the held request too: no start, no more
-// claims, retention released.
-async function cancelledBeforeStart(t, stallAt) {
-  const directory = await mkdtemp(join(scratch, 'cancel-'));
-  const steps = [];
-  const failures = [];
-  let stall = true;
-  let released;
-  const stalled = new Promise(resolve => { released = resolve; });
-  const host = await remoteHost(t, protectedHost('delegate', {
-    leaseMs: 1000,
-    async faultInjection(name, detail) {
-      steps.push(name);
-      if (name.endsWith('_failed')) failures.push({name, detail});
-      if (name === stallAt && stall) {
-        stall = false;
-        await stalled;
-      }
-    }}), {directory});
-  t.after(() => rm(directory, {recursive: true, force: true}));
-  const client = await host.as('owner-token');
-  const reviewer = await host.as('reviewer-token');
-  await heldRequests(client, ['cancel-a']);
-  await approveAll(reviewer, await allCheckpoints(reviewer));
-  await waitFor(() => steps.includes(stallAt));
-  const found = await waitFor(async () => {
-    const lookup = await client.lookupRequest('cancel-a');
-    return lookup.kind === 'found' ? lookup : undefined;
-  });
-  const execution = await client.attach(found.ref);
-  await execution.cancel();
-  released();
-  const state = await waitFor(async () => {
-    const current = await execution.status();
-    return current.status === 'cancelled' ? current : undefined;
-  });
-  assert.equal(state.status, 'cancelled');
-  // Claims stop: nothing is retried after the request settled.
-  let lastPreparation;
-  await waitFor(async () => {
-    const database = new DatabaseSync(join(directory, 'state',
-      'checkpoints', 'journal', 'checkpoint-journal.sqlite3'),
-    {readOnly: true});
-    try {
-      lastPreparation = {...database.prepare(
-        'SELECT status, end_reason FROM preparations').get()};
-      return lastPreparation.status === 'ended';
-    } finally { database.close(); }
-  }).catch(cause => {
-    throw new Error(`Cancelled preparation did not settle: ${JSON.stringify({
-      preparation: lastPreparation, steps, failures})}`, {cause});
-  });
-  const claims = steps.filter(name => name === 'resume_claimed').length;
-  await new Promise(resolve => setTimeout(resolve, 2500));
-  assert.equal(steps.filter(name => name === 'resume_claimed').length,
-    claims);
-  assert.equal(steps.filter(name =>
-    name === 'physical_start_reserved').length, 0);
-  assert.equal(host.dispatches(), stallAt === 'dispatch_reserved' ? 1 : 0);
-  await host.close();
-  const database = new DatabaseSync(join(directory, 'state', 'checkpoints',
-    'journal', 'checkpoint-journal.sqlite3'), {readOnly: true});
-  try {
-    assert.deepEqual({...database.prepare(
-      'SELECT status, end_reason FROM preparations').get()},
-    {status: 'ended', end_reason: 'cancelled'});
-    assert.deepEqual(database.prepare(
-      'SELECT state FROM resume_intents').all().map(row => row.state),
-    ['completed']);
-    assert.equal(database.prepare('SELECT COUNT(*) AS n FROM runs').get().n,
-      0);
-  } finally { database.close(); }
-  const ledgers = join(directory, 'state', 'checkpoints', 'attempts');
-  for (const file of await readdir(ledgers)) {
-    const ledger = JSON.parse(await readFile(join(ledgers, file), 'utf8'));
-    assert.ok(ledger.holdings.filter(item =>
-      item.name !== 'invocation_request').every(item =>
-      item.state === 'retired'), file);
-  }
-}
-
-test('a Run cancelled after its definition ends the held request', async t => {
-  await cancelledBeforeStart(t, 'definition_admitted');
-});
-
-test('a Run cancelled after its dispatch reservation ends the held request',
-  async t => {
-    await cancelledBeforeStart(t, 'dispatch_reserved');
-  });
-
-// D-next-1: cancelling a held request by its ID through the public Client.
-function journalRows(directory, sql) {
-  const database = new DatabaseSync(join(directory, 'state', 'checkpoints',
-    'journal', 'checkpoint-journal.sqlite3'), {readOnly: true});
-  try { return database.prepare(sql).all().map(row => ({...row})); }
-  finally { database.close(); }
-}
-async function holdingStates(directory) {
-  const ledgers = join(directory, 'state', 'checkpoints', 'attempts');
-  const states = [];
-  // Ledgers are replaced by atomic rename; a temporary file is not one.
-  for (const file of (await readdir(ledgers)).filter(name =>
-    name.endsWith('.json'))) {
-    const ledger = JSON.parse(await readFile(join(ledgers, file), 'utf8'));
-    states.push(...ledger.holdings.filter(item =>
-      item.name !== 'invocation_request').map(item => item.state));
-  }
-  return [...new Set(states)];
-}
-async function stalledHost(t, {stallAt, extra = {}} = {}) {
-  const directory = await mkdtemp(join(scratch, 'cancel-request-'));
-  const steps = [];
-  let stall = stallAt !== undefined;
-  let released;
-  const stalled = new Promise(resolve => { released = resolve; });
-  const host = await remoteHost(t, protectedHost('delegate', {
-    ...extra,
-    async faultInjection(name) {
-      steps.push(name);
-      if (name === stallAt && stall) {
-        stall = false;
-        await stalled;
-      }
-    }}), {directory});
-  t.after(() => rm(directory, {recursive: true, force: true}));
-  return {directory, steps, host, release: () => released(),
-    client: await host.as('owner-token'),
-    reviewer: await host.as('reviewer-token')};
-}
-
-test('C1/C2: a held request is cancelled by its owner and resends match',
-  async t => {
-    const x = await stalledHost(t);
-    await heldRequests(x.client, ['cancel-a']);
-    const [summary] = await allCheckpoints(x.reviewer);
-    // C2: not the owner, not a request of this scope, or no such request.
-    await assert.rejects(x.reviewer.cancelRequest('cancel-a'),
-      {code: 'ClientConnectionDenied'});
-    await assert.rejects(x.client.cancelRequest('no-such-request'),
-      {code: 'ClientRequestNotFound'});
-    assert.equal((await x.client.lookupRequest('cancel-a')).state,
-      'waiting_checkpoint');
-    // C1: durable cancellation; a lost reply is resent and matched.
-    const real = globalThis.fetch;
-    let dropped = false;
-    globalThis.fetch = async (url, init) => {
-      const response = await real(url, init);
-      if (!dropped && String(url).endsWith('/cancel-request')) {
-        dropped = true;
-        await response.body?.cancel();
-        throw new TypeError('reply lost');
-      }
-      return response;
-    };
-    let lost;
-    try {
-      await assert.rejects(x.client.cancelRequest('cancel-a'), error => {
-        lost = error;
-        return error.code === 'CancellationUnknown' && error.requestId === 'cancel-a';
-      });
-    } finally { globalThis.fetch = real; }
-    const lostExplanation = explainRequestCancellation(lost);
-    assert.equal(lostExplanation.observation, 'outcome_unknown');
-    assert.equal(lostExplanation.next.operation, 'lookupRequest');
-    assert.equal(lostExplanation.next.requestId, 'cancel-a');
-    const repeated = await x.client.cancelRequest('cancel-a');
-    assert.deepEqual(repeated, {requestId: 'cancel-a', kind: 'already_requested'});
-    const explanation = explainRequestCancellation(repeated);
-    assert.equal(explanation.observation, 'already_requested');
-    assert.equal(explanation.summary, 'The Host reports a previously recorded cancellation of this request. This response does not establish physical stop or resource release.');
-    assert.equal(explanation.next.operation, 'lookupRequest');
-    assert.equal(explanation.next.requestId, 'cancel-a');
-    assert.equal(explainRequestCancellation(structuredClone(repeated)), undefined);
-    assert.equal(explainRequestCancellation(lost), lostExplanation);
-    const lookup = await x.client.lookupRequest('cancel-a');
-    assert.equal(lookup.state, 'ended');
-    assert.equal(lookup.endReason, 'cancelled');
-    // A late answer does not resume it.
-    const late = await x.reviewer.resolveCheckpoints([{checkpoint: summary,
-      decision: 'approved'}], {signer});
-    assert.equal(late.results[0].status, 'cancelled');
-    await waitFor(async () => (await holdingStates(x.directory))
-      .every(state => state === 'retired'));
-    assert.equal(x.steps.filter(name => name === 'resume_claimed').length, 0);
-    assert.equal(x.host.dispatches(), 0);
-  });
-
-// C3: cancellation racing the resume: after the claim (no Run yet), after
-// the Run Definition exists, and after the dispatch reservation.
-for (const [label, stallAt, withRun] of [
-  ['after the claim', 'resume_claimed', false],
-  ['after the Run Definition', 'definition_admitted', true],
-  ['after the dispatch reservation', 'dispatch_reserved', true],
-]) {
-  test(`C3: a request cancelled ${label} never starts`, async t => {
-    const x = await stalledHost(t, {stallAt, extra: {leaseMs: 1000}});
-    await heldRequests(x.client, ['race-a']);
-    await approveAll(x.reviewer, await allCheckpoints(x.reviewer));
-    await waitFor(() => x.steps.includes(stallAt));
-    const cancelled = await x.client.cancelRequest('race-a');
-    assert.equal(cancelled.kind, 'accepted');
-    // With a Run the cancellation names it: the same Run is cancelled.
-    assert.equal(cancelled.ref !== undefined, withRun);
-    x.release();
-    await waitFor(() => journalRows(x.directory,
-      'SELECT status FROM preparations')[0].status === 'ended');
-    assert.deepEqual(journalRows(x.directory,
-      'SELECT status, end_reason FROM preparations'),
-    [{status: 'ended', end_reason: 'cancelled'}]);
-    const claims = x.steps.filter(name => name === 'resume_claimed').length;
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    assert.equal(x.steps.filter(name => name === 'resume_claimed').length,
-      claims);
-    assert.equal(x.steps.filter(name =>
-      name === 'physical_start_reserved').length, 0);
-    if (withRun) {
-      const execution = await x.client.attach(cancelled.ref);
-      assert.equal((await execution.status()).status, 'cancelled');
-    }
-    await waitFor(async () => (await holdingStates(x.directory))
-      .every(state => state === 'retired'));
-  });
-}
-
-test('C4: a cancellation recorded before a restart settles on the next start',
-  async t => {
-    const directory = await mkdtemp(join(scratch, 'cancel-restart-'));
-    const answering = await remoteHost(t, protectedHost('delegate',
-      {resumeAfterAnswer: false, leaseMs: 1000}), {directory});
-    const client = await answering.as('owner-token');
-    const reviewer = await answering.as('reviewer-token');
-    await heldRequests(client, ['restart-a']);
-    await approveAll(reviewer, await allCheckpoints(reviewer));
-    assert.equal((await client.cancelRequest('restart-a')).kind, 'accepted');
-    // Resuming and cancel-requested: recorded, not yet settled.
-    assert.deepEqual(journalRows(directory,
-      'SELECT status, cancel_requested FROM preparations'),
-    [{status: 'resuming', cancel_requested: 1}]);
-    await answering.close();
-    const steps = [];
-    const restarted = await remoteHost(t, protectedHost('delegate', {
-      leaseMs: 1000, faultInjection: name => { steps.push(name); }}), {directory});
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    await waitFor(() => journalRows(directory,
-      'SELECT status FROM preparations')[0].status === 'ended');
-    assert.deepEqual(journalRows(directory,
-      'SELECT end_reason FROM preparations'), [{end_reason: 'cancelled'}]);
-    assert.deepEqual(journalRows(directory,
-      'SELECT state FROM resume_intents').map(row => row.state),
-    ['completed']);
-    await waitFor(async () => (await holdingStates(directory))
-      .every(state => state === 'retired'));
-    const claims = steps.filter(name => name === 'resume_claimed').length;
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    assert.equal(steps.filter(name => name === 'resume_claimed').length,
-      claims);
-    assert.equal(restarted.dispatches(), 0);
-  });
-
-test('C5: a cancellation after the physical start reservation releases nothing early',
-  async t => {
-    const x = await stalledHost(t, {stallAt: 'physical_start_reserved'});
-    await heldRequests(x.client, ['started-a']);
-    await approveAll(x.reviewer, await allCheckpoints(x.reviewer));
-    await waitFor(() => x.steps.includes('physical_start_reserved'));
-    let cancelled;
-    try {
-      cancelled = await x.client.cancelRequest('started-a');
-      assert.equal(cancelled.kind, 'accepted');
-      assert.ok(cancelled.ref !== undefined);
-      const explanation = explainRequestCancellation(cancelled);
-      assert.deepEqual({observation: explanation.observation, next: explanation.next,
-        revision: explanation.revision}, {observation: 'accepted',
-        next: {operation: 'status', ref: cancelled.ref}, revision: cancelled.revision},
-      '[check-mutation:request-cancel-preparation]');
-      for (const field of ['physicalStop', 'stopped', 'resourcesReleased', 'cleanupComplete']) {
-        assert.equal(Object.hasOwn(explanation, field), false);
-      }
-      // The start was reserved first: the Run is not settled or released by
-      // the request alone.
-      await new Promise(resolve => setTimeout(resolve, 300));
-      assert.deepEqual(journalRows(x.directory,
-        'SELECT status FROM preparations'), [{status: 'run_created'}]);
-      assert.deepEqual(journalRows(x.directory, 'SELECT status FROM runs'),
-        [{status: 'running'}]);
-      assert.deepEqual(await holdingStates(x.directory), ['held']);
-    } finally { x.release(); }
-    // The existing stop and publication owners decide its end. The held
-    // request's journal Run ends and its evidence is released only when the
-    // Run is observed terminal; with its physical stop unknown both stay.
-    const execution = await x.client.attach(cancelled.ref);
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    const current = await execution.status();
-    const [run] = journalRows(x.directory, 'SELECT status FROM runs');
-    if (['succeeded', 'failed', 'cancelled'].includes(current.status)) {
-      await waitFor(async () => (await holdingStates(x.directory))
-        .every(item => item === 'retired'));
-      assert.equal(journalRows(x.directory, 'SELECT status FROM runs')[0]
-        .status, current.status);
-    } else {
-      assert.equal(current.control.physical_stop, 'unknown');
-      assert.equal(run.status, 'running');
-      assert.deepEqual(await holdingStates(x.directory), ['held']);
-    }
-  });
-
 // Child-only crash fixture. The parent chooses an exact durable row boundary;
 // process.exit bypasses the installed Site's catch/finally and every normal
 // cleanup path. Recovery uses the same journal, capture and approved Run.
@@ -4810,7 +3866,7 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
     const constructorFailure = phase === 'constructor_failure';
     const constructorPrimary = new Error('ReferenceCaptureUnavailable');
     let commonCustody, constructorOwner, constructorRun, constructorRejected, retirement;
-    let allowInputRelease = false, allowDispose = false, inputReleases = 0, ledgerCloses = 0;
+    let allowInputRelease = false, allowDispose = false, inputReleases = 0, resourceCloses = 0;
     const hooks = {directory, mappingCids: fixture.mappingCids, sends};
     const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
       'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)));
@@ -4820,6 +3876,9 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
       environmentWire: fixture.environmentWire,
       privateEvidenceKey: Buffer.alloc(32, 74),
       ...(constructorFailure ? {} : {leaseMs: 1000}),
+      ...(constructorFailure ? {prepareJournalRecovery() {
+        assert.fail('An uncompleted constructor has no recoverable Effect');
+      }} : {}),
       targetReadAuthorization: {accountConfiguration: effectCommitConfiguration(),
         context: {principal: owner, contextCid: contentCid({targetFixture: directory})}},
       targetReadInventory: () => {
@@ -4830,6 +3889,7 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
       async prepareCaptured(facts) {
         captureCount++;
         if (constructorFailure) {
+          assert.equal(typeof facts.retainEffectCapture, 'function');
           constructorRun = facts.managedEffect;
           try {
             return await managed.stage({...facts, retainConstructionOwner(owner) {
@@ -4837,8 +3897,13 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
               facts.retainConstructionOwner({...owner, async close() {
                 const before = checked(facts.moon.clientProgramInstalledManagedRunAccounting(constructorRun.value));
                 const closed = await owner.close();
-                if (closed) retirement = {before,
-                  after: checked(facts.moon.clientProgramInstalledManagedRunAccounting(constructorRun.value))};
+                if (closed) {
+                  retirement = {before,
+                    after: checked(facts.moon.clientProgramInstalledManagedRunAccounting(constructorRun.value))};
+                  assert.equal(await owner.close(), true);
+                  assert.deepEqual(checked(facts.moon.clientProgramInstalledManagedRunAccounting(constructorRun.value)),
+                    retirement.after);
+                }
                 return closed;
               }});
             }}, false, async owned => {
@@ -4851,11 +3916,13 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
               });
               owned.controlConstruction.retainInputs(inputs);
               owned.beginConstruction();
-              const ledger = referenceLedger(directory, facts.moon, facts.identity, owned.controlConstruction);
-              owned.retainStageCleanup(() => {
-                ledgerCloses++;
+              const resource = await fsPromises.open(join(directory, 'constructor-resource'), 'wx');
+              owned.retainStageCleanup(async () => {
+                resourceCloses++;
                 if (!allowDispose) return false;
-                ledger.close();return true;
+                await resource.close();
+                assert.equal(resource.fd, -1);
+                return true;
               });
               throw constructorPrimary;
             });
@@ -4984,7 +4051,8 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
       observe: (name, detail) => diagnostics.push({name, detail}),
     });
     if (phase === 'seed' || constructorFailure) {
-      let host = await remoteHost(t, account(), {directory, effectInstallation});
+      let host = await remoteHost(t, account(), {directory,
+        effectInstallation: constructorFailure ? installed : effectInstallation});
       const client = await host.as('owner-token');
       const submissionRef = client.newSubmission({nonce: 'partial-effect-refusal'});
       writeFileSync(join(directory, 'partial-effect-submission.json'), JSON.stringify(submissionRef));
@@ -4994,17 +4062,17 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
         await waitFor(() => constructorRejected !== undefined);
         assert.equal(constructorRejected, constructorPrimary);
         assert.equal(constructorOwner.status().pending, true);
-        await assert.rejects(commonCustody.cleanup(), {code: 'InstalledEffectConstructionCleanupPending'});
-        assert.equal(ledgerCloses, 0, 'live input pins precede physical/ledger cleanup');
+        await assert.rejects(host.close(), {code: 'ClientDispatchCleanupPending'});
+        assert.equal(resourceCloses, 0, 'live input pins precede physical cleanup');
         allowInputRelease = true;
-        assert.equal(await commonCustody.cleanup(), false);
+        await assert.rejects(host.close(), {code: 'ClientDispatchCleanupPending'});
         assert.equal(constructorOwner.status().pending, true);
-        assert.equal(retirement, undefined, 'a false ledger close never refunds the real constructor');
+        assert.equal(retirement, undefined, 'a refused resource close never refunds the real constructor');
         allowDispose = true;
-        assert.equal(await commonCustody.cleanup(), true);
+        await host.close();
         assert.equal(constructorOwner.status().pending, false);
         assert.equal(inputReleases >= 2, true);
-        assert.equal(ledgerCloses, 2, 'the same original ledger is retried, never reopened');
+        assert.equal(resourceCloses, 2, 'the same original resource is retried, never reopened');
         // Construction owns CapacityReservation, not a published Holding:
         // retire_installed_effect_operation -> settle_capacity -> settle_reservation.
         assert.equal(retirement.after[10], retirement.before[10] - 1n,
@@ -5015,11 +4083,10 @@ if (process.env.ACTQL_TEST_PARTIAL_EFFECT_PHASE !== undefined) {
         assert(retirement.before[17] > retirement.after[17], 'its execution backing retired');
         assert.deepEqual(retirement.before.slice(6, 8), retirement.after.slice(6, 8),
           'cleanup never resets cumulative planning or attempts');
-        const settled = checked(constructorRun.runtime.clientProgramInstalledManagedRunAccounting(constructorRun.value));
-        assert.equal(await commonCustody.cleanup(), true);
-        assert.deepEqual(checked(constructorRun.runtime.clientProgramInstalledManagedRunAccounting(constructorRun.value)), settled);
-        assert.deepEqual(sends, []);
         await host.close();
+        assert.equal(resourceCloses, 2, 'another Host close does not close the original resource again');
+        assert.deepEqual(sends, []);
+        await assertNoLegacyModelDatabases(join(directory, 'state'));
         return;
       }
       await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');

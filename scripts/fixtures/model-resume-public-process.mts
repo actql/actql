@@ -799,12 +799,24 @@ async function until<T>(check: () => T | Promise<T>, {allowFailed = false} = {})
 }
 async function unknownRunRetained() {
   const state = await run!.status();
-  const database = new DatabaseSync(path('host/checkpoints/journal/checkpoint-journal.sqlite3'),
-    {readOnly: true});
+  if (state.status !== 'needs_reconciliation') return undefined;
+  const database = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
   try {
-    const retained = database.prepare('SELECT status FROM runs WHERE run_id = ?').get(state.run_id);
-    return state.status === 'needs_reconciliation' && retained?.status === 'needs_reconciliation'
-      ? state : undefined;
+    const {runDefinitionCid} = run!.ref;
+    const retained = database.prepare(`SELECT record_key FROM actql_records
+      WHERE namespace = 'client_runs'
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id') = ?
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(state.run_id, runDefinitionCid);
+    assert.ok(retained, 'the public state belongs to the durable Run');
+    const unresolved = database.prepare(`SELECT entry.record_key FROM actql_records AS entry
+      LEFT JOIN actql_records AS settlement ON settlement.namespace = 'client_model_call_settlements'
+        AND settlement.record_key = entry.record_key
+      WHERE entry.namespace = 'client_model_call_originals' AND settlement.record_key IS NULL
+        AND json_extract(CAST(entry.body AS TEXT), '$.request_scope_cid') = ?
+        AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?`)
+      .get(retained.record_key, runDefinitionCid);
+    return unresolved === undefined ? undefined : state;
   } finally { database.close(); }
 }
 async function cancelWithCommitReplyLoss() {
