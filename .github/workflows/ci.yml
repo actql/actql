@@ -2136,15 +2136,27 @@ jobs:
           node scripts/build-runtime-packages.mjs local-node
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Salesforce Site Catalog and bounded query acquisition
-        run: npm run check:salesforce-site
+        run: |
+          npm run check:salesforce-site
+          node --test --test-name-pattern='a missing or altered durable Effect input or upstream dependency' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
+      - name: Test Table Effect reconciliation and evidence authorization
+        run: node --test adapters/host-node/table-reconciliation-authorization.test.mjs
       - name: Count actual Effect Compute calls across recovery
         run: node adapters/connectors/salesforce/test/run-computation-probe.mjs
       - name: Refuse a stale Salesforce Effect resume after a restart
         run: node --test adapters/connectors/salesforce/test/installed-salesforce-effect-lease.test.mjs
+      - name: Test Effect cleanup and saved response recovery
+        run: >-
+          node --test --test-concurrency=1
+          adapters/connectors/salesforce/test/installed-salesforce-effect-authorization-custody.test.mjs
+          adapters/host-node/combined-effect-stop-and-receipt-recovery.test.mjs
+          adapters/host-node/client-published-state-reader-cleanup.test.mjs
       - name: Test saved GCS Effect response authorization
         run: |
           moon build --target js --release --frozen src/connectors/gcs/host_node
           node --test adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs
+      - name: Test restart with multiple pages of approved Effects
+        run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/approved-effect-startup-pages.test.mjs
       - name: Recover incomplete Effect capture custody after process death
         run: |
           node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
