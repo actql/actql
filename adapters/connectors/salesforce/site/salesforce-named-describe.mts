@@ -16,7 +16,7 @@ type Credential = SalesforceCatalogRequest['credential'];
 type PublicationCredential = Credential & Readonly<{control: CredentialOriginal[1]; journal: CredentialOriginal[2]}>;
 type DescribeLimits = SalesforceCatalogRequest['describeLimits'];
 type DescribeRuntime = Pick<SalesforceCatalogRuntime, 'salesforceCatalogCancel' | 'salesforceCatalogResponseSha256' |
-  'salesforceCatalogDescribe' | 'salesforceCatalogUnavailable' | 'salesforceCatalogHttpFailure' |
+  'salesforceCatalogAcceptHttpDescribe' | 'salesforcePrepareCatalogHttpEndpoint' | 'salesforceCatalogHttpPath' |
   'salesforceCatalogFinish' | 'salesforcePrepareCatalogObservation' | 'salesforceCatalogObservationJson' |
   'salesforceCatalogObservationCid'> & Readonly<{
     salesforceCatalogBeginNamed(names: readonly string[]): unknown;
@@ -62,7 +62,6 @@ type CatalogFailure = Readonly<{code?: unknown}> | null | undefined;
 // Recovered Catalog evidence never registers in this map.
 const describeOriginals = new WeakMap<DescribeResult, Original>();
 
-const versionPattern = /^v[1-9][0-9]*\.[0-9]+$/;
 const namePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const describeOperation = 'salesforce:catalog:describe';
 export {describeOperation as salesforceDescribeOperation};
@@ -87,7 +86,8 @@ export async function describeSalesforceResources({
   retainPublicationOriginals = false,
   maxRetainedBytes = 0, callResource = callHttpsCredentialResource, signal, controlConstruction,
 }: Describe) {
-  if (!moon || !versionPattern.test(apiVersion) ||
+  const endpoint = typeof apiVersion === 'string' ? moon?.salesforcePrepareCatalogHttpEndpoint(apiVersion) : undefined;
+  if (!endpoint ||
       typeof connectionRevision !== 'string' || connectionRevision === '' ||
       !matchesSalesforceCredentialOrg(credential, orgId) ||
       typeof syncOccurrence !== 'string' || syncOccurrence === '' ||
@@ -117,7 +117,6 @@ export async function describeSalesforceResources({
   const construct = <Value,>(callback: () => Value) => controlConstruction === undefined ? callback()
     : controlConstruction(undefined, callback, []);
   const sync = construct(() => checked(moon.salesforceCatalogBeginNamed([...resources])));
-  const prefix = `/services/data/${apiVersion}/sobjects/`;
   const bodies: (string | null)[] = [];
   const originalResponses: OriginalResponse[] = [];
   const useCids: (string | undefined)[] = [];
@@ -145,29 +144,24 @@ export async function describeSalesforceResources({
       const remaining = retainEvidence
         ? maxRetainedBytes - retainedBytes : limits.maxBytes;
       if (remaining < 1) fail('SalesforceCatalogRetainedLimit');
+      const path = moon.salesforceCatalogHttpPath(endpoint, name);
+      if (path === undefined) fail('InvalidSalesforceNamedDescribe');
       const response = await invokeScopedCredentialOperation({
         authorization, credential: retainPublicationOriginals
           ? {...credential, retainRunResponseOriginal: true} : credential, callResource,
         operation: describeOperation, method: 'GET',
-        path: `${prefix}${name}/describe`,
+        path,
         maxResponseBytes: Math.min(limits.maxBytes, remaining), signal,
       }) as Response;
-      if (retainPublicationOriginals) originalResponses.push(Object.freeze({name, response, path: `${prefix}${name}/describe`}));
+      if (retainPublicationOriginals) originalResponses.push(Object.freeze({name, response, path}));
       construct(() => {
         const bytes = Buffer.from(response.body);
         retainedBytes += retainEvidence ? bytes.byteLength : 0;
         bodies.push(retainEvidence ? bytes.toString('base64') : null);
         useCids.push(response.useCid);
         digests.push(moon.salesforceCatalogResponseSha256(response.body));
-        if (response.accepted) {
-          checked(moon.salesforceCatalogDescribe(sync, name, response.body,
-            limits.maxBytes, limits.maxNodes, limits.maxDepth,
-            limits.maxFields, limits.maxNameUnits));
-        } else {
-          checked(moon.salesforceCatalogUnavailable(sync, name,
-            moon.salesforceCatalogHttpFailure(response.statusCode,
-              response.body, limits.maxBytes)));
-        }
+        checked(moon.salesforceCatalogAcceptHttpDescribe(sync, name, response.accepted, response.statusCode ?? 0,
+          response.body, limits.maxBytes, limits.maxNodes, limits.maxDepth, limits.maxFields, limits.maxNameUnits));
       });
     } catch (error) {
       if ((error as CatalogFailure)?.code === 'MoonBitHostFailure' ||

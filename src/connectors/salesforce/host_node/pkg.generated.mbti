@@ -15,6 +15,8 @@ pub fn salesforce_admit_recovery_preview(String, String, String, Int32, Int32, I
 
 pub fn salesforce_begin_query_read(@catalog.ReadProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> @catalog.QueryRead raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_catalog_accept_http_describe(@catalog.CatalogSync, String, Bool, Int32, Bytes, Int32, Int32, Int32, Int32, Int32) -> Bool raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_catalog_begin(@catalog.ResourceListing) -> @catalog.CatalogSync
 
 pub fn salesforce_catalog_begin_named(Array[String]) -> @catalog.CatalogSync raise SalesforceCatalogBridgeIssue
@@ -23,11 +25,11 @@ pub fn salesforce_catalog_begin_named__js(FixedArray[String]) -> @catalog.Catalo
 
 pub fn salesforce_catalog_cancel(@catalog.CatalogSync) -> Bool raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_catalog_describe(@catalog.CatalogSync, String, Bytes, Int32, Int32, Int32, Int32, Int32) -> Bool raise SalesforceCatalogBridgeIssue
-
 pub fn salesforce_catalog_finish(@catalog.CatalogSync) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_http_failure(Int32, Bytes, Int32) -> Int32
+
+pub fn salesforce_catalog_http_path(@catalog.CatalogHttpEndpoint, String?) -> String?
 
 pub fn salesforce_catalog_next(@catalog.CatalogSync) -> String?
 
@@ -42,8 +44,6 @@ pub fn salesforce_catalog_resource_names__js(@catalog.ResourceListing) -> FixedA
 pub fn salesforce_catalog_resource_state(@catalog.CatalogSync, String) -> Int32
 
 pub fn salesforce_catalog_response_sha256(Bytes) -> String
-
-pub fn salesforce_catalog_unavailable(@catalog.CatalogSync, String, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_check_declared_read(@catalog.StaticDeclaration, @catalog.ReadProjection, String) -> Unit raise SalesforceDeclarationBridgeIssue
 
@@ -160,6 +160,8 @@ pub fn salesforce_observation_construction_dimensions__js(@catalog.CatalogObserv
 pub fn salesforce_observed_preview_row_fields(@catalog.TargetPreviewRow) -> Array[String]
 
 pub fn salesforce_observed_preview_row_fields__js(@catalog.TargetPreviewRow) -> FixedArray[String]
+
+pub fn salesforce_prepare_catalog_http_endpoint(String) -> @catalog.CatalogHttpEndpoint?
 
 pub fn salesforce_prepare_catalog_observation(@catalog.CatalogSync, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String?], Array[String?], Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
 

@@ -39,9 +39,10 @@ export type SalesforceCatalogRuntime = Readonly<{
   salesforceCatalogNext(sync: unknown): string | null | undefined;
   salesforceCatalogCancel(sync: unknown): unknown;
   salesforceCatalogResponseSha256(body: Uint8Array): string;
-  salesforceCatalogDescribe(sync: unknown, name: string, body: Uint8Array, bytes: number, nodes: number,
-    depth: number, fields: number, nameUnits: number): unknown;
-  salesforceCatalogUnavailable(sync: unknown, name: string, reason: number): unknown;
+  salesforcePrepareCatalogHttpEndpoint(version: string): unknown;
+  salesforceCatalogHttpPath(endpoint: unknown, resource: string | undefined): string | undefined;
+  salesforceCatalogAcceptHttpDescribe(sync: unknown, name: string, accepted: boolean, status: number,
+    body: Uint8Array, bytes: number, nodes: number, depth: number, fields: number, nameUnits: number): unknown;
   salesforceCatalogFinish(sync: unknown): unknown;
   salesforcePrepareCatalogObservation(sync: unknown, namespace: string, principal: string, environment: string,
     connectionRevision: string, orgId: string, site: string, generation: number, registration: string,
@@ -60,7 +61,6 @@ export type SalesforceCatalogRequest = Readonly<{
 }>;
 type CatalogFailure = Readonly<{code?: unknown}> | null | undefined;
 
-const versionPattern = /^v[1-9][0-9]*\.[0-9]+$/;
 const namePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const listOperation = 'salesforce:catalog:list';
 const describeOperation = 'salesforce:catalog:describe';
@@ -130,7 +130,8 @@ export async function syncSalesforceCatalog({
   // described.
   resources,
 }: SalesforceCatalogRequest) {
-  if (!moon || !versionPattern.test(apiVersion) ||
+  const endpoint = typeof apiVersion === 'string' ? moon?.salesforcePrepareCatalogHttpEndpoint(apiVersion) : undefined;
+  if (!endpoint ||
       typeof connectionRevision !== 'string' ||
       connectionRevision.length === 0 ||
       !matchesSalesforceCredentialOrg(credential, orgId) ||
@@ -163,10 +164,9 @@ export async function syncSalesforceCatalog({
   const describeLimits = ownInvocationLimits(requestedDescribeLimits) as DescribeLimits;
   const listScope = validateAuthorization(context.authorization, listOperation);
   signal?.throwIfAborted();
-  const prefix = `/services/data/${apiVersion}/sobjects/`;
   const listResponse = await scopedGet({
     authorization: context.authorization,
-    path: prefix,
+    path: moon.salesforceCatalogHttpPath(endpoint, undefined)!,
     maxBytes: retainResponses
       ? Math.min(listLimits.maxBytes, maxRetainedBytes)
       : listLimits.maxBytes,
@@ -212,7 +212,8 @@ export async function syncSalesforceCatalog({
   while (true) {
     const name = moon.salesforceCatalogNext(sync);
     if (name === undefined || name === null) break;
-    if (!namePattern.test(name)) fail('InvalidSalesforceCatalogResource');
+    const path = moon.salesforceCatalogHttpPath(endpoint, name);
+    if (path === undefined) fail('InvalidSalesforceCatalogResource');
     if (signal?.aborted) {
       interruptionCode = 'SalesforceCatalogCancelled';
       checked(moon.salesforceCatalogCancel(sync));
@@ -227,7 +228,7 @@ export async function syncSalesforceCatalog({
       if (remaining < 1) fail('SalesforceCatalogRetainedLimit');
       const response = await scopedGet({
         authorization,
-        path: `${prefix}${name}/describe`,
+        path,
         maxBytes: Math.min(describeLimits.maxBytes, remaining),
         credential: context.credential,
         callResource: context.callbacks.callResource,
@@ -240,20 +241,9 @@ export async function syncSalesforceCatalog({
       describeUseCids.push(response.useCid);
       describeResponseSha256.push(
         moon.salesforceCatalogResponseSha256(response.body));
-      if (response.accepted) {
-        checked(moon.salesforceCatalogDescribe(
-          sync, name, response.body,
-          describeLimits.maxBytes,
-          describeLimits.maxNodes,
-          describeLimits.maxDepth,
-          describeLimits.maxFields,
-          describeLimits.maxNameUnits,
-        ));
-      } else {
-        const reason = moon.salesforceCatalogHttpFailure(
-          response.statusCode, response.body, describeLimits.maxBytes);
-        checked(moon.salesforceCatalogUnavailable(sync, name, reason));
-      }
+      checked(moon.salesforceCatalogAcceptHttpDescribe(sync, name, response.accepted, response.statusCode ?? 0,
+        response.body, describeLimits.maxBytes, describeLimits.maxNodes, describeLimits.maxDepth,
+        describeLimits.maxFields, describeLimits.maxNameUnits));
     } catch (error) {
       if ((error as CatalogFailure)?.code === 'MoonBitHostFailure' ||
           (error as CatalogFailure)?.code === 'InvalidHostRuntimeResult') throw error;

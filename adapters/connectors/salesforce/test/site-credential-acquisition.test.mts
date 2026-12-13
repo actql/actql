@@ -288,7 +288,7 @@ test('managed Salesforce metadata child binds the original Describe issuer witho
 test('managed Salesforce Describe enters the same synchronous construction frame around native phases while leaving HTTP outside', async t => {
   let active = false, checking = false, entries = 0;
   const observed: string[] = [];
-  const names = ['salesforceCatalogBeginNamed', 'salesforceCatalogDescribe',
+  const names = ['salesforceCatalogBeginNamed', 'salesforceCatalogAcceptHttpDescribe',
     'salesforceCatalogResponseSha256', 'salesforcePrepareCatalogObservation', 'salesforceCatalogObservationJson'] as const;
   const provider = Object.freeze({...salesforceMoon, ...Object.fromEntries(names.map(name =>
     [name, (...args: unknown[]) => {

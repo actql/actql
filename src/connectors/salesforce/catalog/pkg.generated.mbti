@@ -11,6 +11,8 @@ import {
 }
 
 // Values
+pub fn accept_catalog_http_describe(CatalogSync, String, Bool, Int32, Bytes, DescribeLimits, CatalogHttpDescribePolicy) -> Result[Unit, CatalogHttpDescribeIssue]
+
 pub fn acknowledge_query_page(QueryRead, QueryPage) -> Result[Unit, QueryReadIssue]
 
 pub fn address_component_role_bounds() -> (Int32, Int32)
@@ -28,6 +30,8 @@ pub fn cancel_catalog_sync(CatalogSync) -> Result[Unit, CatalogSyncIssue]
 pub fn catalog_described_resource_summary_json(CatalogObservation, String, Int32) -> Result[String, CatalogSummaryIssue]
 
 pub fn catalog_http_failure(Int32, Bytes, Int32) -> DescribeFailure
+
+pub fn catalog_http_path(CatalogHttpEndpoint, String?) -> String?
 
 pub fn catalog_observation_construction_dimensions(CatalogObservation) -> Array[Int32]
 
@@ -104,6 +108,8 @@ pub fn local_target_read_request_candidate(LocalTargetReadRequest) -> SingleWrit
 pub fn local_target_read_request_cid(LocalTargetReadRequest) -> String
 
 pub fn local_target_read_request_path(LocalTargetReadRequest) -> String
+
+pub fn prepare_catalog_http_endpoint(String) -> CatalogHttpEndpoint?
 
 pub fn prepare_catalog_observation(CatalogSync, CatalogObservationBinding, String, Array[String?], Array[String?], Int32) -> Result[CatalogObservation, CatalogObservationIssue]
 
@@ -414,6 +420,20 @@ pub fn write_target_scheme_cid(WriteTargetIdentity) -> String
 pub(all) enum CatalogExecutionBinding {
   SiteCatalog(CatalogObservationBinding)
   DirectLocalCatalog(LocalCatalogObservationBinding)
+}
+
+pub(all) enum CatalogHttpDescribeIssue {
+  Rejected
+  Sync(CatalogSyncIssue)
+}
+
+pub(all) enum CatalogHttpDescribePolicy {
+  RequireMetadata
+  RecordUnavailable
+}
+
+pub struct CatalogHttpEndpoint {
+  prefix : String
 }
 
 pub struct CatalogObservation {
