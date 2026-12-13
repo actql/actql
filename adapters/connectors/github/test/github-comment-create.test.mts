@@ -1,9 +1,6 @@
-// Independent HTTPS fixture tests for GitHub Issue comment creation by node
-// ID through the common Effect owner's durable claim. Expectations are
-// hand-written from GitHub's GraphQL documentation and the GraphQL
-// specification: a reply naming the created comment on exactly the requested
-// Issue is success; errors without `data` were raised before execution and
-// applied nothing; anything else is unknown and never resent.
+// Independent HTTPS fixture tests for GitHub Issue comment requests and replies.
+// Expectations come from the GitHub GraphQL documentation and the GraphQL
+// specification. The combined Host tests cover durable dispatch and recovery.
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
@@ -15,9 +12,6 @@ import * as commonMoon from
 import * as moon from
   '../../../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
-import {openEffectLedger} from '../../../host-node/effect-ledger.mjs';
-import {captureClaimedEffectResponse} from
-  '../../../host-node/effect-physical-dispatch.mjs';
 import {openHttpsExchangeFixture} from
   '../../../site-node/https-exchange-fixture.mjs';
 import {openSqliteCredentialJournal} from
@@ -33,18 +27,15 @@ import {commentSends, graphqlRoute} from './github-graphql.fixture.mjs';
 
 import type {TestContext} from 'node:test';
 type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
-type ExchangeOptions = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>;
-type Ledger = ReturnType<typeof openEffectLedger>;
+type Faults = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>['faults'];
 type Reply = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
 type Project = Parameters<typeof projectGitHubCommentEffectObservation>[0];
 type Exchange = Readonly<{operation: string; http: Pick<Parameters<typeof invokeScopedCredentialOperation>[0],
   'method' | 'path' | 'headers' | 'responseHeaders' | 'maxRequestBytes' | 'maxResponseBytes'>}>;
 type WireReply = Awaited<ReturnType<NonNullable<World['commentReply']>>>;
-type RecordedEffect = {physical: {observation: Project['observation']}; response: {credentialUseCid: string; statusCode: number; responseBytes: Uint8Array}};
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const runtime = runtimeCore(commonMoon);
 const control = runtime.remoteCredentialControl;
-const effects = runtime.effectApplicationControl;
 const limits = {maxRequestBytes: 300_000, maxResponseBytes: 100_000,
   maxNodes: 10_000, maxDepth: 32};
 const published = {nodeId: 'R_A', databaseId: 1296269,
@@ -63,8 +54,7 @@ const newWorld = (): World & {comments: NonNullable<World['comments']>} => ({
     ['I_B1', {type: 'Issue', repository: 'R_B', number: 1}]]),
   comments: []});
 
-async function setup(t: TestContext, {world = newWorld(), faults = [], body = 'hello',
-  subjectId = 'I_A7'}: {world?: World; faults?: ExchangeOptions['faults']; body?: string; subjectId?: string} = {}) {
+async function setup(t: TestContext, {world = newWorld(), faults}: {world?: World; faults?: Faults} = {}) {
   const fixture = await openHttpsExchangeFixture(t, {faults,
     routes: [graphqlRoute(() => world)]});
   const root = await mkdtemp(join(tmpdir(), 'actql-github-comment-'));
@@ -73,9 +63,7 @@ async function setup(t: TestContext, {world = newWorld(), faults = [], body = 'h
     credentialAuthorities: new Map([['authority-a',
       new Map([['key-a', authority.publicKey]])]]),
   });
-  const ledgers: Ledger[] = [];
   t.after(async () => {
-    for (const ledger of ledgers) ledger.close?.();
     journal.close();
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
       t.diagnostic(`Retained GitHub comment credential fixture: ${root}`);
@@ -101,49 +89,25 @@ async function setup(t: TestContext, {world = newWorld(), faults = [], body = 'h
   };
   const credential = {control, journal, resolveSecret: async () => 'token-a',
     ca: fixture.ca, now: () => 1_999_999_999_999};
-  const prepare = (text: string, subject = subjectId) => prepareGitHubCommentRequest(
-    {moon, origin: fixture.origin, subjectId: subject, body: text});
-  const request = prepare(body);
-  const logical = effects.logicalRequestScope(cid('9'), 'request-1', 32);
-  const key = effects.dispatchKey(logical, cid('b'), '"row-1"', 32, 8, 3);
-  const locator = effects.logicalItemLocator(logical, 'program-1', 'node-1',
-    'CommentOne', '{"issue":"I_A7"}', 64, 128, 8, 3);
-  // The claim of one row for one exact request.
-  const claimFor = (requestCid: string) => ({scope: logical, locator, key,
-    basis: effects.ledgerBasis(logical, locator, key, cid('c'), cid('d'),
-      cid('e'), requestCid, cid('0'), 'unavailable', cid('1'), cid('2')),
-    intentFingerprintCid: cid('e'), canonicalRequestCid: requestCid});
-  const claim = claimFor(request.requestCid);
-  const openLedger = () => {
-    const ledger = openEffectLedger({moon: commonMoon, root,
-      authorityScopeCid: cid('9'), callerRequestId: 'request-1',
-      maxEntryBytes: 4096});
-    ledgers.push(ledger);
-    return ledger;
-  };
+  const request = prepareGitHubCommentRequest({moon, origin: fixture.origin, subjectId: 'I_A7', body: 'hello'});
   const exchange = async (body: string, create: boolean) => {
     const {operation, http} = JSON.parse(moon.githubCommentExchangeJson(fixture.origin, create)) as Exchange;
     return await invokeScopedCredentialOperation({...http, authorization: authorize(operation),
       credential, callResource: callHttpsCredentialResource, operation, body}) as Reply;
   };
-  const check = async (subject = subjectId) => {
+  const check = async (subject = 'I_A7') => {
     const input = {moon, subjectId: subject, repository: published, limits};
     const body = prepareGitHubCommentSubjectRequest(input);
     return projectGitHubCommentSubjectResponse({...input, response: await exchange(body, false)});
   };
-  let live: Reply['headers'] | undefined;
-  const dispatch = (ledger: Ledger, {sending = request, claimed = claim}:
-    {sending?: typeof request; claimed?: typeof claim} = {}) =>
-    captureClaimedEffectResponse({ledger, claim: claimed, requestCid: sending.requestCid,
-      execute: async () => {
-        const {useCid, statusCode, body, headers} = await exchange(sending.body, true);
-        live = headers;
-        return {observation: {useCid, statusCode, body}};
-      }});
-  const project = (observation: Project['observation'], headers: Project['headers'], subject = subjectId) =>
+  const observe = async () => {
+    const {useCid, statusCode, body, headers} = await exchange(request.body, true);
+    assert.ok(typeof statusCode === 'number', 'the provider returned an HTTP response');
+    return {observation: {useCid, statusCode, body}, headers};
+  };
+  const project = (observation: Project['observation'], headers: Project['headers'], subject = 'I_A7') =>
     projectGitHubCommentEffectObservation({moon, observation, headers, limits, subjectId: subject});
-  return {fixture, world, journal, request, prepare, claimFor, openLedger,
-    check, dispatch, project, live: () => live};
+  return {fixture, world, journal, check, observe, project};
 }
 
 const base = {moon, origin: 'https://api.github.com', subjectId: 'I_A7'};
@@ -190,38 +154,28 @@ test('only an Issue of the published repository passes the subject check',
     assert.equal(commentSends(context.fixture).length, 0);
   });
 
-test('a created comment is sent once and a retry of the claim does not send again',
-  async t => {
-    const context = await setup(t);
-    await context.check();
-    const first = await context.dispatch(context.openLedger());
-    assert.equal(first.claimed, true);
-    const projected = context.project((first as typeof first & RecordedEffect).physical.observation,
-      context.live());
-    assert.equal(projected.kind, 'provider-response');
-    assert.deepEqual(projected.providerEvidence,
-      {kind: 'CreatedComment', comment_id: '1000', node_id: 'IC_1000'});
-    assert.equal(Object.hasOwn(projected, 'outcome'), false);
-    assert.deepEqual(context.world.comments, [{subjectId: 'I_A7',
-      body: 'hello', fullDatabaseId: '1000'}]);
-    const seen = context.fixture.seen().filter(entry =>
-      entry.pathname === '/graphql' &&
-      JSON.parse(entry.body).query.startsWith('mutation'));
-    assert.equal(seen.length, 1);
-    assert.equal(seen[0].headers['x-github-api-version'], '2026-03-10');
-    assert.equal(seen[0].headers['user-agent'], 'actql-github-connector/0.1');
-    const retry = await context.dispatch(context.openLedger());
-    assert.equal(retry.claimed, false);
-    assert.equal(commentSends(context.fixture).length, 1);
-  });
+test('a created comment retains its exact Issue and request headers', async t => {
+  const context = await setup(t);
+  await context.check();
+  const {observation, headers} = await context.observe();
+  const projected = context.project(observation, headers);
+  assert.equal(projected.kind, 'provider-response');
+  assert.deepEqual(projected.providerEvidence,
+    {kind: 'CreatedComment', comment_id: '1000', node_id: 'IC_1000'});
+  assert.equal(Object.hasOwn(projected, 'outcome'), false);
+  assert.deepEqual(context.world.comments, [{subjectId: 'I_A7',
+    body: 'hello', fullDatabaseId: '1000'}]);
+  const seen = context.fixture.seen().filter(entry => entry.pathname === '/graphql' &&
+    JSON.parse(entry.body).query.startsWith('mutation'));
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].headers['x-github-api-version'], '2026-03-10');
+  assert.equal(seen[0].headers['user-agent'], 'actql-github-connector/0.1');
+});
 
-test('a lost reply leaves a possible dispatch that is never resent', async t => {
-  const context = await setup(t, {faults: [{kind: 'lose-reply',
-    method: 'POST', pathname: '/graphql'}]});
-  await assert.rejects(context.dispatch(context.openLedger()));
+test('a lost comment reply remains unknown in the credential journal', async t => {
+  const context = await setup(t, {faults: [{kind: 'lose-reply', method: 'POST', pathname: '/graphql'}]});
+  await assert.rejects(context.observe());
   assert.equal(context.journal.recover().at(-1)!.outcome, 'unknown');
-  const retry = await context.dispatch(context.openLedger());
-  assert.equal(retry.claimed, false);
   assert.equal(commentSends(context.fixture).length, 1);
 });
 
@@ -256,9 +210,8 @@ test('only documented outcomes settle a comment; the rest stay unknown',
     ]) {
       const world = {...newWorld(), commentReply: () => reply as WireReply};
       const context = await setup(t, {world});
-      const sent = await context.dispatch(context.openLedger());
-      const projected = context.project((sent as typeof sent & RecordedEffect).physical.observation,
-        context.live());
+      const {observation, headers} = await context.observe();
+      const projected = context.project(observation, headers);
       assert.equal(projected.kind, kind, JSON.stringify(reply));
       if (extra !== undefined) {
         assert.deepEqual(projected.outcome?.error.details, extra, JSON.stringify(reply));
@@ -273,47 +226,21 @@ test('a recovered 403 without its headers stays unknown', async t => {
   const world = {...newWorld(), commentReply: () => ({status: 403,
     body: {message: 'Resource not accessible'}})};
   const context = await setup(t, {world});
-  const sent = await context.dispatch(context.openLedger());
-  assert.equal(context.project((sent as typeof sent & RecordedEffect).physical.observation, undefined).kind,
+  const {observation} = await context.observe();
+  assert.equal(context.project(observation, undefined).kind,
     'provider-response');
   const created = {data: {addComment: {commentEdge: {node: {id: 'IC_5',
     fullDatabaseId: '5'}}, subject: {__typename: 'Issue', id: 'I_A7'}}}};
-  const confirmed = context.project({...(sent as typeof sent & RecordedEffect).physical.observation,
+  const confirmed = context.project({...observation,
     statusCode: 200, body: Buffer.from(JSON.stringify(created))}, undefined);
   assert.equal(confirmed.kind, 'provider-response');
   assert.deepEqual(confirmed.providerEvidence,
     {kind: 'CreatedComment', comment_id: '5', node_id: 'IC_5'});
   // The same reply is not a success for another row's subject.
-  assert.equal(context.project({...(sent as typeof sent & RecordedEffect).physical.observation,
+  assert.equal(context.project({...observation,
     statusCode: 200, body: Buffer.from(JSON.stringify(created))}, undefined,
   'I_B1').kind, 'unclassified-response');
 });
-
-test('a different body is refused for an existing claim and nothing is sent',
-  async t => {
-    const context = await setup(t, {body: 'café'});
-    const other = context.prepare('café');
-    // Presenting another body under this row's claim is refused before any
-    // credential use or request.
-    await assert.rejects(context.dispatch(context.openLedger(),
-      {sending: other}), {code: 'InvalidEffectPhysicalDispatch'});
-    assert.equal(commentSends(context.fixture).length, 0);
-    // The row's own body is sent once.
-    const sent = await context.dispatch(context.openLedger());
-    assert.equal(sent.claimed, true);
-    assert.deepEqual(commentSends(context.fixture).map(entry =>
-      entry.variables), [{subjectId: 'I_A7', body: 'café'}]);
-    // A claim of the same row for the other body cannot take its place in
-    // the Ledger, and sends nothing.
-    await assert.rejects(context.dispatch(context.openLedger(),
-      {sending: other, claimed: context.claimFor(other.requestCid)}),
-    {code: 'EffectLedgerIntentConflict'});
-    assert.equal(commentSends(context.fixture).length, 1);
-    // Re-presenting the same body is the same request: no second send.
-    const again = await context.dispatch(context.openLedger());
-    assert.equal(again.claimed, false);
-    assert.equal(commentSends(context.fixture).length, 1);
-  });
 
 test('a recovered reply keeps its classification without headers', async t => {
   for (const [body, kind] of [
@@ -323,10 +250,7 @@ test('a recovered reply keeps its classification without headers', async t => {
   ]) {
     const world = {...newWorld(), commentReply: () => ({body})};
     const context = await setup(t, {world});
-    const sent = await context.dispatch(context.openLedger());
-    const stored = (sent as typeof sent & RecordedEffect).response;
-    assert.equal(context.project({useCid: stored.credentialUseCid,
-      statusCode: stored.statusCode, body: stored.responseBytes}, undefined)
-      .kind, kind, JSON.stringify(body));
+    const {observation} = await context.observe();
+    assert.equal(context.project(observation, undefined).kind, kind, JSON.stringify(body));
   }
 });

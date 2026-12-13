@@ -129,10 +129,10 @@ export async function tableCatalogFixture(directory, principal, terminalStatus,
   const connectorModule = {
     check(input) {assert.equal(input.version, profileVersion); return input;},
     identityParts(input) {return [input, environment];},
-    async load(_profile, {construction, ledgerRoot}) {
+    async load(_profile, {construction}) {
       construction.preparePublishedEnvironment(canonicalJson(environment));
       return construction.createTableEffect({
-        accountConfiguration, createBridge: makeBridge, ledgerRoot, connection: 'table',
+        accountConfiguration, createBridge: makeBridge, connection: 'table',
         bindingCid: cid('9'), catalogCid: cid('3'), targets: Object.entries(destinations).map(([effectId, tableName]) => ({effectId,
           resource: 'catalog', targetRef, mappingRef, mappingCid: mapping.mapping_contract_cid,
           action: 'create', catalogCid: cid('3'), namespace: ['analytics'], tableName,

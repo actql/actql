@@ -38,7 +38,6 @@ type Runtime = Readonly<{
   clientProgramInstalledEffectOperationGrantConstructionBegin?: OriginalPort;
   clientProgramInstalledEffectOperationRequestProjectionBegin?: OriginalPort<RequestProjection>;
   clientProgramInstalledEffectOperationFootprintConstructionBegin?: OriginalPort<FootprintProjection>;
-  clientProgramInstalledEffectOperationLedgerOpenBegin?: OriginalPort<[root: string]>;
   clientProgramInstalledEffectOperationLedgerFamilyBegin?: OriginalPort<LedgerFamily>;
   clientProgramInstalledEffectOperationLedgerRowBegin?: OriginalPort<LedgerRow>;
   clientProgramInstalledEffectOperationLedgerHistoryGrow?: OriginalPort<[count: number, wireUnits: bigint]>;
@@ -93,7 +92,6 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
   const grantBegin = runtime?.clientProgramInstalledEffectOperationGrantConstructionBegin;
   const requestProjectionBegin = runtime?.clientProgramInstalledEffectOperationRequestProjectionBegin;
   const footprintBegin = runtime?.clientProgramInstalledEffectOperationFootprintConstructionBegin;
-  const ledgerOpenBegin = runtime?.clientProgramInstalledEffectOperationLedgerOpenBegin;
   const ledgerFamilyBegin = runtime?.clientProgramInstalledEffectOperationLedgerFamilyBegin;
   const ledgerRowBegin = runtime?.clientProgramInstalledEffectOperationLedgerRowBegin;
   const ledgerHistoryGrow = runtime?.clientProgramInstalledEffectOperationLedgerHistoryGrow;
@@ -139,7 +137,7 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
   const invoke = <Receiver, Args extends readonly unknown[], Value extends SynchronousRuntimeData>(
     receiver: Receiver, method: SyncMethod<Receiver, Args, Value>, args: Args,
     inputWire?: string, grant = false, requestProjection?: RequestProjection, footprintProjection?: FootprintProjection,
-    ledgerRoot?: string, ledgerFamily?: LedgerFamily, nativeConstruction?: unknown, memberReceipt = false, ledgerRow?: LedgerRow,
+    ledgerFamily?: LedgerFamily, nativeConstruction?: unknown, memberReceipt = false, ledgerRow?: LedgerRow,
   ): Value => {
     if (retired) fail('InstalledEffectControlConstructionRetired');
     if (failed) throw primary;
@@ -153,7 +151,7 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
     // These exact installing Core entrances own their Resource cut: the
     // borrowed Plan getter, or a key constructor that grows this SAME parent
     // before allocation. No arbitrary callback or Host count selects it.
-    const metadata = nativeConstruction === undefined && ledgerRow === undefined && ledgerFamily === undefined && ledgerRoot === undefined && !grant && requestProjection === undefined && footprintProjection === undefined && inputWire === undefined && receiver === runtime &&
+    const metadata = nativeConstruction === undefined && ledgerRow === undefined && ledgerFamily === undefined && !grant && requestProjection === undefined && footprintProjection === undefined && inputWire === undefined && receiver === runtime &&
       !nodeTypes.isProxy(method) && !nodeTypes.isProxy(args) &&
       ((method as Function) === shape && Object.getOwnPropertyDescriptor(args, 'length')?.value === 1 &&
         Object.getOwnPropertyDescriptor(args, '0')?.value === plan ||
@@ -180,15 +178,13 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
       else checked(Reflect.apply((nativeConstruction !== undefined ? memberReceipt ? receiptBegin : nativeBegin :
         ledgerRow !== undefined && ledgerRowBegin !== undefined ? ledgerRowBegin :
         ledgerFamily !== undefined && ledgerFamilyBegin !== undefined ? ledgerFamilyBegin :
-        ledgerRoot !== undefined && ledgerOpenBegin !== undefined ? ledgerOpenBegin :
         footprintProjection !== undefined && footprintBegin !== undefined ? footprintBegin :
         requestProjection !== undefined && requestProjectionBegin !== undefined ? requestProjectionBegin :
         grant && grantBegin !== undefined ? grantBegin :
         inputWire === undefined ? begin : beginInput) as Function, runtime,
         [parent, prepared, request, plan, ...(ledgerRow !== undefined && ledgerRowBegin !== undefined
           ? ledgerRow : ledgerFamily !== undefined && ledgerFamilyBegin !== undefined
-          ? ledgerFamily : ledgerRoot !== undefined && ledgerOpenBegin !== undefined
-          ? [ledgerRoot] : footprintProjection !== undefined && footprintBegin !== undefined
+          ? ledgerFamily : footprintProjection !== undefined && footprintBegin !== undefined
           ? footprintProjection : requestProjection !== undefined && requestProjectionBegin !== undefined
             ? requestProjection : inputWire === undefined ? [] : [inputWire]),
           ...(nativeConstruction === undefined ? [] : [nativeConstruction])]));
@@ -244,7 +240,7 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
   // The installing constructor owns this optional opaque Common quote. No
   // Host scalar pricing or provider-runtime opaque value crosses the seam.
   work = (receiver, method, args, nativeConstruction, memberReceipt = false) =>
-    invoke(receiver, method, args, undefined, false, undefined, undefined, undefined, undefined, nativeConstruction, memberReceipt);
+    invoke(receiver, method, args, undefined, false, undefined, undefined, undefined, nativeConstruction, memberReceipt);
   // Installing Site issuers alone use this fixed Core constructor family.
   // Legacy runtimes keep the complete generic frame; JS quotes no quantities.
   const grant = <Receiver, Args extends readonly unknown[], Value extends SynchronousRuntimeData>(receiver: Receiver, method: SyncMethod<Receiver, Args, Value>, args: Args) => invoke(receiver, method, args, undefined, true);
@@ -266,19 +262,6 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
     if (![member, operation].every(value => Number.isSafeInteger(value) && value >= 0)) fail('InvalidInstalledEffectControlConstruction');
     return invoke(receiver, method, args, undefined, false, undefined, [member, operation]);
   };
-  // Exact original openEffectLedger caller; Common owns all quantity math.
-  const ledgerOpen = <Receiver, Args extends readonly unknown[], Value extends SynchronousRuntimeData>(root: string, receiver: Receiver, method: SyncMethod<Receiver, Args, Value>, args: Args) => {
-    if (typeof root !== 'string' || !Array.isArray(args) || nodeTypes.isProxy(args) ||
-        Object.getOwnPropertyDescriptor(args, 'length')?.value !== 1) {
-      fail('InvalidInstalledEffectControlConstruction');
-    }
-    const options = Object.getOwnPropertyDescriptor(args, '0')?.value;
-    if (options === null || typeof options !== 'object' || nodeTypes.isProxy(options) ||
-        Object.getOwnPropertyDescriptor(options, 'root')?.value !== root) {
-      fail('InvalidInstalledEffectControlConstruction');
-    }
-    return invoke(receiver, method, args, undefined, false, undefined, undefined, root);
-  };
   // Called only by the closed standard Ledger wrapper below. The frozen
   // lengths/policy scalars are geometry, not permission or completed checks.
   // All byte pricing, policy-family selection and coheld lifetimes are Core.
@@ -287,7 +270,7 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
     counts: readonly number[], entries: number, bytes: number, nodes: number, depth: number,
   ) =>
     invoke(receiver, method, args, undefined, false, undefined, undefined,
-      undefined, [counts, entries, bytes, nodes, depth]);
+      [counts, entries, bytes, nodes, depth]);
   const ledgerRow = <Receiver, Args extends readonly unknown[], Value extends SynchronousRuntimeData>(
     receiver: Receiver, method: SyncMethod<Receiver, Args, Value>, args: Args,
     kind: string, bytes: number, nodes: number, depth: number, responseBytes: number,
@@ -297,7 +280,7 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
       fail('InvalidInstalledEffectControlConstruction');
     }
     return invoke(receiver, method, args, undefined, false, undefined, undefined,
-      undefined, undefined, undefined, false, [kind, bytes, nodes, depth, responseBytes]);
+      undefined, undefined, false, [kind, bytes, nodes, depth, responseBytes]);
   };
   // The original SQLite history reader invokes this before materializing its
   // same-transaction rows. It extends the active frame, never another owner.
@@ -471,7 +454,7 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
     return true;
   };
   registerInstalledEffectDependencyOriginal(work,{runtime,parent,prepared,request,plan,current:originalRecord});
-  return Object.freeze(Object.assign(work, {retire, parsePreview, ledgerCodec, grant, requestProjection, footprint, ledgerOpen, ledgerFamily,
+  return Object.freeze(Object.assign(work, {retire, parsePreview, ledgerCodec, grant, requestProjection, footprint, ledgerFamily,
     ...(typeof ledgerRowBegin === 'function' ? {ledgerRow} : {}),
     ...(typeof ledgerHistoryGrow === 'function' ? {ledgerHistory} : {}),
     ...(typeof receiptCodecBegin === 'function' ? {receiptCodec} : {}),

@@ -5,9 +5,10 @@ import {assertRequestPreparationControl, beginRequestInput, beginHttpRequestInpu
   from '../local-node/request-preparation-adapter.mjs';
 import {checkedRequestProgramPreparation, checkedRequestSnapshotPreparation} from './client-program-preparation.mjs';
 import {matchesPublishedSubmissionSnapshot} from '../../packages/sdk/internal/private-source-preparation.mjs';
-import {assertOriginalClientRequestJournal, observeOriginalClientRequestJournalCustody} from './client-request-journal.mjs';
 import {localContractLimits} from './local-values-plan.mjs';
 import resourceRuntime from './ordinary-node-resource-runtime.cjs';
+
+import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 
 import type {RequestPreparationState} from '../local-node/request-preparation-adapter.mjs';
 import type {SourceProducerCustody} from './ordinary-source-producer-custody.mjs';
@@ -35,8 +36,7 @@ type Runtime = RequestPreparationState['context']['runtime'] & CheckedRuntime & 
   clientProgramReturnRequestOriginalExplanation?: unknown;
   clientProgramReturnOriginalExplanationCapture?: unknown;
 }>;
-export type OriginalExplanationJournal = Readonly<{supportsOriginalExplanation?: () => unknown}> |
-  Readonly<{databaseClosed(): boolean}>;
+export type OriginalExplanationJournal = Pick<NodeValuesJournal, 'databaseClosed'>;
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Contracts = Readonly<{moon: Runtime; admission: unknown}>;
 type Explanation = {
@@ -123,15 +123,7 @@ export function createOrdinarySourceRequestCustody<Original extends OriginalCont
   }
   function prepareOriginalExplanation(state: State, producer: Producer, contracts: Contracts, journal: OriginalExplanationJournal | undefined, staticPlan?: Limits, debugEntryInstalled = false) {
     const moon = state.context.runtime;
-    // Old/unsupported installed profiles keep the existing Plan path. This
-    // is selected facility support, not a public switch or capacity grant.
-    if (staticPlan === undefined) {
-      if (journal === undefined) return;
-      if (!('databaseClosed' in journal)) {
-        if (!journal.supportsOriginalExplanation?.()) return;
-        assertOriginalClientRequestJournal(journal);
-      }
-    }
+    if (staticPlan === undefined && journal === undefined) return;
     const prepare = moon.clientProgramPrepareRequestOriginalExplanation;
     const adopt = moon.clientProgramAdoptRequestProgramWithExplanation;
     const capture = moon.clientProgramCaptureRequestOriginalExplanation;
@@ -167,10 +159,7 @@ export function createOrdinarySourceRequestCustody<Original extends OriginalCont
     if (original.scope !== undefined && original.offered && !original.acknowledged && !original.databaseClosed) {
       // Consume only the actual native close observation before dropping the
       // strong Journal alias. This scalar does not settle semantic uncertainty.
-      const journal = original.journal;
-      const closed = journal !== undefined && 'databaseClosed' in journal
-        ? journal.databaseClosed() : observeOriginalClientRequestJournalCustody(journal).databaseClosed;
-      if (!closed) return false;
+      if (original.journal?.databaseClosed() !== true) return false;
       original.databaseClosed = true;
     }
     original.factsWire = undefined;

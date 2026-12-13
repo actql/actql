@@ -656,7 +656,7 @@ const checkpointAuthorization = {checkpointTtlMs,
   ...(options.leaseMs === undefined ? {} : {leaseMs: options.leaseMs}),
   ...(options.maxReviewBytes === undefined ? {} : {maxReviewBytes: options.maxReviewBytes}),
   ...(options.resumeAfterAnswer === undefined ? {} : {resumeAfterAnswer: options.resumeAfterAnswer}),
-  // The old independent fence is still present for configurations on the old Journal.
+  // This fixture requests retired settings only to confirm the root refusal.
   ...(options.legacyFence ? {sweepPage: 100} : {}),
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
     authority: 'model-reviewer', claims: [...view.requiredClaims]})} : {}),
@@ -689,7 +689,11 @@ const checkpointAuthorization = {checkpointTtlMs,
       save('cancel-before-stop-observation.json', {state: await run!.status(), recovery});
     }
     if ((phase === 'approve-crash-saved' || phase === 'immediate-crash-saved') &&
-        name === 'infer_model_settlement_committed' && detail.slot === 0) crash(name, detail);
+        name === 'infer_model_settlement_committed' && detail.slot === 0) {
+      while (run === undefined) await new Promise(resolve => setImmediate(resolve));
+      const state = await run.status();
+      crash(name, detail, state.run_id);
+    }
     if (phase === 'approve-crash-response' &&
         name === 'infer_model_response_stored' && detail.slot === 0) crash(name, detail);
     if (['approve-cancel-saved', 'immediate-cancel-saved'].includes(phase) && name === 'infer_model_settlement_committed' &&
@@ -799,12 +803,24 @@ async function until<T>(check: () => T | Promise<T>, {allowFailed = false} = {})
 }
 async function unknownRunRetained() {
   const state = await run!.status();
-  const database = new DatabaseSync(path('host/checkpoints/journal/checkpoint-journal.sqlite3'),
-    {readOnly: true});
+  if (state.status !== 'needs_reconciliation') return undefined;
+  const database = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
   try {
-    const retained = database.prepare('SELECT status FROM runs WHERE run_id = ?').get(state.run_id);
-    return state.status === 'needs_reconciliation' && retained?.status === 'needs_reconciliation'
-      ? state : undefined;
+    const {runDefinitionCid} = run!.ref;
+    const retained = database.prepare(`SELECT record_key FROM actql_records
+      WHERE namespace = 'client_runs'
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id') = ?
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(state.run_id, runDefinitionCid);
+    assert.ok(retained, 'the public state belongs to the durable Run');
+    const unresolved = database.prepare(`SELECT entry.record_key FROM actql_records AS entry
+      LEFT JOIN actql_records AS settlement ON settlement.namespace = 'client_model_call_settlements'
+        AND settlement.record_key = entry.record_key
+      WHERE entry.namespace = 'client_model_call_originals' AND settlement.record_key IS NULL
+        AND json_extract(CAST(entry.body AS TEXT), '$.request_scope_cid') = ?
+        AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?`)
+      .get(retained.record_key, runDefinitionCid);
+    return unresolved === undefined ? undefined : state;
   } finally { database.close(); }
 }
 async function cancelWithCommitReplyLoss() {
@@ -1026,7 +1042,7 @@ const execute = async () => { try {
     return;
   }
   try {
-    const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss' ||
+    const lookupOnly = phase === 'lookup-cancel-commit-loss' ||
       phase === 'resume-cancelled-contended';
     if (!existsSync(path('submission-ref.json'))) {
       assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
@@ -1080,7 +1096,7 @@ const execute = async () => { try {
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
     if (options.signBeforeExpiry) save('expired-model-signed.json', [await signCheckpointAnswer(summary, 'approved', signer)]);
     const reviewWire = new TextDecoder().decode((await client!.reviewCheckpoint(summary)).bytes);
-    if (transport === 'https' && (options.legacyFence || options.accountlessAnswer !== undefined)) {
+    if (transport === 'https' && options.accountlessAnswer !== undefined) {
       save('original-model-review.json', reviewWire);
     }
     const review = JSON.parse(reviewWire);
@@ -1151,38 +1167,7 @@ const execute = async () => { try {
       }
       await run!.cancel();
     }
-    else if (phase === 'cancel-fence-loss') {
-      const before = await run!.status();
-      const cancelRef = {...run!.ref, cancelId: 'model-fence-original-cancel',
-        expectedRevision: before.control!.revision};
-      save('cancel-ref.json', cancelRef);
-      // Lose only the actual Model fence COMMIT acknowledgement. The separate
-      // request journal has already retained the pending operation identity.
-      const originalExec = DatabaseSync.prototype.exec;
-      let lost = false;
-      DatabaseSync.prototype.exec = function(sql) {
-        const fence = sql === 'COMMIT' && !lost && this.prepare(
-          "SELECT name FROM sqlite_master WHERE name = 'run_cancellation_fences'").get() !== undefined
-          ? this.prepare('SELECT run_id FROM run_cancellation_fences WHERE run_id = ?')
-            .get(before.run_id) : undefined;
-        const result = originalExec.call(this, sql);
-        if (fence !== undefined) {
-          lost = true;
-          throw new Error('FixtureModelFenceCommitReplyLost');
-        }
-        return result;
-      };
-      try {
-        await assert.rejects(run!.cancel({cancelId: cancelRef.cancelId,
-          expectedRevision: cancelRef.expectedRevision}), error => {
-          assert.equal((error as ErrorDetail).code, 'CancellationUnknown');
-          assert.deepEqual((error as ErrorDetail).cancelRef, cancelRef);
-          cancellationRecovery = {cancelRef, unknownCode: (error as ErrorDetail).code};
-          return true;
-        });
-        assert.equal(lost, true, 'the real Model fence commit was observed');
-      } finally { DatabaseSync.prototype.exec = originalExec; }
-    } else if (phase === 'cancel-commit-loss' || phase === 'cancel-before-stop-commit-loss') {
+    else if (phase === 'cancel-commit-loss' || phase === 'cancel-before-stop-commit-loss') {
       cancellationRecovery = phase === 'cancel-commit-loss' ? await cancelWithCommitReplyLoss()
         : (await until(() => existsSync(path('cancel-before-stop-observation.json'))
           ? read<{recovery: Awaited<ReturnType<typeof cancelWithCommitReplyLoss>>}>('cancel-before-stop-observation.json') : undefined)).recovery;
@@ -1198,13 +1183,6 @@ const execute = async () => { try {
       assert.deepEqual(second, first);
       cancellationRecovery = {cancelRef, first, second};
       if (options.expectedModelUnknown) await until(unknownRunRetained);
-    } else if (phase === 'lookup-cancel-fence-loss') {
-      const cancelRef = read<CancelRef>('cancel-ref.json');
-      const first = await run!.lookupCancellation(cancelRef);
-      const second = await run!.lookupCancellation(cancelRef);
-      assert.deepEqual(first, {kind: 'unknown', cancelRef});
-      assert.deepEqual(second, first);
-      cancellationRecovery = {cancelRef, first, second};
     }
     if (phase === 'cancel-recovery-commit-refused') {
       await until(() => recoveryCommitRefusals > 0, {allowFailed: true});

@@ -3,22 +3,20 @@ import {assertAuthorizationAccountCurrent, authorizationDispatchFacts} from '../
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {localContractLimits as defaultContractLimits} from './local-publication-limits.mjs';
-import type {recoverProjectedEffectResponse} from './effect-response-recovery.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
-import type {openEffectLedger} from './effect-ledger.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
+import type {applyRecoveredEffectSet} from './effect-run-apply.mjs';
 import type {prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffectRecoveryBacking, createInstalledRowEffectRecoveredMembers} from './installed-row-effect-recovery-backing.mjs';
 import type {createInstalledRowEffectClaims} from './installed-row-effect-claims.mjs';
 import type {createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
 import type {createInstalledRowEffectRunControls} from './installed-row-effect-run-controls.mjs';
-import type {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import type {RunJournalRowDispatch, createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision}
   from './installed-row-effect-authorization.mjs';
 import type {createInstalledRowEffectPhysicalOperation} from './installed-row-effect-physical-read.mjs';
 
-type Ledger = ReturnType<typeof openEffectLedger>;
 type Effect = ReturnType<typeof effectApplicationControl>;
+type RecoverClaims = Parameters<typeof applyRecoveredEffectSet>[0]['ledger']['recoverClaimFacts'];
 type Construction = ReturnType<typeof prepareInstalledEffectControlConstruction>;
 type CloseOwner = Readonly<{close(): Promise<boolean>; cleanup(): Promise<boolean>; cleanupPending(): boolean}>;
 type RouteOptions<Member extends MemberRef> = Parameters<ReturnType<typeof createInstalledRowEffectPhysicalRoute<Member>>>[0];
@@ -26,8 +24,6 @@ type Route<Member extends MemberRef> = ReturnType<ReturnType<typeof createInstal
 type MemberRef = RouteOptionsOfAnyMember['members'][number] & Readonly<{effectId: string}>;
 type RouteOptionsOfAnyMember = Parameters<ReturnType<typeof createInstalledRowEffectPhysicalRoute>>[0];
 type ReadProjection = Parameters<Route<MemberRef>['startResponseConfirmation']>[0]['projected'];
-type StoredObservation = Pick<NonNullable<ReturnType<Ledger['readClaimedResponse']>>,
-  'credentialUseCid' | 'statusCode' | 'responseBytes'>;
 type RecoveryPort<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectRecoveryBacking<Member>>;
 type BackingInput<Member extends MemberRef> = Parameters<RecoveryPort<Member>>[0];
 type PhysicalFacts<Member extends MemberRef> = Parameters<NonNullable<RouteOptions<Member>['physicalOperations']>>[0];
@@ -86,18 +82,13 @@ type RecoveryControl = Parameters<Construction['retainRecoveredInputs']>[0] & Re
 }>;
 type Runtime = (NativeRun & CredentialRun)['runtime'] &
   Parameters<typeof createInstalledRowEffectPhysicalRoute>[0]['moon'] & Readonly<{
-  clientRecoverEffectResponseProjection(confirmation: unknown,
-    outcomeIsRecorded: () => boolean, commitOriginal: () => void,
-    projectStored: () => ReadProjection): unknown;
-  clientContinueEffectResponseRecovery(recovered: unknown,
-    finish: (projection: ReadProjection) => void | Promise<void>): void | Promise<void>;
   clientRequestRelation?(request: unknown, identity: unknown): number;
   strategyPublicationContractIdentity?(definition: unknown): string;
   clientSubmittedIntentRequestsCommitStop(intent: unknown): boolean;
   clientProgramEffectPreviewInputLimits(...limits: number[]): unknown;
 }>;
 type JournalProgress = Readonly<{
-  members: ReturnType<Ledger['recoverClaimFacts']>['members'];
+  members: ReturnType<RecoverClaims>['members'];
   has_saved_dispatches: boolean;
   frontier(work: number): unknown;
   targetGuards(work: number): unknown;
@@ -105,7 +96,7 @@ type JournalProgress = Readonly<{
 }>;
 type JournalEffectObservation = Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
 export type RunJournalEffectRecovery = Readonly<{
-  prepare(facts: Parameters<Ledger['recoverClaimFacts']>[0], keys: Keys): JournalProgress;
+  prepare(facts: Parameters<RecoverClaims>[0], keys: Keys): JournalProgress;
   dispatch(recorded: JournalProgress['recorded']): RunJournalRowDispatch;
   recover(facts: ReconcileFacts,
     authorizeEvidenceRead: (binding: Readonly<{memberIndex: number; canonicalRequestCid: string}>) =>
@@ -134,7 +125,6 @@ type Owner = Readonly<{
   authorization?: unknown;
   profile?: Readonly<{continuation: string; continuationBinding: string}>;
   continuationBinding?: unknown;
-  responseConfirmation?: unknown;
   owned: Readonly<{finalizeRequest?: unknown; prepareRecoveredContentChild?(facts: object): ContentChild}>;
 }>;
 type ReconcileFacts = Readonly<{
@@ -154,17 +144,13 @@ type RecoveryOptions<Member extends MemberRef, Installation extends Owner> = Rea
     selections?: Selection): RouteOptions<Member>['assertCurrent'];
   memberDispatch(runInvocationCid: string, member: Member): string;
   effect: Pick<Effect, 'recoveredPreviewKeys' | 'admitPreviewIdentity' | 'dispatchKeyCid'>;
-  openLedger(identity: unknown, construction: Construction | undefined): Ledger;
   prepareCredentialOperation: CredentialPort<Member>;
   prepareRecoveredEntries: RecoveryPort<Member>;
   admitCapability: ReturnType<typeof createInstalledRowEffectCapability<Member>>['admitCapability'];
   readDecision: ReturnType<typeof createInstalledRowEffectReadDecision<Member>>;
   orderedSourceIndexes: ReturnType<typeof createInstalledRowEffectClaims>['orderedSourceIndexes'];
   physicalRoute: ReturnType<typeof createInstalledRowEffectPhysicalRoute<Member>>;
-  admitRow: ReturnType<typeof createInstalledRowEffectCommit<Member>>['admitRow'];
   projectOwnedResponse(member: Member, facts: object, construction: Construction | undefined): ReadProjection;
-  recoverProjectedEffectResponse: typeof recoverProjectedEffectResponse;
-  settle: ReturnType<typeof createInstalledRowEffectCommit<Member>>['settle'];
   basePreflight: PreflightProjection<Member>['basePreflight'];
   scopes(members: readonly Member[]): unknown;
   resourceFields(member: Member): Readonly<{runOriginal?: object}>;
@@ -173,16 +159,16 @@ type RecoveryOptions<Member extends MemberRef, Installation extends Owner> = Rea
 
 export function createInstalledRowEffectRecovery<Member extends MemberRef, Installation extends Owner>({
   moon, localContractLimits, ROUTING_VERSION, singular, owners, ownerOf, text, selectionChanged, runLimits, readDecision,
-  recoveredMembers, bindRunResources, selectionFence, memberDispatch, effect, openLedger, prepareCredentialOperation,
-  prepareRecoveredEntries, admitCapability, orderedSourceIndexes, physicalRoute, admitRow, projectOwnedResponse,
-  recoverProjectedEffectResponse, settle, basePreflight, scopes, resourceFields, fail,
+  recoveredMembers, bindRunResources, selectionFence, memberDispatch, effect, prepareCredentialOperation,
+  prepareRecoveredEntries, admitCapability, orderedSourceIndexes, physicalRoute, projectOwnedResponse,
+  basePreflight, scopes, resourceFields, fail,
 }: RecoveryOptions<Member, Installation>) {
   const reject: RecoveryOptions<Member, Installation>['fail'] = fail;
 
   function prepareRecovered(facts: Facts<Member>) {
     const {moon: runMoon, control, store, recovered, continuation, signal,
       retainRecoveryOwner, targetReads, managedEffect, journalRecovery} = facts ?? {};
-    if (runMoon !== moon || !recovered?.computation || !continuation) {
+    if (runMoon !== moon || !recovered?.computation || !continuation || journalRecovery === undefined) {
       reject('InvalidInstalledEffectRecovery');
     }
     signal?.throwIfAborted();
@@ -287,11 +273,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
       submitted?.assertCurrent();
       assertCurrent?.();
     };
-    const recordedOnly = journalRecovery !== undefined && journalRecovery.dispatch === undefined;
-    const ledger = journalRecovery === undefined ? openLedger(requestIdentity, controlConstruction) : undefined;
-    // The handle is released exactly once: it is marked released only after
-    // its close succeeds, so a failed close stays this owner's pending
-    // cleanup and a retry by the same owner closes it.
+    const recordedOnly = journalRecovery.dispatch === undefined;
     let closed = false, closing = false, opening = true, reconciling = 0, cleanupFlight: Promise<boolean> | undefined;
     let entries: NonNullable<RouteOptions<Member>['entries']> | undefined, currents: readonly unknown[] | undefined,
       route: Route<Member> | undefined;
@@ -316,11 +298,6 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
           if (closing || closed) reject('InstalledRowEffectRouteRetired');
         }});
     };
-    const releaseLedger = () => {
-      if (closed) return;
-      ledger?.close();
-      closed = true;
-    };
     const closeRecovery = () => {
       closing = true;
       if (closed) return Promise.resolve(true);
@@ -333,7 +310,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
         if (!retireRequestAliases()) return false;
         // The recovered Content child owns the original physical writer.
         // Let it acknowledge close before the operation token checks that
-        // same writer; neither pending child may release the parent Ledger.
+        // same writer; both children must acknowledge before retirement.
         for (const child of recoveryChildren) await child.release();
         for (const child of requestChildren) {
           const retry = child.recoveryReleaseAttempted === true;
@@ -341,28 +318,27 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
           await (retry ? child.prepared.retry() : child.prepared.release());
         }
         if (requestsPending() || recoveryPending()) return false;
-        releaseLedger();
+        closed = true;
         return true;
       }).finally(() => {if (cleanupFlight === flight) cleanupFlight = undefined;});
       cleanupFlight = flight;
       return flight;
     };
-    const ledgerOwner = Object.freeze({close: closeRecovery, cleanup: closeRecovery,
+    const recoveryOwner = Object.freeze({close: closeRecovery, cleanup: closeRecovery,
       cleanupPending: () => !closed || recoveryPending() || requestsPending()});
     if (retainRecoveryOwner !== undefined) {
-      try { retainRecoveryOwner(ledgerOwner); }
-      catch (error) { releaseLedger(); throw error; }
+      try { retainRecoveryOwner(recoveryOwner); }
+      catch (error) { closed = true; throw error; }
     }
     try {
       const original = {preview: admitted,
         scope: requestScope, programId: provider.program_id,
         nodeId: provider.stage_id, maxRows: recoveredRows,
         maxWork: limits.maxWork};
-      const progress = journalRecovery?.prepare(original, keys);
-      const recorded = progress ?? ledger!.recoverClaimFacts(original, keys);
+      const progress = journalRecovery.prepare(original, keys);
       assertCurrent?.();
       ({entries, currents} = prepareRecoveredEntries({members, body, durable, maxRows: recoveredMemberRows,
-        recorded, previewWire, runInvocationCid, dispatches,
+        recorded: progress, previewWire, runInvocationCid, dispatches,
         requestTags: keys.map((rows, index) => ownerOf(members[index]).owned.finalizeRequest === undefined
           ? undefined : rows.map(key => effect.dispatchKeyCid(key))), controlConstruction,
         managedEffect, requestChildren, retireRequestAliases, assertCurrent, signal}) as RecoveredEntries<Member>);
@@ -392,7 +368,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
           runInvocationCid, dispatches,
           subjectCid: control.effectComputationPreviewSemanticCid(preview),
           applyPreview, targetReads, assertCurrent, physicalOperations, controlConstruction, operationPhase: 'resume'});
-        const reconcileStoredResponses = ledger === undefined && !progress?.has_saved_dispatches ? undefined : async ({members: claims,
+        const reconcileStoredResponses = !progress.has_saved_dispatches ? undefined : async ({members: claims,
           preview: ledgerPreview, signal: recoverySignal = signal}: ReconcileFacts) => {
           if (closing || closed) reject('InstalledRowEffectRouteRetired');
           reconciling++;
@@ -412,8 +388,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
           };
           try {
             assertRecoveredCurrent();
-            if (journalRecovery !== undefined) {
-              return await journalRecovery.recover({members: claims, preview: ledgerPreview, signal: recoverySignal},
+            return await journalRecovery.recover({members: claims, preview: ledgerPreview, signal: recoverySignal},
                 async ({memberIndex, canonicalRequestCid}) => {
                   const member = members[memberIndex];
                   if (member === undefined) return false;
@@ -428,69 +403,20 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
                     throw cause;
                   }
                 },
-                progress!.recorded, async (memberIndex, rowIndex, observation) => {
-                  const projected = projectStoredResponse(memberIndex, rowIndex, observation);
-                  if (recordedOnly) return projected;
-                  const confirmation = route!.startResponseConfirmation({memberIndex, rowIndex, projected,
-                    current: currents![memberIndex], signal: recoverySignal});
-                  if (confirmation === undefined) return projected;
-                  const confirmed = await confirmation;
-                  assertRecoveredCurrent();
-                  return confirmed;
-                });
-            }
-            if (ledger === undefined) return;
-            for (const [memberIndex, member] of claims.entries()) {
-              for (const [rowIndex, claim] of member.claims.entries()) {
+              progress.recorded, async (memberIndex, rowIndex, observation) => {
+                const projected = projectStoredResponse(memberIndex, rowIndex, observation);
+                if (recordedOnly) return projected;
+                const confirmation = route!.startResponseConfirmation({memberIndex, rowIndex, projected,
+                  current: currents![memberIndex], signal: recoverySignal});
+                if (confirmation === undefined) return projected;
+                const confirmed = await confirmation;
                 assertRecoveredCurrent();
-                if (ledger.readClaimedResponse(claim) === undefined) continue;
-                const sourceIndex = dispatchIndexes[memberIndex][rowIndex];
-                const entry = entries![memberIndex][sourceIndex];
-                const ownedClaim = admitRow({applyPreview: ledgerPreview,
-                  memberIndex, rowIndex, claim, member: members[memberIndex],
-                  entry, previewRow: previewRows[memberIndex][sourceIndex]});
-                const recovery = await recoverProjectedEffectResponse<StoredObservation, unknown>({ledger,
-                  claims: ownedClaim, commonMoon: moon,
-                  expectedRequestCid: entry.requestCid,
-                  authorizeEvidenceRead: async () => true,
-                  projectStored: stored => {
-                    assertRecoveredCurrent();
-                    const {responseConfirmation} = ownerOf(members[memberIndex]);
-                    // Presence alone is not a terminal fact. Reuse the
-                    // existing complete receipt/current/history admission and
-                    // original CAS continuation, never another provider read
-                    // to replace an already recorded outcome or lost COMMIT.
-                    return moon.clientRecoverEffectResponseProjection(responseConfirmation,
-                      () => ledger.readClaimedOutcome(ownedClaim) !== undefined,
-                      () => {
-                        ledger.commitAdmittedRowOutcome({claim: ownedClaim, preview: ledgerPreview,
-                          memberIndex, previewRowIndex: rowIndex});
-                      }, () => {
-                        return projectStoredResponse(memberIndex, rowIndex, {useCid: stored.credentialUseCid,
-                          statusCode: stored.statusCode, body: stored.responseBytes});
-                      });
-                  }});
-                assertRecoveredCurrent();
-                const settleOriginal = (projected: ReadProjection) => {
-                  settle({ledger, claim: ownedClaim, applyPreview: ledgerPreview,
-                    memberIndex, rowIndex, projected});
-                };
-                const completing = moon.clientContinueEffectResponseRecovery(recovery.recovered, projected => {
-                  const confirmation = route!.startResponseConfirmation({memberIndex, rowIndex, projected,
-                    current: currents![memberIndex], signal: recoverySignal});
-                  if (confirmation === undefined) return settleOriginal(projected);
-                  return confirmation.then(confirmed => {
-                    assertRecoveredCurrent();
-                    settleOriginal(confirmed);
-                  });
-                });
-                if (completing !== undefined) await completing;
-              }
-            }
+                return confirmed;
+              });
           } finally {reconciling--;}
         };
-        const applyLedger = progress === undefined ? ledger! : {
-          recoverClaimFacts: ({maxWork}: Parameters<Ledger['recoverClaimFacts']>[0]) =>
+        const applyLedger = {
+          recoverClaimFacts: ({maxWork}: Parameters<RecoverClaims>[0]) =>
             ({members: progress.members, frontier: progress.frontier(maxWork)}),
           frontierFromDurableHeads: (_preview: unknown, _members: ReconcileFacts['members'], maxWork: number) =>
             progress.frontier(maxWork),
@@ -505,28 +431,28 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
             maxFrontierWork: limits.maxFrontierWork,
             maxRecoveryWork: limits.maxWork,
             keyLimits: {...limits.key, maxWork: limits.maxWork},
-            reconcileStoredResponses, confirmSources: journalRecovery?.confirmSources,
+            reconcileStoredResponses, confirmSources: journalRecovery.confirmSources,
             refreshPreflight: ({signal: refreshSignal}: Readonly<{signal?: AbortSignal}> = {}) => route!.current({
               signal: refreshSignal, preflight: basePreflight({
                 effects: body.effects, members, requestScope, limits})}),
-            bindDispatch: journalRecovery === undefined ? route.bindDispatch(ledger!)
-              : journalRecovery.dispatch === undefined ? () => reject('InstalledRowEffectDispatchUnavailable')
-              : route.bindDispatchThrough(journalRecovery.dispatch(progress!.recorded)),
+            bindDispatch: journalRecovery.dispatch === undefined
+              ? () => reject('InstalledRowEffectDispatchUnavailable')
+              : route.bindDispatchThrough(journalRecovery.dispatch(progress.recorded)),
             authorization: {gate: singular?.authorization, scopes: scopes(members)}},
-          receipt: {ledger, preview: applyPreview, commonMoon: moon,
+          receipt: {ledger: undefined, preview: applyPreview, commonMoon: moon,
             publicationPreview: preview,
             authorizeEvidenceRead: async () => true,
-            members: recorded.members.map(member => ({rowOwners:
+            members: progress.members.map(member => ({rowOwners:
               member.claims.map(claim => ({claim})), replayed: true})),
             limits: contractLimits},
           publication: {execution: null, store, storedResults, control,
-            computation, preview, ledger, request: provider.request,
+            computation, preview, ledger: undefined, request: provider.request,
             attempt: {...provider.attempt, externalIdempotencyKey:
               provider.attempt?.externalIdempotencyKey}, contractLimits,
             now: () => new Date().toISOString()},
           scopes: scopes(members),
           continuationWire: canonicalJson(provider),
-          cleanupOwner: ledgerOwner,
+          cleanupOwner: recoveryOwner,
           dispose: closeRecovery});
       };
       for (const owner of recordedOnly ? [] : owners) {
@@ -546,7 +472,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
             typeof child.status !== 'function') {
           reject('InvalidInstalledEffectRecoveryChild');
         }
-        // The same already-retained ledger owner keeps every child before
+        // The same already-retained recovery owner keeps every child before
         // current callbacks or the first awaited physical Store confirmation.
         recoveryChildren.push(child);
         assertCurrent?.();
@@ -568,7 +494,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
       })();
     } catch (error) {
       opening = false;
-      if (retainRecoveryOwner === undefined) releaseLedger();
+      if (retainRecoveryOwner === undefined) closed = true;
       throw error;
     }
   }

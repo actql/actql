@@ -3141,7 +3141,9 @@ test('portable control validates Receipt and Captured Run references',
       });
       return {ref, durability: 'durable', revision: 0};
     },
-    stateService, runStateObservation,
+    observeRun: ({ref, principalId}) => observeClientRunState(runStateObservation, stateService, {
+      indexKey: ref, principalId, purpose: 'inspect',
+    }),
     ...bindNodeResultAccess(accessService),
   }));
   await new Promise<void>(resolve => clientHost.listen(0, '127.0.0.1', resolve));

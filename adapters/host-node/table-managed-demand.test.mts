@@ -2,9 +2,7 @@
 // business operation runs here. The ordinary CTAS case supplies that boundary.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile} from 'node:fs/promises';
-import {join} from 'node:path';
-import {tmpdir} from 'node:os';
+import {readFile} from 'node:fs/promises';
 import {createInstalledTableEffect} from './installed-table-effect.mjs';
 import {supportsFixtureTableOperation, issueFixtureTableMapping, admitFixtureTableMapping}
   from './fixtures/table-provider.fixture.mjs';
@@ -66,8 +64,7 @@ async function tablePlanFixture(empty: boolean) {
     JSON.stringify(document), 'json', environment, undefined, []);
   const prepared = moon.clientProgramEffectPreparationReady(preparation);
   assert.ok(prepared, 'the original VALUES/Table computation is admitted');
-  return {moon, prepared, fixture: {mappingCid: mapping.mapping_contract_cid},
-    directory: await mkdtemp(join(tmpdir(), 'actql-table-plan-data-'))};
+  return {moon, prepared, fixture: {mappingCid: mapping.mapping_contract_cid}};
 }
 
 for (const empty of [false, true]) {
@@ -103,7 +100,6 @@ for (const empty of [false, true]) {
               provider_namespace: 'table', provider_boundary_cid: cid(String(index)),
               resource_kind: 'Table', provider_object_identity_cids: []}})), bridge,
           authorization: {authorize() {assert.fail('Plan DATA cannot authorize');}},
-          ledgerRoot: join(f.directory, 'managed-table-ledger'),
           limits: {maxMembers: 2, maxInputBytes: 4096,
             preview: {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 16}}};
         const factory = await createInstalledTableEffect(options);
@@ -139,19 +135,17 @@ for (const empty of [false, true]) {
             plan, index, false, 3, 'foreign-operation')), true);
         }
         const missing = await createInstalledTableEffect({...options,
-          ledgerRoot: join(f.directory, 'unfunded-table-ledger'),
           bridge: {...bridge, effectPlanConstruction: undefined}});
         assert.throws(() => missing.prepareManagedPlan(facts, inputs),
           {code: 'InstalledPhysicalWriteConstructionUnavailable'});
         const unrepresentable = await createInstalledTableEffect({...options,
-          ledgerRoot: join(f.directory, 'invalid-table-ledger'),
           limits: {...options.limits, maxInputBytes: 2147483648}});
         assert.throws(() => unrepresentable.prepareManagedPlan(facts, inputs),
           {code: 'InstalledTableConstructionUnavailable'});
         // The existing native quantity Owner also rejects an actually
         // unrepresentable construction, rather than replacing it with zero.
         const overflowing = await createInstalledTableEffect({...options,
-          ledgerRoot: join(f.directory, 'overflow-table-ledger'), bridge: {...bridge,
+          bridge: {...bridge,
             effectPlanConstruction: Object.freeze({retained: Object.freeze({
               nodes: 1n << 63n, text: 0n, wire: 0n}), workspace: Object.freeze({
               nodes: 0n, text: 0n, wire: 0n})})}});

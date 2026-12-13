@@ -1036,10 +1036,6 @@ pub fn client_effect_normalization_materials_cid(ClientEffectRunMaterials) -> St
 
 pub fn client_effect_observation_wire_bytes(String, Int32) -> Int32?
 
-pub fn client_effect_owner_observation_sources(String, String, FixedArray[String], Bool) -> String
-
-pub fn client_effect_owner_observation_state(String) -> Result[String, String]
-
 pub fn client_effect_prepared_original_compilation(ClientEffectPreparedOriginal) -> ClientEffectCompilation
 
 pub fn client_effect_prepared_original_prepared(ClientEffectPreparedOriginal) -> PreparedClientEffectComputation
@@ -7297,7 +7293,7 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : Bool) -> Result[String?, ClientCheckpointJournalIssue]
 pub fn ClientLocalSavedRunOriginal::claimed_effect_without_checkpoint(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
-pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
+pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String, @run_publication.PublicationContract?)?
 pub fn ClientLocalSavedRunOriginal::effect_input_retirement_is_unsent(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::effect_input_retirement_state(Self) -> ClientEffectInputRetirementState?
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(Self) -> ArrayView[@effect_application.EffectLedgerEntry]

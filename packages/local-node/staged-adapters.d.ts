@@ -394,6 +394,8 @@ declare module '*_build/js/release/build/connectors/github/host_node/host_node.j
   export function githubClassifyFailureJson(status: number, names: string[], values: string[]): string;
   export function githubRateLimitBasisJson(names: string[], values: string[]): string;
   export function githubAddCommentRequestJson(subject: string, body: string): string;
+  export function githubFinalizeCommentRequestJson(origin: string, subjectId: string,
+    body: string, requestTag: string): string;
   export function githubCommentRequestCid(origin: string, body: string): string | undefined;
   export function githubCommentExchangeJson(origin: string, create: boolean): string;
   export function githubCommentSubjectRequestJson(subject: string): string;

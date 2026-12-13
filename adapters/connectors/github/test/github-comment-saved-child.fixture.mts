@@ -24,6 +24,7 @@ export type ColdSavedInput = Readonly<{
 }>;
 export type ColdSavedReceipt = Readonly<{
   pid: number; runId: RunState['run_id']; status: RunState['status']; rows: Rows | undefined;
+  resultAvailable: RunState['result_available'];
   nextAction: RunState['next_action'];
   observations?: Readonly<{first: Observations; next: Observations; changed: Observations}>;
   firstClose: true;
@@ -62,8 +63,8 @@ try {
     const changed = await original.observeOwners({cursors: [{...cursor, value: cursor.value + 'x'}]});
     observations = {first, next, changed};
   }
-  outcome = {pid: process.pid, runId: state.run_id, status: state.status, nextAction: state.next_action, rows,
-    observations};
+  outcome = {pid: process.pid, runId: state.run_id, status: state.status,
+    resultAvailable: state.result_available, nextAction: state.next_action, rows, observations};
 } catch (error) {
   primary = error;
 } finally {

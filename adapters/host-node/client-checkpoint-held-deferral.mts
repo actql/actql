@@ -7,7 +7,7 @@ import {capturedValueCid, capturedValueWire, fail, hex, occurrenceIdentity, occu
   pluralCapture} from './client-checkpoint-admission-inputs.mjs';
 
 import type {CapturedOccurrence, SourceCapture} from './client-checkpoint-admission-inputs.mjs';
-import type {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 import type {ResumeBinding} from './sqlite-checkpoint-journal-wire.mjs';

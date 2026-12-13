@@ -13,11 +13,12 @@ import {requestProgramPreparationProblemCode, requestProgramPreparationRefusalCo
 import {resultOutputLimitFields} from '../host-common/result-output-limits.mjs';
 import {sourcePreparationPort} from '../../packages/sdk/internal/private-source-preparation.mjs';
 import {submissionEpoch} from '../../packages/sdk/submission-fixture.mjs';
-import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody} from './client-request-journal.mjs';
+import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+import {canonicalJson} from './local-account-config.mjs';
+import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 
 // Actual imported manager and facade, with the existing original Resource.
 // Typed Common ports isolate the facade handoff from demand arithmetic/ABI.
@@ -939,20 +940,37 @@ test('normal generic Native cleanup keeps its original holder without the requir
 });
 
 test('managed Facts preserve timed compiler custody and wait for actual Journal close after an unacknowledged offer', async t => {
-  // Actual manager, Resource ports and native SQLite; compiler/loan results
+  // Actual manager, Resource ports and the combined Journal; compiler/loan results
   // remain explicit component ports, not matching Common/funding acceptance.
+  const journalRuntime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
   for(const declined of [false,true]){
-    const directory=mkdtempSync(join(tmpdir(),'actql-original-facts-manager-'));
-    let refuseClose=false;
+    const scratch=await createOwnedScratch({parent:tmpdir(),prefix:'actql-original-facts-manager-',
+      label:'original Facts and combined Journal close'});
+    const directory=scratch.path;
+    const owner=prepareOrdinaryHostJournal({host:{},installation:{root:directory},generation:{}});
+    let refuseClose=false, observeClose=false;
+    const closeAttempts=[];
     const nativeClose=DatabaseSync.prototype.close;
     DatabaseSync.prototype.close=function(){
+      if(observeClose) closeAttempts.push(this);
       if(refuseClose) throw Error('AuthoredNativeJournalClosePending');
       return Reflect.apply(nativeClose,this,[]);
     };
     let journal;
-    try {journal=openClientRequestJournal(directory);}
+    t.after(async()=>{
+      refuseClose=false;
+      assert.equal((await owner.close()).pending,false);
+    });
+    try {
+      ({journal}=await owner.openCanonicalValuesInstallation({directory:join(directory,'publication'),
+        capacityBytes:1024*1024,maxObjects:16,maxObjectBytes:4096,maxContractNodes:4096,maxContractDepth:64}, {
+        profile:'configured',moon:journalRuntime,principal:'journal-owner',observedAt:'2026-10-13T00:00:04.000Z',
+        currentAuthorization:{siteKey:'configured-journal',accountConfiguration:canonicalJson({
+          version:'actql-execution-account-config/0.1',account_id:'journal-account',entries:[],
+        })},
+      }));
+    }
     finally {DatabaseSync.prototype.close=nativeClose;}
-    t.after(()=>{refuseClose=false;journal.close();rmSync(directory,{recursive:true,force:true});});
     const f=await fixture(),moon=f.context.runtime,request={},prepared={},holder={},identity={},value={};
     const artifact={},preparation={},scope={},invocation={};
     const receipt=f.view.beforeSourceSnapshot('program',input(),{},connection);
@@ -1007,13 +1025,17 @@ test('managed Facts preserve timed compiler custody and wait for actual Journal 
       context.preparation=undefined;context.scope=scope;context.factsWire='original-facts';context.offered=true;
       assert.throws(()=>f.view.retireOriginalExplanation(prepared,f.original),
         {code:'InstalledExplanationAdmissionCleanupPending'});
-      refuseClose=true;assert.throws(()=>journal.close(),/AuthoredNativeJournalClosePending/u);
-      assert.equal(observeOriginalClientRequestJournalCustody(journal).journalClosed,true);
-      assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed,false);
+      observeClose=true;refuseClose=true;assert.throws(()=>journal.close(),/AuthoredNativeJournalClosePending/u);
+      assert.equal(journal.databaseClosed(),false);
+      assert.throws(()=>journal.observePhysical(),{code:'LocalSqlitePhysicalConnectionUnavailable'});
+      assert.equal(closeAttempts.length,1);assert.equal(closeAttempts[0].isOpen,true);
       assert.throws(()=>f.view.retireOriginalExplanation(prepared,f.original),
         {code:'InstalledExplanationAdmissionCleanupPending'});
       assert.equal(returns,0);assert.equal(context.scope,scope);assert.equal(context.factsWire,'original-facts');
       refuseClose=false;journal.close();
+      assert.equal(journal.databaseClosed(),true);
+      assert.equal(closeAttempts.length,2);assert.equal(closeAttempts[1],closeAttempts[0]);
+      assert.equal(closeAttempts[0].isOpen,false);
       f.view.retireOriginalExplanation(prepared,f.original);
       assert.equal(returns,1);assert.equal(context.acknowledged,false);
       f.view.retireOriginalExplanation(prepared,f.original);
@@ -1025,6 +1047,8 @@ test('managed Facts preserve timed compiler custody and wait for actual Journal 
     f.view.retireSeveredPreparation(f.original);
     assert.equal((await f.view.close()).pending,false);
     assert.equal(resources.ordinaryManagedRunStatus(f.original).stopped,true);
+    assert.equal((await owner.close()).pending,false);
+    scratch.passed();
   }
 });
 

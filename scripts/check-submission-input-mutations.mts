@@ -13,7 +13,6 @@ const cancellationAcceptance = 'adapters/host-node/client-cancel-response-loss.t
 const checkAcceptance = 'adapters/host-node/client-check.test.mjs';
 const sdkAcceptance = 'packages/sdk/index.test.mjs';
 const requestAcceptance = 'packages/sdk/request-observation.test.mjs';
-const preparationAcceptance = 'adapters/host-node/remote-checkpoint-host.test.mjs';
 const operationInputAcceptance = 'adapters/host-node/client-operation-input-rejection.test.mjs';
 const expected = (phase: string, assertion = 'submission-input'): Parameters<typeof mutationAcceptance>[1] => {
   if (phase === 'submission-attempt-custody') {
@@ -62,12 +61,11 @@ const expected = (phase: string, assertion = 'submission-input'): Parameters<typ
       'request-cancel-stop': ['local', 'https'].map(entrance => `${entrance}: request cancellation acceptance retains an unconfirmed physical stop`),
       'request-cancel-public': ['local', 'https'].map(entrance => `${entrance}: request cancellation acceptance retains an unconfirmed physical stop`),
       'request-cancel-loss': ['local', 'https'].flatMap(entrance => ['before-dispatch', 'after-commit'].map(phase => `${entrance}: request cancellation loss ${phase} keeps the original lookup without inventing acceptance`)),
-      'request-cancel-preparation': ['C5: a cancellation after the physical start reservation releases nothing early'],
     } as Readonly<Record<string, readonly string[] | undefined>>)[phase];
     if (!names) throw new Error('Unknown request-cancellation mutation selection');
     return names.map(name => ({name, assertions: [{id: assertion,
       operator: phase === 'request-cancel-private' ? 'doesNotMatch'
-        : ['request-cancel-public', 'request-cancel-loss', 'request-cancel-preparation'].includes(phase)
+        : ['request-cancel-public', 'request-cancel-loss'].includes(phase)
         ? 'deepStrictEqual' : 'strictEqual'}]}));
   }
   if (phase.startsWith('request-')) {
@@ -77,7 +75,7 @@ const expected = (phase: string, assertion = 'submission-input'): Parameters<typ
       'request-admission': ['request lookup needs no verification clone after original capture'],
       'request-held-admission': ['submission uncertainty retains original lookup when held clone changes its admitted branch', 'submission uncertainty retains original lookup when held reply cannot be cloned'],
       'request-held-state': ['held submit explanations retain the admitted preparation state'],
-      'request-ended-public': ['rejected answers end the request without a Run; answers are per item'],
+      'request-ended-state': ['request observation retains ended without inferring execution or resend permission'],
       'request-absent-public': ['local', 'https'].map(entrance => `${entrance}: program submission inputs survive before-dispatch`),
       'request-custody': ['absent', 'unknown', 'found', 'waiting_checkpoint', 'resuming', 'ended'].map(label => `request observation retains ${label} without inferring execution or resend permission`),
     } as Readonly<Record<string, readonly string[] | undefined>>)[phase];
@@ -276,13 +274,6 @@ const mutations: readonly Mutation[] = [
   ['request cancellation response loss becomes accepted',
     "'outcome_unknown', 'exchange_failed');", "'accepted');",
     'request-cancel-loss', 'request-cancel-loss', [], 'packages/sdk/internal/submission-observation.mjs'],
-  ["request cancellation preparation response becomes already terminal",
-    "return retainRequestCancellationExplanation(freezeInput(answer), context, answer.kind);",
-    "return retainRequestCancellationExplanation(freezeInput(answer), context, 'already_terminal');",
-    "request-cancel-preparation",
-    "request-cancel-preparation",
-    [],
-    "packages/sdk/internal/submission-observation.mjs"],
   ['request observation failures reuse the borrowed exception',
     "const retained = new ClientError(code, Number.isInteger(status) && status >= 100 && status <= 599 ? { status } : {});",
     '  const retained = error;', 'request-error-custody', 'request-failure-custody', [], 'packages/sdk/internal/submission-observation.mjs'],
@@ -312,7 +303,7 @@ const mutations: readonly Mutation[] = [
     "observation: 'request_held', preparationState: undefined,", 'request-held-state', 'request-held-state', [], 'packages/sdk/operation-presentation.mjs'],
   ['request observation presents ended preparation as resuming',
     'preparationState: answer.state,', "preparationState: answer.state === 'ended' ? 'resuming' : answer.state,",
-    'request-ended-public', 'request-ended-public', [], 'packages/sdk/operation-presentation.mjs'],
+    'request-ended-state', 'request-ended-state', [], 'packages/sdk/operation-presentation.mjs'],
   ['request observation treats lookup absence as a Run reference',
     "const observation = answer.kind === 'found' ? 'run_reference_received' :\n        answer.kind === 'not_found' ? 'lookup_unresolved'",
     "const observation = answer.kind === 'found' ? 'run_reference_received' :\n" +
@@ -525,10 +516,8 @@ const accepted = (phase: string, assertion?: string) => {
       ? 'adapters/host-node/client-cancellation-attempt-public.test.mjs'
     : phase === 'submission-copy' ? 'packages/sdk/submission-identity.test.mjs'
     : phase.startsWith('operation-input-') ? operationInputAcceptance
-    : phase === 'request-cancel-preparation' ? preparationAcceptance
     : phase === 'request-record-loss' ? 'adapters/host-node/client-request-record-loss.test.mjs'
     : ['request-cancel-public', 'request-cancel-stop', 'request-cancel-loss'].includes(phase) ? cancellationAcceptance
-    : phase === 'request-ended-public' ? preparationAcceptance
     : phase === 'request-absent-public' ? acceptance
     : phase.startsWith('request-') ? requestAcceptance
     : phase === 'check-locale-snapshot' ? sdkAcceptance

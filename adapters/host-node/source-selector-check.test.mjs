@@ -14,6 +14,7 @@ import * as sdk from '../../packages/sdk/index.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
+import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
@@ -56,7 +57,7 @@ const absentReason = (result, selector, pointer = '/stages/0/inputs/rows/view', 
 
 async function fixture(t, entrance, {registered = false, namespace = 'registrations',
   grant = 'allow', grantNamespace = namespace, unstable = false, accountFile, omitNamespace = false,
-  submissionRead = false, configuredModel = false, standaloneSigned = false, legacyJournal = false,
+  submissionRead = false, configuredModel = false, standaloneSigned = false,
   queryNamespace = false} = {}) {
   const root = await mkdtemp(new URL(`${entrance}-`, scratch).pathname);
   const directory = join(root, 'state');
@@ -111,11 +112,13 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
       invoke() {counts.model++; assert.fail('Check must not invoke Model');}}]}} : {}),
     ...(standaloneSigned ? {} : configuredModel ? {modelInstallation: modelConfiguration(modelEnvironment).installation,
       hostCapacityPolicy: modelEnvironment.host_policy_profile.capacity} :
-      {effectInstallation: {environmentWire: baseWire,
-      execute() {counts.effect++; assert.fail('Check must not execute Effect');},
-      resume() {counts.resume++; assert.fail('Check must not resume Effect');}}}),
+      {effectInstallation: createInstalledEffectSite({environmentWire: baseWire,
+        prepareCaptured() {counts.effect++; assert.fail('Check must not execute Effect');},
+        prepareManagedPlan() {counts.effect++; assert.fail('Check must not plan Effect execution');},
+        prepareRecovered() {counts.resume++; assert.fail('Check must not resume Effect');},
+        prepareJournalRecovery() {counts.resume++; assert.fail('Check must not recover Effect');},
+      })}),
     authorization: {...(accountFile ? {accountConfig: accountFile} : {accountConfiguration: account(grant, grantNamespace, submissionRead)}),
-      ...(legacyJournal ? {sweepPage: 1} : {}),
       hostKey: {keyId: 'selector-host', privateKey: keys.privateKey.export({format: 'pem', type: 'pkcs8'})},
       reviewers: [{keyId: 'selector-reviewer', reviewerId: 'selector-reviewer', principalId: principal,
         publicKey: keys.publicKey.export({format: 'pem', type: 'spki'})}]},
@@ -152,11 +155,12 @@ for (const entrance of ['local', 'https']) {
     async t => {
     // Same-intent lookup needs its own Host read permission; this grants no
     // Source read, Model call, physical start or Run acceptance.
-    const f = await fixture(t, entrance, {submissionRead: true, configuredModel}), input = program();
+    const f = await fixture(t, entrance, {submissionRead: true, configuredModel,
+      registered: !configuredModel, standaloneSigned: !configuredModel}), input = program();
     let rejection;
     try {await f.client.start(input);} catch (error) {rejection = error;}
-    assert.equal(rejection?.code, 'SubmissionNotAccepted');
     const outcome = sdk.getSubmissionOutcome(rejection);
+    assert.equal(rejection?.code, 'SubmissionNotAccepted', sdk.getSubmissionAttempt(rejection)?.reason);
     assert.equal(outcome.kind, 'not_accepted');
     const checked = sdk.getSubmissionCheckObservation(rejection);
     assert.equal(checked.report.verdict, 'invalid');
@@ -322,7 +326,7 @@ for (const entrance of ['local', 'https']) {
     const root = await mkdtemp(new URL('authority-', scratch).pathname);
     t.after(() => rm(root, {recursive: true, force: true}));
     const accountFile = join(root, 'account.json'); await writeFile(accountFile, account());
-    const f = await fixture(t, entrance, {accountFile}), input = program();
+    const f = await fixture(t, entrance, {accountFile, configuredModel: true}), input = program();
     const original = await f.client.check(input, options);
     assert.equal(original.report.verdict, 'invalid');
     await writeFile(accountFile, account('deny'));
@@ -340,9 +344,8 @@ for (const entrance of ['local', 'https']) {
   });
 }
 
-for (const legacyJournal of [false, true]) test(
-  `signed Local selector refusals return each successful preparation while the Host stays open (${legacyJournal ? 'legacy' : 'combined'})`, async t => {
-  const f = await fixture(t, 'local', {standaloneSigned: true, submissionRead: true, legacyJournal});
+test('signed Local selector refusals return each successful preparation while the Host stays open (combined)', async t => {
+  const f = await fixture(t, 'local', {standaloneSigned: true, submissionRead: true});
   const valid = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
   // More than the 32 live producers that the same Host supports.
   for (let i = 0; i < 33; i++) {

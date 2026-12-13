@@ -3,7 +3,7 @@ import type {InstalledRowRequestMatches} from './installed-row-effect-commit.mjs
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {ControlWork} from './installed-effect-plan.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
 
 type MemberKind = Parameters<InstalledRowRequestMatches>[0];

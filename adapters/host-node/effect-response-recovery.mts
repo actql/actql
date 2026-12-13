@@ -2,8 +2,8 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {retainIssuedEffectSetReceipt} from
   '../host-common/effect-receipt-custody.mjs';
 import {snapshotEffectDispatchClaim,
-  snapshotEffectDispatchClaims} from './effect-physical-dispatch.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+  snapshotEffectDispatchClaims} from './effect-dispatch-claim.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 
 type ClaimInput = Parameters<typeof snapshotEffectDispatchClaim>[0];

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mkdir, mkdtemp, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {installHostRunAcceptance} from './client-checkpoints.mjs';
+import {installHostRunAcceptance} from './fixtures/retired-checkpoint-installation.fixture.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;

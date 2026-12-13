@@ -87,6 +87,7 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
   ClientLocalNodeValuesPublicationOriginal,
   @publication.PublicationContract,
   String,
+  @publication.PublicationContract?,
 )? {
   let (_, run) = self.run()
   let definition = selected.definition
@@ -122,6 +123,17 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
     is Ok(retention) else {
     return None
   }
+  // A cold compiler can restore an equivalent Definition as a separate
+  // object. The waiting Checkpoint must use that compiler original. Existing
+  // Entries and publication keep the selected Store binding and its original.
+  let waiting_definition = compiled.definition_binding.bind(waiting => {
+    guard @publication.publication_contract_identity(waiting.definition) ==
+      @publication.publication_contract_identity(definition) &&
+      client_compiled_run_has_original_definition(compiled, waiting.definition) else {
+      return None
+    }
+    Some(waiting.definition)
+  })
   Some(
     (
       { compiled, request: run.request, definition, publication: selected, },
@@ -140,6 +152,7 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
       },
       retention,
       policy_cid,
+      waiting_definition,
     ),
   )
 }

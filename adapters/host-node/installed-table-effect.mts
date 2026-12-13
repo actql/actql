@@ -6,14 +6,13 @@ import {prepareInstalledEffectResultProgress} from './effect-result-work.mjs';
 import {runtimeField, runtimeOptionalField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {createHash} from 'node:crypto';
 import {checkedTableWriteBinding, verifyTableWriteBinding} from './table-write-binding.mjs';
-import {mkdir} from 'node:fs/promises';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {assertAuthorizationAccountCurrent, authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
-import {captureCompletedEffectfulComputationEvidence, issueCompletedEffectfulComputationEvidence,
-  releaseCompletedRunPreparedPayloads, releasePreparedResults, storeCompletedRunResultSet,
-  prepareCompletedEffectfulPublication, returnCompletedEffectCaptureLoans}
+import {captureCompletedEffectfulComputationEvidence, releasePreparedResults,
+  returnCompletedEffectCaptureLoans}
   from '../host-common/completed-run-publication.mjs';
+import type {storeCompletedRunResultSet} from '../host-common/completed-run-publication.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {installedRowEffectUnit} from './installed-row-effect.mjs';
 import {prepareInstalledPhysicalWritePlanRecipe} from './installed-effect-recipe-construction.mjs';
@@ -26,11 +25,10 @@ import {capturedTableRecoveryRecord, prepareRecoveredTableInput}
   from './table-capture-recovery.mjs';
 import type {JournalTableRecovery} from './table-capture-recovery.mjs';
 import {prepareCapturedTableCommit, prepareRecoveredTableCommit,
-  bindApprovedTableCommitDispatch, bindJournalTableCommitDispatch, projectJournalTableCommitResponse,
+  bindJournalTableCommitDispatch, projectJournalTableCommitResponse,
   refreshCapturedTableTargets,
   cleanupCapturedTableCommit} from './table-commit-apply.mjs';
-import {observeOriginalTableOperation, reconcileOriginalTableCommit} from './table-commit-reconciliation.mjs';
-import {openEffectLedger} from './effect-ledger.mjs';
+import {observeOriginalTableOperation} from './table-commit-reconciliation.mjs';
 import {localContractLimits} from './local-publication-limits.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, closeInstalledSourceConstruction}
   from './installed-host-services.mjs';
@@ -48,12 +46,12 @@ type CaptureResult = Parameters<typeof storeCompletedRunResultSet>[0];
 type SourceInputs = Parameters<typeof preparePinnedEffectSourceSet>[0];
 type SourceHolding = Parameters<typeof preparePinnedEffectSourceHoldings>[0];
 type DependencyRetention = Parameters<typeof retainPinnedEffectDependencyPayloads>[0];
-type IssueCapture = Parameters<typeof issueCompletedEffectfulComputationEvidence>[0];
+type IssueCapture = Parameters<typeof captureCompletedEffectfulComputationEvidence>[0];
 type DurableOptions = Parameters<typeof prepareRecoveredTableInput>[0];
 type DispatchOwner = Parameters<typeof bindJournalTableCommitDispatch>[0];
-type DispatchFacts = Parameters<typeof bindApprovedTableCommitDispatch>[1];
+type DispatchFacts = Parameters<typeof bindJournalTableCommitDispatch>[1];
 type PhysicalOptions = Parameters<typeof prepareCapturedTableCommit>[0];
-type ReconcileOptions = Parameters<typeof reconcileOriginalTableCommit>[0];
+type ObservationBridge = Parameters<typeof observeOriginalTableOperation>[1];
 type Apply = Parameters<typeof applyCapturedEffectSet>[0];
 type Publication = Parameters<typeof import('../host-common/completed-run-publication.mjs').publishCompletedEffectfulRun>[0];
 type EffectControl = Pick<ReturnType<typeof effectApplicationControl>, 'logicalItemLocator' | 'ledgerBasis' |
@@ -61,7 +59,7 @@ type EffectControl = Pick<ReturnType<typeof effectApplicationControl>, 'logicalI
 type Gate = Awaited<ReturnType<typeof createNodeAuthorizationGate>>;
 type Decision = Awaited<ReturnType<Gate['authorize']>>;
 type Bridge = PhysicalOptions['bridge'] & DurableOptions['bridge'] & PreviewOptions['bridge'] &
-  ReconcileOptions['bridge'] & Readonly<{
+  ObservationBridge & Readonly<{
   supportsOperation(input: {action: string; kind: unknown}): boolean;
   frameLimits?: import('./process-frames.mjs').FrameLimits;
   effectPlanConstruction?: PhysicalPlanBuilder['construction'];
@@ -82,13 +80,6 @@ type Control = CaptureResult['control'] & IssueCapture['control'] & DurableOptio
       runDefinition: unknown, sourceFreeInvocation: unknown): unknown;
   }>;
 type Member = DispatchFacts['members'][number];
-type Ledger = Parameters<typeof bindApprovedTableCommitDispatch>[0]['ledger'] &
-  ReconcileOptions['ledger'] & Apply['ledger'] & Readonly<{
-  close(): unknown;
-  frontierFromDurableHeads(preview: unknown, members: readonly Member[], maxWork: number): unknown;
-  recoverClaimFacts(facts: Readonly<{preview: unknown; scope: unknown; programId: string;
-    nodeId: string; maxRows: number; maxWork: number}>): Readonly<{members: readonly Member[]}>;
-}>;
 type PlanBuilder = Parameters<typeof prepareInstalledEffectManagedPlan>[0];
 type PhysicalPlanBuilder = Parameters<typeof prepareInstalledPhysicalWritePlanRecipe>[0];
 type Runtime = PreviewOptions['moon'] & Apply['moon'] & PlanBuilder['moon'] & PhysicalPlanBuilder['moon'] &
@@ -105,8 +96,6 @@ type Runtime = PreviewOptions['moon'] & Apply['moon'] & PlanBuilder['moon'] & Ph
     bytes: bigint, staged: boolean): unknown;
   clientProgramPinEffectSources(host: unknown, maxResults: number): unknown;
   clientProgramReleaseEffectInputs(inputs: unknown): unknown;
-  clientRequestAuthorityScopeCid(identity: unknown): string;
-  clientRequestCallerId(identity: unknown): string;
   strategyPublicationAdmit(name: string, wire: string, bytes: number, nodes: number, depth: number): unknown;
 }>;
 type OutputLimits = Readonly<Record<'maxResultFields' | 'maxResultMappingWork' | 'maxResultOrderWork' |
@@ -122,7 +111,7 @@ type InstallOptions = Readonly<{
   connectorId: string; connectorRegistration: string; connectorRevision: string; connection: string;
   runtimeBundleCid: string; bindingCid: string; catalogCid: string; targets: readonly unknown[];
   bridge: Bridge; authorization: Pick<Gate, 'authorize'> & Readonly<{close?(): boolean}>;
-  ledgerRoot: string; limits?: LimitOverrides;
+  limits?: LimitOverrides;
 }>;
 type Plan = Pick<CaptureResult, 'runDefinition' | 'invocation' | 'results' | 'contractLimits'> &
   Pick<IssueCapture, 'admission' | 'observation' | 'normalizationJournal' | 'receiptEvidence' | 'captureEvidence'> &
@@ -155,11 +144,10 @@ type RecoveryFacts = Readonly<{
   moon: Runtime; control: Control; store: TableStore;
   continuation: (Partial<StoredProvider> & Readonly<{provider?: StoredProvider}>) | undefined;
   retainRecoveryOwner?: (owner: CleanupOwner) => unknown; signal?: AbortSignal;
-}> & (Readonly<{journalRecovery?: undefined; tableRecovery?: undefined;
-  recovered: RecoveryMaterial<LegacyRecoveredTable>}> |
-  Readonly<{journalRecovery: RunJournalEffectRecovery; tableRecovery: JournalTableRecovery;
-    recovered: RecoveryMaterial<Omit<LegacyRecoveredTable, 'storedResults'>>}>);
-type CatalogObservationFacts = Omit<Extract<RecoveryFacts, {journalRecovery: RunJournalEffectRecovery}>, 'journalRecovery'> &
+  journalRecovery: RunJournalEffectRecovery; tableRecovery: JournalTableRecovery;
+  recovered: RecoveryMaterial<Omit<Extract<DurableOptions, {journal?: undefined}>['recovered'], 'storedResults'>>;
+}>;
+type CatalogObservationFacts = Omit<RecoveryFacts, 'journalRecovery'> &
   Readonly<{journalRecovery?: undefined; catalogObservation: Pick<RunJournalEffectRecovery, 'prepare' | 'recover'>}>;
 type ObserveTableCatalog = (facts: CatalogObservationFacts) =>
   Promise<Omit<Parameters<RunJournalEffectRecovery['recover']>[0], 'signal'>>;
@@ -175,7 +163,6 @@ export function retainInstalledTableEffectAdapter<Adapter extends object>(origin
   return adapter;
 }
 
-type LegacyRecoveredTable = Extract<DurableOptions, {journal?: undefined}>['recovered'];
 type Operation = Readonly<{request_cid: string; catalog_identity_cid: string; action: string;
   table_name: string; namespace: readonly string[]; expected_table: unknown; schema_cid: string}>;
 type PreviewBody = Readonly<{
@@ -187,18 +174,10 @@ type PreviewBody = Readonly<{
     changes: readonly Readonly<{intended_changes: Readonly<{value: Operation}>; row_preview_cid: string}>[];
   }>[];
 }>;
-type Schema = Awaited<ReturnType<CaptureResult['store']['putPreparedResultSchema']>>['prepared'];
 type Material = Awaited<ReturnType<typeof prepareCapturedTableCommit>>;
 type CleanupOwner = Readonly<{
-  materials: (Material | undefined)[]; schemas: (Schema | undefined)[];
-  setLedger(value: Ledger): void; close(): Promise<void>; cleanup(): Promise<boolean>; cleanupPending(): boolean;
-}>;
-type StagedResults = Parameters<typeof prepareCompletedEffectfulPublication>[0]['storedResults'];
-type Stage<Results extends StagedResults> = Pick<Publication, 'request' | 'attempt' | 'now' | 'contractLimits'> & Readonly<{
-  control: Control; store: TableStore; execution: CaptureResult['execution'] | null;
-  storedResults: Results; computation: LegacyRecoveredTable['computation'];
-  preview: IssueCapture['preview']; applyPreview: unknown; ledger: Ledger; body: PreviewBody;
-  members: readonly Member[]; scopes: DispatchOwner['scopes']; owner: CleanupOwner; continuationWire: string;
+  materials: (Material | undefined)[];
+  close(): Promise<void>; cleanup(): Promise<boolean>; cleanupPending(): boolean;
 }>;
 type SourceInventory = Awaited<ReturnType<typeof preparePinnedEffectSourceSet>>;
 type RetainedSources = ReturnType<typeof preparePinnedEffectSourceHoldings>;
@@ -261,7 +240,7 @@ export function checkInstalledTableEffectLimits(supplied: unknown = {}): LimitOv
 export async function createInstalledTableEffect({moon, environmentWire, sourceInitialization, environment,
   connectorId, connectorRegistration, connectorRevision, connection,
   runtimeBundleCid, bindingCid, catalogCid, targets, bridge, authorization,
-  ledgerRoot, limits: suppliedLimits = {}}: InstallOptions) {
+  limits: suppliedLimits = {}}: InstallOptions) {
   if (sourceInitialization !== undefined) {
     assertInstalledSourceConstruction(sourceInitialization, undefined, undefined, environment);
     if (environment?.wire !== environmentWire) fail('ForeignInstalledSourceConstruction');
@@ -272,7 +251,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       ? Object.freeze({...value, ...suppliedLimits[key as keyof Limits] as object})
       : suppliedLimits[key as keyof Limits] ?? value]))) as Limits;
   if (!moon || ![environmentWire, connectorId, connectorRegistration,
-    connectorRevision, connection, ledgerRoot].every(text) ||
+    connectorRevision, connection].every(text) ||
     ![runtimeBundleCid, bindingCid, catalogCid].every(cid) ||
     !Array.isArray(targets) || targets.length === 0 ||
     typeof authorization?.authorize !== 'function' ||
@@ -315,11 +294,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
   if (new Set(installed.map(target => wire([target.effectId, target.mappingRef]))).size !== installed.length) {
     fail('DuplicateInstalledTableMapping');
   }
-  await mkdir(ledgerRoot, {recursive: true, mode: 0o700});
   const effect: EffectControl = runtimeCore(moon).effectApplicationControl;
-  const openLedger = (identity: unknown): Ledger => openEffectLedger({moon, root: ledgerRoot,
-    authorityScopeCid: moon.clientRequestAuthorityScopeCid(identity),
-    callerRequestId: moon.clientRequestCallerId(identity), maxEntryBytes: limits.maxEntryBytes});
   const resolve = (descriptor: unknown, capabilityCid: unknown) => {
     const target = installed.find(target => (capabilityCid === undefined
       ? target.effectId === runtimeField(descriptor, 1) : target.capabilityCid === capabilityCid) && target.targetRef === runtimeField(descriptor, 3) &&
@@ -396,10 +371,9 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
   // Cleanup tracks handles, not Run states. Failed close stays pending under
   // the same Site custody. Never clean another process's uncertain staging.
   const cleanupOwner = (): CleanupOwner => {
-    let ledger: Ledger | undefined, closed = false, disposed = false;
+    let disposed = false;
     let flight: Promise<boolean> | undefined;
     const materials: (Material | undefined)[] = [];
-    const schemas: (Schema | undefined)[] = [];
     const drain = async () => {
       if (disposed) return true;
       for (let index=0; index<materials.length; index++) {
@@ -411,29 +385,18 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         // the existing WeakMap custody, without disposing another input.
         materials[index] = undefined;
       }
-      for (let index=0; index<schemas.length; index++) {
-        const prepared = schemas[index];
-        if (prepared === undefined) continue;
-        await prepared.release();
-        if (prepared.status().pending) return false;
-        schemas[index] = undefined;
-      }
-      if (ledger && !closed) { ledger.close(); closed = true; }
       disposed = true;
       return true;
     };
     const owner = Object.freeze({
       materials,
-      schemas,
-      setLedger(value: Ledger) { if (ledger) fail('TableLedgerAlreadyOwned'); ledger = value; },
       async close() {},
       cleanup() {
         // Concurrent close/retry uses the same physical cleanup flight.
         if (flight === undefined) flight = drain().finally(() => { flight = undefined; });
         return flight;
       },
-      cleanupPending: () => !disposed &&
-        (materials.some(Boolean) || schemas.some(Boolean) || Boolean(ledger && !closed)),
+      cleanupPending: () => !disposed && materials.some(Boolean),
     });
     return owner;
   };
@@ -449,14 +412,6 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       principal: authorizationDispatchFacts(value)?.principal ?? null,
       checkpoint_cid: value.checkpointCid ?? null, resolution_cid: value.resolutionCid ?? null})),
   });
-  const dispatchBinder = (control: Control, ledger: Ledger, owner: CleanupOwner,
-    body: PreviewBody, scopes: DispatchOwner['scopes']) => (binding: DispatchFacts) => {
-    // This identity records actual current approval use; it grants nothing.
-    // bindApprovedTableCommitDispatch admits the opaque dispatch decisions.
-    return bindApprovedTableCommitDispatch({control, ledger, prepared: owner.materials,
-      scopes, credentialUseCid: useCid('commit', body, binding.subjectCid,
-        binding.decisions ?? []), limits: limits.material}, binding);
-  };
   const claimsOf = (body: PreviewBody, keys: Keys, requestScope: unknown, unit: Unit, retentionId: string) =>
     body.effects.map((member,index) => {
       const operation = member.changes[0].intended_changes.value;
@@ -475,18 +430,6 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         intentFingerprintCid: member.changes[0].row_preview_cid,
         canonicalRequestCid: operation.request_cid}]};
     });
-  const commonStage = <Results extends StagedResults>({control, store, execution, storedResults, computation,
-    preview, applyPreview, ledger, body, members, scopes, owner,
-    request, attempt, contractLimits, now, continuationWire}: Stage<Results>) => ({
-    preview, computation, storedResults,
-    receipt: {ledger, preview: applyPreview, commonMoon: moon, publicationPreview: preview,
-      authorizeEvidenceRead: async () => true,
-      members: members.map(member => ({rowOwners: member.claims.map(claim => ({claim})),
-        replayed: execution === null})), limits: contractLimits},
-    publication: {execution, store, storedResults, control, computation, preview, ledger,
-      request, attempt, contractLimits, now},
-    scopes, continuationWire, cleanupOwner: owner, dispose: dispose(owner),
-  });
 
   async function prepareCaptured(facts: CapturedFacts) {
     const {moon: runMoon, control, store, execution, checkedHost, prepared,
@@ -497,9 +440,8 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       fail('InvalidInstalledTableCapture');
     }
     signal?.throwIfAborted();
-    const combined = retainEffectResults !== undefined;
-    if (combined !== (retainEffectSource !== undefined) ||
-        combined !== (readPreparedTableSource !== undefined)) {
+    if (retainEffectResults === undefined || retainEffectSource === undefined ||
+        readPreparedTableSource === undefined) {
       fail('InvalidInstalledTableCapture');
     }
     // This initial source-free authoring profile does not invent Model barrier
@@ -554,9 +496,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       runDefinition: plan.runDefinition, invocation: plan.invocation, results: plan.results,
       outputLimits: plan.outputLimits, contractLimits: plan.contractLimits,
       signal, resultProgress};
-    const storedResults = retainEffectResults === undefined
-      ? (await storeCompletedRunResultSet(resultInputs))!
-      : await retainEffectResults(resultInputs, plan);
+    const storedResults = await retainEffectResults(resultInputs, plan);
     const owner = cleanupOwner();
     let inputs: unknown, sources: SourceInventory | undefined, releasedInputs = false;
     const releaseInputs = () => {
@@ -607,20 +547,9 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         connectorRecovery: authored.tableInputs.map((tableInput,index) =>
           capturedTableRecoveryRecord({control, tableInput, tablePreview: authored.tablePreviews[index]})),
         contractLimits: plan.contractLimits, signal};
-      const captured = combined
-        ? await captureCompletedEffectfulComputationEvidence(captureInput)
-        : {computation: await issueCompletedEffectfulComputationEvidence(captureInput)};
+      const captured = await captureCompletedEffectfulComputationEvidence(captureInput);
       const {computation} = captured;
       for (const [index,holding] of retained.holdings.entries()) {
-        // A private input schema differs from the public Result projection.
-        // Keep its exact checked bytes under the existing Store schema lease;
-        // public publication adopts it, or the same cleanup owner releases it.
-        if (!combined) {
-          const schema = await store.putPreparedResultSchema(
-            control.tableInputSchemaWire(authored.tableInputs[index]),
-            authored.operations[index].schema_cid, plan.runDefinition.identity);
-          owner.schemas.push(schema.prepared);
-        }
         owner.materials.push(await prepareCapturedTableCommit({control, store, holding,
           tableInput: authored.tableInputs[index], identity: authored.identities[index],
           tablePreview: authored.tablePreviews[index], bridge, reservation: limits.reservation,
@@ -643,22 +572,12 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         maxFrontierWork: limits.maxFrontierWork,
         refreshPreflight: ({preflight, signal}: Parameters<NonNullable<Apply['refreshPreflight']>>[0]) =>
           refreshCapturedTableTargets({prepared: owner.materials, preflight, signal})};
-      if ('wire' in captured && combined) {
-        const stage = {preview, computation, storedResults, scopes, continuationWire,
-          captureWire: captured.wire, ledgerPreview: applyPreview, async releaseInputs() { releaseInputs(); },
-          cleanupOwner: owner, dispose: dispose(owner),
-          publication: {contractLimits: plan.contractLimits}, apply,
-        } satisfies JournalEffectCapture & Readonly<{cleanupOwner: CleanupOwner; dispose(): Promise<void>}>;
-        return Object.freeze(stage);
-      }
-      const ledger = openLedger(identity);
-      owner.setLedger(ledger);
-      return Object.freeze({...commonStage({control, store, execution, storedResults,
-        computation, preview, applyPreview, ledger, body, members, scopes, owner,
-        request: plan.request, attempt: plan.attempt, contractLimits: plan.contractLimits,
-        now: plan.now, continuationWire}), releaseInputs,
-        apply: {...apply, ledger,
-          bindDispatch: dispatchBinder(control, ledger, owner, body, scopes)}});
+      const stage = {preview, computation, storedResults, scopes, continuationWire,
+        captureWire: captured.wire, ledgerPreview: applyPreview, async releaseInputs() { releaseInputs(); },
+        cleanupOwner: owner, dispose: dispose(owner),
+        publication: {contractLimits: plan.contractLimits}, apply,
+      } satisfies JournalEffectCapture & Readonly<{cleanupOwner: CleanupOwner; dispose(): Promise<void>}>;
+      return Object.freeze(stage);
     } catch (error) {
       // No physical send is possible during capture preparation. Still retain
       // every failed Store/handle cleanup, rather than losing it on the throw.
@@ -670,8 +589,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
           if (payload.prepared.status().pending) await payload.prepared.release();
         }
         releaseInputs();
-        if (combined) await returnCompletedEffectCaptureLoans(storedResults, control);
-        else await releaseCompletedRunPreparedPayloads(storedResults, control);
+        await returnCompletedEffectCaptureLoans(storedResults, control);
         cleaned = true;
         return true;
       };
@@ -689,13 +607,15 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
     const journalOwner = facts.journalRecovery ?? catalog;
     const {moon: runMoon, control, store, recovered, continuation,
       retainRecoveryOwner, signal, journalRecovery, tableRecovery} = facts ?? {};
-    if (runMoon !== moon || !recovered?.computation) fail('InvalidInstalledTableRecovery');
+    if (runMoon !== moon || !recovered?.computation || journalOwner === undefined || tableRecovery === undefined) {
+      fail('InvalidInstalledTableRecovery');
+    }
     const provider = (continuation?.provider ?? continuation) as StoredProvider | undefined;
     if (provider?.version !== 'actql-installed-table-continuation/0.1' ||
       !cid(provider.binding_cid) || !text(provider.program_id) || !text(provider.stage_id) ||
       !Array.isArray(provider.members)) fail('InstalledTableContinuationMismatch');
     if (provider.binding_cid !== bindingCid) fail('InstalledTableInstallationChanged');
-    const {requestIdentity, requestScope, computation: durable} = recovered;
+    const {requestScope, computation: durable} = recovered;
     const {preview, computation} = durable;
     const previewWire = control.effectComputationPreviewWire(preview);
     const body = JSON.parse(previewWire) as PreviewBody;
@@ -719,8 +639,6 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
     const owner = cleanupOwner();
     try {
       retainRecoveryOwner?.(owner);
-      const ledger = journalOwner === undefined ? openLedger(requestIdentity) : undefined;
-      if (ledger !== undefined) owner.setLedger(ledger);
       const admitted = control.effectComputationPreviewLedgerIdentity(preview);
       const keys = effect.recoveredPreviewKeys(admitted, requestScope, targets.length,
         targets.length, limits.maxWork, limits.key.maxBytes, limits.key.maxNodes, limits.key.maxDepth) as Keys;
@@ -730,25 +648,13 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       const original = {preview: admitted, scope: requestScope,
         programId: provider.program_id, nodeId: provider.stage_id,
         maxRows: targets.length, maxWork: limits.maxWork};
-      const progress = journalOwner?.prepare(original, keys);
-      const recorded = progress ?? ledger!.recoverClaimFacts(original);
+      const progress = journalOwner.prepare(original, keys);
       const recoveredInputs: Awaited<ReturnType<typeof prepareRecoveredTableInput>>[] = [];
-      const storedResults = 'storedResults' in durable ? durable.storedResults : undefined;
-      const inventory = storedResults === undefined ? undefined :
-        prepareCompletedEffectfulPublication({execution: null, store, control, storedResults, computation, preview});
       for (let index=0; index<targets.length; index++) {
         const options = {store, control, memberIndex: index, requestScope, contractLimits: localContractLimits,
           tableLimits: limits.material, bridge, signal, recoveryResources: recovered.recoveryResources};
-        if (tableRecovery === undefined && storedResults === undefined) fail('InvalidInstalledTableRecovery');
-        const input = await prepareRecoveredTableInput(tableRecovery === undefined
-          ? {...options, recovered: {...durable, storedResults: storedResults!}}
-          : {...options, recovered: durable, journal: tableRecovery});
+        const input = await prepareRecoveredTableInput({...options, recovered: durable, journal: tableRecovery});
         recoveredInputs.push(input);
-        if (inventory !== undefined) {
-          const schema = await store.putPreparedResultSchema(input.schemaWire,
-            (JSON.parse(input.operationWire) as Operation).schema_cid, inventory.chain.runDefinition.identity);
-          owner.schemas.push(schema.prepared);
-        }
       }
       const scopes = scopesOf(targets);
       // Read evidence under the installation's current gate before any lookup
@@ -756,23 +662,12 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       const authorizeEvidence = (index: number, subjectCid: string) =>
         authorization.authorize('acquisition', {...scopes[index], operation: 'read'}, {subjectCid, signal});
       const evidenceDecision = async (index: number) => {
-        const claim = recorded.members[index]?.claims[0];
+        const claim = progress.members[index]?.claims[0];
         const decision = await authorizeEvidence(index, claim?.canonicalRequestCid!);
         if (!authorizationDispatchFacts(decision) || decision?.action !== 'dispatch') {
           fail('TableReconciliationReadNotAuthorized');
         }
         return decision;
-      };
-      const reconcileLegacyResponses = async ({members}: Readonly<{members: readonly Member[]}>) => {
-        for (const [index,member] of members.entries()) {
-          if (member.claims.length !== 1) fail('InstalledTableContinuationMismatch');
-          const decision = await evidenceDecision(index);
-          await reconcileOriginalTableCommit({control, commonMoon: moon, ledger: ledger!,
-            tablePreview: recoveredInputs[index].tablePreview, claim: member.claims[0], bridge,
-            authorizeEvidenceRead: async () => { await evidenceDecision(index); return true; },
-            credentialUseCid: useCid('reconciliation', body, member.claims[0].canonicalRequestCid, [decision]),
-            maxRevisions: limits.maxRevisions, entryLimits: limits.entry, limits: limits.material, signal});
-        }
       };
       const refreshPreflight = async ({signal}: Readonly<{signal?: AbortSignal}> = {}) => {
         while (owner.materials.length < recoveredInputs.length) {
@@ -783,90 +678,70 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         // Only common-frontier Ready members need a current target guard.
         // A committed create must not be rejected because its name now exists;
         // an uncertain original operation must not inspect a head as success.
-        const frontier = progress === undefined
-          ? ledger!.frontierFromDurableHeads(applyPreview, recorded.members, limits.maxFrontierWork)
-          : progress.frontier(limits.maxFrontierWork);
+        const frontier = progress.frontier(limits.maxFrontierWork);
         const ready = new Set(Array.from({length: effect.setFrontierReadyCount(frontier)},
           (_,index) => effect.setFrontierReadyMember(frontier,index)));
         return refreshCapturedTableTargets({prepared: owner.materials.filter((_,index) => ready.has(index)),
           preflight: preflightOf(body, targets, requestScope, keys), signal});
       };
-      if (journalOwner !== undefined && progress !== undefined) {
-        const reconcileStoredResponses = async (facts: Parameters<RunJournalEffectRecovery['recover']>[0]) =>
-          journalOwner.recover(facts, async ({memberIndex, canonicalRequestCid}) => {
+      const reconcileStoredResponses = async (facts: Parameters<RunJournalEffectRecovery['recover']>[0]) =>
+        journalOwner.recover(facts, async ({memberIndex, canonicalRequestCid}) => {
             const decision = await authorizeEvidence(memberIndex, canonicalRequestCid);
             if (authorizationDispatchFacts(decision) === undefined || decision?.action !== 'dispatch') return false;
             return () => assertAuthorizationAccountCurrent(decision);
           }, progress.recorded, async (memberIndex, rowIndex, observation) => {
-            if (rowIndex !== 0 || recoveredInputs[memberIndex] === undefined) {
-              fail('InstalledTableContinuationMismatch');
-            }
-            return projectJournalTableCommitResponse(control, bridge, recoveredInputs[memberIndex].tablePreview,
-              limits.material, observation);
-          }, async (memberIndex, rowIndex) => {
-            const input = recoveredInputs[memberIndex];
-            const claim = progress.members[memberIndex]?.claims[rowIndex];
-            if (rowIndex !== 0 || input === undefined || claim === undefined) {
-              fail('InstalledTableContinuationMismatch');
-            }
-            const operation = JSON.parse(input.operationWire) as Operation;
-            control.admitTablePreviewClaim(input.tablePreview, claim);
-            const decision = await evidenceDecision(memberIndex);
-            const observed = await observeOriginalTableOperation(operation, bridge, limits.material, facts.signal);
-            await evidenceDecision(memberIndex);
-            if (observed === undefined) return undefined;
-            const observation = {
-              useCid: useCid('reconciliation', body, claim.canonicalRequestCid, [decision]),
-              statusCode: observed.statusCode, body: observed.responseBytes,
-            };
-            return {observation, projected: projectJournalTableCommitResponse(control, bridge,
-              input.tablePreview, limits.material, observation)};
-          });
-        if (catalog !== undefined) {
-          return Object.freeze({async observeCatalog() {
-            const {members} = progress;
-            await reconcileStoredResponses({members, preview: admitted, signal});
-            return {members, preview: admitted};
-          }});
-        }
-        if (journalRecovery === undefined) fail('InvalidInstalledTableRecovery');
-        const resumeLedger = {
-          recoverClaimFacts: () => ({members: progress.members, frontier: progress.frontier(limits.maxFrontierWork)}),
-          frontierFromDurableHeads: (_preview: unknown, _members: readonly Member[], maxWork: number) =>
-            progress.frontier(maxWork),
-          recoveredTargetGuards: (_preview: unknown, _members: readonly Member[], maxWork: number) =>
-            progress.targetGuards(maxWork),
-        };
-        return Object.freeze({preview, computation, scopes,
-          continuationWire: wire(provider), cleanupOwner: owner, dispose: dispose(owner),
-          apply: {moon, store, publicationControl: control, computation, preview, ledger: resumeLedger,
-            requestScope, programId: provider.program_id, nodeId: provider.stage_id,
-            maxRows: targets.length, maxFrontierWork: limits.maxFrontierWork,
-            maxRecoveryWork: limits.maxWork, keyLimits: {...limits.key, maxWork: limits.maxWork},
-            confirmSources: journalRecovery.confirmSources, refreshPreflight,
-            reconcileStoredResponses,
-            bindDispatch: (binding: DispatchFacts) => bindJournalTableCommitDispatch(
-              {control, prepared: owner.materials, scopes, limits: limits.material,
-                credentialUseCid: useCid('commit', body, binding.subjectCid, binding.decisions)},
-              binding, applyPreview, journalRecovery.dispatch(progress.recorded)),
-          }});
+          if (rowIndex !== 0 || recoveredInputs[memberIndex] === undefined) {
+            fail('InstalledTableContinuationMismatch');
+          }
+          return projectJournalTableCommitResponse(control, bridge, recoveredInputs[memberIndex].tablePreview,
+            limits.material, observation);
+        }, async (memberIndex, rowIndex) => {
+          const input = recoveredInputs[memberIndex];
+          const claim = progress.members[memberIndex]?.claims[rowIndex];
+          if (rowIndex !== 0 || input === undefined || claim === undefined) {
+            fail('InstalledTableContinuationMismatch');
+          }
+          const operation = JSON.parse(input.operationWire) as Operation;
+          control.admitTablePreviewClaim(input.tablePreview, claim);
+          const decision = await evidenceDecision(memberIndex);
+          const observed = await observeOriginalTableOperation(operation, bridge, limits.material, facts.signal);
+          await evidenceDecision(memberIndex);
+          if (observed === undefined) return undefined;
+          const observation = {
+            useCid: useCid('reconciliation', body, claim.canonicalRequestCid, [decision]),
+            statusCode: observed.statusCode, body: observed.responseBytes,
+          };
+          return {observation, projected: projectJournalTableCommitResponse(control, bridge,
+            input.tablePreview, limits.material, observation)};
+        });
+      if (catalog !== undefined) {
+        return Object.freeze({async observeCatalog() {
+          const {members} = progress;
+          await reconcileStoredResponses({members, preview: admitted, signal});
+          return {members, preview: admitted};
+        }});
       }
-      if (ledger === undefined || storedResults === undefined) fail('InvalidInstalledTableRecovery');
-      return Object.freeze({...commonStage({control, store, execution: null, storedResults,
-        computation, preview, applyPreview, ledger, body, members: recorded.members, scopes,
-        owner, request: provider.request,
-        // JSON omits an undefined optional key. Restore the existing closed
-        // publication-attempt shape without issuing a new attempt or key.
-        attempt: {...provider.attempt,
-          externalIdempotencyKey: provider.attempt?.externalIdempotencyKey},
-        contractLimits: localContractLimits, now: () => new Date().toISOString(),
-        continuationWire: wire(provider)}),
-        apply: {moon, store, publicationControl: control, computation, preview, ledger,
+      if (journalRecovery === undefined) fail('InvalidInstalledTableRecovery');
+      const resumeLedger = {
+        recoverClaimFacts: () => ({members: progress.members, frontier: progress.frontier(limits.maxFrontierWork)}),
+        frontierFromDurableHeads: (_preview: unknown, _members: readonly Member[], maxWork: number) =>
+          progress.frontier(maxWork),
+        recoveredTargetGuards: (_preview: unknown, _members: readonly Member[], maxWork: number) =>
+          progress.targetGuards(maxWork),
+      };
+      return Object.freeze({preview, computation, scopes,
+        continuationWire: wire(provider), cleanupOwner: owner, dispose: dispose(owner),
+        apply: {moon, store, publicationControl: control, computation, preview, ledger: resumeLedger,
           requestScope, programId: provider.program_id, nodeId: provider.stage_id,
           maxRows: targets.length, maxFrontierWork: limits.maxFrontierWork,
           maxRecoveryWork: limits.maxWork, keyLimits: {...limits.key, maxWork: limits.maxWork},
-          reconcileStoredResponses: reconcileLegacyResponses, refreshPreflight,
-          bindDispatch: dispatchBinder(control, ledger, owner, body, scopes)}});
+          confirmSources: journalRecovery.confirmSources, refreshPreflight,
+          reconcileStoredResponses,
+          bindDispatch: (binding: DispatchFacts) => bindJournalTableCommitDispatch(
+            {control, prepared: owner.materials, scopes, limits: limits.material,
+              credentialUseCid: useCid('commit', body, binding.subjectCid, binding.decisions)},
+            binding, applyPreview, journalRecovery.dispatch(progress.recorded)),
+        }});
     } catch (error) {
       if (retainRecoveryOwner === undefined) {
         await releasePreparedResults([{prepared: Object.freeze({

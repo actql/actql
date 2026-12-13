@@ -677,6 +677,21 @@ test "Collections slices follow Preview row order rather than change order" {
     )
     is Err(MissingObservation(0, 0)),
   )
+  assert_true(
+    check_effect_preview_target_guards(
+      preview,
+      [
+        { row_preview_cid: row_one, version_cid: authority, },
+        {
+          row_preview_cid: row_two,
+          version_cid: preview_footprint_test_cid("b"),
+        },
+      ],
+      2,
+      4,
+    )
+    is Err(StalePreview(0, 1)),
+  )
   let second_locator = prepare_logical_item_locator(
     scope, "program-1", "node-1", "write", "\"row-2\"", 64, 128, 8, 3,
   ).unwrap()

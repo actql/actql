@@ -17,7 +17,7 @@ export const loseCommentReply = {
 } as const;
 
 export function githubCommentProgram(mapping: Readonly<{target: string; mappingRef: string}>,
-  rows: readonly GithubCommentRow[]) {
+  rows: readonly GithubCommentRow[], {publishResult = true} = {}) {
   return JSON.stringify({version: 'actql/0.1', id: 'github-comment', stages: [{id: 'source', inputs: {},
     steps: [{values: {schema: {
       node_id: {type: 'string', nullable: false},
@@ -25,7 +25,7 @@ export function githubCommentProgram(mapping: Readonly<{target: string; mappingR
     results: {rows: {from: 'selected', fields: ['node_id', 'comment']}},
     effects: {comment: {create: {target: mapping.target,
       mapping: mapping.mappingRef, from: {result: 'rows'}}}}}],
-  results: {answer: {from: {stage: 'source', result: 'rows'}}}});
+  results: publishResult ? {answer: {from: {stage: 'source', result: 'rows'}}} : {}});
 }
 
 export function requireGithubCommentPreview(state: CommentRun & {checkpoint?: Pick<

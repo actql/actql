@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {lstat, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
-import {basename, resolve} from 'node:path';
+import {basename, join, resolve} from 'node:path';
 import {test} from 'node:test';
 import type {Client} from '@actql/node';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
 
 const journal = observePackedQueryJournal();
 // Load the public Host after installing the SQLite observer.
-const [{connect, open}, {openInstalledRemoteHttpHost}, {getSubmissionOutcome}] = await Promise.all([
-  import('@actql/node'), import('@actql/local-node/http-host'), import('@actql/sdk'),
+const [{connect, open}, {openInstalledRemoteHttpHost}, {getSubmissionOutcome}, {publishSource, publishEffect}] = await Promise.all([
+  import('@actql/node'), import('@actql/local-node/http-host'), import('@actql/sdk'), import('@actql/local-node'),
 ]);
 const program = await readFile('values.json', 'utf8');
 const principal = userInfo().username;
@@ -136,5 +136,40 @@ for (const [setting, authorization] of authorizationSettings) {
     }
   });
 }
+
+test('packed Host and connector publication refuse a retired root without changing it', async () => {
+  const directory = resolve('retired-host-root');
+  await mkdir(join(directory, 'requests'), {recursive: true});
+  const oldJournal = join(directory, 'requests', 'client-requests.sqlite3');
+  const original = Buffer.from('retained Request Journal');
+  await writeFile(oldJournal, original, {flag: 'wx'});
+  const originalStat = await lstat(oldJournal, {bigint: true});
+  let dispatches = 0;
+  const operations = [
+    ['Local', async () => (await open({stateDir: directory})).close()],
+    ['HTTPS', async () => (await openInstalledRemoteHttpHost({directory,
+      authorization: {accountConfiguration}, authenticate: () => principal,
+      beforeDispatch: () => {dispatches++;}})).close()],
+    ['publishSource', () => publishSource({directory})],
+    ['publishEffect', () => publishEffect({directory})],
+  ] as const;
+  for (const [entry, operation] of operations) {
+    await assert.rejects(operation, error => {
+      assert(error instanceof Error && 'code' in error, entry);
+      const failure = error as Error & {code: unknown; primaryFailure?: {code: unknown}; cleanupPending?: boolean};
+      assert.equal(failure.primaryFailure?.code ?? failure.code, 'LegacyHostRootFormat', entry);
+      assert.notEqual(failure.cleanupPending, true, entry);
+      return true;
+    });
+    journal.assertNoJournal(directory);
+    assert.equal(journal.transactionCount(directory), 0, entry);
+    assert.equal(dispatches, 0, entry);
+    assert.deepEqual(await readdir(directory), ['requests'], entry);
+    assert.deepEqual(await readdir(join(directory, 'requests')), ['client-requests.sqlite3'], entry);
+    const current = await lstat(oldJournal, {bigint: true});
+    assert.deepEqual([current.ino, current.mode], [originalStat.ino, originalStat.mode], entry);
+    assert.deepEqual(await readFile(oldJournal), original, entry);
+  }
+});
 
 test.after(() => journal.restore());

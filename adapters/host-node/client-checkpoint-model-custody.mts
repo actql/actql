@@ -7,7 +7,7 @@ import {selectOriginalInferMetadataAcquisition,
   selectOriginalInferResourceCodecAcquisition} from './infer-operation.mjs';
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import type {createModelResumeState} from './model-resume-state.mjs';
 import type {snapshotInferOriginalCurrentStateCodec} from './infer-original-installation.mjs';
 

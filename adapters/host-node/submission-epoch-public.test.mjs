@@ -383,40 +383,33 @@ for (const entrance of ['local', 'https']) {
     let outcome, recovery;
     let returnedRun, failure;
     try {returnedRun = await pending;} catch (error) {failure = error;}
-    const checkpointDatabase = new DatabaseSync(join(f.root,
-      'host/checkpoints/journal/checkpoint-journal.sqlite3'), {readOnly: true});
-    const requestDatabase = new DatabaseSync(join(f.root,
-      'host/requests/client-requests.sqlite3'), {readOnly: true});
+    const root = join(f.root, 'host');
+    for (const name of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3']) {
+      await assert.rejects(access(join(root, name)), {code: 'ENOENT'});
+    }
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
     let records;
     try {
+      const select = database.prepare('SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ? ORDER BY record_key');
       records = {
-        preparations: checkpointDatabase.prepare('SELECT * FROM preparations ORDER BY prepare_attempt_id')
-          .all().map(row => ({...row})),
-        checkpoints: checkpointDatabase.prepare('SELECT * FROM checkpoints ORDER BY checkpoint_cid')
-          .all().map(row => ({...row})),
-        runs: checkpointDatabase.prepare('SELECT * FROM runs ORDER BY run_id')
-          .all().map(row => ({...row})),
-        intents: requestDatabase.prepare('SELECT * FROM client_submitted_intents ORDER BY submission_id')
-          .all().map(row => ({...row})),
-        requests: requestDatabase.prepare('SELECT * FROM client_requests ORDER BY caller_request_id')
-          .all().map(row => ({...row})),
+        checkpoints: select.all('client_checkpoint_id_index'),
+        runs: select.all('client_runs'),
+        intents: select.all('client_submitted_intents').map(row => JSON.parse(row.body)),
       };
-    } finally {checkpointDatabase.close(); requestDatabase.close();}
+    } finally {database.close();}
     const listed = await f.client.checkpoints();
     await writeFile(join(f.root, 'unsupported-wait-observation.json'), JSON.stringify({
       entrance, original, outcome: getSubmissionOutcome(failure ?? returnedRun),
       failureCode: failure?.code, returnedRef: returnedRun?.ref,
       records, listed, computes: f.computes,
     }), {mode: 0o600});
-    // Read the actual Checkpoint and request journals before interpreting
-    // presentation. A durable wait can exist even with zero Compute.
+    // Durable Checkpoint and Run records must be absent even when no Compute ran.
     assert.deepEqual({outcome: getSubmissionOutcome(failure ?? returnedRun)?.kind,
-      preparations: records.preparations.map(row => row.status),
       checkpoints: records.checkpoints.length, runs: records.runs.length,
-      intents: records.intents.map(row => row.phase), requests: records.requests.length,
-      listed: listed.items.length, computes: f.computes},
-    {outcome: 'preparation_failed', preparations: [], checkpoints: 0, runs: 0,
-      intents: ['preparation_failed'], requests: 0, listed: 0, computes: 0},
+      intents: records.intents.map(row => row.phase), listed: listed.items.length, computes: f.computes},
+    {outcome: 'preparation_failed', checkpoints: 0, runs: 0,
+      intents: ['preparation_failed'], listed: 0, computes: 0},
     '[check-mutation:unsupported-preparation-wait]');
     await assert.rejects(async () => {throw failure;}, error => {
       assert.equal(error.code, 'SubmissionPreparationFailed');

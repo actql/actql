@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {expectedLogicalTableReceipt} from './fixtures/table-logical-receipt.mjs';
 import {projectFixtureTableResponse} from './fixtures/table-provider.fixture.mjs';
 import {createHash} from 'node:crypto';
-import {join} from 'node:path';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {exerciseEffectSourceSet} from './client-program-bridge.test.mjs';
 import {preparePinnedEffectSourceHoldings, readPinnedEffectTableInput} from './effect-input-export.mjs';
@@ -13,15 +12,12 @@ import {completedTableCaptureOptions} from './fixtures/table-completed-capture.m
 import {issueCompletedEffectfulComputationEvidence, prepareCompletedEffectfulPublication,
   retireCompletedEffectfulCapture, suspendCompletedEffectfulComputation}
   from '../host-common/completed-run-publication.mjs';
-import {openEffectLedger} from './effect-ledger.mjs';
-import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
-import {settleSavedTableCommit} from './table-commit-outcome.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const seal = (body, field) => ({...body, [field]: `sha256:${createHash('sha256')
   .update(canonicalJson(body, {dataKeys: true})).digest('hex')}`});
 
-test('Table scope binding rejects foreign Preview keys and standalone saved settlement', async t =>
+test('Table scope binding rejects foreign Preview keys and recovered capture', async t =>
   exerciseEffectSourceSet(t, {prepareCaptureResults: true, onTablePreview: async f => {
     const {sourceControl: control, effect, tableLimits: limits} = f;
     const foreignScope = effect.logicalRequestScope(cid('e'), 'table-bind-foreign', 128);
@@ -55,31 +51,16 @@ test('Table scope binding rejects foreign Preview keys and standalone saved sett
       intentFingerprintCid: member.changes[0].row_preview_cid,
       canonicalRequestCid: operation.request_cid};
     assert.throws(() => control.admitTablePreviewClaim(valid, claim), {code: 'MoonBitHostFailure'});
-    const ledger = openEffectLedger({moon: f.moon, root: join(f.directory, 'table-scope-ledger'),
-      authorityScopeCid: cid('e'), callerRequestId: 'table-bind', maxEntryBytes: 8192});
-    try {
-      const receipt = seal({version: 'actql-table-receipt/0.1',
-        request_cid: operation.request_cid, effect_identity_cid: operation.effect_identity_cid,
-        catalog_identity_cid: operation.catalog_identity_cid,
-        table_uuid: '11111111-2222-3333-4444-555555555555', generation_cid: cid('b'),
-        metadata_location: 'file:///table/generation.json', snapshot_id: '123', row_count: 2,
-        schema_cid: operation.schema_cid, storage_mapping_cid: operation.storage_mapping_cid}, 'receipt_cid');
-      const response = canonicalJson({ok: true, result: receipt}, {dataKeys: true});
-      // Retain a matching receipt under A without calling the Table dispatcher.
-      // Standalone settlement must still reject typed Preview B, leaving the
-      // original response and reconciliation duty untouched, with no outcome.
-      await captureClaimedEffectResponse({ledger, claim, requestCid: operation.request_cid,
-        execute: async () => ({observation: {useCid: cid('7'), statusCode: 200,
-          body: Buffer.from(response)}})});
-      assert.equal(control.tablePreviewCommitOutcome(valid,
-        projectFixtureTableResponse({responseWire: response, statusCode: 200}), 200, limits),
-        canonicalJson({state: 'applied', result: expectedLogicalTableReceipt(receipt)}, {dataKeys: true}));
-      assert.throws(() => settleSavedTableCommit({control, ledger, tablePreview: valid, claim, limits,
-        bridge: {projectCommitResponse: projectFixtureTableResponse}}),
-        {code: 'MoonBitHostFailure'});
-      assert.equal(ledger.readClaimedOutcome(claim), undefined);
-      assert.equal(ledger.readClaimedResponse(claim).responseBytes.toString('utf8'), response);
-    } finally { ledger.close(); }
+    const receipt = seal({version: 'actql-table-receipt/0.1',
+      request_cid: operation.request_cid, effect_identity_cid: operation.effect_identity_cid,
+      catalog_identity_cid: operation.catalog_identity_cid,
+      table_uuid: '11111111-2222-3333-4444-555555555555', generation_cid: cid('b'),
+      metadata_location: 'file:///table/generation.json', snapshot_id: '123', row_count: 2,
+      schema_cid: operation.schema_cid, storage_mapping_cid: operation.storage_mapping_cid}, 'receipt_cid');
+    const response = canonicalJson({ok: true, result: receipt}, {dataKeys: true});
+    assert.equal(control.tablePreviewCommitOutcome(valid,
+      projectFixtureTableResponse({responseWire: response, statusCode: 200}), 200, limits),
+      canonicalJson({state: 'applied', result: expectedLogicalTableReceipt(receipt)}, {dataKeys: true}));
 
     const contractLimits = f.options.contractLimits, context = f.options.localEvidenceContext;
     const authoring = control.admitRunEvidence('authoring_context',

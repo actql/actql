@@ -142,17 +142,23 @@ test('Effect-only completed inventory retains the existing release owner without
   const {runtimeCore} = await import('../host-common/runtime-core.mjs');
   const control = runtimeCore(moon).publicationControl;
   const runDefinition = {name: 'run_definition', identity: cid('1'), wire: '{}'};
-  const storedResults = await storeCompletedRunResultSet({execution, store: {
+  const options = {execution, control,
+    runDefinition, invocation: {name: 'run_invocation', identity: cid('2'), wire: '{}'},
+    results: [], contractLimits: {}, outputLimits: {}};
+  const storedResults = await storeCompletedRunResultSet({...options, store: {
     async retireEffectCaptureCustody(definition) {
       assert.equal(definition.identity, runDefinition.identity); retirements++;
-    }}, control,
-    runDefinition, invocation: {name: 'run_invocation', identity: cid('2'), wire: '{}'},
-    results: [], contractLimits: {}, outputLimits: {}});
+    }}});
   assert.deepEqual(storedResults, {results: [], definitions: [], artifacts: []});
   assert.equal(await releaseCompletedRunPreparedPayloads(storedResults, control), true);
   assert.equal(await releaseCompletedRunPreparedPayloads(storedResults, control), false);
   assert.equal(exports, 0);
   assert.equal(retirements, 1);
+  const missingRetirement = await storeCompletedRunResultSet({...options, store: {}});
+  for (const attempt of [1, 2]) {
+    await assert.rejects(releaseCompletedRunPreparedPayloads(missingRetirement, control),
+      {code: 'InvalidCompletedRunResultSetOwner'}, `missing custody retirement on attempt ${attempt}`);
+  }
 });
 
 async function readOwner(gates) {

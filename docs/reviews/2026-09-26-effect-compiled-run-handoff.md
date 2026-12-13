@@ -55,83 +55,6 @@ account allow/deny/delegate owner and send-time Effect admission. Compiler
 issuance and a Run-start claim are neither an apply permit nor evidence of a
 successful Effect.
 
-## Usable Host entry
-
-The installed package exports `@actql/local-node/effect-run`, containing
-`installNodeClientEffectRun` and the existing `openClientRequestJournal`.
-The same source entry is `adapters/host-node/client-effect-run.mjs`.
-`@actql/local-node/runtime` exposes the typed MoonBit bridge.
-
-Minimal composition, given a checked `prepared` Effect owner and the Host's
-current authorizer and Connector callback:
-
-```js
-import * as moon from '@actql/local-node/runtime';
-import {installNodeClientEffectRun, openClientRequestJournal}
-  from '@actql/local-node/effect-run';
-
-const journal = openClientRequestJournal(stateDirectory);
-const runs = installNodeClientEffectRun({
-  moon, journal,
-  authorizeRequest,  // Current caller/scope check; returns policy or denies.
-  authorizeRunStart, // Current authority checked again before physical claim.
-  execute: captureApplyPublish, // Connector-owned callback; see below.
-});
-const accepted = await runs.accept({
-  prepared, authorityScopeCid, requestId, tenantId, principalId,
-  connection, lookupExpiresAt,
-});
-// Save the accepted ref before attempting start; acceptance itself is inert.
-const started = await runs.start(accepted);
-if (started.kind === 'reconcile') {
-  // Inspect this existing Run/Effect owner. Do not call capture/apply again.
-}
-```
-
-`authorizeRequest` returns `{executionContextCid, hostPolicyCid, createdAt,
-expiresAt}` only after current authorization. Those CIDs do not authenticate a
-caller by themselves. `authorizeRunStart` returns a boolean for the current
-principal/connection and retained exact Run. Original policy evidence is saved
-atomically with the request in the existing SQLite journal and is never
-replaced with newly authorized evidence on resend. Old records lacking that
-evidence fail closed rather than being backfilled with invented authority.
-
-The Host also checks the saved Prepared Invocation and Run Definition deadlines
-against its current clock. New expired admissions are rejected. For an accepted
-but unstarted Run, this check runs after asynchronous current authorization and
-immediately before the one-time physical-start claim. At the exact deadline
-execution is denied and the confirmed pre-dispatch failure is retained. A Run
-whose physical start was already claimed remains a reconciliation case even if
-its saved admission subsequently expires; expiration never proves that its
-Effect did not run or releases its cleanup owner.
-
-`accept()` returns a local opaque handle plus `ref`, `durability`, `revision`
-and `lookupExpiresAt`. It returns only after durable admission and never starts
-capture. Existing lookup/attach operations remain read-only. An accepted handle
-is not a transferable JSON execution capability.
-
-Only the physical-start claim winner invokes `execute`, with:
-
-- `owner`: the exact bound `PreparedClientEffectRun` for the existing
-  `clientProgramOpenSourceFreeLocalEffectHost` operation.
-- `prepared`, `compilation`, `allowed`, `definition`: the original checked
-  owner, formal compiler output, admitted policy evidence and Run Definition.
-- `identity`, `ref`, `runDefinition`: the common logical request and exact
-  durable Run; do not create a separate Effect request scope or start claim.
-
-The callback owns any opened execution, capture pins, Effect owner, publication
-and cleanup. It must preserve that owner after uncertain results or failed
-cleanup. The wrapper does not release another consumer's holdings, confirm
-physical stop, or mark cleanup complete. Use the existing close/cleanup paths
-and mark physical close only after their confirmation. Throwing from the
-callback leaves the durable start claim intact. A callback that never began
-because the process died after claiming still requires reconciliation.
-
-Connector should replace test-authored full Plan/Template evidence with
-`clientProgramCompileLocalEffects` (or the composed entry), use the accepted
-request identity, and move its existing capture-to-publication composition into
-`execute`. No compiler implementation or provider processing needs copying.
-
 ## Verification and limitations
 
 The shared MoonBit package passes 15 tests on each of JS, Wasm and native.
@@ -163,8 +86,7 @@ main merge or same-SHA hosted Linux CI is claimed.
 - Shared `run_publication_host`: 15/15 on each of JS, Wasm and native.
 - Three-target warning-denying checks, interface generation and formatting.
 - Clean packed Node/browser Client smoke and packed Local Host source-free
-  and acquired-computation smoke. The installed Effect Host export is loaded
-  without a workspace import. The acquired smoke remains an internal Host
+  and acquired-computation smoke. The acquired smoke remains an internal Host
   check, not completion of standard Client acquired-input submit.
 - Generated Node/RelA bridges, Local runtime assets, `run-host-core` and
   adapter package freshness checks.

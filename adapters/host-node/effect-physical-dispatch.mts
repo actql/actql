@@ -1,8 +1,6 @@
-export type EffectDispatchClaim = Readonly<{
-  scope: unknown; locator: unknown; key: unknown; basis: unknown;
-  intentFingerprintCid?: string; canonicalRequestCid?: string;
-}>;
-type ClaimInput = Partial<EffectDispatchClaim> | null | undefined;
+import {snapshotEffectDispatchClaim, snapshotEffectDispatchClaims} from './effect-dispatch-claim.mjs';
+
+type ClaimInput = Parameters<typeof snapshotEffectDispatchClaim>[0];
 type Claim = ReturnType<typeof snapshotEffectDispatchClaim>;
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Observation = Readonly<{useCid?: unknown; statusCode?: unknown; body?: unknown}>;
@@ -59,20 +57,6 @@ const effectSendRuntime = () => import(new URL('../../_build/js/release/build/co
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
 };
-
-// Own the JS wrapper across the physical await. The MoonBit values remain
-// opaque, exact objects; cloning or serializing them would lose their owner.
-export const snapshotEffectDispatchClaim = (claim: ClaimInput) => Object.freeze({
-  scope: claim?.scope,
-  locator: claim?.locator,
-  key: claim?.key,
-  basis: claim?.basis,
-  intentFingerprintCid: claim?.intentFingerprintCid,
-  canonicalRequestCid: claim?.canonicalRequestCid,
-});
-
-export const snapshotEffectDispatchClaims = (claims: readonly ClaimInput[]) => Object.freeze(
-  claims.map(snapshotEffectDispatchClaim));
 
 // The MoonBit ledger decision and Store CAS establish physical send ownership.
 // This bridge records only the bounded Site observation. It does not classify
