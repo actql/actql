@@ -1034,7 +1034,7 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
 
 test('keyed Raw commits and recovers the same two encrypted objects on the combined Store', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'actql-combined-keyed-raw-'));
-  const path = join(directory, 'client-requests.sqlite3');
+  const path = join(directory, 'client.sqlite3');
   const current = () => undefined;
   const first = createJournalPrimaryConnection(path, current);
   const cold = createJournalPrimaryConnection(path, current);
@@ -1062,21 +1062,25 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
     original: undefined, maxRunBytes: 4096};
   const page: NodeKeyedRunJournalWrite = {...activation, wire: 'page', target: pageKey, body: Buffer.from('page'),
     usage: activation.other, other: activation.usage, original: {key: activationKey, revision: 0n, body: activation.body}};
-  const journal = bindCombinedKeyedSourceJournal(admitted, {
+  const runtime = {
     clientNodeCheckKeyedRunJournalWrite(plan: object, original: Uint8Array, used: bigint, count: bigint, other: bigint) {
       assert.deepEqual(Buffer.from(original), runBody);
       return count === 0n && other === (plan === activation.plan ? 0n : 1n) ? {bytes: used + 16n, objects: 1n} : undefined;
     },
-  }, 4096n);
+  };
+  let journal = bindCombinedKeyedSourceJournal(admitted, runtime, 4096n);
+  let live = true, foreignActivation = false;
   const ref = {} as Parameters<typeof journal.persistOriginalKeyedLookupActivation>[0];
   const facts = {} as Parameters<typeof journal.persistOriginalKeyedLookupActivation>[1];
   const request = {} as Parameters<typeof journal.persistOriginalKeyedLookupActivation>[2];
   const control = {
     checkClientCompiledEffectRunOwner: current,
-    keyedLookupActivationJournalCurrent: () => true,
-    keyedLookupPageJournalCurrent: () => true,
+    keyedLookupActivationJournalCurrent: () => live,
+    keyedLookupPageJournalCurrent: () => live,
     prepareKeyedRunJournalActivation: () => activation,
-    prepareKeyedRunJournalPage: () => ({...page, plan: {}}),
+    prepareKeyedRunJournalPage: () => foreignActivation
+      ? {...page, plan: {}, original: {...page.original!, body: Buffer.from('foreign activation')}}
+      : {...page, plan: {}},
   };
   const activate = () => journal.persistOriginalKeyedLookupActivation(ref, facts, request,
     control as unknown as Parameters<typeof journal.persistOriginalKeyedLookupActivation>[3]);
@@ -1087,8 +1091,29 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
   admitted.write(rows => {rows.insert(run, runBody);});
   assert.throws(() => adopt({...activation, batchCid: 'batch', slotCid: 'slot', batchIndex: 0, batchCount: 1}),
     {code: 'ClientKeyedLookupPageUnresolved'});
-  const original = activate();
+  live = false;
+  assert.throws(activate, {code: 'ForeignClientKeyedLookupOriginal'});
+  admitted.read(rows => assert.equal(rows.observe({kind: 'key', key: activationKey}), undefined));
+  live = true;
+  const lostAcknowledgment = new Error('LostActivationReturn');
+  let original: ReturnType<typeof activate> | undefined;
+  assert.throws(() => {
+    original = activate();
+    throw lostAcknowledgment;
+  }, error => error === lostAcknowledgment);
+  assert(original);
   assert.throws(activate, {code: 'ClientKeyedLookupActivationUnresolved'});
+  live = false;
+  assert.throws(() => adopt(original!), {code: 'ForeignClientKeyedLookupPage'});
+  live = true;
+  foreignActivation = true;
+  assert.throws(() => adopt(original!), {code: 'ClientKeyedLookupPageUnresolved'});
+  foreignActivation = false;
+  admitted.read(rows => {
+    assert(rows.matchExact([{key: activationKey, revision: 0n, body: activation.body}]));
+    assert.equal(rows.observe({kind: 'key', key: pageKey}), undefined);
+    assert.equal(rows.reservation(page.usage), undefined);
+  });
   const bytes = Buffer.from('original raw payload');
   const binding = {wire: '{"original":"descriptor"}',
     semanticCid: digest('original semantic reference'), holdingCid: digest('original physical holding'),
@@ -1106,6 +1131,9 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
   first.close();
   const restored = cold.openStore({...options(), inspection: {maxSourceBytes: 1024 * 1024, validateSource: () => true},
     selection: {role: 'combined', kind: 'existing', profile}});
+  journal = bindCombinedKeyedSourceJournal(restored, runtime, 4096n);
+  assert.throws(activate, {code: 'ClientKeyedLookupActivationUnresolved'});
+  assert.throws(() => adopt(original!), {code: 'ClientKeyedLookupActivationUnresolved'});
   restored.read(rows => {
     assert(rows.matchExact([{key: activationKey, revision: 0n, body: activation.body},
       {key: pageKey, revision: 0n, body: page.body}]));
