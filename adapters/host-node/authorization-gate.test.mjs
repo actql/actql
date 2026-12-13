@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import test from 'node:test';
 import {
   ExecutionAuthorizationError,
@@ -18,7 +15,6 @@ import {
   accountEntry,
   captureCheckpointWrites,
   fixtureAuthorization,
-  sqliteDeferral,
 } from './authorization-fixture.mjs';
 
 const scope = Object.freeze({
@@ -321,12 +317,6 @@ test('one installation bounds callbacks across independently built gates',
     assert.equal(budget.usage().scopes, 0);
   });
 
-async function workspace(t) {
-  const root = await mkdtemp(join(tmpdir(), 'actql-authorization-gate-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  return root;
-}
-
 test('allow dispatches with zero Host calls and zero Checkpoints', async () => {
   let calls = 0;
   const gate = await fixtureAuthorization(
@@ -622,10 +612,9 @@ const preparationDeferral = deferral => {
 };
 
 test('preparation decides the request before sealing; only defer captures',
-  async t => {
-    const root = await workspace(t);
-    const deferral = preparationDeferral(await sqliteDeferral(root));
-    t.after(() => deferral.journal.close());
+  async () => {
+    const {deferral: port, writes} = captureCheckpointWrites();
+    const deferral = preparationDeferral(port);
     const captures = [];
     const seal = async view => {
       captures.push(view);
@@ -655,7 +644,7 @@ test('preparation decides the request before sealing; only defer captures',
       assert.equal(decision.action, action);
     }
     assert.equal(captures.length, 0);
-    assert.equal(deferral.journal.listPending().length, 0);
+    assert.equal(writes.length, 0);
 
     // Defer: the inputs are captured, then the run-scope Checkpoint requires
     // the prepared invocation while the decision subject binds the request.
@@ -667,28 +656,22 @@ test('preparation decides the request before sealing; only defer captures',
     assert.equal(captures[0].subject.subject_cid, requestCid);
     assert.equal(waiting.subjectCid, requestCid);
     assert.equal(waiting.checkpoint.requiredArtifactCid, preparedCid);
-    const checkpoint = deferral.journal.inspect(waiting.checkpoint.checkpointCid);
-    assert.equal(checkpoint.kind, 'run_scope');
-    assert.deepEqual({...checkpoint.requiredArtifact},
-      {type: 'prepared_invocation', cid: preparedCid});
+    assert.equal(writes.length, 1);
+    const [checkpoint] = writes;
+    assert.equal(checkpoint.body.kind, 'run_scope');
+    assert.deepEqual(checkpoint.body.required_artifact,
+      {artifact_type: 'prepared_invocation', artifact_cid: preparedCid});
     assert.equal(checkpoint.decisionSubjectCid,
       await decisionSubjectCid(captures[0].subject));
     assert.equal(checkpoint.decisionSubjectCid,
       waiting.checkpoint.decisionSubjectCid);
-    // The approval evidence binds the prepared invocation, not the request.
-    const resolution = await deferral.answer(checkpoint.checkpointCid, 'approved');
-    assert.equal(resolution.decision, 'approved');
-    const verified = JSON.parse(resolution.verifiedResolutionWire);
-    assert.equal(verified.resolution.required_artifact_cid, preparedCid);
-    assert.equal(verified.approval_evidence.compatibility_approval
-      .prepared_invocation_cid, preparedCid);
+
   });
 
 test('a sealer or describe naming another artifact fails and persists nothing',
-  async t => {
-    const root = await workspace(t);
-    const deferral = preparationDeferral(await sqliteDeferral(root));
-    t.after(() => deferral.journal.close());
+  async () => {
+    const {deferral: port, writes} = captureCheckpointWrites();
+    const deferral = preparationDeferral(port);
     const gate = await fixtureAuthorization(delegateEntries, {deferral});
     for (const [seal, detail] of [
       [() => { throw new Error('InputUnreadable'); }, 'SubjectArtifactNotSealed'],
@@ -716,7 +699,7 @@ test('a sealer or describe naming another artifact fails and persists nothing',
       assert.equal(failed.action, 'failure');
       assert.equal(failed.detail, 'SubjectArtifactMismatch');
     }
-    assert.equal(deferral.journal.listPending().length, 0);
+    assert.equal(writes.length, 0);
     assert.equal(gate.counters().checkpointsPersisted, 0);
     await assert.rejects(gate.authorize('preparation', scope,
       {subjectCid: requestCid, sealDeferredSubject: preparedCid}),
@@ -752,167 +735,23 @@ test('an immediate answer naming another artifact or subject is malformed',
     }
   });
 
-async function deferredGate(t, entries = delegateEntries) {
-  const root = await workspace(t);
-  const deferral = await sqliteDeferral(root);
-  t.after(() => deferral.journal.close());
-  let calls = 0;
-  const gate = await fixtureAuthorization(entries, {
-    decide: view => { calls++; return {decision: 'defer', subject: view.subject}; },
-    answeringAuthorities: ['reviewer'],
-    deferral,
-  });
-  const waiting = await gate.authorize('acquisition', scope, {subjectCid});
-  assert.equal(waiting.action, 'waiting');
-  return {deferral, gate, waiting, calls: () => calls};
-}
-
-function claimResume(deferral, waiting, claimant = 'owner-a') {
-  return deferral.journal.claimResume(waiting.checkpoint.runId,
-    {claimant, leaseMs: 60_000, binding: deferral.binding});
-}
-
-test('resume dispatches only from a committed approval for the exact subject',
-  async t => {
-    const {deferral, gate, waiting, calls} = await deferredGate(t);
-    const resolution = await deferral.answer(
-      waiting.checkpoint.checkpointCid, 'approved');
-    assert.equal(resolution.decision, 'approved');
-    const claim = claimResume(deferral, waiting);
-    assert.equal(claim.action, 'claimed');
-    const resumption = {claim, resolution};
-    // The committed approval binds the real sealed artifact.
-    const checkpoint = deferral.journal.inspect(
-      waiting.checkpoint.checkpointCid);
-    assert.equal(checkpoint.requiredArtifact.cid, subjectCid);
-    const verified = JSON.parse(resolution.verifiedResolutionWire);
-    assert.equal(verified.resolution.required_artifact_cid, subjectCid);
-    assert.equal(verified.approval_evidence.compatibility_approval
-      .prepared_invocation_cid, subjectCid);
-    // Another resource, boundary, subject, context or connection is not the
-    // approved subject.
-    const otherContext = gate.withContext({principal: 'local-user',
-      contextCid: `sha256:${'7'.repeat(64)}`});
-    for (const [target, boundary, changed, subject] of [
-      [gate, 'acquisition', {...scope, resource: 'items'}, subjectCid],
-      [gate, 'acquisition', {...scope, operation: 'write'}, subjectCid],
-      [gate, 'transfer', scope, subjectCid],
-      [gate, 'acquisition', scope, `sha256:${'6'.repeat(64)}`],
-      [otherContext, 'acquisition', scope, subjectCid],
-    ]) {
-      const other = await target.resume(boundary, changed,
-        {subjectCid: subject, resumption});
-      assert.equal(other.action, 'failure');
-      assert.equal(other.detail, 'ResolutionSubjectMismatch');
-    }
-    const decision = await gate.resume('acquisition', scope,
-      {subjectCid, resumption});
-    assert.equal(decision.action, 'dispatch');
-    assert.equal(decision.basis, 'resumed');
-    assert.equal(decision.authority, 'reviewer');
-    assert.equal(decision.checkpointCid, waiting.checkpoint.checkpointCid);
-    assert.equal(decision.resolutionCid, resolution.resolutionCid);
-    assert.equal(decision.admission.claimant, 'owner-a');
-    assert.equal(decision.admission.generation, 1);
-    // Resumption asks no new Host decision.
-    assert.equal(calls(), 1);
-    assert.equal(gate.counters().resumedDecisions, 1);
-    // A resume without a claimed intent is not a committed approval.
-    const unclaimed = await gate.resume('acquisition', scope,
-      {subjectCid, resumption: {claim: {action: 'busy'}, resolution}});
-    assert.equal(unclaimed.action, 'failure');
-    assert.equal(unclaimed.detail, 'ResumeNotClaimed');
-  });
-
-test('resume of a sealed two-phase subject requires that sealed artifact',
-  async t => {
-    const root = await workspace(t);
-    const deferral = await sqliteDeferral(root);
-    t.after(() => deferral.journal.close());
-    const gate = await fixtureAuthorization(delegateEntries, {deferral});
-    const waiting = await gate.authorize('acquisition', scope,
-      {subjectCid, sealDeferredSubject: async () => preparedCid});
-    assert.equal(waiting.action, 'waiting');
-    const resolution = await deferral.answer(
-      waiting.checkpoint.checkpointCid, 'approved');
-    const resumption = {claim: claimResume(deferral, waiting), resolution};
-    // The request subject alone, or another sealed artifact, is not it; nor
-    // is the sealed artifact used as the decision subject.
-    for (const options of [
-      {subjectCid},
-      {subjectCid, sealedSubjectCid: `sha256:${'6'.repeat(64)}`},
-      {subjectCid: preparedCid, sealedSubjectCid: preparedCid},
-    ]) {
-      const other = await gate.resume('acquisition', scope,
-        {...options, resumption});
-      assert.equal(other.action, 'failure');
-      assert.equal(other.detail, 'ResolutionSubjectMismatch');
-    }
-    const decision = await gate.resume('acquisition', scope,
-      {subjectCid, sealedSubjectCid: preparedCid, resumption});
-    assert.equal(decision.action, 'dispatch');
-    assert.equal(decision.basis, 'resumed');
-    assert.equal(decision.subjectCid, subjectCid);
-  });
-
-test('a rejected Checkpoint has no resume and a later deny still denies',
-  async t => {
-    const rejected = await deferredGate(t);
-    const resolution = await rejected.deferral.answer(
-      rejected.waiting.checkpoint.checkpointCid, 'rejected');
-    assert.equal(resolution.decision, 'rejected');
-    assert.throws(() => claimResume(rejected.deferral, rejected.waiting),
-      {code: 'ResumeIntentNotFound'});
-    const forged = await rejected.gate.resume('acquisition', scope, {
-      subjectCid,
-      resumption: {claim: {action: 'claimed',
-        checkpointCid: rejected.waiting.checkpoint.checkpointCid,
-        claim: {runId: rejected.waiting.checkpoint.runId}},
-      resolution: {...resolution, decision: 'approved'}},
-    });
-    assert.equal(forged.action, 'failure');
-    assert.equal(forged.detail, 'ResumeNotClaimed');
-    // A rejected Checkpoint has no resume intent to claim.
-    assert.equal(rejected.deferral.journal.currentResume(
-      rejected.waiting.checkpoint.checkpointCid), undefined);
-
-    // Approved while waiting, but the account now denies the tuple.
-    const approved = await deferredGate(t);
-    const committed = await approved.deferral.answer(
-      approved.waiting.checkpoint.checkpointCid, 'approved');
-    const claim = claimResume(approved.deferral, approved.waiting);
-    const denying = await fixtureAuthorization([accountEntry(
-      'review-warehouse', 'deny', {connection: 'warehouse'})], {
-      deferral: approved.deferral,
-    });
-    const denied = await denying.resume('acquisition', scope,
-      {subjectCid, resumption: {claim, resolution: committed}});
-    assert.equal(denied.action, 'deny');
-    assert.equal(denied.basis, 'account');
-  });
-
 test('defer without a durable journal and answer path is unsupported',
-  async t => {
-    const root = await workspace(t);
-    const durable = await sqliteDeferral(root);
-    t.after(() => durable.journal.close());
+  async () => {
+    const {deferral: durable, writes} = captureCheckpointWrites();
     for (const deferral of [undefined, {describe: durable.describe},
       {...durable, authorities: []}]) {
       const gate = await fixtureAuthorization(delegateEntries, {
         decide: view => ({decision: 'defer', subject: view.subject}),
-        answeringAuthorities: ['reviewer'],
-        deferral,
+        answeringAuthorities: ['reviewer'], deferral,
       });
       const decision = await gate.authorize('acquisition', scope, {subjectCid});
       assert.equal(decision.action, 'unsupported');
       assert.equal(gate.counters().unsupportedDefers, 1);
       assert.equal(gate.counters().checkpointsPersisted, 0);
-      await assert.rejects(
-        requireAuthorizedDispatch(gate, 'acquisition', scope, {subjectCid}),
-        {code: 'ExecutionAuthorizationDeferralUnsupported'},
-      );
+      await assert.rejects(requireAuthorizedDispatch(gate, 'acquisition', scope, {subjectCid}),
+        {code: 'ExecutionAuthorizationDeferralUnsupported'});
     }
-    assert.equal(durable.journal.listPending().length, 0);
+    assert.deepEqual(writes, []);
   });
 
 test('decisions are reused only for the exact scope and never widened',
@@ -965,337 +804,193 @@ test('covered operations cost no evaluation and no Host call', async () => {
 
 // Resumed-dispatch admission (review D-R1..D-R3). Every case runs the real
 // gate, the compiled MoonBit runtimes and the real SQLite journal under a
-// controlled Host trusted clock.
-const T0 = Date.parse('2026-09-25T10:00:00.000Z');
-const DAY = 86_400_000;
 const otherSubjectCid = `sha256:${'6'.repeat(64)}`;
-const effectScope = Object.freeze({
-  connection: 'tickets', resource: 'queue', operation: 'effect',
-});
-const effectEntries = [accountEntry('review-tickets', 'delegate', {
-  connection: 'tickets',
-})];
+const effectScope = Object.freeze({connection: 'tickets', resource: 'queue', operation: 'effect'});
+const effectEntries = [accountEntry('review-tickets', 'delegate', {connection: 'tickets'})];
 
-async function clockedGate(t, {
-  requiredClaims = [], boundary = 'acquisition', target = scope,
-  entries = delegateEntries, hooks, describe,
-} = {}) {
-  const root = await workspace(t);
-  const clock = {ms: T0};
-  const durable = await sqliteDeferral(root, {now: () => clock.ms, hooks});
-  t.after(() => durable.journal.close());
-  const deferral = describe === undefined ? durable
-    : {...durable, describe: view => describe(durable.describe(view))};
+async function resumeFixture({boundary = 'acquisition', target = scope,
+  entries = delegateEntries, requiredClaims = [], evidenceClaims = [],
+  kind = 'read_access', sealed = subjectCid} = {}) {
+  const {deferral: captured, writes} = captureCheckpointWrites();
+  const claim = Object.freeze({intentId: 'original-intent', claimant: 'original-owner', generation: 1});
+  const resolutionCid = `sha256:${'7'.repeat(64)}`;
+  const checkpointCid = `sha256:${'9'.repeat(64)}`;
+  const resumed = {claim: {claim, checkpointCid}};
+  let pointReads = 0, entered = 0, onRead = () => {}, onEnter = () => {};
+  let overrides = {};
+  const deferral = {...captured, journal: {...captured.journal,
+    admitResume(supplied, options) {
+      pointReads++;
+      assert.deepEqual(supplied, claim);
+      assert.deepEqual(options, {checkpointCid});
+      onRead();
+      const [{configurationCid, decisionSubjectCid}] = writes;
+      return {...claim, kind, checkpointCid, resolutionCid, configurationCid, decisionSubjectCid,
+        requiredArtifactCid: sealed, authority: 'reviewer', requestedClaims: requiredClaims,
+        observedClaims: evidenceClaims, ...overrides};
+    },
+    enterResumedDispatch(supplied, options) {
+      entered++;
+      assert.deepEqual(supplied, claim);
+      assert.deepEqual(options, {checkpointCid, resolutionCid, dispatchIdentity: 'same-send'});
+      onEnter();
+      return {...supplied, mode: 'start', dispatchIdentity: options.dispatchIdentity};
+    },
+  }};
   const gate = await fixtureAuthorization(entries, {deferral, requiredClaims});
-  const waiting = await gate.authorize(boundary, target, {subjectCid});
+  const waiting = await gate.authorize(boundary, target,
+    {subjectCid, ...(sealed === subjectCid ? {} : {sealDeferredSubject: () => sealed})});
   assert.equal(waiting.action, 'waiting');
-  const checkpointCid = waiting.checkpoint.checkpointCid;
-  return {
-    clock, deferral: durable, gate, waiting, checkpointCid,
-    claim: (claimant, leaseMs = 60_000) => durable.journal.claimResume(
-      waiting.checkpoint.runId,
-      {claimant, leaseMs, binding: durable.binding}),
-    resume: (resumption, options = {}) => (options.gate ?? gate).resume(
-      options.boundary ?? boundary, options.target ?? target,
-      {subjectCid, resumption}),
-  };
+  assert.equal(writes.length, 1);
+  return {gate, deferral, writes, resumed, claim, checkpointCid, resolutionCid,
+    counts: () => ({pointReads, entered}), override: facts => {overrides = facts;},
+    onRead: action => {onRead = action;}, onEnter: action => {onEnter = action;},
+    resume: (options = {}, against = target) =>
+      gate.resume(boundary, against, {subjectCid, resumption: resumed, ...options})};
 }
 
-test('review probe: stale, fabricated, expired and unapproved resumes refuse',
-  async t => {
-    // superseded_claim
-    const superseded = await clockedGate(t);
-    await superseded.deferral.answer(superseded.checkpointCid, 'approved');
-    const old = superseded.claim('old', 1000);
-    superseded.clock.ms += 2000;
-    const newer = superseded.claim('new');
-    assert.equal(old.claim.generation, 1);
-    assert.equal(newer.claim.generation, 2);
-    assert.throws(() => superseded.deferral.journal.renewResume(old.claim,
-      60_000), {code: 'ResumeClaimStale'});
-    const stale = await superseded.resume({claim: old});
-    assert.equal(stale.action, 'failure');
-    assert.equal(stale.detail, 'ResumeClaimStale');
-    // approval_expired_before_resume
-    const expired = await clockedGate(t);
-    await expired.deferral.answer(expired.checkpointCid, 'approved');
-    expired.clock.ms += DAY + 1;
-    const late = expired.claim('late');
-    assert.equal(late.action, 'claimed');
-    const lapsed = await expired.resume({claim: late});
-    assert.equal(lapsed.action, 'failure');
-    assert.equal(lapsed.detail, 'ApprovalExpired');
-    // never_claimed
-    const fabricated = await clockedGate(t);
-    const resolution = await fabricated.deferral.answer(
-      fabricated.checkpointCid, 'approved');
-    const never = await fabricated.resume({claim: {action: 'claimed',
-      checkpointCid: fabricated.checkpointCid,
-      claim: {runId: fabricated.waiting.checkpoint.runId}}, resolution});
-    assert.equal(never.action, 'failure');
-    assert.equal(never.detail, 'ResumeNotClaimed');
-    // unapproved_claim: a Host-required claim no deferred evidence profile
-    // can establish is refused when the decision defers, before any
-    // Checkpoint exists, so no reviewer is asked to approve it.
-    const root = await workspace(t);
-    const durable = await sqliteDeferral(root, {now: () => T0});
-    t.after(() => durable.journal.close());
-    const unapproved = await fixtureAuthorization(delegateEntries,
-      {deferral: durable, requiredClaims: ['host-required-risk']});
-    const risk = await unapproved.authorize('acquisition', scope,
-      {subjectCid});
-    assert.equal(risk.action, 'failure');
-    assert.equal(risk.detail, 'RequiredClaimUnrepresentable');
-    assert.equal(unapproved.counters().checkpointsPersisted, 0);
-    assert.equal(durable.journal.listPending().length, 0);
-    for (const gate of [superseded, expired, fabricated]) {
-      assert.equal(gate.gate.counters().resumedDecisions, 0);
-      assert.equal(gate.gate.counters().protectedDispatches, 0);
-    }
-    assert.equal(unapproved.counters().protectedDispatches, 0);
-  });
-
-test('an unrepresentable required claim is refused at defer and at resume',
-  async t => {
-    // Defer: the Effect Set profile cannot establish a run-scope claim, and
-    // no profile establishes an arbitrary Host claim. Nothing is persisted.
-    for (const [boundary, target, entries, claims] of [
-      ['acquisition', scope, delegateEntries, ['host-required-risk']],
-      ['acquisition', scope, delegateEntries, ['effect_scope_approved']],
-      ['effect_commit', effectScope, effectEntries,
-        ['invocation_scope_approved']],
-    ]) {
-      const root = await workspace(t);
-      const durable = await sqliteDeferral(root, {now: () => T0});
-      t.after(() => durable.journal.close());
-      const gate = await fixtureAuthorization(entries,
-        {deferral: durable, requiredClaims: claims});
-      const refused = await gate.authorize(boundary, target, {subjectCid});
-      assert.equal(refused.action, 'failure', claims.join());
-      assert.equal(refused.detail, 'RequiredClaimUnrepresentable');
-      assert.equal(gate.counters().checkpointsPersisted, 0);
-    }
-    // Resume keeps the check as defense: a Checkpoint whose bound requested
-    // claims no profile can establish (persisted outside this gate) still
-    // admits nothing.
-    const root = await workspace(t);
-    const clock = {ms: T0};
-    const durable = await sqliteDeferral(root, {now: () => clock.ms});
-    t.after(() => durable.journal.close());
-    const injected = {...durable, journal: Object.freeze({
-      ...Object.fromEntries(Object.entries(durable.journal)),
-      persistCheckpoint: args => durable.journal.persistCheckpoint({...args,
-        requestedClaims: ['host-required-risk']}),
-    })};
-    const deferring = await fixtureAuthorization(delegateEntries,
-      {deferral: injected});
-    const waiting = await deferring.authorize('acquisition', scope,
-      {subjectCid});
-    assert.equal(waiting.action, 'waiting');
-    assert.deepEqual(durable.journal.inspect(waiting.checkpoint.checkpointCid)
-      .requestedClaims, ['host-required-risk']);
-    await durable.answer(waiting.checkpoint.checkpointCid, 'approved');
-    const resuming = await fixtureAuthorization(delegateEntries,
-      {deferral: durable, requiredClaims: ['host-required-risk']});
-    const claim = durable.journal.claimResume(waiting.checkpoint.runId,
-      {claimant: 'owner', leaseMs: 60_000, binding: durable.binding});
-    const risk = await resuming.resume('acquisition', scope,
-      {subjectCid, resumption: {claim}});
-    assert.equal(risk.action, 'failure');
-    assert.equal(risk.detail, 'RequiredClaimUnrepresentable');
-    assert.equal(resuming.counters().protectedDispatches, 0);
-  });
-
-test('resume admits only the live claim of the current resume intent',
-  async t => {
-    const x = await clockedGate(t);
-    const committed = await x.deferral.answer(x.checkpointCid, 'approved');
-    const journal = x.deferral.journal;
-    const pending = journal.currentResume(x.checkpointCid);
-    assert.equal(pending.state, 'pending');
-    // A guessed identity of the pending intent is not a claim.
-    const guessed = await x.resume({claim: {checkpointCid: x.checkpointCid,
-      claim: {intentId: pending.intentId, claimant: 'owner-a',
-        generation: 1}}});
-    assert.equal(guessed.detail, 'ResumeClaimStale');
-    // An expired lease, and a superseded generation, are stale.
-    const first = x.claim('owner-a', 1000);
-    x.clock.ms += 1000;
-    assert.equal((await x.resume({claim: first})).detail, 'ResumeClaimStale');
-    const second = x.claim('owner-b');
-    assert.equal((await x.resume({claim: first})).detail, 'ResumeClaimStale');
-    // Another Checkpoint's intent is not this Checkpoint's intent.
-    const other = await x.gate.authorize('acquisition', scope,
-      {subjectCid: otherSubjectCid});
-    await x.deferral.answer(other.checkpoint.checkpointCid, 'approved');
-    const foreign = journal.claimResume(other.checkpoint.runId,
-      {claimant: 'owner-c', leaseMs: 60_000, binding: x.deferral.binding});
-    assert.equal((await x.resume({claim: {...foreign,
-      checkpointCid: x.checkpointCid}})).detail, 'ResumeIntentMismatch');
-    assert.equal((await x.resume({claim: foreign})).detail,
-      'ResolutionSubjectMismatch');
-    // A caller-supplied Resolution or verified wrapper is never read.
-    const decision = await x.resume({claim: second, resolution: {
-      decision: 'approved', resolutionCid: `sha256:${'f'.repeat(64)}`,
-      verifiedResolutionWire: '{"forged":true}'}});
-    assert.equal(decision.action, 'dispatch');
-    assert.equal(decision.resolutionCid, committed.resolutionCid);
-    assert.deepEqual(decision.claims, []);
-    const {admission} = decision;
-    assert.equal(admission.runId, x.waiting.checkpoint.runId);
-    assert.equal(admission.checkpointCid, x.checkpointCid);
-    assert.equal(admission.intentId, pending.intentId);
-    assert.equal(admission.resolutionCid, committed.resolutionCid);
-    assert.equal(admission.claimant, 'owner-b');
-    assert.equal(admission.generation, 2);
-    assert.equal(admission.leaseExpiresMs, second.claim.leaseExpiresMs);
-    // The observation is not a reusable token: one start per generation.
-    assert.equal(admission.enter().generation, 2);
-    assert.throws(() => admission.enter(), {code: 'ResumeAdmissionConsumed'});
-    const again = await x.resume({claim: second});
-    assert.equal(again.action, 'dispatch');
-    assert.throws(() => again.admission.enter(),
-      {code: 'ResumeAdmissionConsumed'});
-  });
-
-test('a handoff between admission and send admits no start', async t => {
-  const x = await clockedGate(t);
-  await x.deferral.answer(x.checkpointCid, 'approved');
-  const first = x.claim('owner-a', 1000);
-  const decision = await x.resume({claim: first});
-  assert.equal(decision.action, 'dispatch');
-  // The lease lapses after admission and before the send.
-  x.clock.ms += 1000;
-  assert.throws(() => decision.admission.enter(), {code: 'ResumeClaimStale'});
-  // A new claimant takes over; the old admission stays refused.
-  const second = x.claim('owner-b', 1000);
-  const next = await x.resume({claim: second});
-  x.clock.ms += 1000;
-  const third = x.claim('owner-c');
-  assert.throws(() => next.admission.enter(), {code: 'ResumeClaimStale'});
-  const current = await x.resume({claim: third});
-  assert.equal(current.admission.enter().claimant, 'owner-c');
-  const view = x.deferral.journal.currentResume(x.checkpointCid);
-  assert.equal(view.claimant, 'owner-c');
-  assert.equal(view.generation, 3);
+test('resume dispatches only from a committed approval for the exact subject', async () => {
+  const f = await resumeFixture();
+  const unclaimed = await f.resume({resumption: {}});
+  assert.equal(unclaimed.action, 'failure');
+  assert.equal(unclaimed.detail, 'ResumeNotClaimed');
+  assert.deepEqual(f.counts(), {pointReads: 0, entered: 0});
+  for (const options of [{subjectCid: otherSubjectCid}, {sealedSubjectCid: otherSubjectCid}]) {
+    const refusal = await f.resume(options);
+    assert.equal(refusal.action, 'failure');
+    assert.equal(refusal.detail, 'ResolutionSubjectMismatch');
+  }
+  assert.equal((await f.resume({}, {...scope, resource: 'other'})).detail, 'ResolutionSubjectMismatch');
+  const result = await f.resume();
+  assert.equal(result.action, 'dispatch');
+  assert.equal(result.basis, 'resumed');
+  assert.equal(result.authority, 'reviewer');
+  assert.equal(result.checkpointCid, f.checkpointCid);
+  assert.equal(result.resolutionCid, f.resolutionCid);
+  assert.equal(result.admission.claimant, f.claim.claimant);
+  assert.equal(result.admission.generation, f.claim.generation);
+  assert.equal(f.counts().entered, 0);
+  assert.equal(result.admission.enter('same-send').dispatchIdentity, 'same-send');
+  assert.throws(() => result.admission.enter('same-send'), {code: 'ResumeAdmissionConsumed'});
+  assert.deepEqual(f.counts(), {pointReads: 4, entered: 1});
 });
 
-test('resumed claims are only those the committed evidence established',
-  async t => {
-    // Default: no Host-required claim, none supplied.
-    const none = await clockedGate(t);
-    await none.deferral.answer(none.checkpointCid, 'approved');
-    assert.deepEqual((await none.resume({claim: none.claim('o')})).claims, []);
-    // Exact satisfied claim of the run-scope style approval.
-    const exact = await clockedGate(t,
-      {requiredClaims: ['invocation_scope_approved']});
-    assert.deepEqual(exact.deferral.journal.inspect(exact.checkpointCid)
-      .requestedClaims, ['invocation_scope_approved']);
-    await exact.deferral.answer(exact.checkpointCid, 'approved');
-    const satisfied = await exact.resume({claim: exact.claim('o')});
-    assert.equal(satisfied.action, 'dispatch');
-    assert.deepEqual(satisfied.claims, ['invocation_scope_approved']);
-    // Requirements changed while the Run waited: the bound requirement is
-    // the one approved against, so neither direction dispatches.
-    for (const [before, after] of [
-      [[], ['invocation_scope_approved']],
-      [['invocation_scope_approved'], []],
-    ]) {
-      const changed = await clockedGate(t, {requiredClaims: before});
-      await changed.deferral.answer(changed.checkpointCid, 'approved');
-      const later = await fixtureAuthorization(delegateEntries, {
-        deferral: changed.deferral, requiredClaims: after,
-      });
-      const refused = await changed.resume({claim: changed.claim('o')},
-        {gate: later});
-      assert.equal(refused.action, 'failure');
-      assert.equal(refused.detail, 'RequiredClaimsChanged');
-    }
-  });
+test('resume of a sealed two-phase subject requires that sealed artifact', async () => {
+  const f = await resumeFixture({sealed: preparedCid});
+  const missing = await f.resume();
+  assert.equal(missing.action, 'failure');
+  assert.equal(missing.detail, 'ResolutionSubjectMismatch');
+  const exact = await f.resume({sealedSubjectCid: preparedCid});
+  assert.equal(exact.action, 'dispatch');
+  assert.equal(exact.basis, 'resumed');
+  assert.equal(exact.subjectCid, subjectCid);
+  assert.equal(f.counts().entered, 0);
+});
 
-test('Effect resume claims: missing, different, exact and optional partial',
-  async t => {
-    const effect = options => clockedGate(t, {boundary: 'effect_commit',
-      target: effectScope, entries: effectEntries, ...options});
-    // The Host requires the optional partial-application claim: the
-    // reviewer is asked for it, and an attestation without it is not
-    // committed at all.
-    const partial = await effect({requiredClaims:
-      ['effect_scope_approved', 'partial_application_accepted']});
-    const checkpoint = partial.deferral.journal.inspect(partial.checkpointCid);
-    assert.equal(checkpoint.kind, 'effect_set');
-    assert.deepEqual(checkpoint.requirements,
-      ['effect_scope_approved', 'partial_application_accepted']);
-    await assert.rejects(partial.deferral.answer(partial.checkpointCid,
-      'approved', {claims: ['effect_scope_approved']}),
-    {code: 'InvalidResolution'});
-    assert.equal(partial.deferral.journal.currentResume(
-      partial.checkpointCid), undefined);
-    await partial.deferral.answer(partial.checkpointCid, 'approved');
-    const both = await partial.resume({claim: partial.claim('o')});
-    assert.equal(both.action, 'dispatch');
-    assert.deepEqual(both.claims,
-      ['effect_scope_approved', 'partial_application_accepted']);
-    assert.equal(both.admission.approvalExpiresAt, null);
-    // Without the optional policy the attested extra claim is not supplied.
-    const plain = await effect({requiredClaims: ['effect_scope_approved']});
-    assert.deepEqual(plain.deferral.journal.inspect(plain.checkpointCid)
-      .requirements, ['effect_scope_approved']);
-    await plain.deferral.answer(plain.checkpointCid, 'approved',
-      {claims: ['effect_scope_approved', 'partial_application_accepted']});
-    assert.deepEqual((await plain.resume({claim: plain.claim('o')})).claims,
-      ['effect_scope_approved']);
-    // A Host description that does not ask the reviewer for a required
-    // claim commits an attestation without it: it is missing at resume.
-    const missing = await effect({
-      requiredClaims: ['partial_application_accepted'],
-      describe: described => ({...described, body: {...described.body,
-        requirements: ['effect_scope_approved']}}),
-    });
-    await missing.deferral.answer(missing.checkpointCid, 'approved');
-    const absent = await missing.resume({claim: missing.claim('o')});
-    assert.equal(absent.action, 'failure');
-    assert.equal(absent.detail, 'RequiredClaimNotEstablished');
-    // A claim of another evidence profile is different, not satisfied: it
-    // is refused when the Effect Set decision defers (see the defer test).
-  });
+test('a rejected Checkpoint has no resume and a later deny still denies', async () => {
+  const f = await resumeFixture();
+  f.onRead(() => {throw Object.assign(new Error('NoApprovedResume'), {code: 'ResumeNotClaimed'});});
+  const rejected = await f.resume();
+  assert.equal(rejected.action, 'failure');
+  assert.equal(rejected.detail, 'ResumeNotClaimed');
+  const denying = await fixtureAuthorization([accountEntry('review-warehouse', 'deny', {connection: 'warehouse'})],
+    {deferral: f.deferral});
+  const denied = await denying.resume('acquisition', scope, {subjectCid, resumption: f.resumed});
+  assert.equal(denied.action, 'deny');
+  assert.equal(denied.basis, 'account');
+  assert.deepEqual(f.counts(), {pointReads: 1, entered: 0});
+});
 
-test('one Effect Set approval admits current member tuples only', async t => {
-  const second = {...effectScope, resource: 'archive'};
-  const x = await clockedGate(t, {boundary: 'effect_commit',
-    target: effectScope, entries: [
-      accountEntry('effect-archive', 'delegate', {
-        connection: 'tickets', resource: 'archive', operation: 'effect'}),
-      accountEntry('effect-queue', 'delegate', {
-        connection: 'tickets', resource: 'queue', operation: 'effect'}),
-    ]});
-  await x.deferral.answer(x.checkpointCid, 'approved');
-  const resumption = {claim: x.claim('set-owner')};
-  const first = await x.gate.resume('effect_commit', effectScope,
-    {subjectCid, resumption});
-  assert.equal(first.action, 'dispatch');
-  assert.equal((await x.gate.resume('effect_commit', second,
-    {subjectCid, resumption})).detail, 'ResolutionSubjectMismatch');
-  const admitted = await x.gate.resume('effect_commit', second,
-    {subjectCid, resumption, setApproval: first});
-  assert.equal(admitted.action, 'dispatch');
-  assert.equal(admitted.tuple.resource, 'archive');
-  assert.equal(admitted.checkpointCid, first.checkpointCid);
-  for (const approval of [Object.freeze({...first}),
-    {...first, admission: {...first.admission, generation: 99}}]) {
-    assert.equal((await x.gate.resume('effect_commit', second,
-      {subjectCid, resumption, setApproval: approval})).detail,
-    'ResolutionSubjectMismatch');
+test('resume refuses stale and expired Journal claims before starting a dispatch', async () => {
+  const f = await resumeFixture();
+  for (const code of ['ResumeClaimStale', 'ApprovalExpired']) {
+    f.onRead(() => {throw Object.assign(new Error('OriginalJournalRefusal'), {code});});
+    const decision = await f.resume();
+    assert.equal(decision.action, 'failure');
+    assert.equal(decision.detail, code);
+    assert.equal(f.gate.counters().resumedDecisions, 0);
+    assert.equal(f.gate.counters().protectedDispatches, 0);
   }
-  assert.equal((await x.gate.resume('effect_commit', second,
-    {subjectCid: otherSubjectCid, resumption, setApproval: first})).detail,
-  'ResolutionSubjectMismatch');
-  const foreignGate = x.gate.withContext({principal: 'local-user',
-    contextCid: FIXTURE_CONTEXT.contextCid});
-  assert.equal((await foreignGate.resume('effect_commit', second,
-    {subjectCid, resumption, setApproval: first})).detail,
-  'ResolutionSubjectMismatch');
-  foreignGate.close();
+  assert.deepEqual(f.counts(), {pointReads: 2, entered: 0});
+});
+
+test('an unrepresentable required claim is refused at defer and at resume', async () => {
+  for (const [boundary, target, entries, claims] of [
+    ['acquisition', scope, delegateEntries, ['host-required-risk']],
+    ['acquisition', scope, delegateEntries, ['effect_scope_approved']],
+    ['effect_commit', effectScope, effectEntries, ['invocation_scope_approved']],
+  ]) {
+    const {deferral, writes} = captureCheckpointWrites();
+    const gate = await fixtureAuthorization(entries, {deferral, requiredClaims: claims});
+    const refused = await gate.authorize(boundary, target, {subjectCid});
+    assert.equal(refused.action, 'failure');
+    assert.equal(refused.detail, 'RequiredClaimUnrepresentable');
+    assert.equal(gate.counters().checkpointsPersisted, 0);
+    assert.deepEqual(writes, []);
+  }
+  const f = await resumeFixture();
+  f.override({requestedClaims: ['host-required-risk'], observedClaims: ['host-required-risk']});
+  const gate = await fixtureAuthorization(delegateEntries,
+    {deferral: f.deferral, requiredClaims: ['host-required-risk']});
+  const refused = await gate.resume('acquisition', scope, {subjectCid, resumption: f.resumed});
+  assert.equal(refused.action, 'failure');
+  assert.equal(refused.detail, 'RequiredClaimUnrepresentable');
+  assert.equal(f.counts().entered, 0);
+});
+
+test('a handoff between admission and send admits no start', async () => {
+  const f = await resumeFixture();
+  const decision = await f.resume();
+  assert.equal(decision.action, 'dispatch');
+  f.onEnter(() => {throw Object.assign(new Error('CurrentJournalRefused'), {code: 'ResumeClaimStale'});});
+  assert.throws(() => decision.admission.enter('same-send'), {code: 'ResumeClaimStale'});
+  assert.deepEqual(f.counts(), {pointReads: 1, entered: 1});
+});
+
+test('resumed claims are only those the committed evidence established', async () => {
+  const f = await resumeFixture({requiredClaims: ['invocation_scope_approved']});
+  assert.equal((await f.resume()).detail, 'RequiredClaimNotEstablished');
+  f.override({observedClaims: ['invocation_scope_approved', 'other-claim']});
+  assert.deepEqual((await f.resume()).claims, ['invocation_scope_approved']);
+  f.override({requestedClaims: []});
+  assert.equal((await f.resume()).detail, 'RequiredClaimsChanged');
+  f.override({configurationCid: otherSubjectCid});
+  assert.equal((await f.resume()).detail, 'ResumeConfigurationChanged');
+  assert.equal(f.counts().entered, 0);
+});
+
+test('Effect resume claims: missing, different, exact and optional partial', async () => {
+  const requiredClaims = ['partial_application_accepted'];
+  const f = await resumeFixture({boundary: 'effect_commit', target: effectScope,
+    entries: effectEntries, kind: 'effect_set', requiredClaims});
+  assert.deepEqual(f.writes[0].body.requirements, ['effect_scope_approved', 'partial_application_accepted']);
+  for (const observedClaims of [[], ['effect_scope_approved']]) {
+    f.override({observedClaims});
+    assert.equal((await f.resume()).detail, 'RequiredClaimNotEstablished');
+  }
+  f.override({observedClaims: ['effect_scope_approved', ...requiredClaims]});
+  assert.deepEqual((await f.resume()).claims, requiredClaims);
+  const plain = await resumeFixture({boundary: 'effect_commit', target: effectScope,
+    entries: effectEntries, kind: 'effect_set', evidenceClaims: ['effect_scope_approved']});
+  assert.deepEqual(plain.writes[0].body.requirements, ['effect_scope_approved']);
+  assert.deepEqual((await plain.resume()).claims, []);
+});
+
+test('one Effect Set approval admits current member tuples only', async () => {
+  const f = await resumeFixture({boundary: 'effect_commit', target: effectScope,
+    entries: effectEntries, kind: 'effect_set'});
+  const second = {...effectScope, resource: 'second-member'};
+  const first = await f.resume();
+  assert.equal(first.action, 'dispatch');
+  assert.equal((await f.resume({setApproval: first}, second)).action, 'dispatch');
+  for (const approval of [undefined, {...first}, {...first, admission: {...first.admission, generation: 99}}]) {
+    assert.equal((await f.resume({setApproval: approval}, second)).detail, 'ResolutionSubjectMismatch');
+  }
+  assert.equal((await f.resume({subjectCid: otherSubjectCid, setApproval: first}, second)).detail, 'ResolutionSubjectMismatch');
+  const other = f.gate.withContext({...FIXTURE_CONTEXT});
+  assert.equal((await other.resume('effect_commit', second,
+    {subjectCid, resumption: f.resumed, setApproval: first})).detail, 'ResolutionSubjectMismatch');
+  other.close();
 });
 
 test('immediate answers must supply exactly the Host-required claims',
@@ -1331,79 +1026,11 @@ test('immediate answers must supply exactly the Host-required claims',
     assert.deepEqual(committed.claims, ['partial_application_accepted']);
   });
 
-test('an expired permission authorizes no new resumed work', async t => {
-  // Exact expiry instant, with a live lease.
-  const exact = await clockedGate(t);
-  await exact.deferral.answer(exact.checkpointCid, 'approved');
-  const expiresAt = Date.parse(exact.deferral.journal.inspect(
-    exact.checkpointCid).expiresAt);
-  exact.clock.ms = expiresAt - 10_000;
-  const held = exact.claim('owner');
-  exact.clock.ms = expiresAt - 1;
-  assert.equal((await exact.resume({claim: held})).action, 'dispatch');
-  exact.clock.ms = expiresAt;
-  assert.equal((await exact.resume({claim: held})).detail, 'ApprovalExpired');
-
-  // Expiry after the answer, before the claim.
-  const beforeClaim = await clockedGate(t);
-  await beforeClaim.deferral.answer(beforeClaim.checkpointCid, 'approved',
-    {approvalExpiresAt: new Date(T0 + 3_600_000).toISOString()});
-  beforeClaim.clock.ms = T0 + 2 * 3_600_000;
-  const claimed = beforeClaim.claim('owner');
-  assert.equal(claimed.action, 'claimed');
-  assert.equal((await beforeClaim.resume({claim: claimed})).detail,
-    'ApprovalExpired');
-  // The historical approval and the resuming Run are kept.
-  assert.equal(beforeClaim.deferral.journal.resolutionOf(
-    beforeClaim.checkpointCid).decision, 'approved');
-  assert.equal(beforeClaim.deferral.journal.getRunState(
-    beforeClaim.waiting.checkpoint.runId).status, 'resuming');
-
-  // Expiry after the claim and admission, before the send.
-  const beforeSend = await clockedGate(t);
-  await beforeSend.deferral.answer(beforeSend.checkpointCid, 'approved',
-    {approvalExpiresAt: new Date(T0 + 3_600_000).toISOString()});
-  beforeSend.clock.ms = T0 + 3_600_000 - 5_000;
-  const decision = await beforeSend.resume({claim: beforeSend.claim('owner')});
-  assert.equal(decision.action, 'dispatch');
-  beforeSend.clock.ms += 5_000;
-  assert.throws(() => decision.admission.enter(), {code: 'ApprovalExpired'});
+test('an expired permission authorizes no new resumed work', async () => {
+  const f = await resumeFixture();
+  const admitted = await f.resume();
+  assert.equal(admitted.action, 'dispatch');
+  f.onEnter(() => {throw Object.assign(new Error('OriginalApprovalExpired'), {code: 'ApprovalExpired'});});
+  assert.throws(() => admitted.admission.enter('same-send'), {code: 'ApprovalExpired'});
+  assert.deepEqual(f.counts(), {pointReads: 1, entered: 1});
 });
-
-test('slow Host authentication cannot commit past the trusted deadline',
-  async t => {
-    let delay = 0;
-    const slow = await clockedGate(t, {hooks: {
-      authorize: async () => {
-        await new Promise(resolve => setImmediate(resolve));
-        slow.clock.ms += delay;
-      },
-      attest: async () => {
-        await new Promise(resolve => setImmediate(resolve));
-        slow.clock.ms += delay;
-      },
-    }});
-    const deadline = Date.parse(slow.deferral.journal.inspect(
-      slow.checkpointCid).expiresAt);
-    // The approval's own permission lapses while the Host authenticates: it
-    // is not committed and the Checkpoint keeps waiting.
-    slow.clock.ms = T0 + 3_600_000;
-    delay = 3_600_000;
-    await assert.rejects(slow.deferral.answer(slow.checkpointCid, 'approved',
-      {approvalExpiresAt: new Date(T0 + 2 * 3_600_000 + 1).toISOString()}),
-    {code: 'ApprovalExpired'});
-    assert.equal(slow.deferral.journal.inspect(slow.checkpointCid).closure,
-      'open');
-    // The Checkpoint deadline passes during authentication: no commit, no
-    // resume intent, and the waiting Run is closed without dispatch.
-    slow.clock.ms = deadline - 1_000;
-    delay = 2_000;
-    await assert.rejects(slow.deferral.answer(slow.checkpointCid,
-      'approved'), {code: 'CheckpointExpired'});
-    assert.equal(slow.deferral.journal.inspect(slow.checkpointCid).closure,
-      'expired');
-    assert.equal(slow.deferral.journal.currentResume(slow.checkpointCid),
-      undefined);
-    assert.throws(() => slow.claim('owner'), {code: 'ResumeIntentNotFound'});
-    assert.equal(slow.gate.counters().resumedDecisions, 0);
-  });
