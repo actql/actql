@@ -219,18 +219,6 @@ test('diagnostic-only authorization preserves standard bootstrap and current Den
     principalId: 'person', namespaceId: 'local', authorityScopeCid: scope})(facts), false);
 });
 
-test('ordinary Local missing adopted configuration or intent refuses without recreation', async t => {
-  for (const field of ['config', 'intent'] as const) {
-    const f = await fixture(t);
-    await f.start(); await f.close();
-    await rename(f[field], f[field] + '.test-owned-original');
-    await assert.rejects(f.start(), {code: 'LocalAccountAdoptedStateMissing'});
-    await assert.rejects(stat(f[field]), {code: 'ENOENT'});
-    assert.ok((await stat(f[field] + '.test-owned-original')).size > 0);
-    await f.close();
-  }
-});
-
 test('ordinary Local cannot infer first initialization from an old marker alone', async t => {
   const f = await fixture(t);
   await admitHostRootFormat(f.root);

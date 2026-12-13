@@ -932,6 +932,7 @@ test('ordinary configured Account adoption preserves the retained standard Sourc
     const opened = await original.openCanonicalValuesInstallation(options, standard);
     assert.equal(opened.authorityScopeCid, scope);
     assert.ok(opened.adoptedAuthorization.accountConfig);
+    assert.equal((await stat(opened.adoptedAuthorization.accountConfig)).mode & 0o777, 0o600);
     saved = await readFile(opened.adoptedAuthorization.accountConfig, 'utf8');
     assert.equal(JSON.parse(saved).entries.length, 198);
     const account = authorization.executionAuthorizationAdmit(saved);
@@ -970,6 +971,37 @@ test('ordinary configured Account adoption preserves the retained standard Sourc
       return true;
     });
   } finally {assert.equal((await foreign.close()).pending, false);}
+
+  for (const [path, duringJournalOpen] of [[join(root, 'source', 'account.json'), false],
+    [join(root, 'state', 'initialization.json'), true]] as const) {
+    const originalBytes = await readFile(path);
+    const moved = path + '.test-original';
+    await rename(path, moved);
+    try {
+      for (const selection of [standard, configured]) {
+        const missing = newJournal();
+        try {
+          await assert.rejects(missing.openCanonicalValuesInstallation(options, selection), cause => {
+            const failure = describeFailure(cause);
+            if (duringJournalOpen) assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
+            assert.equal((duringJournalOpen ? failure?.cause : failure)?.code, 'LocalFileOriginalChanged');
+            return true;
+          });
+          await assert.rejects(stat(path), {code: 'ENOENT'});
+        } finally {assert.equal((await missing.close()).pending, false);}
+      }
+      assert.deepEqual(await readFile(moved), originalBytes);
+    } finally {
+      await rename(moved, path);
+    }
+  }
+  const restored = newJournal();
+  try {
+    const reopened = await restored.openCanonicalValuesInstallation(options, standard);
+    assert.equal(reopened.authorityScopeCid, scope);
+    assert.ok(reopened.adoptedAuthorization.accountConfig);
+    assert.equal(await readFile(reopened.adoptedAuthorization.accountConfig, 'utf8'), saved);
+  } finally {assert.equal((await restored.close()).pending, false);}
 });
 
 async function configuredLocal(t: TestContext, accountInHostRoot = false) {
