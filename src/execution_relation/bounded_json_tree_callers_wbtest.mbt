@@ -453,7 +453,7 @@ test "bounded JSON DISTINCT comparator keeps exact work and cursor limits" {
         2,
         1,
         complete_values=true,
-        workspace=Some(workspace),
+        workspace~,
       )
       assert_true(before - control.remaining <= 1)
       if !(result is Ok(None)) {

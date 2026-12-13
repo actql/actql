@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Gmail list/get sequencing only. Common owns target membership, complete
 // message projection and nominal request occurrences. Account, each operation
 // grant, original RowRun tickets and physical custody remain independent.
@@ -189,7 +190,7 @@ export function prepareGmailThreadReadSequence({moon, mailbox, names, limits}: P
           return {original, request: {method:'GET', path, query, headers:[['accept','application/json']], responseHeaders:[]},
             project(response) {
               if (!provider!.gmailThreadRequestMatches(control, original)) fail('ForeignGmailThreadRequest');
-              if (!response.accepted || response.statusCode !== 200) fail('GmailThreadReadRejected');
+              if (!acceptedCredentialResponse(response)) fail('GmailThreadReadRejected');
               if (fields.isList) return {page: checked(provider!.gmailAcceptThreadList(control, original, response.body))};
               const thread = checked(provider!.gmailAcceptThread(control, original, response.body));
               if (!provider!.gmailThreadProjectionMatchesRequest(thread, original)) fail('ForeignGmailThreadProjection');

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import './effect-control-refusal.test.mjs';
 import './installed-effect-read-slots.test.mjs';
 import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-capture.mjs';
@@ -1626,19 +1627,20 @@ test('keyed UPSERT selects only the physical write named by its admitted Preview
   const notFound = {before: {state: 'absent'}, target_guard: {state: 'not_applicable'}};
   const versioned = {before: {state: 'present', value: {}}, target_guard: {state: 'version'}};
   for (const [preview, name] of [[notFound, 'records:create'], [versioned, 'records:update']]) {
-    const selected = selectInstalledEffectWriteBranch(recipe, 'upsert', preview);
+    const selected = selectInstalledEffectWriteBranch(commonMoon, recipe, 'upsert', preview);
     assert.equal(selected.slot, preview.before.state);
     assert.equal(recipe.rowOperations[selected.operationIndex].operation, name);
+    assert.strictEqual(selected, recipe.credentialOperations.find(entry => entry.slot === preview.before.state));
     assert.ok(Object.isFrozen(selected));
   }
   for (const invalid of [undefined, {before: notFound.before, target_guard: versioned.target_guard},
     {before: versioned.before, target_guard: notFound.target_guard}]) {
-    assert.throws(() => selectInstalledEffectWriteBranch(recipe, 'upsert', invalid),
+    assert.throws(() => selectInstalledEffectWriteBranch(commonMoon, recipe, 'upsert', invalid),
       {code: 'InvalidInstalledEffectWriteBranch'});
   }
-  assert.throws(() => selectInstalledEffectWriteBranch(recipe, 'create', notFound),
+  assert.throws(() => selectInstalledEffectWriteBranch(commonMoon, recipe, 'create', notFound),
     {code: 'InvalidInstalledEffectWriteBranch'});
-  assert.equal(selectInstalledEffectWriteBranch(capture([occurrence(undefined, 0)]), 'upsert', notFound), undefined);
+  assert.equal(selectInstalledEffectWriteBranch(commonMoon, capture([occurrence(undefined, 0)]), 'upsert', notFound), undefined);
   for (const entries of [[absent], [present], [absent, occurrence(undefined, 1)],
     [absent, occurrence('replacement', 1)], [absent, occurrence('present', 0)],
     [absent, occurrence('present', 1, {resource: 'different-resource'})]]) {

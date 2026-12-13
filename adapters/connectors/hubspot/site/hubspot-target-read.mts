@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationContext, ownInvocationAuthorization, invocationBindingsMatch,
   invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
@@ -110,7 +111,7 @@ export async function readHubSpotRecordTargets({moon, originalPortalId,
     observations.push(response);
     const charge = await context.callbacks.chargeResponse(response.body);
     await verify(operation);
-    if (!response.accepted || response.statusCode !== 200) fail('HubSpotTargetReadRejected');
+    if (!acceptedCredentialResponse(response)) fail('HubSpotTargetReadRejected');
     return {response, charge};
   };
   const recheckProperties = async () => {

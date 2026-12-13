@@ -134,14 +134,6 @@ extern "C" fn writer_conflict_ffi(writer : Writer) -> Bool = "actql_native_files
 extern "C" fn writer_error_ffi(writer : Writer) -> Bytes = "actql_native_filesystem_writer_error"
 
 ///|
-#borrow(writer, chunk)
-extern "C" fn writer_append_ffi(
-  writer : Writer,
-  chunk : Bytes,
-  length : Int32,
-) -> Int32 = "actql_native_filesystem_writer_append"
-
-///|
 #borrow(writer, name)
 extern "C" fn writer_seal_ffi(
   writer : Writer,
@@ -584,22 +576,6 @@ pub fn Root::create_writer(
     Err(Conflict)
   } else {
     Err(WriterCreate(writer_message(writer)))
-  }
-}
-
-///|
-pub fn Writer::append(
-  self : Writer,
-  chunk : Bytes,
-  length? : Int32,
-) -> Result[Unit, NativeFilesystemIssue] {
-  let count = length.unwrap_or(chunk.length())
-  guard count >= 0 && count <= chunk.length() else { return Err(InvalidLimit) }
-  match writer_append_ffi(self, chunk, count) {
-    0 => Ok(())
-    1 => Err(CapacityExceeded)
-    2 => Err(WriterClosed)
-    _ => Err(Write(writer_message(self)))
   }
 }
 

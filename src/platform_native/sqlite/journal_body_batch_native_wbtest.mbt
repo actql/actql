@@ -178,3 +178,36 @@ test "native Journal batch stops at malformed stored bodies before returning a s
   )
   database.close_checked().unwrap()
 }
+
+///|
+test "native Journal batch preserves original busy and closed refusals before SQL" {
+  let (library, _, root) = existing_database_fixture()
+  let database = library
+    .open_database(root + "/journal-batch-refusal.sqlite3", 256L)
+    .unwrap()
+  let targets : Array[NativeJournalBatchTarget] = [
+    { namespace_name: "rows", key: "selected", max_body_bytes: 8L, },
+  ]
+  database.insert("rows", "selected", b"original").unwrap() |> ignore
+  assert_true(
+    native_test_batch(database, targets, [], 64L)
+    is NativeJournalBatchRows([Ok(Some({ revision: 0L, body: b"original", }))]),
+  )
+  assert_true(database.journal_batch_issue(261) is Busy)
+  assert_true(database.journal_batch_issue(262) is Busy)
+  assert_true(database.journal_batch_issue(10) is Physical(_))
+  database.fence_transactions()
+  let before = batch_sql_counter(1)
+  assert_true(
+    database.read_original_journal_batch(targets, [], 64L, 16L, 32L)
+    is Err(Busy),
+  )
+  database.close_checked().unwrap()
+  assert_true(
+    database.read_original_journal_batch(targets, [], 64L, 16L, 32L)
+    is Err(DatabaseClosed),
+  )
+  if @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1") {
+    assert_eq(batch_sql_counter(1), before)
+  }
+}

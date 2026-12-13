@@ -2,6 +2,7 @@
 // port. The Resource callback below is a contract control, not Core authority.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {readGcsObjects} from '../site/gcs-object-listing.mjs';
 import {GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
 
@@ -36,7 +37,7 @@ function fixture(pages: readonly unknown[] = [{kind: 'storage#objects', nextPage
     resources: [] as Selection[], events: [] as string[]};
   const options: Options = {moon, target: {bucket: 'bucket', prefix: 'in/'}, requestWire: '{}',
     limits: {maxPageBytes: 8192, maxPageItems: 3, maxRequestBytes: 4096,
-      maxTimeMs: 1000, maxPages: 4, maxRows: 3}, credential: {journal: {fixture: true}},
+      maxTimeMs: 1000, maxPages: 4, maxRows: 3}, credential: {control: fixtureHttpControl, journal: {fixture: true}},
     verifyRead: async () => {state.events.push('current');},
     authorizationFor: async index => ({grant: {}, useId: `objects-${index}`, scope}),
     resourceFor: value => {

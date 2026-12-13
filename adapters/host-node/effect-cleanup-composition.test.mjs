@@ -7,6 +7,7 @@ import {assertEffectTargetReadBinding, effectTargetReadContinuation,
   isEffectTargetReadRefusal} from './effect-target-read-continuation.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
+import {clientPublishCompletedEffect} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 
@@ -51,6 +52,7 @@ function publicationFailureFixture() {
     releaseCompletedRunPreparedPayloads: () => assert.fail('No successful publication'),
     publishEffectfulRun: async () => {publications++; throw original;}};
   control.effectPrivateEvidenceBinding = () => binding;
+  control.publishCompletedEffect = clientPublishCompletedEffect;
   const construct = compileFunction(`${declaration('publishCompletedEffectfulRun')}\n` +
     `${declaration('isCompletedEffectfulPublicationCleanupFailure')}\n` +
     'return {publishCompletedEffectfulRun,isCompletedEffectfulPublicationCleanupFailure};', [],

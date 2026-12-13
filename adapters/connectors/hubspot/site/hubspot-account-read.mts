@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // One real identity request in an already authorized acquisition. The Host
 // supplies its original portal observation and the same Credential binding;
 // this adapter neither grants identity access nor creates the binding.
@@ -98,7 +99,7 @@ export async function observeHubSpotAccount({moon, originalPortalId,
   try {
     // Keep the received HTTP outcome before accounting/current callbacks can
     // await. Later mutation cannot upgrade that original provider rejection.
-    const accepted = response.accepted && response.statusCode === 200;
+    const accepted = acceptedCredentialResponse(response);
     // Received bytes remain real usage even if authority was revoked while
     // awaiting them. No provider decoding precedes the original Ledger charge.
     const charge = await context.callbacks.chargeResponse(response.body);
