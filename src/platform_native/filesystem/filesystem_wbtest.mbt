@@ -56,7 +56,7 @@ test "native filesystem bounds and durably links one generation" {
   let first = reader.next(2).unwrap()
   assert_eq(first.bytes, b"ab")
   assert_false(first.eof)
-  let second = reader.next(2).unwrap()
+  let second = reader.next(8).unwrap()
   assert_eq(second.bytes, b"cd")
   assert_false(second.eof)
   let terminal = reader.next(2).unwrap()

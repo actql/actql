@@ -248,7 +248,32 @@ extern "C" fn reader_open_kind_ffi(reader : Reader) -> Int32 = "actql_native_fil
 
 ///|
 #borrow(reader)
-extern "C" fn reader_next_ffi(reader : Reader, max_bytes : Int32) -> Int32 = "actql_native_filesystem_reader_next"
+extern "C" fn reader_begin_chunk_ffi(
+  reader : Reader,
+  max_bytes : Int32,
+) -> Int64 = "actql_native_filesystem_reader_begin_chunk"
+
+///|
+#borrow(reader)
+extern "C" fn reader_read_at_once_ffi(
+  reader : Reader,
+  max_bytes : Int32,
+  position : Int64,
+) -> Int32 = "actql_native_filesystem_read_at_once"
+
+///|
+extern "C" fn reader_interrupted_errno_ffi() -> Int32 = "actql_native_filesystem_interrupted_errno"
+
+///|
+#borrow(reader)
+extern "C" fn reader_observe_chunk_ffi(reader : Reader, count : Int32) -> Int32 = "actql_native_filesystem_reader_observe_chunk"
+
+///|
+#borrow(reader)
+extern "C" fn reader_observe_read_error_ffi(
+  reader : Reader,
+  error : Int32,
+) -> Unit = "actql_native_filesystem_reader_observe_read_error"
 
 ///|
 #borrow(reader)
@@ -854,11 +879,35 @@ pub fn Reader::next(
   if !reader_read_available_ffi(self) {
     return Err(Read("Current read scope was refused"))
   }
-  match reader_next_ffi(self, max_bytes) {
-    0 => Ok({ bytes: reader_chunk_ffi(self), eof: reader_eof_ffi(self), })
-    1 => Err(GenerationMismatch)
-    2 => Err(ReaderClosed)
-    _ => Err(Read(decode_diagnostic_message(reader_error_ffi(self))))
+  let position = reader_begin_chunk_ffi(self, max_bytes)
+  if position == -2L {
+    return Err(ReaderClosed)
+  }
+  if position < 0L {
+    return Err(Read(decode_diagnostic_message(reader_error_ffi(self))))
+  }
+  let observed = @physical_operations.retry_interrupted(
+    () => {
+      let count = reader_read_at_once_ffi(self, max_bytes, position)
+      if count < 0 {
+        Err(count)
+      } else {
+        Ok(count)
+      }
+    },
+    failure => -failure == reader_interrupted_errno_ffi(),
+  )
+  match observed {
+    Ok(count) =>
+      if reader_observe_chunk_ffi(self, count) == 0 {
+        Ok({ bytes: reader_chunk_ffi(self), eof: reader_eof_ffi(self), })
+      } else {
+        Err(GenerationMismatch)
+      }
+    Err(failure) => {
+      reader_observe_read_error_ffi(self, -failure)
+      Err(Read(decode_diagnostic_message(reader_error_ffi(self))))
+    }
   }
 }
 

@@ -183,16 +183,6 @@ int actql_native_filesystem_scoped_inspect_generation(
   return actql_filesystem_context_end(root->read_context);
 }
 
-int actql_native_filesystem_scoped_reader_next(
-  actql_native_filesystem_reader *reader, int32_t max_bytes, int32_t *physical
-) {
-  if (physical == NULL) return ACTQL_OWNED_INVALID;
-  int status = actql_filesystem_reader_context_begin(reader);
-  if (status != ACTQL_OWNED_OK) return status;
-  *physical = actql_native_filesystem_reader_next(reader, max_bytes);
-  return actql_filesystem_context_end(reader->read_context);
-}
-
 int actql_native_filesystem_scoped_reader_chunk(
   actql_native_filesystem_reader *reader, moonbit_bytes_t *output
 ) {

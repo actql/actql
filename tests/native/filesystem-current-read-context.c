@@ -110,7 +110,12 @@ static void successful_root_reader(const char *path) {
     actql_native_filesystem_reader *reader = actql_native_filesystem_acquisition_reader(result);
     moonbit_decref(result);
     assert(reader != NULL && reader->read_context == original && reader->ready);
-    assert(actql_native_filesystem_scoped_reader_next(reader, 3, &physical) == 0 && physical == 0);
+    assert(actql_native_filesystem_scoped_reader_enter(reader) == 0);
+    int64_t position = actql_native_filesystem_reader_begin_chunk(reader, 3);
+    assert(position == 0);
+    int32_t count = actql_native_filesystem_read_at_once(reader, 3, position);
+    assert(count == 3 && actql_native_filesystem_reader_observe_chunk(reader, count) == 0);
+    assert(actql_native_filesystem_scoped_reader_leave(reader) == 0);
     moonbit_bytes_t alias = NULL;
     assert(actql_native_filesystem_scoped_reader_chunk(reader, &alias) == 0);
     assert(Moonbit_array_length(alias) == 3 && memcmp(alias, "abc", 3) == 0);
