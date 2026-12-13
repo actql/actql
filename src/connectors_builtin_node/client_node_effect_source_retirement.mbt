@@ -195,9 +195,14 @@ pub fn client_begin_node_effect_capture_retirement(
   journal : @node_journal.Journal,
   selected : ClientNodeEffectCaptureRetirement,
   sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  capture : ClientNodeEffectPublicationCapture?,
+  dependencies : FixedArray[ClientNodeEffectDependencyPayload],
   scope : ClientNodeEffectSourceRetirementScope,
   access : ClientNodeEffectJournalAccess,
   originals : ClientNodeEffectSourceRetirementOriginals,
+  with_files : (
+    (NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Unit,
+  ) -> Unit,
 ) -> ClientNodeEffectCaptureRetirement {
   let pending = node_publication_coded_error("EffectCaptureCleanupPending")
   let { run, row, } = selected
@@ -206,16 +211,18 @@ pub fn client_begin_node_effect_capture_retirement(
     namespace_name: node_effect_capture_custody,
     row,
   }
+  fn eligible(loan : @node_sqlite.SqliteRecordLoan) {
+    effect_capture_retirement_current(loan, run, originals) &&
+    loan.matches(
+      node_effect_capture_custody,
+      row.key,
+      Some({ revision: row.revision, body: row.body, }),
+    )
+  }
   if row.revision == 2L {
     guard journal.read_snapshot(rows => {
         access.assert_current()
-        let loan = rows.record_reader()
-        effect_capture_retirement_current(loan, run, originals) &&
-        loan.matches(
-          node_effect_capture_custody,
-          row.key,
-          Some({ revision: row.revision, body: row.body, }),
-        )
+        eligible(rows.record_reader())
       })
       is Ok(true) else {
       @node_journal.abort_write(pending)
@@ -223,32 +230,61 @@ pub fn client_begin_node_effect_capture_retirement(
     }
     return selected
   }
-  let outcome = journal.commit_run_write(
-    rows => {
+  let unsent = row.revision == 1L &&
+    run.original.effect_input_retirement_is_unsent()
+  let source_rows = journal
+    .read_snapshot(rows => {
+      access.assert_current()
       let loan = rows.record_reader()
-      guard effect_capture_retirement_current(loan, run, originals) else {
-        @node_journal.abort_write(pending)
-        return None
-      }
       let read = client_bind_node_publication_read(loan, access.fund_body, None)
-      for source in sources {
-        let key = @publication.captured_effect_source_holding_cid(source)
-        guard read_node_effect_source_custody_original(
-            read,
-            key,
-            scope.store_authority_cid,
-            scope.max_record_bytes,
-          )
-          is Ok(original) &&
-          original.custody.cleanup_complete &&
-          original.custody.run_wire ==
-          @publication.publication_contract_json(saved.definition) else {
-          @node_journal.abort_write(pending)
-          return None
-        }
+      guard eligible(loan) else { return Err(pending) }
+      completed_effect_source_custody(
+        read,
+        sources,
+        saved.definition,
+        scope,
+        unsent,
+      )
+    })
+    .bind(value => value)
+  guard source_rows is Ok((source_rows, retired_sources)) else {
+    @node_journal.abort_write(pending)
+    panic()
+  }
+  if unsent {
+    guard capture is Some(capture) else {
+      @node_journal.abort_write(pending)
+      panic()
+    }
+    let mut reclaimed = Err(pending)
+    with_files((files, root) => {
+      reclaimed = reclaim_node_effect_capture_payloads(
+        journal,
+        capture,
+        dependencies,
+        retired_sources,
+        saved.definition,
+        scope.store_authority_cid,
+        access,
+        eligible,
+        files,
+        root,
+      )
+    })
+    if reclaimed is Err(cause) {
+      @node_journal.abort_write(cause)
+      panic()
+    }
+  }
+  let outcome = journal.drive_write(
+    (rows, stage) => {
+      access.assert_current()
+      guard eligible(rows.record_reader()) else {
+        @node_journal.abort_write(pending)
+        return
       }
-      Some({
-        guards: [exact],
+      stage({
+        guards: FixedArray::from_array([exact] + source_rows),
         mutations: [],
         exact_replacement: Some({
           original: exact,
@@ -256,13 +292,260 @@ pub fn client_begin_node_effect_capture_retirement(
           body: row.body,
         }),
       })
+      if unsent &&
+        run.status is @publication_host.TerminalEffectInput(checkpoint) {
+        let writer = rows.record_writer()
+        for original in source_rows {
+          if !writer.remove_exact(original.namespace_name, original.row.key, {
+              revision: original.row.revision,
+              body: original.row.body,
+            }) {
+            @node_journal.abort_write(pending)
+            return
+          }
+        }
+        retire_node_effect_continuation(
+          rows,
+          checkpoint.checkpoint_cid,
+          access,
+          scope.max_record_bytes,
+        )
+      }
+      access.assert_current()
     },
-    () => access.assert_current(),
+    () => (),
+    cause => @node_journal.JournalFailed(cause),
   )
   require_node_effect_journal_commit(
     outcome, "ClientEffectCaptureRetirementUnknown",
   )
   { run, row: { ..row, revision: 2L, }, }
+}
+
+///|
+fn completed_effect_source_custody(
+  read : ClientNodePublicationRead,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  definition : @publication.PublicationContract,
+  scope : ClientNodeEffectSourceRetirementScope,
+  unsent : Bool,
+) -> Result[
+  (Array[@publication_host.ClientJournalPhysicalExactRow], Map[String, Int64]),
+  @node_journal.HostError,
+] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  let run_wire = @publication.publication_contract_json(definition)
+  let originals : Array[@publication_host.ClientJournalPhysicalExactRow] = []
+  let retired : Map[String, Int64] = Map([])
+  let markers : Set[String] = Set([])
+  for source in sources {
+    let key = @publication.captured_effect_source_holding_cid(source)
+    guard read_node_effect_source_custody_original(
+        read,
+        key,
+        scope.store_authority_cid,
+        scope.max_record_bytes,
+      )
+      is Ok(original) &&
+      original.custody.cleanup_complete &&
+      original.custody.run_wire == run_wire else {
+      return Err(pending)
+    }
+    originals.push({
+      namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE,
+      row: original.row,
+    })
+    let material = @payload.publication_payload_material_identity(
+      original.request,
+    )
+    retired[original.custody.physical_digest] = original.custody.physical_bytes
+    if unsent && key != material && !markers.contains(material) {
+      let marker = @publication.effect_source_custody_share_index_key(material)
+      let body = @utf8.encode(material)
+      guard read.point(
+          NODE_EFFECT_CUSTODY_NAMESPACE,
+          marker,
+          body.length().to_int64(),
+        )
+        is Ok(Some(row)) &&
+        row.revision == 0L &&
+        row.body == body else {
+        return Err(pending)
+      }
+      originals.push({ namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE, row, })
+      markers.insert(material)
+    }
+  }
+  Ok((originals, retired))
+}
+
+///|
+fn retire_node_effect_continuation(
+  rows : @node_journal.WriteRows,
+  checkpoint_cid : String,
+  access : ClientNodeEffectJournalAccess,
+  max_record_bytes : Int32,
+) -> Unit {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  let target = effect_checkpoint_continuation_key(checkpoint_cid)
+  let reservation_key = effect_checkpoint_continuation_reservation(
+    checkpoint_cid,
+  )
+  let read = client_bind_node_publication_read(
+    rows.record_reader(),
+    access.fund_body,
+    None,
+  )
+  guard read.point(
+      target.namespace_name,
+      target.key,
+      max_record_bytes.to_int64(),
+    )
+    is Ok(Some(row)) &&
+    row.revision == 0L &&
+    observe_node_model_scope(node_content_write_as_read(rows), {
+      namespace_name: model_evidence_quota,
+      key: reservation_key,
+    })
+    is Some(reservation) &&
+    reservation.bytes == row.body.length().to_int64() &&
+    reservation.objects == 1L &&
+    rows
+    .record_writer()
+    .remove_exact(target.namespace_name, target.key, {
+      revision: row.revision,
+      body: row.body,
+    }) else {
+    @node_journal.abort_write(pending)
+    return
+  }
+  release_node_content_reservation(rows, reservation_key, reservation.bytes)
+}
+
+///|
+fn reclaim_node_effect_capture_payloads(
+  journal : @node_journal.Journal,
+  capture : ClientNodeEffectPublicationCapture,
+  dependencies : FixedArray[ClientNodeEffectDependencyPayload],
+  retired : Map[String, Int64],
+  definition : @publication.PublicationContract,
+  authority : String,
+  access : ClientNodeEffectJournalAccess,
+  eligible : (@node_sqlite.SqliteRecordLoan) -> Bool,
+  files : NodeEffectRetirementFiles,
+  root : NodeEffectRetirementDirectory,
+) -> Result[Unit, @node_journal.HostError] {
+  let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  let bindings : Map[String, (String, Int64)] = Map([])
+  for dependency in dependencies {
+    bindings[dependency.artifact_cid] = (
+      dependency.physical_cid,
+      dependency.byte_count,
+    )
+  }
+  for binding in capture.durable_bindings {
+    guard @publication.durable_result_binding_capture_payload(
+        binding, definition, authority,
+      )
+      is Ok((material, digest, bytes)) else {
+      return Err(pending)
+    }
+    if bindings.get(material) is Some(original) && original != (digest, bytes) {
+      return Err(pending)
+    }
+    bindings[material] = (digest, bytes)
+  }
+  let current = () => access.assert_current()
+  let aliases : Array[(String, Int64)] = []
+  for material, facts in bindings {
+    let (digest, bytes) = facts
+    let original = journal
+      .read_snapshot(rows => {
+        current()
+        let loan = rows.record_reader()
+        let read = client_bind_node_publication_read(
+          loan,
+          access.fund_body,
+          None,
+        )
+        guard eligible(loan) else { return Err(pending) }
+        let payload_ns = @payload.PUBLICATION_PAYLOAD_NAMESPACE
+        let extent = @payload.publication_payload_record_transport_bytes.to_int64()
+        match read.point(payload_ns, material, extent) {
+          Ok(Some(row)) =>
+            @client_local_run.observe_local_sdk_effect_capture_payload(
+              material,
+              digest,
+              bytes,
+              authority,
+              (table, key, bound) => {
+                if table == payload_ns && key == material {
+                  Ok(Some(row))
+                } else {
+                  read.point(table, key, bound.to_int64())
+                }
+              },
+              reclaiming=true,
+            )
+            .map(value => Some(value))
+            .map_err(_ => pending)
+          Ok(None) if loan.matches(
+              @payload.publication_payload_allocation_namespace(),
+              material,
+              None,
+            ) &&
+            observe_node_model_scope(rows, {
+              namespace_name: payload_ns,
+              key: material,
+            })
+            is None => Ok(None)
+          _ => Err(pending)
+        }
+      })
+      .bind(value => value)
+    let original = match original {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard original is Some(original) else {
+      aliases.push(facts)
+      continue
+    }
+    retired[digest] = bytes
+    if @payload.publication_payload_record_state(original.record) is Reclaimed {
+      continue
+    }
+    let selected = {
+      custody: None,
+      payload: original.sealed_row,
+      allocation: Some(original.allocation_row),
+      record: original.record,
+      peers: [],
+    }
+    if reclaim_node_effect_source_last_holding(
+        journal,
+        selected,
+        eligible,
+        current,
+        reclaiming => {
+          remove_effect_retirement_files(
+            files,
+            root,
+            reclaiming.record,
+            Some(original.allocation),
+          )
+        },
+      )
+      is Err(issue) {
+      return Err(issue)
+    }
+  }
+  // Capture may name the same content under several artifacts while only
+  // one was stored. Every absent alias must have a reclaimed original.
+  guard aliases.all(facts => retired.get(facts.0) == Some(facts.1)) else {
+    return Err(pending)
+  }
+  Ok(())
 }
 
 ///|
@@ -568,8 +851,7 @@ fn effect_source_publication_absent(
 /// Exact rows of the last holding selected under its original Run and Store.
 /// The allocation row is retained as evidence after its directory is gone.
 priv struct NodeEffectSourceReclamation {
-  custody : @publication_host.ClientJournalPhysicalRow
-  completed_custody : Bytes
+  custody : (@publication_host.ClientJournalPhysicalRow, Bytes)?
   payload : @publication_host.ClientJournalPhysicalRow
   allocation : @publication_host.ClientJournalPhysicalRow?
   record : @payload.PublicationPayloadRecord
@@ -581,12 +863,14 @@ fn NodeEffectSourceReclamation::guards(
   self : Self,
 ) -> FixedArray[@publication_host.ClientJournalPhysicalExactRow] {
   let guards : Array[@publication_host.ClientJournalPhysicalExactRow] = [
-    { namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE, row: self.custody, },
     {
       namespace_name: @payload.PUBLICATION_PAYLOAD_NAMESPACE,
       row: self.payload,
     },
   ]
+  if self.custody is Some((row, _)) {
+    guards.push({ namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE, row, })
+  }
   if self.allocation is Some(row) {
     guards.push({
       namespace_name: @payload.publication_payload_allocation_namespace(),
@@ -629,6 +913,20 @@ fn NodeEffectSourceReclamation::payload_mutation(
     expected_revision: Some(self.payload.revision),
     body,
   }
+}
+
+///|
+fn NodeEffectSourceReclamation::complete_custody(
+  self : Self,
+) -> @publication_host.ClientJournalPhysicalMutation? {
+  self.custody.map(value => {
+    let (row, body) = value
+    {
+      target: { namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE, key: row.key, },
+      expected_revision: Some(row.revision),
+      body,
+    }
+  })
 }
 
 ///|
@@ -715,19 +1013,13 @@ fn finish_node_effect_source_reclamation(
         @node_journal.abort_write(pending)
         return
       }
+      let mutations = [selected.payload_mutation(@utf8.encode(wire))]
+      if selected.complete_custody() is Some(custody) {
+        mutations.push(custody)
+      }
       stage({
         guards: selected.guards(),
-        mutations: [
-          selected.payload_mutation(@utf8.encode(wire)),
-          {
-            target: {
-              namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE,
-              key: selected.custody.key,
-            },
-            expected_revision: Some(selected.custody.revision),
-            body: selected.completed_custody,
-          },
-        ],
+        mutations: FixedArray::from_array(mutations),
         exact_replacement: None,
       })
       release_node_content_reservation(
@@ -1104,8 +1396,7 @@ fn prepare_node_effect_source_reclamation(
     return Err(pending)
   }
   Ok({
-    custody: candidate.row,
-    completed_custody: @utf8.encode(completed),
+    custody: Some((candidate.row, @utf8.encode(completed))),
     payload,
     allocation,
     record,
@@ -1121,6 +1412,9 @@ fn complete_node_effect_source_earlier_holding(
   current : () -> Unit,
 ) -> Result[Unit, @node_journal.HostError] {
   let pending = node_publication_coded_error("EffectCaptureCleanupPending")
+  guard selected.complete_custody() is Some(custody) else {
+    return Err(pending)
+  }
   let outcome = journal.commit_run_write(
     rows => {
       guard eligible(rows.record_reader()) else {
@@ -1129,16 +1423,7 @@ fn complete_node_effect_source_earlier_holding(
       }
       Some({
         guards: selected.guards(),
-        mutations: [
-          {
-            target: {
-              namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE,
-              key: selected.custody.key,
-            },
-            expected_revision: Some(selected.custody.revision),
-            body: selected.completed_custody,
-          },
-        ],
+        mutations: [custody],
         exact_replacement: None,
       })
     },

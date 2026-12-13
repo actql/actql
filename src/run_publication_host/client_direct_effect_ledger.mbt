@@ -678,26 +678,28 @@ pub fn[E] ClientDirectEffectLedgerPlan::read_receipts(
 }
 
 ///|
-/// Recovered ledger originals are observations only. They contain no live
-/// execution owner and provide no route back to a Prepared send claim.
-pub struct ClientObservedDirectEffectLedger {
-  anchor_cid : String
+/// An authenticated direct ledger for recorded-response recovery. This owner
+/// can settle a saved response and publish, without admitting a physical send.
+pub struct ClientRecordedDirectEffect {
+  preview_cid : String
   entries : FixedArray[@effect.EffectLedgerEntry]
+  priv ledger : ClientDirectEffectLedgerPlan
+  priv snapshot : ClientSavedSubmissionSnapshot
 }
 
 ///|
-/// Check the original run and evidence before issuing a restored observation.
-/// The caller must already have authenticated both retained evidence roles.
-pub fn[E] read_client_direct_effect_ledger(
-  run : ClientRunJournalEncoding,
+pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
+  self : Self,
   preview : @publication.EffectPreviewIdentity,
   continuation_cid : String,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[
-  ClientObservedDirectEffectLedger?,
-  ClientEffectDispatchWriteIssue[E],
-] {
+) -> Result[ClientRecordedDirectEffect?, ClientEffectDispatchWriteIssue[E]] {
+  guard self.claimed_effect_without_checkpoint() &&
+    self.publication_binding() is Some(binding) else {
+    return Err(DispatchOriginalChanged)
+  }
+  let (run_row, run) = self.run()
   let invalid = DispatchOriginalChanged
   let scope = client_request_scope_cid(run.request)
   let witness = match
@@ -773,17 +775,236 @@ pub fn[E] read_client_direct_effect_ledger(
   if entries.is_empty() {
     return Err(invalid)
   }
-  read_effect_ledger_witness(owner, run, entries, None, scope, (
-    table,
-    key,
-    bound,
-  ) => {
+  let read = (table, key, bound) => {
     if table == "client_effect_custody" && key == scope {
       Ok(Some(witness))
     } else {
       read(table, key, bound)
     }
-  }).map(_ => Some({ anchor_cid, entries: FixedArray::from_array(entries), }))
+  }
+  read_effect_ledger_witness(owner, run, entries, None, scope, read).bind(value => {
+    let (_, _, suffix) = value
+    // A previous recovery may have written all receipts before publication
+    // stopped. Use that same saved reply when the complete ledger is settled.
+    let all_settled = heads
+      .values()
+      .all(head => {
+        head.state is (@effect.Applied | @effect.Accepted | @effect.Failed)
+      })
+    has_unsettled_effect_http_response(
+      run,
+      entries,
+      read,
+      include_settled=all_settled,
+    ).map(has_response => {
+      if !has_response {
+        None
+      } else {
+        let ledger = {
+          anchor_cid,
+          run_row,
+          run,
+          policy: Some(self.run_policy_wire),
+          binding,
+          owner,
+          preview_cid,
+          witness,
+          entries,
+          suffix,
+          write: { guards: [], mutations: [], exact_replacement: None, },
+        }
+        Some({
+          preview_cid,
+          entries: FixedArray::from_array(entries),
+          ledger,
+          snapshot: self.snapshot,
+        })
+      }
+    })
+  })
+}
+
+///|
+pub fn[E] ClientRecordedDirectEffect::read_resume_submission(
+  self : Self,
+  read_submission : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_policy : (Int64) -> Result[Unit, E],
+  before_decode : (ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  changed : E,
+  fund_material_read : (Int64) -> Result[Unit, E],
+) -> Result[ClientEffectResumeSubmission, E] {
+  read_effect_resume_submission(
+    self.ledger.run_row,
+    self.ledger.run,
+    None,
+    read_submission,
+    fund,
+    fund_policy,
+    before_decode,
+    changed,
+    fund_material_read=Some(fund_material_read),
+  )
+}
+
+///|
+pub fn ClientRecordedDirectEffect::publication_ledger(
+  self : Self,
+) -> ClientDirectEffectLedgerPlan {
+  self.ledger
+}
+
+///|
+pub fn ClientRecordedDirectEffect::guards(
+  self : Self,
+) -> FixedArray[ClientJournalPhysicalExactRow] {
+  [
+    { namespace_name: "client_runs", row: self.ledger.run_row, },
+    self.witness_guard(),
+  ]
+}
+
+///|
+pub fn ClientRecordedDirectEffect::witness_guard(
+  self : Self,
+) -> ClientJournalPhysicalExactRow {
+  { namespace_name: "client_effect_custody", row: self.ledger.witness, }
+}
+
+///|
+pub fn[E] ClientRecordedDirectEffect::read_unsettled_dispatches(
+  self : Self,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+) -> Result[
+  FixedArray[ClientEffectUnsettledDispatch],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  let { owner, run, run_row, entries, preview_cid, .. } = self.ledger
+  read_unsettled_effect_dispatches(
+    owner,
+    run,
+    run_row.key,
+    entries,
+    None,
+    preview_cid,
+    members,
+    read,
+  )
+}
+
+///|
+pub fn[E] ClientRecordedDirectEffect::prepare_outcome(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  outcome : ClientEffectDispatchOutcome,
+  credential_use_cid : String,
+  status_code : Int32,
+  body : Bytes,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+  before_receipt_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  (
+    FixedArray[@effect.EffectLedgerEntry],
+    (Self, ClientJournalPhysicalWritePlan)?,
+  ),
+  ClientEffectDispatchWriteIssue[E],
+] {
+  self.ledger
+  .prepare_outcomes(
+    preview,
+    [outcome],
+    credential_use_cid,
+    status_code,
+    body,
+    read,
+    before_encode,
+    before_receipt_encode~,
+  )
+  .map(result => {
+    let (terminals, next) = result
+    (
+      terminals,
+      next.map(ledger => {
+        (
+          { ..self, entries: FixedArray::from_array(ledger.entries), ledger, },
+          ledger.write,
+        )
+      }),
+    )
+  })
+}
+
+///|
+pub fn[E] ClientRecordedDirectEffect::read_receipts(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[ClientDirectEffectReceipts, ClientEffectDispatchWriteIssue[E]] {
+  self.ledger.read_receipts(preview, members, read, fund)
+}
+
+///|
+pub fn ClientRecordedDirectEffect::prepare_unpublished_run(
+  self : Self,
+  receipts : ClientDirectEffectReceipts,
+  now : Int64,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
+  let { snapshot, ledger, .. } = self
+  let outcomes = receipts.outcomes
+  guard @publication.effect_set_apply_receipt_disposition(outcomes) == 2 &&
+    !@publication.effect_set_apply_receipt_all_unattempted(outcomes) else {
+    return Ok(None)
+  }
+  guard receipts.witness.revision == ledger.witness.revision &&
+    receipts.witness.body == ledger.witness.body &&
+    snapshot.state_original is Some(retained) &&
+    retained.resolve() is Ok(original) &&
+    decode_combined_reconciliation_state(original.state_wire()) is Some(state) &&
+    state.status == @publication.NeedsReconciliation &&
+    @canonical.object_field(state.value, "result_availability").bind(
+      @canonical.object_fields,
+    )
+    is Some(results) &&
+    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+    @publication.run_definition_run_id(ledger.run.definition) is Ok(run_id) else {
+    return Err(OriginalUnavailable)
+  }
+  guard @checkpoint.issue_lifecycle_run_state(
+      run_id,
+      Failed,
+      at,
+      results.map(result => result.0),
+      client_checkpoint_journal_limits(),
+    )
+    is Ok(wire) else {
+    return Err(OriginalUnavailable)
+  }
+  prepare_client_run_state_storage_update(
+    snapshot,
+    snapshot,
+    ledger.run.definition,
+    None,
+    wire,
+    fund,
+    project_control=true,
+  ).map(candidate => candidate.map(client_run_state_storage_update_plan))
 }
 
 ///|

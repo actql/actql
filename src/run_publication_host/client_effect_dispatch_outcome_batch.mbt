@@ -44,19 +44,29 @@ pub fn[E] ClientEffectClosedOriginal::has_unsettled_http_response(
   guard self.current is Some((_, (run, _, _))) && self.companion else {
     return Err(DispatchOriginalChanged)
   }
-  let (heads, dispatches) = client_effect_dispatch_heads(
-    self.checkpoint.effect_ledger,
-  )
+  has_unsettled_effect_http_response(run, self.checkpoint.effect_ledger, read)
+}
+
+///|
+fn[E] has_unsettled_effect_http_response(
+  run : ClientRunJournalEncoding,
+  entries : Array[@effect.EffectLedgerEntry],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  include_settled~ : Bool = false,
+) -> Result[Bool, ClientEffectDispatchWriteIssue[E]] {
+  let (heads, dispatches) = client_effect_dispatch_heads(entries)
   let scope = client_request_scope_cid(run.request)
   let read_original = (table, key, bound) => {
     read(table, key, bound).map_err(cause => DispatchRead(cause))
   }
   for locator, head in heads {
-    guard head.state is @effect.Dispatching || head.state is @effect.Unknown else {
-      continue
-    }
+    let unsettled = head.state is (@effect.Dispatching | @effect.Unknown)
+    guard unsettled || include_settled else { continue }
     guard dispatches.get(locator) is Some(dispatch) else {
-      return Err(DispatchOriginalChanged)
+      if unsettled {
+        return Err(DispatchOriginalChanged)
+      }
+      continue
     }
     let original = read_client_effect_response_original(
       scope,
@@ -91,12 +101,35 @@ pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
     return Err(DispatchOriginalChanged)
   }
   let checkpoint = self.checkpoint
-  let (heads, dispatches) = client_effect_dispatch_heads(
+  read_unsettled_effect_dispatches(
+    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
+    run,
+    row.key,
     checkpoint.effect_ledger,
+    Some(checkpoint),
+    checkpoint.artifact.checkpoint.required_artifact_cid,
+    members,
+    read,
   )
+}
+
+///|
+fn[E] read_unsettled_effect_dispatches(
+  owner : ClientEffectLedgerOwner,
+  run : ClientRunJournalEncoding,
+  key : String,
+  entries : Array[@effect.EffectLedgerEntry],
+  checkpoint : ClientCheckpointJournalRecord?,
+  preview : String,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+) -> Result[
+  FixedArray[ClientEffectUnsettledDispatch],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  let (heads, dispatches) = client_effect_dispatch_heads(entries)
   let targets = []
   let scope = client_request_scope_cid(run.request)
-  let preview = checkpoint.artifact.checkpoint.required_artifact_cid
   let selected : ClientEffectResponseSelection = {
     dispatches: Map([]),
     bodies: Map([]),
@@ -127,10 +160,12 @@ pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
   if targets.is_empty() {
     return Ok([])
   }
-  read_effect_dispatch_witness(
+  read_effect_ledger_witness(
+    owner,
     run,
+    entries,
     checkpoint,
-    row.key,
+    key,
     read,
     responses=Some(selected),
   ).map(_ => {

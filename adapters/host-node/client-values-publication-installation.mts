@@ -180,7 +180,7 @@ type Runtime = Readonly<{
     schemas: readonly string[], bindPayload: BindResumedEffectPayload,
     limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
     physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object; account(): unknown}>): unknown;
-  clientCommitNodeCatalogEffectPublication: Runtime['clientCommitNodeResumedEffectPublication'];
+  clientCommitNodeRecordedEffectPublication: Runtime['clientCommitNodeResumedEffectPublication'];
   clientNodePublicationWriteError(issue: unknown): unknown;
   clientSelectNodeStoredPublicationObservation(unscoped: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -613,7 +613,7 @@ export function bindNodeValuesPublicationInstallation(
       }));
     },
     commitResumedEffect: commitEffect(runtime.clientCommitNodeResumedEffectPublication),
-    commitCatalogEffect: commitEffect(runtime.clientCommitNodeCatalogEffectPublication),
+    commitRecordedEffect: commitEffect(runtime.clientCommitNodeRecordedEffectPublication),
     commitDirectEffect(draft: object, prepared: object, receipts: object, schemas: readonly string[],
         bindPayload: BindResumedEffectPayload, limits: WireLimits, access: ResumedEffectPublicationAccess) {
       const policy = journalInstallation.policy?.original;

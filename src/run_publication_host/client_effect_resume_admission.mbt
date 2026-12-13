@@ -241,8 +241,39 @@ pub fn[E] ClientEffectClosedOriginal::read_resume_submission(
   changed : E,
   fund_material_read~ : ((Int64) -> Result[Unit, E])? = None,
 ) -> Result[ClientEffectResumeSubmission, E] {
-  guard self.current is Some((row, (run, _, _))) &&
-    run.task_materials_cid is None &&
+  guard self.current is Some((row, (run, _, _))) else { return Err(changed) }
+  read_effect_resume_submission(
+    row,
+    run,
+    Some(self.checkpoint.effect_ledger),
+    read_submission,
+    fund,
+    fund_policy,
+    before_decode,
+    changed,
+    fund_material_read~,
+  )
+}
+
+///|
+fn[E] read_effect_resume_submission(
+  row : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  checkpoint : Array[@effect.EffectLedgerEntry]?,
+  read_submission : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_policy : (Int64) -> Result[Unit, E],
+  before_decode : (ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  changed : E,
+  fund_material_read~ : ((Int64) -> Result[Unit, E])?,
+) -> Result[ClientEffectResumeSubmission, E] {
+  guard run.task_materials_cid is None &&
     run.effect_material_originals is Some(wire) else {
     return Err(changed)
   }
@@ -290,7 +321,7 @@ pub fn[E] ClientEffectClosedOriginal::read_resume_submission(
         Ok({
           request: run.request,
           definition: run.definition,
-          checkpoint: Some(self.checkpoint.effect_ledger),
+          checkpoint,
           cancellation_head: run.cancellation_head,
           task_materials_cid: None,
         })

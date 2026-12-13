@@ -268,23 +268,23 @@ export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, op
   };
 }
 
-export function bindRunJournalCatalogEffect(moon: unknown, journal: Journal, opened: object, access: JournalDispatchAccess) {
+export function bindRunJournalRecordedEffect(moon: unknown, journal: Journal, opened: object, access: JournalDispatchAccess) {
   const runtime = moon as JournalDispatchRuntime & Readonly<{
-    clientRecoverNodeCatalogEffectProgress(original: object, preview: unknown, program: string, node: string,
+    clientRecoverNodeRecordedEffectProgress(original: object, preview: unknown, program: string, node: string,
       keys: JournalEffectSelection[1], maxRows: number, maxWork: number): unknown;
-    clientReadNodeCatalogEffectResponses(journal: Journal, original: object, members: JournalEffectClaims,
+    clientReadNodeRecordedEffectResponses(journal: Journal, original: object, members: JournalEffectClaims,
       access: JournalDispatchAccess): unknown;
     clientSaveNodeCatalogEffectResponse(journal: Journal, original: object, dispatch: unknown,
       response: SavedJournalHttpResponse, access: JournalDispatchAccess): unknown;
-    clientSaveNodeCatalogEffectOutcome(journal: Journal, original: object, preview: unknown, outcome: JournalOutcomeRow,
+    clientSaveNodeRecordedEffectOutcome(journal: Journal, original: object, preview: unknown, outcome: JournalOutcomeRow,
       response: SavedJournalHttpResponse, access: JournalDispatchAccess): unknown;
   }>;
   let original = opened;
   const prepare: RunJournalEffectRecovery['prepare'] = ({preview, programId, nodeId, maxRows, maxWork}, keys) =>
-    recoveredJournalEffectProgress(runtime.clientRecoverNodeCatalogEffectProgress(original, preview, programId, nodeId,
+    recoveredJournalEffectProgress(runtime.clientRecoverNodeRecordedEffectProgress(original, preview, programId, nodeId,
       keys, maxRows, maxWork));
   const recover: RunJournalEffectRecovery['recover'] = async ({members, preview, signal}, recorded, project, lookup) => {
-    const responses = checked(runtime.clientReadNodeCatalogEffectResponses(journal, original,
+    const responses = checked(runtime.clientReadNodeRecordedEffectResponses(journal, original,
       members.map(member => member.claims), access)) as readonly SavedJournalResponse[];
     for (const saved of responses) {
       signal?.throwIfAborted();
@@ -309,7 +309,7 @@ export function bindRunJournalCatalogEffect(moon: unknown, journal: Journal, ope
       if (stored === undefined) {
         original = checked(runtime.clientSaveNodeCatalogEffectResponse(journal, original, dispatch, response, access)) as object;
       }
-      const savedOutcome = checked(runtime.clientSaveNodeCatalogEffectOutcome(journal, original, preview,
+      const savedOutcome = checked(runtime.clientSaveNodeRecordedEffectOutcome(journal, original, preview,
         outcome, response, access));
       original = runtimeField(savedOutcome, 0) as object;
       recorded(runtimeField(savedOutcome, 1) as readonly unknown[]);

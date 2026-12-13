@@ -409,6 +409,20 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
 
   const count = (predicate: (item: (typeof org.seen)[number]) => boolean) => org.seen.filter(predicate).length;
   const prefix = '/services/data/v62.0/';
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journalPath = join(hostRoot, stateDirectory, journalDatabaseFile);
+  const effectCustodyCounts = () => {
+    const journal = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      const count = journal.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
+      return {
+        source: count.get('effect_source_custody')?.total,
+        continuation: count.get('effect_continuation_custody')?.total,
+      };
+    } finally {
+      journal.close();
+    }
+  };
   // Select the durable objects of a held Effect by role. Both storage paths
   // use the original Effect input to distinguish upstream dependencies.
   // - 'effect-input': the Effect input body, named by an `effect-source`
@@ -416,8 +430,6 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
   // - 'upstream-dependency': a body only the `effect-capture` holding names,
   //   such as an acquired Program's upstream Stage Result.
   const heldObjects = async () => {
-    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-    const journalPath = join(hostRoot, stateDirectory, journalDatabaseFile);
     if (existsSync(journalPath)) {
       const journal = new DatabaseSync(journalPath, {readOnly: true});
       try {
@@ -472,9 +484,10 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
   // Remove or alter exactly one durable object of `role` while the Host is
   // stopped. Exactly one object per role is expected here; anything else
   // means the inventory changed and the test must choose again.
-  const damageHeld = async (role: keyof Awaited<ReturnType<typeof heldObjects>>, kind: string) => {
-    const objects = (await heldObjects())[role];
-    assert.equal(objects?.length, 1, `expected one ${role} object`);
+  const damageHeld = async (role: keyof Awaited<ReturnType<typeof heldObjects>>, kind: string,
+    preserved: readonly string[] = []) => {
+    const objects = (await heldObjects())[role].filter(path => !preserved.includes(path));
+    assert.equal(objects.length, 1, `expected one ${role} object`);
     const [path] = objects;
     if (kind === 'missing') {
       await unlink(path);
@@ -483,9 +496,10 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
       bytes[bytes.length - 1] ^= 0x01;
       await writeFile(path, bytes);
     }
+    return path;
   };
   return {org, root, mappingRef, openHost, openLocal, writeEffectProfile, embedded, persistSubmission,
-    heldObjects, damageHeld,
+    heldObjects, effectCustodyCounts, damageHeld,
     program: (options?: ProgramOptions) => readComputeEffectProgram(mappingRef, options),
     // Source acquisitions (queries), target check reads, and writes are
     // counted apart.

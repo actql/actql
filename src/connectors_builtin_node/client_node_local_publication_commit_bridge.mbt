@@ -569,10 +569,10 @@ pub fn client_prepare_node_resumed_effect_publication(
 }
 
 ///|
-#export_name("clientPrepareNodeCatalogEffectPublication")
-pub fn client_prepare_node_catalog_effect_publication(
-  opened : ClientNodeCatalogEffectOriginal,
-  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+#export_name("clientPrepareNodeRecordedEffectPublication")
+pub fn client_prepare_node_recorded_effect_publication(
+  opened : ClientNodeRecordedEffectOriginal,
+  receipts : ClientNodeRecordedEffectReceipts,
   capture : ClientNodeEffectPublicationCapture,
   preview : @publication.EffectPreviewIdentity,
   request : @publication.PublicationContract,
@@ -587,7 +587,7 @@ pub fn client_prepare_node_catalog_effect_publication(
 ] {
   prepare_node_retained_effect_publication(
     opened.original.definition,
-    receipts.outcomes,
+    receipts.outcomes(),
     capture,
     preview,
     request,
@@ -806,11 +806,11 @@ pub fn client_commit_node_resumed_effect_publication(
 }
 
 ///|
-#export_name("clientCommitNodeCatalogEffectPublication")
-pub fn client_commit_node_catalog_effect_publication(
+#export_name("clientCommitNodeRecordedEffectPublication")
+pub fn client_commit_node_recorded_effect_publication(
   draft : ClientNodeRetainedEffectPublication,
-  opened : ClientNodeCatalogEffectOriginal,
-  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  opened : ClientNodeRecordedEffectOriginal,
+  receipts : ClientNodeRecordedEffectReceipts,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,
   schemas : FixedArray[String],
   journal : @node_journal.Journal,
@@ -820,23 +820,44 @@ pub fn client_commit_node_catalog_effect_publication(
   store : NodePublicationStore,
   access : ClientNodeEffectPublisherAccess,
 ) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
-  commit_node_effect_publication(
-    draft,
-    opened.original.definition,
-    @publication_host.CatalogEffectReconciliation(
-      opened.checkpoint_cid,
-      opened.run,
-    ),
-    receipts,
-    original_store,
-    schemas,
-    journal,
-    bind_payload,
-    clock,
-    limits,
-    store,
-    access,
-  )
+  match (opened.owner, receipts) {
+    (
+      RecordedCheckpointEffect(_, _, checkpoint_cid),
+      RecordedCheckpointReceipts(original),
+    ) =>
+      commit_node_effect_publication(
+        draft,
+        opened.original.definition,
+        @publication_host.CatalogEffectReconciliation(
+          checkpoint_cid,
+          opened.run,
+        ),
+        original,
+        original_store,
+        schemas,
+        journal,
+        bind_payload,
+        clock,
+        limits,
+        store,
+        access,
+      )
+    (RecordedDirectEffect(ledger, capture), RecordedDirectReceipts(original)) =>
+      commit_node_direct_effect_publication(
+        draft,
+        ledger.publication_ledger(),
+        capture,
+        original,
+        original_store,
+        schemas,
+        journal,
+        bind_payload,
+        limits,
+        store,
+        access,
+      )
+    _ => Err(OriginalChanged)
+  }
 }
 
 ///|
@@ -907,13 +928,41 @@ pub fn client_commit_node_direct_effect_publication(
   access : ClientNodeEffectPublisherAccess,
 ) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
   guard prepared.available else { return Err(OriginalChanged) }
-  let ledger = prepared.ledger
+  commit_node_direct_effect_publication(
+    draft,
+    prepared.ledger,
+    prepared.execution,
+    receipts,
+    original_store,
+    schemas,
+    prepared.journal,
+    bind_payload,
+    limits,
+    store,
+    access,
+  )
+}
+
+///|
+fn commit_node_direct_effect_publication(
+  draft : ClientNodeRetainedEffectPublication,
+  ledger : @publication_host.ClientDirectEffectLedgerPlan,
+  ownership_row : @publication_host.ClientJournalPhysicalExactRow,
+  receipts : @publication_host.ClientDirectEffectReceipts,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  journal : @node_journal.Journal,
+  bind_payload : (ClientNodeEffectResultGeneration) -> NodePublicationSeal,
+  limits : @publication.CommittedPublicationLimits,
+  store : NodePublicationStore,
+  access : ClientNodeEffectPublisherAccess,
+) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
   commit_node_retained_effect_publication(
     draft,
     ledger.publication_definition(),
     original_store,
     schemas,
-    prepared.journal,
+    journal,
     bind_payload,
     limits,
     store,
@@ -940,7 +989,7 @@ pub fn client_commit_node_direct_effect_publication(
       .map(plan => {
         ..plan,
         guards: FixedArray::from_array(
-          Array::from_iter(plan.guards.iter()) + [prepared.execution],
+          Array::from_iter(plan.guards.iter()) + [ownership_row],
         ),
       })
     },
