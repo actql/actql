@@ -1,7 +1,8 @@
 // One bounded Host transport. Dispatch tracking distinguishes local no-send
 // from uncertain delivery; neither transport errors nor HTTP codes authorize retries.
 import {boundedHostJson, controlValue} from './transport-response.mjs';
-import {classifyHostHttpFailure, hostHttpResponseSucceeded, hostOperationIsSubmission} from './client-observation.generated.mjs';
+import {classifyHostHttpFailure, hostHttpResponseSucceeded, hostOperationIsSubmission,
+  projectHostTraceHeaders} from './client-observation.generated.mjs';
 import {validConnectionStringCredential} from '../connection-string.mjs';
 import {connectionFailure} from './connection-options.mjs';
 import {ClientError, fail, ownedClientFailure, requestCancellationCause} from './errors.mjs';
@@ -26,7 +27,6 @@ export type RuntimeHostPort = LifecyclePort & {
   perform(...args: Parameters<InProcessHostPort['perform']>): unknown;
   answerCheckpoint?: (...args: Parameters<NonNullable<InProcessHostPort['answerCheckpoint']>>) => unknown;
 };
-interface TraceContext {traceId?: unknown; spanId?: unknown; traceFlags?: number}
 type DirectLoopback = (url: URL, options: {
   method: 'POST'; headers: Record<string, string>; body: string; signal?: AbortSignal; redirect: 'error';
 }) => Promise<Response>;
@@ -129,26 +129,16 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
       dispatchedSubmissions.add(submitContext!);
     }
     try {
-      let traceparent;
+      let traceHeaders;
       try {
-        // Correlation only: no baggage, tracestate, arbitrary header injection
-        // or changed authorization/semantic request identity.
-        const parent = selected.traceContext?.();
-        const {traceId, spanId, traceFlags} = (parent ?? {}) as TraceContext;
-        if (typeof traceId === 'string' && /^[a-f0-9]{32}$/u.test(traceId) &&
-            !/^0+$/u.test(traceId) && typeof spanId === 'string' && /^[a-f0-9]{16}$/u.test(spanId) &&
-            !/^0+$/u.test(spanId) && Number.isInteger(traceFlags) &&
-            (traceFlags as number) >= 0 && (traceFlags as number) <= 255) {
-          traceparent = `00-${traceId}-${spanId}-${((traceFlags as number) & 1)
-            .toString(16).padStart(2, '0')}`;
-        }
+        traceHeaders = projectHostTraceHeaders(selected.traceContext?.());
       } catch { /* Optional correlation cannot reject the request. */ }
       response = await (directLoopback ?? fetch)(new URL(
         `actql/client/0.1/${operation}`, selected.endpoint,
       ), {
         method: 'POST',
         headers: {authorization: `Bearer ${credential}`,
-          ...(traceparent === undefined ? {} : {traceparent}),
+          ...traceHeaders,
           'content-type': 'application/json'},
         body: payload,
         ...(signal === undefined ? {} : {signal}),
