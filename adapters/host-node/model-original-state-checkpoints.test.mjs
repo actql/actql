@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -8,7 +8,7 @@ import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
+import {modelStateStoreCustody} from './fixtures/model-state-store-custody.fixture.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 
 // Independent existing admission inputs and resource tuple, not generated
@@ -21,8 +21,6 @@ const cid = n => `sha256:${n.repeat(64)}`;
 const digest = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 const identity = value => digest(canonicalText(value));
 const limits = {maxWireBytes: 8192, maxNodes: 512, maxDepth: 64};
-const keys = generateKeyPairSync('ed25519');
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
 const preparedOriginals = new WeakMap();
 const checkedOriginals = new WeakMap();
 
@@ -59,14 +57,8 @@ async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'actql-original-state-checkpoints-'));
   const control = runtimeCore(moon).publicationControl;
   const opened = new Set();
-  const open = async () => {
-    const port = await installRemoteCheckpoints({root, namespaceId: 'scope',
-      authorityScopeCid: cid('3'), ownerPrincipal: 'owner', siteKey: 'local',
-      realizationKey: 'source-free-values', environmentCid: cid('4'), contractControl: control,
-      authorization: {resumeAfterAnswer: false, accountConfiguration: canonicalText({
-        version: 'actql-execution-account-config/0.1', account_id: 'local', entries: []}),
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: 'reviewer', publicKey: pem(keys.publicKey)}],
-      hostKey: {keyId: 'host', privateKey: pem(keys.privateKey)}}});
+  const open = () => {
+    const port = modelStateStoreCustody(root, control);
     opened.add(port);
     return port;
   };

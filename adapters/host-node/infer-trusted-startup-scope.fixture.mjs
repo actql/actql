@@ -123,8 +123,8 @@ try {
     assert.equal(failures.length, 0, 'known missing startup never reserves dispatch start');
     assert.equal(preparationFailures.length, 1);
     assert.equal(preparationFailures[0].boundary, 'model_admission.original_startup');
-    const journal = new DatabaseSync(join(root, 'requests', 'client-requests.sqlite3'), {readOnly: true});
-    try { assert.equal(journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get().count, 0); }
+    const journal = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
+    try { assert.equal(journal.prepare("SELECT COUNT(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get().count, 0); }
     finally { journal.close(); }
   }
   assert.equal(providerCalls, 0);

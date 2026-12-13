@@ -2230,17 +2230,17 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
     assert.equal(gets, expectedGets, 'attach never starts the original keyed acquisition again');
     await close();
     if (serializing) {
-      const journal = new DatabaseSync(join(installation.directory, 'requests',
-        'client-requests.sqlite3'), {readOnly: true});
+      const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'),
+        {readOnly: true});
       try {
-        const rows = journal.prepare('SELECT run_admission_evidence_json FROM client_requests').all();
-        assert.equal(rows.length, 1);
-        const inventory = JSON.parse(JSON.parse(rows[0].run_admission_evidence_json).sourceInventory);
-        assert.equal(inventory.version, 'actql-client-keyed-source-inventory/0.1');
-        assert.deepEqual(inventory.acquisitions.map(({stage, input, task}) => ({stage, input, task})),
-          [{stage: 0, input: 0, task: 0}, {stage: 0, input: 1, task: 0}]);
-        assert.notEqual(inventory.acquisitions[0].checkedSource.sourceRef,
-          inventory.acquisitions[1].checkedSource.sourceRef);
+        const [row, extra] = journal.prepare('SELECT body FROM actql_records WHERE namespace = ?')
+          .all('client_source_acquisition_originals');
+        assert.equal(extra, undefined);
+        const original = JSON.parse(Buffer.from(row.body).toString('utf8'));
+        assert.equal(original.authority_scope_cid, execution.ref.authorityScopeCid);
+        assert.equal(original.run_definition_cid, execution.ref.runDefinitionCid);
+        assert.deepEqual(original.acquisitions.map(({coordinates}) => coordinates), [[0, 0, 0], [0, 1, 0]]);
+        assert.notEqual(original.acquisitions[0].physical_binding_cid, original.acquisitions[1].physical_binding_cid);
       } finally { journal.close(); }
     }
     if (byteBacked) {
