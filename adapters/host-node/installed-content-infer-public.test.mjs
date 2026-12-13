@@ -70,12 +70,14 @@ test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content I
     assert.equal(generations, 1);
     assert.equal(host.reads(), 1);
     assert.equal(host.sends(), 0);
-    await host.close();
+    await host.close().catch(error => {
+      t.diagnostic(inspect({error, events: host.events, physicalIssue}, {depth: 12})); throw error;
+    });
     const {stdout} = await promisify(execFile)(process.execPath,
       [new URL('./fixtures/generated-model-custody.fixture.mjs', import.meta.url).pathname,
         join(scratch.path, 'host'), run.ref.runDefinitionCid], {timeout: 30000, maxBuffer: 262144});
-    const {receipt, snapshot, recoveredReferenceWire, recoveredBytes} = JSON.parse(stdout);
-    assert.equal(receipt.runDefinitionCid, run.ref.runDefinitionCid);
+    const {runDefinitionCid, snapshot, recoveredReferenceWire, recoveredBytes} = JSON.parse(stdout);
+    assert.equal(runDefinitionCid, run.ref.runDefinitionCid);
     const recovery = snapshot.contentGeneration;
     assert.equal(recoveredReferenceWire, recovery.referenceWire,
       'separate process reissues the exact original Ref after physical confirmation');
@@ -102,10 +104,12 @@ test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content I
       expectedCid.slice('sha256:'.length))), expected);
     if (scenario === 'approval resume') {
       host = await openContentCommandHost({scratch, generated: original, keys, entrance,
-        modelInstallation: installation, llm: {transport: modelTransport}, hostCapacityPolicy,
+        installEffects: false, modelInstallation: installation, llm: {transport: modelTransport}, hostCapacityPolicy,
         modelApprovalRequired: true, allowSourceRead: false,
         faultInjection: step => { if (step === 'content_workspace_reserved') generations++; }});
-      const attached = await host.client.attach(run.ref);
+      const attached = await host.client.attach(run.ref).catch(error => {
+        t.diagnostic(inspect({operation: 'attach', error, events: host.events}, {depth: 12})); throw error;
+      });
       const checkpoints = (await host.client.checkpoints()).items;
       assert.equal(checkpoints.length, 1);
       const resolved = await host.client.resolveCheckpoints(
@@ -113,6 +117,8 @@ test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content I
           signer: {keyId: 'reviewer', reviewerId: 'reviewer',
             authorityScopeCid: run.ref.authorityScopeCid,
             sign: bytes => sign(null, bytes, keys.privateKey)},
+        }).catch(error => {
+          t.diagnostic(inspect({operation: 'resolveCheckpoints', error, events: host.events}, {depth: 12})); throw error;
         });
       assert.equal(resolved.results[0].status, 'committed');
       const resumeSignal = AbortSignal.timeout(15000);

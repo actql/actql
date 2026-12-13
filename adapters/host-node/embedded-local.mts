@@ -79,7 +79,7 @@ import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {sourcePreparationPort} from '../../packages/sdk/internal/private-source-preparation.mjs';
 import {BOUND_SOURCE_INVENTORY, BOUND_SOURCE_SUBMISSION,
-  ordinarySourceDescriptors} from './ordinary-source-binding.mjs';
+  captureOrdinarySourceOriginals, ordinarySourceDescriptors} from './ordinary-source-binding.mjs';
 import {capturedDuckDBConfiguration} from './captured-duckdb-source.mjs';
 import {recoverAdmittedEffectRun} from './effect-run-recovery.mjs';
 import {prepareEffectCaptureResources} from './effect-capture-resources.mjs';
@@ -914,7 +914,7 @@ import {bindNodeModelCapturedInput, bindNodeModelContinuationCalls, bindNodeMode
   bindNodeSourceCaptureFiles, nodeEffectCaptureModelJournalOriginal, nodeResumedModelJournalOriginal, readNodeModelCapturedInput, readNodeModelScopes,
   retireNodeModelSourceCaptureFiles, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
 import {openSourceCaptureFiles} from './local-continuation-evidence.mjs';
-import {inspectNodeSourcePhysicalStart, installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
+import {checkNodeSavedModelSourceAcquisition, inspectNodeSourcePhysicalStart, installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
 import {bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {MAX_MODEL_INPUT_BYTES} from './installed-model-input-custody.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -3744,7 +3744,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       // The SAME Request still owns its compiler and working capacity here.
       // Scope/Complete/Adopt below consumes those transient aliases. A later
       // journal callback may only borrow this pre-funded original ticket.
-      const originalInferRun = retainInferMaterials && infer.serializationGraph === undefined
+      const originalInferRun = retainInferMaterials
         ? preparation.captureManagedModelOriginal(moon, preparedProgram,
           (parent: unknown, input: object) => control.captureOriginalClientInferRun(admitted.compiled,
             preparedProgram, admitted.runDefinition, requestIdentity,
@@ -3978,7 +3978,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           ? runtimeOptionalField(originalInfer, 0) ?? checked(
             moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution))
           : undefined;
-        const serializationGraph = originalInfer !== undefined
+        const serializationGraph = restoredInfer !== undefined
+          ? control.inferSerializationGraph(restoredInfer.graph) : originalInfer !== undefined
           ? control.inferSerializationGraph(runtimeField(originalInfer, 0)) : effectGraph !== undefined
           ? control.inferSerializationGraph(effectGraph)
           : (effectful ? moon.clientProgramEffectSerializationOccurrences
@@ -5061,6 +5062,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const run = installNodeInferRun({moon, core: runtimeCore(moon), ...sequences,
         selections: inferSelections, ...scope, storeAuthorityCid: originalStoreAuthorityCid,
         now, modelController: models, inferEvidence: evidenceConfiguration, prepareOriginalMockRun,
+        runContent: installedContent(),
+        async borrowModelContentStore() {
+          const raw = await prepareEffectPrivateEvidence();
+          return {...local.publisher.view, ...await raw.capturedContent()};
+        },
         prepareRetainedAcquisition, prepareRetainedCaptureAcquisition,
         sourceAccessFor: prepared => installedSourceFor(sourceProfile, (prepared as PreparedAcquisition).checkedSource.sourceRef).sourceAccess,
         sourceAdapterFor: prepared => installedSourceFor(sourceProfile, (prepared as PreparedAcquisition).checkedSource.sourceRef),
@@ -5088,6 +5094,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       preparationCustody: localPreparationCustody, retainedRelationOutput,
       assertInstalledModelPreflight: prepared => assertInstalledModelPreflight(inferSelections.get(prepared as object)),
       runInfer: runValuesInfer,
+      prepareModelContentLedger: facts => installedContent().prepareAcquiredLedger(
+        facts as Parameters<ReturnType<typeof installNodeContentRun>['prepareAcquiredLedger']>[0]),
       ...(combinedDebugEnabled ? {combinedDebug: {
         prepare(values, ...args) {
           const site = localAuthorization.siteKey ?? 'actql-remote-host';
@@ -5204,7 +5212,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         throw cause;
       }
       const restored = prepareSubmit.originalInferRun(prepared) as RestoredInferOriginal;
-      const plan = restoreInferTaskRunAdmission({control, preparedProgram: prepared, restored, requestIdentity: requested});
+      const plan = restoreInferTaskRunAdmission({control, preparedProgram: prepared, restored, requestIdentity: requested,
+        serializationGraph: inferSelections.get(prepared)?.serializationGraph});
       return {kind: 'ready', prepared, plan} as const;
     }
     type EffectResumeOriginal = Readonly<{
@@ -5370,7 +5379,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates);
       else prepareComposedInferSelection(prepared, occurrences, coordinates);
       const selection = inferSelections.get(prepared);
-      if (selection === undefined || selection.serializationGraph !== undefined) {
+      if (selection === undefined) {
         throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
       }
       if (selection.egressFailure !== undefined) {
@@ -7890,6 +7899,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (!owned) release();
       }
     }
+    function confirmSerializedModelSource(ref: WireRunRef, checkedOwner: object, requestIdentity: unknown,
+        current: () => boolean, funding: ReturnType<typeof bindNodeJournalReadFunding>
+    ): NonNullable<Parameters<NonNullable<typeof runModel>>[0]['confirmSerializedSource']> {
+      return ({occurrence, preparedSource, adapter}) => {
+        const originalAdapter = {ordinaryRecoveryBinding: adapter.ordinaryRecoveryBinding === undefined ? undefined
+          : (source: typeof preparedSource) => adapter.ordinaryRecoveryBinding!(source, {checkedOwner, requestIdentity, occurrence})};
+        const {originals} = captureOrdinarySourceOriginals([{occurrence, prepared: preparedSource, adapter: originalAdapter}], evidenceCid);
+        local.journal.scopedFacts.read(rows =>
+          local.journal.withPublisherInstallation(moon, (_, policy) => {
+            if (policy === undefined) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
+            const {original} = readSaved(ref, rows, current, funding, policy);
+            checkNodeSavedModelSourceAcquisition(moon, original, rows, originals,
+              words => funding.body(journalNonnegativeI64(words)), funding.nested, current);
+          }));
+      };
+    }
     type ModelResumeTarget = EffectResumeTarget & Readonly<{
       scope: Readonly<{store_binding: string}>;
       checkpoint_id: string;
@@ -8149,6 +8174,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   principalId: local.principal, signal: physical.signal, retainExecution: physical.retainExecution,
                   beginPhysicalWork: physical.beginPhysicalWork, submission, existingModel: fixed,
                   modelClaim: {...resume.claim, runId: receipt.run_id}, selectModelJournal, sourceCaptures,
+                  confirmSerializedSource: confirmSerializedModelSource(ref, prepared, plan!.requestIdentity, currentRun, directFund),
                   acceptedRetention: {dataPolicyCid, forPublication: () => retention}, completeModelPublication, assertCurrent});
                 unresolved = result?.status === 'needs_reconciliation';
                 return result;
@@ -8368,6 +8394,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const result = await execute!({store: local.publisher.view, preparedProgram: prepared, plan: plan as InstalledInferPlan, principalId: local.principal,
                   signal: physical.signal, retainExecution: physical.retainExecution, beginPhysicalWork: physical.beginPhysicalWork,
                   submission, existingModel: first, selectModelJournal, sourceCaptures, assertCurrent, completeModelPublication,
+                  confirmSerializedSource: confirmSerializedModelSource(ref, prepared, plan.requestIdentity, checkCurrent, fund),
                   acceptedRetention: {dataPolicyCid, forPublication: () => retention}});
                 stopped = undefined;
                 return result;
@@ -10828,6 +10855,13 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
             }
             Reflect.apply(releaseSourceAliases, run, [prepared, sameRequest]);
           }
+          // Content's alias release also removes the shared selection. Release
+          // the Model's aliases while that selection can still prove its owner.
+          if (run.preparationKind === 'model-plan' && !run.modelAliasesReleased) {
+            Reflect.apply(run.releaseModelAliases!, modelOriginal, []);
+            run.releaseModelSelection!(prepared);
+            run.modelAliasesReleased = true;
+          }
           if (contentRetirement) {
             if (record.computeRuns!.get(prepared) !== run || run.prepared !== prepared || run.closed ||
                 run.value !== sameValue || run.request !== sameRequest || run.original !== sameOriginal) {
@@ -10841,16 +10875,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
               run.contentAliasesReleased = true;
               run.releaseContentAliases = run.contentPreparation = undefined;
             }
-          }
-          // The Scope's census has acknowledged physical retirement. Cut its
-          // raw compiler/definition/graph aliases before returning the original
-          // typed preparation borrower and completing that same parent debit.
-          if (run.preparationKind === 'model-plan' && !run.modelAliasesReleased) {
-            // The original receiver must survive its own alias release. Spend
-            // that managed retirement before returning a consumed parent borrow.
-            Reflect.apply(run.releaseModelAliases!, modelOriginal, []);
-            run.releaseModelSelection!(prepared);
-            run.modelAliasesReleased = true;
           }
           if (run.modelMembers !== undefined) for (const member of run.modelMembers) {
             member.model = member.modelSelection = member.modelDemand = member.modelScope = undefined;

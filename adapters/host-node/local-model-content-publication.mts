@@ -32,6 +32,7 @@ type InferOccurrence = {
 type InferRestore = Pick<InferOccurrence, 'preparedProgram' | 'restored'> & {
   control: RestoreControls & Parameters<typeof prepareQueryInvocation>[0];
   requestIdentity?: unknown;
+  serializationGraph?: unknown;
 };
 type ContentSelection = Readonly<{
   task: number; step: number; maxRows: number; maxBytes: number; resultDataPolicy: unknown;
@@ -147,7 +148,7 @@ export function selectRestoredInferOccurrence({moon, control, preparedProgram, r
   return selected[0];
 }
 
-export function restoreInferTaskRunAdmission({control, preparedProgram, restored, requestIdentity}: InferRestore) {
+export function restoreInferTaskRunAdmission({control, preparedProgram, restored, requestIdentity, serializationGraph}: InferRestore) {
   control.checkRestoredClientInferRunOwner(restored, preparedProgram);
   if (restored.compiled.kind !== 'infer') {
     throw new TypeError('ForeignInstalledInferOriginalRun');
@@ -167,6 +168,7 @@ export function restoreInferTaskRunAdmission({control, preparedProgram, restored
   return Object.freeze({...compiled, compiled, runDefinition, requestIdentity,
     ...queryTime,
     authoringContextOriginal: restored.authoringContextOriginal,
+    ...(serializationGraph === undefined ? {} : {serializationGraph}),
     createdAt: (JSON.parse(runDefinition.wire) as {created_at: string}).created_at, inferGraph: restored.graph});
 }
 

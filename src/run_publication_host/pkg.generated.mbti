@@ -524,6 +524,8 @@ pub fn check_client_node_model_preparation_layout(ClientNodeModelPreparationLayo
 
 pub fn check_client_private_continuation_retention(Bytes, String, Int32, Int32) -> Result[Unit, ClientPrivateContinuationRetentionIssue]
 
+pub fn[E] check_client_saved_model_source_acquisition(ClientLocalSavedRunOriginal, ClientSourceAcquisitionOriginals, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Bool, E) -> Bool
+
 pub fn check_client_source_array_profile(@program_check.CheckedProgram) -> Result[Unit, ClientSourcePreparationIssue]
 
 pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool, restart? : Bool) -> Result[Unit, ClientJournalEncodingIssue]

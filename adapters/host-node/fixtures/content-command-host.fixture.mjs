@@ -59,7 +59,8 @@ export async function openContentCommandHost({scratch, generated, keys, entrance
       operation: {any_of: ['effect']}, exclusions: []},
     {entry_id: 'host-control-result-read', outcome: 'allow',
       principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/r', 'run']},
+      resource: {any_of: modelInstallation === undefined
+        ? ['result/r', 'run'] : ['result/answer', 'result/r', 'run']},
       operation: {any_of: ['read']}, exclusions: []},
     {entry_id: 'host-run-acceptance', outcome: 'allow', principal: {all: true},
       connection: {any_of: ['actql-remote-host']},
