@@ -162,7 +162,7 @@ priv struct BoundedGroupState {
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedGroupPhase
   mut evaluation : BoundedRowsEvaluation?
-  pending : Array[(Array[Value], Int32)]
+  pending : Ref[(Array[Value], Int32)?]
   mut finished : Bool
   mut field : Int32
   mut charge_row : Int32
@@ -246,7 +246,7 @@ fn cleanup_bounded_group_state(state : BoundedGroupState) -> Bool {
     }
     state.output = None
   }
-  state.pending.clear()
+  state.pending.val = None
   state.output_row = []
   if state.output_measure is Some(cursor) {
     clear_stepped_measure(cursor)
@@ -433,7 +433,7 @@ fn bounded_group_step(
         }
       }
       Evaluate => {
-        if !state.pending.is_empty() {
+        if state.pending.val is Some(_) {
           state.field = 0
           state.phase = BuildOutput
           continue
@@ -527,7 +527,9 @@ fn bounded_group_step(
             ) {
             return bounded_group_failure(Capture(CaptureLimit), progress, used)
           }
-          let (row, representative) = state.pending[0]
+          guard state.pending.val is Some((row, representative)) else {
+            return bounded_group_failure(InvalidExecution, progress, used)
+          }
           guard bounded_group_admitted_cell(
               state,
               field,
@@ -645,7 +647,7 @@ fn bounded_group_step(
         state.output_row = []
         state.output_row_open = false
         state.field = 0
-        ignore(state.pending.remove(0))
+        state.pending.val = None
         state.phase = Evaluate
         progress += 1
         used += 1
@@ -819,9 +821,12 @@ fn start_bounded_group_with_input(
       } : ExpressionRoots)
   })
   let rows_view : BoundedGroupInputRows = { input, owner, names, }
-  let pending : Array[(Array[Value], Int32)] = []
+  // Each evaluator produces at most one row per advance. The next advance
+  // only runs after the output phases have committed that row.
+  let pending : Ref[(Array[Value], Int32)?] = Ref(None)
   let accept = (row : Array[Value], representative : Int32) => {
-    pending.push((row, representative))
+    guard pending.val is None else { return Err(InvalidRows) }
+    pending.val = Some((row, representative))
     Ok(())
   }
   let evaluation : BoundedRowsEvaluation = match @lower.kernel_group(kernel) {

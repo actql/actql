@@ -160,6 +160,131 @@ fn drive_bounded_group(execution : BoundedGroupExecution) -> BoundedGroupPoll {
 }
 
 ///|
+fn bounded_group_handoff_fixture(count : Int32) -> BoundedGroupExecution raise {
+  let limits : ValueLimits = {
+    max_nodes: 10 * count,
+    max_text_bytes: 10 * count,
+    max_depth: 4,
+    max_work: 100 * count,
+  }
+  let number = select_checked_contract(
+    "{\"type\":\"number\",\"nullable\":false}",
+  )
+  let schema = @schema.from_fields(
+    [(@schema.Unqualified("k"), number)],
+    max_fields=1,
+    max_name_bytes=10,
+  ).unwrap()
+  let program =
+    #|[{"group":{"by":["k"],"aggregates":{"m":{"fn":"max","field":"k"}}}}]
+  let pipeline = @pipeline.check(
+    input_cursor(program),
+    [("seed", schema)],
+    None,
+    Some(input_cursor("\"seed\"")),
+    {
+      max_steps: 10,
+      max_work: 10000,
+      max_text_bytes: 10000,
+      max_nodes: 1000,
+      max_tokens: 1000,
+      max_depth: 100,
+    },
+  ).unwrap()
+  let owner = @lower.bind_parameters(
+    @lower.prepare(pipeline, {
+      max_nodes: 100,
+      max_references: 100,
+      max_work: 1000,
+      max_identifier_bytes: 100,
+    }).unwrap(),
+    None,
+    max_parameters=0,
+    max_name_bytes=0,
+  ).unwrap()
+  let rows = Array::makei(count, index => {
+    let key = count - index - 1
+    let row =
+      $|{"k":\{key}}
+    input_cursor(row)
+  })
+  let captured = capture_input(owner, 0, rows, max_rows=count, limits).unwrap()
+  let read = prepare_supplied_relation_read(owner, 0, captured, () => true).unwrap()
+  let generated = prepare_generated_sequence(
+    registered_relation_contracts(),
+    prepared_sequence(owner),
+    [],
+    ["group_0"],
+    10000,
+    1000,
+  ).unwrap()
+  start_bounded_group_execution_supplied(
+    @bounded.control(),
+    generated,
+    read,
+    count,
+    limits,
+    limits,
+    limits,
+    400 * count,
+    100,
+    20 * count,
+    10000,
+  ).unwrap()
+}
+
+///|
+test "bounded group hands off one row at a time at scale" {
+  // These totals were measured with the original head-removal path.
+  for
+    (count, expected_work, expected_peak) in [
+      (1000, 57864L, 5011),
+      (10000, 703904L, 50011),
+    ] {
+    let execution = bounded_group_handoff_fixture(count)
+    let mut result : CompletedOutput? = None
+    let mut staged = 0
+    let mut emitted = 0
+    let mut work = 0L
+    while result is None && work < (400 * count).to_int64() {
+      let before = execution.state.pending.val is Some(_)
+      let poll = advance_bounded_group_execution(execution, 1).unwrap()
+      let after = execution.state.pending.val is Some(_)
+      if !before && after {
+        staged += 1
+      } else if before && !after {
+        emitted += 1
+      }
+      let next = match poll {
+        BoundedGroupContinue(work~, ..) => work
+        BoundedGroupComplete(output, work~, ..) => {
+          result = Some(output)
+          work
+        }
+        _ => fail("bounded grouping ended before completion")
+      }
+      assert_eq(next - work, 1L)
+      work = next
+    }
+    let output = result.unwrap()
+    assert_eq((staged, emitted), (count, count))
+    assert_eq(work, expected_work)
+    assert_eq(execution.state.workspace.peak, expected_peak)
+    assert_eq(completed_row_count(output), count)
+    for row in 0..<count {
+      for column in 0..<2 {
+        assert_true(
+          completed_cell(output, row, column) is Some(Number(value)) &&
+          value == row.to_double(),
+        )
+      }
+    }
+    assert_true(cleanup_bounded_group_execution(execution).unwrap())
+    assert_eq(execution.state.workspace.live, 0)
+  }
+}
+
+///|
 test "bounded group rechecks raw text output across cancellable steps" {
   let mut key = ""
   for _ in 0..<256 {
