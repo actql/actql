@@ -6963,6 +6963,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       fund_nested: ReturnType<typeof bindNodeJournalReadFunding>['nested'];
       fund_submission?: ReturnType<typeof bindNodeJournalReadFunding>['submission'];
       fund_construction: ReturnType<typeof bindNodeJournalReadFunding>['construction']}>;
+    type TargetResumeStopAccess = TargetResumeAccess &
+      Readonly<{fund_submission: ReturnType<typeof bindNodeJournalReadFunding>['submission']}>;
     type TargetResumeBinding = Readonly<{authorization_context_cid: string; environment_binding_cid: string}>;
     type ResumeRows = Parameters<Parameters<typeof local.journal.store.readCurrent>[0]>[0];
     type ResumeLoan = ReturnType<ResumeRows['recordLoan']>;
@@ -6993,8 +6995,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientNodeTargetReadResumeCurrent(rows: ResumeLoan, opened: OpenedTarget,
         access: TargetResumeAccess, clock: () => bigint): unknown;
       clientRecordStoppedNodeTargetReadResume(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
-        access: TargetResumeAccess & Readonly<{fund_submission: ReturnType<typeof bindNodeJournalReadFunding>['submission']}>,
-        clock: () => bigint): unknown;
+        withWorkspace: (use: (access: TargetResumeStopAccess) => unknown) => unknown,
+        clock: () => bigint, commitTimedOut: boolean, interrupted: boolean): unknown;
       clientBindNodeTargetEffectCapture(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
         restored: object, selected: ReturnType<typeof submit.selectPublicationBinding>, installed: object,
         access: TargetResumeAccess, clock: () => bigint): unknown;
@@ -7277,23 +7279,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     throw clientOperationError('ClientRunStopCleanupOriginalUnavailable');
                   }
                   const stopped = {ref, principalId: local.principal, connection};
-                  if (!commitTimedOut) return observeRun(stopped);
-                  workspace.begin(stopped);
-                  let failure: unknown;
-                  try {
-                    const fund = bindNodeJournalReadFunding(workspace, stopped);
-                    const current = () => {
-                      assertProjectRuntime();
-                      selectedJournalOwner.assertCurrent();
-                      local.publisher.authorityInScope();
-                      return hostConnection(stopped);
-                    };
-                    checked(targetResumeRuntime.clientRecordStoppedNodeTargetReadResume(journal, opened,
-                      {current, fund_body: fund.body, fund_run: fund.run, fund_nested: fund.nested,
-                        fund_construction: fund.construction, fund_submission: fund.submission}, clock));
-                    return Promise.resolve();
-                  } catch (cause) {failure = cause; throw cause;}
-                  finally {workspace.close(stopped, failure);}
+                  const observe = checked(targetResumeRuntime.clientRecordStoppedNodeTargetReadResume(journal, opened,
+                    (use: (access: TargetResumeStopAccess) => unknown) => {
+                      workspace.begin(stopped);
+                      let failure: unknown;
+                      try {
+                        const fund = bindNodeJournalReadFunding(workspace, stopped);
+                        const current = () => {
+                          assertProjectRuntime();
+                          selectedJournalOwner.assertCurrent();
+                          local.publisher.authorityInScope();
+                          return hostConnection(stopped);
+                        };
+                        return use({current, fund_body: fund.body, fund_run: fund.run, fund_nested: fund.nested,
+                          fund_construction: fund.construction, fund_submission: fund.submission});
+                      } catch (cause) {failure = cause; throw cause;}
+                      finally {workspace.close(stopped, failure);}
+                    }, clock, commitTimedOut, signal.aborted));
+                  return observe ? observeRun(stopped) : Promise.resolve();
                 });
                 retained = true;
               }}});

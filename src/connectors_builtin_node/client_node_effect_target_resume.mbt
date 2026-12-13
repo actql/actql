@@ -659,8 +659,33 @@ pub fn client_node_active_source_approval_current(
 pub fn client_record_stopped_node_target_read_resume(
   journal : @node_journal.Journal,
   opened : ClientNodeTargetReadResume,
+  with_workspace : (
+    (ClientNodeEffectJournalAccess) -> Result[
+      Unit,
+      ClientNodeEffectResolutionIssue,
+    ],
+  ) -> Result[Unit, ClientNodeEffectResolutionIssue],
+  clock : () -> Int64,
+  commit_timed_out : Bool,
+  interrupted : Bool,
+) -> Result[Bool, ClientNodeEffectResolutionIssue] {
+  if !commit_timed_out && !interrupted {
+    return Ok(true)
+  }
+  with_workspace(access => {
+    record_stopped_node_read_resume(
+      journal, opened, access, clock, commit_timed_out,
+    )
+  }).map(_ => !commit_timed_out)
+}
+
+///|
+fn record_stopped_node_read_resume(
+  journal : @node_journal.Journal,
+  opened : ClientNodeTargetReadResume,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
+  commit_timed_out : Bool,
 ) -> Result[Unit, ClientNodeEffectResolutionIssue] {
   let input = opened.input
   let target = {
@@ -674,23 +699,42 @@ pub fn client_record_stopped_node_target_read_resume(
   let mut issue = None
   let outcome = journal.commit_run_write(
     rows => {
-      let proposed = read_node_closed_read_checkpoint(
-        rows.record_reader(),
+      let reader = rows.record_reader()
+      let closed = read_node_closed_read_checkpoint(
+        reader,
         target,
         @publication_host.ExactResumeBinding(input.resume_binding),
         access,
-      ).bind(closed => {
-        guard closed is Some((original, kind)) && kind == opened.kind else {
-          return Err(Changed)
+      )
+      let proposed = match closed {
+        Ok(Some((original, kind))) if kind == opened.kind => {
+          let fund = (bytes, nodes, depth) => {
+            access.fund_output(bytes, nodes, depth)
+          }
+          let settled = if commit_timed_out {
+            original.prepare_stopped_read_resume(
+              input.intent_id,
+              input.claim,
+              clock(),
+              fund,
+            )
+          } else {
+            original.prepare_cancelled_read_resume(
+              input.intent_id,
+              input.claim,
+              clock(),
+              node_checkpoint_reader(reader, access),
+              Changed,
+              access.submission_decoder(),
+              fund,
+            )
+          }
+          settled.map_err(cause => Resolution(cause))
         }
-        original
-        .prepare_stopped_read_resume(input.intent_id, input.claim, clock(), (
-          bytes,
-          nodes,
-          depth,
-        ) => access.fund_output(bytes, nodes, depth))
-        .map_err(cause => Resolution(cause))
-      })
+        Ok(_) | Err(Changed) if !commit_timed_out => Ok(None)
+        Ok(_) => Err(Changed)
+        Err(issue) => Err(issue)
+      }
       match proposed {
         Ok(plan) => plan
         Err(failure) => {

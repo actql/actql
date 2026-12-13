@@ -6480,7 +6480,7 @@ pub fn client_record_node_run_pre_dispatch_refusal(@journal.Journal, @run_public
 
 pub fn client_record_node_values_debug_boundary(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCombinedDebugTaskBoundary) -> Bool
 
-pub fn client_record_stopped_node_target_read_resume(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64) -> Result[Unit, ClientNodeEffectResolutionIssue]
+pub fn client_record_stopped_node_target_read_resume(@journal.Journal, ClientNodeTargetReadResume, ((ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]) -> Result[Unit, ClientNodeEffectResolutionIssue], () -> Int64, Bool, Bool) -> Result[Bool, ClientNodeEffectResolutionIssue]
 
 pub fn client_recover_node_effect_progress(ClientNodeEffectOpenedResume, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
 
