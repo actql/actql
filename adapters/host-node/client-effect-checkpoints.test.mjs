@@ -18,8 +18,7 @@ import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-p
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
 import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.fixture.mjs';
 import {installedEffectSettlements, installedHostShutdown} from './embedded-local-lifecycle.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 
@@ -42,16 +41,20 @@ test('Host first close joins the original pre-dispatch Effect resume Store reade
   const root = await mkdtemp(join(tmpdir(), 'actql-effect-reader-close-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const directory = join(root, 'pending-publication');
-  store = await openLocalPublicationStore({directory, storeAuthorityCid: cid('a'),
+  store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
-    maxContractNodes: 4096, maxContractDepth: 64}, createPublicationContractControlFixture());
+    maxContractNodes: 4096, maxContractDepth: 64}, {privateEvidence: true});
   const wire = '{"answer":{"nullable":false,"type":"string"}}';
   const identity = 'sha256:' + createHash('sha256').update(wire).digest('hex');
-  await store.putSemantic(wire, identity);
-  const selected = join(directory, 'contracts', identity.slice(7) + '.json');
+  const holding = cid('a');
+  const prepared = await store.preparePrivateEvidence('effect_capture', wire, identity);
+  await store.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
+    namespace: 'publication-private', holding_cid: holding, manifest_cid: identity,
+    objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}]}, [prepared.prepared]);
+  const selected = join(directory, 'publication', 'objects', prepared.physicalCid.slice(7));
   fsPromises.open = async function(path, ...args) {
     const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
-    if (path === selected) {
+    if (path === selected && originalFd === undefined) {
       originalFd = handle;
       const stat = handle.stat;
       handle.stat = async function(...args) {
@@ -64,7 +67,7 @@ test('Host first close joins the original pre-dispatch Effect resume Store reade
   syncBuiltinESMExports();
   const flights = new Map(), values = flights.values;
   flights.values = function() {drainEntered.resolve(); return Reflect.apply(values, this, []);};
-  readFlight = store.readSemanticBytes(identity, false);
+  readFlight = store.readPrivateEvidence('effect_capture', identity, holding);
   flights.set('original-resume', readFlight);
   readFlight.finally(() => flights.delete('original-resume')).catch(() => {});
   const lifecycle = installedEffectSettlements();
@@ -81,7 +84,7 @@ test('Host first close joins the original pre-dispatch Effect resume Store reade
   if (boundary.kind === 'failed') {
     const original = boundary.error.cleanupErrors?.find(item => item.owner === 'store')?.error;
     t.diagnostic(JSON.stringify({code: boundary.error.code,
-      storeCode: original?.code, semanticReaders: original?.cleanupDiagnostic?.resources?.semanticReaders}));
+      storeCode: original?.code}));
     throw boundary.error;
   }
   assert.equal(boundary.kind, 'joined');
