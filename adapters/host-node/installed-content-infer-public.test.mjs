@@ -11,11 +11,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
-import {scopedModelHolding} from '../../scripts/fixtures/model-custody-fixture.mjs';
+import {readCombinedModelEvidence} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {createGeneratedContentFixture} from './fixtures/generated-content.fixture.mjs';
 import {openContentCommandHost} from './fixtures/content-command-host.fixture.mjs';
@@ -267,8 +264,10 @@ test(`public ${entrance} typed Content INFER: ${scenario}`, async t => {
         return true;
       });
     }}];
+  const succeeds = scenario === 'exact bytes' || scenario === 'cleanup retry';
+  // The evidence cases exercise a Source-and-Model installation without an Effect site.
   const host = await openContentCommandHost({scratch, generated,
-    keys: generateKeyPairSync('ed25519'), entrance,
+    keys: generateKeyPairSync('ed25519'), entrance, installEffects: !succeeds,
     modelInstallation: installation, llm: {transport: modelTransport}, hostCapacityPolicy});
   t.after(host.close);
   const check = await host.client.check(program(), {kind: 'program', scope: 'bound_input'});
@@ -280,7 +279,6 @@ test(`public ${entrance} typed Content INFER: ${scenario}`, async t => {
     throw error;
   });
   const final = await run.wait({signal: AbortSignal.timeout(15000)});
-  const succeeds = scenario === 'exact bytes' || scenario === 'cleanup retry';
   if (!succeeds) {
     assert.equal(final.status, 'failed', inspect({final, events: host.events}, {depth: 10}));
     assert.equal(final.control.physical_stop, 'confirmed');
@@ -323,51 +321,32 @@ test(`public ${entrance} typed Content INFER: ${scenario}`, async t => {
   await host.close();
   assert.equal(physicalReleased, true);
   assert.ok(cleanups >= (scenario === 'cleanup retry' ? 2 : 1));
-  // Read the actual encrypted private Store after the physical Host is closed.
-  // The expected holding preimage comes from the original journal attempt,
-  // never the product's holding-key or attachment evidence generator.
+  // Check the encrypted evidence after closing the Host. The fixture checks
+  // each canonical preimage against the same journaled physical attempt.
   const stateRoot = join(scratch.path, 'host');
   const storeAuthorityCid = `sha256:${createHash('sha256').update(JSON.stringify({
-    version: 'actql-local-store-owner/0.1', root: stateRoot,
+    version: 'actql-local-store-owner/0.1', root: join(stateRoot, 'source', 'results'),
     principalId: userInfo().username})).digest('hex')}`;
-  const key = await loadPrivateEvidenceKey(join(stateRoot, 'checkpoints'));
-  const evidenceStore = await openLocalPublicationStore({
-    directory: join(stateRoot, 'publication'), storeAuthorityCid,
-    capacityBytes: 512 * 1024 * 1024, maxObjectBytes: 1048576,
-    maxObjects: 10000, maxContractNodes: 10000, maxContractDepth: 64,
-    privateEvidenceKey: key.key,
-  }, createPublicationContractControlFixture());
-  key.key.fill(0);
-  try {
-    const saved = {};
-    for (const role of ['model_attachment_admission', 'model_slot_capture', 'model_dispatch_authority']) {
-      const holdingCid = scopedModelHolding(stateRoot, run.ref.runDefinitionCid, storeAuthorityCid, role);
-      const holding = await evidenceStore.inspectPhysicalHolding(holdingCid);
-      assert.ok(holding, `${role} survives Model and Host cleanup`);
-      saved[role] = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(
-        await evidenceStore.readPrivateEvidence(role, holding.manifest_cid, holdingCid)));
-      const {self_cid: actualCid, ...body} = saved[role];
-      assert.equal(actualCid, cid(body), 'independent canonical preimage matches stored evidence');
-      assert.equal(actualCid, holding.manifest_cid);
-    }
-    const record = saved.model_attachment_admission;
-    const captured = saved.model_slot_capture;
-    const originalContent = JSON.parse(generated.description.wire);
-    assert.deepEqual(record.attachments, [{
-      role: 'document', item: -1, content_ref_cid: originalContent.content_ref_cid,
-      content_cid: `sha256:${createHash('sha256').update('id\n').digest('hex')}`,
-      media_input_cid: installation.dependencyBodies[3].cid,
-      policy_cid: originalContent.metadata.effective_data_policy_cid,
-      media_type: 'text/csv', size_bytes: 3, classification: 'internal',
-      region: 'fixture-region', egress_scope_cid: token('a'), pages: null, frames: null,
-      complete: true, transfer_method: 'inline_bytes',
-    }]);
-    assert.equal(record.slot_cid, captured.slot_cid);
-    assert.equal(record.model_task_cid, captured.model_task_cid);
-    assert.equal(record.fixed_request_cid, captured.fixed_request_cid);
-    assert.equal(record.authority_evidence_cid, saved.model_dispatch_authority.self_cid);
-    assert.deepEqual(captured.attachment_admission_cids, [record.self_cid]);
-  } finally { await evidenceStore.close(); }
+  const saved = readCombinedModelEvidence(stateRoot, run.ref.runDefinitionCid,
+    storeAuthorityCid, ['model_attachment_admission', 'model_slot_capture', 'model_dispatch_authority']);
+  const record = saved.get('model_attachment_admission');
+  const captured = saved.get('model_slot_capture');
+  const authority = saved.get('model_dispatch_authority');
+  const originalContent = JSON.parse(generated.description.wire);
+  assert.deepEqual(record.attachments, [{
+    role: 'document', item: -1, content_ref_cid: originalContent.content_ref_cid,
+    content_cid: `sha256:${createHash('sha256').update('id\n').digest('hex')}`,
+    media_input_cid: installation.dependencyBodies[3].cid,
+    policy_cid: originalContent.metadata.effective_data_policy_cid,
+    media_type: 'text/csv', size_bytes: 3, classification: 'internal',
+    region: 'fixture-region', egress_scope_cid: token('a'), pages: null, frames: null,
+    complete: true, transfer_method: 'inline_bytes',
+  }]);
+  assert.equal(record.slot_cid, captured.slot_cid);
+  assert.equal(record.model_task_cid, captured.model_task_cid);
+  assert.equal(record.fixed_request_cid, captured.fixed_request_cid);
+  assert.equal(record.authority_evidence_cid, cid(authority));
+  assert.deepEqual(captured.attachment_admission_cids, [cid(record)]);
   await generated.store.retirePhysicalHolding(generated.holding.holding_cid);
   scratch.passed();
 });

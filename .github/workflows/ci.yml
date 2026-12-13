@@ -1712,6 +1712,14 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/local-checkpoint-answer.actual.test.mjs adapters/host-node/local-checkpoint-authority.actual.test.mjs
+      - name: Test retained Model attachment evidence after Host close
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: >-
+          node scripts/local-checks.mjs test node --
+          --test-name-pattern '^public (Local|HTTPS) typed Content INFER: (exact bytes|cleanup retry)$'
+          adapters/host-node/installed-content-infer-public.test.mjs
       - name: Test distribution caller source-response-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
