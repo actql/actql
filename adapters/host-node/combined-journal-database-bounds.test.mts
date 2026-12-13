@@ -311,7 +311,7 @@ test('combined Journal Current refusal precedes row and argument access without 
     return {namespace: 'client_runs', key: 'missing'};
   }};
   try {
-    for (let index = 0; index < 32; index++) {
+    for (let index = 0; index < 5001; index++) {
       assert.equal(original.store.read(rows => rows.observe(target)), undefined);
     }
     const before = reads;

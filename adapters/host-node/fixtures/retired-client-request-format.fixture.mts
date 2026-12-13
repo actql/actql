@@ -891,3 +891,27 @@ export function bindStandaloneObservation(database: Parameters<typeof openClient
     },
   };
 }
+
+export const operationDescriptors = Object.getOwnPropertyDescriptors;
+const operationDefineProperties = Object.defineProperties;
+export const operationKeys = Reflect.ownKeys;
+const operationFreeze = Object.freeze;
+
+export function guardJournalCurrentness<Journal extends object>(journal: Journal, assertCurrent?: Parameters<typeof boundedPrimarySql>[3]): Journal {
+  if (assertCurrent === undefined) return journal;
+  // Every new operation checks its same installed original. Completed calls
+  // retain no lifetime issuance debt; their own finite input/SQL work remains
+  // bounded at each actual consumer. Cleanup is always reachable below.
+  const enter = () => {assertCurrent();};
+  const descriptors = operationDescriptors(journal);
+  for (const name of operationKeys(descriptors)) {
+    const field = descriptors[name as keyof typeof descriptors], original = field.value;
+    // These are the fixed authored Owner's own methods, not caller DATA.
+    // Cleanup remains reachable without operation/SQL credit or currentness.
+    if (typeof original !== 'function' || name === 'close' || name === 'closeObservationStorage') continue;
+    field.value = name === 'admitOrLookupDefinition'
+      ? async function () { enter(); return applyOriginal(original, journal, arguments); }
+      : function () { enter(); return applyOriginal(original, journal, arguments); };
+  }
+  return operationFreeze(operationDefineProperties({}, descriptors)) as Journal;
+}

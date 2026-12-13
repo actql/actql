@@ -16,7 +16,7 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {clientSourceOperationStorage} from './client-source-operation.mjs';
-import {fail, applyOriginal, operationDescriptors, operationKeys, guardJournalCurrentness,
+import {fail, applyOriginal,
   createJournalPrimaryConnection, createJournalObservationConnection, type JournalSqlConnection} from './client-request-journal-sql.mjs';
 import {admission, admissionEvidenceShape, assertKeyedInventoryRequest, assertSourceInventory, checkedIdentity, checkedRunDefinition,
   cid, instant, logicalPlanOriginalShape, retainedIdentity, retainedRunDefinition, retainedRunFacts,
@@ -27,7 +27,7 @@ import {admission, admissionEvidenceShape, assertKeyedInventoryRequest, assertSo
   explanationReadSelection, probeJournalExplanation, readJournalExplanation,
   insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
   type InteractivePhysicalStart, type SampleStartClaim} from './client-request-journal-records.mjs';
-import {bindStandaloneObservation, snapshotStandaloneJournalConfiguration, explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable, admitJournalDirectory, columns, selectColumns, initializeJournalPrimaryStorage, validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody, assertJournalIntentCustody, assertJournalCancellationCustody}
+import {operationDescriptors, operationKeys, guardJournalCurrentness, bindStandaloneObservation, snapshotStandaloneJournalConfiguration, explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable, admitJournalDirectory, columns, selectColumns, initializeJournalPrimaryStorage, validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody, assertJournalIntentCustody, assertJournalCancellationCustody}
   from './fixtures/retired-client-request-format.fixture.mjs';
 import {syncDirectory} from './client-request-journal-format.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
