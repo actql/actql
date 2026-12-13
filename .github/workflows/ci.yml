@@ -2143,6 +2143,12 @@ jobs:
         run: node adapters/connectors/salesforce/test/run-computation-probe.mjs
       - name: Refuse a stale Salesforce Effect resume after a restart
         run: node --test adapters/connectors/salesforce/test/installed-salesforce-effect-lease.test.mjs
+      - name: Test Effect cleanup and saved response recovery
+        run: >-
+          node --test --test-concurrency=1
+          adapters/connectors/salesforce/test/installed-salesforce-effect-authorization-custody.test.mjs
+          adapters/host-node/combined-effect-stop-and-receipt-recovery.test.mjs
+          adapters/host-node/client-published-state-reader-cleanup.test.mjs
       - name: Test saved GCS Effect response authorization
         run: |
           moon build --target js --release --frozen src/connectors/gcs/host_node

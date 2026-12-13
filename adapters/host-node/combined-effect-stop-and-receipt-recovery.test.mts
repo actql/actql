@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+import {join} from 'node:path';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
+import test from 'node:test';
+import type {RunReference} from '../../packages/sdk/index.mjs';
+import {observeLegacyModelDatabaseOpens} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+
+const cleanup = new URL('./client-dispatch-cleanup.mjs', import.meta.url).href;
+let observeReceipt: ((receipt: object) => void) | undefined;
+const receiver = import.meta.url + '?stop-receipt-probe';
+// Observe the original receipt at the proof boundary; the real check and the
+// real Journal write still run in the installed Host.
+const hooks = registerHooks({resolve(specifier, context, next) {
+  const resolved = next(specifier, context);
+  return resolved.url === cleanup && context.parentURL !== receiver
+    ? {...resolved, url: receiver, shortCircuit: true} : resolved;
+}, load(url, context, next) {
+  if (url !== receiver) return next(url, context);
+  return {format: 'module', shortCircuit: true, source: `
+    import {matchesSettledDispatchExecution as original} from ${JSON.stringify(cleanup)};
+    export * from ${JSON.stringify(cleanup)};
+    export function matchesSettledDispatchExecution(receipt, execution) {
+      const matches = original(receipt, execution);
+      if (matches) exportsToTest.observe(receipt);
+      return matches;
+    }
+    export const exportsToTest = {observe() {}};
+  `};
+}});
+const {exportsToTest} = await import(receiver) as {exportsToTest: {observe(receipt: object): void}};
+exportsToTest.observe = receipt => observeReceipt?.(receipt);
+const {approveHeldSet, readComputeEffectInstallation, waitFor} =
+  await import('../connectors/salesforce/test/read-compute-effect.fixture.mjs');
+const {effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-effect.fixture.mjs');
+hooks.deregister();
+
+type Setup = Awaited<ReturnType<typeof readComputeEffectInstallation>>;
+const firstId = 'a00000000000001';
+const secondId = 'a00000000000002';
+const deadline = () => AbortSignal.timeout(10_000);
+const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+const journalPath = (setup: Setup) => join(setup.root, 'state', stateDirectory, journalDatabaseFile);
+function binding(values: unknown[], position: number): unknown {
+  const first = values[0];
+  return typeof first === 'object' && first !== null
+    ? Reflect.get(first, `?${position}`) : values[position - 1];
+}
+
+function retainedEffectEvidence(setup: Setup) {
+  const journal = new DatabaseSync(journalPath(setup), {readOnly: true});
+  try {
+    return journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('client_effect_ledger_entries', 'client_effect_custody',
+        'client_effect_response_meta', 'client_effect_response_bytes', 'client_effect_row_receipt')
+      ORDER BY namespace, record_key`).all();
+  } finally {journal.close();}
+}
+
+async function prepareApprovedEffect(setup: Setup, nonce: string, ids = [firstId]): Promise<RunReference> {
+  const program = JSON.stringify(effectProgram({save: {update: {
+    target: 'connector://crm-main/Test_Record__c', mapping: setup.mappingRef,
+    from: {result: 'rows'}, id: 'id', set: {Name: {field: 'id'}},
+  }}}, ids.map(id => ({id}))));
+  const first = await setup.openHost();
+  const client = await first.as('owner-token');
+  const run = await client.startSource(program, {
+    format: 'json', submissionRef: client.newSubmission({nonce}), signal: deadline(),
+  });
+  await waitFor(async () => (await run.status({signal: deadline()})).status === 'waiting_checkpoint');
+  await approveHeldSet(first, run);
+  assert.equal(setup.writes().length, 0);
+  await first.close();
+  return run.ref;
+}
+
+test('a failed Effect stop write retries the original receipt without sending the Effect again', async t => {
+  const setup = await readComputeEffectInstallation(t);
+  t.after(observeLegacyModelDatabaseOpens(journalPath(setup)));
+  const ref = await prepareApprovedEffect(setup, 'effect-stop-receipt');
+  const proofs: object[] = [];
+  observeReceipt = receipt => proofs.push(receipt);
+  t.after(() => { observeReceipt = undefined; });
+  const failure = new Error('Effect stop observation write failed');
+  const write = StatementSync.prototype.run;
+  const rejected: object[] = [];
+  let block = true;
+  t.mock.method(StatementSync.prototype, 'run', function(this: StatementSync, ...args: unknown[]) {
+    const namespace = binding(args, 1);
+    if (block && this.sourceSQL === localSqliteFormat.replaceRecord &&
+        namespace === 'client_submitted_intents' && proofs.length > 0) {
+      rejected.push(proofs.at(-1)!);
+      throw failure;
+    }
+    return Reflect.apply(write, this, args);
+  });
+  type CleanupHandle = {retry(): Promise<unknown>; status(): {pending: readonly string[]}};
+  let cleanupHandle: CleanupHandle | undefined;
+  let before: number;
+  try {
+    const host = await setup.openHost();
+    await waitFor(() => rejected.length > 0);
+    assert.equal(setup.writes().length, 1);
+    before = setup.org.seen.length;
+    await assert.rejects(host.close(), error => {
+      const pending = error as {code?: string; cleanupHandle?: CleanupHandle;
+        cleanupPending?: boolean; pendingRefs?: readonly RunReference[]};
+      assert.equal(pending.code, 'ClientDispatchCleanupPending');
+      assert.equal(pending.cleanupPending, true);
+      assert.deepEqual(pending.pendingRefs, [ref]);
+      assert.ok(pending.cleanupHandle);
+      cleanupHandle = pending.cleanupHandle;
+      return true;
+    });
+  } finally {block = false;}
+  const prior = proofs.length;
+  await cleanupHandle!.retry();
+  assert.deepEqual(cleanupHandle!.status().pending, []);
+  assert.ok(proofs.length > prior, 'retry returned the retained proof to the stop observer');
+  const original = rejected[0];
+  assert.ok(proofs.every(proof => proof === original), 'all attempts use the same physical stop receipt');
+  assert.equal(setup.org.seen.length, before, 'cleanup does not reacquire or send provider work');
+  const reopened = await setup.openHost();
+  const run = await (await reopened.as('owner-token')).attach(ref);
+  assert.deepEqual(run.ref, ref);
+  const done = await run.wait({signal: deadline()});
+  assert.equal(done.status, 'succeeded');
+  assert.equal(done.control?.physical_stop, 'confirmed');
+  assert.deepEqual(await run.result('answer').all(), [{id: firstId}]);
+  assert.equal(setup.writes().length, 1);
+  await reopened.close();
+});
+
+test('two Effect evidence read failures retain the original uncertainty without another send', async t => {
+  const setup = await readComputeEffectInstallation(t, {org: {loseReplyAfterApply: [2]}});
+  t.after(observeLegacyModelDatabaseOpens(journalPath(setup)));
+  const ref = await prepareApprovedEffect(setup, 'effect-receipt-read-retry', [firstId, secondId]);
+  const first = await setup.openHost();
+  const run = await (await first.as('owner-token')).attach(ref);
+  const uncertain = await run.wait({signal: deadline()});
+  assert.equal(uncertain.status, 'needs_reconciliation');
+  assert.deepEqual(setup.org.records()!.slice(0, 2).map(record => record.Name), [firstId, secondId],
+    'the provider applied the second request before losing its reply');
+  assert.equal(setup.writes().length, 2);
+  await first.close();
+  const custody = await setup.heldObjects();
+  assert.ok(custody['effect-input'].length > 0);
+  const evidence = retainedEffectEvidence(setup);
+  assert.ok(evidence.some(record => record.namespace === 'client_effect_row_receipt'),
+    'the earlier applied row still has its receipt');
+  const reads: string[] = [];
+  const read = StatementSync.prototype.get;
+  let failNext = false;
+  t.mock.method(StatementSync.prototype, 'get', function(this: StatementSync, ...args: unknown[]) {
+    // A reply lost on the wire has no saved body. The evidence reader must
+    // first look up that dispatch's response metadata before it can know this.
+    if (failNext && this.sourceSQL === localSqliteFormat.observeRecord &&
+        binding(args, 1) === 'client_effect_response_meta') {
+      failNext = false;
+      const key = binding(args, 2);
+      assert.ok(typeof key === 'string');
+      reads.push(key);
+      throw new Error('Effect response evidence read failed');
+    }
+    return Reflect.apply(read, this, args);
+  });
+  const reopened = await setup.openHost();
+  const attached = await (await reopened.as('owner-token')).attach(ref);
+  assert.deepEqual(attached.ref, ref);
+  const original = await attached.status({signal: deadline()});
+  assert.equal(original.status, uncertain.status);
+  assert.equal(original.result_available, false);
+  const assertRetained = async () => {
+    assert.deepEqual(await setup.heldObjects(), custody);
+    assert.deepEqual(retainedEffectEvidence(setup), evidence);
+    assert.equal(setup.writes().length, 2);
+  };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    failNext = true;
+    await assert.rejects(attached.reconcile({signal: deadline()}), {code: 'ClientHostFailure'});
+    assert.equal(reads.length, attempt, 'the physical evidence read reached the injected fault');
+    assert.deepEqual(await attached.status({signal: deadline()}), original);
+    await assertRetained();
+  }
+  assert.deepEqual(reads, [reads[0], reads[0]], 'both retries read the original evidence');
+  assert.ok(!evidence.some(record => record.namespace === 'client_effect_response_meta' && record.record_key === reads[0]),
+    'the failed lookup names the dispatch whose provider reply was lost');
+  assert.deepEqual(await attached.reconcile({signal: deadline()}), original);
+  await reopened.close();
+  const final = await setup.openHost();
+  const retained = await (await final.as('owner-token')).attach(ref);
+  assert.deepEqual(retained.ref, ref);
+  assert.deepEqual(await retained.status({signal: deadline()}), original);
+  await assertRetained();
+  await final.close();
+});
