@@ -4,6 +4,14 @@ package "actql/actql/client_sdk/export"
 // Values
 pub fn bind_run_observation(JsonData, NodeObservationTransport, NodeObservationProjection) -> NodeRunObservationMethods
 
+pub fn control_response_wire_limit() -> Int32
+
+pub fn count_control_response_bytes(Double, Double, Double) -> Double
+
+pub fn resource_response_wire_limit(Int32) -> Int32
+
+pub fn review_response_wire_limit(Int32) -> Int32
+
 // Errors
 
 // Types and methods
