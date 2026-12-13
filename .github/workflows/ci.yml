@@ -991,8 +991,12 @@ jobs:
       - name: Test original holder terminal facade
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: node --test packages/coordinator-core/holder-terminal.test.mjs
-      - name: Test non-destructive SQLite format inspection
+      - name: Build runtime packages without prebuilt bundles
+        id: cold-runtime-preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        run: node scripts/test-runtime-package-build.mjs
+      - name: Test non-destructive SQLite format inspection
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-common/sqlite-format-inspection.test.mjs adapters/host-node/ordinary-host-journal.test.mjs
       - name: Test bounded Journal preparation and execution
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
@@ -1001,7 +1005,7 @@ jobs:
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run check:checkpoint-runtime
       - name: Test operation authorization and unchanged Run observations
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: npm run test:host-observations
       - name: Test the installed Node CREATE read grant
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
@@ -1041,10 +1045,6 @@ jobs:
       - name: Test original Model registration and material inventories
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-node/installed-model-registration-snapshot.test.mjs adapters/host-node/request-model-material-resources.test.mjs
-      - name: Build runtime packages without prebuilt bundles
-        id: cold-runtime-preparation
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
-        run: node scripts/test-runtime-package-build.mjs
       - name: Test actual bound connector initialization and cleanup
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         # Reuse the ordinary Local build above; external provider I/O is loopback-only.
