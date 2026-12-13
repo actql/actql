@@ -11,25 +11,6 @@ type NodeInspectOriginal
 priv type NodeInspectState
 
 ///|
-#external
-type NodeInspectOutcome
-
-///|
-extern "js" fn await_node_inspect_value(
-  action : () -> @js_async.Promise[NodeInspectValue],
-  done : (NodeInspectValue) -> Unit,
-  refused : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] =
-  #|async (action, done, refused) => {
-  #|  let value;
-  #|  try { value = await action(); } catch (cause) { refused(cause); return; }
-  #|  done(value);
-  #|}
-
-///|
-extern "js" fn node_inspect_allowed(value : NodeInspectValue) -> Bool = "(value) => value === true"
-
-///|
 extern "js" fn node_inspect_lookup(
   lookup : () -> NodeInspectOriginal,
   found : (NodeInspectOriginal) -> NodeInspectOriginal?,
@@ -82,26 +63,7 @@ extern "js" fn node_inspect_success(
   authorization : String,
   state : NodeInspectState,
   snapshot_cid : String,
-) -> NodeInspectOutcome = "(original, prepared, authorization, state, snapshotCid) => ({original, prepared, authorization, state, snapshotCid})"
-
-///|
-extern "js" fn node_inspect_failure(
-  cause : @node_journal.HostError,
-) -> NodeInspectOutcome = "(cause) => ({failure: cause})"
-
-///|
-extern "js" fn node_inspect_error(code : String) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
-
-///|
-async fn node_inspect_await(
-  action : () -> @js_async.Promise[NodeInspectValue],
-) -> Result[NodeInspectValue, @node_journal.HostError] {
-  @node_journal.await_host(
-    (done, refused) => await_node_inspect_value(action, done, refused),
-    cause => cause,
-    node_inspect_error("ClientOperationUnavailable"),
-  )
-}
+) -> @node_journal.HostOperationOutcome = "(original, prepared, authorization, state, snapshotCid) => ({original, prepared, authorization, state, snapshotCid})"
 
 ///|
 #export_name("clientNodeInspectRun")
@@ -112,14 +74,20 @@ pub fn client_node_inspect_run(
   require_current : () -> Unit,
   lookup : () -> NodeInspectOriginal,
   observe : () -> @js_async.Promise[NodeInspectValue],
-) -> @js_async.Promise[NodeInspectOutcome] {
+) -> @js_async.Promise[@node_journal.HostOperationOutcome] {
   @js_async.Promise::from_async(() => {
     let ports : @publication_host.ClientInspectPorts[
       NodeInspectOriginal,
       NodeInspectState,
       @node_journal.HostError,
     ] = {
-      authorize: () => node_inspect_await(authorize).map(node_inspect_allowed),
+      authorize: () => {
+        @node_journal.await_value(
+          authorize,
+          cause => cause,
+          @node_journal.coded_error("ClientOperationUnavailable"),
+        ).map(@node_journal.is_true)
+      },
       require_current: () => @node_journal.attempt(require_current),
       lookup: () => {
         @node_journal.attempt(() => {
@@ -136,7 +104,11 @@ pub fn client_node_inspect_run(
         })
       },
       observe: () => {
-        node_inspect_await(observe).bind(raw => {
+        @node_journal.await_value(
+          observe,
+          cause => cause,
+          @node_journal.coded_error("ClientOperationUnavailable"),
+        ).bind(raw => {
           @node_journal.attempt(() => {
             let owners = node_inspect_owners(
               raw,
@@ -173,10 +145,10 @@ pub fn client_node_inspect_run(
           selection.snapshot_cid,
         )
       Err(RunObservationAccessDenied) =>
-        node_inspect_failure(node_inspect_error("RunObservationAccessDenied"))
+        @node_journal.operation_refusal("RunObservationAccessDenied")
       Err(ClientOperationUnavailable) =>
-        node_inspect_failure(node_inspect_error("ClientOperationUnavailable"))
-      Err(InspectHostFailure(cause)) => node_inspect_failure(cause)
+        @node_journal.operation_refusal("ClientOperationUnavailable")
+      Err(InspectHostFailure(cause)) => @node_journal.operation_failure(cause)
     }
   })
 }

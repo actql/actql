@@ -7,22 +7,6 @@ type NodeRunPlanOriginal
 type NodeRunPlanWires
 
 ///|
-#external
-type NodeRunPlanOutcome
-
-///|
-extern "js" fn await_run_plan_authority(
-  authorize : () -> @js_async.Promise[Bool],
-  done : (Bool) -> Unit,
-  refused : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] =
-  #|async (authorize, done, refused) => {
-  #|  let allowed;
-  #|  try { allowed = await authorize(); } catch (cause) { refused(cause); return; }
-  #|  done(allowed === true);
-  #|}
-
-///|
 extern "js" fn node_run_plan_wires(
   data : NodeRunPlanWires,
   transfer : (Int32, String?, String?) -> @publication_host.ClientStoredRunPlanWires,
@@ -66,20 +50,9 @@ extern "js" fn node_run_plan_lookup(
   #|}
 
 ///|
-extern "js" fn node_run_plan_success(wire : String) -> NodeRunPlanOutcome = "(wire) => ({wire})"
-
-///|
-extern "js" fn node_run_plan_failure(
-  cause : @node_journal.HostError,
-) -> NodeRunPlanOutcome = "(cause) => ({failure: cause})"
-
-///|
-extern "js" fn node_run_plan_error(code : String) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
-
-///|
-extern "js" fn node_run_plan_type_error(
-  message : String,
-) -> @node_journal.HostError = "(message) => new TypeError(message)"
+extern "js" fn node_run_plan_success(
+  wire : String,
+) -> @node_journal.HostOperationOutcome = "(wire) => ({wire})"
 
 ///|
 fn node_stored_plan_error(
@@ -87,12 +60,12 @@ fn node_stored_plan_error(
 ) -> @node_journal.HostError {
   match issue {
     InvalidOriginal =>
-      node_run_plan_type_error("Invalid Client original plan evidence")
+      @node_journal.type_error("Invalid Client original plan evidence")
     ForeignPlan =>
-      node_run_plan_type_error("Foreign Client original plan evidence")
+      @node_journal.type_error("Foreign Client original plan evidence")
     InvalidCompiledPlan | InvalidLogicalMap =>
-      node_run_plan_error("MoonBitHostFailure")
-    ForeignLogicalMap => node_run_plan_error("RunHostOriginalMapRejected")
+      @node_journal.coded_error("MoonBitHostFailure")
+    ForeignLogicalMap => @node_journal.coded_error("RunHostOriginalMapRejected")
   }
 }
 
@@ -105,7 +78,7 @@ pub fn client_node_read_stored_run_plan(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> NodeRunPlanOutcome {
+) -> @node_journal.HostOperationOutcome {
   match
     @publication_host.client_read_stored_run_plan_wire(
       bind_node_run_plan_wires(original),
@@ -114,7 +87,7 @@ pub fn client_node_read_stored_run_plan(
       (max_bytes, max_nodes, max_depth),
     ) {
     Ok(wire) => node_run_plan_success(wire)
-    Err(issue) => node_run_plan_failure(node_stored_plan_error(issue))
+    Err(issue) => @node_journal.operation_failure(node_stored_plan_error(issue))
   }
 }
 
@@ -130,17 +103,17 @@ pub fn client_node_read_run_plan(
   authorize : () -> @js_async.Promise[Bool],
   live : () -> Unit,
   lookup : () -> NodeRunPlanOriginal,
-) -> @js_async.Promise[NodeRunPlanOutcome] {
+) -> @js_async.Promise[@node_journal.HostOperationOutcome] {
   @js_async.Promise::from_async(() => {
     let ports : @publication_host.ClientRunPlanReadPorts[
       @node_journal.HostError,
     ] = {
       authorize: () => {
-        @node_journal.await_host(
-          (done, refused) => await_run_plan_authority(authorize, done, refused),
+        @node_journal.await_value(
+          authorize,
           cause => cause,
-          node_run_plan_error("ClientOperationUnavailable"),
-        )
+          @node_journal.coded_error("ClientOperationUnavailable"),
+        ).map(@node_journal.is_true)
       },
       require_live: () => @node_journal.attempt(live),
       read_journal: () => {
@@ -167,16 +140,14 @@ pub fn client_node_read_run_plan(
       ) {
       Ok(wire) => node_run_plan_success(wire)
       Err(RunObservationAccessDenied) =>
-        node_run_plan_failure(node_run_plan_error("RunObservationAccessDenied"))
+        @node_journal.operation_refusal("RunObservationAccessDenied")
       Err(ClientOperationUnavailable) =>
-        node_run_plan_failure(node_run_plan_error("ClientOperationUnavailable"))
+        @node_journal.operation_refusal("ClientOperationUnavailable")
       Err(InvalidClientHostRunPlanView) =>
-        node_run_plan_failure(
-          node_run_plan_error("InvalidClientHostRunPlanView"),
-        )
+        @node_journal.operation_refusal("InvalidClientHostRunPlanView")
       Err(StoredPlan(issue)) =>
-        node_run_plan_failure(node_stored_plan_error(issue))
-      Err(RunPlanHostFailure(cause)) => node_run_plan_failure(cause)
+        @node_journal.operation_failure(node_stored_plan_error(issue))
+      Err(RunPlanHostFailure(cause)) => @node_journal.operation_failure(cause)
     }
   })
 }

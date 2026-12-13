@@ -129,19 +129,9 @@ const NODE_WAIT_OBSERVATION_INTERVAL_MS : Int32 = 100
 extern "js" fn node_wait_state_wire(state : NodeWaitState) -> String = "(state) => JSON.stringify(state)"
 
 ///|
-#external
-type NodeWaitOutcome
-
-///|
-extern "js" fn node_wait_success(state : NodeWaitState) -> NodeWaitOutcome = "(state) => ({state})"
-
-///|
-extern "js" fn node_wait_failure(
-  cause : @node_journal.HostError,
-) -> NodeWaitOutcome = "(cause) => ({failure: cause})"
-
-///|
-extern "js" fn node_wait_error(code : String) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
+extern "js" fn node_wait_success(
+  state : NodeWaitState,
+) -> @node_journal.HostOperationOutcome = "(state) => ({state})"
 
 ///|
 fn node_wait_stopped(
@@ -165,7 +155,7 @@ pub fn client_node_wait_run(
   notification : () -> @js_async.Promise[Unit],
   cleanup : () -> @js_async.Promise[Unit],
   observe : () -> @js_async.Promise[NodeWaitState],
-) -> @js_async.Promise[NodeWaitOutcome] {
+) -> @js_async.Promise[@node_journal.HostOperationOutcome] {
   let rejected : Ref[@node_journal.HostError?] = Ref(None)
   @js_async.Promise::from_async(() => {
     let ports : @publication_host.ClientWaitPorts[
@@ -239,21 +229,19 @@ pub fn client_node_wait_run(
         ports,
       ) {
       Ok(state) => node_wait_success(state)
-      Err(WaitHostFailure(cause)) => node_wait_failure(cause)
       Err(issue) =>
-        node_wait_failure(
-          node_wait_error(
-            match issue {
-              InvalidWaitCondition => "InvalidWaitCondition"
-              InvalidWaitRevision => "InvalidWaitRevision"
-              InvalidRunWaitState => "InvalidRunWaitState"
-              WaitAborted => "WaitAborted"
-              WaitTimeout => "WaitTimeout"
-              RunStateAccessDenied => "RunStateAccessDenied"
-              RunStateObservationUnavailable => "RunStateObservationUnavailable"
-              WaitHostFailure(cause) => return node_wait_failure(cause)
-            },
-          ),
+        @node_journal.operation_refusal(
+          match issue {
+            InvalidWaitCondition => "InvalidWaitCondition"
+            InvalidWaitRevision => "InvalidWaitRevision"
+            InvalidRunWaitState => "InvalidRunWaitState"
+            WaitAborted => "WaitAborted"
+            WaitTimeout => "WaitTimeout"
+            RunStateAccessDenied => "RunStateAccessDenied"
+            RunStateObservationUnavailable => "RunStateObservationUnavailable"
+            WaitHostFailure(cause) =>
+              return @node_journal.operation_failure(cause)
+          },
         )
     }
   })
