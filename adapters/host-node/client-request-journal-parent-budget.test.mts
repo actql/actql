@@ -1,83 +1,90 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {registerHooks} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync,StatementSync} from 'node:sqlite';
-import {openClientRequestJournal,observeOriginalClientRequestJournalCustody} from './client-request-journal.mjs';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
+import test from 'node:test';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
-type Journal = ReturnType<typeof openClientRequestJournal>;
-type Reference = Parameters<Journal['recordSubmittedIntent']>[0];
-type Core = Parameters<Journal['recordSubmittedIntent']>[3];
+test('installed submission capacity refuses before binding a new intent and preserves the cold original', async t => {
+  // Use an exact smaller retained-intent allowance. The installed SQLite
+  // connection keeps its ordinary physical limits, so it cannot produce the refusal.
+  const maximum = 512n;
+  const hooks = registerHooks({
+    load(url, context, next) {
+      const result = next(url, context);
+      if (!url.endsWith('/adapters/host-node/client-values-journal-bootstrap.mjs')) return result;
+      assert.ok(result.source);
+      const text = typeof result.source === 'string' ? result.source : Buffer.from(result.source as Uint8Array).toString('utf8');
+      const allowance = 'maxRetainedIntentBytes: BigInt(maxDatabaseBytes)';
+      assert.ok(text.includes(allowance), 'the installed bootstrap supplies its retained intent allowance');
+      return {...result, source: text.replace(allowance, `maxRetainedIntentBytes: ${maximum}n`)};
+    },
+  });
+  t.after(() => hooks.deregister());
+  let boundIntents = 0;
+  const queries = new WeakMap<StatementSync, string>();
+  const prepare = DatabaseSync.prototype.prepare;
+  const run = StatementSync.prototype.run;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    const statement = prepare.call(this, sql);
+    queries.set(statement, sql);
+    return statement;
+  });
+  t.mock.method(StatementSync.prototype, 'run',
+    function(this: StatementSync, ...args: Parameters<StatementSync['run']>) {
+      const sql = queries.get(this);
+      const bindings = args[0];
+      const namespace = typeof bindings === 'object' && bindings !== null && '?1' in bindings
+        ? bindings['?1'] : bindings;
+      if ((sql === localSqliteCombinedFormat.insertRecord || sql === localSqliteCombinedFormat.insertRecordIfAbsent) &&
+          namespace === 'client_submitted_intents') {
+        boundIntents++;
+      }
+      return Reflect.apply(run, this, args);
+    });
+  const {connectEmbeddedLocal} = await import('./embedded-local.mjs');
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-submission-capacity-'));
+  const connect = () => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory}});
+  let client = await connect();
+  t.after(async () => {
+    await client.close();
+    await rm(directory, {recursive: true, force: true});
+  });
+  const snapshot = () => {
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('client_submitted_intents', 'client_submitted_intent_usage',
+          'client_submitted_intent_custody', 'client_submitted_intent_retirement',
+          'client_submission_restarts', 'client_runs') ORDER BY namespace, record_key`).all();
+    } finally {database.close();}
+  };
 
-const moon=await import(process.env.ACTQL_TEST_COMMON_RUNTIME??new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url).href) as Core;
-const MiB=1024*1024,fields={authorityScopeCid:'sha256:'+'a'.repeat(64),currentAuthorization:true};
-const now=1_800_000_000_000;
-const policy={maxRecords:1024,maxDatabaseBytes:128*MiB,maxInspectionBytes:128*MiB,
-  submissionEpochTtlMs:1000000,submissionEpochNow:()=>now};
-async function fixture(t: import('node:test').TestContext & {passed?: boolean},selected=policy){
- const directory=await mkdtemp(join(tmpdir(),'actql-journal-parent-budget-')),journals: Journal[]=[];
- t.after(async()=>{for(const journal of journals)journal.close();if(t.passed)await rm(directory,{recursive:true});});
- const open=()=>{const journal=openClientRequestJournal(directory,selected);journals.push(journal);return journal;};
- const database=<Result,>(use: (db: DatabaseSync) => Result)=>{const db=new DatabaseSync(join(directory,'client-requests.sqlite3'));try{return use(db);}finally{db.close();}};
- return {directory,open,database};
-}
-function originalIntent(text: string){
- const original=moon.clientSubmittedIntent(JSON.stringify({kind:'aql',input:{format:'aql-text',text},parameters:null}),2*MiB,65536,64);
- assert(original,'the existing actual Core must admit this bounded intent original');return original;
-}
+  const text = "SELECT '" + 'x'.repeat(192) + "' AS n";
+  const original = client.newSubmission({nonce: 'held-under-parent'});
+  const refused = client.newSubmission({nonce: 'over-parent'});
+  const submit = (submissionRef: typeof original) => client.startSource(text, {format: 'sql', submissionRef});
+  const retained = await submit(original);
+  assert.equal((await retained.wait()).status, 'succeeded');
+  const observation = await client.lookupSubmission(original);
+  assert.equal(boundIntents, 1, 'the successful intent reaches the physical statement');
+  const before = snapshot();
+  await assert.rejects(submit(refused), (error: {code?: string; outcome?: {reason?: string}}) =>
+    error.code === 'SubmissionRefused' && error.outcome?.reason === 'admission_capacity');
+  assert.equal(boundIntents, 1, 'the refused intent never reaches SQLite binding');
+  assert.deepEqual(snapshot(), before);
 
-// Actual Core intent/epoch originals, SQLite and cold snapshot. The selected
-// diagnostic Journal policy is explicit; this supplies no Account or Run grant.
-test('Journal retains intent bytes above the old subquota under its same finite durable parent and cold history',async t=>{
- const f=await fixture(t),journal=f.open(),epoch=journal.issueSubmissionEpoch(fields,moon);
- const original=originalIntent("SELECT '"+'x'.repeat(900000)+"' AS value");
- const references: Reference[]=[];let retainedBytes=0;
- for(let i=0;retainedBytes<=64*MiB;i++){
-  const reference={epoch,nonce:'parent-'+i};
-  const result=journal.recordSubmittedIntent(reference,original,fields,moon);
-  assert.equal(result.inserted,true);retainedBytes+=Buffer.byteLength(result.intentWire);references.push(reference);
- }
- assert(retainedBytes>64*MiB&&retainedBytes<128*MiB);
- const before=f.database(db=>({usage:{...db.prepare('SELECT * FROM client_submitted_intent_usage').get()},
-  issued:db.prepare('SELECT issued_count FROM client_submitted_intent_custody').get()!.issued_count,
-  history:db.prepare('SELECT submission_id,intent_cid,revision FROM client_submitted_intents ORDER BY submission_id').all()}));
- assert.equal(before.usage.retained_bytes,retainedBytes);assert.equal(before.issued,references.length);
- journal.close();assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed,true);
- const cold=f.open();
- for(const reference of [references[0],references.at(-1)!]){
-  assert.equal(cold.lookupSubmittedIntent(reference,fields,moon)!.intentCid,moon.clientSubmittedIntentCid(original));
-  assert.equal(cold.recordSubmittedIntent(reference,original,fields,moon).inserted,false);
- }
- const after=f.database(db=>({usage:{...db.prepare('SELECT * FROM client_submitted_intent_usage').get()},
-  issued:db.prepare('SELECT issued_count FROM client_submitted_intent_custody').get()!.issued_count,
-  history:db.prepare('SELECT submission_id,intent_cid,revision FROM client_submitted_intents ORDER BY submission_id').all()}));
- assert.deepEqual(after,before,'cold read/dedup preserves every original history and counter, with no refund');
- cold.close();assert.equal(observeOriginalClientRequestJournalCustody(cold).databaseClosed,true);
-});
-
-function snapshot(f: Awaited<ReturnType<typeof fixture>>){return f.database(db=>({
- usage:['client_submitted_intent_usage','client_submission_restart_usage'].map(table=>({...db.prepare(`SELECT * FROM ${table}`).get()})),
- custody:['client_submitted_intent_custody','client_submitted_intent_retirement','client_submission_restart_custody'].map(table=>({...db.prepare(`SELECT * FROM ${table}`).get()})),
- history:db.prepare('SELECT * FROM client_submitted_intents ORDER BY submission_id').all(),
- restarts:db.prepare('SELECT * FROM client_submission_restarts ORDER BY fresh_submission_id').all(),
- rowUsage:['client_request_row_usage','client_cancellation_row_usage'].map(table=>({...db.prepare(`SELECT * FROM ${table}`).get()})),
-}));}
-
-test('selected parent exhaustion refuses before native intent bind and preserves the same cold original',async t=>{
- const queries=new WeakMap<StatementSync, string>();let inserts=0;const prepare=DatabaseSync.prototype.prepare,run=StatementSync.prototype.run;
- t.mock.method(DatabaseSync.prototype,'prepare',function(this: DatabaseSync,sql: string,...args: unknown[]){const stmt=Reflect.apply(prepare,this,[sql,...args]);queries.set(stmt,sql);return stmt;});
- t.mock.method(StatementSync.prototype,'run',function(this: StatementSync,...args: Parameters<StatementSync['run']>){if(/INSERT INTO client_submitted_intents VALUES/u.test(queries.get(this)??''))inserts++;return Reflect.apply(run,this,args);});
- const f=await fixture(t,{...policy,maxDatabaseBytes:2*MiB,maxInspectionBytes:MiB}),journal=f.open();
- const epoch=journal.issueSubmissionEpoch(fields,moon),first={epoch,nonce:'held'},second={epoch,nonce:'over-parent'};
- const original=originalIntent("SELECT '"+'y'.repeat(600000)+"' AS value");
- const retained=journal.recordSubmittedIntent(first,original,fields,moon);assert.equal(inserts,1);
- const before=snapshot(f);
- assert.throws(()=>journal.recordSubmittedIntent(second,original,fields,moon),{code:'ClientSubmittedIntentCapacity'});
- assert.equal(inserts,1,'the refused intent never reaches native binding/INSERT');assert.deepEqual(snapshot(f),before);
- journal.close();assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed,true);
- const cold=f.open();assert.equal(cold.lookupSubmittedIntent(first,fields,moon)!.intentCid,retained.intentCid);
- assert.equal(cold.lookupSubmittedIntent(second,fields,moon),undefined);assert.deepEqual(snapshot(f),before);
- cold.close();assert.equal(observeOriginalClientRequestJournalCustody(cold).databaseClosed,true);
+  await client.close();
+  client = await connect();
+  assert.deepEqual(await client.lookupSubmission(original), observation);
+  assert.equal((await client.lookupSubmission(refused)).kind, 'unresolvable');
+  const repeated = await submit(original);
+  assert.deepEqual(repeated.ref, retained.ref);
+  assert.equal((await repeated.wait()).status, 'succeeded');
+  assert.equal(boundIntents, 1, 'cold replay does not bind another intent');
+  assert.deepEqual(snapshot(), before);
 });
