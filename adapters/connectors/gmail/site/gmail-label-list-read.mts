@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Gmail sequencing only: the compiled Catalog owns row meaning and schema;
 // existing Account, Credential, RowRun and physical custody owners are separate.
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -89,7 +90,7 @@ export function prepareGmailLabelListPages({moon, mailbox, names, limits}: PageO
       return {method: 'GET', path, query, headers: [['accept', 'application/json']], responseHeaders: []};
     },
     decodePage(response: Pick<Response, 'accepted' | 'statusCode' | 'body'>) {
-      if (!response.accepted || response.statusCode !== 200) fail('GmailLabelListReadRejected');
+      if (!acceptedCredentialResponse(response)) fail('GmailLabelListReadRejected');
       const page = checked(provider.gmailProjectLabelList(response.body, bound.maxResponseBytes,
         bound.maxNodes, bound.maxDepth, bound.maxRows, bound.maxValueNodes, bound.maxValueTextBytes));
       const metadata = JSON.parse(provider.gmailLabelListMetadataJson(page)) as {rowCount: number};
