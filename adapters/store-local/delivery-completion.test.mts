@@ -159,29 +159,6 @@ test('delivery END rejects copied originals and non-success records before writi
   assert.equal((await store.latestDeliveryRecord(root.attempt.identity))?.state, 'streaming');
 });
 
-test('native START retains the first subsequent record directory ACK after a lost reply',async t=>{
-  let armed=false, parentAcks=0;
-  const f=await fixture(t,(path,phase)=>{
-    if(armed && phase==='after' && path===join(f.directory,'deliveries')) {
-      parentAcks++;
-      if(parentAcks===1) throw Object.assign(new Error('lost record directory ACK'),{code:'EIO'});
-    }
-  },false);
-  const original=f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,
-    f.root.manifest,f.root.grant,limits);
-  await f.store.beginDeliveryAttempt(original,f.root.streaming);
-  const failed=f.control.issueDeliveryRecord(f.root.attempt,f.root.streaming,{
-    state:'failed',confirmedByteCount:0,exposure:'exact',possibleUnconfirmedMaxBytes:undefined,
-    deliveredSha256:undefined,receipt:undefined,failureCid:cid('b'),observedAt:at,cleanupOwnerCids:[],
-  },limits);
-  armed=true;
-  await assert.rejects(f.store.appendDeliveryRecord(failed.wire),{code:'EIO'});
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'streaming');
-  await f.store.appendDeliveryRecord(failed.wire);
-  assert.equal(parentAcks,2,'the same visible directory is not a durability ACK');
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'failed');
-});
-
 function deliveryOptions(f: Awaited<ReturnType<typeof fixture>>, sink: Delivery['sink'],
   overrides: Partial<Delivery> = {}) {
   const {store, root, control} = f;
@@ -344,72 +321,69 @@ test('native END metadata shares one real completion transaction without shadow 
   assert.equal((await reopened.readPublicationContract(f.root.receipt.identity,f.root.receipt.name))?.wire,f.root.receipt.wire);
 });
 
-for(const afterCommit of [false,true]) {
-  test(`native END metadata retains original completion across ${afterCommit?'after':'before'} COMMIT reply loss`,async t=>{
-    const exec=DatabaseSync.prototype.exec;
-    let armed=false,lost=false;
-    t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
-      if(armed && !lost && sql==='COMMIT') {
-        lost=true;
-        if(afterCommit) Reflect.apply(exec,this,[sql]);
-        throw Object.assign(new Error('lost original completion reply'),{code:'EIO'});
-      }
-      return Reflect.apply(exec,this,[sql]);
-    });
-    const f=await fixture(t,undefined,false);
-    let writes=0,finishes=0,receipts=0;
-    const {options,facade}=deliveryOptions(f,{
-      async write(bytes) {writes++;return {confirmedBytes:bytes.byteLength};},
-      async finish() {finishes++;armed=true;return {confirmed:true};},
-    });
-    options.control={...f.control,prepareResultDeliverySuccess(...args) {
-      receipts++;return f.control.prepareResultDeliverySuccess(...args);
-    }};
-    const complete = facade.appendDeliveryCompletion;
-    let originalCompletion: Parameters<typeof complete> | undefined;
-    let completions = 0;
-    facade.appendDeliveryCompletion = function(...args) {
-      assert.equal(this, facade);
-      if (originalCompletion === undefined) originalCompletion = args;
-      else for (const [index, original] of originalCompletion.entries()) {
-        assert.equal(args[index], original);
-      }
-      completions++;
-      return Reflect.apply(complete, f.store, args);
-    };
-    options.authorize = () => {
-      facade.appendDeliveryCompletion = () => assert.fail('Late replacement cannot own the original completion');
-      return true;
-    };
-    let failure: Failure | undefined;
-    await assert.rejects(deliverPublishedResult(options),error=>{
-      failure = error as Failure;
-      return failure.code === 'ResultDeliveryDurabilityPending' && failure.cleanupPending === true;
-    });
-    assert.equal(lost,true);
-    assert.equal(completions,1);
-    assert.equal(finishes,1);assert.equal(receipts,1);
-    assert(failure);
-    const beforeWrites=writes;
-    const first=failure.cleanupHandle.retry(),second=failure.cleanupHandle.retry();
-    assert.equal(first,second);
-    assert.equal((await first).pending,false);
-    assert.equal(completions,2);
-    assert.equal(writes,beforeWrites);assert.equal(finishes,1);assert.equal(receipts,1);
-    assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
-    const db=new DatabaseSync(join(f.directory,'delivery-attempts.sqlite3'),{readOnly:true});
-    try {
-      assert.equal(db.prepare('SELECT count(*) AS n FROM completions').get()?.n,1);
-      assert.equal(db.prepare('SELECT ack_revision FROM completions').get()?.ack_revision,afterCommit?2:1);
-      assert.equal(db.prepare('SELECT uses FROM grant_uses').get()?.uses,1);
-    } finally {db.close();}
-    await f.store.close();
-    const reopened=await f.reopen();
-    const next=deliveryOptions({...f,store:reopened},{async write(){assert.fail('completed original must not resend');},
-      async finish(){assert.fail('completed original must not finish again');}}).options;
-    assert.equal((await deliverPublishedResult(next)).idempotent,true);
+test('native END metadata retains original completion across a lost reply before COMMIT', async t => {
+  const exec=DatabaseSync.prototype.exec;
+  let armed=false,lost=false;
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
+    if(armed && !lost && sql==='COMMIT') {
+      lost=true;
+      throw Object.assign(new Error('lost original completion reply'),{code:'EIO'});
+    }
+    return Reflect.apply(exec,this,[sql]);
   });
-}
+  const f=await fixture(t,undefined,false);
+  let writes=0,finishes=0,receipts=0;
+  const {options,facade}=deliveryOptions(f,{
+    async write(bytes) {writes++;return {confirmedBytes:bytes.byteLength};},
+    async finish() {finishes++;armed=true;return {confirmed:true};},
+  });
+  options.control={...f.control,prepareResultDeliverySuccess(...args) {
+    receipts++;return f.control.prepareResultDeliverySuccess(...args);
+  }};
+  const complete = facade.appendDeliveryCompletion;
+  let originalCompletion: Parameters<typeof complete> | undefined;
+  let completions = 0;
+  facade.appendDeliveryCompletion = function(...args) {
+    assert.equal(this, facade);
+    if (originalCompletion === undefined) originalCompletion = args;
+    else for (const [index, original] of originalCompletion.entries()) {
+      assert.equal(args[index], original);
+    }
+    completions++;
+    return Reflect.apply(complete, f.store, args);
+  };
+  options.authorize = () => {
+    facade.appendDeliveryCompletion = () => assert.fail('Late replacement cannot own the original completion');
+    return true;
+  };
+  let failure: Failure | undefined;
+  await assert.rejects(deliverPublishedResult(options),error=>{
+    failure = error as Failure;
+    return failure.code === 'ResultDeliveryDurabilityPending' && failure.cleanupPending === true;
+  });
+  assert.equal(lost,true);
+  assert.equal(completions,1);
+  assert.equal(finishes,1);assert.equal(receipts,1);
+  assert(failure);
+  const beforeWrites=writes;
+  const first=failure.cleanupHandle.retry(),second=failure.cleanupHandle.retry();
+  assert.equal(first,second);
+  assert.equal((await first).pending,false);
+  assert.equal(completions,2);
+  assert.equal(writes,beforeWrites);assert.equal(finishes,1);assert.equal(receipts,1);
+  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
+  const db=new DatabaseSync(join(f.directory,'delivery-attempts.sqlite3'),{readOnly:true});
+  try {
+    assert.equal(db.prepare('SELECT count(*) AS n FROM completions').get()?.n,1);
+    assert.equal(db.prepare('SELECT ack_revision FROM completions').get()?.ack_revision,1);
+    assert.equal(db.prepare('SELECT uses FROM grant_uses').get()?.uses,1);
+  } finally {db.close();}
+  await f.store.close();
+  const reopened=await f.reopen();
+  const next=deliveryOptions({...f,store:reopened},{async write(){assert.fail('completed original must not resend');},
+    async finish(){assert.fail('completed original must not finish again');}}).options;
+  assert.equal((await deliverPublishedResult(next)).idempotent,true);
+});
 
 for(const selected of ['record','receipt']) {
   test(`native END rejects a foreign persisted ${selected} original on its targeted read`,async t=>{

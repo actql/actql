@@ -20,7 +20,7 @@ import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
 const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
-  completion?: 'commit' | 'fail'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
+  completion?: 'commit' | 'fail' | 'lost-reply'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
   intentConflictPhase?: 'ready' | 'not_accepted';
   runObservation?: true; queryLanguage?: 'sql' | 'aql';
@@ -37,7 +37,7 @@ const idHash = (id: string) => createHash('sha256').update(id).digest('hex');
 const keys = generateKeyPairSync('ed25519');
 const originalExec = DatabaseSync.prototype.exec;
 let armed: string | undefined;
-let failedDeliveryAttemptId: string | undefined;
+let terminalReplyLoss: {id: string; state: 'failed' | 'succeeded'} | undefined;
 let refusePayloadRead = false;
 let allow = true, physicalStarts = 0, lost = 0, readers = 0;
 const returningReader = Promise.withResolvers<void>();
@@ -50,7 +50,7 @@ const interruptionPrefix = expected === undefined ? undefined :
   Buffer.from(JSON.stringify(expected.slice(0, 120)).slice(0, -1));
 let interruptionArmed = false, interruptions = 0;
 
-function failedDeliveryRecordStaged(database: DatabaseSync, id: string) {
+function terminalDeliveryRecordStaged(database: DatabaseSync, id: string, state: 'failed' | 'succeeded') {
   return database.prepare(`SELECT 1
     FROM actql_records AS member
     JOIN actql_records AS attempt
@@ -58,8 +58,8 @@ function failedDeliveryRecordStaged(database: DatabaseSync, id: string) {
     JOIN actql_records AS head ON head.namespace = 'delivery_record_head'
       AND head.record_key = json_extract(CAST(attempt.body AS TEXT), '$.delivery_attempt_cid')
     WHERE member.namespace = 'delivery_attempt' AND member.record_key = ?
-      AND head.revision = 1 AND json_extract(CAST(head.body AS TEXT), '$.state') = 'failed'`)
-    .get(idHash(id)) !== undefined;
+      AND head.revision = 1 AND json_extract(CAST(head.body AS TEXT), '$.state') = ?`)
+    .get(idHash(id), state) !== undefined;
 }
 
 // Each fault selects an original delivery and its exact durable boundary.
@@ -72,12 +72,12 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
     if (phase === 'after-commit' || deliveryObservation === 'after-commit') Reflect.apply(originalExec, this, [sql]);
     throw new Error('InjectedDeliveryStartReply');
   }
-  if (failedDeliveryAttemptId !== undefined && sql === 'COMMIT' && this.location('main') === journalPath &&
-      failedDeliveryRecordStaged(this, failedDeliveryAttemptId)) {
+  if (terminalReplyLoss !== undefined && sql === 'COMMIT' && this.location('main') === journalPath &&
+      terminalDeliveryRecordStaged(this, terminalReplyLoss.id, terminalReplyLoss.state)) {
     Reflect.apply(originalExec, this, [sql]);
-    failedDeliveryAttemptId = undefined;
+    terminalReplyLoss = undefined;
     lost++;
-    throw new Error('InjectedFailedDeliveryCommitReply');
+    throw new Error('InjectedTerminalDeliveryCommitReply');
   }
   if (refuseCompletion && payloadReturned && sql === 'BEGIN IMMEDIATE' &&
       this.location('main') === journalPath) {
@@ -799,7 +799,7 @@ try {
     } else if (failedReadCommitLoss) {
       const reader = result.rows();
       const rows: unknown[] = [];
-      failedDeliveryAttemptId = reader.attemptId;
+      terminalReplyLoss = {id: reader.attemptId, state: 'failed'};
       refusePayloadRead = true;
       await assert.rejects(async () => {
         for await (const row of reader) rows.push(row);
@@ -838,9 +838,10 @@ try {
         assert.equal(before.definitions, 1);
         assert.equal(before.rows[0].grant.max_uses, 1);
         assert.equal(before.rows[0].usage.use_count, 1);
+        if (completion === 'lost-reply') terminalReplyLoss = {id: reader.attemptId, state: 'succeeded'};
         const final = iterator.next();
         releaseReader.resolve();
-        if (completion === 'commit') {
+        if (completion !== 'fail') {
           assert.deepEqual(await final, {done: true, value: undefined});
           assert.equal(reader.state(), 'complete');
         } else {
@@ -852,8 +853,27 @@ try {
         const initial = await result.deliveryAttempt(reader.attemptId);
         assert.equal(initial.kind, 'found');
         assert.deepEqual(initial.attempt, pending.attempt);
-        assert.equal(initial.record?.state, completion === 'commit' ? 'succeeded' : 'streaming');
+        assert.equal(initial.record?.state, completion === 'fail' ? 'streaming' : 'succeeded');
         assert.equal(initial.hostReleaseReceipt === null, completion === 'fail');
+        if (completion === 'lost-reply') {
+          assert.equal(initial.record?.sequence, 1);
+          const receipt = initial.hostReleaseReceipt;
+          const delivered = '{"id":1}\n{"id":2}\n';
+          assert.ok(receipt);
+          assert.equal(receipt.delivered_byte_count, Buffer.byteLength(delivered));
+          assert.equal(receipt.delivered_sha256, idHash(delivered));
+          assert.equal(initial.record.result_delivery_receipt_cid, receipt.result_delivery_receipt_cid);
+          const database = new DatabaseSync(journalPath, {readOnly: true, allowExtension: false});
+          try {
+            const receipts = database.prepare(`SELECT record_key, revision, body FROM actql_records
+              WHERE namespace = 'publication_contract'
+                AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-result-delivery-receipt/0.1'`).all();
+            assert.equal(receipts.length, 1);
+            assert.equal(receipts[0].record_key, receipt.result_delivery_receipt_cid);
+            assert.equal(receipts[0].revision, 0);
+            assert.deepEqual(JSON.parse(Buffer.from(receipts[0].body as Uint8Array).toString()), receipt);
+          } finally {database.close();}
+        }
         assert.deepEqual(await result.deliveryAttempt(reader.attemptId), initial);
         assert.deepEqual(admissions(), before);
         assert.equal((await run.status()).status, 'succeeded');

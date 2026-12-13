@@ -24,6 +24,7 @@ for (const entrance of ['local', 'https']) {
           attemptId: original.attemptId, expectedAttempts, lookup: original.observed.kind,
           readers: original.counters.readers, restart: restored.counters}));
         scratch.passed();
+        scratch.close();
       });
   }
 }
@@ -46,17 +47,19 @@ for (const entrance of ['local', 'https']) {
       assert.deepEqual(restored.admissions, original.admissions);
       assert.deepEqual(restored.counters, {lost: 0, readers: 0, physicalStarts: 0});
       scratch.passed();
+      scratch.close();
     });
 }
 
 for (const entrance of ['local', 'https']) {
-  for (const completion of ['commit', 'fail']) {
+  for (const completion of ['commit', 'fail', 'lost-reply']) {
     test(`${entrance}: published Run read waits for durable receipt record (${completion})`,
       {timeout: 20000}, async () => {
         const scratch = await createInstalledReadScratch('actql-read-completion-', `${entrance} ${completion}`);
         const directory = scratch.path;
         const original = await observeInstalledRead(directory, {entrance, completion}, 'original.json');
-        assert.deepEqual(original.counters, {lost: 0, readers: 1, physicalStarts: 1});
+        assert.deepEqual(original.counters, {lost: completion === 'lost-reply' ? 1 : 0,
+          readers: 1, physicalStarts: 1});
         const restored = await observeInstalledRead(directory,
           {entrance, ref: original.ref, attemptId: original.attemptId}, 'restart.json');
         assert.deepEqual(restored.ref, original.ref);
@@ -76,6 +79,7 @@ for (const entrance of ['local', 'https']) {
           receiptCid: restored.first.hostReleaseReceipt?.result_delivery_receipt_cid,
           closeRetryConfirmed: original.expectCloseRetry, restartCounts: restored.counters}));
         scratch.passed();
+        scratch.close();
       });
   }
 }
