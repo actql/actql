@@ -15,27 +15,104 @@ extern "C" fn read_journal_namespace_usage_ffi(
 extern "C" fn read_journal_capacity_store_ffi(database : Database) -> Int32 = "actql_native_sqlite_read_journal_capacity_store"
 
 ///|
-#borrow(database, table)
-extern "C" fn write_journal_namespace_usage_ffi(
+#borrow(database, table, values, reply)
+extern "C" fn insert_journal_namespace_usage_ffi(
   database : Database,
-  operation : Int32,
   table : Bytes,
   length : Int32,
-  old_count : Int64,
-  old_bytes : Int64,
-  old_objects : Int64,
-  next_count : Int64,
-  next_bytes : Int64,
-  next_objects : Int64,
-) -> Int32 = "actql_native_sqlite_write_journal_namespace_usage"
+  values : FixedArray[Int64],
+  reply : FixedArray[Int64],
+) -> Int32 = "actql_native_sqlite_insert_journal_namespace_usage"
 
 ///|
-#borrow(database)
+#borrow(database, table, values, reply)
+extern "C" fn replace_journal_namespace_usage_ffi(
+  database : Database,
+  table : Bytes,
+  length : Int32,
+  values : FixedArray[Int64],
+  reply : FixedArray[Int64],
+) -> Int32 = "actql_native_sqlite_replace_journal_namespace_usage"
+
+///|
+#borrow(database, table, values, reply)
+extern "C" fn remove_journal_namespace_usage_ffi(
+  database : Database,
+  table : Bytes,
+  length : Int32,
+  values : FixedArray[Int64],
+  reply : FixedArray[Int64],
+) -> Int32 = "actql_native_sqlite_remove_journal_namespace_usage"
+
+///|
+#borrow(database, reply)
 extern "C" fn write_journal_capacity_store_ffi(
   database : Database,
   previous : Int64,
   next : Int64,
+  reply : FixedArray[Int64],
 ) -> Int32 = "actql_native_sqlite_write_journal_capacity_store"
+
+///|
+const USAGE_SQLITE_DONE : Int32 = 101
+
+///|
+fn journal_usage_write_result(
+  scope : Int32,
+  reply : FixedArray[Int64],
+) -> Result[Unit, Int32] {
+  guard scope == 0 else { return Err(scope) }
+  let status = reply[0].to_int()
+  let finalized = reply[1].to_int()
+  let failure = if status == 0 || status == USAGE_SQLITE_DONE {
+    finalized
+  } else {
+    status
+  }
+  guard failure == 0 else { return Err(sqlite_capacity_reply_code(failure)) }
+  guard @arithmetic.journal_usage_write_confirmed(reply[2]) else {
+    return Err(2)
+  }
+  Ok(())
+}
+
+///|
+fn Database::write_journal_namespace_usage(
+  self : Database,
+  table : Bytes,
+  original : (Int64, Int64, Int64),
+  updated : (Int64, Int64, Int64),
+  reply : FixedArray[Int64],
+) -> Result[Unit, Int32] {
+  let scope = match
+    @arithmetic.journal_namespace_usage_write(original.0, updated.0) {
+    @arithmetic.InsertNamespaceUsage =>
+      insert_journal_namespace_usage_ffi(
+        self,
+        table,
+        table.length(),
+        [updated.0, updated.1, updated.2],
+        reply,
+      )
+    @arithmetic.ReplaceNamespaceUsage =>
+      replace_journal_namespace_usage_ffi(
+        self,
+        table,
+        table.length(),
+        [original.0, original.1, original.2, updated.0, updated.1, updated.2],
+        reply,
+      )
+    @arithmetic.RemoveNamespaceUsage =>
+      remove_journal_namespace_usage_ffi(
+        self,
+        table,
+        table.length(),
+        [original.0, original.1, original.2],
+        reply,
+      )
+  }
+  journal_usage_write_result(scope, reply)
+}
 
 ///|
 fn Database::canonical_namespace_totals(
@@ -153,35 +230,16 @@ fn Database::change_canonical_journal_reservation(
   if wrote != 0 {
     return Err(wrote)
   }
-  let operation = if original.0 == 0L {
-    0
-  } else if updated.0 == 0L {
-    2
-  } else {
-    1
-  }
-  let wrote_totals = write_journal_namespace_usage_ffi(
-    self,
-    operation,
-    table,
-    table.length(),
-    original.0,
-    original.1,
-    original.2,
-    updated.0,
-    updated.1,
-    updated.2,
-  )
-  if wrote_totals != 0 {
-    return Err(wrote_totals)
+  let reply = FixedArray::make(3, 0L)
+  if self.write_journal_namespace_usage(table, original, updated, reply)
+    is Err(issue) {
+    return Err(issue)
   }
   if store is Some((previous_count, next_count)) {
-    let wrote_store = write_journal_capacity_store_ffi(
-      self, previous_count, next_count,
+    let scope = write_journal_capacity_store_ffi(
+      self, previous_count, next_count, reply,
     )
-    if wrote_store != 0 {
-      return Err(wrote_store)
-    }
+    return journal_usage_write_result(scope, reply)
   }
   Ok(())
 }
