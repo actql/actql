@@ -4,8 +4,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {snapshotJournalConfiguration} from './client-request-journal-format.mjs';
-import {createJournalObservationConnection, createJournalPrimaryConnection} from './client-request-journal-sql.mjs';
+import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
 
 const primarySqlLimits = {maxPreparedStatements: 10000,
   maxSqlBytes: 65536, maxTotalSqlBytes: 16 * 1024 * 1024};
@@ -28,36 +27,14 @@ type Observation = {
   closePending: boolean;
   checkpoints: number;
 };
-const current = () => undefined;
-
 function openCombinedJournal(path: string, selected: Partial<ReturnType<typeof options>>) {
-  const {maxDatabaseBytes, primarySqlLimits, primaryExecutionLimits, walFrames} =
-    snapshotJournalConfiguration(path, selected);
-  assert(maxDatabaseBytes !== undefined && primarySqlLimits && primaryExecutionLimits && walFrames);
-  const primary = createJournalPrimaryConnection(path, current);
-  const observation = createJournalObservationConnection(path, current, current, primarySqlLimits, primaryExecutionLimits,
-    walFrames, maxDatabaseBytes, () => ({prepareRequest: () => current}));
-  let opened: ReturnType<typeof primary.openStore>;
-  try {
-    opened = primary.openStore({
-      file: primary.selectFreshFile(), maxDatabaseBytes, limits: primarySqlLimits,
-      executionLimits: primaryExecutionLimits, walFrames,
-      selection: {role: 'combined', kind: 'fresh', profile: {maxReservations: 4n},
-        seed(rows) { rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null}); }},
-    });
-  } catch (cause) {
-    primary.close();
-    throw cause;
-  }
+  const {primary, store, observation, close} = openCombinedSqliteTestJournal(path, selected);
   return {
     observationStorage: observation.observationStorage,
     readAbsent() {
-      return opened.read(rows => rows.observe({kind: 'key', key: {namespace: 'client_runs', key: ref.runDefinitionCid}}));
+      return store.read(rows => rows.observe({kind: 'key', key: {namespace: 'client_runs', key: ref.runDefinitionCid}}));
     },
-    close() {
-      observation.closeObservationStorage();
-      primary.close();
-    },
+    close,
     get databaseClosed() {return primary.physicalOriginal === undefined;},
     get observationDatabaseClosed() {return observation.observationDatabaseClosed;},
   };
