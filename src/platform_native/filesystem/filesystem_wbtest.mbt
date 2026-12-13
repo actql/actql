@@ -318,3 +318,16 @@ test "native Reader stream refuses overwrite after partial read without closing 
   writer.cancel().unwrap()
   root.close().unwrap()
 }
+
+///|
+test "Native confirms parent durability only after a successful sync" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(path) else {
+    return
+  }
+  let root = open_root(path).unwrap()
+  test_fail_root_sync(root, 1)
+  assert_true(root.sync_directory() is Err(Cleanup(_)))
+  root.sync_directory().unwrap()
+  root.close().unwrap()
+  assert_true(root.sync_directory() is Err(Cleanup(_)))
+}

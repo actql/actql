@@ -167,3 +167,15 @@ pub fn[File, Failure] read_exact(
   }
   Ok(())
 }
+
+///|
+/// Confirm durability through the supplied file or directory's original
+/// descriptor. Repeating fsync after EINTR does not repeat the earlier write
+/// or namespace mutation.
+pub fn[Handle, Failure] sync_handle(
+  handle : Handle,
+  sync_once : (Handle) -> Result[Unit, Failure],
+  interrupted : (Failure) -> Bool,
+) -> Result[Unit, Failure] {
+  retry_interrupted(() => sync_once(handle), interrupted)
+}

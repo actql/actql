@@ -16,7 +16,28 @@ extern "js" fn node_content_close(fd : Int32) -> Unit = "closeSync"
 
 ///|
 #module("node:fs")
-extern "js" fn node_content_sync(fd : Int32) -> Unit = "fsyncSync"
+extern "js" fn node_content_fsync(fd : Int32) -> Unit = "fsyncSync"
+
+///|
+fn node_content_sync_once(fd : Int32) -> Result[Unit, @node_journal.HostError] {
+  @node_journal.attempt(() => node_content_fsync(fd))
+}
+
+///|
+extern "js" fn node_content_file_error_code(
+  cause : @node_journal.HostError,
+) -> String? = "cause => cause?.code"
+
+///|
+fn node_content_sync(fd : Int32) -> Unit {
+  match
+    @physical.sync_handle(fd, node_content_sync_once, cause => {
+      node_content_file_error_code(cause) == Some("EINTR")
+    }) {
+    Ok(_) => ()
+    Err(cause) => @node_journal.abort_write(cause)
+  }
+}
 
 ///|
 #module("node:fs")
