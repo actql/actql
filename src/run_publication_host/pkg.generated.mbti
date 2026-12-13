@@ -10085,6 +10085,7 @@ pub fn PublicationOutputExport::row_count(Self) -> Result[Int32, PublicationOutp
 pub fn PublicationOutputExport::rows_complete(Self) -> Result[Bool, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::schema_usage(Self) -> Result[(Int32, Int32, Int32), PublicationOutputExportIssue]
 pub fn PublicationOutputExport::snapshot_original_extent(Self, @physical_strategy_host.CapturedDAG, @execution_relation.ManagedResultOccurrence) -> Result[(Int32, Int32, Int32, Int32), PublicationOutputExportIssue]
+pub fn PublicationOutputExport::staged_payload_digest(Self, @publication_payload.PublicationPayloadRequest, Int64, Int32) -> Result[String, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_captured_snapshot(Self, Int32, Int32, Int32) -> Result[PublicationOutputSnapshotPreparation, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_identity(Self) -> Result[Unit, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_logical_mirror(Self) -> Result[Unit, PublicationOutputExportIssue]

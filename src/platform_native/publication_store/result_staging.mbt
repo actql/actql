@@ -103,6 +103,7 @@ struct NativeStagedResult {
   store : Store
   record : ResultStagingRecord
   writer : @filesystem.Writer
+  output : @run_host.PublicationOutputExport?
   mut reserved_bytes : Int64
 }
 
@@ -176,6 +177,27 @@ pub fn Store::begin_result_staging(
   generation : String,
   index_key : String,
   max_bytes : Int64,
+  output : @run_host.PublicationOutputExport,
+) -> Result[NativeStagedResult, NativePublicationStoreIssue] {
+  self.begin_staged_result(
+    run,
+    attempt,
+    generation,
+    index_key,
+    max_bytes,
+    output~,
+  )
+}
+
+///|
+fn Store::begin_staged_result(
+  self : Store,
+  run : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  generation : String,
+  index_key : String,
+  max_bytes : Int64,
+  output? : @run_host.PublicationOutputExport,
 ) -> Result[NativeStagedResult, NativePublicationStoreIssue] {
   let run_cid = @publication.publication_contract_identity(run)
   guard self.uses_combined_publication() &&
@@ -220,7 +242,7 @@ pub fn Store::begin_result_staging(
     })
     .map(writer => {
       observe(self, "result-stage-created")
-      { store: self, record, writer, reserved_bytes: 0L, }
+      { store: self, record, writer, output, reserved_bytes: 0L, }
     })
   })
   .map(staged => {
@@ -281,7 +303,7 @@ fn Store::grow_result_staging_reservation(
 }
 
 ///|
-pub fn NativeStagedResult::append(
+fn NativeStagedResult::append(
   self : Self,
   bytes : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
@@ -312,13 +334,42 @@ pub fn NativeStagedResult::append(
 }
 
 ///|
-pub fn NativeStagedResult::seal(
+/// Take the next canonical batch from this writer's original checked export.
+/// Only accepted bytes advance the caller's cancellation cadence.
+pub fn[Issue] NativeStagedResult::append_exported(
+  self : Self,
+  chunk_limit : () -> Int32,
+  observed : (Int32) -> Result[Unit, Issue],
+) -> Result[Result[Bool, Issue], NativePublicationStoreIssue] {
+  guard self.output is Some(output) else { return Err(InvalidConfiguration) }
+  guard output.take_mirrored_payload() is Some(bytes) else {
+    return Ok(Ok(false))
+  }
+  let mut offset = 0
+  while offset < bytes.length() {
+    let count = Int32::min(bytes.length() - offset, chunk_limit())
+    guard count > 0 else { return Err(InvalidConfiguration) }
+    let chunk = if count == bytes.length() {
+      bytes
+    } else {
+      bytes[offset:offset + count].to_owned()
+    }
+    if self.append(chunk) is Err(issue) {
+      return Err(issue)
+    }
+    offset += count
+    if observed(count) is Err(issue) {
+      return Ok(Err(issue))
+    }
+  }
+  Ok(Ok(true))
+}
+
+///|
+fn NativeStagedResult::seal_staged_payload(
   self : Self,
   request : @payload.PublicationPayloadRequest,
   digest : String,
-  row_bytes : Int32,
-  depth : Int32,
-  observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue],
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   let record = self.record
   let bytes = @payload.publication_payload_request_max_bytes(request)
@@ -341,49 +392,42 @@ pub fn NativeStagedResult::seal(
   }
   ignore(store.active_writers.remove(record.reservation()))
   // Return the original Store operation before observing the Run journal.
-  // The Store root lock and this generation's reader pin cover the re-read.
-  let info = match
+  match
     store.with_write(write => {
       writer.seal_in_scope(write, physical_digest=digest)
     }) {
-    Ok(info) => info
+    Ok(info) if info.generation.size == bytes => Ok(info)
+    Ok(_) => Err(StateCollision)
     Err(issue) =>
-      return match writer.cancel() {
+      match writer.cancel() {
         Ok(_) => Err(issue)
         Err(cleanup) => Err(OperationCleanup(Some(issue), cleanup))
       }
   }
-  let key = info.material_generation_cid
-  let readers = store.active_readers.get(key).unwrap_or(0)
-  store.active_readers[key] = readers + 1
-  defer {
-    let remaining = store.active_readers[key] - 1
-    if remaining == 0 {
-      ignore(store.active_readers.remove(key))
-    } else {
-      store.active_readers[key] = remaining
-    }
+}
+
+///|
+/// Seal the bytes accepted from this writer's original canonical export.
+/// An unresolved publication acknowledgement still uses recovery verification.
+pub fn NativeStagedResult::seal(
+  self : Self,
+  request : @payload.PublicationPayloadRequest,
+  max_row_depth : Int32,
+) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
+  guard self.output is Some(output) &&
+    output.staged_payload_digest(request, self.writer.written(), max_row_depth)
+    is Ok(digest) else {
+    return Err(StateCollision)
   }
-  @publication.prepare_durable_result_row_frames(
-    bytes,
-    info.row_count,
-    row_bytes,
-    depth,
-    16384,
-  )
-  .map_err(issue => NativePublicationStoreIssue::RowFrame(issue))
-  .bind(frames => {
-    defer @publication.cancel_durable_result_row_frames(frames)
-    store.verify_recovered_payload_digest_in_scope(
-      info,
-      () => require_store_open(store) is Ok(_),
-      frames~,
-      observe_bytes?,
+  self
+  .seal_staged_payload(request, digest)
+  .map(info => {
+    let record = self.record
+    self.store.verified_result_staging[record.generation] = (
+      record.attempt,
+      false,
     )
-  })
-  .map(_ => {
-    store.verified_result_staging[record.generation] = (record.attempt, false)
-    observe(store, "result-stage-sealed")
+    observe(self.store, "result-stage-sealed")
     info
   })
 }
