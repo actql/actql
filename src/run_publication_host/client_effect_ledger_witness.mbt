@@ -1,7 +1,7 @@
 ///|
 // Three base CIDs, up to four entry references, one response and one receipt
 // for each of the 200 original rows. All of these fields are ASCII.
-const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
+pub const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
 
 ///|
 fn client_effect_response_witness_fragment(
@@ -38,20 +38,33 @@ fn client_effect_ledger_base_text(
   definition : @publication.PublicationContract,
   checkpoint : ClientCheckpointJournalRecord,
 ) -> String? {
-  guard checkpoint.effect_ledger.length() <=
-    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS else {
+  client_effect_ledger_base_text_for_owner(
+    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
+    request,
+    definition,
+    checkpoint.effect_ledger,
+  )
+}
+
+///|
+fn client_effect_ledger_base_text_for_owner(
+  owner : ClientEffectLedgerOwner,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  entries : Array[@effect.EffectLedgerEntry],
+) -> String? {
+  guard entries.length() <= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS else {
     return None
   }
-  let body = checkpoint.artifact.checkpoint_cid +
+  Some(
+    owner.witness_header() +
     "\n" +
     @publication.publication_contract_identity(definition) +
     "\n" +
     client_request_scope_cid(request) +
     "\n" +
-    checkpoint.effect_ledger
-    .map(entry => @effect.effect_ledger_entry_cid(entry))
-    .join("\n")
-  Some(body)
+    entries.map(@effect.effect_ledger_entry_cid).join("\n"),
+  )
 }
 
 ///|
@@ -75,13 +88,16 @@ pub fn[E] client_effect_ledger_witness(
     return Err(custody_lost)
   }
   client_effect_ledger_original_suffix(
-    checkpoint, read_response, read_receipt, custody_lost,
+    checkpoint.effect_ledger,
+    read_response,
+    read_receipt,
+    custody_lost,
   ).map(evidence => (@utf8.encode(base + evidence.0), evidence.1))
 }
 
 ///|
 fn[E] client_effect_ledger_original_suffix(
-  checkpoint : ClientCheckpointJournalRecord,
+  entries : Array[@effect.EffectLedgerEntry],
   read_response : (@effect.EffectLedgerEntry) -> Result[Bytes?, E],
   read_receipt : (@effect.EffectLedgerEntry) -> Result[
     @publication.PublicationContract,
@@ -90,7 +106,7 @@ fn[E] client_effect_ledger_original_suffix(
   custody_lost : E,
   visit~ : ((@effect.EffectLedgerEntry, String?) -> Unit)? = None,
 ) -> Result[(String, Int64), E] {
-  if checkpoint.effect_ledger.is_empty() {
+  if entries.is_empty() {
     return Ok(("", 0L))
   }
   let body = StringBuilder()
@@ -104,7 +120,7 @@ fn[E] client_effect_ledger_original_suffix(
   }
   let responses : Map[String, @effect.EffectLedgerEntry] = Map([])
   let mut prepared = 0
-  for entry in checkpoint.effect_ledger {
+  for entry in entries {
     match entry.state {
       @effect.Dispatching =>
         match read_response(entry) {
@@ -149,9 +165,7 @@ fn[E] client_effect_ledger_original_suffix(
       @effect.Unknown => ()
     }
   }
-  let revision = checkpoint.effect_ledger.length() -
-    prepared +
-    responses.length()
+  let revision = entries.length() - prepared + responses.length()
   Ok((body.to_string(), revision.to_int64()))
 }
 

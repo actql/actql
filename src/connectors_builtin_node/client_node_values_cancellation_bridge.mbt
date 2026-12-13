@@ -27,16 +27,11 @@ pub fn client_node_values_cancellation_authority(
 }
 
 ///|
-fn node_values_cancellation_bound(
-  table : String,
-  max_records : Int32,
-) -> Int64? {
+fn node_values_cancellation_record_bound(table : String) -> Int64? {
   match table {
     "client_cancellations" =>
       Some(@publication_host.CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64())
     "client_cancel_originals" => Some(64L)
-    "client_cancel_custody" | "client_run_custody" =>
-      Some(max_records.to_string().length().to_int64())
     "client_runs" =>
       Some(@publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64())
     _ =>
@@ -54,9 +49,12 @@ fn node_values_cancellation_read(
   Int32,
 ] {
   (table, key) => {
-    guard node_values_cancellation_bound(table, max_records) is Some(extent) else {
-      return Err(2)
+    let bound = match table {
+      "client_cancel_custody" | "client_run_custody" =>
+        Some(max_records.to_string().length().to_int64())
+      _ => node_values_cancellation_record_bound(table)
     }
+    guard bound is Some(extent) else { return Err(2) }
     if !scan {
       return client_node_submission_read_point(physical, table, key, extent)
     }
@@ -216,7 +214,10 @@ pub fn client_prepare_node_values_cancellation(
   ),
   Int32,
 ] {
-  guard current() && saved.supports_cancellation() else { return Err(1) }
+  guard current() &&
+    (saved.supports_cancellation() || saved.claimed_effect_without_checkpoint()) else {
+    return Err(1)
+  }
   let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
   let scan = node_values_cancellation_read(physical_scan, max_records, true)
@@ -475,7 +476,10 @@ pub fn client_observe_node_values_cancellation(
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
 ) -> Result[String?, @node_journal.HostError] {
-  guard current() && saved.supports_cancellation() else {
+  // A direct publication can already have issued a cancellation receipt.
+  // This lookup authenticates the original receipt and cannot append one.
+  guard current() &&
+    (saved.supports_cancellation() || saved.claimed_effect_without_checkpoint()) else {
     return Err(node_publication_coded_error("ClientCancellationUnavailable"))
   }
   let (row, run) = saved.run()

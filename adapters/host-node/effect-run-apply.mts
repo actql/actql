@@ -661,3 +661,28 @@ export async function applyRecoveredEffectSet({
     readAuthorization: readDecisions, resume: authorized.claim,
     admission: entered});
 }
+
+// Preserve the already admitted target reads, refresh and Effect Commit
+// decision. The Journal supplies fresh physical claims for this same apply.
+export function prepareAuthorizedDirectEffectSet<Physical>(
+    admission: Extract<Awaited<ReturnType<typeof authorizeCapturedEffectSet>>, {kind: 'dispatch'}>,
+    prepareDispatch: (facts: Parameters<BindDispatch>[0]) => (physical: Physical) => (row: Readonly<{
+      memberIndex: number; rowIndex: number; claim: EffectDispatchClaim; currentPreflight: object;
+    }>) => unknown,
+    maxFrontierWork: number,
+    signal: AbortSignal | undefined) {
+  const {control, ownedMembers, refreshed, subjectCid, authorized} = admission;
+  if (authorized.claim !== undefined || authorized.admission !== undefined || refreshed === undefined) {
+    fail('InvalidDirectEffectClaim');
+  }
+  const bindDispatch = prepareDispatch({members: ownedMembers, subjectCid, signal,
+    decisions: authorized.decisions});
+  return (physical: Physical, frontier: FrontierOptions['frontier']) => {
+    const dispatch = bindDispatch(physical);
+    return driveAdmittedFrontier({
+      control, frontier, members: ownedMembers, maxFrontierWork, signal,
+      dispatchRow: row => dispatch({...row, currentPreflight: refreshed}),
+      currentPreflight: refreshed,
+    });
+  };
+}

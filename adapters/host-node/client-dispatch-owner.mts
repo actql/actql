@@ -190,6 +190,7 @@ type Start = (submission: Submission, requested: unknown, accepted: DispatchAdmi
 type FailureFields = Partial<Record<typeof dispatchFailureFields[number], unknown>>;
 type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0] & {
   ref: Ref; abort: AbortController; settled: boolean; requestId?: string;
+  cancellationRequested?: boolean;
   acceptedForObservation?: ReturnType<typeof bindNodeValuesDispatch>['acceptedForObservation'];
   reserved?: boolean; physicalStarted?: boolean; physicalStartClaimAttempted?: boolean;
   physicalWorkMayHaveStarted?: boolean; computeStartAttempted?: boolean; stopObserved?: boolean;
@@ -197,7 +198,9 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   recordPreDispatchFailure?: () => void;
   releasePending?: boolean; unresolvedCleanup?: boolean; borrowedSources?: boolean; publicationCommitted?: boolean;
   promise?: Promise<unknown>; publicationWait?: Promise<void>; finished?: () => unknown; retirePreparation?: () => void;
-  observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
+  observeStopped?: (outcome: Terminal, beforeStart: boolean) => unknown;
+  terminalOutcome?: Terminal;
+  runInvoked?: boolean;
   retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
@@ -920,6 +923,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
   const cancel = (ref: Ref) => {
     const entry = current(ref);
     if (entry === undefined) return;
+    entry.cancellationRequested = true;
     entry.abort.abort(new Error('ClientRunCancellationRequested'));
     if (entry.retryStopAfterCancellation?.() === true) {
       // The original owner proved that its failed stop Write never committed.
@@ -1015,7 +1019,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
       // An Effect continuation may stop its in-process Compute while its Run
       // waits for approval. Only that common Run owner can publish the
       // observed outcome; absence of a public index does not imply failure.
-      await entry.observeStopped(entry.terminalOutcome ?? null);
+      await entry.observeStopped(entry.terminalOutcome ?? null, entry.runInvoked === false);
       entry.stopObservationPending = false;
       entry.stopObserved = true;
       return;

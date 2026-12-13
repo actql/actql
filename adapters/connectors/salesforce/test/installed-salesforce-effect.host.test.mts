@@ -15,8 +15,9 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
-import {connect, getSubmissionOutcome, type CheckpointSummary, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import {connect, getSubmissionOutcome, type CheckpointSummary, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {submittedRequestId} from '../../../host-node/fixtures/submitted-request-id.mjs';
 import {openInstalledRemoteHttpHost} from
   '../../../host-node/embedded-local.mjs';
 import {createInstalledEffectSite} from
@@ -345,6 +346,62 @@ async function approvedSetResumes(t: TestContext, targets: string[], combinedSit
 test('an approved Salesforce Effect Set resumes after a restart and publishes once',
   t => approvedSetResumes(t, ['Test_Record__c']));
 
+for (const denied of [false, true]) {
+  test(`public HTTPS Effect ${denied ? 'refuses' : 'waits for'} the Host dispatch barrier`, async t => {
+    const x = await setup(t, {commit: 'allow'});
+    const release = Promise.withResolvers<void>();
+    let entered = false;
+    let captures = 0;
+    let refused: RunReference | undefined;
+    const host = await remoteHost(t, x.installation, x.directory, {
+      configuration: x.configuration, combinedSite: true,
+      async beforeDispatch() {
+        entered = true;
+        await release.promise;
+        if (denied) throw new Error('ExecutionBarrierDenied');
+      },
+      instrument: {hooks: hooks => ({...hooks, prepareCaptured(facts) {
+        captures++;
+        return hooks.prepareCaptured(facts);
+      }})},
+    });
+    try {
+      const client = await host.as('owner-token');
+      const run = await client.startSource(x.program, {format: 'json',
+        submissionRef: client.newSubmission({nonce: 'public-effect-host-barrier'})});
+      await waitFor(() => entered);
+      assert.equal(captures, 0);
+      assert.deepEqual(writesOf(x.installation.org), []);
+      release.resolve();
+      const status = await run.wait({signal: AbortSignal.timeout(10_000)}).catch(async error => {
+        t.diagnostic(JSON.stringify({status: (await run.status()).status,
+          captures, writes: writesOf(x.installation.org).length}));
+        throw error;
+      });
+      assert.equal(status.status, denied ? 'failed' : 'succeeded');
+      assert.equal(captures, denied ? 0 : 1);
+      assert.deepEqual(writesOf(x.installation.org).map(item => item.path!.split('/').at(-1)),
+        denied ? [] : ids);
+      if (!denied) assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
+      else refused = run.ref;
+    } finally {
+      release.resolve();
+      await host.close();
+    }
+    if (refused !== undefined) {
+      const reopened = await remoteHost(t, x.installation, x.directory,
+        {configuration: x.configuration, combinedSite: true});
+      try {
+        const saved = await (await reopened.as('owner-token')).attach(refused);
+        assert.equal((await saved.status()).status, 'failed');
+        assert.deepEqual(writesOf(x.installation.org), []);
+      } finally {
+        await reopened.close();
+      }
+    }
+  });
+}
+
 test('an immediate Salesforce Effect permit publishes once without a review', async t => {
   const x = await setup(t, {commit: 'allow'});
   const open = () => remoteHost(t, x.installation, x.directory,
@@ -368,6 +425,58 @@ test('an immediate Salesforce Effect permit publishes once without a review', as
   assert.equal(writesOf(x.installation.org).length, ids.length);
   await again.close();
 });
+
+for (const cancellation of ['run', 'request'] as const) {
+  test(`cancel by ${cancellation} stops an immediate Salesforce Effect after its first PATCH`, async t => {
+    let loseHeldReply: (() => void) | undefined;
+    const x = await setup(t, {commit: 'allow', org: {statefulRecords: true, holdWrites: [1],
+      onHeldWrite(sequence, loseReply) {
+        assert.equal(sequence, 1);
+        loseHeldReply = loseReply;
+      }}});
+    const open = () => remoteHost(t, x.installation, x.directory,
+      {configuration: x.configuration, combinedSite: true});
+    const host = await open();
+    const client = await host.as('owner-token');
+    const run = await client.startSource(x.program, {format: 'json',
+      submissionRef: client.newSubmission({nonce: `cancel-direct-salesforce-${cancellation}`})});
+    const loseReply = await waitFor(() => loseHeldReply);
+    try {
+      assert.deepEqual((await (await host.as('reviewer-token')).checkpoints()).items, []);
+      if (cancellation === 'run') {
+        const receipt = await run.cancel();
+        assert.equal(receipt.kind, 'accepted');
+        assert.deepEqual(await run.lookupCancellation(receipt.cancellation.cancelRef),
+          {kind: 'found', cancellation: receipt.cancellation});
+      } else {
+        const requestId = submittedRequestId(run);
+        const receipt = await client.cancelRequest(requestId);
+        assert.equal(receipt.kind, 'accepted');
+        assert.deepEqual(receipt.ref, run.ref);
+      }
+      assert.equal((await run.status()).control?.cancellation_requested, true);
+      assert.equal(writesOf(x.installation.org).length, 1);
+    } catch (error) {
+      const state = await run.status().catch(() => undefined);
+      t.diagnostic(JSON.stringify({status: state?.status,
+        cancellationRequested: state?.control?.cancellation_requested,
+        sends: writesOf(x.installation.org).length}));
+      throw error;
+    } finally {
+      loseReply();
+    }
+    await waitFor(async () => (await run.status()).status === 'needs_reconciliation');
+    await host.close();
+    const again = await open();
+    const restored = await (await again.as('owner-token')).attach(run.ref);
+    const saved = await restored.status();
+    assert.equal(saved.control?.cancellation_requested, true);
+    assert.equal(saved.status, 'needs_reconciliation');
+    assert.equal((await restored.reconcile()).status, 'needs_reconciliation');
+    assert.equal(writesOf(x.installation.org).length, 1);
+    await again.close();
+  });
+}
 
 test('an expired Effect Checkpoint retires the captured payload', async t => {
   const x = await setup(t);

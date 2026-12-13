@@ -161,6 +161,7 @@ pub fn client_restore_journal_saved_run_state(
 pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
+  unresolved_effects : Bool
   prework_cancellation : Bool
 }
 
@@ -257,14 +258,15 @@ fn issue_node_unpublished_run_state(
       !cancelled ||
       !physical_start_claimed ||
       facts.failure_observed ||
-      facts.unresolved_model_calls
+      facts.unresolved_model_calls ||
+      facts.unresolved_effects
     ) {
     return Err(2)
   }
   let unresolved = stop
-    .map(facts => facts.unresolved_model_calls)
+    .map(facts => facts.unresolved_model_calls || facts.unresolved_effects)
     .unwrap_or(false)
-  // Stopping the local worker cannot resolve an entered Model response.
+  // Stopping the local worker cannot resolve an entered Model or Effect response.
   let outcome = match stop {
     Some(_) if unresolved => None
     Some(_) if cancelled => Some(@publication.RunOutcomeStatus::Cancelled)
