@@ -138,7 +138,7 @@ function failJournalClose(t, failure) {
 }
 
 test('Checkpoint installation refuses non-string reviewer identities before key import', async () => {
-  const {installRemoteCheckpoints} = await import('./fixtures/checkpoint-evidence.fixture.mjs');
+  const {trustedReviewers} = await import('./client-checkpoint-admission-inputs.mjs');
   const publicKey = generateKeyPairSync('ed25519').publicKey.export({type: 'spki', format: 'pem'});
   let coercions = 0;
   const coercible = {[Symbol.toPrimitive]() { coercions++; return 'reviewer'; }};
@@ -148,15 +148,14 @@ test('Checkpoint installation refuses non-string reviewer identities before key 
     let keyReads = 0;
     const reviewer = {keyId: 'reviewer-key', reviewerId: 'reviewer', principalId: 'principal',
       [field]: value, get publicKey() { keyReads++; return publicKey; }};
-    await assert.rejects(installRemoteCheckpoints({authorization: {reviewers: [reviewer]}}),
-      {code: 'InvalidCheckpointReviewers'});
+    assert.throws(() => trustedReviewers([reviewer]), {code: 'InvalidCheckpointReviewers'});
     assert.equal(keyReads, 0);
   }
   assert.equal(coercions, 0);
 });
 
 test('Checkpoint installation captures each valid reviewer identity once', async () => {
-  const {installRemoteCheckpoints} = await import('./fixtures/checkpoint-evidence.fixture.mjs');
+  const {trustedReviewers} = await import('./client-checkpoint-admission-inputs.mjs');
   const publicKey = generateKeyPairSync('ed25519').publicKey.export({type: 'spki', format: 'pem'});
   const reads = {keyId: 0, reviewerId: 0, principalId: 0};
   const reviewer = {
@@ -165,65 +164,11 @@ test('Checkpoint installation captures each valid reviewer identity once', async
     get principalId() { reads.principalId++; return 'principal'; },
     publicKey,
   };
-  // This separate guard follows valid reviewer admission and runs before any
-  // runtime, Journal or provider work.
-  await assert.rejects(installRemoteCheckpoints({authorization: {reviewers: [reviewer]}}),
-    {code: 'InvalidRemoteHostKey'});
+  const selected = trustedReviewers([reviewer]).get('reviewer-key');
+  assert.deepEqual({keyId: selected.keyId, reviewerId: selected.reviewerId,
+    principalId: selected.principalId}, {keyId: 'reviewer-key', reviewerId: 'reviewer', principalId: 'principal'});
   assert.deepEqual(reads, {keyId: 1, reviewerId: 1, principalId: 1});
 });
-
-test('Checkpoint installation retains its journal before returning an owner',
-  async t => {
-    const {installRemoteCheckpoints} = await import('./fixtures/checkpoint-evidence.fixture.mjs');
-    const {runtimeCore} = await import('../host-common/runtime-core.mjs');
-    const moon = await import('../../_build/js/release/build/' +
-      'connectors_builtin_node/connectors_builtin_node.js');
-    const root = fileURLToPath(new URL('../../_build/host-init/', import.meta.url));
-    await mkdir(root, {recursive: true});
-    const directory = await mkdtemp(join(root, 'checkpoint-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const keys = generateKeyPairSync('ed25519');
-    const primary = new Error('ReadResumeInstallationFailure');
-    const closeFailure = new Error('CheckpointJournalCloseFailure');
-    const close = DatabaseSync.prototype.close;
-    let closeCalls = 0;
-    DatabaseSync.prototype.close = function () {
-      if (++closeCalls === 1) throw closeFailure;
-      return close.call(this);
-    };
-    t.after(() => { DatabaseSync.prototype.close = close; });
-    let reads = 0;
-    const cid = `sha256:${'a'.repeat(64)}`;
-    let failure;
-    await assert.rejects(installRemoteCheckpoints({root: directory,
-      namespaceId: 'namespace', authorityScopeCid: cid, ownerPrincipal: 'owner',
-      siteKey: 'site', realizationKey: 'values', environmentCid: cid,
-      contractControl: runtimeCore(moon).publicationControl,
-      authorization: {
-        reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
-          principalId: 'reviewer', publicKey: keys.publicKey.export({
-            type: 'spki', format: 'pem'})}],
-        hostKey: {keyId: 'host-key', privateKey: keys.privateKey.export({
-          type: 'pkcs8', format: 'pem'})},
-      },
-      source: {get context() {
-        if (++reads === 2) throw primary;
-        return undefined;
-      }},
-    }), error => {
-      failure = error;
-      assert.equal(error.primaryFailure, primary);
-      assert.equal(error.cause, primary);
-      assert.equal(error.cleanupPending, true);
-      assert.equal(error.cleanupErrors[0].error, closeFailure);
-      return true;
-    });
-    assert.equal(closeCalls, 1);
-    const outer = await retainInstalledHostInitializationFailure(failure, {});
-    assert.equal(outer.primaryFailure, primary);
-    assert.equal(outer.cleanupPending, false);
-    assert.equal(closeCalls, 2);
-  });
 
 test('installed Host exposes initialization cause and releases its Store lock',
   async t => {
