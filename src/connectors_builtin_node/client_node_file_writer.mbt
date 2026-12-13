@@ -17,9 +17,6 @@ extern "js" fn NodeRootWriterLoan::record_write(
 ) -> Unit = "(self, confirmed, error) => self.recordWrite(confirmed, error)"
 
 ///|
-extern "js" fn node_file_writer_failure() -> Unit = "() => { throw Object.assign(new Error('LocalFileWriteFailed'), {code:'LocalFileWriteFailed'}) }"
-
-///|
 #export_name("clientWriteNodeRootFile")
 pub fn client_write_node_root_file(
   bytes : Bytes,
@@ -28,7 +25,7 @@ pub fn client_write_node_root_file(
   borrow : (Int32, Int32, (NodeRootWriterLoan) -> Unit) -> Unit,
 ) -> Unit {
   guard quantum > 0 && quantum <= 65536 else {
-    node_file_writer_failure()
+    node_file_operation_failure("LocalFileWriteFailed")
     return
   }
   let interrupted = node_filesystem_errno("EINTR")
@@ -58,7 +55,7 @@ pub fn client_write_node_root_file(
             System(error) => error
           }
           loan.record_write(0, error)
-          node_file_writer_failure()
+          node_file_operation_failure("LocalFileWriteFailed")
         }
       }
     })
@@ -88,8 +85,7 @@ extern "js" fn NodeRootCleanupLoan::unlinked(self : Self) -> Bool = "self => sel
 extern "js" fn NodeRootCleanupLoan::sync_once(self : Self) -> Int32 = "self => self.syncOnce()"
 
 ///|
-#export_name("clientCleanupNodeRootFile")
-pub fn client_cleanup_node_root_file(loan : NodeRootCleanupLoan) -> Int32 {
+fn cleanup_node_root_file(loan : NodeRootCleanupLoan) -> Int32 {
   let result = @file_reclamation.reclaim_file(
     () => {
       if loan.unlinked() {
@@ -139,7 +135,7 @@ extern "js" fn NodeRootPublicationLoan::rename_once(
 extern "js" fn NodeRootPublicationLoan::record_rename(self : Self) -> Unit = "self => self.recordRename()"
 
 ///|
-extern "js" fn node_file_publication_failure(code : String) -> Unit = "code => { throw Object.assign(new Error(code), {code}) }"
+extern "js" fn node_file_operation_failure(code : String) -> Unit = "code => { throw Object.assign(new Error(code), {code}) }"
 
 ///|
 #export_name("clientPublishNodeRootFile")
@@ -148,7 +144,7 @@ pub fn client_publish_node_root_file(
   overwrite : Bool,
 ) -> Unit {
   if loan.sync_file() != 0 {
-    node_file_publication_failure("LocalFileSyncFailed")
+    node_file_operation_failure("LocalFileSyncFailed")
     return
   }
   let result = @file_replacement.publish_renamed_file(
@@ -172,6 +168,27 @@ pub fn client_publish_node_root_file(
     },
   )
   if result is Err(code) {
-    node_file_publication_failure(code)
+    node_file_operation_failure(code)
+  }
+}
+
+///|
+#external
+pub type NodeRootCloseOutcome
+
+///|
+extern "js" fn node_root_pending_close() -> NodeRootCloseOutcome = "() => Object.freeze({outcome: 'pending', errno: 0})"
+
+///|
+#export_name("clientCloseNodeRootFile")
+pub fn client_close_node_root_file(
+  borrow : ((NodeRootCleanupLoan) -> Int32) -> Int32,
+  close : () -> NodeRootCloseOutcome,
+) -> NodeRootCloseOutcome {
+  let error = borrow(cleanup_node_root_file)
+  if error == 0 {
+    close()
+  } else {
+    node_root_pending_close()
   }
 }

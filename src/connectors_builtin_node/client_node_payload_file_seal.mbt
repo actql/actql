@@ -212,3 +212,15 @@ pub fn client_seal_node_payload_file(loan : NodePayloadFileLoan) -> String {
     ),
   )
 }
+
+///|
+#export_name("clientRunNodePayloadFileOperation")
+pub fn client_run_node_payload_file_operation(
+  operate : (NodePayloadFileLoan) -> String,
+  borrow : ((NodePayloadFileLoan) -> String) -> String,
+) -> Unit {
+  let refusal = borrow(operate)
+  if refusal != "" {
+    node_file_operation_failure(refusal)
+  }
+}

@@ -2,6 +2,8 @@
 package "actql/actql/physical_operations/file_seal"
 
 // Values
+pub fn[Issue] finish_file_seal(Bool, Bool, () -> Issue, () -> Result[Unit, Issue], () -> Result[Unit, Issue], () -> Result[Unit, Issue], () -> Result[Unit, Issue], () -> Result[Unit, Issue]) -> Result[Unit, Issue]
+
 pub fn[Issue] seal_admitted_file(FileSealProgress, () -> Issue, FileSealSteps[Issue]) -> Result[Unit, Issue]
 
 // Errors

@@ -7,7 +7,8 @@ pub fn[Issue] reclaim_file(
   unlink_once : () -> Result[Unit, Issue],
   sync_parent_once : () -> Result[Unit, Issue],
 ) -> Result[Unit, Issue] {
-  @physical_operations.unlink_observed_file(inspect_original, unlink_once).bind(
-    _ => sync_parent_once(),
+  @physical_operations.unlink_observed_file(inspect_original, unlink_once).bind(_ => {
+      sync_parent_once()
+    },
   )
 }

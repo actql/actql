@@ -204,13 +204,13 @@ pub fn client_claim_node_effect_resume(@journal.Journal, ClientNodeEffectResumeI
 
 pub fn client_claim_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, ClientNodeApprovedModelInput, @checkpoint_runtime.ResumeBinding, String, Int64, () -> String, FixedArray[@run_publication_host.ClientModelProviderSelection], () -> Unit, () -> Unit, ClientNodeEffectJournalAccess) -> Result[@run_publication_host.ClientModelResumeClaim, ClientNodeEffectResolutionIssue]
 
-pub fn client_cleanup_node_root_file(NodeRootCleanupLoan) -> Int32
-
 pub fn client_close_node_effect_revalidation(@journal.Journal, ClientNodeEffectRevalidation, @run_publication.EffectPreviewIdentity, String, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientEffectRevalidationReceipt?, ClientNodeEffectResolutionIssue]
 
 pub fn client_close_node_effect_unpublished_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
 
 pub fn client_close_node_recorded_effect_unpublished(@journal.Journal, ClientNodeRecordedEffectOriginal, ClientNodeRecordedEffectReceipts, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
+
+pub fn client_close_node_root_file(((NodeRootCleanupLoan) -> Int32) -> Int32, () -> NodeRootCloseOutcome) -> NodeRootCloseOutcome
 
 pub fn client_close_node_waiting_checkpoint(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Bool, ClientNodeEffectJournalAccess) -> Result[(Bool, Bool), ClientNodeEffectResolutionIssue]
 
@@ -6596,6 +6596,8 @@ pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String r
 
 pub fn client_run_node_effect_source_retirement_page(FixedArray[String], (String) -> Unit, (@journal.HostError) -> Unit) -> Unit
 
+pub fn client_run_node_payload_file_operation((NodePayloadFileLoan) -> String, ((NodePayloadFileLoan) -> String) -> String) -> Unit
+
 pub fn client_run_physical_start_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
 pub fn client_run_physical_start_with_cancellation_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool, Bool) -> Int32
@@ -9850,6 +9852,9 @@ pub type NodeResultPayloadWriter
 
 #external
 pub type NodeRootCleanupLoan
+
+#external
+pub type NodeRootCloseOutcome
 
 #external
 pub type NodeRootPublicationLoan

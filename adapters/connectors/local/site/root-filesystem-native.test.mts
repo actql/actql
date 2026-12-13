@@ -96,7 +96,10 @@ const closeWriter = (original: unknown) =>
   closeRootFile(cleanup => native.withFileRootCleanup(original, cleanup), () => native.fileRootClose(original));
 const reclaimRoot = (root: unknown, name: string, device: bigint, inode: bigint, size: bigint) =>
   native.withFileRootDirectory(root, loan =>
-    clientReclaimNodeRootFile(loan as Parameters<typeof clientReclaimNodeRootFile>[0], name, device, inode, size));
+    clientReclaimNodeRootFile(loan as Parameters<typeof clientReclaimNodeRootFile>[0], name,
+      device as Parameters<typeof clientReclaimNodeRootFile>[2],
+      inode as Parameters<typeof clientReclaimNodeRootFile>[3],
+      size as Parameters<typeof clientReclaimNodeRootFile>[4]));
 const removeRootDirectory = (root: unknown, name: string, device: bigint, inode: bigint) =>
   native.withFileRootDirectory(root, loan => {
     let errno = 0;
@@ -105,7 +108,9 @@ const removeRootDirectory = (root: unknown, name: string, device: bigint, inode:
       rmdir(component: string) { return errno = loan.rmdir(component); },
       sync: loan.sync.bind(loan),
     };
-    const status = clientRemoveNodeRootDirectory(physical as Parameters<typeof clientRemoveNodeRootDirectory>[0], name, device, inode);
+    const status = clientRemoveNodeRootDirectory(physical as Parameters<typeof clientRemoveNodeRootDirectory>[0], name,
+      device as Parameters<typeof clientRemoveNodeRootDirectory>[2],
+      inode as Parameters<typeof clientRemoveNodeRootDirectory>[3]);
     return {status, errno};
   });
 
@@ -467,7 +472,7 @@ test('a short write resumes at the reported byte and cleanup retries only parent
         syncOnce() { return ++syncCalls === 1 ? osConstants.errno.EIO : loan.syncOnce(); },
       });
     }), () => native.fileRootClose(writer));
-    assert.deepEqual(close(), {outcome: 'pending', errno: osConstants.errno.EIO});
+    assert.deepEqual(close(), {outcome: 'pending', errno: 0});
     assert.equal(existsSync(join(path, '.stage')), false);
     assert.deepEqual(close(), closed);
     assert.equal(unlinkCalls, 1);

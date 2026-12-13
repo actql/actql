@@ -69,6 +69,25 @@ fn Writer::cleanup_failure(
 }
 
 ///|
+fn writer_file_observation(
+  error : Int32,
+  observation : FixedArray[UInt64],
+) -> Result[(Bool, UInt64, UInt64, Int64), Int32] {
+  if error == 0 {
+    Ok(
+      (
+        observation[0] != 0UL,
+        observation[1],
+        observation[2],
+        observation[3].reinterpret_as_int64(),
+      ),
+    )
+  } else {
+    Err(error)
+  }
+}
+
+///|
 fn Writer::cancel_name(
   self : Writer,
   final_name : Bool,
@@ -80,23 +99,15 @@ fn Writer::cancel_name(
   }
   @physical_operations.unlink_observed_file(
     () => {
-      let error = writer_stat_cleanup_name_once_ffi(self, final_name, observation)
-      let observed = if error == 0 {
-        Ok(
-          (
-            observation[0] != 0UL,
-            observation[1],
-            observation[2],
-            observation[3].reinterpret_as_int64(),
-          ),
-        )
-      } else {
-        Err(error)
-      }
+      let error = writer_stat_cleanup_name_once_ffi(
+        self, final_name, observation,
+      )
       match
-        @physical_operations.select_file_removal(generation, observed, error => {
-          error == filesystem_missing_errno_ffi()
-        }) {
+        @physical_operations.select_file_removal(
+          generation,
+          writer_file_observation(error, observation),
+          error => error == filesystem_missing_errno_ffi(),
+        ) {
         Ok(AlreadyAbsent) => Ok(false)
         Ok(RemoveOriginal) => Ok(true)
         Ok(DifferentGeneration) => Err(GenerationMismatch)

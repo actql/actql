@@ -139,5 +139,3 @@ int32_t actql_native_filesystem_inspect_directory(
   root->result_inode = (uint64_t)status.st_ino;
   return 0;
 }
-
-#undef 
