@@ -2822,8 +2822,11 @@ pub fn client_read_node_checkpoint_resume_page(
       if locator.revision != 0L {
         continue
       }
-      guard fund(locator.body.length(), 4096, 64) is Ok(_) &&
-        @publication_host.decode_client_checkpoint_locator(locator)
+      match fund(locator.body.length(), 4096, 64) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
+      guard @publication_host.decode_client_checkpoint_locator(locator)
         is Ok(original) else {
         return Err(Changed)
       }
