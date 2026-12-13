@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {runInNewContext} from 'node:vm';
 
-import {physicalContentReadWindowBytes} from './publication-store.mjs';
+import {physicalContentReadWindowBytes} from './publication-store-io.mjs';
 import {createPublicationObjectVerifier, type ReadFailureCarrier, type SemanticReader} from './publication-object-verifier.mjs';
 
 type FilePath = Parameters<typeof fs.open>[0];

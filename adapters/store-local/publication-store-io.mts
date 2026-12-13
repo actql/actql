@@ -7,6 +7,10 @@ type MetadataClose = () => unknown;
 type MetadataStatus = Readonly<{pending: boolean}>;
 export type MetadataOriginal = Readonly<Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mode' | 'mtimeNs' | 'ctimeNs'>>;
 
+// Existing bounded physical Content reader implementation DATA, not a caller
+// allowance or proof of the separate Store metadata/read preparation.
+export const physicalContentReadWindowBytes = 65536;
+
 const originalApply = Reflect.apply;
 
 export class PublicationStoreError extends Error {

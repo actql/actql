@@ -40,7 +40,7 @@ const keyPair = (wire: string) => {
 };
 const reviewer = keyPair(keys.reviewer);
 const {client} = await openSalesforceValuesHost(loadSalesforceValuesInWorker(installation),
-  {host: keyPair(keys.host), reviewer}, {leaseMs, checkpointTtlMs});
+  {host: keyPair(keys.host), reviewer}, {https: true, leaseMs, checkpointTtlMs});
 const run = await client.startSource(JSON.stringify(document), {
   format: 'json', submissionRef: client.newSubmission({nonce: 'partial-effect-lease'}),
 });

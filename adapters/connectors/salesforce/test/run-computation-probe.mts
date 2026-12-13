@@ -21,7 +21,7 @@ const installed =
 // computes again.
 const acquired =
   'adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs';
-const cases = [
+const cases: readonly [file: string, name: string, expectedTests?: number, expectedCompute?: number][] = [
   [installed, 'a restart after a partial apply sends only the unsent rows'],
   [installed, 'an unknown row is never resent after a restart'],
   [acquired, 'Read→Compute→Effect previews, waits across a restart, ' +
@@ -30,9 +30,12 @@ const cases = [
     'never resent'],
   [acquired, 'halt: applied, then a definite failure, and the rest never ' +
     'sent'],
+  [acquired, 'an acquired Effect cancelled before dispatch retires its inputs after restart'],
+  [acquired, 'an acquired Effect rejected before dispatch retires its inputs after restart'],
+  [acquired, 'a missing or altered durable Effect input or upstream dependency is refused before any write, never refilled', 5, 4],
 ];
 const pattern = (name: string) => `^${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`;
-for (const [index, [file, name]] of cases.entries()) {
+for (const [index, [file, name, expectedTests = 1, expectedCompute = 1]] of cases.entries()) {
   const log = join(root, `calls-${index}.txt`);
   await writeFile(log, '');
   const args = nodeTestArguments([
@@ -44,11 +47,11 @@ for (const [index, [file, name]] of cases.entries()) {
     env: {...process.env, ACTQL_TEST_EFFECT_ENTRY: entry,
       ACTQL_TEST_EFFECT_CALL_LOG: log}});
   const checked = assertTestExecution('node', process.execPath, args, result);
-  assert.equal(checked.counts!.passed, 1,
-    `${name}: the original restart case must execute exactly once`);
+  assert.equal(checked.counts!.passed, expectedTests,
+    `${name}: every restart case must execute exactly once`);
   const events = (await readFile(log, 'utf8')).trim().split('\n');
   assert.ok(events.includes('probe'), 'the real Host probe must be loaded');
-  assert.equal(events.filter(event => event === 'compute').length, 1,
-    `${name}: initial Compute must run once; restart must not recompute`);
-  console.log(`${name}: initial Compute 1, recovery Compute 0`);
+  assert.equal(events.filter(event => event === 'compute').length, expectedCompute,
+    `${name}: initial Compute must run once per case; restart must not recompute`);
+  console.log(`${name}: initial Compute ${expectedCompute}, recovery Compute 0`);
 }

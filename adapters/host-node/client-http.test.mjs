@@ -990,8 +990,8 @@ async function httpHandlerWithStatePort() {
   const imports = ast.body.filter(node => node.type === 'ImportDeclaration');
   let projected = source;
   for (const node of [...imports].reverse()) {
-    const state = `export const observeClientRunState = (_observation, service, ...args) => service.observe(...args);`;
-    const specifier = node.source.value === './client-run-state.mjs'
+    const state = `export const refuseUnownedRunState = (service, request) => service.observe(request);`;
+    const specifier = node.source.value === '../host-common/run-state-access.mjs'
       ? 'data:text/javascript;base64,' + Buffer.from(state).toString('base64')
       : new URL(node.source.value, file).href;
     projected = projected.slice(0, node.source.start) + JSON.stringify(specifier) +

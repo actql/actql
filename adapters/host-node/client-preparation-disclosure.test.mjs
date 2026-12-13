@@ -2,7 +2,6 @@
 // observations. The execution installer never invokes an independent checker.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parse} from 'acorn';
 import {readFile} from 'node:fs/promises';
 import {installNodeClientProgramPreparation, checkedRequestProgramPreparation,
   checkedRequestSnapshotPreparation, requestProgramCapacityRefusal, retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
@@ -104,24 +103,6 @@ test('prepared submission catch uses existing bounded observer without awaiting 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(observer.status().failures, 1);
   assert.equal(observer.status().active, 0); observer.close();
-});
-
-// Source forwarding contract only; runtime retention/failure behavior is
-// established by the actual imported helper controls above.
-test('prepared submission catch forwards its same original association to the imported helper', async () => {
-  const source = await readFile(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}), calls = [];
-  const visit = node => {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'CallExpression' && node.callee.type === 'Identifier' &&
-        node.callee.name === 'retainPreparedSubmissionFailure') calls.push(node);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit); else if (value && typeof value === 'object') visit(value);
-    }
-  };
-  visit(tree); assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].arguments.map(value => value.type === 'Identifier' && value.name),
-    ['admissionFailures', 'submission', 'error', 'requested', 'sourceRefusal', 'diagnostic']);
 });
 
 // Typed result ports isolate JS refusal transport. The actual audience-bound

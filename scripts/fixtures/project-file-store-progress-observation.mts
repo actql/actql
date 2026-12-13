@@ -45,11 +45,12 @@ export function projectFileStoreProgressObservation({stateDir, destinationRoot,
     try {
       // This fixture has exactly one fresh Run. A read-only connection cannot
       // create a missing Ledger, and the single SELECT observes one SQL cut.
-      database = new DatabaseSync(join(stateDir, 'state', 'effects', 'ledger',
-        'effect-ledger.sqlite3'), {readOnly: true});
+      database = new DatabaseSync(join(stateDir, 'state', 'client.sqlite3'), {readOnly: true});
       const row = database.prepare(`SELECT
-        (SELECT COUNT(*) FROM (SELECT 1 FROM effect_ledger_responses LIMIT ?)) AS responses,
-        (SELECT COUNT(*) FROM (SELECT 1 FROM effect_ledger_outcomes LIMIT ?)) AS outcomes`)
+        (SELECT COUNT(*) FROM (SELECT 1 FROM actql_records
+          WHERE namespace = 'client_effect_response_meta' LIMIT ?)) AS responses,
+        (SELECT COUNT(*) FROM (SELECT 1 FROM actql_records
+          WHERE namespace = 'client_effect_row_receipt' LIMIT ?)) AS outcomes`)
         .get(expectedFiles.length + 1, expectedFiles.length + 1) as {responses: number; outcomes: number};
       if (![row.responses, row.outcomes].every(value => Number.isSafeInteger(value) &&
           value >= 0 && value <= expectedFiles.length)) throw new Error('DiagnosticCountOutsideFixture');

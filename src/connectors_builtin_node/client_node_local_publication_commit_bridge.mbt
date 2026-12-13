@@ -1070,7 +1070,11 @@ fn commit_node_retained_effect_publication(
     preparation.view_contract(view, 5) is Ok(request) &&
     preparation.view_contract(view, 6) is Ok(attempt) &&
     preparation.view_contract(view, 7) is Ok(index) &&
-    @publication.project_public_index_read(index) is Ok(scope) {
+    @publication.project_publication_index_audit(index) is Ok(scope) &&
+    (
+      !scope.durable_result_binding_cids.is_empty() ||
+      preparation.effect_without_results(view)
+    ) {
     install_publisher(request, attempt, () => {
       match (access.account)().state {
         @authorization.Admitted(account) => Some(account)

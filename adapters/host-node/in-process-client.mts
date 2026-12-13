@@ -15,7 +15,7 @@ import {clientWorkspaceMatches, validCheckpointPage, validCheckpointReview, admi
 import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
-import {observeClientRunState} from './client-run-state.mjs';
+import {refuseUnownedRunState, type RunStateService} from '../host-common/run-state-access.mjs';
 import type {describeAuthorizedResult} from './result-access.mjs';
 import {authorizedLocalResultFrames, type NodeResultDelivery} from './in-process-result.mjs';
 import {publicClientErrorCode, publicClientErrorStatus} from './client-http.mjs';
@@ -89,7 +89,6 @@ type HandlerPorts = Readonly<{
   staticEffectExplanation?: (request: HostBody<'static-explanation'>, consume: ExplanationConsumer) => unknown;
 }>;
 type DispatchedHandler = (request: Readonly<Record<string, unknown>>, consume?: ReplyConsumer) => unknown;
-type RunState = Parameters<typeof observeClientRunState>;
 type ResultObservation = ReturnType<NonNullable<ReturnType<typeof installHostObservation>>['captureCurrentOperation']>;
 type ResultRows = ReturnType<typeof authorizedLocalResultFrames>;
 type ResultIterator = ReturnType<ResultRows['frames'][typeof Symbol.asyncIterator]>;
@@ -108,8 +107,7 @@ type HostInstallation = HandlerPorts & Readonly<{
   }>) => unknown;
   workspaceForPrincipal?: (principalId: string) => string | undefined | PromiseLike<string | undefined>;
   bindOwnedRequest?: (parent: object, derived: object) => undefined;
-  stateService?: RunState[1];
-  runStateObservation?: RunState[0];
+  stateService?: RunStateService;
   describeResult?: (request: Parameters<typeof describeAuthorizedResult>[1],
     signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult>;
   deliverResult?: NodeResultDelivery;
@@ -257,7 +255,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
   async function performInstalledOperation(installation: HostInstallation, operation: ClientHostOperation,
       {body, connection}: PreparedBody, tracksSource: boolean, signal?: AbortSignal) {
     const {negotiate, prepareSubmit, submit, submitIntent, submitNamedIntent, lookupSubmission,
-      attach, lookupRequest, stateService, runStateObservation, describeResult, deliverResult, observeRun, observeOwners,
+      attach, lookupRequest, stateService, describeResult, deliverResult, observeRun, observeOwners,
       wait, deliveryAttempt, cancel, lookupCancellation, cancelRequest, reconcile, checkpoints, checkpointReview,
       resolve, discovery, check, plan, staticEffectExplanation, inspectRun, runPlan,
       runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun, maxRowBytes,
@@ -326,7 +324,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
       }
       if (operation === 'status' || operation === 'wait') {
         const state = operation === 'status' && observeRun === undefined
-          ? await observeClientRunState(runStateObservation, stateService!, {
+          ? await refuseUnownedRunState(stateService!, {
             indexKey: ref!, principalId, purpose: 'inspect',
           }) : await invoke(operation === 'status' ? observeRun : wait);
         return state;

@@ -512,10 +512,10 @@ source qualifications.
   members, equal admitted runtime/Ledger location/limits, and explicit scoped
   support when retained-request recovery is required. It does not newly admit
   guarded, Command, imported-source or Model compositions.
-- Verification: `installed-composed-recovery.integration.test.mjs` exercises two
-  actual installed Sites, a shared admitted account configuration and original
-  Set recovery without resending the applied member. Routing refusals, singular
-  recovery and bounded index capture have separate focused consumers.
+- Verification: `installed-salesforce-effect.host.test.mjs` exercises a two-member
+  Set on the combined Journal, including cold approval and partial application.
+  `installed-salesforce-effect-recovery.test.mjs` verifies that an applied row
+  is not resent on restart.
 
 ### Calendar configuration reader lifetime
 

@@ -3,8 +3,6 @@ import test from 'node:test';
 import './effect-control-refusal.test.mjs';
 import './installed-effect-read-slots.test.mjs';
 import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-capture.mjs';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
 import {captureInstalledEffectPlanRecipe, selectInstalledEffectWriteBranch, prepareInstalledEffectManagedPlan,
   captureInstalledStandardCreateLimits, prepareInstalledStandardCreatePlanRecipe, prepareInstalledDeclaredUpdatePlanRecipe,
   prepareInstalledEffectRequestChild, prepareInstalledEffectOwnedRequestChild,
@@ -13,7 +11,7 @@ import {captureInstalledEffectPlanRecipe, selectInstalledEffectWriteBranch, prep
   measureInstalledEffectRecoveryInput}
   from './installed-effect-plan.mjs';
 import {effectLedgerImplementationBounds} from './effect-ledger-implementation-bounds.mjs';
-import {bindEffectLedgerCodecs, bindEffectLedgerConstruction} from './effect-ledger-frames.mjs';
+import {bindEffectLedgerCodecs} from './effect-ledger-frames.mjs';
 import {recoverProjectedEffectResponse} from './effect-response-recovery.mjs';
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit}
@@ -1337,37 +1335,6 @@ test('control construction retires its same failed-prefix aliases before parent 
 });
 
 
-function originalLedgerControlView(ledger, construction) {
-  return bindEffectLedgerConstruction(ledger, construction, Object.freeze({}));
-}
-
-test('original Ledger control view preserves original nested receivers and permits close after the same failure', () => {
-  const f=controlWorkFixture(),events=[],primary=new Error('original ledger failure');
-  const original=Object.freeze({scopeCid:'scope',inner(){assert.equal(this,original);events.push('inner');return 7;},
-    outer(){assert.equal(this,original);events.push('outer');return original.inner();},
-    refuse(){throw primary;},close(){assert.equal(this,original);events.push('close');}});
-  const view=originalLedgerControlView(original,f.work);
-  assert.equal(view.scopeCid,original.scopeCid);assert(Object.isFrozen(view));
-  assert.equal(view.outer(),7);assert.deepEqual(f.events,['begin','complete']);
-  assert.deepEqual(events,['outer','inner']);
-  assert.throws(()=>view.refuse(),cause=>cause===primary);
-  assert.throws(()=>view.outer(),cause=>cause===primary);
-  view.close();assert.deepEqual(events,['outer','inner','close']);
-  assert.equal(f.work.retire(),true);
-});
-
-test('original Ledger control view fixed inventory follows its actual thirty-one methods and one DATA field', () => {
-  const source=readFileSync(new URL('./effect-ledger.mjs',import.meta.url),'utf8');
-  const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'});let ledger;
-  const walk=node=>{if(!node||typeof node!=='object')return;if(node.type==='VariableDeclarator'&&node.id?.name==='ledger')ledger=node.init.arguments[0];
-    for(const value of Object.values(node))if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);};walk(tree);
-  const names=ledger.properties.map(property=>property.key.name);
-  assert.equal(names.length,32);assert.equal(new Set(names).size,32);
-  assert.equal(names.filter(name=>name!=='scopeCid').length,31);
-  assert.equal(names.includes('close'),true);assert.equal(names.includes('append'),true);
-});
-
-
 function storedResponseOptions(readClaimed) {
   const scope = {}, locator = {};
   const cid = digit => 'sha256:' + digit.repeat(64);
@@ -2172,37 +2139,6 @@ test('footprint recipe refuses alias capture physical slots and accessor selecti
   for(const operationIndex of [-1,0,2,3])assert.throws(()=>captureInstalledEffectPlanRecipe(Object.freeze({...base,footprintConstruction:Object.freeze({operationIndex})}),3),{code:'InvalidInstalledEffectPlanRecipe'});
   const accessor=Object.freeze(Object.defineProperty({...base},'footprintConstruction',{get(){assert.fail('selector getter');},enumerable:true}));
   assert.throws(()=>captureInstalledEffectPlanRecipe(accessor,3),{code:'InvalidInstalledEffectPlanRecipe'});
-});
-
-test('Ledger open frame passes original root to Core and preserves complete generic legacy funding', () => {
-  let f;const root='/original/ledger',options={root},ledger={};
-  f=controlWorkFixture({clientProgramInstalledEffectOperationLedgerOpenBegin(...args){
-    assert.strictEqual(this,f.runtime);assert.deepEqual(args,[f.run.value,f.run.prepared,f.run.request,f.run.operationPlan,root]);f.events.push('ledger-open');return {$tag:1};
-  }});
-  assert.strictEqual(f.work.ledgerOpen(root,undefined,actual=>{assert.strictEqual(actual,options);assert.equal(f.run.selecting,true);return ledger;},[options]),ledger);
-  assert.deepEqual(f.events,['ledger-open','complete']);
-  const legacy=controlWorkFixture();assert.strictEqual(legacy.work.ledgerOpen(root,undefined,()=>ledger,[options]),ledger);assert.deepEqual(legacy.events,['begin','complete']);
-  f.work(undefined,()=>ledger,[]);assert.deepEqual(f.events,['ledger-open','complete','begin','complete']);
-});
-
-test('Ledger open frame preserves original entry failure native cleanup prefix and pending task', async () => {
-  const root='/original/ledger';
-  for(const mode of ['entry','callback','foreign','async']){
-    let f,finish;const primary=Object.assign(new Error(mode),{cleanupPending:mode==='callback'}),task=new Promise(resolve=>{finish=resolve;});
-    f=controlWorkFixture({clientProgramInstalledEffectOperationLedgerOpenBegin(){f.events.push('ledger-open');if(mode==='entry')throw primary;return {$tag:1};}});
-    let caught;assert.throws(()=>f.work.ledgerOpen(root,undefined,()=>{if(mode==='callback')throw primary;if(mode==='foreign'){f.run.operationPlan={};return {};}if(mode==='async')return task;assert.fail('refused entry called');},[{root}]),cause=>{caught=cause;return mode==='entry'||mode==='callback'?cause===primary:!!cause.code;});
-    assert.deepEqual(f.events,['ledger-open']);assert.throws(()=>f.work(undefined,()=>{},[]),cause=>cause===caught);
-    if(mode==='async'){assert.equal(f.work.retire(),false);finish();await new Promise(setImmediate);}
-  }
-});
-
-test('Ledger open frame refuses accessor or substituted root without executing it', () => {
-  const f=controlWorkFixture(),options=Object.defineProperty({},'root',{get(){assert.fail('root getter');}});
-  assert.throws(()=>f.work.ledgerOpen('/original',undefined,()=>{},[options]),{code:'InvalidInstalledEffectControlConstruction'});
-  assert.throws(()=>f.work.ledgerOpen('/original',undefined,()=>{},[{root:'/foreign'}]),{code:'InvalidInstalledEffectControlConstruction'});
-  const args=[];Object.defineProperty(args,'0',{get(){assert.fail('argument getter');}});
-  assert.throws(()=>f.work.ledgerOpen('/original',undefined,()=>{},args),{code:'InvalidInstalledEffectControlConstruction'});
-  assert.deepEqual(f.events,[]);
 });
 
 test('standard Ledger family selects same original owner and nested codec coordinates without JS quantities', () => {

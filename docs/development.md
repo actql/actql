@@ -1113,8 +1113,8 @@ node scripts/local-checks.mjs test moon -- --target js src/query_integration --f
 Replace the example file/package/filter with the intended selection. `changed`
 prints guarded commands for the affected test files and MoonBit packages.
 The small reusable guard in `scripts/test-execution.mjs` also covers successful
-Node selections in `test-acquired-effect-computation-probe.mjs`, the recovery
-phase of `test-effect-capture-host-crash.mjs`, the focused Node/MoonBit checks in
+Node selections in `test-acquired-effect-computation-probe.mjs`, the HTTPS
+Effect capture process-death cases, the focused Node/MoonBit checks in
 `check-connector-addition.mjs`, and every MoonBit selection in
 `test-native-publication-store-lock.mjs`.
 

@@ -208,35 +208,6 @@ test('Request keyed child history and original request are not refilled by physi
   assert.throws(()=>f.child(),{code:'InstalledSourcePreparationMismatch'});await f.profile.close();
 });
 
-test('actual planFor forwards its original keyed selection through adoption before the Task issuer',async()=>{
-  const f=await fixture(),source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
-  let selected, originals;
-  const walk=n=>{if(!n||typeof n!=='object')return;
-    if(n.type==='VariableDeclarator'&&n.id?.name==='planFor')selected=n.init;
-    if(n.type==='FunctionDeclaration'&&n.id?.name==='installedRunAdmissionOriginals')originals=n;
-    for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);}};
-  walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(selected);assert(originals);
-  const ports={prepareSubmit:{assertOwned:p=>assert.equal(p,f.prepared),originalInferRun:()=>undefined},
-    earlyMockInferPlans:new WeakMap(),earlyContentPlans:new WeakMap(),inferSelections:new WeakMap(),
-    preparation:{},moon:{clientProgramSerializationOccurrences:()=>[{}],clientProgramAcquisitionCount:()=>2},
-    control:{},authorityScopeCid:'authority',namespaceId:'namespace',storeAuthorityCid:'store',now:()=> '2026-10-31T00:00:00.000Z',
-    installedResultDataPolicy:{},runContent:f.content,
-    serializationTaskRunAdmission: options => {
-      assert.equal(options.preparedProgram, f.prepared);
-      assert.equal(options.requestIdentity, f.request);
-      assert.equal(options.compileSerialization(f.graph), f.compilation);
-      f.calls.push('task-run');
-      return f.plan;
-    },
-    diagnostic: (_label, {cause}) => { throw cause; },
-    clientOperationError:code=>Object.assign(new Error(code),{code})};
-  const planFor=Function(...Object.keys(ports),
-    `${source.slice(originals.start,originals.end)};return (${source.slice(selected.start,selected.end)});`)(...Object.values(ports));
-  assert.equal(planFor({preparedProgram:f.prepared,requestId:'original-request'},undefined,f.request,f.keyed),f.plan);
-  assert.deepEqual(f.calls,['selected','compile','complete','adopt','task-run']);await f.profile.close();
-});
-
-
 test('Local keyed reader closes its exact Core tuple once and leaves only a weak close tombstone',async()=>{
   const f=await fixture();f.compile();
   const original=f.localOptions.prepareKeyedSourceRead({checkedOwner:f.prepared,keyedAcquisition:f.keyed,request:{},declaration:f.declaration});

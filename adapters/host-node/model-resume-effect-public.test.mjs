@@ -35,7 +35,8 @@ const orgId = '00D000000000001EAA';
 
 async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [],
   configuredEffect = false, includeModel = true, effectPermission = 'delegate',
-  failFirstCommit = false, renewAfterCapture = false, renewDuringSourceRead = false, leaseMs, coldLease} = {}) {
+  failFirstCommit = false, renewAfterCapture = false, renewDuringSourceRead = false,
+  broadSources = false, loseEffectReply = false, leaseMs, coldLease} = {}) {
   if (renewAfterCapture || renewDuringSourceRead) t.mock.timers.enable({apis: ['setInterval']});
   const root = await mkdtemp(join(tmpdir(), 'actql-public-model-effect-'));
   const originalCertificates = getCACertificates('default');
@@ -72,6 +73,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
   const installed = await installedEffect(t, {principalId: owner,
     accountConfigurationWire: account,
     ...(sourceBacked ? {connectorId: 'crm-main'} : {}),
+    ...(loseEffectReply ? {org: {statefulRecords: true, loseReplyAfterApply: [1]}} : {}),
     writes: [{resource: 'Test_Record__c', kind: 'update', fields: ['Name']}]});
   const directory = join(root, 'state');
   const effectProfilePath = join(installed.root, 'effect-profile.json');
@@ -87,7 +89,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
   }
   const baseEnvironment = JSON.parse(installed.baseEnvironmentWire);
   const model = await modelConfiguration(baseEnvironment);
-  let sources, sourceObserver;
+  let sourceProfilePaths, sourceObserver;
   if (sourceBacked) {
     const duckdb = createRequire(new URL('../connectors/duckdb/node/package.json', import.meta.url))('@duckdb/node-api');
     const fixture = await loadTwoSourceFixtures(fileURLToPath(new URL('./fixtures/two-source', import.meta.url)));
@@ -96,13 +98,16 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
       fixture.environments[side] = await publicFixtureEnvironment(fixture.environments[side],
         baseEnvironment.host_policy_profile);
     }
-    sources = await installTwoSourceFixtures({root: join(root, 'sources'), fixture, duckdb});
+    const sources = await installTwoSourceFixtures({root: join(root, 'sources'), fixture, duckdb});
+    const profiles = Object.fromEntries(['left', 'right'].map(side =>
+      [side, sources.profiles[broadSources ? `${side}_broad` : side]]));
+    sourceProfilePaths = [profiles.left, profiles.right];
     for (const side of delegatedSources) {
-      const profile = JSON.parse(await readFile(sources.profiles[side], 'utf8'));
+      const profile = JSON.parse(await readFile(profiles[side], 'utf8'));
       const sourceAccount = JSON.parse(profile.accountConfigurationWire);
       sourceAccount.entries[0].outcome = 'delegate';
       profile.accountConfigurationWire = JSON.stringify(sourceAccount);
-      await writeFile(sources.profiles[side], JSON.stringify(profile));
+      await writeFile(profiles[side], JSON.stringify(profile));
     }
     sourceObserver = observeTwoSourceProvider(duckdb, sources.databases);
     t.after(() => sourceObserver.restore());
@@ -187,7 +192,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
     const host = await openInstalledRemoteHttpHost({directory,
       authenticate: header => header === 'Bearer fixture-owner' ? owner : undefined,
       ...effectOptions,
-      ...(sources === undefined ? {} : {sourceProfilePaths: [sources.profiles.left, sources.profiles.right]}),
+      ...(sourceProfilePaths === undefined ? {} : {sourceProfilePaths}),
       ...(includeModel ? {modelInstallation: model.installation,
       llm: {transport: moon => registerCompositionModel(moon, model.taskCid,
         score => modelInputs.push(score), {installation: model.installation,
@@ -289,7 +294,8 @@ test('public Model approval publishes the same Run after renewal during Effect c
 test('the same Run handle observes a directly allowed Effect after Model approval and reopens without replay',
   t => checkModelEffect(t, {effectPermission: 'allow'}));
 
-async function checkModelEffect(t, {effectPermission = 'delegate', failFirstCommit = false, renewAfterCapture = false, coldLease} = {}) {
+async function checkModelEffect(t, {effectPermission = 'delegate', failFirstCommit = false,
+  renewAfterCapture = false, coldLease} = {}) {
   const {modelInputs, writes, open, waitFor, signer, program, installed, failedEffectCommits, captureRenewals,
     expectedModelInputs, providerRequests, advancedColdEffectClock, observations} = await modelEffectFixture(t, {effectPermission, failFirstCommit,
     renewAfterCapture, coldLease, leaseMs: renewAfterCapture ? 60_000 : failFirstCommit ? 1_000 : undefined});
@@ -565,20 +571,25 @@ for (const [outcome, cancellation] of [['succeeded', undefined], ['cancelled', '
   });
 }
 
-for (const {title, includeModel, immediate, renewAfterCapture} of [
+for (const {title, includeModel, immediate, renewAfterCapture, broadSources, loseEffectReply} of [
   {title: 'public Source approval survives reopen and still requires separate Model and Effect approvals', includeModel: true},
   {title: 'public approval of two Sources survives reopen before a separate Effect approval', includeModel: false},
   {title: 'public cold Source approval reaches Effect approval after renewal during capture',
     includeModel: false, renewAfterCapture: true},
+  {title: 'public cold second Source approval preserves the first Broad capture',
+    includeModel: false, broadSources: true},
+  {title: 'public Source approval preserves an Effect with a lost reply across reopen',
+    includeModel: false, immediate: true, loseEffectReply: true},
   {title: 'public Source and Model approvals permit one immediate Effect after cold reopen', includeModel: true, immediate: true},
   {title: 'public two Source approvals permit one immediate Effect after cold reopen', includeModel: false, immediate: true},
 ]) test(title, async t => {
-  const bothSourcesDeferred = !includeModel && !renewAfterCapture;
+  const bothSourcesDeferred = !includeModel && !renewAfterCapture && !broadSources && !loseEffectReply;
   const renewDuringSourceRead = bothSourcesDeferred && !immediate;
-  const {root, modelInputs, writes, open, waitFor, sourceObserver, signer, program, sourceReadRenewals, captureRenewals} =
+  const {root, modelInputs, writes, open, waitFor, sourceObserver, signer, program, sourceReadRenewals,
+    captureRenewals, computationCount, observations} =
     await modelEffectFixture(t, {sourceBacked: true, delegatedSources: bothSourcesDeferred ? ['left', 'right'] : ['right'],
       configuredEffect: true, includeModel, effectPermission: immediate ? 'allow' : 'delegate',
-      renewDuringSourceRead, renewAfterCapture});
+      renewDuringSourceRead, renewAfterCapture, broadSources, loseEffectReply});
   let session = await open();
   const submissionRef = session.client.newSubmission({nonce: 'delegated-right-source'});
   let run = await session.client.start(program(), {submissionRef});
@@ -646,11 +657,21 @@ for (const {title, includeModel, immediate, renewAfterCapture} of [
     const state = await run.status();
     return ['failed', 'cancelled', 'succeeded', 'needs_reconciliation'].includes(state.status) ? state : undefined;
   }, 'Source, Model and Effect completion');
-  assert.equal(terminal.status, 'succeeded', JSON.stringify(terminal));
+  const expectedStatus = loseEffectReply ? 'needs_reconciliation' : 'succeeded';
+  assert.equal(terminal.status, expectedStatus, JSON.stringify(terminal));
   assert.equal(terminal.run_id, source.subject.runId);
   if (immediate) assert.deepEqual((await session.client.checkpoints()).items, []);
+  if (broadSources) {
+    const selections = observations.filter(({name}) => name === 'acquisition_completed')
+      .map(({detail}) => detail.acquisition.selection.selectedCandidate);
+    assert.deepEqual(selections, ['broadQuery', 'broadQuery']);
+  }
   await reopen();
-  assert.deepEqual(await run.result('updates').all(), compositionExpectations.updates);
+  const reopened = await run.status();
+  assert.equal(reopened.status, expectedStatus);
+  if (loseEffectReply) assert.equal(reopened.result_available, false);
+  else assert.deepEqual(await run.result('updates').all(), compositionExpectations.updates);
+  if (broadSources || loseEffectReply) assert.equal(computationCount(), 1);
   assert.deepEqual(reads(), ['left.duckdb', 'right.duckdb']);
   assert.deepEqual(modelInputs, expectedModelInputs);
   assert.deepEqual(writes().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body)})),
@@ -675,7 +696,8 @@ test('public Source approval resumes an immediately allowed Effect on the same R
     const waiting = items.find(item => item.kind === 'read_access');
     if (waiting !== undefined) return waiting;
     const state = await run.status();
-    assert.ok(!['failed', 'cancelled', 'succeeded', 'needs_reconciliation'].includes(state.status), JSON.stringify(state));
+    assert.ok(!['failed', 'cancelled', 'succeeded', 'needs_reconciliation'].includes(state.status),
+      JSON.stringify({state, failures: dispatchFailures()}));
   }, 'Source approval');
   assert.equal(source.subject.runDefinitionCid, ref.runDefinitionCid);
   assert.deepEqual(reads(), ['left.duckdb']);

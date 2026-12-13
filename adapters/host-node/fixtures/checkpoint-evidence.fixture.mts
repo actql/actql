@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {lstat, mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-import {installRemoteCheckpoints as install} from '../client-checkpoints.mjs';
+import {installRemoteCheckpoints as install} from './retired-checkpoint-installation.fixture.mjs';
 import {openNodeEvidenceKey} from '../local-continuation-evidence.mjs';
 
 // These tests construct a private Checkpoint Store without the installed Host

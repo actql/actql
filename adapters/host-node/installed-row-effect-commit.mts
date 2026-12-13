@@ -1,11 +1,10 @@
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
-import {snapshotEffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import {snapshotEffectDispatchClaim} from './effect-dispatch-claim.mjs';
 
 import type {requireAuthorizedDispatch} from '../host-common/authorization-gate.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
-import type {openEffectLedger} from './effect-ledger.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 
 type Decision = Awaited<ReturnType<typeof requireAuthorizedDispatch>>;
 type ApprovalDecision = Pick<Decision, 'basis' | 'checkpointCid' | 'resolutionCid'>;
@@ -47,24 +46,7 @@ type RowRequestRuntime = Readonly<{
     evidence: RowEvidence & Readonly<{expectedRequestCid: string | undefined}>): boolean;
 }>;
 type EffectControl = ReturnType<typeof effectApplicationControl>;
-type Ledger = ReturnType<typeof openEffectLedger>;
 type Preview = Parameters<EffectControl['admitMemberRow']>[0];
-type SettleInput = Readonly<{
-  ledger: Pick<Ledger, 'recordAdmittedRowOutcome' | 'commitAdmittedRowOutcome'>;
-  claim: EffectDispatchClaim;
-  applyPreview: Preview;
-  memberIndex: number;
-  rowIndex: number;
-  projected?: Readonly<{kind?: string; outcome?: Readonly<{state?: string}>}>;
-}>;
-type OutcomeReceipt = ReturnType<Ledger['recordAdmittedRowOutcome']>['receipt'];
-type TerminalTransition = ReturnType<Ledger['commitAdmittedRowOutcome']>['transition'];
-type OutcomePorts = Readonly<{
-  outcomeState(): string | undefined;
-  record(): OutcomeReceipt;
-  commit(): TerminalTransition;
-  invalidOutcome(): never;
-}>;
 type Admission<Member> = Readonly<{
   applyPreview: Preview;
   memberIndex: number;
@@ -80,8 +62,6 @@ type CommitControls<Member extends MemberRef> = Readonly<{
     clientAdmitEffectCommitScopes(members: readonly (readonly string[])[],
       decisions: readonly (Decision | undefined)[], subjectCid: string,
       reject: () => never): ReadonlyMap<string, Decision>;
-    clientSettleEffectResponse(kind: string, ports: OutcomePorts):
-      Readonly<{outcomeReceipt: OutcomeReceipt; terminal: TerminalTransition}> | undefined;
   }>;
   effect: Pick<EffectControl, 'admitMemberRow' | 'dispatchKeyCid'>;
   ownerOf(member: Member): Readonly<{
@@ -122,22 +102,6 @@ export function createInstalledRowEffectCommit<Member extends MemberRef>({
     members.map(member => [ownerOf(member).connection, member.resource]), decisions ?? [], subjectCid,
     () => reject('InstalledRowEffectCommitNotAuthorized'));
 
-  const settle = ({ledger, claim, applyPreview, memberIndex, rowIndex,
-    projected}: SettleInput) => {
-    let outcome: NonNullable<SettleInput['projected']>['outcome'];
-    const row = {claim, preview: applyPreview, memberIndex, previewRowIndex: rowIndex};
-    return moon.clientSettleEffectResponse(projected?.kind ?? '', {
-      outcomeState() {
-        outcome = projected?.outcome;
-        return outcome?.state;
-      },
-      record: () => ledger.recordAdmittedRowOutcome({...row,
-        outcomeWire: canonicalValueJson(outcome, {dataKeys: true})}).receipt,
-      commit: () => ledger.commitAdmittedRowOutcome(row).transition,
-      invalidOutcome: () => reject('InvalidInstalledRowEffectOutcome'),
-    });
-  };
-
   // Bind a row's request to its admitted Preview row: the request must write
   // exactly the approved value to exactly the approved target, under its
   // claim.
@@ -158,5 +122,5 @@ export function createInstalledRowEffectCommit<Member extends MemberRef>({
     return ownedClaim;
   };
 
-  return {scopeKey, commitDecisions, settle, admitRow, admitCommittedRow, matchesPreview, matchesRequest};
+  return {scopeKey, commitDecisions, admitRow, admitCommittedRow, matchesPreview, matchesRequest};
 }

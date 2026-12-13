@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
@@ -7,31 +8,17 @@ import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import './effect-target-read-inventory.test.mjs';
 import '../../../host-node/installed-row-json.test.mjs';
-import {accountConfiguration, effectHost, effectProgram, installedEffect,
-  moon, recordEntry, salesforceMoon} from './installed-salesforce-effect.fixture.mjs';
+import {accountConfiguration, effectProgram, installedEffect, installedSalesforceValues,
+  moon, openSalesforceValuesHost, recordEntry, salesforceMoon} from './installed-salesforce-effect.fixture.mjs';
 import {closeFailingJournal} from './salesforce-effect-site.fixture.mjs';
-import type {createLocalAuthorizationGate} from '../../../host-node/local-account-config.mjs';
 import {checkInstalledSalesforceEffectProfile} from
   '../host/installed-salesforce-effect.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type InputOptions = Parameters<typeof installedEffect>[1];
-type Host = Awaited<ReturnType<typeof effectHost>>;
 type Org = Installation['org'];
-type Mappings = Host['installed']['mappings'];
-type Captured = Extract<Host['outcomes'][number]['stage'], {continuationWire: string}>;
-type RunReply = Awaited<ReturnType<Host['run']>>;
-type Started = Extract<RunReply['started'], {value: unknown}>;
-type ResumeReply = Awaited<ReturnType<Host['resume']>>;
-type RecoveryOwner = Parameters<NonNullable<NonNullable<Parameters<Host['resume']>[3]>['retainRecoveryOwner']>>[0] &
-  {cleanup(): Promise<boolean>};
-type Gate = Awaited<ReturnType<typeof createLocalAuthorizationGate>>;
-type Decisions = Parameters<Captured['apply']['bindDispatch']>[0]['decisions'];
-type ResumeObservation = {result?: {status: string}; error?: ErrorCode};
+type Mappings = Awaited<ReturnType<Installation['load']>>['mappings'];
 type ErrorCode = Error & {code?: string};
-type RunError = ErrorCode & {accepted: RunReply['accepted']};
-type RunObservation = {started?: RunReply['started'] & {value?: Started['value']};
-  error?: RunError; accepted?: RunReply['accepted']};
 type Preview = {effects: [{changes: {before: unknown; after: {state: string; value: {
   Due_Date__c: string; Amount__c: unknown; Choices__c: unknown}}}[]}]};
 type InitializationFailure = ErrorCode & {primaryFailure?: ErrorCode; cleanupPending: boolean;
@@ -69,14 +56,12 @@ function updateProgram(mappings: Mappings, rows = ids.map(id => ({id}))) {
 
 test('an installed update Effect reads its targets, writes each row once and publishes',
   async t => {
-    const installation = await installedEffect(t, {writes: [update]});
-    const host = await effectHost(t, installation,
-      join(installation.root, 'host'));
+    const installation = await installedSalesforceValues(t, {writes: [update]});
+    const host = await openSalesforceValuesHost(installation);
     installation.org.setTargetName('observed-before');
-    const {started} = await host.run(updateProgram(host.installed.mappings),
-      'update-once');
-    assert.equal(started.kind, 'started');
-    assert.equal((started as Started).value.status, 'published');
+    const run = await host.start(updateProgram(host.installed.mappings), 'update-once');
+    assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
     const writes = writesOf(installation.org);
     assert.deepEqual(writes.map(item => [item.method,
       item.path!.split('/').slice(-2).join('/'), JSON.parse(item.body!)]),
@@ -87,9 +72,8 @@ test('an installed update Effect reads its targets, writes each row once and pub
     assert.equal(recordReads(installation.org).filter(item =>
       installation.org.seen.indexOf(item) < firstWrite).length, 4);
     // The Preview carries the observed before-values.
-    const preview = JSON.parse(((host.outcomes[0]!.stage as Captured).apply as Captured['apply'] & {capturedInputs?: unknown}).capturedInputs ===
-      undefined ? '{}' : host.control.effectComputationPreviewWire(
-        (host.outcomes[0]!.stage as Captured).preview)) as Preview;
+    assert.equal(host.captured.length, 1);
+    const [preview] = host.captured as [Preview];
     assert.deepEqual(preview.effects[0].changes.map(change => change.before),
       ids.map(id => ({state: 'present', value: {Name: 'observed-before'}})));
     assert.equal(JSON.stringify(preview).includes(installation.org.orgId),
@@ -105,10 +89,9 @@ test('an installed create and upsert Effect write through their own Mappings',
       [{resource: 'Test_Record__c', kind: 'upsert', key: 'External_Key__c',
         fields: ['Name']}, 'PATCH'],
     ] as const) {
-      const installation = await installedEffect(t, {writes: [write],
+      const installation = await installedSalesforceValues(t, {writes: [write],
         writeOperation: write.kind === 'upsert' ? 'upsert' : 'create'});
-      const host = await effectHost(t, installation,
-        join(installation.root, 'host'));
+      const host = await openSalesforceValuesHost(installation);
       const [mapping] = host.installed.mappings as [Mappings[number]];
       // A Result-backed create writes what its Mapping names from the Result.
       const program = write.kind === 'createFromResult'
@@ -118,8 +101,9 @@ test('an installed create and upsert Effect write through their own Mappings',
         : effectProgram({save: {upsert: {target: mapping.target,
           mapping: mapping.mappingRef, from: {result: 'rows'}, key: 'id',
           set: {Name: {field: 'id'}}}}}, ids.map(id => ({id})));
-      const {started} = await host.run(program, `${write.kind}-once`);
-      assert.equal((started as Started).value.status, 'published', write.kind);
+      const run = await host.start(program, `${write.kind}-once`);
+      assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'succeeded', write.kind);
+      assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
       assert.deepEqual(writesOf(installation.org).map(item => item.method),
         [method, method]);
       if (write.kind === 'upsert') {
@@ -127,37 +111,114 @@ test('an installed create and upsert Effect write through their own Mappings',
           item.path!.split('/').slice(-3).join('/')).sort(),
         ids.map(id => `Test_Record__c/External_Key__c/${id}`));
       }
+      await host.close();
     }
   });
 
-test('a denied commit or check read writes nothing',
-  async t => {
-    const cases: [string, (org: string) => ReturnType<typeof recordEntry>[], string][] = [
-      ['commit', org => [recordEntry(org, 'read'),
-        recordEntry(org, 'effect', 'deny')], 'ExecutionAuthorizationDenied'],
-      // Update Sets run on the Host's installed row Effect, whose common
-      // owner refuses the undecided target read.
-      ['check read', org => [recordEntry(org, 'effect')],
-        'InstalledRowEffectCheckNotAuthorized'],
-    ];
-    for (const [label, entries, code] of cases) {
-      const installation = await installedEffect(t, {writes: [update]});
-      // The Host restarts under the changed account configuration.
-      const host = await effectHost(t, installation,
-        join(installation.root, 'host'), {effect: await installation.load({
-          accountConfigurationWire: accountConfiguration(
-            entries(installation.org.orgId))})});
-      const failure = await host.run(updateProgram(host.installed.mappings),
-        `denied-${label}`).then(() => undefined, error => error);
-      assert.ok(failure, label);
-      assert.equal(failure.code ?? failure.authorization?.code ?? code, code,
-        `${label}: ${failure.code}`);
-      assert.equal(writesOf(installation.org).length, 0, label);
-      if (label === 'check read') {
-        assert.equal(recordReads(installation.org).length, 0);
-      }
+test('combined Salesforce upserts retain the exact target response before projection', async t => {
+  const targets = [['.', '.'], ['..', '..'], ['a.b', 'a.b'], ['%2E', '%252E'],
+    ['a/b', 'a%2Fb'], ['100%', '100%25'], ['é', '%C3%A9'], ['a?b#c', 'a%3Fb%23c']] as const;
+  const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+  for (const [id, suffix] of targets) {
+    await t.test(id, async child => {
+      const installation = await installedSalesforceValues(child, {writes: [{resource: 'Test_Record__c',
+        kind: 'upsert', key: 'External_Key__c', fields: ['Name']}], writeOperation: 'upsert',
+      org: {statefulRecords: true, storedRecords: [{Id: 'a00000000000001', External_Key__c: id, Name: 'original value'}]}});
+      const path = '/services/data/v62.0/sobjects/Test_Record__c/External_Key__c/' + suffix;
+      const body = '{"Name":"new value"}';
+      const original = JSON.stringify({body, method: 'PATCH', path, resource_origin: installation.org.origin,
+        version: 'actql-salesforce-rest-request/0.1'});
+      const originalCid = 'sha256:' + sha256(original);
+      let projections = 0;
+      const host = await openSalesforceValuesHost(installation, undefined, {beforeProjection(requestCid, physical) {
+        assert.equal(requestCid, originalCid, 'the claim names the independently derived request CID');
+        assert.equal(projections++, 0, 'the original reply is projected once');
+        const {observation} = physical;
+        assert.ok(observation?.body instanceof Uint8Array);
+        assert.equal(observation.statusCode, 200);
+        assert.ok(typeof observation.useCid === 'string');
+        const db = new DatabaseSync(join(installation.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const dispatch = db.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records
+            WHERE namespace = 'client_effect_ledger_entries'
+              AND json_extract(CAST(body AS TEXT), '$.state') = 'dispatching'
+              AND json_extract(CAST(body AS TEXT), '$.canonical_request_cid') = ?`).get(requestCid);
+          assert.ok(typeof dispatch?.wire === 'string');
+          const {self_cid, logical_request_scope_cid} = JSON.parse(dispatch.wire);
+          const row = db.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?');
+          const metadata = row.get('client_effect_response_meta', self_cid);
+          const digest = sha256(observation.body);
+          assert.equal(metadata && Buffer.from(metadata.body as Uint8Array).toString('utf8'),
+            [observation.useCid, '200', digest].join('\n'));
+          const stored = row.get('client_effect_response_bytes', `${logical_request_scope_cid}/${digest}`);
+          assert.deepEqual(stored && Buffer.from(stored.body as Uint8Array), Buffer.from(observation.body));
+          assert.equal(db.prepare(`SELECT COUNT(*) AS count FROM actql_records WHERE namespace = 'client_effect_row_receipt'
+            AND json_extract(CAST(body AS TEXT), '$.dispatch_entry_cid') = ?`).get(self_cid)?.count, 0);
+        } finally {db.close();}
+      }});
+      const [mapping] = host.installed.mappings as [Mappings[number]];
+      const program = effectProgram({save: {upsert: {target: mapping.target, mapping: mapping.mappingRef,
+        from: {result: 'rows'}, key: 'id', set: {Name: {field: 'name'}}}}}, [{id, name: 'new value'}],
+      {id: {type: 'string', nullable: false}, name: {type: 'string', nullable: false}});
+      const run = await host.start(program, 'salesforce-exact-upsert-target');
+      const result = await run.wait({signal: AbortSignal.timeout(12_000)}).catch(error => {
+        child.diagnostic(JSON.stringify({projections,
+          requests: installation.org.seen.slice(-3).map(({method, path}) => ({method, path})),
+          errors: [...host.captureFailures, ...host.dispatchFailures].map(issue => {
+            const diagnostic = issue as {code?: string; message?: string; cause?: unknown};
+            return {code: diagnostic?.code, message: diagnostic?.message,
+              cause: JSON.stringify(diagnostic?.cause)?.slice(0, 300)};
+          })}));
+        throw error;
+      });
+      assert.equal(result.status, 'succeeded', JSON.stringify(result));
+      assert.equal(projections, 1);
+      assert.deepEqual(writesOf(installation.org).map(({method, path, body}) => [method, path, body]), [['PATCH', path, body]]);
+      assert.equal(recordedSalesforceOutcomes(installation).length, 1);
+      await host.close();
+      const reopened = await openSalesforceValuesHost(installation, host.keys);
+      const retained = await reopened.client.attach(run.ref);
+      assert.deepEqual(retained.ref, run.ref);
+      assert.equal((await retained.status()).status, 'succeeded');
+      assert.equal(writesOf(installation.org).length, 1);
+    });
+  }
+});
+
+test('a denied commit or check read writes nothing', async t => {
+  for (const denied of ['commit', 'check read'] as const) {
+    const installation = await installedSalesforceValues(t, {writes: [update]});
+    const {orgId} = installation.org;
+    const defaultRead = recordEntry(orgId, 'read');
+    const defaultWrite = recordEntry(orgId, 'effect');
+    const entries = denied === 'commit'
+      ? [defaultRead, recordEntry(orgId, 'effect', 'deny')]
+      : [defaultWrite];
+    const account = JSON.parse(installation.profile.accountConfigurationWire) as
+      {entries: Parameters<typeof accountConfiguration>[0]};
+    // Change only the Salesforce grants. The submitter can still read its Run.
+    const accountConfigurationWire = accountConfiguration([...entries,
+      ...account.entries.filter(entry => entry.entry_id !== defaultRead.entry_id &&
+        entry.entry_id !== defaultWrite.entry_id),
+    ]);
+    const host = await openSalesforceValuesHost({...installation,
+      profile: {...installation.profile, accountConfigurationWire},
+      load: () => installation.load({accountConfigurationWire}),
+    });
+    const run = await host.start(updateProgram(host.installed.mappings), `denied-${denied}`);
+    const result = await run.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(result.status, 'failed', denied);
+    assert.equal(result.result_available, false, denied);
+    assert.equal(result.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN', denied);
+    assert.equal(writesOf(installation.org).length, 0, denied);
+    if (denied === 'check read') {
+      assert.equal(recordReads(installation.org).length, 0);
+      assert.deepEqual((host.dispatchFailures as {code: string}[]).map(({code}) => code),
+        ['ExecutionAuthorizationDenied']);
     }
-  });
+    await host.close();
+  }
+});
 
 test('a published generation is restored only as it was published',
   async t => {
@@ -205,173 +266,6 @@ const twoTargets = (org: string) => [
   recordEntry(org, 'read', 'allow', 'Other_Record__c'),
   recordEntry(org, 'effect', 'allow', 'Other_Record__c')];
 
-// Capture a two-member Set in one Host process, stop before its commit, and
-// return what a restarted Host continues from.
-async function capturedSet(t: TestContext, {writes = [update, other],
-  org: orgOptions}: Pick<NonNullable<InputOptions>, 'writes' | 'org'> = {}) {
-  const installation = await installedEffect(t, {writes,
-    org: {writableObjects: ['Other_Record__c'], ...orgOptions},
-    entries: twoTargets('00D000000000001EAA')});
-  const state = join(installation.root, 'host');
-  const first = await effectHost(t, installation, state,
-    {stopBeforeApply: true});
-  const program = updateProgram(first.installed.mappings);
-  const {accepted, started} = await first.run(program, 'restart-set');
-  assert.equal((started as Started).value.status, 'captured');
-  await first.close();
-  assert.equal(writesOf(installation.org).length, 0);
-  return {installation, state, accepted, program,
-    continuation: ((started as Started).value as Extract<Started['value'], {status: 'captured'}>).continuation};
-}
-
-// Make the next `failures` closes of an Effect Ledger database fail, and
-// count every attempt and successful close made from the Ledger.
-function failLedgerCloses(t: TestContext, failures: number) {
-  const original = DatabaseSync.prototype.close;
-  const counts = {attempts: 0, closes: 0};
-  DatabaseSync.prototype.close = function () {
-    if (!new Error().stack!.includes('effect-ledger.mjs')) {
-      return original.call(this);
-    }
-    counts.attempts++;
-    if (failures > 0) {
-      failures--;
-      throw Object.assign(new Error('InjectedLedgerCloseFailure'),
-        {code: 'InjectedLedgerCloseFailure'});
-    }
-    const closed = original.call(this);
-    counts.closes++;
-    return closed;
-  };
-  t.after(() => { DatabaseSync.prototype.close = original; });
-  return counts;
-}
-
-test('a recovered Ledger handle whose close fails stays pending until its owner retries',
-  async t => {
-    const {installation, state, accepted, continuation} =
-      await capturedSet(t);
-    // The Host now runs another runtime, so recovery is refused after the
-    // handle is retained (the capability no longer matches).
-    const second = await effectHost(t, installation, state, {
-      effect: await installation.load({}, {
-        runtimeBundleCid: `sha256:${'c'.repeat(64)}`})});
-    const seen = installation.org.seen.length;
-    const owners: RecoveryOwner[] = [];
-    const failure = await second.resume('restart-set',
-      accepted.ref.runDefinitionCid, continuation,
-      {retainRecoveryOwner: owner => owners.push(owner as RecoveryOwner)}).then(
-      () => undefined, error => error);
-    // The primary failure is kept; the factory leaves the retained handle to
-    // its owner.
-    assert.equal(failure?.code, 'InstalledRowEffectInstallationChanged');
-    assert.equal(owners.length, 1);
-    assert.equal(owners[0]!.cleanupPending(), true);
-    const counts = failLedgerCloses(t, 1);
-    // A failed close keeps the responsibility.
-    await assert.rejects(owners[0]!.cleanup(),
-      {code: 'InjectedLedgerCloseFailure'});
-    assert.equal(owners[0]!.cleanupPending(), true);
-    // The same owner's retry releases it, exactly once.
-    assert.equal(await owners[0]!.cleanup(), true);
-    assert.equal(owners[0]!.cleanupPending(), false);
-    assert.equal(await owners[0]!.cleanup(), true);
-    await owners[0]!.close();
-    assert.deepEqual(counts, {attempts: 2, closes: 1});
-    assert.equal(installation.org.seen.length, seen);
-    assert.equal(writesOf(installation.org).length, 0);
-  });
-
-test('a captured Set continues after a restart and never writes twice',
-  async t => {
-    const {installation, state, accepted, continuation} =
-      await capturedSet(t);
-    const second = await effectHost(t, installation, state);
-    const resumed = await second.resume('restart-set',
-      accepted.ref.runDefinitionCid, continuation);
-    assert.equal(resumed.result.status, 'published');
-    assert.deepEqual(writesOf(installation.org).map(item =>
-      item.path!.split('/').slice(-2).join('/')).sort(),
-    ['Other_Record__c', 'Test_Record__c'].flatMap(resource =>
-      ids.map(id => `${resource}/${id}`)));
-    await second.close();
-    // Another restart finds every row settled: nothing more is sent.
-    const third = await effectHost(t, installation, state);
-    const again: Partial<ResumeReply> & {error?: ErrorCode} = await third.resume('restart-set',
-      accepted.ref.runDefinitionCid, continuation).then(value => value,
-      error => ({error})) as RunObservation;
-    assert.equal(again.result?.status, 'published',
-      String(again.error?.code));
-    assert.equal(writesOf(installation.org).length, 4);
-  });
-
-test('a restarted Set is refused before any write when one target changed',
-  async t => {
-    const changes: [string, (installation: Installation) => Promise<NonNullable<Parameters<Installation['load']>[0]> & {options?: Parameters<Installation['load']>[1]}>, string][] = [
-      ['permission', async installation => ({
-        accountConfigurationWire: accountConfiguration([
-          ...twoTargets(installation.org.orgId).slice(0, 3),
-          recordEntry(installation.org.orgId, 'effect', 'deny',
-            'Other_Record__c')])}), 'ExecutionAuthorizationDenied'],
-      ['Mapping', async installation => {
-        const writes = [update, {...other, fields: ['Name',
-          'External_Key__c']}];
-        await installation.publish({writes});
-        return {writes};
-      }, 'ClientProgramRejected'],
-      ['Site generation', async installation => {
-        await installation.writeSite({...installation.siteDocument,
-          siteGeneration: 2});
-        await installation.publish();
-        return {};
-      }, 'InstalledRowEffectInstallationChanged'],
-      ['target', async installation => {
-        installation.org.setTargetName('changed-after-preview');
-        return {};
-      }, 'MoonBitHostFailure'],
-      // The Host now runs another standard runtime: the Site attests it,
-      // so the Preview's capability no longer matches.
-      ['runtime', async () => ({options: {
-        runtimeBundleCid: `sha256:${'c'.repeat(64)}`}}),
-      'InstalledRowEffectInstallationChanged'],
-    ];
-    for (const [label, change, code] of changes) {
-      const {installation, state, accepted, continuation, program} =
-        await capturedSet(t);
-      const {options, ...overrides} = await change(installation);
-      const second = await effectHost(t, installation, state,
-        {effect: await installation.load(overrides, options)});
-      const seen = installation.org.seen.length;
-      if (label === 'Mapping') {
-        // The funded restart checks the SAME authored Program against the
-        // current installation before recovering its Set. The replacement
-        // Mapping has another identity; it cannot resolve the old reference.
-        const oldRef = (program.stages[0]!.effects.save_1 as {update: {mapping: string}}).update.mapping;
-        assert.equal(second.installed.mappings.some(mapping =>
-          mapping.mappingRef === oldRef), false);
-        const environmentWire = second.installed.environmentWire;
-        const environment = moon.clientProgramCheckEnvironment(environmentWire,
-          JSON.parse(environmentWire).evidence_bundle_cid,
-          false, false, true, false, false, false, false);
-        assert.ok(environment);
-        const outcome = moon.clientProgramPrepareEffectComputationWithParameters(
-          JSON.stringify(program), 'json', environment, undefined, []);
-        assert.equal(moon.clientProgramEffectPreparationReady(outcome), undefined);
-        assert.equal(moon.clientProgramEffectPreparationIssueCode(outcome),
-          'effect_static_rejected');
-      }
-      const failure = await second.resume('restart-set',
-        accepted.ref.runDefinitionCid, continuation).then(
-        () => undefined, error => error);
-      assert.ok(failure, label);
-      assert.equal(failure.authorization?.code === undefined
-        ? failure.code : 'ExecutionAuthorizationDenied', code,
-      `${label}: ${failure.code}`);
-      assert.equal(writesOf(installation.org).length, 0, label);
-      if (label === 'Mapping') assert.equal(installation.org.seen.length, seen);
-    }
-  });
-
 test('a republished wider Mapping refuses the original two-member Program at static closure',
   async t => {
     const installation = await installedEffect(t, {writes: [update, other],
@@ -404,107 +298,42 @@ test('a republished wider Mapping refuses the original two-member Program at sta
     assert.equal(writesOf(installation.org).length, 0);
   });
 
-test('a rejected row fails, halts its member and is never retried',
-  async t => {
-    const installation = await installedEffect(t, {writes: [update],
-      org: {rejectWrites: [2]}});
-    const state = join(installation.root, 'host');
-    const host = await effectHost(t, installation, state);
-    const run: RunObservation = await host.run(updateProgram(host.installed.mappings,
-      [...ids, 'a00000000000003'].map(id => ({id}))), 'partial-set')
-      .then(value => value, error => ({error}));
-    // The first row applied. Salesforce rejected the second with a 400
-    // INVALID_FIELD error before saving it: a definite failure. The third
-    // is never sent under halt, so the Run fails.
-    assert.equal(run.started?.value?.status, 'failed',
-      String(run.error?.code));
-    assert.equal(writesOf(installation.org).length, 2);
-    const stage = host.outcomes[0]!.stage as Captured;
-    const [, rejected] = stage.receipt.members[0]!.rowOwners;
-    const ledger = stage.apply.ledger;
-    assert.ok('readClaimedOutcome' in ledger);
-    const entry = ledger.readClaimedOutcome(rejected!.claim);
-    assert.deepEqual(JSON.parse(entry!.outcomeJson).typed_outcome, {state: 'failed',
-      error: {code: 'SalesforceWriteRejected',
-        message: 'Salesforce rejected the write before saving it',
-        details: {http_status: 400,
-          errors: [{error_code: 'INVALID_FIELD', fields: ['Name']}]}}});
-    await host.close();
-    // A restart settles nothing new and sends nothing.
-    const second = await effectHost(t, installation, state);
-    const resumed = await second.resume('partial-set',
-      run.accepted!.ref.runDefinitionCid,
-      JSON.parse((host.outcomes[0]!.stage as Captured).continuationWire))
-      .then(value => value, error => ({error}));
-    assert.notEqual((resumed as ResumeObservation).result?.status, 'succeeded');
-    assert.equal(writesOf(installation.org).length, 2);
-  });
+function recordedSalesforceOutcomes(installation: Installation) {
+  const database = new DatabaseSync(join(installation.root, 'host', 'state', 'client.sqlite3'),
+    {readOnly: true});
+  try {
+    return database.prepare('SELECT body FROM actql_records WHERE namespace = ?')
+      .all('client_effect_row_receipt').map(row =>
+        JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).typed_outcome);
+  } finally {database.close();}
+}
 
-test('a lost write reply is kept unknown and never resent after restart',
-  async t => {
-    const installation = await installedEffect(t, {writes: [update],
-      org: {loseWriteReplyOnce: true}});
-    const state = join(installation.root, 'host');
-    const host = await effectHost(t, installation, state);
-    const run: RunObservation = await host.run(updateProgram(host.installed.mappings),
-      'lost-reply').then(value => value, error => ({error}));
-    const sent = writesOf(installation.org).length;
-    // The send was claimed and its reply lost: this process reports the
-    // transport failure, never success or a retryable failure.
-    assert.equal(run.error?.code, 'ECONNRESET');
-    assert.equal(sent, 1);
-    await host.close();
-    const second = await effectHost(t, installation, state);
-    const continuation = JSON.parse(
-      (host.outcomes[0]!.stage as Captured).continuationWire);
-    const accepted = run.accepted ?? run.error!.accepted;
-    const resumed = await second.resume('lost-reply',
-      accepted.ref.runDefinitionCid, continuation).then(value => value,
-      error => ({error})) as RunObservation;
-    assert.equal((resumed as ResumeObservation).result?.status, 'needs_reconciliation',
-      String((resumed as ResumeObservation).error?.code));
-    assert.equal(writesOf(installation.org).length, sent);
-  });
+test('a rejected row fails, halts its member and is never retried', async t => {
+  const installation = await installedSalesforceValues(t, {writes: [update],
+    org: {rejectWrites: [2]}});
+  const host = await openSalesforceValuesHost(installation);
+  const run = await host.start(updateProgram(host.installed.mappings,
+    [...ids, 'a00000000000003'].map(id => ({id}))), 'partial-set');
+  // The provider applied the first row and rejected the second before saving
+  // it. The third row must never be sent under the same halt policy.
+  assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'failed');
+  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), ids);
+  await host.close();
 
-test('each member writes only under its own tuple\'s commit decision for the Set',
-  async t => {
-    const cases: [string, (decisions: NonNullable<Decisions>, foreign: NonNullable<Decisions>) => Decisions][] = [
-      ['missing tuple', decisions => decisions.slice(0, 1)],
-      ['another tuple reused', decisions => [decisions[0]!, decisions[0]!]],
-      // Genuine dispatch decisions of the same gate, for another sealed Set.
-      ['another Set', (decisions, foreign) => foreign],
-      ['copied decision', decisions => decisions.map(decision =>
-        ({...decision}) as NonNullable<Decisions>[number])],
-    ];
-    for (const [label, alter] of cases) {
-      const installation = await installedEffect(t, {writes: [update, other],
-        org: {writableObjects: ['Other_Record__c']},
-        entries: twoTargets('00D000000000001EAA')});
-      let foreign: Awaited<ReturnType<Gate['authorize']>>[];
-      const host = await effectHost(t, installation,
-        join(installation.root, 'host'), {wrapStage: stage => ({...stage,
-          apply: {...stage.apply,
-            async refreshPreflight(facts) {
-              const {gate, scopes} = stage.apply.authorization;
-              foreign = [];
-              for (const scope of scopes) {
-                foreign.push(await (gate as Gate).authorize('effect_commit',
-                  {...scope, operation: 'effect'} as Parameters<Gate['authorize']>[1],
-                  {subjectCid: `sha256:${'9'.repeat(64)}`}));
-              }
-              return stage.apply.refreshPreflight(facts);
-            },
-            bindDispatch: facts => stage.apply.bindDispatch({...facts,
-              decisions: alter(facts.decisions!, foreign)})}})});
-      const failure = await host.run(updateProgram(host.installed.mappings),
-        `commit-${label.replaceAll(' ', '-')}`).then(() => undefined,
-        error => error);
-      assert.ok(['InstalledRowEffectCommitNotAuthorized',
-        'SalesforceCredentialGrantNotAuthorized'].includes(failure?.code),
-      `${label}: ${failure?.code}`);
-      assert.equal(writesOf(installation.org).length, 0, label);
-    }
-  });
+  // Read the durable typed receipt produced by the same public Run.
+  assert.deepEqual(recordedSalesforceOutcomes(installation).filter(outcome => outcome.state === 'failed'),
+    [{state: 'failed', error: {code: 'SalesforceWriteRejected',
+      message: 'Salesforce rejected the write before saving it',
+      details: {http_status: 400,
+        errors: [{error_code: 'INVALID_FIELD', fields: ['Name']}]}}}]);
+
+  const second = await openSalesforceValuesHost(installation, host.keys);
+  const resumed = await second.client.attach(run.ref);
+  assert.deepEqual(resumed.ref, run.ref);
+  assert.equal((await resumed.status()).status, 'failed');
+  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), ids);
+  await second.close();
+});
 
 // A loader that fails after acquiring its Site: the load's own failure stays
 // the error, and an incomplete Site release travels with it as the caller's
@@ -575,7 +404,7 @@ test('non-success Salesforce write replies settle only on documented rejections'
     const error = (errorCode: string, fields?: string[]) => [{message: 'provider detail 42',
       errorCode, ...(fields === undefined ? {} : {fields})}];
     type Reply = NonNullable<NonNullable<NonNullable<InputOptions>['org']>['writeReplies']>[number];
-    const cases: [string, Reply, string, unknown?][] = [
+    const cases: [string, Reply, 'failed' | 'needs_reconciliation', unknown?][] = [
       ['403 request limit', {status: 403,
         body: error('REQUEST_LIMIT_EXCEEDED')}, 'failed',
       {code: 'SalesforceWriteRejected', http_status: 403,
@@ -597,37 +426,32 @@ test('non-success Salesforce write replies settle only on documented rejections'
         body: error('SERVER_UNAVAILABLE')}, 'needs_reconciliation'],
     ];
     for (const [label, reply, expected, failure] of cases) {
-      const installation = await installedEffect(t, {writes: [update],
+      const installation = await installedSalesforceValues(t, {writes: [update],
         org: {writeReplies: {1: reply}}});
-      const state = join(installation.root, 'host');
-      const host = await effectHost(t, installation, state);
-      const run: RunObservation = await host.run(updateProgram(host.installed.mappings),
-        `reply-${label.replaceAll(' ', '-')}`)
-        .then(value => value, value => ({error: value})) as RunObservation;
-      assert.equal(run.started?.value?.status, expected,
-        `${label}: ${run.error?.code}`);
+      const host = await openSalesforceValuesHost(installation);
+      const run = await host.start(updateProgram(host.installed.mappings),
+        `reply-${label.replaceAll(' ', '-')}`);
+      assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, expected, label);
       // The first row was sent once; under halt the second never was.
-      assert.equal(writesOf(installation.org).length, 1, label);
-      const {stage} = host.outcomes[0]! as {stage: Captured};
-      const ledger = stage.apply.ledger;
-      assert.ok('readClaimedOutcome' in ledger);
-      const outcome = ledger.readClaimedOutcome(stage.receipt.members[0]!.rowOwners[0]!.claim);
+      const sent = () => writesOf(installation.org).map(item => item.path!.split('/').at(-1));
+      assert.deepEqual(sent(), [ids[0]], label);
+      await host.close();
+      const outcomes = recordedSalesforceOutcomes(installation);
       if (failure === undefined) {
-        assert.equal(outcome, undefined, label);
+        assert.deepEqual(outcomes, [], label);
       } else {
-        const typed = JSON.parse(outcome!.outcomeJson).typed_outcome;
+        assert.equal(outcomes.length, 1, label);
+        const [typed] = outcomes;
         assert.equal(typed.state, 'failed', label);
-        assert.deepEqual({code: typed.error.code, ...typed.error.details},
-          failure, label);
+        assert.deepEqual({code: typed.error.code, ...typed.error.details}, failure, label);
         assert.equal(JSON.stringify(typed).includes('provider detail'), false);
       }
-      await host.close();
-      // A restart sends nothing more for this Set.
-      const second = await effectHost(t, installation, state);
-      await second.resume(`reply-${label.replaceAll(' ', '-')}`,
-        run.accepted!.ref.runDefinitionCid,
-        JSON.parse(stage.continuationWire)).catch(() => undefined);
-      assert.equal(writesOf(installation.org).length, 1, `${label} restart`);
+      const second = await openSalesforceValuesHost(installation, host.keys);
+      const resumed = await second.client.attach(run.ref);
+      assert.deepEqual(resumed.ref, run.ref);
+      assert.equal((await resumed.status()).status, expected, label);
+      assert.deepEqual(sent(), [ids[0]], `${label} restart`);
+      await second.close();
     }
   });
 
@@ -635,36 +459,32 @@ test('non-success Salesforce write replies settle only on documented rejections'
 // transport refuses every 3xx as a redirect before reading its body. The
 // sent row therefore stays unknown and is never resent: the gap is in the
 // transport, not in the classification.
-test('an upsert 300 stays unknown: the transport refuses it as a redirect',
-  async t => {
-    const installation = await installedEffect(t, {writes: [{
-      resource: 'Test_Record__c', kind: 'upsert', key: 'External_Key__c',
-      fields: ['Name']}], writeOperation: 'upsert',
-    org: {writeReplies: {1: {status: 300, body: [
-      '/services/data/v62.0/sobjects/Test_Record__c/a01',
-      '/services/data/v62.0/sobjects/Test_Record__c/a02']}}}});
-    const state = join(installation.root, 'host');
-    const host = await effectHost(t, installation, state);
-    const [mapping] = host.installed.mappings as [Mappings[number]];
-    const program = effectProgram({save: {upsert: {target: mapping.target,
-      mapping: mapping.mappingRef, from: {result: 'rows'}, key: 'id',
-      set: {Name: {field: 'id'}}}}}, ids.map(id => ({id})));
-    const run: RunObservation = await host.run(program, 'upsert-300').then(value => value,
-      error => ({error})) as RunObservation;
-    assert.equal(run.error?.code, 'RemoteCredentialRedirectRejected');
-    assert.equal(writesOf(installation.org).length, 1);
-    const {stage} = host.outcomes[0]! as {stage: Captured};
-    const ledger = stage.apply.ledger;
-    assert.ok('readClaimedOutcome' in ledger);
-    assert.equal(ledger.readClaimedOutcome(stage.receipt.members[0]!.rowOwners[0]!.claim), undefined);
-    await host.close();
-    const second = await effectHost(t, installation, state);
-    const resumed = await second.resume('upsert-300',
-      run.error!.accepted.ref.runDefinitionCid,
-      JSON.parse(stage.continuationWire));
-    assert.equal(resumed.result.status, 'needs_reconciliation');
-    assert.equal(writesOf(installation.org).length, 1);
-  });
+test('an upsert 300 stays unknown without another send after reopening', async t => {
+  const installation = await installedSalesforceValues(t, {writes: [{
+    resource: 'Test_Record__c', kind: 'upsert', key: 'External_Key__c',
+    fields: ['Name']}], writeOperation: 'upsert',
+  org: {writeReplies: {1: {status: 300, body: [
+    '/services/data/v62.0/sobjects/Test_Record__c/a01',
+    '/services/data/v62.0/sobjects/Test_Record__c/a02']}}}});
+  const host = await openSalesforceValuesHost(installation);
+  const [mapping] = host.installed.mappings as [Mappings[number]];
+  const program = effectProgram({save: {upsert: {target: mapping.target,
+    mapping: mapping.mappingRef, from: {result: 'rows'}, key: 'id',
+    set: {Name: {field: 'id'}}}}}, ids.map(id => ({id})));
+  const run = await host.start(program, 'upsert-300');
+  await assert.rejects(run.wait({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
+  const sent = () => writesOf(installation.org).map(item => item.path!.split('/').at(-1));
+  assert.deepEqual(sent(), [ids[0]]);
+  await host.close();
+  assert.deepEqual(recordedSalesforceOutcomes(installation), []);
+
+  const second = await openSalesforceValuesHost(installation, host.keys);
+  const resumed = await second.client.attach(run.ref);
+  assert.deepEqual(resumed.ref, run.ref);
+  assert.equal((await resumed.status()).status, 'needs_reconciliation');
+  assert.deepEqual(sent(), [ids[0]]);
+  await second.close();
+});
 
 // An update of the `date` Due_Date__c and the `datetime` Due_At__c from a
 // Result of ActQL dates and timestamps.
@@ -676,20 +496,19 @@ const temporalRows = (mappings: Mappings, rows: Parameters<typeof effectProgram>
   set: {Due_Date__c: {field: 'due'}, Due_At__c: {field: 'at'}}}}}, rows,
 {id: {type: 'string', nullable: false}, due: {type: 'date', nullable: false},
   at: {type: 'timestamp', nullable: false}});
-const temporalEffect = (t: TestContext) => installedEffect(t, {writes: [temporalUpdate],
+const temporalEffect = (t: TestContext) => installedSalesforceValues(t, {writes: [temporalUpdate],
   org: {temporalFields: true, patchFields: ['Due_At__c', 'Due_Date__c']}});
 
 test('an approved date and whole-second timestamp are previewed and sent as they are',
   async t => {
     const installation = await temporalEffect(t);
-    const host = await effectHost(t, installation,
-      join(installation.root, 'host'));
+    const host = await openSalesforceValuesHost(installation);
     const rows = [
       {id: ids[0], due: '2024-06-01', at: '2024-06-01T09:30:00.000Z'},
       {id: ids[1], due: '4000-12-31', at: '1700-01-01T00:00:00.000Z'}];
-    const {started} = await host.run(temporalRows(host.installed.mappings,
+    const result = await host.run(temporalRows(host.installed.mappings,
       rows), 'temporal-update');
-    assert.equal((started as Started).value.status, 'published');
+    assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
     // Independently expected: each value is sent exactly as approved, in
     // canonical key order.
     assert.deepEqual(writesOf(installation.org).map(item => [
@@ -701,8 +520,7 @@ test('an approved date and whole-second timestamp are previewed and sent as they
     ]);
     // The approved Preview names the same values, and the observed target's
     // `+0000` datetime as the same UTC instant ending in Z.
-    const preview = JSON.parse(host.control.effectComputationPreviewWire(
-      (host.outcomes[0]!.stage as Captured).preview)) as Preview;
+    const preview = host.captured[0] as Preview;
     const changes = preview.effects[0].changes;
     assert.deepEqual(changes.map(change => change.before), ids.map(() => ({
       state: 'present', value: {Due_At__c: '2012-07-12T17:49:01.123Z',
@@ -728,20 +546,20 @@ test('a written value outside its declared type is refused before any write',
         {expected_type: 'timestamp', field: 'Due_At__c', kind: 'range'}],
     ];
     for (const [row, refusal] of cases) {
-      const installation = await temporalEffect(t);
-      const host = await effectHost(t, installation,
-        join(installation.root, 'host'));
-      const failure = await host.run(temporalRows(host.installed.mappings,
-        [{id: ids[0], due: '2024-06-02', at: '2024-06-02T00:00:00.000Z'},
-          {id: ids[1], ...row}]), 'temporal-refused').then(() => undefined,
-        error => error);
-      assert.equal(failure?.code, 'SalesforceWriteValueRefused',
-        String(failure?.code));
-      assert.deepEqual(failure.refusal, {...refusal,
-        resource: 'Test_Record__c'});
-      assert.equal(JSON.stringify(failure.refusal).includes(row.at!), false);
-      // Refused while the Preview was authored: no row was sent.
-      assert.equal(writesOf(installation.org).length, 0);
+      await t.test(`${refusal.field} ${refusal.kind}`, async t => {
+        const installation = await temporalEffect(t);
+        const host = await openSalesforceValuesHost(installation);
+        await assert.rejects(host.run(temporalRows(host.installed.mappings,
+          [{id: ids[0], due: '2024-06-02', at: '2024-06-02T00:00:00.000Z'},
+            {id: ids[1], ...row}]), 'temporal-refused'), {code: 'ClientHostFailure'});
+        assert.equal(host.captureFailures.length, 1);
+        const [failure] = host.captureFailures as {code: string; refusal: object}[];
+        assert.equal(failure.code, 'SalesforceWriteValueRefused');
+        assert.deepEqual(failure.refusal, {...refusal, resource: 'Test_Record__c'});
+        assert.equal(JSON.stringify(failure.refusal).includes(row.at!), false);
+        assert.equal(host.captured.length, 0);
+        assert.equal(writesOf(installation.org).length, 0);
+      });
     }
   });
 
@@ -767,19 +585,18 @@ const numberRows = (mappings: Mappings, rows: Parameters<typeof effectProgram>[1
   from: {result: 'rows'}, id: 'id', set: {Amount__c: {field: 'amount'}}}}},
 rows, {id: {type: 'string', nullable: false},
   amount: {type: 'decimal', precision: 15, scale: 2, nullable: false}});
-const numberEffect = (t: TestContext) => installedEffect(t, {writes: [numberUpdate],
+const numberEffect = (t: TestContext) => installedSalesforceValues(t, {writes: [numberUpdate],
   org: {numberFields: true, patchFields: ['Amount__c']}});
 
 test('an approved decimal is previewed as decimal text and sent as the same number text',
   async t => {
     const installation = await numberEffect(t);
-    const host = await effectHost(t, installation,
-      join(installation.root, 'host'));
+    const host = await openSalesforceValuesHost(installation);
     const rows = [{id: ids[0], amount: '9999999999999.99'},
       {id: ids[1], amount: '-0.10'}];
-    const {started} = await host.run(numberRows(host.installed.mappings,
+    const result = await host.run(numberRows(host.installed.mappings,
       rows), 'number-update');
-    assert.equal((started as Started).value.status, 'published');
+    assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
     // Independently expected: the provider bodies spell the approved digits
     // as JSON numbers, trailing zero kept.
     assert.deepEqual(writesOf(installation.org).map(item => [
@@ -789,8 +606,7 @@ test('an approved decimal is previewed as decimal text and sent as the same numb
     ]);
     // The Preview states the approved decimal text, and the observed
     // `1.2345678E7` as the same decimal at scale 2.
-    const preview = JSON.parse(host.control.effectComputationPreviewWire(
-      (host.outcomes[0]!.stage as Captured).preview)) as Preview;
+    const preview = host.captured[0] as Preview;
     const changes = preview.effects[0].changes;
     assert.deepEqual(changes.map(change => change.before), ids.map(() => ({
       state: 'present', value: {Amount__c: '12345678.00'}})));
@@ -801,15 +617,14 @@ test('an approved decimal is previewed as decimal text and sent as the same numb
 for (const numberNativeType of ['currency', 'percent']) {
 test(`an approved ${numberNativeType} preserves original preview digits and physical PATCH bytes`,
   async t => {
-    const installation = await installedEffect(t, {writes: [numberUpdate],
+    const installation = await installedSalesforceValues(t, {writes: [numberUpdate],
       org: {numberFields: true, numberNativeType, patchFields: ['Amount__c']}});
-    const host = await effectHost(t, installation,
-      join(installation.root, 'host'));
+    const host = await openSalesforceValuesHost(installation);
     const rows = [{id: ids[0], amount: '9999999999999.99'},
       {id: ids[1], amount: '-0.10'}];
-    const {started} = await host.run(numberRows(host.installed.mappings,
+    const result = await host.run(numberRows(host.installed.mappings,
       rows), `${numberNativeType}-update`);
-    assert.equal((started as Started).value.status, 'published');
+    assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
     // Independently expected: the provider bodies spell the approved digits
     // as JSON numbers, trailing zero kept.
     assert.deepEqual(writesOf(installation.org).map(item => [
@@ -819,8 +634,7 @@ test(`an approved ${numberNativeType} preserves original preview digits and phys
     ]);
     // The Preview states the approved decimal text, and the observed
     // `1.2345678E7` as the same decimal at scale 2.
-    const preview = JSON.parse(host.control.effectComputationPreviewWire(
-      (host.outcomes[0]!.stage as Captured).preview)) as Preview;
+    const preview = host.captured[0] as Preview;
     const changes = preview.effects[0].changes;
     assert.deepEqual(changes.map(change => change.before), ids.map(() => ({
       state: 'present', value: {Amount__c: '12345678.00'}})));
@@ -859,21 +673,21 @@ const multiSelectRows = (mappings: Mappings, rows: Parameters<typeof effectProgr
   from: {result: 'rows'}, id: 'id', set: {Choices__c: {field: 'choices'}}}}}, rows,
 {id: {type: 'string', nullable: false}, choices: {type: 'array', nullable: true,
   items: {type: 'string', nullable: false}}});
-const multiSelectEffect = (t: TestContext) => installedEffect(t, {writes: [{
+const multiSelectEffect = (t: TestContext) => installedSalesforceValues(t, {writes: [{
   resource: 'Test_Record__c', kind: 'update', fields: ['Choices__c']}],
 org: {multiPicklistFields: true, patchFields: ['Choices__c']}});
 
 test('approved multi-select arrays keep original target Preview and exact physical PATCH text', async t => {
   const installation = await multiSelectEffect(t);
-  const host = await effectHost(t, installation, join(installation.root, 'host'));
+  const host = await openSalesforceValuesHost(installation);
   const rows = [
     {id: ids[0], choices: ['red', '東京', 'red']},
     {id: ids[1], choices: ['', 'a', '', '']},
     {id: 'a00000000000003', choices: []},
     {id: 'a00000000000004', choices: null},
   ];
-  const {started} = await host.run(multiSelectRows(host.installed.mappings, rows), 'multi-select-update');
-  assert.equal((started as Started).value.status, 'published');
+  const result = await host.run(multiSelectRows(host.installed.mappings, rows), 'multi-select-update');
+  assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
   assert.deepEqual(writesOf(installation.org).map(item => [
     item.path!.split('/').at(-1), item.body]), [
     [ids[0], '{"Choices__c":"red;東京;red"}'],
@@ -881,7 +695,7 @@ test('approved multi-select arrays keep original target Preview and exact physic
     ['a00000000000003', '{"Choices__c":""}'],
     ['a00000000000004', '{"Choices__c":null}'],
   ]);
-  const preview = JSON.parse(host.control.effectComputationPreviewWire((host.outcomes[0]!.stage as Captured).preview)) as Preview;
+  const preview = host.captured[0] as Preview;
   assert.deepEqual(preview.effects[0].changes.map(change => change.before),
     rows.map(() => ({state: 'present', value: {Choices__c: ['old', '元']}})));
   assert.deepEqual(preview.effects[0].changes.map(change => change.after.value.Choices__c),
@@ -890,25 +704,30 @@ test('approved multi-select arrays keep original target Preview and exact physic
 
 test('unrepresentable multi-select singleton empty or separator item refuses before physical write', async t => {
   for (const choices of [[''], ['a;b']]) {
-    const installation = await multiSelectEffect(t);
-    const host = await effectHost(t, installation, join(installation.root, 'host'));
-    const error = await host.run(multiSelectRows(host.installed.mappings,
-      [{id: ids[0], choices}]), 'multi-select-unrepresentable').then(() => undefined, error => error);
-    assert.equal(error?.code, 'SalesforceWriteValueRefused', String(error?.code));
-    assert.deepEqual(error.refusal, {expected_type: 'array', field: 'Choices__c',
-      kind: 'format', resource: 'Test_Record__c'});
-    assert.equal(writesOf(installation.org).length, 0);
+    await t.test(JSON.stringify(choices), async t => {
+      const installation = await multiSelectEffect(t);
+      const host = await openSalesforceValuesHost(installation);
+      await assert.rejects(host.run(multiSelectRows(host.installed.mappings,
+        [{id: ids[0], choices}]), 'multi-select-unrepresentable'), {code: 'ClientHostFailure'});
+      assert.equal(host.captureFailures.length, 1);
+      const [failure] = host.captureFailures as {code: string; refusal: object}[];
+      assert.equal(failure.code, 'SalesforceWriteValueRefused');
+      assert.deepEqual(failure.refusal, {expected_type: 'array', field: 'Choices__c',
+        kind: 'format', resource: 'Test_Record__c'});
+      assert.equal(host.captured.length, 0);
+      assert.equal(writesOf(installation.org).length, 0);
+    });
   }
 });
 
 
 test('approved geolocation component decimals preserve original Preview and physical PATCH bytes', async t => {
-  const installation = await installedEffect(t, {writes: [{
+  const installation = await installedSalesforceValues(t, {writes: [{
     resource: 'Test_Record__c', kind: 'update',
     fields: ['Location__Latitude__s', 'Location__Longitude__s']}],
   org: {geolocationFields: true,
     patchFields: ['Location__Latitude__s', 'Location__Longitude__s']}});
-  const host = await effectHost(t, installation, join(installation.root, 'host'));
+  const host = await openSalesforceValuesHost(installation);
   const [mapping] = host.installed.mappings as [Mappings[number]];
   const rows = [{id: ids[0], latitude: '37.750000000000000',
     longitude: '-122.500000000000000'}];
@@ -919,12 +738,12 @@ test('approved geolocation component decimals preserve original Preview and phys
   {id: {type: 'string', nullable: false},
     latitude: {type: 'decimal', precision: 18, scale: 15, nullable: false},
     longitude: {type: 'decimal', precision: 18, scale: 15, nullable: false}});
-  const {started} = await host.run(program, 'geolocation-components-update');
-  assert.equal((started as Started).value.status, 'published');
+  const result = await host.run(program, 'geolocation-components-update');
+  assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
   assert.deepEqual(writesOf(installation.org).map(item => [
     item.path!.split('/').at(-1), item.body]), [[ids[0],
     '{"Location__Latitude__s":37.750000000000000,"Location__Longitude__s":-122.500000000000000}']]);
-  const preview = JSON.parse(host.control.effectComputationPreviewWire((host.outcomes[0]!.stage as Captured).preview)) as Preview;
+  const preview = host.captured[0] as Preview;
   assert.deepEqual(preview.effects[0].changes.map(change => change.before), [
     {state: 'present', value: {Location__Latitude__s: '37.500000000000000',
       Location__Longitude__s: '-122.250000000000000'}}]);
@@ -935,30 +754,32 @@ test('approved geolocation component decimals preserve original Preview and phys
 
 test('approved Address component writes preserve original values and physical PATCH text', async t => {
   for (const custom of [false, true]) {
-    const fields = custom ? ['Address__CountryCode__s', 'Address__StateCode__s']
-      : ['BillingCity', 'BillingStreet'];
-    const original = custom ? ['JP', '13'] : ['東京', 'line 1\nline 2'];
-    const installation = await installedEffect(t, {writes: [{
-      resource: 'Test_Record__c', kind: 'update', fields}],
-    org: {addressFields: true, addressCustom: custom, patchFields: fields}});
-    const host = await effectHost(t, installation, join(installation.root, 'host'));
-    const [mapping] = host.installed.mappings as [Mappings[number]];
-    const document = effectProgram({save: {update: {
-      target: mapping.target, mapping: mapping.mappingRef, from: {result: 'rows'},
-      id: 'id', set: {[fields[0]]: {field: 'first'}, [fields[1]]: {field: 'second'}}}}},
-    [{id: ids[0], first: original[0], second: original[1]}],
-    {id: {type: 'string', nullable: false}, first: {type: 'string', nullable: false},
-      second: {type: 'string', nullable: false}});
-    const {started} = await host.run(document, `address-components-${custom}`);
-    assert.equal((started as Started).value.status, 'published');
-    const expected = custom ? '{"Address__CountryCode__s":"JP","Address__StateCode__s":"13"}'
-      : '{"BillingCity":"東京","BillingStreet":"line 1\\nline 2"}';
-    assert.deepEqual(writesOf(installation.org).map(item => item.body), [expected]);
-    const preview = JSON.parse(host.control.effectComputationPreviewWire((host.outcomes[0]!.stage as Captured).preview)) as Preview;
-    assert.deepEqual(preview.effects[0].changes.map(change => change.before), [
-      {state: 'present', value: custom ? {Address__CountryCode__s: 'JP', Address__StateCode__s: '13'}
-        : {BillingCity: 'old city', BillingStreet: 'old street'}}]);
-    assert.deepEqual(preview.effects[0].changes.map(change => change.after.value), [
-      {[fields[0]]: original[0], [fields[1]]: original[1]}]);
+    await t.test(custom ? 'custom Address' : 'standard Address', async t => {
+      const fields = custom ? ['Address__CountryCode__s', 'Address__StateCode__s']
+        : ['BillingCity', 'BillingStreet'];
+      const original = custom ? ['JP', '13'] : ['東京', 'line 1\nline 2'];
+      const installation = await installedSalesforceValues(t, {writes: [{
+        resource: 'Test_Record__c', kind: 'update', fields}],
+      org: {addressFields: true, addressCustom: custom, patchFields: fields}});
+      const host = await openSalesforceValuesHost(installation);
+      const [mapping] = host.installed.mappings as [Mappings[number]];
+      const document = effectProgram({save: {update: {
+        target: mapping.target, mapping: mapping.mappingRef, from: {result: 'rows'},
+        id: 'id', set: {[fields[0]]: {field: 'first'}, [fields[1]]: {field: 'second'}}}}},
+      [{id: ids[0], first: original[0], second: original[1]}],
+      {id: {type: 'string', nullable: false}, first: {type: 'string', nullable: false},
+        second: {type: 'string', nullable: false}});
+      const result = await host.run(document, `address-components-${custom}`);
+      assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
+      const expected = custom ? '{"Address__CountryCode__s":"JP","Address__StateCode__s":"13"}'
+        : '{"BillingCity":"東京","BillingStreet":"line 1\\nline 2"}';
+      assert.deepEqual(writesOf(installation.org).map(item => item.body), [expected]);
+      const preview = host.captured[0] as Preview;
+      assert.deepEqual(preview.effects[0].changes.map(change => change.before), [
+        {state: 'present', value: custom ? {Address__CountryCode__s: 'JP', Address__StateCode__s: '13'}
+          : {BillingCity: 'old city', BillingStreet: 'old street'}}]);
+      assert.deepEqual(preview.effects[0].changes.map(change => change.after.value), [
+        {[fields[0]]: original[0], [fields[1]]: original[1]}]);
+    });
   }
 });

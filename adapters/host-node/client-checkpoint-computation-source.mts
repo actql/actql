@@ -9,7 +9,7 @@ import type {CapturedOccurrence} from './client-checkpoint-admission-inputs.mjs'
 import type {createCheckpointHeldRecovery} from './client-checkpoint-held-recovery.mjs';
 import type {EffectAuthorizationJournal} from './client-checkpoints.mjs';
 import type {createLocalAuthorizationGate as installGate} from './local-account-config.mjs';
-import type {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 
 type Options = NonNullable<Parameters<typeof installGate>[0]>;

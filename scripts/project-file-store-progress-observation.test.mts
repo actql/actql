@@ -5,18 +5,19 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as delay} from 'node:timers/promises';
-import {openSqliteEffectLedger} from '../adapters/host-node/sqlite-effect-ledger.mjs';
+import {localSqliteCombinedFormat} from '../adapters/store-local/local-sqlite-format.generated.mjs';
 import {projectFileStoreProgressObservation} from './fixtures/project-file-store-progress-observation.mjs';
 
 async function fixture(t: TestContext, size = 101) {
   const root = await mkdtemp(join(tmpdir(), 'actql-file-progress-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const ledgerRoot = join(root, 'state', 'effects', 'ledger');
-  const ledger = openSqliteEffectLedger(ledgerRoot, {authorityScopeCid: 'sha256:' + 'a'.repeat(64)});
-  ledger.close();
+  const state = join(root, 'state'); await mkdir(state);
+  const path = join(state, 'client.sqlite3');
+  const database = new DatabaseSync(path);
+  try { for (const entry of localSqliteCombinedFormat.catalog) database.exec(entry.ddl); }
+  finally { database.close(); }
   const destinationRoot = join(root, 'destination'); await mkdir(destinationRoot);
   const expectedFiles = Array.from({length: size}, (_, i) => ({path: `file-${i}`}));
-  const path = join(ledgerRoot, 'effect-ledger.sqlite3');
   return {root, path, destinationRoot, expectedFiles,
     observe: (instrumented: boolean) => projectFileStoreProgressObservation({stateDir: root,
       destinationRoot, expectedFiles, instrumented})};
@@ -27,14 +28,12 @@ async function fixture(t: TestContext, size = 101) {
 function records(path: string, from: number, to: number, outcome = false) {
   const db = new DatabaseSync(path);
   try {
-    db.exec('PRAGMA foreign_keys = OFF');
-    const insert = db.prepare(`INSERT INTO effect_ledger_responses
-      (logical_item_locator_cid, dispatch_entry_cid, logical_request_scope_cid,
-       credential_use_cid, status_code, response_bytes, physical_sha256)
-      VALUES (?, ?, 'scope', 'use', 200, ?, 'physical')`);
-    for (let i = from; i < to; i++) insert.run(`locator-${i}`, `dispatch-${i}`, Buffer.from('private-response-body'));
-    if (outcome) db.exec(`INSERT INTO effect_ledger_outcomes VALUES
-      ('dispatch-0','locator-0','scope','physical','outcome','private-outcome-wire','digest')`);
+    const insert = db.prepare('INSERT INTO actql_records VALUES (?, ?, 0, ?)');
+    for (let i = from; i < to; i++) {
+      insert.run('client_effect_response_meta', `dispatch-${i}`, Buffer.from('private-response-body'));
+      insert.run('client_effect_response_bytes', `reply-${i}`, Buffer.from('private-response-body'));
+    }
+    if (outcome) insert.run('client_effect_row_receipt', 'receipt-0', Buffer.from('private-outcome-wire'));
   } finally {db.close();}
 }
 
@@ -105,7 +104,7 @@ test('unexpected extra Ledger rows are unavailable rather than truncated progres
 
 test('schema refusal remains best effort and never replaces the original AbortError report', async t => {
   const f = await fixture(t), db = new DatabaseSync(f.path);
-  db.exec('DROP TABLE effect_ledger_outcomes'); db.close();
+  db.exec('DROP TABLE actql_records'); db.close();
   const observation = f.observe(false), signal = AbortSignal.timeout(1);
   observation.stamp('window-start');
   let primary!: Error;

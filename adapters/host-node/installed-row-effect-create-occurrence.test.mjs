@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile, mkdtemp, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {openInstalledEffectLedger} from './installed-effect-ledger-open.mjs';
+import {readFile} from 'node:fs/promises';
 import {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import {maxHeaderSize} from 'node:http';
 import {parse} from 'acorn';
@@ -12,7 +9,7 @@ import {createInstalledRowEffectFootprint, createInstalledRowEffectPreviewContex
 import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
 import {createInstalledMappedRequestMatch, createInstalledRowRequestMatch} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectRecoveryBacking} from './installed-row-effect-recovery-backing.mjs';
-import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
+import {bindDirectJournalEffectRowDispatch, createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-capture-inputs.mjs';
 import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
@@ -21,7 +18,7 @@ import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild, createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
-import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
+import {snapshotEffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 
@@ -399,7 +396,8 @@ test('actual route retirement waits for its active refresh before severing reque
   assert.equal(entries,undefined);
   assert.equal(createOriginals,undefined);
   for(const original of [currents,rowsOf,observations,proposals])assert.equal(original.length,0);
-  assert.throws(()=>route.bindDispatch(undefined)({members:[],subjectCid:'subject'}),{code:'InstalledRowEffectRouteRetired'});
+  assert.throws(()=>route.bindDispatchThrough(()=>assert.fail('Retired route cannot dispatch'))({members:[],subjectCid:'subject'}),
+    {code:'InstalledRowEffectRouteRetired'});
 });
 
 
@@ -560,9 +558,24 @@ test('a failed original pre-write Form check retains the claim without entering 
   const owner={installed:[{}],owned,managedPlanRecipe:{credentialOperations:[{phase:'write-check'},{phase:'write'}]},
     beforeSendCheck:{resource:'forms',operation:'form-read',request:owned.checkRequest,receiver:owned},
     site:{issueEffectGrant:()=>({grant:'write'}),issueReadGrant:()=>({grant:'read'})}};selected.mapping=owner.installed[0];
-  let retainedClaim;
-  const ledger={claimDispatch(original){retainedClaim=original;events.push('claim');return {claimed:true,dispatching:{}};},
-    beginPhysicalFlight(){events.push('flight');return ()=>events.push('end');},recordResponse(){assert.fail('No mutation response exists');}};
+  const prepared = {};
+  const journalDispatch = bindDirectJournalEffectRowDispatch({
+    async clientDriveNodeDirectEffectBatch(original, claims, _dispatchAccess, _recordAccess, _mockSource, cancellationRequested, observeUncertainCancellation, send) {
+      assert.strictEqual(original, prepared);
+      assert.strictEqual(claims[0], claim);
+      assert.equal(claims[0].canonicalRequestCid, entry.requestCid);
+      assert.equal(cancellationRequested(), false);
+      assert.equal(typeof observeUncertainCancellation, 'function');
+      events.push('claim', 'flight');
+      try {
+        await send();
+        assert.fail('No mutation response exists');
+      } finally {events.push('end');}
+    },
+    clientUseNodeEffectBatchResponse() {assert.fail('No mutation response exists');},
+    clientRecordNodeDirectEffectOutcomes() {assert.fail('No typed mutation outcome');},
+  }, prepared, {}, {}, false, () => false, () => assert.fail('Unexpected cancellation'),
+  () => assert.fail('No mutation outcome to confirm'));
   const route=routeFixture({ownerOf:()=>owner,fail,guarded:()=>false,checkRows:async()=>{},resourceFields:()=>({}),
     admitCapability:()=>({identity:'capability'}),routeOf:()=>({}),commitDecisions:()=>new Map(),
     admitCommittedRow:(_member,_decision,admitOriginal)=>admitOriginal(),scopeKey:()=> 'scope',
@@ -571,12 +584,13 @@ test('a failed original pre-write Form check retains the claim without entering 
       assert.strictEqual(driver,owned);assert.strictEqual(member,selected);assert.equal(updateWriteSlot,undefined);
       return driver.writeOperation(member);
     },
-    readDecision:async()=>({action:'dispatch'}),settle:()=>assert.fail('No typed mutation outcome')})({
+    readDecision:async()=>({action:'dispatch'})})({
       members:[selected],entries:[[entry]],previewRows:[[]],dispatches:['dispatch'],dispatchIndexes:[[0]],subjectCid:'subject',runInvocationCid:'run',
       applyPreview:{},assertCurrent(){},physicalOperations(facts){assert.equal(facts.phase,'write-check');events.push('check');return facts.invoke({});}});
-  const current=await route.current({preflight:{observedRows:[]}}),dispatch=route.bindDispatch(ledger)({members:[{claims:[claim]}],subjectCid:'subject'});
+  const current=await route.current({preflight:{observedRows:[]}});
+  const dispatch=route.bindDispatchThrough(journalDispatch)({members:[{claims:[claim]}],subjectCid:'subject'});
   await assert.rejects(dispatch({memberIndex:0,rowIndex:0,claim,currentPreflight:current}),error=>error===primary);
-  assert.deepEqual(events,['claim','flight','check','end']);assert.equal(retainedClaim.canonicalRequestCid,entry.requestCid);assert.equal(route.retire(),true);
+  assert.deepEqual(events,['claim','flight','check','end']);assert.equal(route.retire(),true);
 });
 
 // Execute the complete original capture prelude through Source export. The
@@ -814,30 +828,6 @@ test('Run continuation current cannot replace an original Mapping selection curr
     selectionChanged:()=>fail('MissingOriginalMappingCurrent'),fail});
   const current=select(facts,[member],0,selections);current();assert.equal(asserted,2);
   assert.throws(()=>select({...facts,assertUpdateSelectionCurrent:undefined},[member],0,selections),{code:'MissingOriginalMappingCurrent'});
-});
-
-test('actual Effect execution retains its original cancellation read and avoids a duplicate resumed read', async () => {
-  const text=await readFile(new URL('./embedded-local.mjs',import.meta.url),'utf8');
-  const found=[];
-  const walk=node=>{if(!node||typeof node!=='object')return;
-    if(node.type==='VariableDeclarator'&&node.id.name==='executeEffectComputation')found.push(node.init);
-    for(const value of Object.values(node))if(Array.isArray(value))value.forEach(walk);else walk(value);};
-  walk(parse(text,{ecmaVersion:'latest',sourceType:'module'}));assert.equal(found.length,1);
-  const body=found[0].body,cut=body.body.find(n=>n.type==='VariableDeclaration'&&n.declarations.some(d=>d.id.name==='readResume'));
-  assert(cut);
-  const prepare=Function('journal','moon','control','clientOperationError','facts','sourceResume','targetResume','modelResume',
-    text.slice(body.start+1,cut.start)+'return {facts,assertContinuationCurrent};');
-  const ref={},moon={},control={};let captures=0,reads=0,cancelled=false;
-  const journal={observeRunCancellation(r,m,c){assert.equal(this,journal);assert.deepEqual([r,m,c],[ref,moon,control]);captures++;
-    return ()=>{reads++;return {cancellationRequested:cancelled};};}};
-  const error=code=>Object.assign(new Error(code),{code});
-  const warm=prepare(journal,moon,control,error,{ref});assert.equal(captures,1);
-  warm.assertContinuationCurrent();assert.equal(reads,1);
-  cancelled=true;assert.throws(()=>warm.assertContinuationCurrent(),{code:'ClientRunCancellationRequested'});
-  assert.equal(reads,2);
-  let resumed=0;const originalResume={assertCurrent(){assert.equal(this,originalResume);resumed++;}};
-  const active=prepare(journal,moon,control,error,{ref},originalResume);
-  active.assertContinuationCurrent();assert.equal(resumed,1);assert.equal(reads,2);
 });
 
 test('actual target authorization retains one bounded original grant in its selected control frame', async t => {
@@ -1232,124 +1222,90 @@ test('managed request projection forwards the same completed original row and co
   assert.deepEqual(f.settlements, f.debits);
 });
 
-// These actual bridge tests use explicit Ledger/provider ports. They establish
-// alias custody and refusal ordering, not a grant or a physical Run admission.
-const originalClaim = () => ({scope: {}, locator: {}, key: {}, basis: {},
-  intentFingerprintCid: cid('4'), canonicalRequestCid: cid('5')});
-
-test('claimed response keeps exact opaque originals across its physical await and projection', async () => {
-  const claim = originalClaim(), original = {...claim}, events = [];
-  let proceed, entered;
-  const gate = new Promise(resolve => {proceed = resolve;});
+test('combined dispatch keeps the original claim and response across the provider await', async () => {
+  const callerClaim = {scope: {}, locator: {}, key: {}, basis: {},
+    intentFingerprintCid: cid('4'), canonicalRequestCid: cid('5')};
+  const claim = snapshotEffectDispatchClaim(callerClaim);
+  const original = {...callerClaim};
+  const frame = sameControlFrame();
+  const prepared = {}, preview = {}, ownDispatch = {};
+  const dispatchAccess = {}, recordAccess = {};
+  const bytes = Buffer.from('{}');
+  const physical = {observation: {useCid: cid('6'), statusCode: 200, body: bytes}};
+  const projected = {kind: 'typed-success-response', outcome: {state: 'applied'}};
+  const ok = value => ({$tag: 1, _0: value});
+  let unblock, entered;
+  const blocked = new Promise(resolve => {unblock = resolve;});
   const started = new Promise(resolve => {entered = resolve;});
-  const dispatching = {}, bytes = Buffer.from('{}'), response = {};
-  let flightClaim;
-  const ledger = {
-    claimDispatch(value) {assert(Object.isFrozen(value)); assert.notStrictEqual(value, claim);
-      for (const key of Object.keys(original)) assert.strictEqual(value[key], original[key]);
-      events.push('claim'); return {claimed: true, dispatching};},
-    beginPhysicalFlight(value, owned) {assert.strictEqual(value, dispatching); flightClaim = owned; events.push('flight');
-      return () => events.push('end');},
-    recordResponse(value) {assert.strictEqual(value.scope, original.scope);
-      assert.strictEqual(flightClaim.basis, original.basis); assert.strictEqual(value.responseBytes, bytes);
-      assert.strictEqual(value.locator, original.locator); assert.strictEqual(value.key, original.key);
-      assert.equal(value.canonicalRequestCid, original.canonicalRequestCid);
-      events.push('store'); return {response};},
+  const dispatch = bindDirectJournalEffectRowDispatch({
+    clientNodeEffectProjectionIsTerminal: commonMoon.clientNodeEffectProjectionIsTerminal,
+    async clientDriveNodeDirectEffectBatch(current, claims, write, record, mockSource, cancellationRequested, observeUncertainCancellation, send) {
+      assert.strictEqual(current, prepared);
+      assert.strictEqual(write, dispatchAccess);
+      assert.strictEqual(record, recordAccess);
+      assert.equal(mockSource, false);
+      assert.equal(cancellationRequested(), false);
+      assert.equal(typeof observeUncertainCancellation, 'function');
+      assert.deepEqual(claims, [claim]);
+      assert.strictEqual(claims[0], claim);
+      assert.ok(Object.isFrozen(claim));
+      frame.events.push('claim');
+      assert.strictEqual(await send(), physical);
+      for (const field of Object.keys(original)) assert.strictEqual(claim[field], original[field]);
+      frame.events.push('stored response');
+      return ok(physical);
+    },
+    clientUseNodeEffectBatchResponse(response, record) {
+      assert.strictEqual(response, physical);
+      return record([ownDispatch], response);
+    },
+    clientRecordNodeDirectEffectOutcomes(current, savedPreview, rows, use, status, body, access) {
+      assert.strictEqual(current, prepared);
+      assert.strictEqual(savedPreview, preview);
+      assert.strictEqual(access, recordAccess);
+      assert.strictEqual(body, bytes);
+      assert.deepEqual([use, status], [physical.observation.useCid, 200]);
+      assert.deepEqual(rows, [{dispatch: ownDispatch, locator: original.locator, key: original.key,
+        member_index: 0, row_index: 0, outcome_wire: '{"state":"applied"}'}]);
+      frame.events.push('settled');
+      return ok([ownDispatch]);
+    },
+  }, prepared, dispatchAccess, recordAccess, false, () => false,
+  () => assert.fail('Unexpected cancellation'), entries => {
+    assert.deepEqual(entries, [ownDispatch]);
+    frame.events.push('recorded');
+  });
+  const provider = {
+    project(response) {
+      assert.strictEqual(this, provider);
+      assert.strictEqual(response, physical);
+      assert.equal(frame.active(), true);
+      frame.events.push('project');
+      return projected;
+    },
   };
-  const operation = captureClaimedEffectResponse({ledger, claim, requestCid: claim.canonicalRequestCid,
-    async execute() {events.push('send'); entered(); await gate;
-      return {observation: {useCid: 'original-use', statusCode: 200, body: bytes}};},
-    projectStored(value) {assert.strictEqual(value, response); events.push('project'); return 'projected';}});
-  await started; claim.scope = {}; claim.basis = {}; claim.canonicalRequestCid = cid('6');
-  assert.deepEqual(events, ['claim', 'flight', 'send']);
-  proceed(); assert.equal((await operation).physical, 'projected');
-  assert.deepEqual(events, ['claim', 'flight', 'send', 'end', 'store', 'project']);
-});
-
-test('an existing possible dispatch never enters another physical occurrence', async () => {
-  const claim = originalClaim(), ownership = {claimed: false}; let claims = 0;
-  const forbidden = () => assert.fail('A possible dispatch must be reconciled without another send');
-  const result = await captureClaimedEffectResponse({claim, requestCid: claim.canonicalRequestCid,
-    ledger: {claimDispatch(value) {claims++; assert.strictEqual(value.key, claim.key); return ownership;},
-      beginPhysicalFlight: forbidden, recordResponse: forbidden}, execute: forbidden, projectStored: forbidden});
-  assert.equal(result.claimed, false); assert.strictEqual(result.ownership, ownership); assert.equal(claims, 1);
-});
-
-test('a failed pre-write provider occurrence keeps its exact primary and possible dispatch', async () => {
-  const claim = originalClaim(), primary = new Error('original Form check refused'), events = [];
-  const ledger = {claimDispatch() {events.push('claim'); return {claimed: true, dispatching: {}};},
-    beginPhysicalFlight() {events.push('flight'); return () => events.push('end');},
-    recordResponse() {assert.fail('No physical response was observed');}};
-  await assert.rejects(captureClaimedEffectResponse({ledger, claim, requestCid: claim.canonicalRequestCid,
-    execute() {events.push('provider-check'); throw primary;},
-    projectStored() {assert.fail('A refused check has no response projection');}}), error => error === primary);
-  assert.deepEqual(events, ['claim', 'flight', 'provider-check', 'end']);
-});
-
-test('durable response precedes projection in the same original construction frame', async () => {
-  const claim = originalClaim(), f = sameControlFrame(), response = {}, bytes = Buffer.from('{}');
-  const receiver = {project(value) {assert.strictEqual(this, receiver); assert.strictEqual(value, response);
-    assert(f.active()); f.events.push('project'); return 'original projection';}};
-  const ledger = {claimDispatch() {f.events.push('claim'); return {claimed: true, dispatching: {}};},
-    beginPhysicalFlight() {return () => f.events.push('end');},
-    recordResponse() {f.events.push('store'); return {response};}};
-  const result = await captureClaimedEffectResponse({ledger, claim, requestCid: claim.canonicalRequestCid,
-    execute() {f.events.push('send'); return {observation: {useCid: 'original', statusCode: 200, body: bytes}};},
-    projectStored: value => f.work(receiver, receiver.project, [value])});
-  assert.equal(result.physical, 'original projection');
-  assert.deepEqual(f.events, ['claim', 'send', 'end', 'store', 'begin', 'project', 'complete']);
-  assert.equal(f.work.retire(), true);
-});
-
-async function actualLedgerFamilyFixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'actql-ledger-family-owner-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const identity = {}, scope = {}, result = {}, calls = [];
-  let receiver, selectedMethod, refusal;
-  const moon = {strategyRemoteManagedOutputEvidenceKind: () => 'explicit-unused',
-    strategyEffectLogicalRequestScope: () => ({$tag: 1, _0: scope}),
-    strategyEffectLogicalRequestScopeCid: value => {assert.strictEqual(value, scope); return cid('8');},
-    clientRequestAuthorityScopeCid: value => {assert.strictEqual(value, identity); return cid('8');},
-    clientRequestCallerId: value => {assert.strictEqual(value, identity); return 'original';}};
-  // Stop at the actual constructor frame. These ports do not pretend to admit
-  // a Preview or claims; actual Core Ledger tests cover semantic ownership.
-  const construction = (owner, method, args) => {
-    assert.strictEqual(owner, receiver); assert.strictEqual(method, selectedMethod);
-    calls.push({kind: 'generic', args}); return result;
-  };
-  construction.ledgerOpen = (actual, owner, method, args) => {
-    assert.equal(actual, root); assert.equal(owner, undefined); return Reflect.apply(method, owner, args);
-  };
-  construction.ledgerFamily = (owner, method, args, counts, ...policy) => {
-    receiver ??= owner; selectedMethod ??= method;
-    assert.strictEqual(owner, receiver); assert.strictEqual(method, selectedMethod);
-    assert(Object.isFrozen(counts)); assert.deepEqual(counts, [2]);
-    assert.deepEqual(policy, [100000, 4096, 64, 4]);
-    calls.push({kind: 'family', args}); if (refusal !== undefined) throw refusal; return result;
-  };
-  const ledger = openInstalledEffectLedger(moon, root, identity, 4096, 65536, construction);
-  t.after(() => ledger.close());
-  const claims = Object.freeze([Object.freeze(originalClaim()), Object.freeze(originalClaim())]);
-  const members = Object.freeze([Object.freeze({claims})]);
-  return {ledger, members, calls, result, captured: {}, refuse(value) {refusal = value;}};
-}
-
-test('actual Ledger owner selects its bounded frozen family before the original constructor', async t => {
-  const f = await actualLedgerFamilyFixture(t);
-  assert.strictEqual(f.ledger.prepareCapturedSetIntents(f.captured, f.members, 100), f.result);
-  assert.deepEqual(f.calls.map(value => value.kind), ['family']);
-  assert.strictEqual(f.calls[0].args[0], f.captured); assert.strictEqual(f.calls[0].args[1], f.members);
-});
-
-test('actual Ledger family refusal preserves primary and mutable callers keep the generic frame', async t => {
-  const f = await actualLedgerFamilyFixture(t), primary = new Error('same original family refused');
-  f.refuse(primary);
-  assert.throws(() => f.ledger.prepareCapturedSetIntents(f.captured, f.members, 100), error => error === primary);
-  const mutable = [...f.members];
-  assert.strictEqual(f.ledger.prepareCapturedSetIntents(f.captured, mutable, 100), f.result);
-  assert.equal(Object.isFrozen(mutable), false);
-  assert.deepEqual(f.calls.map(value => value.kind), ['family', 'generic']);
-  assert.strictEqual(f.calls[1].args[1], mutable);
+  const flight = dispatch({claim, requestCid: claim.canonicalRequestCid, memberIndex: 0, rowIndex: 0, preview,
+    async send() {
+      frame.events.push('send');
+      entered();
+      await blocked;
+      return physical;
+    },
+    project: response => ({projected: frame.work(provider, provider.project, [response])}),
+  });
+  // A failing pre-send assertion must also settle the test's entry wait.
+  try {
+    await Promise.race([started, flight]);
+    callerClaim.scope = {};
+    callerClaim.basis = {};
+    callerClaim.canonicalRequestCid = cid('7');
+    assert.deepEqual(frame.events, ['claim', 'send']);
+  } finally {
+    unblock();
+  }
+  assert.deepEqual(await flight, {claimed: true});
+  assert.deepEqual(frame.events, ['claim', 'send', 'stored response', 'begin', 'project', 'complete', 'settled', 'recorded']);
+  assert.equal(frame.work.retire(), true);
 });
 
 test('Node target refresh reads A before taking a single current decision for B', async () => {

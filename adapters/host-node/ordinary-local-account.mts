@@ -6,8 +6,9 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {readBoundedConfigurationUtf8, withOriginalFile} from './source-profile-json.mjs';
 import {readHostRootAccountAdoption, adoptHostRootAccount, type admitHostRootFormat} from './host-root-format.mjs';
-import {assertOriginalPreparedLocalPublicationStoreOwnership, observeOriginalLocalPublisherDatabase}
-  from '../store-local/publication-store.mjs';
+import {assertOriginalPreparedLocalPublicationStoreOwnership}
+  from '../store-local/prepared-publication-store-ownership.mjs';
+import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
 import {canonicalJson, contentCid, bytesCid} from './local-account-config.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {isAccountConstruction, readAccountOriginal} from './account-construction.mjs';

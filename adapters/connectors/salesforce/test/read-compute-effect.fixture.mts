@@ -46,7 +46,7 @@ type ErrorCode = {code?: string; cause?: unknown};
 type Client = Awaited<ReturnType<typeof connect>>;
 type ProgramInput = Parameters<Client['startSource']>[0];
 type Submission = ReturnType<Client['newSubmission']>;
-type ProgramOptions = {onItemFailure?: string};
+type ProgramOptions = {onItemFailure?: string; orderUpdates?: boolean};
 type RecordInput = NonNullable<SiteFixtureOptions['storedRecords']>[number];
 type SetupOptions = {org?: Partial<SiteFixtureOptions>; records?: readonly RecordInput[];
   sourceRead?: string; effect?: string; writes?: readonly unknown[]};
@@ -132,7 +132,8 @@ export const expectedOrgAfterSuccess = Object.freeze([
 // Acquire the records view (scan, filter, select), derive the new name
 // locally, and update the same records by Id. `onItemFailure` 'continue'
 // makes the rows independent; the default halts at the first failed row.
-export function readComputeEffectProgram(mappingRef: string, {onItemFailure}: ProgramOptions = {}) {
+export function readComputeEffectProgram(mappingRef: string,
+    {onItemFailure, orderUpdates}: ProgramOptions = {}) {
   const update = {target: 'connector://crm-main/Test_Record__c',
     mapping: mappingRef, from: {result: 'updates'}, id: 'Id',
     set: {Name: {field: 'next_name'}},
@@ -151,10 +152,15 @@ export function readComputeEffectProgram(mappingRef: string, {onItemFailure}: Pr
           {derive: {next_name: "concat(External_Key__c, '-processed')"},
             as: 'derived'},
           {select: ['Id', 'next_name'], as: 'out'}],
-        results: {updates: {from: 'out', fields: ['Id', 'next_name']}},
+        results: {
+          updates: {from: 'out', fields: ['Id', 'next_name']},
+          ...(orderUpdates === true ? {ordered_updates: {from: 'out', fields: ['Id', 'next_name'],
+            order_by: [{Id: 'desc'}]}} : {}),
+        },
         effects: {save: {update}}},
     ],
-    results: {updates: {from: {stage: 'compute', result: 'updates'}}}});
+    results: {updates: {from: {stage: 'compute',
+      result: orderUpdates === true ? 'ordered_updates' : 'updates'}}}});
 }
 
 // A submission refused because the common path does not yet run an Effect
@@ -370,11 +376,14 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     // even when a later test step loses its reply or its guard stops the parent.
     const progress = (entry: Progress) => appendFileSync(`${path}.processes.jsonl`,
       JSON.stringify({transport, ...entry}) + '\n', {mode: 0o600});
+    const childEntry = fileURLToPath(new URL('./read-compute-effect.embedded-child.mjs', import.meta.url));
     const invoke = (step: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
       progress({step, stage: 'requested'});
-      const child = execFile(process.execPath, [fileURLToPath(new URL(
-        './read-compute-effect.embedded-child.mjs', import.meta.url)),
-      step, path], {timeout: ['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step) ? 30_000 : 120_000, env: {...process.env,
+      const captureProbe = step === 'before-capture-commit' || step === 'after-capture-commit' ||
+        step === 'recover-interrupted-capture';
+      const flags = captureProbe ? ['--experimental-test-module-mocks'] : [];
+      const child = execFile(process.execPath, [...flags, childEntry, step, path],
+        {timeout: ['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step) ? 30_000 : 120_000, env: {...process.env,
         ...(failCombinedClose === true && step === 'resume'
           ? {ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE: '1'} : {})}},
       (error, stdout, stderr) => {
@@ -404,6 +413,8 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     invoke.processes = processes;
     invoke.ownerObservations = async () => (await readFile(
       `${path}.owner-observations.jsonl`, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    invoke.captureComputations = async () => (await readFile(`${path}.capture-compute.jsonl`, 'utf8'))
+      .trim().split('\n').map(line => JSON.parse(line));
     return invoke;
   };
 
@@ -416,6 +427,7 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     try {
       const count = journal.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
       return {
+        capture: count.get('effect_capture_custody')?.total,
         source: count.get('effect_source_custody')?.total,
         continuation: count.get('effect_continuation_custody')?.total,
       };
@@ -498,7 +510,7 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     }
     return path;
   };
-  return {org, root, mappingRef, openHost, openLocal, writeEffectProfile, embedded, persistSubmission,
+  return {org, root, mappingRef, openHost, openLocal, writeEffectProfile, embedded, persistSubmission, signer,
     heldObjects, effectCustodyCounts, damageHeld,
     program: (options?: ProgramOptions) => readComputeEffectProgram(mappingRef, options),
     // Source acquisitions (queries), target check reads, and writes are

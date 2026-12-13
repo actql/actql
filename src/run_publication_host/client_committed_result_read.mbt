@@ -68,7 +68,11 @@ pub fn[E] read_client_committed_result_in_original(
     Ok(None) => return Err(missing_head)
     Err(issue) => return Err(issue)
   }
-  @publication.decode_committed_publication_head(head_row.body, limits)
+  @publication.decode_committed_publication_head(
+    head_row.body,
+    limits,
+    effect_audit=true,
+  )
   .map_err(invalid)
   .bind(head => {
     @publication.read_committed_publication_request(head, body, limits)
@@ -77,6 +81,21 @@ pub fn[E] read_client_committed_result_in_original(
     .bind(context => {
       if !physical_equal(context.store, store) {
         return Err(changed)
+      }
+      if !head.has_results() {
+        let observed_at = match shape {
+          ReadResultWithSchema(at) => at
+          LookupResultAttempt(now) => now()
+        }
+        return head
+          .check_retained_metadata(
+            context.request,
+            context.identity,
+            policy.retention,
+            observed_at,
+          )
+          .map_err(invalid)
+          .bind(_ => Err(missing_head))
       }
       let retained = match
         read_client_captured_result_retention(

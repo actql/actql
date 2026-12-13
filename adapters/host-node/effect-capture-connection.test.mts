@@ -175,13 +175,13 @@ test('actual initial close keeps original Store open until capture cleanup, then
     finishInstalledEffectModelScope() {assert.fail('No legacy retirement');}, checked:assert.fail,
     profiles:{retirePreparation() {events.push('registry');}}, host:{}, originalInstallation:{}};
   const body = `let observedClose, sourceManaged, sourceManagedClose, computeManaged, computeManagedClose,
-    computeManagedFlight, resultReadWorkspace, resultPublicationClose, resultPublicationFlight, hostJournal, hostJournalClose,
+    computeManagedFlight, resultReadWorkspace, valuesPublication, hostJournal, hostJournalClose,
     hostJournalOpen, hostJournalOwnership, hostJournalAdmitRootFormat, hostJournalFlight,
-    valuesInstallationFlight, closeSelectedValuesJournal, hostInitialization, sourceInitializationServices,
+    valuesInstallationFlight, hostInitialization, sourceInitializationServices,
     sourceInitializationSelection, duty, originals;
     let control = {}, controlClose = async () => {events.push('control'); return {pending:false};};
     const adopted = false;
-    let resultPublication = {async close() {events.push('store'); return {pending:false};}};
+    let closeSelectedValuesJournal = async () => {events.push('store'); return {pending:false};};
     return ({${embedded.slice(close.start, close.end)}}).close;`;
   const closeActual = construct<() => Promise<void>>(body, {...ports, events});
   await assert.rejects(closeActual(), {code:'EffectCaptureResourceCleanupPending'});

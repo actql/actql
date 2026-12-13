@@ -2,7 +2,6 @@
 // acceptance commands, not a replacement acceptance oracle.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -1432,23 +1431,11 @@ test('packed terminal cancellation keeps the SDK attempt and original terminal f
   }
 });
 
-test('packed expired recovery supplies its original unresolved lookup before SDK submission', async t => {
+test('SDK refuses an unresolved lookup without a current submission reference', async t => {
   const {connectInProcess} = await import('../packages/sdk/host-port.mjs') as {connectInProcess: SyncFixtureConnect};
   const {getSubmissionOutcome} = await import('../packages/sdk/index.mjs');
   const {submissionEpoch} = await import('../packages/sdk/submission-fixture.mjs');
-  const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const writer = tree.body.map(node => ((node as ExpressionStatement).expression as AwaitExpression | undefined)?.argument as CallExpression | undefined).find(node =>
-    (node?.callee as Identifier | undefined)?.name === 'writeFile' && (node!.arguments[0] as CallExpression | undefined)?.arguments?.some(value => (value as Literal).value === 'client.mjs'));
-  assert(writer);
-  assert.equal((writer.arguments[1] as TemplateLiteral).expressions.length, 0);
-  const actor = (writer.arguments[1] as TemplateLiteral).quasis[0].value.cooked!;
-  const body = parseJavaScript(actor, {ecmaVersion: 'latest', sourceType: 'module'});
-  const steps = body.body.flatMap(node => (node as VariableDeclaration).declarations ?? []).find(node => (node.id as Identifier).name === 'steps');
-  const method = ((steps!.init as ObjectExpression).properties as Property[]).find(node => (node.key as Identifier).name === 'recoveredAgain')!;
-  const recoveredAgain = new Function('as', 'assert', 'requestId', 'text', 'process',
-    'return ({' + actor.slice(method.start, method.end) + '}).recoveredAgain;');
-  const calls: string[] = [], requestId = 'expired-original', text = '{"original":"historical input"}';
+  const calls: string[] = [], requestId = 'expired-original', text = '{"original":"submitted input"}';
   const ref = {namespaceId: 'packed-recovery', authorityScopeCid: submissionEpoch.authorityScopeCid,
     runDefinitionCid: 'sha256:' + 'd'.repeat(64)};
   const client = await connectInProcess({mode: 'local', owner: 'local'}, {perform(operation, packet) {
@@ -1471,15 +1458,14 @@ test('packed expired recovery supplies its original unresolved lookup before SDK
         intentCid: packet.intentCid, problem: {code: 'ACTQL_E_DELEGATION_UNAVAILABLE', classification: 'operation_failed'}}};
   }});
   t.after(() => client.close());
-  let originalLookup, submittedOptions;
-  const owner = {async lookupRequest(id: string) {assert.equal(id, requestId); return originalLookup = await client.lookupRequest(id);},
-    attach: (reference: Parameters<typeof client.attach>[0]) => client.attach(reference), startSource(value: Parameters<typeof client.startSource>[0], options: Parameters<typeof client.startSource>[1]) {
-      assert.equal(value, text); submittedOptions = options; return client.startSource(value, options);
-    }};
-  await recoveredAgain(async (token: string) => {assert.equal(token, 'owner-token'); return owner;},
-    assert, requestId, text, {env: {EXPECT_STATUS: 'failed'}})();
-  assert.equal(submittedOptions!.unresolvedHistory, originalLookup);
-  assert.deepEqual(calls, ['lookup-request', 'attach', 'wait'], 'historical recovery never submits another intent');
+  const originalLookup = await client.lookupRequest(requestId);
+  assert.equal(originalLookup.kind, 'found');
+  const run = await client.attach(originalLookup.ref);
+  // An untyped caller can pass the lookup where a current reference is required.
+  await assert.rejects(Reflect.apply(client.startSource, client,
+    [text, {format: 'json', requestId, unresolvedHistory: originalLookup}]), {code: 'SubmissionReferenceRequired'});
+  assert.equal((await run.wait()).status, 'failed');
+  assert.deepEqual(calls, ['lookup-request', 'attach', 'wait'], 'looking up the original does not submit another intent');
   await assert.rejects(client.startSource(text, {format: 'json', requestId: 'ordinary-new-name'}), error => {
     assert.equal((error as HookFault).code, 'SubmissionPreparationFailed');
     assert.deepEqual((getSubmissionOutcome(error) as Extract<ReturnType<typeof getSubmissionOutcome>, {kind: 'preparation_failed'}>).problem,

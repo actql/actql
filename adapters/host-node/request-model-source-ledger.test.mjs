@@ -153,37 +153,6 @@ test('Mock Model Ledger refuses a foreign Source and retains post-callback retir
   } finally {await f.close();}
 });
 
-test('Mock submit retains the actual returned parent for its existing dispatch comparison', async () => {
-  const f = await mockLedgerFixture();
-  try {
-    const text = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-    const branches = [];
-    let prepare;
-    (function visit(node) {
-      if (!node || typeof node !== 'object') return;
-      if (node.type === 'IfStatement' && text.slice(node.test.start, node.test.end) === 'selectedModel?.localMock') branches.push(node);
-      if (node.type === 'FunctionDeclaration' && node.id?.name === 'prepareInstalledMockInferRun') prepare = node;
-      for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') visit(value);
-    })(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}));
-    assert.equal(branches.length, 1);
-    assert(prepare);
-    const body = text.slice(branches[0].consequent.start, branches[0].consequent.end);
-    const requestId = 'fixture-request';
-    const ports = {selectedModel: f.selected, submission: {preparedProgram: f.prepared, requestId}, requested: f.request,
-      moon: {clientProgramAcquisitionCount: () => 2},
-      earlyMockInferPlans: new Map([[f.prepared, {plan: f.plan, requestId, requested: f.request}]]), control: f.control,
-      sourceProfile: {prepareManagedMockModelRun(p, r, c, plan, selected) {
-        assert.strictEqual(p, f.prepared); assert.strictEqual(r, f.request); assert.strictEqual(c, f.control);
-        assert.strictEqual(plan, f.plan); assert.strictEqual(selected, f.selected); return f.adopt();
-      }}, preparation: {modelPublicationCapacity() {assert.fail('not borrowed before dispatch');}},
-      clientOperationError() {assert.fail('the original plan is present');}};
-    const actual = Function(...Object.keys(ports),
-      `${text.slice(prepare.start, prepare.end)};let managedSourceRun;${body};return managedSourceRun;`)(...Object.values(ports));
-    assert.strictEqual(actual, f.native); assert.deepEqual(f.calls, ['adopt Model']);
-  } finally {await f.close();}
-});
-
 const source = readFileSync(new URL('./client-dispatch-owner.mjs', import.meta.url), 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 let branch, selection;
@@ -348,37 +317,6 @@ test('complete Model Source getter retains same-parent current loss and sticky o
     assert(caught);
   }
   assert.deepEqual(f.calls, ['original Ledger']);
-});
-
-
-test('actual complete Model Source preparation carries checked nonzero Stage and input coordinates into every original adapter', async () => {
-  const host = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const ast = parse(host, {ecmaVersion: 'latest', sourceType: 'module'}), found = new Map();
-  const visit = node => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclarator' && ['modelSourceOccurrence', 'prepareAcquisitions'].includes(node.id?.name)) {
-      assert(!found.has(node.id.name)); found.set(node.id.name, node.init);
-    }
-    for (const child of Object.values(node)) {if (Array.isArray(child)) child.forEach(visit); else if (child && typeof child === 'object') visit(child);}
-  };
-  visit(ast); assert.equal(found.size, 2);
-  const prepared = {}, coordinates = Object.freeze([Object.freeze([4, 1, 0]), Object.freeze([6, 2, 1])]),
-    selected = new WeakMap([[prepared, {sourceCoordinates: coordinates}]]), calls = [], sources = [{checkedSource: {sourceRef: 'first'}}, {checkedSource: {sourceRef: 'second'}}], adapters = [{sourceAccess: {}}, {sourceAccess: {}}];
-  const node = found.get('modelSourceOccurrence');
-  const occurrence = Function('inferSelections', 'return '+host.slice(node.start, node.end))(selected);
-  const ports = {moon: {clientProgramAcquisitionCount(p) {assert.equal(p, prepared); return 2;}}, modelSourceOccurrence: occurrence,
-    prepareAcquisition(p, access, original) {
-      assert.equal(p, prepared); assert.equal(access, undefined);
-      assert.deepEqual(original, {stage: coordinates[original.task][0], input: coordinates[original.task][1], task: original.task});
-      assert(Object.isFrozen(original)); calls.push(original); return sources[original.task];
-    }, installedSourceFor(_profile, ref) {return adapters[ref === 'first' ? 0 : 1];}, sourceProfile: {},
-    capturedDuckDBConfiguration() {assert.fail('No reconstruction of unchanged query selection');},
-    clientOperationError: code => Object.assign(new Error(code), {code})};
-  const construct = found.get('prepareAcquisitions');
-  const prepare = Function(...Object.keys(ports), 'return '+host.slice(construct.start, construct.end))(...Object.values(ports));
-  const result = await prepare(prepared);
-  assert.equal(result.length, 2); assert(Object.isFrozen(result));
-  result.forEach((value, index) => {assert.equal(value.prepared, sources[index]); assert.equal(value.adapter, adapters[index]); assert.equal(value.occurrence, calls[index]);});
 });
 
 test('actual complete Model dispatcher retains its original Run before borrowing both Source slots and never selects a legacy Ledger', () => {

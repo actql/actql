@@ -17,11 +17,11 @@ export function configuredPreparationOwner<Owner = (prepared: unknown) => boolea
   walk(parse(source, {ecmaVersion: 'latest', sourceType: 'module'}));
   const install = nodes.find(node => node.type === 'FunctionDeclaration' && node.id?.name === 'installPreparationOwner');
   const configured = nodes.filter(node => node.type === 'VariableDeclarator' && node.id?.name === 'localPreparationCustody' &&
-    node.init?.callee?.name === 'installPreparationOwner' && node.init.arguments?.[1]?.value === 'configured');
+    node.init?.callee?.name === 'installPreparationOwner');
   assert.equal(configured.length, 1);
   const init = configured[0].init;
   assert(install && init);
-  const environment = {installLocalPreparationRegistry: (select: unknown) => select,
+  const environment = {modelInstallation: {}, installLocalPreparationRegistry: (select: unknown) => select,
     releaseRequestDomainAliases() {}, releaseRequestModelAliases() {}, ...ports};
   return Function(...Object.keys(environment), 'let clientProgramPreparationReferences;\n'+
     source.slice(install.start, install.end) + '\nreturn ' + source.slice(init.start, init.end) + ';')(

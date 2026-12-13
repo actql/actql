@@ -40,12 +40,14 @@ pub fn PublicationCommitStoreRows::prepare_committed_publication(
   request : PublicationRequestContext,
   context_cid : String,
   limits : CommittedPublicationLimits,
+  effect_retention~ : PublicationContract? = None,
 ) -> Result[CommittedPublicationPlan, CommittedPublicationIssue] {
   prepare_committed_publication_head(
     self.preparation,
     self.view,
     request,
     context_cid,
+    effect_retention,
   ).bind(head => {
     committed_publication_head_row(head, limits).map(head_row => {
       original: self,
@@ -69,6 +71,7 @@ fn prepare_committed_publication_head(
   view : PublicationCommitReadView,
   request : PublicationRequestContext,
   context_cid : String,
+  effect_retention : PublicationContract?,
 ) -> Result[CommittedPublicationHead, CommittedPublicationIssue] {
   let inputs = match preparation.read_view_inputs(view) {
     Ok(value) => value
@@ -86,7 +89,15 @@ fn prepare_committed_publication_head(
     request.authority_scope_cid == authority_scope_cid else {
     return Err(CommittedPublicationOriginal)
   }
-  guard inputs.retentions.get(0) is Some(retention) &&
+  let retention = if inputs.bindings.is_empty() {
+    guard preparation.effect_without_results(view) else {
+      return Err(CommittedPublicationOriginal)
+    }
+    effect_retention
+  } else {
+    inputs.retentions.get(0)
+  }
+  guard retention is Some(retention) &&
     committed_metadata(retention) is Some(metadata) else {
     return Err(CommittedPublicationRetention)
   }
@@ -420,7 +431,7 @@ pub fn[E] PublicationCommitPreparation::admit_stored_publication(
   read : (String, String, Int64) -> Result[Bytes?, E],
 ) -> Result[AdmittedCommittedPublication, E] {
   let head = match
-    prepare_committed_publication_head(self, view, request, context_cid) {
+    prepare_committed_publication_head(self, view, request, context_cid, None) {
     Ok(head) => head
     Err(issue) => return Err(invalid(issue))
   }
@@ -474,7 +485,8 @@ fn CommittedPublicationHead::select_result(
   limits : CommittedPublicationLimits,
 ) -> Result[CommittedResultSelection, CommittedPublicationIssue] {
   let head = self
-  if !head.matches_request(request, context_cid) ||
+  if !head.has_results() ||
+    !head.matches_request(request, context_cid) ||
     record.context_cid != head.context_cid ||
     record.root != head.root ||
     record.result.result_name != exact_result_name {

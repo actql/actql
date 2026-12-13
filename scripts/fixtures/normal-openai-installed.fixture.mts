@@ -17,7 +17,7 @@ import tls, {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 import {closedModelRawEvidence, normalProviderDiagnostics, observeEnteredCancellation} from './normal-provider-diagnostics.fixture.mjs';
-import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens, readCombinedModelJournal, readCombinedModelRefusal, readConfirmedModelResourceCut,
+import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal, readCombinedModelRefusal, readConfirmedModelResourceCut,
   omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent}
   from './model-resource-cut.fixture.mjs';
 
@@ -788,23 +788,19 @@ const openOptions = {stateDir: '.state', installation: {
   llm: {transport: modelTransport}, authorization, observation: work.connection,
   ...(directHttp ? {} : {modelSdkRegistrations}),
   ...(inferEvidence === undefined ? {} : {inferEvidence, resultDataPolicy: policy})}} as unknown as OpenOptions;
-const checkpointPath = '.state/checkpoints/journal/checkpoint-journal.sqlite3';
 async function startupModelJournalCounts() {
   const counts = {modelScopes: 0, modelAttempts: 0};
-  try { await access(checkpointPath); }
+  await assertNoLegacyModelDatabases();
+  try { await access(modelJournalPath); }
   catch (error) {
     if ((error as ModelIssue | undefined)?.code === 'ENOENT') return counts;
     throw error;
   }
-  const journal = new DatabaseSync(checkpointPath, {readOnly: true});
+  const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
   try {
-    const tableExists = journal.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?");
-    if (tableExists.get('resume_model_scopes')) {
-      counts.modelScopes = journal.prepare('SELECT count(*) AS n FROM resume_model_scopes').get()!.n as number;
-    }
-    if (tableExists.get('resume_model_attempts')) {
-      counts.modelAttempts = journal.prepare('SELECT count(*) AS n FROM resume_model_attempts').get()!.n as number;
-    }
+    const countRecords = journal.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?');
+    counts.modelScopes = countRecords.get('client_model_call_scopes')!.n as number;
+    counts.modelAttempts = countRecords.get('client_model_call_originals')!.n as number;
     return counts;
   } finally {journal.close();}
 }
