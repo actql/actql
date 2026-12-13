@@ -43,3 +43,29 @@ test "HTTP observed reads charge at most one byte beyond capacity" {
   assert_eq(@connector_io.http_response_next_read_size(9L, 9L, 4), 1)
   assert_eq(@connector_io.http_response_next_read_size(10L, 9L, 4), 0)
 }
+
+///|
+test "credential HTTP accepts exact success and declared partial responses" {
+  assert_true(
+    @connector_io.accepted_credential_http_status(true, () => 200.0, false),
+  )
+  assert_false(
+    @connector_io.accepted_credential_http_status(true, () => 201.0, false),
+  )
+  assert_false(
+    @connector_io.accepted_credential_http_status(true, () => 206.0, false),
+  )
+  assert_true(
+    @connector_io.accepted_credential_http_status(true, () => 206.0, true),
+  )
+  assert_false(
+    @connector_io.accepted_credential_http_status(true, () => 404.0, true),
+  )
+  assert_false(
+    @connector_io.accepted_credential_http_status(
+      false,
+      () => abort("a refused credential must not read status"),
+      true,
+    ),
+  )
+}

@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Kintone protocol over the existing installed row Effect. The shared Host
 // retains Preview, approval, claims, Unknown, physical funding and cleanup.
 import {createHash} from 'node:crypto';
@@ -215,7 +216,7 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
         headers: [['accept', 'application/json'], ['x-http-method-override', 'GET']], body};
       const consume = (response: KintoneResponse) => {
         observations.push(response);
-        if (!response.accepted || response.statusCode !== 200) fail(subject + 'ReadRejected');
+        if (!acceptedCredentialResponse(response)) fail(subject + 'ReadRejected');
         return project(response);
       };
       if (slot === 'target' && readTarget !== undefined) {
