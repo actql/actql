@@ -35,7 +35,8 @@ export function interceptContentDirectorySync(t: TestContext, root: string,
   });
 }
 
-export async function openCombinedWorkspaceContent(configuration: Configuration) {
+export async function openCombinedWorkspaceContent(configuration: Configuration,
+    {privateEvidence = false}: Readonly<{privateEvidence?: boolean}> = {}) {
   const root = configuration.directory;
   const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
   const runtime = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
@@ -53,7 +54,9 @@ export async function openCombinedWorkspaceContent(configuration: Configuration)
     }, {profile: 'standard', moon: runtime, principal: 'ordinary-test', observedAt: new Date().toISOString(),
       subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
     const publisher = await openPublisher();
-    const raw = publisher.bindPrivateEvidence(undefined);
+    const raw = privateEvidence
+      ? await publisher.withCheckpointEvidenceKey(({key}) => publisher.bindPrivateEvidence(key))
+      : publisher.bindPrivateEvidence(undefined);
     return {...await raw.capturedContent(), storeAuthorityCid: raw.storeAuthorityCid,
       status: () => {
         const {bytes, objects} = raw.usage();
