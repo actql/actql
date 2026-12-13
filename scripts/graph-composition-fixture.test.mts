@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {installNodeClientEffectRun} from '../adapters/host-node/fixtures/retired-client-effect-run.fixture.mjs';
 import {modelConfiguration} from './fixtures/composed-infer-effect-input.mjs';
 import {graphCompositionProgram, graphCompositionTemplates,
   graphCompositionExpectations, graphDefinitionCid,
@@ -11,102 +10,6 @@ import {graphCompositionProgram, graphCompositionTemplates,
 const savedResultPolicy = Object.freeze({kind: 'data_policy',
   cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563',
   wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}'});
-
-type SavedPolicy = typeof savedResultPolicy;
-type RestorationFacts = Parameters<NonNullable<EffectOptions['prepareExecution']>>[0];
-type RestorationOutput = {preparedExecution: {retainedOriginal?: SavedPolicy}};
-type EffectOptions = Parameters<typeof installNodeClientEffectRun>[0];
-type WireOriginal = {kind: string; wire: string};
-async function restoreStartedEffect(resultPolicyOriginal: SavedPolicy | undefined,
-  prepareExecution: (facts: RestorationFacts) => unknown) {
-  // Stub only the opaque checked Program/Run tokens. The actual Host adapter
-  // must retrieve saved admission, recheck current authority and prepare it
-  // without selecting today's Policy or issuing another physical-start claim.
-  const prepared = {}, compilation = {}, allowed = {}, definition = {}, owner = {};
-  const identity = {requestId: 'graph-policy-restoration'};
-  const ref = {namespaceId: 'local', authorityScopeCid: 'sha256:' + '1'.repeat(64),
-    runDefinitionCid: 'sha256:' + '2'.repeat(64)};
-  const retained = JSON.parse(JSON.stringify({ref,
-    runDefinition: {wire: '{"run_id":"retained-graph-run"}'},
-    physicalStartReserved: true, preDispatchFailureConfirmed: false,
-    cancellationRequested: false, observedTerminalOutcome: null,
-    runAdmissionEvidence: {prepared: 'saved-prepared', authorization: 'saved-authorization',
-      ...(resultPolicyOriginal === undefined ? {} : {resultPolicyOriginal})}}));
-  const ok = (value: unknown) => ({$tag: 1 as const, _0: value});
-  const forbidden = () => assert.fail('restoration must not start or redispatch physical work');
-  const moon: Partial<EffectOptions['moon']> = {
-    clientProgramEffectCompilationIssueCode: () => undefined,
-    clientProgramCompileLocalEffectsWithInfer: (value: unknown) => {
-      assert.equal(value, prepared); return ok(compilation);
-    },
-    clientProgramEffectRequestIdentity: (value: unknown) => {
-      assert.equal(value, prepared); return identity;
-    },
-    clientProgramSourceFreeInputIntentCid: () => 'source-free-intent',
-    strategyRunEvidenceAdmit: (kind: string, wire: string) => ok({kind, wire}),
-    strategyPublicationAdmit: (kind: string, wire: string) => {
-      assert.equal(kind, 'run_definition'); assert.equal(wire, retained.runDefinition.wire);
-      return ok(definition);
-    },
-    clientProgramAdmitAllowedEffectRun: (value: unknown, admission: unknown, authorization: unknown) => {
-      assert.equal(value, compilation); assert.equal((admission as WireOriginal).wire, 'saved-prepared');
-      assert.equal((authorization as WireOriginal).wire, 'saved-authorization'); return ok(allowed);
-    },
-    clientProgramBindCompiledEffectRun: (value: unknown, permission: unknown, run: unknown) => {
-      assert.equal(value, prepared); assert.equal(permission, allowed);
-      assert.equal(run, definition); return ok(owner);
-    },
-    clientProgramEffectRunStartCurrent: (permission: unknown, run: unknown) =>
-      permission === allowed && run === definition,
-    clientRunStartAction: forbidden,
-    clientRequestAuthorityScopeCid: () => ref.authorityScopeCid,
-    clientRequestCallerId: () => identity.requestId,
-  };
-  let originalIntentReads = 0;
-  const journal: Partial<EffectOptions['journal']> = {
-    originalSubmittedIntent(value: unknown, scope: {namespaceId: string}, runtime: unknown) {
-      assert.equal(this, journal); assert.equal(value, identity);
-      assert.deepEqual(scope, {namespaceId: 'local'}); assert.equal(runtime, moon);
-      originalIntentReads++;
-      // This historical component record has no submitted-intent entry.
-      // Lookup observes absence; it issues no replacement intent or start.
-      return undefined;
-    },
-    lookupDefinition: () => retained, reserveDispatch: forbidden,
-    reservePhysicalStart: forbidden,
-    async admitOrLookupDefinition(value: unknown, options: {namespaceId: unknown}) {
-      assert.equal(value, identity); assert.equal(options.namespaceId, 'local');
-      return retained;
-    },
-    resolveDefinition(value: unknown) { assert.equal(value, identity); return retained; },
-  };
-  const publicationControl: Partial<NonNullable<EffectOptions['publicationControl']>> = {admit: forbidden};
-  const effectRun = installNodeClientEffectRun({moon: moon as EffectOptions['moon'],
-    journal: journal as EffectOptions['journal'],
-    publicationControl: publicationControl as EffectOptions['publicationControl'], inferPlanFor: () => ({}),
-    resultPolicyOriginalFor: () => assert.fail('restoration must not select a current Host Policy'),
-    authorizeRequest: async () => ({} as NonNullable<Awaited<ReturnType<EffectOptions['authorizeRequest']>>>), authorizeRunStart: async () => true,
-    prepareExecution, execute: forbidden, now: () => '2026-10-04T00:00:00.000Z'});
-  const handle = await effectRun.accept({prepared, ...ref, requestId: identity.requestId,
-    principalId: 'owner', connection: {mode: 'local'} as Parameters<typeof effectRun.accept>[0]['connection'], lookupExpiresAt: '2026-10-05T00:00:00.000Z'});
-  try {return await effectRun.restoreComputation(handle) as RestorationOutput;}
-  finally {assert.equal(originalIntentReads, 1);}
-}
-
-test('started Graph Effect restoration revalidates the saved Result Policy original without a new start', async () => {
-  const restored = await restoreStartedEffect(savedResultPolicy, facts => {
-    assert.deepEqual(facts.resultPolicyOriginal, savedResultPolicy);
-    return {retainedOriginal: facts.resultPolicyOriginal};
-  });
-  assert.deepEqual(restored.preparedExecution.retainedOriginal, savedResultPolicy);
-});
-
-test('started Graph Effect restoration cannot replace a missing saved Policy with current configuration', async () => {
-  await assert.rejects(restoreStartedEffect(undefined, facts => {
-    assert.equal(facts.resultPolicyOriginal, undefined);
-    throw new TypeError('InvalidHostResultDataPolicy');
-  }), {name: 'TypeError', message: 'InvalidHostResultDataPolicy'});
-});
 
 test('cleanup accounting compares the current execution window without borrowing prior Run counters', () => {
   const observation = (name: string, transferredBytes: string) => ({name, pendingScratch: true,
@@ -231,7 +134,8 @@ test('NULL refusal asserts a guaranteed nullable property without changing Graph
 });
 
 function graphCleanupObservation(events: ReturnType<typeof graphCleanupEvents>, {offset = 0,
-  policy = {run_admission_evidence_json: JSON.stringify({resultPolicyOriginal: savedResultPolicy})},
+  policy = {publication_policy_originals: JSON.stringify({root_policy_cid: savedResultPolicy.cid,
+    bodies: [{kind: savedResultPolicy.kind, cid: savedResultPolicy.cid, body: savedResultPolicy.wire}]})},
 }: {offset?: number; policy?: Record<string, unknown>} = {}) {
   const runDefinitionCid = 'fixture-original';
   return observeGraphCompositionAcceptance({installedSourceProfiles: 0, custodyBefore: offset,
@@ -266,6 +170,8 @@ test('packed Graph checks the exact accepted Result Policy in the combined Run',
   }});
   assert.deepEqual((await observe(wire)).resultPolicyOriginal, savedResultPolicy);
   await assert.rejects(observe('{}'), /restart uses the exact accepted Policy original/);
+  await assert.rejects(graphCleanupObservation(graphCleanupEvents(), {policy: {}}),
+    /the accepted Run retains its Policy packet/);
 });
 
 test('packed Graph cleanup rejects live holdings, missing current owner release and refunded work', async () => {
