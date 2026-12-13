@@ -108,11 +108,11 @@ const installed = {
 let client: Client, host: Host | undefined, server: ReturnType<typeof createServer> | undefined;
 let httpsRequests = 0;
 if (installation.transport === 'https') {
-  const cert = readFileSync(installation.hostTls.certificatePath);
-  setDefaultCACertificates([...getCACertificates('default'), cert.toString('utf8')]);
+  const {key, certificate: cert} = installation.hostTls;
+  setDefaultCACertificates([...getCACertificates('default'), cert]);
   host = await openInstalledRemoteHttpHost({...installed,
     authenticate: header => header === 'Bearer owner-token' ? userInfo().username : undefined});
-  server = createServer({key: readFileSync(installation.hostTls.keyPath), cert}, (request, response) => {
+  server = createServer({key, cert}, (request, response) => {
     httpsRequests++;
     host!.handler(request, response);
   });
