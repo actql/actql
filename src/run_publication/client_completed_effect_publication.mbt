@@ -29,13 +29,13 @@ pub(all) struct ClientEffectPublicationPorts[Published] {
 
 ///|
 pub async fn[Published] client_publish_effect_outcome(
-  disposition : @publication.EffectRunPublicationDisposition,
+  disposition : EffectRunPublicationDisposition,
   publish : async () -> Published,
 ) -> ClientEffectPublication[Published] {
   match disposition {
-    @publication.Publishable => Published(publish())
-    @publication.NeedsReconciliation => NeedsReconciliation
-    @publication.Failed => Failed
+    EffectRunPublicationDisposition::Publishable => Published(publish())
+    EffectRunPublicationDisposition::NeedsReconciliation => NeedsReconciliation
+    EffectRunPublicationDisposition::Failed => Failed
   }
 }
 

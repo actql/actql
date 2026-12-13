@@ -8,7 +8,7 @@ extern "js" fn effect_progress_status(
 ) -> String = "(progress) => progress.status"
 
 ///|
-pub type JsEffectPublicationOutcome = @publication_host.ClientEffectPublication[
+pub type JsEffectPublicationOutcome = @publication.ClientEffectPublication[
   JsEffectRunCompletionValue,
 ]
 
@@ -68,11 +68,11 @@ pub fn complete_effect_run_publication_js(
   with_effect_receipt(issue(), issued => {
     map_effect_publication(publish(issued), outcome => {
       match outcome {
-        @publication_host.Published(completed) =>
+        @publication.Published(completed) =>
           effect_published_reply(progress, issued, completed)
-        @publication_host.NeedsReconciliation =>
+        @publication.NeedsReconciliation =>
           effect_unpublished_reply("needs_reconciliation", progress, issued)
-        @publication_host.Failed =>
+        @publication.Failed =>
           effect_unpublished_reply("failed", progress, issued)
       }
     })

@@ -40,9 +40,9 @@ async test "only the publishable Effect Set commits a public Result" {
   let calls : Array[String] = []
   for
     disposition in [
-      @publication.Publishable,
-      @publication.NeedsReconciliation,
-      @publication.Failed,
+      EffectRunPublicationDisposition::Publishable,
+      EffectRunPublicationDisposition::NeedsReconciliation,
+      EffectRunPublicationDisposition::Failed,
     ] {
     calls.clear()
     let outcome = client_publish_completed_effect(
@@ -63,15 +63,15 @@ async test "only the publishable Effect Set commits a public Result" {
       "read Set outcome",
     ]
     match disposition {
-      @publication.Publishable => {
+      EffectRunPublicationDisposition::Publishable => {
         assert_true(outcome is Published(true))
         expected.push("commit public Result")
         expected.push("mark capture published")
         expected.push("release duplicate payloads")
       }
-      @publication.NeedsReconciliation =>
+      EffectRunPublicationDisposition::NeedsReconciliation =>
         assert_true(outcome is NeedsReconciliation)
-      @publication.Failed => assert_true(outcome is Failed)
+      EffectRunPublicationDisposition::Failed => assert_true(outcome is Failed)
     }
     assert_eq(calls, expected)
   }

@@ -51,9 +51,9 @@ extern "js" fn resolve_effect_publication(
 fn effect_publication_failure(error : Error) -> JsDeliveryValue {
   match error {
     JsDeliveryRefusal(cause) => cause
-    @publication_host.ClientEffectCaptureUnavailable =>
+    @publication.ClientEffectCaptureUnavailable =>
       completed_effect_port_error("CompletedEffectfulCaptureUnavailable")
-    @publication_host.ClientEffectCaptureRecordUnavailable =>
+    @publication.ClientEffectCaptureRecordUnavailable =>
       completed_effect_port_error("CompletedEffectfulCaptureRecordUnavailable")
     error => delivery_internal_error(error.to_string())
   }
@@ -78,7 +78,7 @@ pub fn publish_effect_outcome_js(
   publish : () -> @js_async.Promise[JsEffectRunCompletionValue],
 ) -> @js_async.Promise[JsEffectPublicationOutcome] {
   effect_publication_promise(() => {
-    @publication_host.client_publish_effect_outcome(disposition, () => {
+    @publication.client_publish_effect_outcome(disposition, () => {
       delivery_await(publish)
     })
   })
@@ -98,7 +98,7 @@ pub fn publish_completed_effect_js(
     release_payloads,
   ) => {
     effect_publication_promise(() => {
-      @publication_host.client_publish_completed_effect({
+      @publication.client_publish_completed_effect({
         confirm_capture: () => delivery_await(confirm_capture),
         confirm_record: () => delivery_await(confirm_record),
         open_private: () => {

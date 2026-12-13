@@ -1954,10 +1954,6 @@ pub fn client_publication_witness_bodies(ClientPublicationWitnesses) -> Array[St
 
 pub fn client_publication_witness_cids(ClientPublicationWitnesses) -> Array[String]
 
-pub async fn[Published] client_publish_completed_effect(ClientEffectPublicationPorts[Published]) -> ClientEffectPublication[Published]
-
-pub async fn[Published] client_publish_effect_outcome(@run_publication.EffectRunPublicationDisposition, async () -> Published) -> ClientEffectPublication[Published]
-
 pub fn client_pure_compilation_static_plan_view(ClientRunCompilation, PreparedClientProgram, Int32, Int32, Int32, inspect_installed? : Bool, debug_entry? : Bool, entry_breakpoint_profile? : Bool) -> Result[String, ClientCompiledRunPlanIssue]
 
 pub fn client_query_requirement_matches_effect_program(PreparedClientEffectComputation, Int32, Int32, @query_planning.QueryRequirement) -> Bool
@@ -4221,11 +4217,6 @@ pub fn write_client_static_pure_explanation_context(ClientStaticPureExplanationO
 pub fn[E] write_client_waiting_effect_checkpoint_page(@encode_core.Writer, String, String, String, String, Int32, String?, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E]) -> Result[Unit, E]
 
 // Errors
-pub(all) suberror ClientCompletedEffectPublicationIssue {
-  ClientEffectCaptureUnavailable
-  ClientEffectCaptureRecordUnavailable
-}
-
 #derive(@debug.Debug)
 pub(all) suberror ClientExplanationNarrativeIssue {
   InvalidExplanation
@@ -5396,24 +5387,6 @@ type ClientEffectNormalizationMaterialCustody
 type ClientEffectPreparedOriginal
 
 type ClientEffectProducerArtifact
-
-pub(all) enum ClientEffectPublication[Published] {
-  Published(Published)
-  NeedsReconciliation
-  Failed
-}
-
-pub(all) struct ClientEffectPublicationPorts[Published] {
-  confirm_capture : async () -> Bool
-  confirm_record : async () -> Bool
-  open_private : () -> (async () -> Unit) raise
-  publish : async () -> ClientEffectPublication[Published]
-  remember_failure : (Error) -> Unit raise
-  succeeded : (Published) -> Bool
-  mark_published : () -> Unit raise
-  idempotent : (Published) -> Bool
-  release_payloads : async () -> Unit
-}
 
 pub(all) enum ClientEffectReceiptBindingsIssue {
   ForeignMaterials
