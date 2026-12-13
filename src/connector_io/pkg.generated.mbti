@@ -8,6 +8,8 @@ pub const CREDENTIAL_MAX_REQUEST_BYTES : Int32 = 1048576
 
 pub const CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES : Int32 = 8192
 
+pub fn accepted_credential_http_status(Bool, () -> Double, Bool) -> Bool
+
 pub fn admit_credential_request_header_fields(Int32, (Int32) -> String, (Int32) -> String) -> Result[Unit, RequestHeaderIssue]
 
 pub fn admit_credential_request_headers(Array[(String, String)]) -> Result[Unit, RequestHeaderIssue]

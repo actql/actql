@@ -78,10 +78,20 @@ int main(int argc, char **argv) {
     (moonbit_bytes_t)"original", 8);
   fprintf(stderr, "original insert status=%d\n", insert_status);
   assert(insert_status == 0);
-  const int32_t read_status = actql_native_sqlite_database_read(database,
-    (moonbit_bytes_t)"origin", 6, (moonbit_bytes_t)"same", 4);
-  fprintf(stderr, "original read status=%d\n", read_status);
-  assert(read_status == 0);
+  static const char query[] = "SELECT revision, body FROM actql_records "
+      "WHERE namespace = ?1 AND record_key = ?2";
+  assert(actql_native_sqlite_record_cursor_open(database,
+    (moonbit_bytes_t)query, sizeof(query) - 1, 1) == 0);
+  assert(actql_native_sqlite_record_cursor_bind_text(database, 1,
+    (moonbit_bytes_t)"origin", 6) == 0);
+  assert(actql_native_sqlite_record_cursor_bind_text(database, 2,
+    (moonbit_bytes_t)"same", 4) == 0);
+  assert(actql_native_sqlite_record_cursor_step(database) == 0);
+  assert(actql_native_sqlite_record_cursor_integer(database, 0) == 0);
+  const int32_t extent = actql_native_sqlite_record_cursor_extent(database, 1);
+  assert(extent == 8);
+  assert(actql_native_sqlite_record_cursor_copy(database, -1, 1, extent) == 0);
+  assert(actql_native_sqlite_record_cursor_finish(database) == 0);
   unsigned char *body = database->result_body;
   const int32_t body_length = database->result_body_length;
   const int64_t revision = database->result_revision;

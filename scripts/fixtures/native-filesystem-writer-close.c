@@ -187,7 +187,8 @@ static void finalizer_preserves_unknown_material(const char *directory) {
   actql_native_filesystem_writer *writer = actql_native_filesystem_create_writer(root, stage, 5, 3);
   assert(writer->ready);
   moonbit_bytes_t body = text("abc");
-  assert(actql_native_filesystem_writer_append(writer, body, 3) == 0);
+  assert(actql_native_filesystem_write_staging_once(writer, body, 0, 3) == 3);
+  actql_native_filesystem_writer_record_written(writer, 3);
   selected_fd = writer->fd; close_calls = 0; close_error = EIO;
   no_retirement = false;
   assert(fixture_cancel(writer) == -1);

@@ -1954,42 +1954,46 @@ moonbit_bytes_t actql_native_filesystem_writer_error(
     writer == NULL || writer->root == NULL ? 0 : writer->root->diagnostic_ceiling);
 }
 
-int32_t actql_native_filesystem_writer_append(
-  actql_native_filesystem_writer *writer,
-  moonbit_bytes_t chunk,
-  int32_t length
-) {
-  if (writer == NULL || !writer->ready || writer->fd < 0 ||
-      writer->final_name != NULL || writer->cleanup_requested ||
-      writer->cancelled) {
-    return 2;
-  }
-  if (length < 0 || writer->written > writer->max_bytes ||
-      (int64_t)length > writer->max_bytes - writer->written) {
-    return 1;
-  }
+uint32_t actql_native_filesystem_writer_write_state(actql_native_filesystem_writer *writer) {
+  return (uint32_t)writer->ready |
+    ((uint32_t)(writer->fd >= 0) << 1) |
+    ((uint32_t)(writer->final_name != NULL) << 2) |
+    ((uint32_t)writer->cleanup_requested << 3) |
+    ((uint32_t)writer->cancelled << 4);
+}
+
+int64_t actql_native_filesystem_writer_write_limit(actql_native_filesystem_writer *writer) {
+  return writer->max_bytes;
+}
+
+void actql_native_filesystem_writer_clear_write_diagnostic(actql_native_filesystem_writer *writer) {
   actql_replace_bounded_error(&writer->error,
     writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, NULL);
-  int32_t offset = 0;
-  while (offset < length) {
-    ssize_t count = write(
-      writer->fd,
-      chunk + offset,
-      (size_t)(length - offset)
-    );
-    if (count < 0 && errno == EINTR) continue;
-    if (count <= 0) {
-      int write_error = count == 0 ? EIO : errno;
-      writer->written += offset;
-      writer->cleanup_requested = true;
-      actql_replace_bounded_errno_error(&writer->error,
-        writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "write staging file", write_error);
-      return -1;
-    }
-    offset += (int32_t)count;
-  }
-  writer->written += length;
-  return 0;
+}
+
+int32_t actql_native_filesystem_write_staging_once(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t bytes,
+  int32_t offset, int32_t length
+) {
+  ssize_t count = write(writer->fd, bytes + offset, (size_t)length);
+  return count < 0 ? -errno : (int32_t)count;
+}
+
+int32_t actql_native_filesystem_io_errno(void) { return EIO; }
+
+void actql_native_filesystem_writer_record_written(
+  actql_native_filesystem_writer *writer, int64_t position
+) {
+  writer->written = position;
+}
+
+void actql_native_filesystem_writer_record_write_failure(
+  actql_native_filesystem_writer *writer, int64_t position, int32_t error
+) {
+  writer->written = position;
+  writer->cleanup_requested = true;
+  actql_replace_bounded_errno_error(&writer->error,
+    writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "write staging file", error);
 }
 
 uint32_t actql_native_filesystem_writer_seal_state(

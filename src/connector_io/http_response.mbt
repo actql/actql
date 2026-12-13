@@ -41,6 +41,21 @@ pub fn http_response_next_read_size(
 }
 
 ///|
+/// A request that admitted a range can receive a partial response. A refused
+/// credential outcome never consults the response's status.
+pub fn accepted_credential_http_status(
+  accepted : Bool,
+  status : () -> Double,
+  requested_range : Bool,
+) -> Bool {
+  if !accepted {
+    return false
+  }
+  let code = status()
+  code == 200.0 || (requested_range && code == 206.0)
+}
+
+///|
 pub fn classify_http_completion(
   completion : HttpCompletion,
   response_overflowed : Bool,
