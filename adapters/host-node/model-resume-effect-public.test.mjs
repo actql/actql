@@ -131,7 +131,11 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
       const observe = db.prepare("SELECT revision FROM actql_records WHERE namespace='client_runs'");
       const {revision} = observe.get();
       t.mock.timers.tick(1000);
-      assert.equal(observe.get().revision, revision + 1, 'the active claim advances the Run revision exactly once');
+      const renewedRevision = observe.get().revision;
+      if (sourceBacked && renewAfterCapture && !duringSourceRead) {
+        t.diagnostic(`Source lease renewal during Effect capture: revision ${revision} → ${renewedRevision}`);
+      }
+      assert.equal(renewedRevision, revision + 1, 'the active claim advances the Run revision exactly once');
       if (duringSourceRead) sourceReadRenewals++;
       else captureRenewals++;
     } finally {
@@ -190,6 +194,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
       resultDataPolicy: graphResultDataPolicy,
       authorization: {accountConfiguration: account, ...(hostLeaseMs === undefined ? {} : {leaseMs: hostLeaseMs}),
         ...(renewAfterCapture || renewDuringSourceRead ? {faultInjection: afterCapture} : {}),
+        ...(sourceBacked && renewAfterCapture ? {resumeAfterAnswer: false} : {}),
         reviewers: [{keyId: signer.keyId, reviewerId: signer.reviewerId,
           principalId: owner, publicKey: pem(reviewer.publicKey)}], reviewReaders: [owner],
         hostKey: {keyId: 'host-key', privateKey: pem(hostKey.privateKey)},
@@ -279,7 +284,6 @@ test('public Effect recovery refuses to renew an expired claim before sending',
 
 test('public Model approval publishes the same Run after renewal during Effect capture',
   t => checkModelEffect(t, {renewAfterCapture: true}));
-
 
 test('the same Run handle observes a directly allowed Effect after Model approval and reopens without replay',
   t => checkModelEffect(t, {effectPermission: 'allow'}));
@@ -485,16 +489,20 @@ for (const outcome of ['succeeded', 'cancelled']) {
   });
 }
 
-for (const {title, includeModel, immediate} of [
+for (const {title, includeModel, immediate, renewAfterCapture} of [
   {title: 'public Source approval survives reopen and still requires separate Model and Effect approvals', includeModel: true},
   {title: 'public approval of two Sources survives reopen before a separate Effect approval', includeModel: false},
+  {title: 'public cold Source approval reaches Effect approval after renewal during capture',
+    includeModel: false, renewAfterCapture: true},
   {title: 'public Source and Model approvals permit one immediate Effect after cold reopen', includeModel: true, immediate: true},
   {title: 'public two Source approvals permit one immediate Effect after cold reopen', includeModel: false, immediate: true},
 ]) test(title, async t => {
-  const {root, modelInputs, writes, open, waitFor, sourceObserver, signer, program, sourceReadRenewals} =
-    await modelEffectFixture(t, {sourceBacked: true, delegatedSources: includeModel ? ['right'] : ['left', 'right'],
+  const bothSourcesDeferred = !includeModel && !renewAfterCapture;
+  const renewDuringSourceRead = bothSourcesDeferred && !immediate;
+  const {root, modelInputs, writes, open, waitFor, sourceObserver, signer, program, sourceReadRenewals, captureRenewals} =
+    await modelEffectFixture(t, {sourceBacked: true, delegatedSources: bothSourcesDeferred ? ['left', 'right'] : ['right'],
       configuredEffect: true, includeModel, effectPermission: immediate ? 'allow' : 'delegate',
-      renewDuringSourceRead: !includeModel && !immediate});
+      renewDuringSourceRead, renewAfterCapture});
   let session = await open();
   const submissionRef = session.client.newSubmission({nonce: 'delegated-right-source'});
   let run = await session.client.start(program(), {submissionRef});
@@ -518,7 +526,7 @@ for (const {title, includeModel, immediate} of [
   const first = await checkpoint('read_access');
   let source = first;
   assert.equal(source.subject.runDefinitionCid, ref.runDefinitionCid);
-  if (!includeModel) {
+  if (bothSourcesDeferred) {
     assert.deepEqual(reads(), []);
     await reopen();
     assert.equal((await approval(first)).results[0].status, 'committed');
@@ -531,6 +539,7 @@ for (const {title, includeModel, immediate} of [
 
   await reopen();
   assert.equal((await approval(source)).results[0].status, 'committed');
+  if (renewAfterCapture) await reopen();
   let effect;
   if (includeModel) {
     const model = await checkpoint('model_invocation');
@@ -543,7 +552,8 @@ for (const {title, includeModel, immediate} of [
     if (!immediate) effect = await checkpoint('effect_set');
   } else if (!immediate) {
     effect = await checkpoint('effect_set');
-    assert.equal(sourceReadRenewals(), 1);
+    assert.equal(sourceReadRenewals(), renewDuringSourceRead ? 1 : 0);
+    assert.equal(captureRenewals(), renewAfterCapture ? 1 : 0);
     await reopen();
   }
   const expectedModelInputs = includeModel ? compositionExpectations.modelInputs : [];
@@ -554,6 +564,7 @@ for (const {title, includeModel, immediate} of [
     assert.equal(writes().length, 0);
     assert.equal((await approval(effect, {...signer, authorityScopeCid: ref.authorityScopeCid})).results[0].status,
       'committed');
+    if (renewAfterCapture) await reopen();
   }
   const terminal = await waitFor(async () => {
     const state = await run.status();

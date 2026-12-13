@@ -824,14 +824,8 @@ if (composed) {
 let remoteHost;
 let remoteServer;
 const immediateStep = step === 'immediate-submit' || step === 'immediate-reopen' || step === 'immediate-seed-root';
-// Published connector roots still verify the unused Publisher index on
-// their first admission. Cold reopen and the already-combined cases may
-// open only the combined Journal.
-const prepublishedDeliveryIndex = step === 'immediate-submit'
-  ? resolve(installation.directory, 'publication', 'delivery-attempts.sqlite3') : undefined;
 const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
-  ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3'),
-    prepublishedDeliveryIndex) : undefined;
+  ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3')) : undefined;
 const watchedJournal = process.env.PACKED_CHECK_EFFECT_HOLDINGS === '1'
   ? resolve(installation.directory, 'state', 'client.sqlite3') : undefined;
 const originalExec = DatabaseSync.prototype.exec;

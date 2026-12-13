@@ -3,7 +3,6 @@
 // adoption, not permits inferred from a missing file or a profile label.
 import {lstat, mkdir, open} from 'node:fs/promises';
 import {join} from 'node:path';
-import {readBounded} from '../store-local/publication-store-io.mjs';
 import {randomUUID} from 'node:crypto';
 import {readBoundedConfigurationUtf8, withOriginalFile} from './source-profile-json.mjs';
 import {readHostRootAccountAdoption, adoptHostRootAccount, type admitHostRootFormat} from './host-root-format.mjs';
@@ -116,17 +115,10 @@ function readInitializationIntent(value: unknown, principal: string): Initializa
   return intent;
 }
 
-export async function readUnadoptedStandardAccountId(root: string, principal: string) {
-  const bytes = await readBounded(join(root, 'account-initialization.json'), maximum, undefined, undefined, true);
-  let value: unknown;
-  try {value = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));}
-  catch (cause) {return fail('LocalAccountInitializationInvalid', cause);}
-  return readInitializationIntent(value, principal).account_id;
-}
-
 export function prepareCanonicalStandardAccount(moon: Runtime, principal: string, subjects: Subjects,
-  construction?: Construction, accountId = 'local-' + randomUUID()) {
+  construction?: Construction) {
   if (construction !== undefined && !isAccountConstruction(construction)) fail('ForeignAccountConstruction');
+  const accountId = 'local-' + randomUUID();
   const frame = construction?.begin();
   const parse = (wire: string) => {
     frame?.nativeJson(wire);

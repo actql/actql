@@ -355,7 +355,7 @@ fn plan_node_effect_waiting(
 }
 
 ///|
-type ClientNodeRefreshModelWaitingPlan = (@node_sqlite.SqliteRecordLoan) -> (
+type ClientNodeRefreshEffectWaitingPlan = (@node_sqlite.SqliteRecordLoan) -> (
   @publication_host.ClientJournalPhysicalWritePlan,
   @checkpoint.RunStateView,
 )
@@ -368,7 +368,7 @@ struct ClientNodeEffectAwaitingCapture {
   state : @checkpoint.RunStateView
   execution : Array[@publication_host.ClientJournalPhysicalExactRow]
   reservation : ClientNodeEffectCaptureReservation
-  refresh_model_plan : ClientNodeRefreshModelWaitingPlan?
+  refresh_plan : ClientNodeRefreshEffectWaitingPlan?
 }
 
 ///|
@@ -473,9 +473,14 @@ pub fn client_reserve_node_effect_waiting_capture(
     ),
     assert_current,
   )
-  let refresh_model_plan = if resumed is Some({ model: Some(_), .. }) {
+  let can_refresh = match resumed {
+    Some({ model: Some(_), .. }) => true
+    Some({ opened: Some(opened), .. }) => opened.kind == "source"
+    _ => false
+  }
+  let refresh_plan = if can_refresh {
     Some(reader => {
-      // Physical capture can wait while the same Model owner renews its lease.
+      // Physical capture can wait while the same Source or Model owner renews its lease.
       // Re-admit that claim against the current Run inside the final Write.
       let (current_plan, _, current_cid, current_state, _) = prepare(reader)
       guard current_cid == checkpoint_cid &&
@@ -497,13 +502,13 @@ pub fn client_reserve_node_effect_waiting_capture(
     state,
     execution,
     reservation,
-    refresh_model_plan,
+    refresh_plan,
   }
 }
 
 ///|
 /// Commit the waiting Run and indexes against their exact original rows.
-/// A Model lease renewal can make the reserved plan stale during physical I/O.
+/// A Source or Model lease renewal can make the reserved plan stale during physical I/O.
 #export_name("clientCommitNodeEffectWaiting")
 pub fn client_commit_node_effect_waiting(
   journal : @node_journal.Journal,
@@ -542,7 +547,7 @@ pub fn client_commit_node_effect_waiting(
     state,
     execution,
     reservation,
-    refresh_model_plan,
+    refresh_plan,
   } = waiting
   let checkpoint_cid = checkpoint.checkpoint_cid
   let checkpoint_id = checkpoint.checkpoint.checkpoint_id
@@ -555,7 +560,7 @@ pub fn client_commit_node_effect_waiting(
   let mut receipt = None
   fn stage(
     rows : @node_journal.WriteRows,
-    refresh : ClientNodeRefreshModelWaitingPlan?,
+    refresh : ClientNodeRefreshEffectWaitingPlan?,
   ) {
     let (plan, state) = match refresh {
       Some(prepare) => prepare(rows.record_reader())
@@ -657,7 +662,7 @@ pub fn client_commit_node_effect_waiting(
     rows => stage(rows, None),
     assert_current,
   )
-  let outcome = match (first, refresh_model_plan) {
+  let outcome = match (first, refresh_plan) {
     (Conflict(_), Some(refresh)) =>
       journal.commit_run_write(
         rows => stage(rows, Some(refresh)),
