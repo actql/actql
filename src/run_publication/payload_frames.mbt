@@ -215,6 +215,43 @@ pub fn[T] feed_durable_result_row_frames_into(
   make : () -> T,
   push : (T, String) -> Unit,
 ) -> Result[T, DurableResultRowFrameIssue] {
+  advance_durable_result_row_frames(frames, chunk, make, push, true)
+}
+
+///|
+/// Verify the same frame and UTF-8 limits without materializing ASCII rows.
+/// Non-ASCII bytes still pass through the original UTF-8 decoder.
+pub fn validate_durable_result_row_frames(
+  frames : DurableResultRowFrames,
+  chunk : Bytes,
+) -> Result[Unit, DurableResultRowFrameIssue] {
+  advance_durable_result_row_frames(
+    frames,
+    chunk,
+    () => (),
+    (_, _) => (),
+    false,
+  )
+}
+
+///|
+fn durable_row_frame_is_ascii(frames : DurableResultRowFrames) -> Bool {
+  let row = frames.row
+  let mut bits : Byte = 0x00
+  for index in 0..<frames.size {
+    bits = bits | row[index]
+  }
+  bits < 0x80
+}
+
+///|
+fn[T] advance_durable_result_row_frames(
+  frames : DurableResultRowFrames,
+  chunk : Bytes,
+  make : () -> T,
+  push : (T, String) -> Unit,
+  emit_text : Bool,
+) -> Result[T, DurableResultRowFrameIssue] {
   if frames.closed {
     return Err(DurableRowFrameClosed)
   }
@@ -298,11 +335,15 @@ pub fn[T] feed_durable_result_row_frames_into(
       }
       frames.depth -= 1
       if frames.depth == 0 {
-        let text = match durable_row_frame_text(frames) {
-          Ok(value) => value
-          Err(issue) => return durable_row_frame_fail(frames, issue)
+        if emit_text || !durable_row_frame_is_ascii(frames) {
+          let text = match durable_row_frame_text(frames) {
+            Ok(value) => value
+            Err(issue) => return durable_row_frame_fail(frames, issue)
+          }
+          if emit_text {
+            push(completed, text)
+          }
         }
-        push(completed, text)
         frames.rows += 1L
         frames.state = 3
         frames.size = 0

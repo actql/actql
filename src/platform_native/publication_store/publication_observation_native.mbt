@@ -203,12 +203,7 @@ fn Store::verify_recovered_payload_digest_in_scope(
       _ => return self.fail_payload_verification(Reader(reader), StateCollision)
     }
     if frames is Some(frames) &&
-      @publication.feed_durable_result_row_frames_into(
-        frames,
-        chunk.bytes,
-        () => (),
-        (_, _) => (),
-      )
+      @publication.validate_durable_result_row_frames(frames, chunk.bytes)
       is Err(_) {
       return self.fail_payload_verification(Reader(reader), DigestMismatch)
     }

@@ -101,3 +101,28 @@ test "durable Result row frames reject invalid UTF-8 and incomplete input" {
     is Err(DurableRowFrameIncomplete),
   )
 }
+
+///|
+test "validation-only row framing preserves split Unicode and rejects malformed UTF-8" {
+  let frames = @run_publication.prepare_durable_result_row_frames(
+    64, 2, 32, 2, 16,
+  ).unwrap()
+  @run_publication.validate_durable_result_row_frames(
+    frames, b"[{\"a\":1},{\"a\":\"\xe3",
+  ).unwrap()
+  @run_publication.validate_durable_result_row_frames(frames, b"\x81\x82\"}]").unwrap()
+  assert_eq(
+    @run_publication.finish_durable_result_row_frames(frames),
+    Ok({ bytes: 21, rows: 2, }),
+  )
+  let invalid = @run_publication.prepare_durable_result_row_frames(
+    64, 1, 32, 2, 16,
+  ).unwrap()
+  @run_publication.validate_durable_result_row_frames(
+    invalid, b"[{\"a\":\"\xe3",
+  ).unwrap()
+  assert_true(
+    @run_publication.validate_durable_result_row_frames(invalid, b"\x81\"}]")
+    is Err(DurableRowFrameInvalidUtf8),
+  )
+}

@@ -1688,6 +1688,8 @@ pub fn validate_delivery_success_evidence(PublicationContract, PublicationContra
 
 pub fn validate_durable_result_binding_facts(PublicationContract, DeliveryPayloadFacts, Int32, Int32, Int32) -> Result[Unit, DeliveryIssuanceIssue]
 
+pub fn validate_durable_result_row_frames(DurableResultRowFrames, Bytes) -> Result[Unit, DurableResultRowFrameIssue]
+
 pub fn validate_effect_free_publication_commit(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32) -> Result[Unit, PublicationCommitIssue]
 
 pub fn validate_effect_free_publication_commit_with_result_evidence(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32) -> Result[Unit, PublicationCommitIssue]
