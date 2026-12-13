@@ -568,7 +568,12 @@ fn persist_native_result_rows(
   cancellation : NativeSaveCancellation,
   staging : @store.NativeStagedResult?,
 ) -> Result[NativePublishedOutput, NativePublicationOutputIssue] {
-  if staging is None && output.start_identity() is Err(issue) {
+  let encoding = if staging is Some(_) {
+    output.start_logical_mirror()
+  } else {
+    output.start_identity()
+  }
+  if encoding is Err(issue) {
     output.cancel()
     return Err(Output(issue))
   }
@@ -586,9 +591,9 @@ fn persist_native_result_rows(
       },
     )
     match next {
-      Ok(Some(text)) =>
+      Ok(Some(_)) =>
         if staging is Some(staged) &&
-          append_staged_result_text(staged, cancellation, text) is Err(issue) {
+          append_mirrored_result_batch(output, staged, cancellation) is Err(issue) {
           output.cancel()
           return Err(issue)
         }
@@ -613,9 +618,9 @@ fn persist_native_result_rows(
     return Err(issue)
   }
   match output.finish() {
-    Ok(tail) =>
+    Ok(_) =>
       if staging is Some(staged) &&
-        append_staged_result_text(staged, cancellation, tail) is Err(issue) {
+        append_mirrored_result_batch(output, staged, cancellation) is Err(issue) {
         output.cancel()
         return Err(issue)
       }

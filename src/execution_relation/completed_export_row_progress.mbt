@@ -286,7 +286,9 @@ fn advance_completed_export_row_frame(
         if cursor.column == stream.order.columns.length() {
           @encode.end_object(writer)
           cursor.column = 0
-          cursor.phase = if !logical && stream.logical_writer is Some(_) {
+          cursor.phase = if !logical &&
+            stream.logical_writer is Some(_) &&
+            stream.logical_mirror is None {
             BeginLogical
           } else {
             Complete
@@ -524,7 +526,10 @@ pub fn advance_completed_output_export(
 pub fn start_completed_output_hash_only(
   stream : CompletedOutputExport,
 ) -> Result[Unit, CompletedExportIssue] {
-  guard stream.batch_mode == 0 && !stream.reading && stream.source is Some(_) else {
+  guard stream.batch_mode == 0 &&
+    !stream.reading &&
+    stream.source is Some(_) &&
+    stream.logical_mirror is None else {
     return Err(Closed)
   }
   try {
@@ -543,6 +548,46 @@ pub fn completed_output_export_byte_refusal(
   match @encode.observed_writer_byte_refusal(stream.writer) {
     Some(refusal) => Some(refusal)
     None => stream.logical_writer.bind(@encode.observed_writer_byte_refusal)
+  }
+}
+
+///|
+/// Reuse the canonical payload for the logical hash while retaining both
+/// writers and their distinct limits. Only an unread buffered export can link.
+pub fn start_completed_output_logical_mirror(
+  stream : CompletedOutputExport,
+) -> Result[Unit, CompletedExportIssue] {
+  guard stream.batch_mode == 0 &&
+    !stream.reading &&
+    stream.source is Some(_) &&
+    stream.logical_writer is Some(writer) &&
+    stream.logical_mirror is None else {
+    return Err(Closed)
+  }
+  try {
+    stream.logical_mirror = Some(
+      @encode.start_array_hash_mirror(stream.writer, writer),
+    )
+    Ok(())
+  } catch {
+    issue => Err(Wire(Encoding(issue)))
+  }
+}
+
+///|
+pub fn take_completed_output_mirrored_payload(
+  stream : CompletedOutputExport,
+) -> Bytes? {
+  stream.logical_mirror.bind(mirror => mirror.take_payload())
+}
+
+///|
+fn drain_completed_export_output(
+  stream : CompletedOutputExport,
+) -> String raise @encode.EncodeFailure {
+  match stream.logical_mirror {
+    Some(mirror) => @encode.drain_array_hash_mirror(mirror)
+    None => @encode.drain_hash_output(stream.writer)
   }
 }
 
@@ -716,7 +761,7 @@ fn advance_completed_output_export_with_row_start(
           stream.drained_bytes
         if pending > 0 &&
           cursor.full_wire_bound > stream.max_batch_bytes - pending {
-          let part = @encode.drain_hash_output(stream.writer) catch {
+          let part = drain_completed_export_output(stream) catch {
             issue => return Err(Wire(Encoding(issue)))
           }
           stream.drained_bytes = @encode.observed_writer_usage(stream.writer).0
@@ -745,7 +790,7 @@ fn advance_completed_output_export_with_row_start(
           // Only a definite pre-acquisition policy refusal can defer by
           // flushing earlier complete rows. Unknown growth returns Err.
           if pending > 0 && stream.row > 0 {
-            let part = @encode.drain_hash_output(stream.writer) catch {
+            let part = drain_completed_export_output(stream) catch {
               issue => return Err(Wire(Encoding(issue)))
             }
             stream.drained_bytes = @encode.observed_writer_usage(stream.writer).0
@@ -767,7 +812,7 @@ fn advance_completed_output_export_with_row_start(
         if pending > 0 &&
           completed_export_payload_fragment_bound(stream, cursor) >
           stream.max_batch_bytes - pending {
-          let part = @encode.drain_hash_output(stream.writer) catch {
+          let part = drain_completed_export_output(stream) catch {
             issue => return Err(Wire(Encoding(issue)))
           }
           stream.drained_bytes = @encode.observed_writer_usage(stream.writer).0
@@ -785,6 +830,11 @@ fn advance_completed_output_export_with_row_start(
         return Err(Closed)
       }
       if cursor.phase is Complete {
+        if stream.logical_mirror is Some(mirror) {
+          @encode.check_array_hash_mirror(mirror) catch {
+            issue => return Err(Wire(Encoding(issue)))
+          }
+        }
         close_completed_export_row(cursor)
         stream.pending_row = None
         stream.row += 1
@@ -797,7 +847,7 @@ fn advance_completed_output_export_with_row_start(
         if !batch ||
           stream.row == row_count ||
           bytes - stream.drained_bytes == stream.max_batch_bytes {
-          let part = @encode.drain_hash_output(stream.writer) catch {
+          let part = drain_completed_export_output(stream) catch {
             issue => return Err(Wire(Encoding(issue)))
           }
           stream.drained_bytes = bytes

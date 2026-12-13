@@ -38,6 +38,8 @@ pub fn cancel_string_value(StringEmitCursor) -> Unit
 
 pub fn cancel_writer(Writer) -> Unit
 
+pub fn check_array_hash_mirror(ArrayHashMirror) -> Unit raise EncodeFailure
+
 pub fn comparing_writer(String, Int32, Int32, Int32) -> Writer raise EncodeFailure
 
 pub fn construction_census_mode(Writer) -> Bool
@@ -57,6 +59,8 @@ pub fn document_bytes(EncodedDocument) -> Int32
 pub fn document_text(EncodedDocument) -> String
 
 pub fn document_usage(EncodedDocument) -> (Int32, Int32, Int32)
+
+pub fn drain_array_hash_mirror(ArrayHashMirror) -> String raise EncodeFailure
 
 pub fn drain_buffered_output(Writer) -> String raise EncodeFailure
 
@@ -132,6 +136,8 @@ pub fn quoted_string_construction_extent(String) -> (Int64, Int64)?
 
 pub fn[T] sort_construction_fields(Array[(String, T)], Writer) -> Unit raise EncodeFailure
 
+pub fn start_array_hash_mirror(Writer, Writer) -> ArrayHashMirror raise EncodeFailure
+
 pub fn start_ordered_key(Writer, String) -> OrderedKeyEmitCursor raise EncodeFailure
 
 pub fn start_prefixed_string_value(Writer, String, String) -> StringEmitCursor raise EncodeFailure
@@ -173,6 +179,9 @@ pub(all) suberror EncodeFailure {
 }
 
 // Types and methods
+type ArrayHashMirror
+pub fn ArrayHashMirror::take_payload(Self) -> Bytes?
+
 #derive(Eq, @debug.Debug)
 pub(all) struct BufferedWriterConstructionInventory {
   record_headers : Int64

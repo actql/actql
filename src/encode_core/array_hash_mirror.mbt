@@ -1,0 +1,131 @@
+///|
+/// The independently bounded logical writer has already emitted its prefix
+/// through an opening array. Its body comes only from the paired writer.
+struct ArrayHashMirror {
+  physical : Writer
+  logical : Writer
+  prefix_bytes : Int32
+  prefix_nodes : Int32
+  prefix_depth : Int32
+  mut started : Bool
+  mut ended : Bool
+  mut payload : Bytes?
+}
+
+///|
+pub fn start_array_hash_mirror(
+  physical : Writer,
+  logical : Writer,
+) -> ArrayHashMirror raise EncodeFailure {
+  idle(physical)
+  idle(logical)
+  guard !physical_equal(physical, logical) &&
+    physical.frames.length() == 1 &&
+    physical.frames[0] is ArrayItems(true) &&
+    physical.output is BufferedHashOutput(buffer) &&
+    buffer.text is Some(_) &&
+    buffer.bytes == 1 &&
+    physical.max_bytes - physical.remaining_bytes == 1 &&
+    physical.max_nodes - physical.remaining_nodes == 1 &&
+    logical.output is HashOutput(_) &&
+    logical.frames.last() is Some(ArrayItems(true)) else {
+    fail(logical, InvalidStructure)
+  }
+  {
+    physical,
+    logical,
+    prefix_bytes: logical.max_bytes - logical.remaining_bytes - 1,
+    prefix_nodes: logical.max_nodes - logical.remaining_nodes - 1,
+    prefix_depth: logical.frames.length() - 1,
+    started: false,
+    ended: false,
+    payload: None,
+  }
+}
+
+///|
+/// Check the original logical budgets at the same complete-row boundary.
+/// The array body has the same byte and node use in either writer, and its
+/// depth grows by the number of enclosing logical frames.
+pub fn check_array_hash_mirror(
+  mirror : ArrayHashMirror,
+) -> Unit raise EncodeFailure {
+  let physical = mirror.physical
+  let logical = mirror.logical
+  active(physical)
+  idle(logical)
+  guard !mirror.ended && logical.frames.last() is Some(ArrayItems(true)) else {
+    fail(logical, InvalidStructure)
+  }
+  let bytes = physical.max_bytes - physical.remaining_bytes
+  let nodes = physical.max_nodes - physical.remaining_nodes
+  if bytes > logical.max_bytes - mirror.prefix_bytes {
+    let admitted = logical.max_bytes - mirror.prefix_bytes - logical.remaining_bytes
+    fail_output_bytes(logical, bytes - admitted)
+  }
+  if nodes > logical.max_nodes - mirror.prefix_nodes ||
+    physical.peak_depth > logical.max_depth - mirror.prefix_depth {
+    fail(logical, OutputLimit)
+  }
+}
+
+///|
+/// Drain the canonical bytes from the original buffer. The logical writer
+/// owns its two array delimiters and continues to close its own outer frame.
+pub fn drain_array_hash_mirror(
+  mirror : ArrayHashMirror,
+) -> String raise EncodeFailure {
+  check_array_hash_mirror(mirror)
+  let physical = mirror.physical
+  let logical = mirror.logical
+  let ended = physical.frames.is_empty()
+  let part = drain_hash_output(physical)
+  let start = if mirror.started { 0 } else { 1 }
+  let limit = part.length() - (if ended { 1 } else { 0 })
+  guard limit >= start &&
+    (mirror.started || part[0] == '[') &&
+    (!ended || part[limit] == ']') &&
+    logical.output is HashOutput(hash) else {
+    fail(logical, InvalidStructure)
+  }
+  let payload = @utf8.encode(part)
+  let stop = payload.length() - (if ended { 1 } else { 0 })
+  let bytes = if start == 0 && !ended {
+    payload
+  } else {
+    payload[start:stop].to_owned()
+  }
+  let physical_bytes = physical.max_bytes - physical.remaining_bytes
+  let remaining = logical.max_bytes -
+    mirror.prefix_bytes -
+    physical_bytes +
+    (if ended { 1 } else { 0 })
+  guard logical.remaining_bytes - remaining == bytes.length() else {
+    fail(logical, InvalidStructure)
+  }
+  @sha256.update(hash, bytes) catch {
+    @sha256.ClosedHasher => fail(logical, ClosedWriter)
+    @sha256.MessageTooLong => fail(logical, OutputLimit)
+    @sha256.InvalidAsciiRange => fail(logical, InvalidUnicode)
+  }
+  logical.remaining_bytes = remaining
+  logical.remaining_nodes = logical.max_nodes -
+    mirror.prefix_nodes -
+    (physical.max_nodes - physical.remaining_nodes)
+  logical.peak_depth = logical.peak_depth.max(
+    physical.peak_depth + mirror.prefix_depth,
+  )
+  mirror.started = true
+  mirror.ended = ended
+  mirror.payload = Some(payload)
+  part
+}
+
+///|
+/// Transfer the exact physical UTF-8 chunk already shared with the logical
+/// writer. Each drain can transfer its chunk at most once.
+pub fn ArrayHashMirror::take_payload(mirror : Self) -> Bytes? {
+  let payload = mirror.payload
+  mirror.payload = None
+  payload
+}
