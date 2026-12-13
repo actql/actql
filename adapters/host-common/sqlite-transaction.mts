@@ -36,10 +36,11 @@ export interface NodeSqliteRecordWriteLoan {
 
 type RecordStatement = ReturnType<LocalSqliteConnection['prepare']>;
 export type NodeSqliteRecordHeader = Readonly<{key: string; revision: bigint; bodyBytes: bigint}>;
+export type NodeSqliteReadTarget = 'key' | 'singleton' | 'after';
 export type NodeSqliteRecordBindings = Readonly<{
   exact: RecordStatement;
-  observe(scope: object, namespace: string, key: string, singleton: boolean): NodeSqliteRecordHeader | undefined;
-  copy(scope: object, namespace: string, key: string, singleton: boolean, header: NodeSqliteRecordHeader): Uint8Array;
+  observe(scope: object, namespace: string, key: string, target: NodeSqliteReadTarget): NodeSqliteRecordHeader | undefined;
+  copy(scope: object, namespace: string, key: string, target: NodeSqliteReadTarget, header: NodeSqliteRecordHeader): Uint8Array;
   remember(scope: object, namespace: string, key: string, revision: unknown, extent: unknown): NodeSqliteRecordHeader;
   bind(loan: SqliteLoan): NodeSqliteRecordLoan;
   bindWrite(loan: SqliteLoan, insert: RecordStatement, replace: RecordStatement,

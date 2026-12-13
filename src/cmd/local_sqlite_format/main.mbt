@@ -13,6 +13,8 @@ fn main {
     "copyExactSingletonRecord": Json::string(
       @batch.buffered_point_copy_sql(true),
     ),
+    "observeNextRecord": Json::string(@batch.buffered_scan_header_sql()),
+    "copyExactNextRecord": Json::string(@batch.buffered_scan_copy_sql()),
   })
   println(roster.stringify())
 }

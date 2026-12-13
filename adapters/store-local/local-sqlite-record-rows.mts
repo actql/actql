@@ -1,5 +1,5 @@
 import type {SQLOutputValue} from 'node:sqlite';
-import {bindNodeSqliteRecordPoints, type NodeSqliteRecordHeader, type NodeSqliteRecordLoan,
+import {bindNodeSqliteRecordPoints, type NodeSqliteReadTarget, type NodeSqliteRecordHeader, type NodeSqliteRecordLoan,
   type NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import type {LocalSqliteStoreRole} from './local-sqlite-format-inspection.mjs';
@@ -45,10 +45,7 @@ export function localSqliteNativeArguments(sql: string, values: LocalSqliteOpera
 }
 
 type RecordKey = Readonly<{namespace: string; key: string}>;
-type ReadTarget =
-  | Readonly<{kind: 'key'; key: RecordKey}>
-  | Readonly<{kind: 'after'; key: RecordKey}>
-  | Readonly<{kind: 'singleton'; key: RecordKey}>;
+type ReadTarget = Readonly<{kind: NodeSqliteReadTarget; key: RecordKey}>;
 type RecordHeader = NodeSqliteRecordHeader;
 type ExactRecord = Readonly<{key: RecordKey; revision: bigint; body: Uint8Array}>;
 type Capacity = Readonly<{bytes: bigint; objects: bigint}>;
@@ -91,8 +88,6 @@ export function prepareLocalSqliteRecordRows(
   database: LocalSqliteConnection, role?: LocalSqliteStoreRole,
 ) {
   const points = bindNodeSqliteRecordPoints(database, format.matchExactRecord);
-  const observed = new WeakMap<RecordHeader,
-    Readonly<{scope: object; namespace: string; key: string}>>();
   const loans = new WeakMap<object, Readonly<{currentScope(): object; write: boolean}>>();
   const current = (rows: object, writeRequested = false) => {
     const loan = loans.get(rows);
@@ -107,10 +102,8 @@ export function prepareLocalSqliteRecordRows(
     statement.setReadBigInts(true);
     return statement;
   };
-  const observeNextRecord = numberRows(format.observeNextRecord);
   let locateRunDefinition: LocalSqliteStatement | undefined;
   let readPublicationEvidence: LocalSqliteStatement | undefined;
-  const copyExactNextRecord = database.prepare(format.copyExactNextRecord);
   const matchExactRecord = points.exact;
   const insertRecord = database.prepare(format.insertRecord);
   const replaceRecord = database.prepare(format.replaceRecord);
@@ -131,16 +124,6 @@ export function prepareLocalSqliteRecordRows(
   const readLastClaim = numberRows(format.readLastClaim);
   const insertClaim = database.prepare(format.insertClaim);
 
-  const retainHeader = (recordKey: unknown, revision: unknown, bodyBytes: unknown,
-    scope: object, target: ReadTarget): RecordHeader => {
-    if (typeof recordKey !== 'string' || typeof revision !== 'bigint' ||
-        typeof bodyBytes !== 'bigint' || revision < 0n || bodyBytes < 0n) {
-      throw new Error('LocalSqliteRecordHeaderUnavailable');
-    }
-    const header = Object.freeze({key: recordKey, revision, bodyBytes});
-    observed.set(header, {scope, namespace: target.key.namespace, key: target.key.key});
-    return header;
-  };
   const methods = Object.freeze({
     recordLoan(): NodeSqliteRecordLoan {
       const loan = loans.get(this);
@@ -155,11 +138,7 @@ export function prepareLocalSqliteRecordRows(
     observe(target: ReadTarget): RecordHeader | undefined {
       const scope = current(this);
       const {namespace, key} = target.key;
-      if (target.kind !== 'after') {
-        return points.observe(scope, namespace, key, target.kind === 'singleton');
-      }
-      const row = observeNextRecord.get(namespace, key);
-      return row === undefined ? undefined : retainHeader(row.record_key, row.revision, row.body_bytes, scope, target);
+      return points.observe(scope, namespace, key, target.kind);
     },
     observeRunDefinitionOwner(definitionCid: string): RecordHeader | undefined {
       const scope = current(this);
@@ -173,15 +152,7 @@ export function prepareLocalSqliteRecordRows(
     copyExact(target: ReadTarget, header: RecordHeader): Uint8Array {
       const scope = current(this);
       const {namespace, key} = target.key;
-      if (target.kind !== 'after') {
-        return points.copy(scope, namespace, key, target.kind === 'singleton', header);
-      }
-      const original = observed.get(header);
-      if (original === undefined || original.scope !== scope || original.namespace !== namespace ||
-          original.key !== key) throw new Error('LocalSqliteRecordChanged');
-      const row = copyExactNextRecord.get(namespace, key, header.key, header.revision, header.bodyBytes);
-      if (row === undefined || !(row.body instanceof Uint8Array)) throw new Error('LocalSqliteRecordChanged');
-      return row.body;
+      return points.copy(scope, namespace, key, target.kind, header);
     },
     matchExact(rows: readonly ExactRecord[]): boolean {
       current(this);

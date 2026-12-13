@@ -10,6 +10,12 @@ pub fn buffered_point_copy_sql(Bool) -> String
 
 pub fn buffered_point_header_sql(Bool) -> String
 
+pub fn buffered_scan_copy_sql() -> String
+
+pub fn buffered_scan_header_sql() -> String
+
+pub fn buffered_scan_keys_sql(Bool, Bool) -> String
+
 pub fn[E] collect(Array[Target], Int64, () -> Result[Bool, E], (Int32) -> Int64?, () -> Bytes?, (String) -> E) -> Result[BatchResult, E]
 
 pub fn select(Int32, Int32) -> String
@@ -60,6 +66,7 @@ pub(all) enum Scan {
 pub fn Scan::observes_only(Self) -> Bool
 pub fn Scan::select(Self, String) -> Selection
 pub fn Scan::validate_row(Self, Int64, Int32, Int64, Int64, Bool, Bool) -> Result[Unit, ScanRowIssue]
+pub fn Scan::validate_selected(Self, Int64, Int64, Int64, Bool, Bool) -> Result[Unit, ScanRowIssue]
 
 pub(all) enum ScanRowIssue {
   InvalidScanRecord

@@ -201,22 +201,16 @@ pub fn SqliteRecordLoan::keys_after(
   self.require_current()
   let rows = match max_key_bytes {
     None => {
-      let scan = self.key_scan_statement(self.key_scan, "record_key")
+      let scan = self.key_scan_statement(self.key_scan, false)
       sqlite_linked_page_rows(scan, namespace_name, after, limit)
     }
     Some(bytes) => {
-      let scan = self.key_scan_statement(
-        self.bounded_key_scan,
-        BOUNDED_RECORD_KEY,
-      )
+      let scan = self.key_scan_statement(self.bounded_key_scan, true)
       sqlite_bounded_key_scan_rows(scan, bytes, namespace_name, after, limit)
     }
   }
   rows.map(row => sqlite_text_value(sqlite_header_key(row)))
 }
-
-///|
-const BOUNDED_RECORD_KEY = "CASE WHEN length(CAST(record_key AS BLOB)) <= ? THEN record_key ELSE '' END AS record_key"
 
 ///|
 /// Read between two exclusive keys using the namespace and key index. An
@@ -232,7 +226,7 @@ pub fn SqliteRecordLoan::keys_between(
   self.require_current()
   let scan = self.key_scan_statement(
     self.bounded_key_range,
-    BOUNDED_RECORD_KEY,
+    true,
     upper_bound=true,
   )
   sqlite_bounded_key_range_rows(
@@ -244,16 +238,15 @@ pub fn SqliteRecordLoan::keys_between(
 fn SqliteRecordLoan::key_scan_statement(
   self : Self,
   cached : Ref[SqliteStatement?],
-  projection : String,
+  max_key : Bool,
   upper_bound~ : Bool = false,
 ) -> SqliteStatement {
   match cached.val {
     Some(statement) => statement
     None => {
-      let upper = if upper_bound { " AND record_key < ?" } else { "" }
       let statement = sqlite_prepare_record(
         self.database,
-        "SELECT \{projection} FROM actql_records WHERE namespace = ? AND record_key > ?\{upper} ORDER BY actql_records.record_key LIMIT ?",
+        @batch.buffered_scan_keys_sql(max_key, upper_bound),
       )
       cached.val = Some(statement)
       statement
@@ -414,6 +407,15 @@ pub fn client_bind_node_sqlite_record_points(
     @batch.buffered_point_copy_sql(false),
   )
   let exact = sqlite_prepare_record(database, exact_sql)
+  let scan_header = sqlite_prepare_record(
+    database,
+    @batch.buffered_scan_header_sql(),
+  )
+  sqlite_read_integer_columns(scan_header)
+  let scan_body = sqlite_prepare_record(
+    database,
+    @batch.buffered_scan_copy_sql(),
+  )
   let body_slice = Ref(None)
   let linked_page = Ref(None)
   // The connection owns these statements. Each loan still checks its own
@@ -429,6 +431,8 @@ pub fn client_bind_node_sqlite_record_points(
     body,
     singleton_header: Ref(None),
     singleton_body: Ref(None),
+    scan_header,
+    scan_body,
     originals: sqlite_create_header_origins(),
   }
   let bind = current => {
@@ -455,14 +459,20 @@ pub fn client_bind_node_sqlite_record_points(
       insert_if_absent,
       remove,
     },
-    (scope, namespace_name, key, singleton) => {
-      custody.observe(scope, namespace_name, key, singleton)
+    (scope, namespace_name, key, kind) => {
+      custody.observe(scope, namespace_name, key, sqlite_read_target(kind))
     },
-    (scope, namespace_name, key, singleton, original) => {
-      custody.copy(scope, namespace_name, key, singleton, original)
+    (scope, namespace_name, key, kind, original) => {
+      custody.copy(
+        scope,
+        namespace_name,
+        key,
+        sqlite_read_target(kind),
+        original,
+      )
     },
     (scope, namespace_name, key, revision, extent) => {
-      custody.remember(scope, namespace_name, key, false, revision, extent)
+      custody.remember(scope, namespace_name, key, Key, key, revision, extent)
     },
   )
 }
@@ -598,7 +608,7 @@ extern "js" fn sqlite_point_bindings(
     SqliteStatement,
     SqliteStatement,
   ) -> SqliteRecordWriteLoan,
-  observe : (NodeSqliteLoanIdentity, String, String, Bool) -> SqliteObservedHeader,
-  copy : (NodeSqliteLoanIdentity, String, String, Bool, SqliteObservedHeader) -> Bytes,
+  observe : (NodeSqliteLoanIdentity, String, String, String) -> SqliteObservedHeader,
+  copy : (NodeSqliteLoanIdentity, String, String, String, SqliteObservedHeader) -> Bytes,
   remember : (NodeSqliteLoanIdentity, String, String, SqliteValue, SqliteValue) -> SqliteObservedHeader,
 ) -> SqlitePointBindings = "(exact, bind, bindWrite, observe, copy, remember) => ({exact, bind, bindWrite, observe, copy, remember})"

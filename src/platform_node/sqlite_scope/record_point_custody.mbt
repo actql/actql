@@ -7,11 +7,30 @@ priv type SqliteObservedHeader
 priv type SqliteHeaderOrigins
 
 ///|
+#derive(Eq)
+priv enum SqliteReadTarget {
+  Key
+  Singleton
+  After
+}
+
+///|
+fn sqlite_read_target(kind : String) -> SqliteReadTarget {
+  match kind {
+    "key" => Key
+    "singleton" => Singleton
+    "after" => After
+    _ => abort("invalid SQLite record target")
+  }
+}
+
+///|
 priv struct SqlitePointOriginal {
   scope : NodeSqliteLoanIdentity
   namespace_name : String
   key : String
-  singleton : Bool
+  target : SqliteReadTarget
+  selected_key : String
   revision : Int64
   extent : Int64
 }
@@ -23,6 +42,8 @@ priv struct SqlitePointCustody {
   body : SqliteStatement
   singleton_header : Ref[SqliteStatement?]
   singleton_body : Ref[SqliteStatement?]
+  scan_header : SqliteStatement
+  scan_body : SqliteStatement
   originals : SqliteHeaderOrigins
 }
 
@@ -30,6 +51,7 @@ priv struct SqlitePointCustody {
 fn point_geometry(
   revision_column : SqliteValue,
   extent_column : SqliteValue,
+  scan~ : Bool = false,
 ) -> (Int64, Int64)? {
   guard sqlite_value_is_integer(revision_column) &&
     sqlite_value_is_integer(extent_column) else {
@@ -37,9 +59,16 @@ fn point_geometry(
   }
   let revision = sqlite_integer_value(revision_column)
   let extent = sqlite_integer_value(extent_column)
-  let selected : @batch.PointRead = PointExtent
-  guard selected.validate_row(0L, revision, extent, true) is Ok(_) else {
-    return None
+  if scan {
+    let selected : @batch.Scan = Observe
+    guard selected.validate_selected(0L, revision, extent, true, true) is Ok(_) else {
+      return None
+    }
+  } else {
+    let selected : @batch.PointRead = PointExtent
+    guard selected.validate_row(0L, revision, extent, true) is Ok(_) else {
+      return None
+    }
   }
   Some((revision, extent))
 }
@@ -105,40 +134,49 @@ fn SqlitePointCustody::observe(
   scope : NodeSqliteLoanIdentity,
   namespace_name : String,
   key : String,
-  singleton : Bool,
+  target : SqliteReadTarget,
 ) -> SqliteObservedHeader {
-  let statement = if singleton {
-    match self.singleton_header.val {
-      Some(statement) => statement
-      None => {
-        let statement = sqlite_prepare_record(
-          self.database,
-          @batch.buffered_point_header_sql(true),
-        )
-        sqlite_read_integer_columns(statement)
-        self.singleton_header.val = Some(statement)
-        statement
+  let statement = match target {
+    Key => self.header
+    After => self.scan_header
+    Singleton =>
+      match self.singleton_header.val {
+        Some(statement) => statement
+        None => {
+          let statement = sqlite_prepare_record(
+            self.database,
+            @batch.buffered_point_header_sql(true),
+          )
+          sqlite_read_integer_columns(statement)
+          self.singleton_header.val = Some(statement)
+          statement
+        }
       }
-    }
-  } else {
-    self.header
   }
   let row = sqlite_point_header(statement, namespace_name, key)
   if sqlite_row_missing(row) {
     return sqlite_absent_observed_header()
   }
-  if !singleton {
-    let observed_key = sqlite_header_key(row)
-    guard sqlite_value_is_text(observed_key) &&
-      sqlite_text_value(observed_key) == key else {
-      return sqlite_invalid_observed_header()
+  let selected_key = match target {
+    Singleton => key
+    _ => {
+      let observed_key = sqlite_header_key(row)
+      guard sqlite_value_is_text(observed_key) else {
+        return sqlite_invalid_observed_header()
+      }
+      let selected_key = sqlite_text_value(observed_key)
+      guard target is After || selected_key == key else {
+        return sqlite_invalid_observed_header()
+      }
+      selected_key
     }
   }
   self.remember(
     scope,
     namespace_name,
     key,
-    singleton,
+    target,
+    selected_key,
     sqlite_header_revision(row),
     sqlite_header_extent(row),
   )
@@ -150,16 +188,31 @@ fn SqlitePointCustody::remember(
   scope : NodeSqliteLoanIdentity,
   namespace_name : String,
   key : String,
-  singleton : Bool,
+  target : SqliteReadTarget,
+  selected_key : String,
   revision_column : SqliteValue,
   extent_column : SqliteValue,
 ) -> SqliteObservedHeader {
-  guard point_geometry(revision_column, extent_column)
+  guard point_geometry(revision_column, extent_column, scan=target is After)
     is Some((revision, extent)) else {
     return sqlite_invalid_observed_header()
   }
-  let original = { scope, namespace_name, key, singleton, revision, extent, }
-  sqlite_retain_observed_header(self.originals, key, revision, extent, original)
+  let original = {
+    scope,
+    namespace_name,
+    key,
+    target,
+    selected_key,
+    revision,
+    extent,
+  }
+  sqlite_retain_observed_header(
+    self.originals,
+    selected_key,
+    revision,
+    extent,
+    original,
+  )
 }
 
 ///|
@@ -168,7 +221,7 @@ fn SqlitePointCustody::copy(
   scope : NodeSqliteLoanIdentity,
   namespace_name : String,
   key : String,
-  singleton : Bool,
+  target : SqliteReadTarget,
   header : SqliteObservedHeader,
 ) -> Bytes {
   guard sqlite_get_observed_origin(
@@ -181,10 +234,43 @@ fn SqlitePointCustody::copy(
     sqlite_same_loan(original.scope, scope) &&
     original.namespace_name == namespace_name &&
     original.key == key &&
-    original.singleton == singleton else {
+    original.target == target else {
     return sqlite_changed_observed_body()
   }
-  let statement = if singleton {
+  if target is After {
+    let row = sqlite_scan_original(
+      self.scan_body,
+      namespace_name,
+      original.key,
+      original.selected_key,
+      original.revision,
+      original.extent,
+    )
+    guard !sqlite_row_missing(row) else {
+      return sqlite_changed_observed_body()
+    }
+    let body = sqlite_body_value(row)
+    guard sqlite_value_is_bytes(body) else {
+      return sqlite_changed_observed_body()
+    }
+    let body = sqlite_bytes_value(body)
+    let selected : @batch.Scan = CopyOriginal(
+      original.revision,
+      original.extent,
+    )
+    guard selected.validate_selected(
+        0L,
+        original.revision,
+        body.length().to_int64(),
+        true,
+        true,
+      )
+      is Ok(_) else {
+      return sqlite_changed_observed_body()
+    }
+    return body
+  }
+  let statement = if target is Singleton {
     match self.singleton_body.val {
       Some(statement) => statement
       None => {
@@ -211,6 +297,16 @@ fn SqlitePointCustody::copy(
     None => sqlite_changed_observed_body()
   }
 }
+
+///|
+extern "js" fn sqlite_scan_original(
+  statement : SqliteStatement,
+  namespace_name : String,
+  first : String,
+  selected_key : String,
+  revision : Int64,
+  extent : Int64,
+) -> SqliteRow = "(statement, namespace, first, key, revision, extent) => statement.get(namespace, first, key, revision, extent)"
 
 ///|
 extern "js" fn sqlite_create_header_origins() -> SqliteHeaderOrigins = "() => new WeakMap()"
