@@ -141,6 +141,42 @@ test('ordinary Local rolls back its physical start when the execution-owner rece
   assertSourceRuntimeReceiptCurrent(coherence);
 });
 
+test('a refused Facts Write cannot leave a Run or publication in the installed Journal', async t => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-run-facts-refusal-'));
+  const prepare = DatabaseSync.prototype.prepare;
+  const runStatement = StatementSync.prototype.run;
+  const inserts = new WeakSet();
+  let host, refused = 0;
+  t.after(async () => {
+    await host?.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+    const statement = Reflect.apply(prepare, this, [sql]);
+    if (this.location('main') === storePath(root) &&
+        (sql === localSqliteFormat.insertRecord || sql === localSqliteFormat.insertRecordIfAbsent)) inserts.add(statement);
+    return statement;
+  });
+  t.mock.method(StatementSync.prototype, 'run', function(...args) {
+    if (inserts.has(this) && (args[0]?.['?1'] ?? args[0]) === 'client_run_explanation_originals') {
+      refused++;
+      throw new Error('test refused the original compiler Facts');
+    }
+    return Reflect.apply(runStatement, this, args);
+  });
+  host = await open({stateDir: root});
+  const reference = host.newSubmission({nonce: 'compiler-facts-failure'});
+  await assert.rejects(host.startSource('SELECT 9 AS answer', {format: 'sql', submissionRef: reference}),
+    {code: 'SubmissionUnknown'});
+  assert.equal(refused, 1);
+  const original = new DatabaseSync(storePath(root), {readOnly: true});
+  try {
+    assert.equal(original.prepare(`SELECT count(*) AS n FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_run_explanation_originals', 'public_index')`).get().n, 0);
+  } finally {original.close();}
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
 for (const applied of [false, true]) {
   test(`ordinary Local observes its publication when a COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-reply-'));
