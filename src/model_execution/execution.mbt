@@ -836,13 +836,15 @@ fn advance_model(
     observe_model_physical(state, InvokeStarted)
     return @bounded.Continue(1, 1)
   }
-  let invoked = match state.physical_preflight {
+  let observed = match state.physical_preflight {
     None =>
       match provider.invocation {
-        SynchronousFixture(invoke) => invoke(request)
+        SynchronousFixture(invoke) => Some(invoke(request))
         OriginalMock(original) =>
-          invoke_original_mock(
-            original, provider, state, prepared, request, reader, send_gate,
+          Some(
+            invoke_original_mock(
+              original, provider, state, prepared, request, reader, send_gate,
+            ),
           )
         AsynchronousPhysical => return @bounded.Failed(InvalidProvider, 1, 1)
       }
@@ -860,6 +862,10 @@ fn advance_model(
   // Deliver the entry-start fact only after crossing the invocation boundary.
   // It proves neither network delivery nor a valid/saved provider response.
   observe_model_physical(state, InvokeStarted)
+  guard observed is Some(invoked) else {
+    state.progress.observing_response = false
+    return @bounded.Failed(CallEntryRefused, 1, 1)
+  }
   observe_model_physical(
     state,
     match invoked {

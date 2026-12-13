@@ -184,6 +184,40 @@ pub fn client_program_model_content_request_preflight(
 }
 
 ///|
+extern "js" fn observe_synchronous_model_callback(
+  invoke : () -> @model.ModelResponse?,
+  returned : (@model.ModelResponse?) -> Result[
+    @model.ModelResponse,
+    @model.ModelProviderFailure,
+  ]?,
+  threw : () -> Result[@model.ModelResponse, @model.ModelProviderFailure]?,
+) -> Result[@model.ModelResponse, @model.ModelProviderFailure]? =
+  #| (invoke, returned, threw) => {
+  #|   let response;
+  #|   try { response = invoke(); }
+  #|   catch { return threw(); }
+  #|   return returned(response);
+  #| }
+
+///|
+fn invoke_synchronous_model_provider(
+  invoke : () -> @model.ModelResponse?,
+) -> Result[@model.ModelResponse, @model.ModelProviderFailure]? {
+  observe_synchronous_model_callback(
+    invoke,
+    response => {
+      Some(
+        match response {
+          Some(response) => Ok(response)
+          None => Err(@model.ProviderError)
+        },
+      )
+    },
+    () => None,
+  )
+}
+
+///|
 /// The payload stays in the installed adapter's closure. MoonBit checks its
 /// exact request owner and its envelope against all pre-reserved slot limits.
 #export_name("clientProgramModelPhysicalRequestPlan")
@@ -195,16 +229,11 @@ pub fn client_program_model_physical_request_plan(
   duration_ms : Int64,
   invoke : () -> @model.ModelResponse?,
 ) -> Result[@model.ModelPhysicalRequestPlan, @model.ModelExecutionIssue] {
-  @model.model_physical_request_plan(
+  @model.model_physical_request_plan_with_observation(
     request,
     wire_bytes,
     { tokens, cost_units, duration_ms, },
-    () => {
-      match invoke() {
-        Some(response) => Ok(response)
-        None => Err(@model.ProviderError)
-      }
-    },
+    () => invoke_synchronous_model_provider(invoke),
   )
 }
 
@@ -269,16 +298,11 @@ pub fn client_program_model_media_physical_request_plan(
   attachments : Array[@model.ModelContentAdmission],
   invoke : () -> @model.ModelResponse?,
 ) -> Result[@model.ModelPhysicalRequestPlan, @model.ModelExecutionIssue] {
-  @model.model_physical_request_plan(
+  @model.model_physical_request_plan_with_observation(
     request,
     wire_bytes,
     { tokens, cost_units, duration_ms, },
-    () => {
-      match invoke() {
-        Some(response) => Ok(response)
-        None => Err(@model.ProviderError)
-      }
-    },
+    () => invoke_synchronous_model_provider(invoke),
     attachments~,
   )
 }
@@ -297,16 +321,11 @@ pub fn client_program_model_physical_evidence_plan(
   context_manifest : String,
   invoke : () -> @model.ModelResponse?,
 ) -> Result[@model.ModelPhysicalRequestPlan, @model.ModelExecutionIssue] {
-  @model.model_physical_request_plan(
+  @model.model_physical_request_plan_with_observation(
     request,
     wire_bytes,
     { tokens, cost_units, duration_ms, },
-    () => {
-      match invoke() {
-        Some(response) => Ok(response)
-        None => Err(@model.ProviderError)
-      }
-    },
+    () => invoke_synchronous_model_provider(invoke),
     evidence={ rendered_input, context_manifest, },
   )
 }

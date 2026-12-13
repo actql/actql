@@ -39,7 +39,7 @@ pub struct ModelPhysicalRequestPlan {
 
 ///|
 enum ModelPhysicalInvocation {
-  Synchronous(() -> Result[ModelResponse, ModelProviderFailure])
+  Synchronous(() -> Result[ModelResponse, ModelProviderFailure]?)
   Asynchronous((ModelCallEntry) -> ModelPhysicalCall?)
   AsynchronousHttpChat(PreparedModelHttpChatRequest, ModelHttpChatStart?)
   AsynchronousMeasuredHttpChat(
@@ -68,6 +68,27 @@ pub fn model_physical_request_plan(
   wire_bytes : Int64,
   quantities : @resources.QuantityAmounts,
   invoke : () -> Result[ModelResponse, ModelProviderFailure],
+  evidence? : ModelPhysicalRequestEvidence,
+  attachments~ : Array[ModelContentAdmission] = [],
+) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
+  model_physical_request_plan_with_observation(
+    request,
+    wire_bytes,
+    quantities,
+    () => Some(invoke()),
+    evidence?,
+    attachments~,
+  )
+}
+
+///|
+/// A foreign invocation that unwinds without a response returns None. Its
+/// committed Entry is still evidence of a possibly sent request.
+pub fn model_physical_request_plan_with_observation(
+  request : ModelRequest,
+  wire_bytes : Int64,
+  quantities : @resources.QuantityAmounts,
+  invoke : () -> Result[ModelResponse, ModelProviderFailure]?,
   evidence? : ModelPhysicalRequestEvidence,
   attachments~ : Array[ModelContentAdmission] = [],
 ) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {

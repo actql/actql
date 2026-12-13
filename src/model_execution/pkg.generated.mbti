@@ -290,6 +290,8 @@ pub fn model_physical_observation_facts(ModelPhysicalObservation) -> (Int32, Str
 
 pub fn model_physical_request_plan(ModelRequest, Int64, @physical_resources.QuantityAmounts, () -> Result[ModelResponse, ModelProviderFailure], evidence? : ModelPhysicalRequestEvidence, attachments? : Array[ModelContentAdmission]) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue]
 
+pub fn model_physical_request_plan_with_observation(ModelRequest, Int64, @physical_resources.QuantityAmounts, () -> Result[ModelResponse, ModelProviderFailure]?, evidence? : ModelPhysicalRequestEvidence, attachments? : Array[ModelContentAdmission]) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue]
+
 pub fn model_physical_saved_native_response(ModelPhysicalChatResponse, NativeDecisionRequest, AdmittedModelProvider, @check_environment.DecisionProbabilityProfile) -> Result[ModelPhysicalCallPoll, ModelExecutionIssue]
 
 pub fn model_physical_saved_structured_response(ModelPhysicalCall, ModelSavedRawReceipt, Bytes) -> Result[ModelPhysicalCallPoll, ModelExecutionIssue]
