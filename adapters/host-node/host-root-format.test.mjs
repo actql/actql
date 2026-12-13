@@ -14,8 +14,8 @@ test('public Source and Effect publication reuse an installation without opening
   t.after(() => rm(parent, {recursive: true, force: true}));
   const observer = registerSqliteOpenRecorder();
   t.after(() => observer.deregister());
-  const {createInstalledConnectorTable, publishSource, publishEffect} =
-    await import('../../packages/local-node/index.mjs');
+  const {createInstalledConnectorTable} = await import('./installed-connectors.mjs');
+  const {publishInstalledSource, publishInstalledEffect} = await import('./embedded-local.mjs');
   const directory = join(parent, 'installation');
   const sourceProfilePath = join(parent, 'source.json');
   const effectProfilePath = join(parent, 'effect.json');
@@ -42,9 +42,9 @@ test('public Source and Effect publication reuse an installation without opening
   await writeFile(sourceProfilePath, JSON.stringify({version: source.profileVersion}));
   await writeFile(effectProfilePath, JSON.stringify({version: effect.profileVersion}));
   const before = sqliteOpens.length;
-  assert.equal(await publishSource({directory, sourceProfilePath, connectorTable}), 'source');
-  assert.equal(await publishEffect({directory, effectProfilePath, connectorTable}), 'effect');
-  assert.equal(await publishSource({directory, sourceProfilePath, connectorTable}), 'source');
+  assert.equal(await publishInstalledSource({directory, sourceProfilePath, connectorTable}), 'source');
+  assert.equal(await publishInstalledEffect({directory, effectProfilePath, connectorTable}), 'effect');
+  assert.equal(await publishInstalledSource({directory, sourceProfilePath, connectorTable}), 'source');
   assert.deepEqual(calls, ['source', 'effect', 'source']);
   assert.deepEqual(sqliteOpens.slice(before).filter(path =>
     /(?:^|\/)(?:client|client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
@@ -78,15 +78,15 @@ test('public Local and HTTPS Hosts refuse old roots before opening any SQLite fi
   t.after(() => rm(parent, {recursive: true, force: true}));
   const observer = registerSqliteOpenRecorder();
   t.after(() => observer.deregister());
-  const {open} = await import('../../packages/node/index.mjs');
-  const {openInstalledRemoteHttpHost} = await import('../../packages/local-node/http-host.mjs');
+  const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
+  const openLocal = directory => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
   const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
     account_id: 'retired-root-test', entries: [{entry_id: 'allow', outcome: 'allow',
       principal: {all: true}, connection: {all: true}, resource: {all: true},
       operation: {all: true}, exclusions: []}]});
   let starts = 0;
   const opens = [
-    directory => open({stateDir: directory}),
+    openLocal,
     directory => openInstalledRemoteHttpHost({directory, authenticate: () => userInfo().username,
       authorization: {accountConfiguration}, beforeDispatch() {starts++;}}),
   ];
@@ -102,7 +102,7 @@ test('public Local and HTTPS Hosts refuse old roots before opening any SQLite fi
       seedJournal(root, 'publication/delivery-attempts.sqlite3');
     }],
     ['combined root with the retired Checkpoint key directory', async root => {
-      const client = await open({stateDir: root});
+      const client = await openLocal(root);
       await client.close();
       const keyDirectory = join(root, 'checkpoints', 'combined');
       await mkdir(keyDirectory, {recursive: true});
