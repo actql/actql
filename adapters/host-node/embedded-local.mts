@@ -8766,27 +8766,30 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let modelRecoveryStopped = false;
     let effectRetirementTimer: ReturnType<typeof setTimeout> | undefined;
     let effectRetirementFlight: Promise<void> | undefined;
-    let effectRetirementAfter: string | undefined;
+    let effectRetirementAfter: string | undefined = '';
     let effectCaptureRetirementAfter: string | undefined = '';
+    async function retireNextEffectPage(initialPage?: EffectRetirementPage) {
+      let pageFailed = false;
+      try {
+        if (effectRetirementAfter !== undefined) {
+          effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter, undefined, initialPage);
+        } else if (effectCaptureRetirementAfter !== undefined) {
+          effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
+        }
+      } catch (cause) {
+        pageFailed = true;
+        reportEffectRetirementFailure(cause);
+      } finally {
+        effectRetirementFlight = undefined;
+        continueEffectRetirement(pageFailed);
+      }
+    }
     function continueEffectRetirement(failed = false) {
       const delayMs = effectRetirementRuntime.clientNodeEffectRetirementDelayMs(modelRecoveryStopped,
         effectRetirementAfter !== undefined, effectCaptureRetirementAfter !== undefined, failed);
       if (delayMs === 0) return;
       effectRetirementTimer = setTimeout(() => {
-        let pageFailed = false;
-        effectRetirementFlight = (async () => {
-          if (effectRetirementAfter !== undefined) {
-            effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter);
-          } else if (effectCaptureRetirementAfter !== undefined) {
-            effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
-          }
-        })().catch(cause => {
-          pageFailed = true;
-          reportEffectRetirementFailure(cause);
-        }).finally(() => {
-          effectRetirementFlight = undefined;
-          continueEffectRetirement(pageFailed);
-        });
+        effectRetirementFlight = retireNextEffectPage();
       }, delayMs);
       effectRetirementTimer.unref();
     }
@@ -9231,11 +9234,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closePublicationStore: local.publisher.view.close,
     };
     if (!retainedHttpsCheckpoints && !retainedHttpsReadOnly) {
-      try {
-        effectRetirementAfter = await retireEffectSourcePage('', undefined, coldEffectPage);
-        continueEffectRetirement();
-      }
-      catch (cause) {reportEffectRetirementFailure(cause);}
+      effectRetirementFlight = retireNextEffectPage(coldEffectPage);
+      await effectRetirementFlight;
       recoverApprovedContinuations(true);
       recoverDirectModels();
       modelRetirementAt = performance.now();
