@@ -15,11 +15,11 @@ import {prepareInstalledRunStateObservation, issueInstalledRunControlObservation
 import {retainedBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
 import type {clientSourceOperationStorage} from './client-source-operation.mjs';
 import type {createJournalAttempts} from './client-request-journal-attempts.mjs';
-import {explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable,
-  inspectExplanationOriginalStorage, inspectExplanationContextOriginalStorage, inspectExplanationPlanOriginalStorage}
-  from './client-request-journal-format.mjs';
-import type {assertJournalCancellationCustody, assertJournalSubmissionCustody,
-  snapshotJournalConfiguration, validLocalExecutionOwnerReceipt} from './client-request-journal-format.mjs';
+import {explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable, inspectExplanationOriginalStorage, inspectExplanationContextOriginalStorage, inspectExplanationPlanOriginalStorage}
+  from './fixtures/retired-client-request-format.fixture.mjs';
+import type {assertJournalCancellationCustody, assertJournalSubmissionCustody, validLocalExecutionOwnerReceipt}
+  from './fixtures/retired-client-request-format.fixture.mjs';
+import type {snapshotJournalConfiguration} from './client-request-journal-format.mjs';
 import type {createJournalSubmissionRows} from './client-request-journal-submission-originals.mjs';
 
 type RawRecord = Readonly<Record<string, unknown>>;

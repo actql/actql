@@ -4,8 +4,9 @@ import {validSubmissionRef} from '../../packages/client-wire/index.mjs';
 import type {WireCancellation, WireCancellationAttempt, WireCancellationLookup, WireCancellationRef, WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
-import {assertJournalCancellationCustody, assertJournalSubmissionCustody,
-  type snapshotJournalConfiguration} from './client-request-journal-format.mjs';
+import {assertJournalCancellationCustody, assertJournalSubmissionCustody}
+  from './fixtures/retired-client-request-format.fixture.mjs';
+import {type snapshotJournalConfiguration} from './client-request-journal-format.mjs';
 import {admission, cid, retainedIdentity, retainedRunFacts, text} from './client-request-journal-records.mjs';
 import {fail, type JournalSqlConnection} from './client-request-journal-sql.mjs';
 

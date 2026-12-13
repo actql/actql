@@ -7,9 +7,9 @@ import type {WireConnection, WireSubmissionEpoch, WireSubmissionOutcome, WireSub
   from '../../packages/client-wire/index.js';
 import type {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {assertJournalIntentCustody, assertJournalRestartCustody, assertJournalSubmissionCustody,
-  assertJournalNameCustody, authenticateJournalName, hexKey, journalIntentWireBytes, maxEpochTtlMs, validEpochAuthority,
-  type snapshotJournalConfiguration} from './client-request-journal-format.mjs';
+import {assertJournalIntentCustody, assertJournalRestartCustody, assertJournalSubmissionCustody, assertJournalNameCustody, authenticateJournalName, hexKey, journalIntentWireBytes, validEpochAuthority}
+  from './fixtures/retired-client-request-format.fixture.mjs';
+import {maxEpochTtlMs, type snapshotJournalConfiguration} from './client-request-journal-format.mjs';
 import type {createJournalAttempts} from './client-request-journal-attempts.mjs';
 import {cid, text} from './client-request-journal-records.mjs';
 import {fail, type JournalSqlConnection} from './client-request-journal-sql.mjs';

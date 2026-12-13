@@ -27,11 +27,9 @@ import {admission, admissionEvidenceShape, assertKeyedInventoryRequest, assertSo
   explanationReadSelection, probeJournalExplanation, readJournalExplanation,
   insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
   type InteractivePhysicalStart, type SampleStartClaim} from './client-request-journal-records.mjs';
-import {explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable,
-  admitJournalDirectory, syncDirectory, columns, selectColumns,
-  snapshotJournalConfiguration, initializeJournalPrimaryStorage,
-  validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody,
-  assertJournalIntentCustody, assertJournalCancellationCustody} from './client-request-journal-format.mjs';
+import {explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable, admitJournalDirectory, columns, selectColumns, initializeJournalPrimaryStorage, validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody, assertJournalIntentCustody, assertJournalCancellationCustody}
+  from './fixtures/retired-client-request-format.fixture.mjs';
+import {syncDirectory, snapshotJournalConfiguration} from './client-request-journal-format.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 import {createJournalAttempts, createJournalCancellation} from './client-request-journal-attempts.mjs';
 import {createJournalSubmissionOriginals, createJournalSubmissionRows} from './client-request-journal-submission-originals.mjs';
