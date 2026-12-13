@@ -1,36 +1,38 @@
 ///|
 #borrow(bytes)
-extern "C" fn stdout_write(
+extern "C" fn native_material_write_once_ffi(
   descriptor : Int32,
   bytes : Bytes,
-  length : UInt64,
-) -> Int64 = "write"
+  offset : Int32,
+  length : Int32,
+) -> Int32 = "actql_native_material_file_write_once"
 
 ///|
-fn write_material_table_with(
+fn native_material_write_once(
+  descriptor : Int32,
   bytes : Bytes,
+  offset : Int32,
   length : Int32,
-  write : (Bytes, UInt64) -> Int64,
-) -> Int32 {
-  guard length >= 0 && length <= bytes.length() else { return -3 }
-  let mut offset = 0
-  while offset < length {
-    let remaining = length - offset
-    let suffix = if offset == 0 {
-      bytes
-    } else {
-      bytes[offset:length].to_owned()
-    }
-    let wrote = write(suffix, remaining.to_uint64())
-    guard wrote > 0L && wrote <= remaining.to_int64() else { return -1 }
-    offset += wrote.to_int()
+) -> Result[Int32, Int32] {
+  let result = native_material_write_once_ffi(descriptor, bytes, offset, length)
+  if result < 0 {
+    Err(-result)
+  } else {
+    Ok(result)
   }
-  0
 }
 
 ///|
-fn material_write_table_bytes(bytes : Bytes, length : Int32) -> Int32 {
-  write_material_table_with(bytes, length, (suffix, count) => {
-    stdout_write(1, suffix, count)
-  })
+fn write_material_table_with(
+  bytes : BytesView,
+  write : (Int32, Bytes, Int32, Int32) -> Result[Int32, Int32],
+) -> Result[Unit, @physical.FileWriteFailure[Int32]] {
+  @physical.write_all(1, bytes, write)
+}
+
+///|
+fn material_write_table_bytes(
+  bytes : Bytes,
+) -> Result[Unit, @physical.FileWriteFailure[Int32]]? {
+  Some(write_material_table_with(bytes[:], native_material_write_once))
 }

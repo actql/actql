@@ -1,0 +1,98 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/physical_operations"
+
+// Values
+pub fn[File, Failure] write_all(File, BytesView, (File, Bytes, Int32, Int32) -> Result[Int32, Failure]) -> Result[Unit, FileWriteFailure[Failure]]
+
+// Errors
+
+// Types and methods
+pub(all) struct ClockAndSignalOperations[Wait, Subscription, Failure] {
+  wall_clock : () -> Result[PhysicalTime, Failure]
+  monotonic_clock : () -> Result[PhysicalTime, Failure]
+  register_wait : (PhysicalTime, (WaitObservation[Failure]) -> Unit) -> Result[Wait, Failure]
+  cancel_wait : (Wait) -> Result[Unit, Failure]
+  register_signal : (Int32, (Int32) -> Unit) -> Result[Subscription, Failure]
+  unregister_signal : (Subscription) -> Result[Unit, Failure]
+}
+
+pub(all) enum FileAccessMode {
+  ReadOnly
+  WriteOnly
+  ReadWrite
+}
+
+pub(all) enum FileHandle[Directory, File, Listing] {
+  DirectoryHandle(Directory)
+  FileHandle(File)
+  ListingHandle(Listing)
+}
+
+pub(all) struct FileInformation {
+  device : UInt64
+  inode : UInt64
+  mode : UInt32
+  owner : UInt32
+  group : UInt32
+  links : UInt64
+  size : Int64
+  modified : PhysicalTime
+  changed : PhysicalTime
+}
+
+pub(all) enum FileLockMode {
+  Shared
+  Exclusive
+}
+
+pub(all) struct FileOperations[Directory, File, Listing, Failure] {
+  open_root : (Bytes) -> Result[Directory, Failure]
+  open_child : (Directory, Bytes) -> Result[Directory, Failure]
+  open_file : (Directory, Bytes, FileAccessMode) -> Result[File, Failure]
+  descriptor_info : (FileHandle[Directory, File, Listing]) -> Result[FileInformation, Failure]
+  name_info : (Directory, Bytes) -> Result[FileInformation, Failure]
+  filesystem_info : (Directory) -> Result[FilesystemInformation, Failure]
+  begin_listing : (Directory) -> Result[Listing, Failure]
+  next_entry : (Listing) -> Result[Bytes?, Failure]
+  read : (File, Bytes, Int32, Int32) -> Result[Int32, Failure]
+  create_temporary : (Directory, Bytes, UInt32) -> Result[File, Failure]
+  write : (File, Bytes, Int32, Int32) -> Result[Int32, Failure]
+  read_at : (File, Bytes, Int32, Int32, Int64) -> Result[Int32, Failure]
+  sync : (File) -> Result[Unit, Failure]
+  sync_parent : (Directory) -> Result[Unit, Failure]
+  mkdir : (Directory, Bytes, UInt32) -> Result[Unit, Failure]
+  lock : (Directory, FileLockMode, Bool) -> Result[Unit, Failure]
+  unlock : (Directory) -> Result[Unit, Failure]
+  rename_exclusive : (Directory, Bytes, Directory, Bytes) -> Result[Unit, Failure]
+  rename_replace : (Directory, Bytes, Directory, Bytes) -> Result[Unit, Failure]
+  link : (Directory, Bytes, Directory, Bytes) -> Result[Unit, Failure]
+  unlink : (Directory, Bytes) -> Result[Unit, Failure]
+  rmdir : (Directory, Bytes) -> Result[Unit, Failure]
+  close : (FileHandle[Directory, File, Listing]) -> Result[Unit, Failure]
+}
+
+pub(all) enum FileWriteFailure[Failure] {
+  NoProgress
+  System(Failure)
+}
+
+pub(all) struct FilesystemInformation {
+  type_name : String?
+  type_number : Int64?
+  flags : UInt64?
+  block_size : UInt64
+}
+
+pub(all) struct PhysicalTime {
+  seconds : Int64
+  nanoseconds : Int32
+}
+
+pub(all) struct WaitObservation[Failure] {
+  remaining : PhysicalTime?
+  error : Failure?
+}
+
+// Type aliases
+
+// Traits

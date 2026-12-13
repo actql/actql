@@ -92,6 +92,7 @@ import {
   "actql/actql/query_syntax",
   "actql/actql/run_publication_js" @publication_js,
   "actql/actql/connector_io" @credential_io,
+  "actql/actql/physical_operations" @physical,
   "moonbitlang/core/async/js_async",
 }
 

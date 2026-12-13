@@ -289,18 +289,7 @@ fn sync_model_evidence_file(
   body : Bytes,
   unavailable : @node_journal.HostError,
 ) -> Unit {
-  for offset = 0; offset < body.length(); {
-    let written = node_write_content_block(
-      fd,
-      body,
-      offset,
-      body.length() - offset,
-    )
-    if written <= 0 {
-      @node_journal.abort_write(unavailable)
-    }
-    continue offset + written
-  }
+  node_write_file_all(fd, body[:], () => unavailable)
   node_content_sync(fd)
 }
 
