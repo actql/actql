@@ -20,6 +20,8 @@ pub fn resource_response_wire_limit(Int32) -> Int32
 
 pub fn review_response_wire_limit(Int32) -> Int32
 
+pub fn valid_http_connection_credential(JsonData, Bool) -> Bool
+
 // Errors
 
 // Types and methods
