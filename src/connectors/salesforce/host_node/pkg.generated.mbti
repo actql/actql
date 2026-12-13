@@ -7,6 +7,7 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/run_publication",
   "actql/actql/source_value",
+  "moonbitlang/core/async/js_async",
 }
 
 // Values
@@ -83,6 +84,8 @@ pub fn salesforce_collection_write_response_row_applied(@catalog.WriteCollection
 pub fn salesforce_collection_write_response_row_cid(@catalog.WriteCollectionResponse, Int32) -> String raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_collection_write_response_row_count(@catalog.WriteCollectionResponse) -> Int32
+
+pub fn salesforce_drive_query_http(JsQueryHttpPort) -> @js_async.Promise[JsQueryHttpValue]
 
 pub fn salesforce_effect_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[@execution_relation.ExecutionCapacity]?
 
@@ -366,6 +369,9 @@ pub(all) suberror SalesforceDeclarationBridgeIssue {
 }
 
 // Types and methods
+type JsQueryHttpPort
+
+type JsQueryHttpValue
 
 // Type aliases
 

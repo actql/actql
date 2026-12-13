@@ -181,8 +181,10 @@ async function recheckCurrentCatalog(options: RecheckOptions) {
   });
 }
 
+const queryDriverUrl = new URL(
+  '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js', import.meta.url);
+
 async function driveQueryPages<Completion extends object>({
-  moon,
   initialAuthorization,
   authorizationForPage,
   credential,
@@ -192,54 +194,38 @@ async function driveQueryPages<Completion extends object>({
   callResource,
   signal,
 }: DriveOptions, scope: SalesforceCatalogScope, owner: ReadOwner<Completion>) {
-  const pages: Page[] = [];
-  try {
-    while (true) {
-      const path = checked(owner.nextPath()) as string | null | undefined;
-      if (path === undefined || path === null) break;
+  const {salesforceDriveQueryHttp} = await import(queryDriverUrl.href);
+  const send = (path: string, supplied: unknown) => {
+    const authorization = ownInvocationAuthorization(supplied) as SalesforceReadAuthorization;
+    validateAuthorization(authorization, scope);
+    signal?.throwIfAborted();
+    return invokeScopedCredentialOperation({authorization, credential, callResource, operation,
+      method: 'GET', path, maxResponseBytes: limits.maxBytes, signal});
+  };
+  const result = await salesforceDriveQueryHttp({
+    nextPath: () => checked(owner.nextPath()),
+    sendInitial(path: string) {
       signal?.throwIfAborted();
-      const authorization = ownInvocationAuthorization(pages.length === 0
-        ? initialAuthorization
-        : await authorizationForPage(path, pages.length)) as SalesforceReadAuthorization;
-      validateAuthorization(authorization, scope);
+      return send(path, initialAuthorization);
+    },
+    async sendNext(path: string, index: number) {
       signal?.throwIfAborted();
-      const response = await invokeScopedCredentialOperation({
-        authorization, credential, callResource, operation,
-        method: 'GET', path,
-        maxResponseBytes: limits.maxBytes,
-        signal,
-      }) as SalesforceReadResponse;
-      const accepted = response.accepted;
-      // Account the exact received body before any provider decoding. The
-      // neutral owner binds this single-use admission to the selected run.
-      const charge = await chargePage?.(response.body);
-      if (!accepted) {
-        fail('SalesforceQueryResourceRejected');
-      }
-      const page = checked(owner.acceptPage(path, response.body));
-      await consumePage(page, Object.freeze({path, pageIndex: pages.length,
-        charge}));
-      owner.acknowledgePage?.(page);
-      pages.push(Object.freeze({
-        path,
-        useCid: response.useCid,
-        responseSha256: moon.salesforceQueryPageResponseSha256(page),
-        rows: moon.salesforceQueryPageRowCount(page),
-      }));
-    }
-    if (!owner.complete()) {
-      fail('SalesforceQueryIncomplete');
-    }
-    const rowCount = owner.rowCount();
-    return Object.freeze({
-      ...owner.finish(),
-      pages: Object.freeze(pages),
-      rowCount,
-    });
-  } catch (error) {
-    owner.interrupt();
-    throw error;
-  }
+      return send(path, await authorizationForPage(path, index));
+    },
+    charge: (body: Uint8Array) => chargePage?.(body),
+    acceptPage: (path: string, body: Uint8Array) => checked(owner.acceptPage(path, body)),
+    consumePage,
+    acknowledgePage: (page: unknown) => owner.acknowledgePage?.(page),
+    complete: owner.complete,
+    finish() {
+      const rowCount = owner.rowCount();
+      return {...owner.finish(), rowCount};
+    },
+    interrupt: owner.interrupt,
+  }) as Readonly<{ok: true; value: Completion & Readonly<{pages: readonly Page[]; rowCount: bigint}>}> |
+    Readonly<{ok: false; cause: unknown}>;
+  if (!result.ok) throw result.cause;
+  return result.value;
 }
 
 /// Read one bounded query and its locator chain at the Site. The MoonBit
