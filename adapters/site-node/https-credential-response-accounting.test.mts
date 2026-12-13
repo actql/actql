@@ -73,6 +73,19 @@ test('bounded original response reader charges the actual refusal byte before di
   assert.equal(resource.closeHttpsCredentialBinding(f.binding),'closed');
 });
 
+test('credential HTTPS accepts the exact response limit with and without byte observation', async t => {
+  for (const observed of [false, true]) {
+    const body = Buffer.alloc(64, 'x');
+    const f = await fixture(t, (_request, response) => response.end(body));
+    const lengths: number[] = [];
+    const result = await f.call(observed ? {observeResponseBytes: count => { lengths.push(count); }} : {});
+    assert.deepEqual(result.body, body);
+    assert.equal(lengths.reduce((total, count) => total + count, 0), observed ? body.length : 0);
+    assert.equal(f.claims(), 1);
+    assert.deepEqual(f.outcomes, ['succeeded']);
+  }
+});
+
 test('original binary response lengths and body remain exact through successful completion',async t=>{
   const body=Buffer.from('{"text":"東京"}');
   const f=await fixture(t,(request,response)=>{response.writeHead(200);response.end(body);});
@@ -324,7 +337,7 @@ function startOriginalReceive(response: FixtureResponse,
     syncBuiltinESMExports();
     pending = receive({
       hostname: 'fixture.invalid', path: '/read', method: 'GET',
-      requestBytes: 0, secret: 'fixture', headers: [],
+      requestBytes: 0, secret: 'fixture', headers: [], responseLimits: moon,
       ...(options.observeResponseBytes === undefined ? {} : {binding: {request: undefined}}),
       ...options,
     } as ReceiveOptions, code => {throw Object.assign(new Error(code), {code});});

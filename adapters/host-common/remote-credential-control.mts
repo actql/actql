@@ -9,7 +9,12 @@ export type CredentialHttpOutcome = Readonly<{
   redirected: boolean;
 }>;
 
-type CredentialHttpBindings = {
+export type CredentialHttpResponseLimits = Readonly<{
+  clientCredentialHttpResponseFitsLimit(received: bigint, limit: bigint): boolean;
+  clientCredentialHttpResponseReadSize(received: bigint, limit: bigint, quantum: number): number;
+}>;
+
+type CredentialHttpBindings = Partial<CredentialHttpResponseLimits> & {
   clientCredentialHttpAdmission(...fields: AdmissionFields): string;
   clientCredentialHttpHeaderCounts(requestCount: number, responseCount: number): string;
   clientCredentialHttpObserveResponseHeaders(names: readonly string[], raw: readonly string[]): unknown;
@@ -28,13 +33,15 @@ const admissions = new WeakMap<object, Readonly<{bindings: CredentialHttpBinding
 export function registerCredentialHttpAdmission<Control extends object>(control: Control, moon: unknown): Control {
   const {clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
     clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome,
-    clientCredentialHttpTextOriginalMatches} = (moon ?? {}) as Partial<CredentialHttpBindings>;
+    clientCredentialHttpTextOriginalMatches, clientCredentialHttpResponseFitsLimit,
+    clientCredentialHttpResponseReadSize} = (moon ?? {}) as Partial<CredentialHttpBindings>;
   if (typeof clientCredentialHttpAdmission === 'function' &&
       typeof clientCredentialHttpHeaderCounts === 'function' &&
       typeof clientCredentialHttpObserveResponseHeaders === 'function' &&
       typeof clientCredentialHttpOutcome === 'function') {
     const bindings = Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
-      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome, clientCredentialHttpTextOriginalMatches});
+      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome, clientCredentialHttpTextOriginalMatches,
+      clientCredentialHttpResponseFitsLimit, clientCredentialHttpResponseReadSize});
     admissions.set(control, Object.freeze({bindings, runtime: moon}));
   }
   return control;
@@ -51,6 +58,15 @@ export function credentialHttpAdmission(control: object) {
   if (admission === undefined) throw Object.assign(new Error('CredentialHttpAdmissionUnavailable'),
     {code: 'CredentialHttpAdmissionUnavailable'});
   return admission;
+}
+
+export function credentialHttpResponseLimits(admission: CredentialHttpBindings): CredentialHttpResponseLimits {
+  const {clientCredentialHttpResponseFitsLimit, clientCredentialHttpResponseReadSize} = admission;
+  if (typeof clientCredentialHttpResponseFitsLimit !== 'function' ||
+      typeof clientCredentialHttpResponseReadSize !== 'function') {
+    throw Object.assign(new Error('CredentialHttpAdmissionUnavailable'), {code: 'CredentialHttpAdmissionUnavailable'});
+  }
+  return {clientCredentialHttpResponseFitsLimit, clientCredentialHttpResponseReadSize};
 }
 
 type BigIntInput = Parameters<typeof BigInt>[0];

@@ -35,3 +35,11 @@ test "HTTP reply classification is independent of the backend" {
   assert_false(@connector_io.http_transfer_sizes_are_complete(200, 4L, -1L, 4L))
   assert_false(@connector_io.http_transfer_sizes_are_complete(200, 4L, 3L, 3L))
 }
+
+///|
+test "HTTP observed reads charge at most one byte beyond capacity" {
+  assert_eq(@connector_io.http_response_next_read_size(0L, 9L, 4), 4)
+  assert_eq(@connector_io.http_response_next_read_size(8L, 9L, 4), 2)
+  assert_eq(@connector_io.http_response_next_read_size(9L, 9L, 4), 1)
+  assert_eq(@connector_io.http_response_next_read_size(10L, 9L, 4), 0)
+}
