@@ -63,8 +63,6 @@ static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {
 #define ACTQL_LOCAL_SQLITE_READ_LAST_CLAIM "SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 ORDER BY ordinal DESC LIMIT 1"
 #define ACTQL_LOCAL_SQLITE_INSERT_CLAIM "INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)"
 #define ACTQL_LOCAL_SQLITE_ENSURE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX "CREATE INDEX IF NOT EXISTS actql_private_effect_result_recovery ON actql_records(record_key) WHERE namespace = 'effect_result_payload_owner' AND NOT (revision = 1 AND body = X'72657469726564')"
-#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_NAMESPACE "effect_result_payload_owner"
-#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY "SELECT record_key, revision, body, typeof(body) = 'blob' FROM main.actql_records INDEXED BY actql_private_effect_result_recovery WHERE namespace = 'effect_result_payload_owner' AND NOT (revision = 1 AND body = X'72657469726564') AND namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1"
 #define ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID 1095846992
 #define ACTQL_LOCAL_SQLITE_PUBLICATION_RESULTS_DIRECTORY "results"
 #define ACTQL_LOCAL_SQLITE_PUBLICATION_DATABASE_FILE ".actql-publication.sqlite3"

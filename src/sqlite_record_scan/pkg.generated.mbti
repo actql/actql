@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/sqlite_record_scan"
+
+// Values
+pub const SUBMISSION_NAMES_NAMESPACE : String = "client_submission_names"
+
+// Errors
+
+// Types and methods
+pub(all) struct Header {
+  revision : Int64
+  body_bytes : Int64
+}
+
+pub(all) enum RowIssue {
+  InvalidRecord
+  OriginalChanged
+  BodyTooLarge
+}
+
+pub(all) enum Scan {
+  Read(Int64?)
+  Observe
+  CopyOriginal(Int64, Int64)
+}
+pub fn Scan::observes_only(Self) -> Bool
+pub fn Scan::select(Self, String) -> Selection
+pub fn Scan::validate_row(Self, Int64, Int32, Header, Bool, Bool) -> Result[Unit, RowIssue]
+
+pub(all) struct Selection {
+  sql : String
+  reuse : Bool
+}
+
+// Type aliases
+
+// Traits
