@@ -8,17 +8,24 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {inspect} from 'node:util';
-import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
+import {setTimeout as delay} from 'node:timers/promises';
+import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, explainRunObservationFailure, formatRunObservationFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
+import {canonicalJson} from '../../packages/sdk/host-port.mjs';
+import {clientHostOperations, validClientBody} from '../../packages/client-wire/index.mjs';
 import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
+import type {createClientHttpHandler} from './client-http.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
   completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
   intentConflictPhase?: 'ready' | 'not_accepted';
+  runObservation?: true; queryLanguage?: 'sql' | 'aql';
+  unsupportedWrite?: string;
+  invalidOperationInput?: {name: string; program: Parameters<Awaited<ReturnType<typeof connect>>['start']>[0]; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
   output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
@@ -63,6 +70,13 @@ const lookupFaultNames = ['lost', 'future', 'malformed', 'foreign', 'wire'] as c
 type LookupFault = typeof lookupFaultNames[number];
 let lookupFault: LookupFault | undefined;
 let operations = 0;
+let deniedOperation: string | undefined;
+let dropStatus = false;
+let performLocal: ReturnType<typeof createNodeInProcessClientHost>['perform'] | undefined;
+const denyObservation = <Input extends {operation: string}, Result>(
+  original: (input: Input) => Result,
+) => (input: Input): Result | false =>
+  deniedOperation === input.operation ? false : original(input);
 
 function changedLookup(original: unknown) {
   assert(original !== null && typeof original === 'object' && 'attempt' in original &&
@@ -77,6 +91,7 @@ function changedLookup(original: unknown) {
 }
 
 const ingressModule = new URL('./in-process-client.mjs', import.meta.url);
+const httpModule = new URL('./client-http.mjs', import.meta.url);
 const readerModule = new URL('../connectors/local/site/root-payload-reader.mjs', import.meta.url);
 const accessModule = new URL('./local-result-authorization.mjs', import.meta.url);
 // Observe the real reader and refuse the same original authorization when
@@ -86,10 +101,13 @@ const fixture = globalThis as typeof globalThis & {[fixtureKey]?: object};
 fixture[fixtureKey] = {
   createNodeInProcessClientHost(original: typeof createNodeInProcessClientHost): typeof createNodeInProcessClientHost {
     return (...args) => {
-      const installed = original(...args);
+      const [options, ...dependencies] = args;
+      const installed = original({...options, authorizeConnection: denyObservation(options.authorizeConnection)}, ...dependencies);
+      if (unsupportedWrite !== undefined) performLocal = installed.perform;
       return Object.freeze({async perform(...input: Parameters<typeof installed.perform>) {
         operations++;
         const reply = await installed.perform(...input);
+        if (dropStatus && input[0] === 'status') throw new Error('InjectedRunObservationLoss');
         if (lookupFault !== undefined && input[0] === 'delivery-attempt') {
           if (lookupFault === 'lost') throw new Error('InjectedDeliveryLookupLoss');
           return changedLookup(reply) as typeof reply;
@@ -114,6 +132,9 @@ fixture[fixtureKey] = {
         }}) as typeof reply;
       }});
     };
+  },
+  createClientHttpHandler(original: typeof createClientHttpHandler): typeof createClientHttpHandler {
+    return options => original({...options, authorizeConnection: denyObservation(options.authorizeConnection)});
   },
   prepareLocalPayloadReader(original: typeof prepareLocalPayloadReader): typeof prepareLocalPayloadReader {
     return (...args) => {
@@ -167,8 +188,11 @@ function replacement(module: URL, name: string) {
 }
 const mapped = new Map([[readerModule.href, replacement(readerModule, 'prepareLocalPayloadReader')],
   [accessModule.href, replacement(accessModule, 'createLocalReadAuthorizations')]]);
-if ((terminator !== undefined || lookupFailures || deliveryObservation !== undefined) && entrance === 'local') {
+if ((terminator !== undefined || lookupFailures || deliveryObservation !== undefined || runObservation || queryLanguage || unsupportedWrite) && entrance === 'local') {
   mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
+}
+if ((runObservation || queryLanguage) && entrance === 'https') {
+  mapped.set(httpModule.href, replacement(httpModule, 'createClientHttpHandler'));
 }
 const hook = registerHooks({resolve(specifier, context, next) {
   const resolved = next(specifier, context);
@@ -251,6 +275,9 @@ try {
     host = await openInstalledRemoteHttpHost({...installation, authenticate: () => principalId});
     server = createServer({key, cert}, (request, response) => {
       operations++;
+      if (dropStatus && request.url?.endsWith('/status')) {
+        response.end = () => {response.destroy(); return response;};
+      }
       if (lookupFault !== undefined && request.url?.endsWith('/delivery-attempt')) {
         const end = response.end.bind(response);
         response.end = (body?: string | Uint8Array | (() => void), ...args: unknown[]) => {
@@ -374,6 +401,135 @@ try {
         finalExplanation: explainReadFailure(failure)};
       await writeFile(output, JSON.stringify({pid: process.pid, ref: run.ref, submissionRef: request, attemptId: id,
         observed, originalAdmission, endpoint: endpoint ?? 'actql:embedded', diagnostics, counts: counts(), admissions: before}));
+    }
+  } else if (unsupportedWrite !== undefined) {
+    const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
+    const submissionRef = client.newSubmission({nonce: unsupportedWrite});
+    const intent = {kind: 'program', input: program, parameters: null} as const;
+    const intentCid = 'sha256:' + createHash('sha256').update(canonicalJson({
+      intent, version: 'actql-submitted-intent/0.1'}, {dataKeys: true})).digest('hex');
+    const mode = entrance === 'local' ? 'local' : 'remote';
+    const body = {...intent, intentCid, submissionRef, connection: {mode, owner: mode, consentRefs: [], runners: []},
+      attemptRef: {operation: 'submit', attemptId: `unexposed-${unsupportedWrite}`}};
+    assert.equal(clientHostOperations.includes(unsupportedWrite as never), false);
+    assert.equal(validClientBody('submit-intent', body), true);
+    assert.equal(validClientBody(unsupportedWrite as never, body), false);
+    let reply, problem;
+    if (entrance === 'local') {
+      assert(performLocal);
+      try {reply = await performLocal(unsupportedWrite as never, body);}
+      catch (cause) {problem = (cause as ClientError).code;}
+    } else {
+      const response = await fetch(new URL(`actql/client/0.1/${unsupportedWrite}`, endpoint), {
+        method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer fixture-token'},
+        body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
+      });
+      reply = await response.json();
+      problem = reply.code;
+    }
+    const database = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      const count = database.prepare('SELECT COUNT(*) AS n FROM actql_records WHERE namespace = ?');
+      const runs = count.get('client_runs')?.n;
+      const intents = count.get('client_submitted_intents')?.n;
+      const untouched = counts();
+      const run = await client.start(program, {submissionRef});
+      const terminal = await run.wait();
+      const rows = await run.result('answer').all();
+      await writeFile(output, JSON.stringify({problem, untouched, runs, intents, terminal, rows, counts: counts(),
+        noOutcome: getSubmissionOutcome(reply) === undefined, definitions: admissions().definitions}));
+    } finally {database.close();}
+  } else if (invalidOperationInput) {
+    const {name, program, parameters, validParameters} = invalidOperationInput;
+    const submissionRef = client.newSubmission({nonce: `invalid-${name}`});
+    let error: unknown;
+    try {await client.start(program, {submissionRef, parameters});}
+    catch (cause) {error = cause;}
+    const outcome = getSubmissionOutcome(error);
+    const retained = await client.lookupSubmission(submissionRef);
+    const database = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      const count = database.prepare('SELECT COUNT(*) AS n FROM actql_records WHERE namespace = ?');
+      const before = counts();
+      const runs = count.get('client_runs')?.n;
+      const valid = validParameters === undefined ? undefined : await client.start(program, {parameters: validParameters});
+      const accepted = valid === undefined ? undefined : await valid.wait();
+      await writeFile(output, JSON.stringify({clientError: error instanceof ClientError,
+        code: (error as ClientError | undefined)?.code, outcome, retained, counts: before,
+        runs, accepted, after: counts(), acceptedRuns: count.get('client_runs')?.n}));
+    } finally {database.close();}
+  } else if (runObservation || queryLanguage) {
+    function capture(failure: unknown) {
+      const view = explainRunObservationFailure(failure);
+      const error = failure as {code?: string; cause?: {code?: string}};
+      const code = error?.code;
+      const causeCode = error?.cause?.code;
+      const presentation = (['text', 'html', 'json'] as const).map(format =>
+        ({format, value: formatRunObservationFailure(failure, {format})}));
+      const localized = formatRunObservationFailure(failure, {format: 'json', locale: 'ja'});
+      const copied = {...failure as object};
+      const withoutCustody = explainRunObservationFailure(copied) === undefined &&
+        formatRunObservationFailure(copied) === undefined && getSubmissionInput(copied) === undefined;
+      const description = inspect({error, view}, {showHidden: true, depth: 8});
+      const clientError = failure instanceof ClientError;
+      if (failure instanceof Error) Object.assign(failure,
+        {message: 'Succeeded', kind: 'success', next: {operation: 'submit'}});
+      return {view, code, causeCode, presentation, localized, withoutCustody, clientError, description,
+        afterEdit: explainRunObservationFailure(failure)};
+    }
+
+    if (queryLanguage) {
+      const text = 'SELECT 1 AS id';
+      deniedOperation = 'wait';
+      const query = client[queryLanguage](text, undefined, {
+        submissionRef: client.newSubmission({nonce: `original-query-${queryLanguage}`}),
+      });
+      let failure;
+      try { await query; } catch (cause) {failure = cause;}
+      const before = operations;
+      const beforeRecovery = counts();
+      const input = getSubmissionInput(failure);
+      const captured = capture(failure);
+      assert(failure instanceof ClientError);
+      const execution = (failure as ClientError & {execution: Awaited<ReturnType<typeof client.attach>>}).execution;
+      assert(execution);
+      await assert.rejects(Promise.resolve(query), cause => cause === failure);
+      await assert.rejects(query.all(), cause => cause === failure);
+      const after = operations;
+      deniedOperation = undefined;
+      const terminal = await execution.wait();
+      const rows = await execution.result('main').all();
+      await writeFile(output, JSON.stringify({ref: execution.ref, requestId: query.requestId, input, captured,
+        before, after, beforeRecovery, terminal, rows, counts: counts(), definitions: admissions().definitions,
+        afterRecovery: explainRunObservationFailure(failure)}));
+    } else {
+      const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
+      const run = await client.start(program);
+      await run.wait();
+      const deadline = AbortSignal.timeout(5000);
+      let terminal = await run.status({signal: deadline});
+      while (terminal.control?.physical_stop !== 'confirmed') {
+        await delay(10, undefined, {signal: deadline});
+        terminal = await run.status({signal: deadline});
+      }
+      const before = counts();
+      const retained = [];
+      for (const [operation, loss] of [['status', true], ['status', false], ['wait', false], ['reconcile', false]] as const) {
+        dropStatus = loss;
+        deniedOperation = loss ? undefined : operation;
+        let failure;
+        try {await run[operation]();} catch (cause) {failure = cause;}
+        const sent = operations;
+        const captured = capture(failure);
+        retained.push({operation, loss, failure, captured, sent, formatted: operations, counts: counts()});
+      }
+      dropStatus = false;
+      deniedOperation = undefined;
+      const restored = await run.status();
+      const rows = await run.result('answer').all();
+      await writeFile(output, JSON.stringify({ref: run.ref, terminal, restored, rows, before, counts: counts(),
+        definitions: admissions().definitions, observations: retained.map(({failure, ...value}) =>
+          ({...value, afterRecovery: explainRunObservationFailure(failure)}))}));
     }
   } else if (intentConflictPhase !== undefined) {
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
