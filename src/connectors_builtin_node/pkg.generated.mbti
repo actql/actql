@@ -240,6 +240,8 @@ pub fn client_commit_node_resumed_effect_publication(ClientNodeRetainedEffectPub
 
 pub fn client_commit_recovered_node_direct_model_stop(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, ClientNodeStoppedModelSettlement?, @run_publication_host.ClientLocalNodeModelJournalOriginal, FixedArray[ClientNodeRecoveredModelScope], String, (Int64) -> Bool, () -> Unit, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[Bool, @journal.HostError]
 
+pub fn client_complete_effect_run_publication(@run_publication_js.JsEffectRunCompletionValue, () -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue], (@run_publication_js.JsEffectRunCompletionValue) -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]
+
 pub fn client_complete_node_content_evidence_startup(@journal.WriteRows, ClientNodeLocalJournalInstallation, Bytes) -> Result[Unit, @journal.HostError]
 
 pub fn client_complete_node_source_capture_retirement(ClientNodeSourceCaptureRetirement) -> Result[Unit, @journal.HostError]
