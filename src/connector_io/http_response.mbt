@@ -1,0 +1,65 @@
+///|
+pub(all) enum HttpCompletion {
+  Complete
+  Interrupted
+  Expired
+  Failed
+}
+
+///|
+pub(all) enum HttpResponseIssue {
+  CapacityExceeded
+  Cancelled
+  DeadlineExpired
+  TransportFailed
+  Rejected(Int32)
+  InvalidUtf8
+}
+
+///|
+pub fn http_response_fits_limit(received : Int64, limit : Int64) -> Bool {
+  received <= limit
+}
+
+///|
+pub fn classify_http_completion(
+  completion : HttpCompletion,
+  response_overflowed : Bool,
+) -> Result[Unit, HttpResponseIssue] {
+  if response_overflowed {
+    return Err(CapacityExceeded)
+  }
+  match completion {
+    Complete => Ok(())
+    Interrupted => Err(Cancelled)
+    Expired => Err(DeadlineExpired)
+    Failed => Err(TransportFailed)
+  }
+}
+
+///|
+pub fn http_transfer_sizes_are_complete(
+  status : Int32,
+  received : Int64,
+  uploaded : Int64,
+  downloaded : Int64,
+) -> Bool {
+  200 <= status &&
+  status <= 599 &&
+  uploaded >= 0L &&
+  downloaded >= 0L &&
+  downloaded == received
+}
+
+///|
+pub fn decode_http_200_body(
+  status : Int32,
+  body : () -> BytesView,
+) -> Result[String, HttpResponseIssue] {
+  if status != 200 {
+    return Err(Rejected(status))
+  }
+  Ok(@utf8.decode(body())) catch {
+    _ => Err(InvalidUtf8)
+  }
+}

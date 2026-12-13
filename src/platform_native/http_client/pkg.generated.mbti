@@ -102,6 +102,7 @@ pub(all) struct NativeHttpResponse {
   body : Bytes
   headers : Array[@connector_io.CredentialObservedHeader]
 }
+pub fn NativeHttpResponse::decode_ok_body(Self) -> Result[String, @connector_io.HttpResponseIssue]
 
 // Type aliases
 

@@ -31,11 +31,11 @@ fn exchange(
     Ok(value) => value
     Err(issue) => return Err(persist_unknown(journal, record, Http(issue)))
   }
-  if physical.status != 200 {
-    return Err(persist_unknown(journal, record, HttpStatus(physical.status)))
-  }
-  let response_text = @utf8.decode(physical.body) catch {
-    _ => return Err(persist_unknown(journal, record, InvalidUtf8))
+  let response_text = match physical.decode_ok_body() {
+    Ok(value) => value
+    Err(Rejected(status)) =>
+      return Err(persist_unknown(journal, record, HttpStatus(status)))
+    Err(_) => return Err(persist_unknown(journal, record, InvalidUtf8))
   }
   let response = match
     @remote.admit_remote_dispatch_response_json(response_text, request, kind) {
@@ -128,11 +128,10 @@ pub fn poll_site_operation(
     }
     return Err(Protocol(@remote.InvalidDispatch))
   }
-  if physical.status != 200 {
-    return Err(HttpStatus(physical.status))
-  }
-  let response_text = @utf8.decode(physical.body) catch {
-    _ => return Err(InvalidUtf8)
+  let response_text = match physical.decode_ok_body() {
+    Ok(value) => value
+    Err(Rejected(status)) => return Err(HttpStatus(status))
+    Err(_) => return Err(InvalidUtf8)
   }
   match @remote.admit_remote_site_poll_operation_json(response_text) {
     Ok(value) => Ok(Some(value))

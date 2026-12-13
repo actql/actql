@@ -14,6 +14,8 @@ pub fn admit_credential_request_headers(Array[(String, String)]) -> Result[Unit,
 
 pub fn classify_credential_http_outcome(Method, CredentialHttpEvidence) -> CredentialHttpOutcome
 
+pub fn classify_http_completion(HttpCompletion, Bool) -> Result[Unit, HttpResponseIssue]
+
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, (Double, String)?, () -> (Array[(String, String)], Array[String])) -> Result[CredentialRequestTarget, CredentialHttpAdmissionIssue]
 
 pub fn credential_http_header_counts(Int32, Int32) -> Result[Unit, CredentialHttpAdmissionIssue]
@@ -32,7 +34,13 @@ pub fn credential_request_target(String) -> CredentialRequestTarget?
 
 pub fn credential_response_header_names(Array[String]) -> CredentialResponseHeaderNames?
 
+pub fn decode_http_200_body(Int32, () -> BytesView) -> Result[String, HttpResponseIssue]
+
+pub fn http_response_fits_limit(Int64, Int64) -> Bool
+
 pub fn http_status_succeeded(Int32) -> Bool
+
+pub fn http_transfer_sizes_are_complete(Int32, Int64, Int64, Int64) -> Bool
 
 pub fn reserved_credential_header(String) -> Bool
 
@@ -88,6 +96,22 @@ pub fn CredentialResponseHeaderNames::capture(Self) -> CredentialResponseHeaderC
 pub fn CredentialResponseHeaderNames::names(Self) -> Array[String]
 pub fn CredentialResponseHeaderNames::observe(Self, Array[(Int32, String)]) -> Array[CredentialObservedHeader]?
 pub fn CredentialResponseHeaderNames::observe_fields(Self, Array[(String, String)]) -> Array[CredentialObservedHeader]?
+
+pub(all) enum HttpCompletion {
+  Complete
+  Interrupted
+  Expired
+  Failed
+}
+
+pub(all) enum HttpResponseIssue {
+  CapacityExceeded
+  Cancelled
+  DeadlineExpired
+  TransportFailed
+  Rejected(Int32)
+  InvalidUtf8
+}
 
 pub(all) enum Method {
   Get

@@ -969,18 +969,51 @@ pub fn Client::poll_measured_bearer_post(
   wait_milliseconds~ : Int32 = 0,
 ) -> Result[NativeHttpResponse?, NativeHttpIssue] {
   guard sizes.length() == 2 else { return Err(InvalidRequest) }
-  self.project_bearer_poll(
+  let result = self.project_bearer_poll(
     client_poll_measured_bearer_post_ffi(self, wait_milliseconds, sizes),
   )
+  match result {
+    Ok(Some(response)) if @io.http_transfer_sizes_are_complete(
+        response.status,
+        response.body.length().to_int64(),
+        sizes[0],
+        sizes[1],
+      ) => ()
+    _ => {
+      sizes[0] = -1L
+      sizes[1] = -1L
+    }
+  }
+  result
 }
 
 ///|
+// The poll stub publishes the original libcurl code (or local event) only
+// after physical retirement. The other bits carry independent observations.
 fn Client::project_bearer_poll(
   self : Client,
   status : Int32,
 ) -> Result[NativeHttpResponse?, NativeHttpIssue] {
-  match status {
-    0 =>
+  if (status & 0x10000) == 0 {
+    return if status == 8 {
+      Ok(None)
+    } else {
+      Err(bearer_request_issue(self, status))
+    }
+  }
+  let code = status & 0xffff
+  let completion : @io.HttpCompletion = match code {
+    0 => Complete
+    42 | 0x101 => Interrupted // CURLE_ABORTED_BY_CALLBACK or local interruption
+    28 | 0x102 => Expired // CURLE_OPERATION_TIMEDOUT or local deadline
+    _ => Failed
+  }
+  match
+    @io.classify_http_completion(
+      completion,
+      code < 0x100 && (status & 0x20000) != 0,
+    ) {
+    Ok(_) =>
       Ok(
         Some({
           status: client_status_ffi(self),
@@ -988,8 +1021,10 @@ fn Client::project_bearer_poll(
           headers: [],
         }),
       )
-    8 => Ok(None)
-    status => Err(bearer_request_issue(self, status))
+    Err(CapacityExceeded) => Err(CapacityExceeded)
+    Err(Cancelled) => Err(Cancelled)
+    Err(DeadlineExpired) => Err(DeadlineExpired)
+    Err(_) => Err(bearer_request_issue(self, -1))
   }
 }
 
