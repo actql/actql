@@ -97,8 +97,9 @@ const moon = process.env.ACTQL_MOON ?? (process.env.MOON_HOME ? join(process.env
 const roster: {
   readonly namespaces: readonly {readonly name: string; readonly formatBinding?: string}[];
   readonly nativeBootstrap: readonly string[];
+  readonly checkpointLinkedPage: Readonly<{extent: string; bodies: string}>;
   readonly recordPoint: Readonly<Record<'observeRecord' | 'observeSingletonRecord' |
-    'copyExactRecord' | 'copyExactSingletonRecord' | 'observeNextRecord' | 'copyExactNextRecord', string>>;
+    'copyExactRecord' | 'copyExactSingletonRecord' | 'observeNextRecord' | 'copyExactNextRecord' | 'matchExactRecord', string>>;
 } = JSON.parse(execFileSync(moon, ['run', '--target', 'js', '--frozen', 'src/cmd/local_sqlite_format'], {
   cwd: fileURLToPath(root), encoding: 'utf8',
 }));
@@ -200,7 +201,7 @@ const storage = {
   copyExactRecord: roster.recordPoint.copyExactRecord,
   copyExactSingletonRecord: roster.recordPoint.copyExactSingletonRecord,
   copyExactNextRecord: roster.recordPoint.copyExactNextRecord,
-  matchExactRecord: 'SELECT 1 FROM main.actql_records WHERE ' + sameRecord,
+  matchExactRecord: roster.recordPoint.matchExactRecord,
   removeExactRecord: 'DELETE FROM main.actql_records WHERE ' + sameRecord,
   insertRecord,
   insertRecordIfAbsent: insertRecord + ` ON CONFLICT(${definition.keyColumns.records.join(', ')}) DO NOTHING`,
@@ -349,41 +350,7 @@ const readPendingContent = `SELECT record_key, CASE WHEN length(body) <= ? THEN 
   `INDEXED BY ${pendingContentIndex.name} WHERE ${pendingContent} AND record_key >= ? ORDER BY record_key LIMIT 1`;
 const readPendingEffectHoldings = `SELECT record_key FROM main.${pendingEffectHoldingIndex.table} INDEXED BY ${pendingEffectHoldingIndex.name} ` +
   `WHERE ${pendingEffectHolding} AND record_key > ? ORDER BY record_key LIMIT ?`;
-// The first link is the Run. The page key ends in the Checkpoint CID, so its
-// companion rows can use the same page read through their primary-key range.
-const pendingCheckpointPage = `WITH checkpoint_links AS (
-SELECT p.record_key, p.revision, p.body AS pointer, link.key AS position,
-  o.namespace AS owner_namespace, o.record_key AS owner_key,
-  o.revision AS owner_revision, o.body AS owner_body
-FROM (
-  SELECT record_key, revision, body FROM main.${pendingContentIndex.table}
-  WHERE namespace = ? AND record_key > ? ORDER BY record_key LIMIT ?
-) AS p
-LEFT JOIN json_each(CASE WHEN length(p.body) <= 4096 AND json_valid(CAST(p.body AS TEXT))
-  THEN CASE WHEN json_array_length(CAST(p.body AS TEXT)) BETWEEN 1 AND 5 THEN CAST(p.body AS TEXT) END END) AS link
-LEFT JOIN main.${pendingContentIndex.table} AS o
-  ON o.namespace = CASE WHEN link.type = 'array' THEN json_extract(link.value, '$[0]') END
- AND o.record_key = CASE WHEN link.type = 'array' THEN json_extract(link.value, '$[1]') END
-), checkpoint_rows AS (
-  SELECT * FROM checkpoint_links
-  UNION ALL
-  SELECT p.record_key, p.revision, NULL, 5,
-    e.namespace, e.record_key, e.revision, e.body
-  FROM checkpoint_links AS p
-  JOIN main.${pendingContentIndex.table} AS e ON e.namespace = '${formatNamespace('EffectLedgerEntries')}'
-    AND e.record_key >= p.owner_key || '/' || substr(p.record_key, -71) || '/'
-    AND e.record_key < p.owner_key || '/' || substr(p.record_key, -71) || '0'
-  WHERE p.position = 0 AND p.owner_namespace = '${runDefinition.namespace}'
-)`;
-const pendingCheckpointExtent = `${pendingCheckpointPage}
-SELECT count(*) AS rows, count(owner_key) AS owners,
-  coalesce(sum(length(CAST(record_key AS BLOB)) + coalesce(length(pointer), 0) +
-               length(CAST(owner_namespace AS BLOB)) +
-               length(CAST(owner_key AS BLOB)) + length(owner_body)), 0) AS bytes
-FROM checkpoint_rows`;
-const pendingCheckpointBodies = `${pendingCheckpointPage}
-SELECT record_key, revision, pointer, owner_namespace, owner_key, owner_revision, owner_body
-FROM checkpoint_rows ORDER BY record_key, position, owner_key`;
+const {extent: pendingCheckpointExtent, bodies: pendingCheckpointBodies} = roster.checkpointLinkedPage;
 const {journalMode, lockingMode, synchronous} = connectionProfile;
 if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
   throw new Error('Invalid Local SQLite connection profile');

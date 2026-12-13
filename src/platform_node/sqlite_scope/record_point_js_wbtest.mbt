@@ -2,7 +2,7 @@
 test "record key scans prepare once per projection across SQLite Read loans" {
   let database = record_scan_test_database()
   let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
-  let points = client_bind_node_sqlite_record_points(database, "SELECT 1")
+  let points = client_bind_node_sqlite_record_points(database)
   let expired = Ref(None)
   let pages = []
   let prepares = []
@@ -52,7 +52,7 @@ test "record key scans prepare once per projection across SQLite Read loans" {
 test "Relation Sample points retain ordinal and port selection with funded receipt-only reads" {
   let database = sample_point_test_database()
   let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
-  let points = client_bind_node_sqlite_record_points(database, "SELECT 1")
+  let points = client_bind_node_sqlite_record_points(database)
   let run = "sha256:" + "a".repeat(64)
   let first = "sha256:" + "b".repeat(64)
   let second = "sha256:" + "c".repeat(64)

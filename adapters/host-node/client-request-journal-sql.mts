@@ -2,7 +2,7 @@
 import {types as utilTypes} from 'node:util';
 import {closeSync, constants, fstatSync, lstatSync, openSync} from 'node:fs';
 import {DatabaseSync, type DatabaseSyncOptions, type StatementSync, type SQLOutputValue} from 'node:sqlite';
-import {createSqliteTransaction, throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
+import {createSqliteTransaction, nodeSqliteBatchBlobSlots, throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {closeOriginalSqliteFile, type SqliteFileOriginal} from '../host-common/sqlite-format-inspection.mjs';
 import {openClientObservationStorage} from './client-observation-journal.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat}
@@ -288,7 +288,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
     if ([get, run, iterate].some(method => typeof method !== 'function')) {
       fail('ClientRequestJournalSqlUnavailable');
     }
-    const blobSlots = localSqliteBlobBindings.get(sql);
+    const blobSlots = localSqliteBlobBindings.get(sql) ?? nodeSqliteBatchBlobSlots(sql);
     const evidenceRead = publication && sql === localSqlitePublicationFormat.readEvidenceForScope;
     const configure = (setMode: (enabled: boolean) => void, allowed: boolean, enabled: boolean) => {
       beginOperation();
@@ -419,6 +419,12 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
       return undefined;
     },
     database: Object.freeze({
+    readBatchLimits() {
+      if (executionLimits === undefined) return undefined;
+      return [executionLimits.maxParameters, executionLimits.maxParameterBytes, limits.maxSqlBytes,
+        limits.maxPreparedStatements, prepared, limits.maxTotalSqlBytes, retainedSqlBytes];
+    },
+    hasPreparedSql(sql: string) { return statementsBySql?.has(sql) === true; },
     prepare(sql: string) {
       beginOperation();
       try {

@@ -1,5 +1,5 @@
 import type {SQLOutputValue} from 'node:sqlite';
-import {bindNodeSqliteRecordPoints, type NodeSqliteReadTarget, type NodeSqliteRecordHeader, type NodeSqliteRecordLoan,
+import {bindNodeSqliteRecordPoints, type NodeSqliteExactRecord, type NodeSqliteReadTarget, type NodeSqliteRecordHeader, type NodeSqliteRecordLoan,
   type NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import type {LocalSqliteStoreRole} from './local-sqlite-format-inspection.mjs';
@@ -47,7 +47,7 @@ export function localSqliteNativeArguments(sql: string, values: LocalSqliteOpera
 type RecordKey = Readonly<{namespace: string; key: string}>;
 type ReadTarget = Readonly<{kind: NodeSqliteReadTarget; key: RecordKey}>;
 type RecordHeader = NodeSqliteRecordHeader;
-type ExactRecord = Readonly<{key: RecordKey; revision: bigint; body: Uint8Array}>;
+type ExactRecord = NodeSqliteExactRecord;
 type Capacity = Readonly<{bytes: bigint; objects: bigint}>;
 type NamespaceUsage = Capacity & Readonly<{reservations: bigint}>;
 type PublicationEvidenceInventory = Readonly<{rows: bigint; bodyBytes: bigint}>;
@@ -87,7 +87,7 @@ export function prepareLocalSqliteStoreUsage(database: LocalSqlitePointConnectio
 export function prepareLocalSqliteRecordRows(
   database: LocalSqliteConnection, role?: LocalSqliteStoreRole,
 ) {
-  const points = bindNodeSqliteRecordPoints(database, format.matchExactRecord);
+  const points = bindNodeSqliteRecordPoints(database);
   const loans = new WeakMap<object, Readonly<{currentScope(): object; write: boolean}>>();
   const current = (rows: object, writeRequested = false) => {
     const loan = loans.get(rows);
@@ -104,7 +104,6 @@ export function prepareLocalSqliteRecordRows(
   };
   let locateRunDefinition: LocalSqliteStatement | undefined;
   let readPublicationEvidence: LocalSqliteStatement | undefined;
-  const matchExactRecord = points.exact;
   const insertRecord = database.prepare(format.insertRecord);
   const replaceRecord = database.prepare(format.replaceRecord);
   const insertRecordIfAbsent = database.prepare(format.insertRecordIfAbsent);
@@ -156,10 +155,7 @@ export function prepareLocalSqliteRecordRows(
     },
     matchExact(rows: readonly ExactRecord[]): boolean {
       current(this);
-      for (const {key, revision, body} of rows) {
-        if (matchExactRecord.get(key.namespace, key.key, revision, body) === undefined) return false;
-      }
-      return true;
+      return points.matchExact(rows);
     },
     insert(key: RecordKey, body: Uint8Array): bigint {
       current(this, true);

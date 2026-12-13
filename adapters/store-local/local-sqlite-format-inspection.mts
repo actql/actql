@@ -1,7 +1,7 @@
 import {localSqliteNativeArguments, prepareLocalSqliteStoreUsage,
   type LocalSqliteConnection, type LocalSqlitePointConnection} from './local-sqlite-record-rows.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
-import {createSqliteTransaction, readNodeSqliteSingleton} from '../host-common/sqlite-transaction.mjs';
+import {createSqliteTransaction, matchNodeSqliteExactRows, readNodeSqliteSingleton} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat as format,
   localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 
@@ -159,10 +159,8 @@ export function assertLocalSqliteStoreProfile(
     if (Buffer.compare(body, expected) !== 0) fail();
   }
   if (profile.installationRows !== undefined) {
-    const match = database.prepare(format.matchExactRecord);
-    for (const {namespace, key, body} of profile.installationRows) {
-      if (match.get(namespace, key, 0n, body) === undefined) fail();
-    }
+    const originals = profile.installationRows.map(({namespace, key, body}) => ({key: {namespace, key}, revision: 0n, body}));
+    if (!matchNodeSqliteExactRows(database, originals)) fail();
   }
 }
 

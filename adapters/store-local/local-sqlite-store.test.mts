@@ -4,7 +4,7 @@ import fs, {copyFileSync, lstatSync, mkdtempSync, readdirSync, readFileSync, ren
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, type StatementSync} from 'node:sqlite';
 import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import {assertExistingLocalSqliteFormat} from './local-sqlite-format-inspection.mjs';
@@ -676,6 +676,53 @@ test('the original bounded journal connection admits only generated BLOB slots a
   assert.equal(after.ino, ino);
 });
 
+
+test('the actual journal groups exact guards within the original operand envelope', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-guard-batch-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  using probe = new DatabaseSync(':memory:');
+  const statementPrototype = Object.getPrototypeOf(probe.prepare('SELECT 1')) as StatementSync;
+  const get = statementPrototype.get;
+  const selects: string[] = [];
+  t.mock.method(statementPrototype, 'get', function(this: StatementSync, ...values: Parameters<StatementSync['get']>) {
+    if (this.sourceSQL === format.matchExactRecord || this.sourceSQL.startsWith('SELECT 1 WHERE NOT EXISTS (WITH guards')) {
+      selects.push(this.sourceSQL);
+    }
+    return Reflect.apply(get, this, values);
+  });
+  const original = ['blob', 'next'].map(key => ({
+    key: {namespace: 'data', key}, revision: 0n, body: Uint8Array.from({length: 48}, () => 97),
+  }));
+  for (const [maxParameterBytes, expectedSelects] of [[128, 1], [64, 2]] as const) {
+    const primary = createJournalPrimaryConnection(join(directory, String(maxParameterBytes) + '.sqlite3'), () => undefined);
+    try {
+      const maxDatabaseBytes = 1024 * 1024;
+      const limits = {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000};
+      const execution = {maxParameters: 8, maxParameterBytes, maxResultRows: 10};
+      const wal = boundedJournalWalFrames(100000, 0, maxDatabaseBytes);
+      const database = primary.open(limits, execution, wal);
+      boundJournalDatabaseExtent(database, maxDatabaseBytes, execution, wal, false, undefined,
+        primary.selectedSql!.prepareWalCheckpoint);
+      assert.equal(database.prepare('PRAGMA journal_mode = WAL').get()?.journal_mode, 'wal');
+      database.exec('PRAGMA synchronous = FULL');
+      const store = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed(rows) {
+        for (const {key, body} of original) rows.insert(key, body);
+        seedUsage(rows);
+        return undefined;
+      }});
+      store.read(rows => {
+        selects.length = 0;
+        assert.equal(rows.matchExact([]), true);
+        assert.equal(selects.length, 0);
+        assert.equal(rows.matchExact(original), true);
+        assert.equal(selects.length, expectedSelects);
+        selects.length = 0;
+        assert.equal(rows.matchExact([{...original[0]!, body: new Uint8Array(48)}, original[1]!]), false);
+        assert.equal(selects.length, 1);
+      });
+    } finally { primary.close(); }
+  }
+});
 
 test('a stamped WAL Read binds the original connection to the same snapshot as its selected rows', t => {
   const {path, database: peer} = fixture(t);

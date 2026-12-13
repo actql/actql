@@ -395,7 +395,6 @@ pub fn SqliteRecordWriteLoan::scan_pending_content(
 #export_name("clientBindNodeSqliteRecordPoints")
 pub fn client_bind_node_sqlite_record_points(
   database : SqliteDatabase,
-  exact_sql : String,
 ) -> SqlitePointBindings {
   let header = sqlite_prepare_record(
     database,
@@ -406,7 +405,7 @@ pub fn client_bind_node_sqlite_record_points(
     database,
     @batch.buffered_point_copy_sql(false),
   )
-  let exact = sqlite_prepare_record(database, exact_sql)
+  let exact = sqlite_prepare_record(database, @batch.select_exact_guards(1))
   let scan_header = sqlite_prepare_record(
     database,
     @batch.buffered_scan_header_sql(),
@@ -449,7 +448,6 @@ pub fn client_bind_node_sqlite_record_points(
     current,
   }
   sqlite_point_bindings(
-    exact,
     bind,
     (current, insert, replace, insert_if_absent, remove) => {
       records: bind(current),
@@ -474,6 +472,7 @@ pub fn client_bind_node_sqlite_record_points(
     (scope, namespace_name, key, revision, extent) => {
       custody.remember(scope, namespace_name, key, Key, key, revision, extent)
     },
+    guards => match_original_guards(database, exact, guards),
   )
 }
 
@@ -599,7 +598,6 @@ extern "js" fn sqlite_bytes_value(value : SqliteValue) -> Bytes = "(value) => va
 
 ///|
 extern "js" fn sqlite_point_bindings(
-  exact : SqliteStatement,
   bind : (() -> NodeSqliteLoanIdentity) -> SqliteRecordLoan,
   bind_write : (
     () -> NodeSqliteLoanIdentity,
@@ -611,4 +609,5 @@ extern "js" fn sqlite_point_bindings(
   observe : (NodeSqliteLoanIdentity, String, String, String) -> SqliteObservedHeader,
   copy : (NodeSqliteLoanIdentity, String, String, String, SqliteObservedHeader) -> Bytes,
   remember : (NodeSqliteLoanIdentity, String, String, SqliteValue, SqliteValue) -> SqliteObservedHeader,
-) -> SqlitePointBindings = "(exact, bind, bindWrite, observe, copy, remember) => ({exact, bind, bindWrite, observe, copy, remember})"
+  match_exact : (SqliteExactGuards) -> Bool,
+) -> SqlitePointBindings = "(bind, bindWrite, observe, copy, remember, matchExact) => ({bind, bindWrite, observe, copy, remember, matchExact})"

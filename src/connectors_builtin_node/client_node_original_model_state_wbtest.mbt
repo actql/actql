@@ -38,7 +38,6 @@ fn bind_original_model_state_test_points(
 ) -> @node_sqlite.SqlitePointBindings {
   @node_sqlite.client_bind_node_sqlite_record_points(
     original_model_state_sqlite_database(database),
-    "SELECT 1 FROM actql_records WHERE namespace=? AND record_key=? AND revision=? AND body=?",
   )
 }
 

@@ -4,6 +4,8 @@ package "actql/actql/sqlite_journal_batch"
 // Values
 pub const BATCH_SLOTS : Int32 = 32
 
+pub const EXACT_BINDINGS_PER_ROW : Int32 = 4
+
 pub const SUBMISSION_NAMES_NAMESPACE : String = "client_submission_names"
 
 pub fn buffered_point_copy_sql(Bool) -> String
@@ -16,9 +18,15 @@ pub fn buffered_scan_header_sql() -> String
 
 pub fn buffered_scan_keys_sql(Bool, Bool) -> String
 
+pub fn checkpoint_linked_page_sql(String, String) -> (String, String)
+
 pub fn[E] collect(Array[Target], Int64, () -> Result[Bool, E], (Int32) -> Int64?, () -> Bytes?, (String) -> E) -> Result[BatchResult, E]
 
+pub fn exact_guard_blob_slots(Int32) -> Array[Int32]
+
 pub fn select(Int32, Int32) -> String
+
+pub fn select_exact_guards(Int32) -> String
 
 // Errors
 

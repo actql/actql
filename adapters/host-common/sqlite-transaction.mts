@@ -37,11 +37,14 @@ export interface NodeSqliteRecordWriteLoan {
 type RecordStatement = ReturnType<LocalSqliteConnection['prepare']>;
 export type NodeSqliteRecordHeader = Readonly<{key: string; revision: bigint; bodyBytes: bigint}>;
 export type NodeSqliteReadTarget = 'key' | 'singleton' | 'after';
+export type NodeSqliteExactRecord = Readonly<{
+  key: Readonly<{namespace: string; key: string}>; revision: bigint; body: Uint8Array;
+}>;
 export type NodeSqliteRecordBindings = Readonly<{
-  exact: RecordStatement;
   observe(scope: object, namespace: string, key: string, target: NodeSqliteReadTarget): NodeSqliteRecordHeader | undefined;
   copy(scope: object, namespace: string, key: string, target: NodeSqliteReadTarget, header: NodeSqliteRecordHeader): Uint8Array;
   remember(scope: object, namespace: string, key: string, revision: unknown, extent: unknown): NodeSqliteRecordHeader;
+  matchExact(rows: readonly NodeSqliteExactRecord[]): boolean;
   bind(loan: SqliteLoan): NodeSqliteRecordLoan;
   bindWrite(loan: SqliteLoan, insert: RecordStatement, replace: RecordStatement,
     insertIfAbsent: RecordStatement, remove: RecordStatement): NodeSqliteRecordWriteLoan;
@@ -63,7 +66,9 @@ type NodeSqliteRuntime = Readonly<{
   }>;
   clientBindNodeSqliteScope(database: StampedDatabase, current: () => undefined,
     physical: () => undefined, stamped: boolean): NodeSqliteScope;
-  clientBindNodeSqliteRecordPoints(database: StampedDatabase, exact: string): NodeSqliteRecordBindings;
+  clientBindNodeSqliteRecordPoints(database: StampedDatabase): NodeSqliteRecordBindings;
+  clientNodeSqliteBatchBlobSlots(sql: string): readonly number[];
+  clientMatchNodeSqliteExactRows(database: LocalSqlitePointConnection, rows: readonly NodeSqliteExactRecord[]): boolean;
   clientReadNodeSqliteSingleton(database: LocalSqlitePointConnection, namespace: string, key: string,
     maxBodyBytes: bigint, admit: (revision: bigint, bytes: bigint) => boolean, fail: () => never): Uint8Array;
 }>;
@@ -98,9 +103,19 @@ export function bindNodeSqliteScope(database: StampedDatabase, current: () => un
   return ownerRuntime.clientBindNodeSqliteScope(database, current, physical, stamped);
 }
 
-export function bindNodeSqliteRecordPoints(database: StampedDatabase, exact: string) {
+export function bindNodeSqliteRecordPoints(database: StampedDatabase) {
   ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
-  return ownerRuntime.clientBindNodeSqliteRecordPoints(database, exact);
+  return ownerRuntime.clientBindNodeSqliteRecordPoints(database);
+}
+
+export function matchNodeSqliteExactRows(database: LocalSqlitePointConnection, rows: readonly NodeSqliteExactRecord[]) {
+  ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return ownerRuntime.clientMatchNodeSqliteExactRows(database, rows);
+}
+
+export function nodeSqliteBatchBlobSlots(sql: string): readonly number[] {
+  ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return ownerRuntime.clientNodeSqliteBatchBlobSlots(sql);
 }
 
 export function readNodeSqliteSingleton(database: LocalSqlitePointConnection, namespace: string, key: string,
