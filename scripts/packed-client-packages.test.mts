@@ -55,6 +55,19 @@ test('packed read-opening uses installed Host and Effect exports for the emitted
     "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
 });
 
+test('packed read-opening uses the installed facility metadata for standalone comparisons', async () => {
+  const repository = fileURLToPath(new URL('../', import.meta.url));
+  const path = 'adapters/host-node/client-request-journal.mjs';
+  const module = 'adapters/host-node/host-journal-facility-fields.cjs';
+  const installedHost = join(repository, '_build', 'installed-local-node');
+  const rewrite = readOpeningImportRewriter(repository, path, installedHost);
+  const source = await readFile(join(repository, path), 'utf8');
+  const imported = source.split('\n').find(line => line === "import './host-journal-facility-fields.cjs';");
+  assert(imported);
+  assert(!rewrite.support.includes(module), 'package-owned metadata must not be copied');
+  assert.equal(rewrite(imported), `import '${pathToFileURL(join(installedHost, module)).href}';`);
+});
+
 test('packed fixture support follows unnamed transitive helpers without copying product modules', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-packed-fixture-graph-'));
   t.after(() => rm(root, {recursive: true, force: true}));

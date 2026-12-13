@@ -124,26 +124,27 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
         `new URL(${JSON.stringify(host)})`)
         .replace('await import(installed.href)', "await import('@actql/local-node').then(({connect}) => ({connectEmbeddedLocal: connect}))");
     }
-    text = text.replace(/from\s+(['"])([^'"]+)\1/gu, (original: string, quote: string, specifier: string) => {
+    text = text.replace(/(from|^[ \t]*import)\s+(['"])([^'"\r\n]+)\2/gmu,
+      (original: string, statement: string, quote: string, specifier: string) => {
       if (specifier.startsWith('node:') || specifier.startsWith('@actql/')) return original;
       const target = relative(repository, resolve(repository, path, '..', specifier));
       if (support.includes(target)) return original;
-      if (target === 'packages/node/index.mjs') return `from ${quote}@actql/node${quote}`;
-      if (target === 'packages/local-node/http-host.mjs') return `from ${quote}@actql/local-node/http-host${quote}`;
-      if (target === 'packages/client-wire/index.mjs') return `from ${quote}@actql/client-wire${quote}`;
-      if (target === 'packages/sdk/index.mjs') return `from ${quote}@actql/sdk${quote}`;
-      if (target === 'packages/sdk/host-port.mjs') return `from ${quote}@actql/sdk/host-port${quote}`;
+      if (target === 'packages/node/index.mjs') return `${statement} ${quote}@actql/node${quote}`;
+      if (target === 'packages/local-node/http-host.mjs') return `${statement} ${quote}@actql/local-node/http-host${quote}`;
+      if (target === 'packages/client-wire/index.mjs') return `${statement} ${quote}@actql/client-wire${quote}`;
+      if (target === 'packages/sdk/index.mjs') return `${statement} ${quote}@actql/sdk${quote}`;
+      if (target === 'packages/sdk/host-port.mjs') return `${statement} ${quote}@actql/sdk/host-port${quote}`;
       if (target === 'packages/sdk/internal/private-source-preparation.mjs') {
-        return `from ${quote}@actql/sdk/_internal/source-preparation${quote}`;
+        return `${statement} ${quote}@actql/sdk/_internal/source-preparation${quote}`;
       }
       if (target === '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js') {
-        return `from ${quote}@actql/local-node/runtime${quote}`;
+        return `${statement} ${quote}@actql/local-node/runtime${quote}`;
       }
       if (target === '_build/js/release/build/connectors/salesforce/host_node/host_node.js') {
-        return `from ${quote}${pathToFileURL(join(installedHost, target)).href}${quote}`;
+        return `${statement} ${quote}${pathToFileURL(join(installedHost, target)).href}${quote}`;
       }
       if (!target.startsWith('adapters/')) throw new Error(`Unpackaged fixture import: ${target}`);
-      return `from ${quote}${pathToFileURL(join(installedHost, target)).href}${quote}`;
+      return `${statement} ${quote}${pathToFileURL(join(installedHost, target)).href}${quote}`;
     }).replace(/new URL\('((?:\.\.\/)+spec\/[^']+)', import.meta.url\)/gu,
       (_original: string, specifier: string) => `new URL(${JSON.stringify(pathToFileURL(join(installedHost,
         relative(repository, resolve(repository, path, '..', specifier)))).href)})`);
