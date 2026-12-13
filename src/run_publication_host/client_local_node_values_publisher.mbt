@@ -87,13 +87,10 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
   ClientLocalNodeValuesPublicationOriginal,
   @publication.PublicationContract,
   String,
+  @publication.PublicationContract?,
 )? {
   let (_, run) = self.run()
-  // A cold compiler may have already bound its exact Definition while
-  // restoring the same Run. Keep that object for subsequent Checkpoint writes.
-  let definition = compiled.definition_binding
-    .map(binding => binding.definition)
-    .unwrap_or(selected.definition)
+  let definition = selected.definition
   let retention = self.policy.retention
   let source_backed = client_request_input_cid(run.request) !=
     source_free_caller_input_intent_cid()
@@ -102,8 +99,6 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
     installed.authority_scope_cid ==
     client_request_authority_scope_cid(run.request) &&
     run.publication_binding == Some(selected.body) &&
-    @publication.publication_contract_identity(selected.definition) ==
-    @publication.publication_contract_identity(definition) &&
     @publication.publication_contract_identity(run.definition) ==
     @publication.publication_contract_identity(definition) &&
     client_compiled_run_has_infers(compiled) &&
@@ -128,14 +123,20 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
     is Ok(retention) else {
     return None
   }
+  // A cold compiler can restore an equivalent Definition as a separate
+  // object. The waiting Checkpoint must use that compiler original. Existing
+  // Entries and publication keep the selected Store binding and its original.
+  let waiting_definition = compiled.definition_binding.bind(waiting => {
+    guard @publication.publication_contract_identity(waiting.definition) ==
+      @publication.publication_contract_identity(definition) &&
+      client_compiled_run_has_original_definition(compiled, waiting.definition) else {
+      return None
+    }
+    Some(waiting.definition)
+  })
   Some(
     (
-      {
-        compiled,
-        request: run.request,
-        definition,
-        publication: { ..selected, definition, },
-      },
+      { compiled, request: run.request, definition, publication: selected, },
       {
         request: run.request,
         definition,
@@ -151,6 +152,7 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
       },
       retention,
       policy_cid,
+      waiting_definition,
     ),
   )
 }

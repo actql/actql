@@ -6592,7 +6592,7 @@ pub fn client_select_node_combined_reconciliation(@run_publication_host.ClientLo
 
 pub fn client_select_node_direct_effect_capture(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, ClientNodeEffectJournalAccess) -> Result[ClientNodeDirectEffectCaptureObservation?, ClientNodeEffectResolutionIssue]
 
-pub fn client_select_node_direct_model_publication(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> Result[(@run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeValuesPublication, @run_publication.PublicationContract, String), @journal.HostError]
+pub fn client_select_node_direct_model_publication(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> Result[(@run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeValuesPublication, @run_publication.PublicationContract, String, @run_publication.PublicationContract?), @journal.HostError]
 
 pub fn client_select_node_effect_capture_retirement(@journal.Journal, String, ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals) -> Result[ClientNodeEffectCaptureRetirementSelection?, @journal.HostError]
 

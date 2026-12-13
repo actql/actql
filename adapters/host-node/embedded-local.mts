@@ -8319,12 +8319,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               if (restored.kind !== 'ready') throw clientOperationError('ClientModelProviderSelectionUnavailable');
               const {prepared, plan} = restored;
               const binding = publisherBinding(recovery.definition);
-              const [journalOriginal, accepted, retention, dataPolicyCid] =
+              const [journalOriginal, accepted, retention, dataPolicyCid, waitingDefinition] =
                 control.withNodeEffectCompiledRun(plan.compiled, compiled => {
                   const publication = checked(runtime.clientSelectNodeDirectModelPublication(original, policy, compiled, binding, nested));
                   return [runtimeField(publication, 0) as NodeModelJournalOriginal, runtimeField(publication, 1) as object,
                     control.describeNodeRetainedModelResultPolicy(runtimeField(publication, 2)),
-                    runtimeField(publication, 3) as string] as const;
+                    runtimeField(publication, 3) as string,
+                    runtimeUnboxedReferenceOption(runtimeField(publication, 4)) as object | undefined] as const;
                 });
               originalForStop = journalOriginal;
               const sourceCaptures = recovery.source_backed
@@ -8353,7 +8354,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const selected = checkpointSigning === undefined ? port : control.withCheckpointReview(review, admitted => ({...port,
                   modelWaitingCheckpoint: bindNodeModelWaitingCheckpoint(moon, local.journal,
                     {compiled: journalOriginal.compiled, request: journalOriginal.request, definition: journalOriginal.definition,
-                      scope: boundScope, review: admitted as object, current: checkCurrent, fundBody: body, fundRun: run,
+                      waitingDefinition, scope: boundScope, review: admitted as object,
+                      current: checkCurrent, fundBody: body, fundRun: run,
                       fundNested: nested, fundEvidence: construction}, withCheckpointEvidenceKey, now,
                     () => scheduleModelRecovery(Date.parse(now())))}));
                 ports.push(selected);

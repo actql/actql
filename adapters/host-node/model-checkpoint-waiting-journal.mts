@@ -4,7 +4,7 @@ import type {NodeModelEvidenceLoan} from './model-entry-journal.mjs';
 
 type Journal = Pick<NodeValuesJournal, 'facts' | 'scopedFacts'>;
 type Run = Readonly<{
-  compiled: object; request: object; definition: object; scope: object; review: object;
+  compiled: object; request: object; definition: object; waitingDefinition?: object; scope: object; review: object;
   current(): boolean;
   fundBody(bytes: bigint): boolean;
   fundRun(stage: string, bytes: number, retainedLow: number, retainedHigh: number, nodes: number, depth: number): boolean;
@@ -82,7 +82,8 @@ export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts, scopedFact
   const persist = (gate: GateBody) => withEvidence(evidence => {
     const {continuation, at, binding, authorities, decisionSubjectCid, configurationCid, bodyWire} = gate;
     const result = runtime.clientCommitNodeModelWaitingCheckpoint(scopedFacts,
-      {compiled, request, definition, scope, review, body: bodyWire, continuation, binding, authorities,
+      {compiled, request, definition: run.waitingDefinition ?? definition, scope, review,
+        body: bodyWire, continuation, binding, authorities,
         decision_subject_cid: decisionSubjectCid, configuration_cid: configurationCid, at, replaces},
       access, {...evidence, fund: run.fundEvidence}, BigInt(localSqliteFormat.ordinaryReservationLimit));
     const checkpoint = Object.freeze({checkpointCid: result._0, checkpointId: result._1,
