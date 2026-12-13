@@ -8,6 +8,7 @@ import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 import {recoverCompletedEffectfulComputation} from
@@ -27,18 +28,36 @@ type Mutable<Value> = {-readonly [Key in keyof Value]: Value[Key]};
 type MutableRecoveryOptions = {-readonly [Key in keyof Options]: Mutable<Options[Key]>};
 
 const cid = (text: string) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
-async function fixture(t: TestContext, originalWire?: string) {
+type PrivateEvidenceStore = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
+type CaptureBody = string | ((authority: string) => string);
+const capacity = {capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 32,
+  maxContractNodes: 4096, maxContractDepth: 64};
+async function fixture(t: TestContext, originalWire?: CaptureBody) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-consumer-'));
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('consumer authority'), privateEvidenceKey: Buffer.alloc(32, 7),
-    capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 32,
-    maxContractNodes: 4096, maxContractDepth: 64}, createPublicationContractControlFixture());
+  const store = await openCombinedWorkspaceContent({directory, ...capacity}, {privateEvidence: true});
+  return saveCapture(t, directory, store, originalWire);
+}
+
+// A historical decoded capture also materializes schema files and its
+// separate Source holding. The remaining schema fixtures exercise that format.
+async function schemaFileFixture(t: TestContext, wire: string) {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-schema-'));
+  const store = await openLocalPublicationStore({directory, ...capacity,
+    storeAuthorityCid: cid('consumer authority'), privateEvidenceKey: Buffer.alloc(32, 7)},
+    createPublicationContractControlFixture());
+  return saveCapture(t, directory, store, wire);
+}
+
+async function saveCapture<Store extends Pick<PrivateEvidenceStore,
+    'storeAuthorityCid' | 'preparePrivateEvidence' | 'commitPhysicalHolding' | 'close'>>(
+  t: TestContext, directory: string, store: Store, originalWire?: CaptureBody,
+) {
   t.after(async () => {
     assert.equal(await store.close(), true);
     t.diagnostic(`Original fixture retained: ${directory}`);
   });
   const name = 'effect_capture', semantic = cid('original capture'), holding = cid('original holding');
-  const wire = originalWire ?? '{"value":"e\u0301\\r\\n","items":[1,null]}';
+  const wire = (typeof originalWire === 'function' ? originalWire(store.storeAuthorityCid) : originalWire) ?? '{"value":"e\u0301\\r\\n","items":[1,null]}';
   const object = await store.preparePrivateEvidence(name, wire, semantic);
   await store.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
     namespace: 'publication-private', holding_cid: holding, manifest_cid: semantic,
@@ -51,6 +70,7 @@ function captureOptions(f: Fixture, cause: Error,
   const run = {name: 'run_definition', wire: 'original run', identity: cid('original run')};
   let plaintext!: Buffer, consumers = 0;
   const store = {...f.store,
+    putPreparedResultSchema() { assert.fail('Refusal must precede schema preparation'); },
     readPrivateEvidence<Value>(name: string, semantic: string, holding: string,
       consume?: (bytes: Buffer, read: ReadLease) => Value, beforeRead?: Parameters<Reader>[4]) {
       if (consume === undefined) return f.store.readPrivateEvidence(name, semantic, holding);
@@ -141,7 +161,7 @@ test('actual decoded capture retains SAME schema cleanup and reservation through
     captured_run:'captured', preview:'preview', authoring_context:'authoring',
     effect_source_artifacts:preparedProjection?[{member_index:0,artifact:'source artifact'}]:[],
     connector_recovery:[], effect_dependency_payloads:[]};
-  const f = await fixture(t, JSON.stringify(body));
+  const f = await schemaFileFixture(t, JSON.stringify(body));
   await f.store.commitPhysicalHolding({version:'actql-local-physical-holding/0.1',
     namespace:'effect-capture', holding_cid:captureCid, manifest_cid:capturedCid, objects:[]}, []);
   const sourceCid=cid('original source holding'),sourceArtifactCid=cid('source artifact'),source={};
@@ -241,9 +261,9 @@ test('actual decoded capture retains SAME schema cleanup and reservation through
 
 test('capture recovery keeps the typed-admission failure on its original consumer', async t => {
   const runWire = 'original run';
-  const f = await fixture(t, JSON.stringify({
+  const f = await fixture(t, authority => JSON.stringify({
     version: 'actql-completed-effectful-capture/0.1',
-    store_authority_cid: cid('consumer authority'), run_definition: runWire,
+    store_authority_cid: authority, run_definition: runWire,
     invocation: 'invocation', definitions: ['definition'], artifacts: [],
     derivations: [], orderings: [], retentions: [], durable_bindings: [], result_schemas: [],
     manifest: 'manifest', computation_receipt: 'receipt', captured_run: 'captured',
@@ -281,9 +301,9 @@ test('decoded capture capacity refuses before JSON.parse and preserves the same 
 
 
 test('capture recovery captures original service and Core ports before the private read awaits', async t => {
-  const f = await fixture(t, JSON.stringify({
+  const f = await fixture(t, authority => JSON.stringify({
     version: 'actql-completed-effectful-capture/0.1',
-    store_authority_cid: cid('consumer authority'), run_definition: 'original run',
+    store_authority_cid: authority, run_definition: 'original run',
     invocation: 'invocation', definitions: ['definition'], artifacts: [], derivations: [],
     orderings: [], retentions: [], durable_bindings: [], result_schemas: [],
     manifest: 'manifest', computation_receipt: 'receipt', captured_run: 'captured',
@@ -316,18 +336,18 @@ for (const selectedMax of [16384, 128]) {
   test(`actual funded private inverse bounds nested metadata by SAME authenticated UTF8 plaintext and preserves smaller ${selectedMax} policy`, async t => {
     const runWire = 'original run';
     const body = {version:'actql-completed-effectful-capture/0.1',
-      store_authority_cid:cid('consumer authority'), run_definition:runWire,
+      run_definition:runWire,
       invocation:'original invocation', definitions:['original definition é\u{1F600}'], artifacts:['artifact'],
       derivations:['derivation'], orderings:['ordering'], retentions:['retention'],
       durable_bindings:['binding'], result_schemas:[], manifest:'manifest',
       computation_receipt:'receipt', captured_run:'captured', preview:'preview', authoring_context:'authoring',
       effect_source_artifacts:[], connector_recovery:[], effect_dependency_payloads:[]};
-    const f = await fixture(t, JSON.stringify(body));
+    const f = await fixture(t, authority => JSON.stringify({...body, store_authority_cid: authority}));
     const original = new Error('actual nested admission refusal');
     let acquired!: number, nested = 0, finished = false;
     const c = captureOptions(f, original, (_name, _wire, limits) => {
       nested++;
-      assert.equal(limits.maxWireBytes, Math.min(selectedMax, Buffer.byteLength(JSON.stringify(body), 'utf8')));
+      assert.equal(limits.maxWireBytes, Math.min(selectedMax, Buffer.byteLength(f.wire, 'utf8')));
       assert.equal(limits.maxNodes, 4096); assert.equal(limits.maxDepth, 64);
       assert(Object.isFrozen(limits));
     });
@@ -342,7 +362,7 @@ for (const selectedMax of [16384, 128]) {
       retainCleanup: assert.fail as unknown as RecoveryResources['retainCleanup'],
     } satisfies BeforeConstructResources as BeforeConstructResources as RecoveryResources), error => error === original);
     assert.equal(nested, 1); assert(finished);
-    assert(acquired > Buffer.byteLength(JSON.stringify(body), 'utf8'));
+    assert(acquired > Buffer.byteLength(f.wire, 'utf8'));
     assert.equal(c.options.contractLimits.maxWireBytes, selectedMax);
     c.assertReleased();
     assert.notEqual(await f.store.inspectPhysicalHolding(f.holding), undefined);
