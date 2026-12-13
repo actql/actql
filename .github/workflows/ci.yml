@@ -2147,6 +2147,7 @@ jobs:
           node --test adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs
       - name: Recover incomplete Effect capture custody after process death
         run: |
+          node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
           for boundary in effect-source effect-capture publication-private; do
             node scripts/test-effect-capture-crash.mjs "$boundary"
           done

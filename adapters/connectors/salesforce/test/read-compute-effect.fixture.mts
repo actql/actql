@@ -376,11 +376,14 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     // even when a later test step loses its reply or its guard stops the parent.
     const progress = (entry: Progress) => appendFileSync(`${path}.processes.jsonl`,
       JSON.stringify({transport, ...entry}) + '\n', {mode: 0o600});
+    const childEntry = fileURLToPath(new URL('./read-compute-effect.embedded-child.mjs', import.meta.url));
     const invoke = (step: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
       progress({step, stage: 'requested'});
-      const child = execFile(process.execPath, [fileURLToPath(new URL(
-        './read-compute-effect.embedded-child.mjs', import.meta.url)),
-      step, path], {timeout: ['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step) ? 30_000 : 120_000, env: {...process.env,
+      const captureProbe = step === 'before-capture-commit' || step === 'after-capture-commit' ||
+        step === 'recover-interrupted-capture';
+      const flags = captureProbe ? ['--experimental-test-module-mocks'] : [];
+      const child = execFile(process.execPath, [...flags, childEntry, step, path],
+        {timeout: ['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step) ? 30_000 : 120_000, env: {...process.env,
         ...(failCombinedClose === true && step === 'resume'
           ? {ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE: '1'} : {})}},
       (error, stdout, stderr) => {
@@ -410,6 +413,8 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     invoke.processes = processes;
     invoke.ownerObservations = async () => (await readFile(
       `${path}.owner-observations.jsonl`, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    invoke.captureComputations = async () => (await readFile(`${path}.capture-compute.jsonl`, 'utf8'))
+      .trim().split('\n').map(line => JSON.parse(line));
     return invoke;
   };
 
@@ -422,6 +427,7 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     try {
       const count = journal.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
       return {
+        capture: count.get('effect_capture_custody')?.total,
         source: count.get('effect_source_custody')?.total,
         continuation: count.get('effect_continuation_custody')?.total,
       };

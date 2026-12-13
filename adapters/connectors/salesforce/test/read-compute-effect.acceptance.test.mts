@@ -8,8 +8,9 @@
 // fail with ReadComputeEffectNotConnected: that is the path not being
 // connected, not a Salesforce defect, and never counts as passing.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile, readdir} from 'node:fs/promises';
 import {request as httpsRequest} from 'node:https';
+import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
@@ -168,6 +169,28 @@ test('Read→Compute→Effect previews, waits across a restart, writes once and 
     assert.equal(setup.writes().length, writes);
     assert.equal(setup.queries(), queries);
   });
+
+for (const boundary of ['before-capture-commit', 'after-capture-commit']) {
+  test(`acquired Effect recovers after process death at ${boundary}`, async t => {
+    const setup = await readComputeEffectInstallation(t);
+    const invoke = await setup.embedded(boundary, setup.program(), {transport: 'https'});
+    await assert.rejects(invoke(boundary), {code: 77, stderr: new RegExp(`Stopped at ${boundary}`)});
+    assert.equal(setup.queries(), 1);
+    assert.equal(setup.writes().length, 0);
+    assert.deepEqual(await invoke.captureComputations(), [boundary]);
+
+    const recovered = await invoke('recover-interrupted-capture');
+    assert.equal(recovered.status, 'needs_reconciliation');
+    assert.equal(setup.effectCustodyCounts().capture, 0);
+    const publication = join(setup.root, 'state', 'publication');
+    assert.deepEqual(await readdir(join(publication, 'physical-holdings')), []);
+    assert.deepEqual(await readdir(join(publication, 'objects')), []);
+    assert.deepEqual(await invoke('recover-interrupted-capture'), recovered);
+    assert.equal(setup.queries(), 1);
+    assert.equal(setup.writes().length, 0);
+    assert.deepEqual(await invoke.captureComputations(), [boundary]);
+  });
+}
 
 test('a checked Preview preparation refusal fails without a commit Checkpoint',
   async t => {
@@ -549,7 +572,7 @@ for (const outcome of ['cancelled', 'rejected'] as const) {
     assert.equal((await attached.wait({signal: AbortSignal.timeout(10_000)})).status, 'cancelled');
     await second.close();
     assert.deepEqual(await setup.heldObjects(), originalObjects);
-    assert.deepEqual(setup.effectCustodyCounts(), {source: 0, continuation: 0});
+    assert.deepEqual(setup.effectCustodyCounts(), {capture: 0, source: 0, continuation: 0});
 
     const third = await setup.openHost();
     const reader = await third.as('owner-token');
@@ -621,7 +644,7 @@ test('a missing or altered durable Effect input or upstream dependency is refuse
           assert.deepEqual(await same.result('answer').all(), healthyRows, label);
           await host.close();
           assert.deepEqual(await setup.heldObjects(), preserved, label);
-          assert.deepEqual(setup.effectCustodyCounts(), {source: 0, continuation: 0}, label);
+          assert.deepEqual(setup.effectCustodyCounts(), {capture: 0, source: 0, continuation: 0}, label);
           await assert.rejects(readFile(damaged), {code: 'ENOENT'}, label);
           const reopened = await setup.openHost();
           const reader = await reopened.as('owner-token');
