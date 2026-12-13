@@ -817,6 +817,49 @@ for (const entrance of ['local', 'https']) {
   });
 }
 
+test('a retired pre-Run submission cannot erase a different Run-connected ready receipt', async t => {
+  let now = 1_800_000_000_000;
+  const f = await installedFixture(t, 'local', {epochClock: () => now, combinedRetirement: true});
+  const root = join(f.root, 'host');
+  const linked = f.client.newSubmission({nonce: 'run-connected-original'});
+  const rejected = f.client.newSubmission({nonce: 'terminal-pre-run-original'});
+  const run = await f.client.startSource('SELECT 7 AS n', {format: 'sql', submissionRef: linked});
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  await assert.rejects(f.client.startSource('SELECT missing AS n',
+    {format: 'sql', submissionRef: rejected}), {code: 'SubmissionNotAccepted'});
+  const ready = await f.client.lookupSubmission(linked);
+  assert.deepEqual(ready.admission.ref, run.ref);
+  const counts = {intents: 2, issued: 2, retired: 0, requests: 1};
+  assert.throws(() => maintenance.retire(root, rejected, now, 0n),
+    {code: 'ClientSubmittedIntentRetirementConflict'});
+  assert.deepEqual(f.storedAdmissionCounts(), counts);
+  await f.close();
+  now = Math.max(linked.epoch.expiresAt, rejected.epoch.expiresAt);
+  await f.open();
+  assert.deepEqual(f.storedAdmissionCounts(), counts);
+  const journal = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
+  let revision;
+  try {
+    const rows = journal.prepare(`SELECT revision FROM actql_records WHERE namespace = 'client_submitted_intents'
+      AND json_extract(CAST(body AS TEXT), '$.phase') = 'ready'`).all();
+    assert.equal(rows.length, 1);
+    revision = BigInt(rows[0].revision);
+  } finally {journal.close();}
+  assert.throws(() => maintenance.retire(root, linked, now, revision),
+    {code: 'ClientSubmittedIntentRetirementConflict'});
+  assert.throws(() => maintenance.retire(root, rejected, now, 1n),
+    {code: 'ClientSubmittedIntentRetirementConflict'});
+  assert.deepEqual(f.storedAdmissionCounts(), counts);
+  assert.equal(maintenance.retire(root, rejected, now, 0n), true);
+  await f.close();
+  await f.open();
+  assert.deepEqual(f.storedAdmissionCounts(), {...counts, intents: 1, retired: 1});
+  assert.deepEqual(await f.client.lookupSubmission(linked), ready);
+  assert.equal((await f.client.lookupSubmission(rejected)).kind, 'unresolvable');
+  assert.deepEqual(await (await f.client.attach(run.ref)).result('main').all(), [{n: 7}]);
+  assert.equal(f.computes, 1);
+});
+
 test('installed HTTPS Host refuses epoch-less legacy execution without a Run', async t => {
   const f = await installedFixture(t, 'https');
   const response = await fetch(new URL('actql/client/0.1/submit', f.endpoint), {
