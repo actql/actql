@@ -7,15 +7,16 @@ import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, formatReadFailure} from '../../packages/sdk/index.mjs';
+import {inspect} from 'node:util';
+import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
 import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, capacity, terminator, reorder, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
-  completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean;
+  completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
@@ -56,6 +57,23 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
 };
 
 let terminatorArmed = false, terminatorLosses = 0, reorderArmed = false;
+const lookupFaultNames = ['lost', 'future', 'malformed', 'foreign', 'wire'] as const;
+type LookupFault = typeof lookupFaultNames[number];
+let lookupFault: LookupFault | undefined;
+let operations = 0;
+
+function changedLookup(original: unknown) {
+  assert(original !== null && typeof original === 'object' && 'attempt' in original &&
+    original.attempt !== null && typeof original.attempt === 'object');
+  switch (lookupFault) {
+    case 'future': return {kind: 'private-future-success'};
+    case 'malformed': return {...original, hostReleaseReceipt: null};
+    case 'foreign': return {...original, attempt: {...original.attempt, attempt_id: 'private-other-attempt'}};
+    case 'wire': return 'private-result-secret';
+    default: assert.fail('unselected fixture lookup fault');
+  }
+}
+
 const ingressModule = new URL('./in-process-client.mjs', import.meta.url);
 const readerModule = new URL('../connectors/local/site/root-payload-reader.mjs', import.meta.url);
 const accessModule = new URL('./local-result-authorization.mjs', import.meta.url);
@@ -68,7 +86,12 @@ fixture[fixtureKey] = {
     return (...args) => {
       const installed = original(...args);
       return Object.freeze({async perform(...input: Parameters<typeof installed.perform>) {
+        operations++;
         const reply = await installed.perform(...input);
+        if (lookupFault !== undefined && input[0] === 'delivery-attempt') {
+          if (lookupFault === 'lost') throw new Error('InjectedDeliveryLookupLoss');
+          return changedLookup(reply) as typeof reply;
+        }
         if ((!terminatorArmed && !reorderArmed) || input[0] !== 'read' || reply === null || typeof reply !== 'object' ||
             !('frames' in reply) || !('kind' in reply) || reply.kind !== 'rows') return reply;
         const dropEnd = terminatorArmed;
@@ -142,7 +165,7 @@ function replacement(module: URL, name: string) {
 }
 const mapped = new Map([[readerModule.href, replacement(readerModule, 'prepareLocalPayloadReader')],
   [accessModule.href, replacement(accessModule, 'createLocalReadAuthorizations')]]);
-if (terminator !== undefined && entrance === 'local') {
+if ((terminator !== undefined || lookupFailures) && entrance === 'local') {
   mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
 }
 const hook = registerHooks({resolve(specifier, context, next) {
@@ -225,6 +248,16 @@ try {
     setDefaultCACertificates([...trust, cert.toString('utf8')]);
     host = await openInstalledRemoteHttpHost({...installation, authenticate: () => principalId});
     server = createServer({key, cert}, (request, response) => {
+      operations++;
+      if (lookupFault !== undefined && request.url?.endsWith('/delivery-attempt')) {
+        const end = response.end.bind(response);
+        response.end = (body?: string | Uint8Array | (() => void), ...args: unknown[]) => {
+          if (lookupFault === 'lost') {response.destroy(); return response;}
+          assert(typeof body === 'string' || body instanceof Uint8Array);
+          const answer = changedLookup(JSON.parse(String(body)));
+          return Reflect.apply(end, response, [typeof answer === 'string' ? answer : JSON.stringify(answer), ...args]);
+        };
+      }
       if ((terminatorArmed || reorderArmed) && request.url?.endsWith('/read')) {
         const dropEnd = terminatorArmed;
         terminatorArmed = false;
@@ -351,13 +384,49 @@ try {
     await writeFile(output, JSON.stringify({ref: run.ref, status: (await run.status()).status,
       first, second, admissions: before, counters: {lost, readers, physicalStarts}}));
   } else {
-    assert(phase !== undefined || completion !== undefined || terminator !== undefined);
+    assert(phase !== undefined || completion !== undefined || terminator !== undefined || lookupFailures);
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const submission = client.newSubmission({nonce: 'delivery-opening-original'});
     const run = await client.start(program, {submissionRef: submission});
     assert.equal((await run.wait()).status, 'succeeded');
     const result = run.result('answer');
-    if (terminator !== undefined) {
+    if (lookupFailures) {
+      const reader = result.rows();
+      assert.deepEqual(await Array.fromAsync(reader), [{id: 1}, {id: 2}]);
+      const original = await result.deliveryAttempt(reader.attemptId);
+      const admitted = explainDeliveryAttempt(original);
+      const observed = [];
+      for (const name of entrance === 'https' ? lookupFaultNames : lookupFaultNames.slice(0, -1)) {
+        lookupFault = name;
+        let failure: unknown;
+        try { await result.deliveryAttempt(reader.attemptId); }
+        catch (cause) { failure = cause; }
+        const description = inspect(failure, {showHidden: true, depth: 8});
+        const before = operations;
+        const originalExplanation = explainDeliveryAttempt(failure);
+        const error = failure instanceof ClientError;
+        if (failure instanceof Error) Object.assign(failure, {code: 'Succeeded', message: 'Run failed', attemptId: 'edited'});
+        const formats = (['text', 'html', 'json'] as const).map(format =>
+          ({format, output: formatDeliveryAttempt(failure, {format})}));
+        const copiedExplanationAbsent = explainDeliveryAttempt({...failure as object}) === undefined;
+        const noOperations = before === operations;
+        observed.push({name, error, description, originalExplanation, formats, copiedExplanationAbsent,
+          afterFormatting: explainDeliveryAttempt(failure), originalAfterObservation: explainDeliveryAttempt(original),
+          noOperations, state: reader.state(), status: (await run.status()).status, counts: counts(), failure});
+      }
+      lookupFault = undefined;
+      allow = false;
+      let denied: unknown;
+      try {await result.deliveryAttempt(reader.attemptId);}
+      catch (cause) {denied = cause;}
+      allow = true;
+      const denial = explainDeliveryAttempt(denied);
+      const restored = await result.deliveryAttempt(reader.attemptId);
+      await writeFile(output, JSON.stringify({ref: run.ref, endpoint: endpoint ?? 'actql:embedded',
+        attemptId: reader.attemptId, admitted, original, restored, denial,
+        faults: observed.map(({failure, ...value}) => ({...value, afterRecovery: explainDeliveryAttempt(failure)})),
+        counts: counts(), finalStatus: (await run.status()).status}));
+    } else if (terminator !== undefined) {
       const reader = terminator === 'rows' ? result.rows() : undefined;
       const seen: unknown[] = [];
       let failure: unknown;

@@ -6,6 +6,7 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {snapshotJournalConfiguration} from './client-request-journal-format.mjs';
+import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
 import {boundedJournalWalFrames, createJournalObservationConnection, createJournalPrimaryConnection}
   from './client-request-journal-sql.mjs';
 
@@ -210,6 +211,56 @@ for (const refusal of ['unsupported compilation', 'ineffective selection']) {
       primary.close();
     }
     assert.equal(database.isOpen, false);
+    scratch.passed();
+  });
+}
+
+for (const phase of ['before', 'after']) {
+  test(`combined Journal retries an original lost reply ${phase} physical close`, async t => {
+    const {scratch, path} = await fixture();
+    const policy = {maxDatabaseBytes: oneMiB, primarySqlLimits: limits,
+      primaryExecutionLimits: executionLimits, maxWalFrames: 200000};
+    const originalClose = DatabaseSync.prototype.close;
+    const failure = new Error('OriginalCloseReplyLost');
+    const events: [boolean, boolean][] = [];
+    let selected: DatabaseSync | undefined, armed = false;
+    const fault = t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
+      if (this !== selected && (!armed || !this.isOpen || this.location() !== path)) {
+        return originalClose.call(this);
+      }
+      selected ??= this;
+      const first = events.length === 0, wasOpen = this.isOpen;
+      if (!first || phase === 'after') originalClose.call(this);
+      events.push([wasOpen, this.isOpen]);
+      if (first) throw failure;
+    });
+    const original = openCombinedSqliteTestJournal(path, policy);
+    const key = {namespace: 'test_checkpoint_original', key: 'selected'};
+    const contents = Buffer.from('same committed Checkpoint input');
+    original.store.write(rows => {rows.insert(key, contents);});
+    try {
+      armed = true;
+      assert.throws(() => original.close(), cause => cause === failure);
+      assert.throws(() => original.store.read(() => assert.fail('closed Journal allowed a read')),
+        {code: 'LocalSqlitePhysicalConnectionUnavailable'});
+      assert.equal(selected?.isOpen, phase === 'before');
+      fault.mock.restore();
+      original.close();
+      original.close();
+      assert.equal(selected?.isOpen, false);
+      assert.deepEqual(events, phase === 'before' ? [[true, true], [true, false]] : [[true, false]]);
+    } finally {original.close();}
+    const reopened = openCombinedSqliteTestJournal(path, policy, 'existing');
+    try {
+      const read = reopened.store.read(rows => {
+        const target = {kind: 'key' as const, key};
+        const header = rows.observe(target);
+        assert.ok(header);
+        assert.equal(header.revision, 0n);
+        return Buffer.from(rows.copyExact(target, header));
+      });
+      assert.deepEqual(read, contents);
+    } finally {reopened.close();}
     scratch.passed();
   });
 }
