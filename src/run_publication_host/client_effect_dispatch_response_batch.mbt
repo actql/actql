@@ -39,28 +39,10 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_unknown(
   }
   let (row, (run, _, _)) = before
   let checkpoint = self.checkpoint
-  let targets = match client_effect_dispatched_members(dispatches) {
-    Ok(targets) => targets
+  let entries = match
+    client_effect_dispatch_unknown_entries(checkpoint.effect_ledger, dispatches) {
+    Ok(entries) => entries
     Err(issue) => return Err(issue)
-  }
-  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
-  for entry in checkpoint.effect_ledger {
-    let locator = entry.logical_item_locator_cid
-    if targets.get(locator) is Some(original) &&
-      (entry.wire == original.wire || heads.contains(locator)) {
-      heads[locator] = entry
-    }
-  }
-  let entries : Array[@effect.EffectLedgerEntry] = []
-  for entry in dispatches {
-    guard heads.get(entry.logical_item_locator_cid) is Some(head) else {
-      return Err(DispatchOriginalChanged)
-    }
-    match client_effect_unknown_successor(head) {
-      Ok(next) if next.cid != head.cid => entries.push(next)
-      Ok(_) => ()
-      Err(issue) => return Err(DispatchPlanRefused(EffectDispatchLedger(issue)))
-    }
   }
   read_effect_dispatch_witness(run, checkpoint, row.key, read).bind(original => {
     if entries.is_empty() {
@@ -81,6 +63,37 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_unknown(
 }
 
 ///|
+fn[E] client_effect_dispatch_unknown_entries(
+  ledger : Array[@effect.EffectLedgerEntry],
+  dispatches : FixedArray[@effect.EffectLedgerEntry],
+) -> Result[Array[@effect.EffectLedgerEntry], ClientEffectDispatchWriteIssue[E]] {
+  let targets = match client_effect_dispatched_members(dispatches) {
+    Ok(targets) => targets
+    Err(issue) => return Err(issue)
+  }
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
+  for entry in ledger {
+    let locator = entry.logical_item_locator_cid
+    if targets.get(locator) is Some(original) &&
+      (entry.wire == original.wire || heads.contains(locator)) {
+      heads[locator] = entry
+    }
+  }
+  let entries : Array[@effect.EffectLedgerEntry] = []
+  for entry in dispatches {
+    guard heads.get(entry.logical_item_locator_cid) is Some(head) else {
+      return Err(DispatchOriginalChanged)
+    }
+    match client_effect_unknown_successor(head) {
+      Ok(next) if next.cid != head.cid => entries.push(next)
+      Ok(_) => ()
+      Err(issue) => return Err(DispatchPlanRefused(EffectDispatchLedger(issue)))
+    }
+  }
+  Ok(entries)
+}
+
+///|
 /// Retain the response for exactly the rows owned by one physical send.
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
   self : Self,
@@ -95,11 +108,46 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
   ],
 ) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]] {
   let checkpoint = self.checkpoint
+  guard self.current is Some((row, (run, _, _))) && self.companion else {
+    return Err(DispatchOriginalChanged)
+  }
+  prepare_effect_ledger_batch_response(
+    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
+    row,
+    run,
+    checkpoint.effect_ledger,
+    Some(checkpoint),
+    dispatches,
+    credential_use_cid,
+    status_code,
+    body,
+    read,
+    before_encode,
+  ).map(result => result.map(pair => pair.0))
+}
+
+///|
+fn[E] prepare_effect_ledger_batch_response(
+  owner : ClientEffectLedgerOwner,
+  row : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  entries : Array[@effect.EffectLedgerEntry],
+  checkpoint : ClientCheckpointJournalRecord?,
+  dispatches : FixedArray[@effect.EffectLedgerEntry],
+  credential_use_cid : String,
+  status_code : Int32,
+  body : Bytes,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  (ClientJournalPhysicalWritePlan, String)?,
+  ClientEffectDispatchWriteIssue[E],
+] {
   let changed = DispatchOriginalChanged
   let capacity = DispatchPlanRefused(EffectDispatchCapacity)
-  guard self.current is Some((row, (run, _, _))) && self.companion else {
-    return Err(changed)
-  }
   let targets = match client_effect_dispatched_members(dispatches) {
     Ok(targets) => targets
     Err(issue) => return Err(issue)
@@ -125,8 +173,10 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
   let mut invalid = false
   let mut raw_matched = false
   let (prior, base, _) = match
-    read_effect_dispatch_witness(
+    read_effect_ledger_witness(
+      owner,
       run,
+      entries,
       checkpoint,
       row.key,
       (table, key, bound) => {
@@ -179,18 +229,23 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
     is Err(_) {
     return Err(capacity)
   }
-  let mutations : Array[ClientJournalPhysicalMutation] = [
-    {
+  let run_original : ClientJournalPhysicalExactRow = {
+    namespace_name: "client_runs",
+    row,
+  }
+  let mutations : Array[ClientJournalPhysicalMutation] = []
+  if checkpoint is Some(_) {
+    mutations.push({
       target: { namespace_name: "client_runs", key: row.key, },
       expected_revision: Some(row.revision),
       body: row.body,
-    },
-    {
-      target: { namespace_name: "client_effect_response_bytes", key: body_key, },
-      expected_revision: None,
-      body,
-    },
-  ]
+    })
+  }
+  mutations.push({
+    target: { namespace_name: "client_effect_response_bytes", key: body_key, },
+    expected_revision: None,
+    body,
+  })
   for dispatch in pending {
     mutations.push({
       target: { namespace_name: "client_effect_response_meta", key: dispatch, },
@@ -199,14 +254,23 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
     })
   }
   Ok(
-    Some({
-      guards: [],
-      mutations: FixedArray::from_array(mutations),
-      exact_replacement: Some({
-        original: { namespace_name: "client_effect_custody", row: prior, },
-        revision: prior.revision + pending.length().to_int64(),
-        body: @utf8.encode(base + suffix),
-      }),
-    }),
+    Some(
+      (
+        {
+          guards: if checkpoint is Some(_) {
+            []
+          } else {
+            [run_original]
+          },
+          mutations: FixedArray::from_array(mutations),
+          exact_replacement: Some({
+            original: { namespace_name: "client_effect_custody", row: prior, },
+            revision: prior.revision + pending.length().to_int64(),
+            body: @utf8.encode(base + suffix),
+          }),
+        },
+        suffix,
+      ),
+    ),
   )
 }

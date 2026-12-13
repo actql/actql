@@ -143,6 +143,12 @@ type CapturedFacts = Facts & Readonly<{
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
   retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[], capturedRunCid: string): void;
+  completeDirectEffect?(stage: JournalEffectCapture,
+    prepareDirectDispatch: NonNullable<JournalEffectCapture['prepareDirectDispatch']>,
+    admission: Extract<Awaited<ReturnType<typeof authorizeCapturedEffectSet>>, {kind: 'dispatch'}>,
+    continuationWire: string, retainPayloadReader: (owner: Cleanup) => void):
+    Promise<Readonly<{status: 'published' | 'needs_reconciliation' | 'failed_effect_set' |
+      'failed_without_effect_dispatch'}>>;
   readPreparedTableSource?: import('./effect-source-holdings.mjs').ReadPreparedTableSource;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
@@ -817,7 +823,14 @@ export function createInstalledEffectSite({environmentWire,
       let failed = false;
       try {
         facts.assertUpdateSelectionCurrent?.();
-        const gate = await authorization(facts, stage, async () => {
+        let directContinuation: string | undefined;
+        const scopedFacts: Facts = facts.completeDirectEffect === undefined ? facts : {
+          ...facts, effectAuthorization(input) {
+            directContinuation = input.continuationWire;
+            return facts.effectAuthorization!(input);
+          },
+        };
+        const gate = await authorization(scopedFacts, stage, async () => {
           facts.assertUpdateSelectionCurrent?.();
           if ('captureWire' in stage) {
             facts.assertUpdateSelectionCurrent?.();
@@ -842,38 +855,45 @@ export function createInstalledEffectSite({environmentWire,
         if ('captureWire' in stage) {
           const control = runtimeCore(moon).effectApplicationControl;
           const preview = stage.ledgerPreview;
-          const admission = await authorizeCapturedEffectSet({...stage.apply, moon, signal,
-            authorization: {gate, scopes: stage.scopes}}, (_inputs, members, work) => {
-            // A fresh physical claim has no row attempts. The scoped Journal
-            // cannot issue those before the original Checkpoint is recorded.
-            const claims = members.map(member => member.claims);
-            return control.setFrontierFromLedger(preview,
-              claims.map(rows => rows.map(row => row.scope)),
-              claims.map(rows => rows.map(row => row.locator)),
-              claims.map(rows => rows.map(row => row.key)),
-              claims.map(rows => rows.map(row => row.basis)),
-              claims.map(rows => rows.map(() => undefined)),
-              claims.map(rows => rows.map(() => false)),
-              members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
-          }, facts.observeCommitTimeout).catch(error => {
-            // This preflight owns no dispatch authority. A denied Commit can
-            // use the existing definitive physical-stop observation.
-            if (error instanceof ExecutionAuthorizationError &&
-                error.authorization?.action === 'deny') {
+          let admission: Awaited<ReturnType<typeof authorizeCapturedEffectSet>>;
+          try {
+            admission = await authorizeCapturedEffectSet({...stage.apply, moon, signal,
+              authorization: {gate, scopes: stage.scopes}}, (_inputs, members, work) => {
+              // A fresh physical claim has no row attempts. The scoped Journal
+              // cannot issue those before the original Checkpoint is recorded.
+              const claims = members.map(member => member.claims);
+              return control.setFrontierFromLedger(preview,
+                claims.map(rows => rows.map(row => row.scope)),
+                claims.map(rows => rows.map(row => row.locator)),
+                claims.map(rows => rows.map(row => row.key)),
+                claims.map(rows => rows.map(row => row.basis)),
+                claims.map(rows => rows.map(() => undefined)),
+                claims.map(rows => rows.map(() => false)),
+                members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
+            }, facts.observeCommitTimeout);
+          } catch (error) {
+            // Authorization and Preview refresh above have no dispatch port.
+            // A denied request can finish through the existing physical-stop
+            // path as a definitive refusal before an Effect claim exists.
+            if (isEffectApplyPreflightRejection(error) ||
+                error instanceof ExecutionAuthorizationError &&
+                  error.authorization?.action === 'deny') {
               facts.observePreEffectFailure?.();
-              return undefined;
+              return Object.freeze({status: 'failed_without_effect_dispatch'});
             }
             throw error;
-          });
-          if (admission === undefined) {
-            return Object.freeze({status: 'failed_without_effect_dispatch'});
           }
           if (admission.kind === 'finished' && admission.result.status === 'waiting') {
             return Object.freeze({status: 'waiting_checkpoint', checkpoint: admission.result.checkpoint});
           }
-          // The combined sender requires a saved Checkpoint. An immediate
-          // permit here has not entered a dispatch or called the provider.
+          // A direct permit reaches the sender with its current continuation
+          // only for captures with a direct sender. Table commits require approval.
           if (admission.kind === 'dispatch') {
+            if (facts.completeDirectEffect !== undefined && directContinuation !== undefined &&
+                stage.prepareDirectDispatch !== undefined) {
+              return await facts.completeDirectEffect(stage, stage.prepareDirectDispatch,
+                admission, directContinuation, custody.retainAuthorization);
+            }
             return Object.freeze({status: 'failed_without_effect_dispatch'});
           }
           fail('ClientNodeValuesEffectSettlementUnavailable');

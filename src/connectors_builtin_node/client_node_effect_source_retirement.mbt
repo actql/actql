@@ -506,6 +506,20 @@ fn read_node_effect_capture_retirement_run(
     return Ok(None)
   }
   let (_, run) = saved.run()
+  if status is @publication_host.UntransferredEffectInput {
+    // A direct Effect owns its prepared capture without an active Checkpoint.
+    // A stopped writer is insufficient to retire that capture or its inputs.
+    match
+      read.point(
+        "client_effect_custody",
+        @publication_host.client_request_scope_cid(run.request),
+        117416L,
+      ) {
+      Ok(None) => ()
+      Ok(Some(_)) => return Ok(None)
+      Err(_) => return Err(pending)
+    }
+  }
   if expected_run_wire is Some(wire) &&
     @publication.publication_contract_json(run.definition) != wire {
     return Err(pending)

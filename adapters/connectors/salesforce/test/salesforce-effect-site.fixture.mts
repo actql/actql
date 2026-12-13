@@ -38,7 +38,7 @@ type FixtureOptions = Pick<SiteOptions, 'commonMoon' | 'salesforceMoon' | 'resol
   rejectWrites?: number[]; writeReplies?: Record<number, WriteReply>; statefulRecords?: boolean;
   loseReplyAfterApply?: number[]; collectionOutcomes?: CollectionOutcome[];
   onQuery?: (records: ProviderRecord[] | undefined) => unknown;
-  holdWrites?: number[]; onHeldWrite?: (sequence: number) => unknown;
+  holdWrites?: number[]; onHeldWrite?: (sequence: number, loseReply: () => void) => unknown;
   certificateDirectory?: string; port?: number; certificateDays?: number;
   accountTargetHeaders?: OutgoingHttpHeaders;
 };
@@ -176,7 +176,8 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
   onQuery,
   // With `statefulRecords`: 1-based single-record write sequences the org
   // reads and then holds open, neither applying nor answering them;
-  // `onHeldWrite(sequence)` is called once each is held.
+  // `onHeldWrite(sequence, loseReply)` can close the held request without
+  // replying after the test has observed cancellation.
   holdWrites = [],
   onHeldWrite,
   // Reuse this directory's `ca.crt`, `ca.key`, `resource.crt` and
@@ -465,7 +466,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
         observed.body = Buffer.concat(chunks).toString('utf8');
         if (state !== undefined &&
             holdWrites.includes(singleWriteSequence())) {
-          onHeldWrite?.(singleWriteSequence());
+          onHeldWrite?.(singleWriteSequence(), () => {request.socket.destroy();});
           return;
         }
         const {Optional_Text__c: optional, ...required} =
@@ -510,7 +511,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
             }
           };
           if (holdWrites.includes(singleWriteSequence())) {
-            onHeldWrite?.(singleWriteSequence());
+            onHeldWrite?.(singleWriteSequence(), () => {request.socket.destroy();});
             return;
           }
           if (loseReplyAfterApply.includes(singleWriteSequence())) {

@@ -121,10 +121,11 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
     Err(issue) => return Err(issue)
   }
   let (original, _) = selected
-  guard original.owner_required is (None | Some(SavedSourceOwnerRequired)) else {
+  let run = original.original.run
+  guard original.owner_required is (None | Some(SavedSourceOwnerRequired)) ||
+    saved_effect_start_without_checkpoint(original.owner_required, run) else {
     return Err(CustodyLost)
   }
-  let run = original.original.run
   if !current() {
     return Err(Unauthorized)
   }

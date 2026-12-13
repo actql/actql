@@ -3,7 +3,7 @@ import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding, re
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim, nodeValuesPendingStart}
   from './client-values-dispatch-reservation.mjs';
 import type {BindNodeSourceCaptures, NodeValuesDispatchReservation, NodeValuesPhysicalContinuation,
-  NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
+  NodeValuesPendingStart, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, sourceFreeValuesPolicyOriginal, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJournalOriginal,
@@ -116,9 +116,9 @@ type EffectStart = Readonly<{
     persistCheckpoint: PersistEffectCheckpoint;
     persistTargetCheckpoint: PersistEffectTargetCheckpoint;
     selectModelJournal?: SelectModelJournal;
+    observeUncertainCancellation?(): void;
     retainExecution(execution: Parameters<PhysicalEffect[0]>[0]): void;
   }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>; status?: string}> | undefined>;
-  observeBeforeStart: TrackOptions['observeStopped'];
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
 type PublisherSelection =
@@ -167,6 +167,8 @@ type Installation = Readonly<{
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
   failPreDispatch?(submission: Submission, reserved: NodeValuesDispatchReservation,
     current: () => boolean, policy: InstalledPolicy, at?: string): void;
+  failEffectDispatchBarrier(submission: Submission, committed: NodeValuesPendingStart,
+    current: () => boolean, policy: InstalledPolicy): Promise<void>;
 }> & PublisherSelection;
 
 const isDispatchDefinition = (definition: BoundPlan['plan']['runDefinition']): definition is DispatchDefinition =>
@@ -480,14 +482,17 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
             const waiting = bindEffectCheckpoint(prepared, originalClaim, assertSameOwner,
               bytes => original.fundModelEvidence(prepared, bytes));
             let checkpoint: Readonly<{checkpointCid: string}> | undefined;
+            let unresolvedEffect = false;
             const result = await effect.run({...scope, ref, claim: originalClaim, selectModelJournal: modelJournal,
-              persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget, retainExecution(execution) {
+              persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget,
+              observeUncertainCancellation() {unresolvedEffect = true;}, retainExecution(execution) {
                 const observe = bindStop(execution, waiting.observe);
                 scope.retainExecution(execution, (receipt, outcome) => {
                   if (checkpoint !== undefined) return observe(receipt, {checkpoint,
                     causes: {...stopFacts(ref, false), failureObserved: false}});
                   const failureObserved = outcome === 'failed';
-                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved}});
+                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved,
+                    unresolvedEffects: unresolvedEffect}});
                 });
               },
             });
@@ -497,7 +502,12 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
           if (entered.kind !== 'entered') throw unavailable();
           return entered.output;
         },
-        observeStopped: effect.observeBeforeStart,
+        barrierFailureOutcome: 'failed',
+        observeStopped(outcome, beforeStart) {
+          if (beforeStart && outcome === 'failed') {
+            return original.failEffectDispatchBarrier(submission, committed, current, policy);
+          }
+        },
       });
       return Object.freeze({ref, durability: 'durable' as const, revision: 0});
     },

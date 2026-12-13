@@ -117,16 +117,18 @@ fn[E] confirm_client_cancellation_head_original(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
   revision : Int64,
-  submitted : ClientSubmittedJournalEncoding,
+  submitted : () -> Result[ClientSubmittedJournalEncoding, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[Unit, E] {
   match read("client_cancellations", head.record_key) {
     Err(issue) => Err(issue)
     Ok(None) =>
-      confirm_client_request_cancellation_transfer_head(
-        head, namespace_id, request, definition, revision, submitted, read, custody_lost,
-      )
+      submitted().bind(original => {
+        confirm_client_request_cancellation_transfer_head(
+          head, namespace_id, request, definition, revision, original, read, custody_lost,
+        )
+      })
     Ok(Some(operation)) =>
       observe_client_accepted_cancellation_original(
         head,

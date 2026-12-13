@@ -177,9 +177,20 @@ fn read_node_effect_capture_locator(
     fund,
     selected,
   )
+  read_confirmed_node_effect_capture_locator(read, key).map(value => value.1)
+}
+
+///|
+fn read_confirmed_node_effect_capture_locator(
+  read : ClientNodePublicationRead,
+  key : @publication_host.ClientJournalPhysicalKey,
+) -> (
+  @publication_host.ClientJournalPhysicalRow,
+  ClientNodeEffectCaptureLocator,
+)? {
   guard read.point(key.namespace_name, key.key, 72L) is Ok(Some(row)) &&
     row.revision == 1L else {
     return None
   }
-  ClientNodeEffectCaptureLocator::decode(row.body)
+  ClientNodeEffectCaptureLocator::decode(row.body).map(locator => (row, locator))
 }
