@@ -860,6 +860,34 @@ test('a retired pre-Run submission cannot erase a different Run-connected ready 
   assert.equal(f.computes, 1);
 });
 
+test('public restart cannot replace a submission whose original Run remains available', async t => {
+  let now = 1_800_000_000_000;
+  const f = await installedFixture(t, 'local', {epochClock: () => now, combinedRetirement: true});
+  const original = f.client.newSubmission({nonce: 'original-run-for-restart'});
+  const run = await f.client.startSource('SELECT 7 AS n', {format: 'sql', submissionRef: original});
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const ready = await f.client.lookupSubmission(original);
+  const counts = {intents: 1, issued: 1, retired: 0, requests: 1};
+  const unresolvedHistory = {submissionRef: original, acknowledgement: 'possible_prior_execution_and_effects'};
+  for (const expired of [false, true]) {
+    await f.close();
+    now = original.epoch.expiresAt - (expired ? 0 : 1);
+    await f.open();
+    const fresh = f.client.newSubmission({nonce: expired ? 'restart-expired-prior' : 'restart-live-prior'});
+    assert(fresh.epoch.expiresAt > original.epoch.expiresAt);
+    await assert.rejects(f.client.startSource('SELECT 8 AS n',
+      {format: 'sql', submissionRef: fresh, unresolvedHistory}), error => {
+      assert.equal(error.code, 'SubmissionUnknown');
+      assert.equal(getSubmissionOutcome(error), undefined);
+      return true;
+    });
+    assert.deepEqual(await f.client.lookupSubmission(original), ready);
+    assert.equal((await f.client.lookupSubmission(fresh)).kind, 'unresolvable');
+    assert.deepEqual(f.storedAdmissionCounts(), counts);
+    assert.equal(f.computes, 1);
+  }
+});
+
 test('installed HTTPS Host refuses epoch-less legacy execution without a Run', async t => {
   const f = await installedFixture(t, 'https');
   const response = await fetch(new URL('actql/client/0.1/submit', f.endpoint), {
