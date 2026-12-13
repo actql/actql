@@ -262,6 +262,8 @@ export declare function admitAttachedRun(value: unknown, selected: WireConnectio
 export declare function validRunInspectView(view: unknown, expected: WireRunRef | undefined): view is WireRunView;
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark}
   from './client-host.generated.js';
+export {ownCredentialResponseHeaderNames}
+  from './client-host.generated.js';
 export {ownerSnapshotChecks, ownerSnapshotMatches, ownerHostKey, validOwnerPosition, validOwnerHostCursors,
   prepareOwnerSources, projectOwnerSnapshot, planOwnerHistory, projectOwnerHistory, ownerDisclosure,
   defaultOwnerWireRequest, projectObservedOwner, setUnmatchedOwnerCursors, fitOwnerProjection,
