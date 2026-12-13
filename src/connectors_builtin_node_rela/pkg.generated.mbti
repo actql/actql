@@ -59,6 +59,8 @@ pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecisi
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
 
+pub fn client_bind_node_journal_read_funding((Bool, String, Int32, Int64, Int32, Int32) -> Bool, (Double) -> Unit, (Int32, Int32, Int32) -> Bool, (Double) -> Unit) -> @run_publication_js.JsJournalReadFunding
+
 pub fn client_calendar_events_column_names() -> FixedArray[String]
 
 pub fn client_calendar_events_facts_wire() -> String

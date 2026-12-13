@@ -102,6 +102,8 @@ pub fn client_bind_node_effect_signing_records(@journal.Journal, ClientNodeEffec
 
 pub fn client_bind_node_generated_content_store(@journal.Journal, String, String, () -> ClientNodePublicationCapacity, Int64, () -> Unit) -> ClientNodeGeneratedContentStore
 
+pub fn client_bind_node_journal_read_funding((Bool, String, Int32, Int64, Int32, Int32) -> Bool, (Double) -> Unit, (Int32, Int32, Int32) -> Bool, (Double) -> Unit) -> @run_publication_js.JsJournalReadFunding
+
 pub fn client_bind_node_model_effect_capture(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, ClientNodeApprovedModelInput, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, ClientNodeEffectJournalAccess, () -> Int64) -> Result[(@run_publication_host.ClientEffectCaptureOriginal, ClientNodeModelEffectReplacement), ClientNodeEffectResolutionIssue]
 
 pub fn client_bind_node_model_entry_write(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (Int32) -> Bool, ClientNodeModelEntryResume?) -> (() -> Result[@model_execution.ModelCallEntryJournalWrite, @journal.HostError], () -> Result[Bool, @journal.HostError])
