@@ -10,16 +10,21 @@ type Configuration = Readonly<{directory: string; capacityBytes: number; maxObje
   maxObjects: number; maxContractNodes: number; maxContractDepth: number}>;
 
 export function observeHoldingDirectorySync(t: TestContext, root: string, observe: () => void) {
-  const path = join(root, 'publication', 'physical-holdings');
+  interceptContentDirectorySync(t, root, 'physical-holdings', async sync => {
+    await sync();
+    observe();
+  });
+}
+
+export function interceptContentDirectorySync(t: TestContext, root: string,
+    directory: 'physical-holdings' | 'objects', run: (sync: () => Promise<void>) => Promise<void>) {
+  const path = join(root, 'publication', directory);
   const open = fs.open;
   const mock = t.mock.method(fs, 'open', async (...[filePath, ...args]: Parameters<typeof open>) => {
     const file = await open(filePath, ...args);
     if (filePath === path) {
       const sync = file.sync.bind(file);
-      file.sync = async () => {
-        await sync();
-        observe();
-      };
+      file.sync = () => run(sync);
     }
     return file;
   });

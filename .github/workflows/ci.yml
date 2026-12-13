@@ -2169,9 +2169,7 @@ jobs:
       - name: Recover incomplete Effect capture custody after process death
         run: |
           node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
-          for boundary in effect-source effect-capture publication-private; do
-            node scripts/test-effect-capture-crash.mjs "$boundary"
-          done
+          node scripts/local-checks.mjs test node -- --test-name-pattern '^combined Content retains the shared payload and retries the final directory sync$' adapters/host-node/generated-content-holding.test.mjs
       - name: Test Run budget diagnostic observation
         run: node --test adapters/host-node/client-run-budget-observation.test.mjs
   # Preserve the existing required Client result, including failed, cancelled

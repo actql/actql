@@ -1,17 +1,15 @@
-// Actual fresh Store/FD counters. The contract-control fixture is explicit;
-// no retained product Run, installed campaign or genuine Core grant is used.
+// Observe real metadata writes and file descriptors through the combined
+// publication Store. The fixture supplies the close faults.
 import assert from 'node:assert/strict';
 import {constants} from 'node:fs';
 import fs from 'node:fs/promises';
 import type {FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {createHash, type BinaryLike} from 'node:crypto';
-import {join} from 'node:path';
 import test from 'node:test';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 type Writer = ReturnType<Store['createPreparedObjectWriter']>;
 type Stored = Awaited<ReturnType<Writer['seal']>>;
 type PendingFailure = Error & {code?: string; primaryFailure?: unknown;
@@ -23,9 +21,8 @@ const isCustody = (bytes: unknown) => Buffer.isBuffer(bytes) && bytes.toString('
 async function fixture(maxObjects: number) {
   const scratch = await createOwnedScratch({parent:new URL('../../_build/',import.meta.url).pathname,
     prefix:'custody-pending-admission-',label:'original metadata duty admission and healthy parallelism'});
-  const store = await openLocalPublicationStore({directory:join(scratch.path,'store'),
-    storeAuthorityCid:cid('fresh custody admission'),capacityBytes:65536,maxObjectBytes:4096,
-    maxObjects,maxContractNodes:256,maxContractDepth:32},createPublicationContractControlFixture());
+  const store = await openCombinedWorkspaceContent({directory:scratch.path,
+    capacityBytes:65536,maxObjectBytes:4096,maxObjects,maxContractNodes:256,maxContractDepth:32});
   return {scratch,store};
 }
 
