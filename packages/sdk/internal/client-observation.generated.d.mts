@@ -38,3 +38,4 @@ export function hostOperationIsSubmission(operation: string): boolean;
 export function hostHttpResponseSucceeded(status: number): boolean;
 export function classifyHostHttpFailure(operation: string, status: number, candidate: unknown):
   Readonly<{kind: 'submissionUnknown' | 'ownedReadRefusal' | 'refused'; code: string}>;
+export function projectHostTraceHeaders(parent: unknown): Readonly<{traceparent: string}> | null;

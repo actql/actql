@@ -59,8 +59,11 @@ for (const [unit, replacements] of [
     ['actql_native_sqlite_lookup_stop', 'recovery_real_lookup_stop'],
     ['actql_native_sqlite_database_insert_with_body_extent', 'recovery_real_insert'],
     ['actql_native_sqlite_database_fence_original_store', 'recovery_real_fence'],
-    ['actql_native_sqlite_database_read_with_body_limit', 'recovery_real_read'],
-    ['actql_native_sqlite_database_result_revision', 'recovery_real_revision'],
+    ['actql_native_sqlite_record_cursor_open', 'recovery_real_cursor_open'],
+    ['actql_native_sqlite_record_cursor_bind_text', 'recovery_real_cursor_bind'],
+    ['actql_native_sqlite_record_cursor_integer', 'recovery_real_cursor_column'],
+    ['actql_native_sqlite_record_cursor_copy', 'recovery_real_cursor_copy'],
+    ['actql_native_sqlite_record_cursor_finish', 'recovery_real_cursor_finish'],
   ]],
   ['filesystem', [
     ['actql_native_filesystem_create_writer', 'recovery_real_writer'],
