@@ -19,7 +19,7 @@ import * as moon from
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {canonicalJson} from './local-account-config.mjs';
-import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';

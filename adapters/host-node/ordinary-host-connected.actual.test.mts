@@ -1322,8 +1322,9 @@ test('ordinary configured Local refuses a standard root with a matching Account 
   await assert.rejects(connectEmbeddedLocal({...options, installation: {directory: root,
     authorization: {accountConfiguration: canonicalJson(account), siteKey}}}), error => {
     const failure = describeFailure(error);
-    assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
-    assert.equal(failure?.cause?.code, 'MoonBitHostFailure');
+    assert.equal(failure?.code, 'InstalledHostInitializationFailed');
+    assert.equal(failure?.primary?.code, 'MoonBitHostFailure');
+    assert.equal((error as {cleanupHandle?: {status(): {pending: boolean}}}).cleanupHandle?.status().pending, false);
     return true;
   });
   const reopened = await connectEmbeddedLocal({...options, installation: {directory: root}});
@@ -2430,13 +2431,12 @@ for (const [cut, title] of [
       return;
     }
     const rename = fs.rename;
-    const now = Date.now;
     const cwd = process.cwd();
     let sends = 0;
     let restored;
     process.chdir(project.directory);
     try {
-      if (cut === 'dispatch') Date.now = () => now() + 80_000;
+      if (cut === 'dispatch') t.mock.timers.enable({apis: ['Date'], now: Date.now() + 80_000});
       fs.rename = async (source, destination) => {
         if (destination === data) sends++;
         return rename(source, destination);
@@ -2456,7 +2456,7 @@ for (const [cut, title] of [
       }
     } finally {
       try {await restored?.close();}
-      finally {Date.now = now; fs.rename = rename; syncBuiltinESMExports(); process.chdir(cwd);}
+      finally {fs.rename = rename; syncBuiltinESMExports(); process.chdir(cwd);}
     }
   });
 }

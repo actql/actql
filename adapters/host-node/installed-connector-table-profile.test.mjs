@@ -50,9 +50,9 @@ test('row Effects reject raw, frozen and copied entries even with valid identity
 test('admitted row Effects retain their snapshotted continuation profile semantics', async t => {
   const moon = await import(new URL('../../_build/js/release/build/' +
     'connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+  const raw = entry();
   const root = await mkdtemp(join(tmpdir(), 'actql-owned-effect-profile-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const raw = entry();
   const expected = {...raw.effect.identityProfile};
   const admitted = selected(raw);
   raw.effect.identityProfile.continuation = 'actql-installed-changed-continuation/0.1';
@@ -78,7 +78,7 @@ test('admitted row Effects retain their snapshotted continuation profile semanti
       authorization: {authorize: unused}, runtimeBundleCid: mappingCid,
       bindingCid: mappingCid, ledgerRoot: root});
     const stopped = new Error('StopAfterContinuationAdmission');
-    const facts = {moon, recovered: {computation: {}}, control: {
+    const facts = {moon, recovered: {computation: {}}, journalRecovery: {}, control: {
       effectComputationPreviewWire() { throw stopped; }}};
     const continuation = {version: profile.continuation,
       [profile.continuationBinding]: 'installed-binding',

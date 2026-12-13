@@ -560,10 +560,12 @@ test('a failed original pre-write Form check retains the claim without entering 
     site:{issueEffectGrant:()=>({grant:'write'}),issueReadGrant:()=>({grant:'read'})}};selected.mapping=owner.installed[0];
   const prepared = {};
   const journalDispatch = bindDirectJournalEffectRowDispatch({
-    async clientDriveNodeDirectEffectBatch(original, claims, _dispatchAccess, _recordAccess, _mockSource, send) {
+    async clientDriveNodeDirectEffectBatch(original, claims, _dispatchAccess, _recordAccess, _mockSource, cancellationRequested, observeUncertainCancellation, send) {
       assert.strictEqual(original, prepared);
       assert.strictEqual(claims[0], claim);
       assert.equal(claims[0].canonicalRequestCid, entry.requestCid);
+      assert.equal(cancellationRequested(), false);
+      assert.equal(typeof observeUncertainCancellation, 'function');
       events.push('claim', 'flight');
       try {
         await send();
@@ -572,7 +574,8 @@ test('a failed original pre-write Form check retains the claim without entering 
     },
     clientUseNodeEffectBatchResponse() {assert.fail('No mutation response exists');},
     clientRecordNodeDirectEffectOutcomes() {assert.fail('No typed mutation outcome');},
-  }, prepared, {}, {}, false, () => assert.fail('No mutation outcome to confirm'));
+  }, prepared, {}, {}, false, () => false, () => assert.fail('Unexpected cancellation'),
+  () => assert.fail('No mutation outcome to confirm'));
   const route=routeFixture({ownerOf:()=>owner,fail,guarded:()=>false,checkRows:async()=>{},resourceFields:()=>({}),
     admitCapability:()=>({identity:'capability'}),routeOf:()=>({}),commitDecisions:()=>new Map(),
     admitCommittedRow:(_member,_decision,admitOriginal)=>admitOriginal(),scopeKey:()=> 'scope',
@@ -1236,11 +1239,13 @@ test('combined dispatch keeps the original claim and response across the provide
   const started = new Promise(resolve => {entered = resolve;});
   const dispatch = bindDirectJournalEffectRowDispatch({
     clientNodeEffectProjectionIsTerminal: commonMoon.clientNodeEffectProjectionIsTerminal,
-    async clientDriveNodeDirectEffectBatch(current, claims, write, record, mockSource, send) {
+    async clientDriveNodeDirectEffectBatch(current, claims, write, record, mockSource, cancellationRequested, observeUncertainCancellation, send) {
       assert.strictEqual(current, prepared);
       assert.strictEqual(write, dispatchAccess);
       assert.strictEqual(record, recordAccess);
       assert.equal(mockSource, false);
+      assert.equal(cancellationRequested(), false);
+      assert.equal(typeof observeUncertainCancellation, 'function');
       assert.deepEqual(claims, [claim]);
       assert.strictEqual(claims[0], claim);
       assert.ok(Object.isFrozen(claim));
@@ -1265,7 +1270,8 @@ test('combined dispatch keeps the original claim and response across the provide
       frame.events.push('settled');
       return ok([ownDispatch]);
     },
-  }, prepared, dispatchAccess, recordAccess, false, entries => {
+  }, prepared, dispatchAccess, recordAccess, false, () => false,
+  () => assert.fail('Unexpected cancellation'), entries => {
     assert.deepEqual(entries, [ownDispatch]);
     frame.events.push('recorded');
   });

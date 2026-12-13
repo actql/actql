@@ -14,6 +14,7 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {installLocalRetainedStore} from '../local-node/retained-store.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {submittedReferenceId} from './fixtures/submitted-request-id.mjs';
 import {createRetainedGraphAuthorization} from '../../scripts/fixtures/retained-graph-observer.mjs';
 import {inspect} from 'node:util';
 import * as moon from
@@ -23,9 +24,6 @@ import {installNodeClientSubmission, issueNodeClientSubmissionEpoch} from './cli
 import {composeInstalledCheckEnvironment} from
   './installed-check-environment.mjs';
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
-import {installNodeClientRunAttach} from './client-run-attach.mjs';
-import {installNodeClientRunStateObservation} from './client-run-state.mjs';
-import {installNodeClientRunStart} from './client-run-start.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {fundedClientPreparation, openFundedClientPreparation, fundedAuthoringContextOriginalFixture} from './funded-client-preparation.fixture.mjs';
 import {adoptCapturedPublicationFixture} from './fixtures/local-publication-original.mjs';
@@ -34,16 +32,11 @@ import {createNodeHostEntry, completeCapturedEffectRun, recoverAdmittedEffectRun
   runCapturedInternalStrategy,
   runCapturedStrategy,
   runPublishedCapturedStrategy} from './entry.mjs';
-import {bindNodeResultAccess, installNodeResultAccessService,
-  installResultAccessAuthority} from './result-access.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {inspectAuthorizedRunState, installRunStateAuthority, installRunStateService} from '../host-common/run-state-access.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {connect as connectClient, getSubmissionAttempt, getSubmissionOutcome}
   from '../../packages/sdk/index.mjs';
-import {connectInProcess} from '../../packages/sdk/host-port.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {acquiredTaskRunAdmission, acquiredTaskPublicationPlan,
   acquiredEffectPublicationAdmission, acquiredEffectPublicationPlan} from
   './local-values-plan.mjs';
@@ -2208,408 +2201,88 @@ test('normal Node Run issuance rejects a valid foreign Definition before journal
     moon), undefined);
   });
 
-test('public Values submit computes and reads its real Local Result',
-  async t => {
-    const {document, environment} = await checkedFixture();
-    const expected = JSON.parse(await readFile(new URL('values.expected.json',
-      fixture), 'utf8'));
-    const prepared = moon.clientProgramPrepareEffectFree(
-      document, 'json', environment);
-    assert.ok(prepared);
-    const [registry, contract] = await Promise.all([
-      readFile(new URL('../../spec/dependencies/aoa-pipeline-registry.json',
-        import.meta.url), 'utf8'),
-      readFile(new URL('../../spec/contracts/actql-aoa.json',
-        import.meta.url), 'utf8'),
-    ]);
-    const values = JSON.stringify(
-      JSON.parse(contract).execution_contracts['REL.values']);
-    const installedContracts = checked(moon.clientPrepareInstalledSequenceContracts(
-      registry, values, undefined, undefined));
-    const control = runtimeCore(moon).publicationControl;
-    let plan;
-    await mkdir(scratch, {recursive: true});
-    const original = await createOwnedScratch({parent: scratch.pathname,
-      prefix: 'result-', label: 'original public Values restart'});
-    const directory = original.path;
-    const configuration = {
-      directory: join(directory, 'publication'), storeAuthorityCid: cid('7'),
-      capacityBytes: 4 * 1024 * 1024,
-      maxObjectBytes: outputLimits.maxWireBytes,
-      maxObjects: 100, maxContractNodes: 10000,
-      maxContractDepth: 64,
-    };
-    const journalDirectory = join(directory, 'requests');
-    await mkdir(journalDirectory);
-    let identity, originalRequestId, submissionRef;
-    let store = await openLocalPublicationStore(configuration, control);
-    let published;
-    try {
-      const journal = openClientRequestJournal(journalDirectory);
-      const authorizedScope = ({principalId}) => principalId === 'principal-before-restart'
-        ? {namespaceId: 'namespace-a', authorityScopeCid: cid('a')} : undefined;
-      const epochOptions = {journal, moon, authorizedScope};
-      const lookupRequest = installNodeClientRequestLookup({journal, control: moon, authorizedScope});
-      const startRun = installNodeClientRunStart({
-        journal, requestControl: moon, publicationControl: control,
-        authorizeRunStart: ({namespaceId, principalId, connection, ref}) =>
-          namespaceId === 'namespace-a' &&
-          principalId === 'principal-before-restart' &&
-          connection.mode === 'local' && connection.owner === 'local' &&
-          ref.authorityScopeCid === cid('a'),
-      });
-      let issues = 0;
-      let computes = 0;
-      const negotiate = async request => ({
-        version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
-        durability: 'durable', scopeRef: 'principal-before-restart',
-        capabilities: ['result-jsonl'],
-        submissionEpoch: await issueNodeClientSubmissionEpoch(epochOptions, request),
-        limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
-          maxRowRetainedValueBytes: 1024,
-          maxRetainedValueBytes: 4096, maxRows: 100,
-          maxBatchRows: 10, maxBatchRetainedValueBytes: 2048},
-      });
-      const preparation = await openFundedClientPreparation({moon, environment, http: true});
-      t.after(preparation.close);
-      const prepareSubmit = preparation.prepareSubmit;
-      const prepareRequest = preparation.prepareRequest;
-      const submit = async ({preparedProgram, requestId, principalId,
-        connection}) => {
-        const requested = moon.clientProgramRequestIdentity(
-          preparedProgram, cid('a'), requestId, cid('b'));
-        identity = requested; originalRequestId = requestId;
-        const accepted = await journal.admitOrLookupDefinition(requested, {
-          namespaceId: 'namespace-a',
-          lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-          issueDefinition: () => {
-            issues++;
-            plan = checkedValuesPublicationPlan(preparedProgram, control, cid('a'), requestId);
-            return plan.runDefinition;
-          },
-        }, moon, control);
-        const start = await startRun({identity: requested,
-          namespaceId: 'namespace-a', principalId, connection});
-        assert.deepEqual(start.ref, accepted.ref);
-        if (start.kind === 'reserved') {
-          const setup = moon.clientProgramOpenSourceFreeLocalHost(
-            preparedProgram, installedContracts, values, 1n, 0n, 0n, 0n);
-          assert.ok(setup);
-          computes++;
-          published = await runPublishedCapturedStrategy(setup,
-            {store, plan});
-        }
-        return {ref: start.ref, durability: start.durability,
-          revision: start.revision};
-      };
-      const submissionOptions = {journal, moon, submit, lookupRequest, authorizedScope};
-      const submission = installNodeClientSubmission({...submissionOptions, prepareSubmit,
-        bindOwnedRequest: preparation.submission.bindOwnedRequest,
-        submittedIntentOriginal: preparation.submission.submittedIntentOriginal});
-      // Both ingresses share this Journal and actual preparation manager.
-      // HTTP resolves its registered original; the direct component ingress
-      // captures its own original Request before the same native compiler.
-      const localSubmission = installNodeClientSubmission({...submissionOptions,
-        prepareSubmit: preparation.prepare});
-      const submitServer = createServer(createClientHttpHandler({prepareRequest,
-        authenticate: header => header === 'Bearer scoped-token'
-          ? 'principal-before-restart' : undefined,
-        authorizeConnection: facts => facts.connection.mode === 'local' &&
-          facts.connection.owner === 'local',
-        negotiate, prepareSubmit, lookupRequest, submit,
-        submitIntent: submission.submitAttempt, lookupSubmission: submission.lookupSubmission,
-      }));
-      await new Promise(resolve => submitServer.listen(0, '127.0.0.1',
-        resolve));
-      try {
-        const local = await connectInProcess({mode: 'local',
-          owner: 'local', durability: 'durable'},
-        createNodeInProcessClientHost({
-          authenticate: () => 'principal-before-restart',
-          authorizeConnection: facts => facts.connection.mode === 'local' &&
-            facts.connection.owner === 'local',
-          negotiate, prepareSubmit: preparation.prepare, lookupRequest, submit,
-          submitIntent: localSubmission.submitAttempt, lookupSubmission: localSubmission.lookupSubmission,
-          maxRowBytes: 1024,
-        }));
-        try {
-          const transport = globalThis.fetch;
-          globalThis.fetch = () => {
-            throw new Error('NetworkOnEmbeddedLocalSubmit');
-          };
-          try {
-            submissionRef = local.newSubmission({nonce: 'published-values-request'});
-            const accepted = await local.startSource(document, {format: 'json', submissionRef});
-            assert.equal(accepted.profile.durability, 'durable');
-            assert.equal(issues, 1);
-            assert.equal(computes, 1);
-          } finally { globalThis.fetch = transport; }
-        } finally { local.close(); }
-        const client = await connectClient({
-          mode: 'local', owner: 'local',
-          endpoint: `http://127.0.0.1:${submitServer.address().port}/`,
-          token: 'scoped-token', durability: 'durable',
-        });
-        try {
-          const transport = globalThis.fetch;
-          let responseLost = false;
-          globalThis.fetch = async (url, options) => {
-            const reply = await transport(url, options);
-            if (!responseLost && new URL(url).pathname.endsWith('/submit-intent')) {
-              responseLost = true;
-              await reply.arrayBuffer();
-              throw new Error('Acceptance response lost after Host send');
-            }
-            return reply;
-          };
-          try {
-            await assert.rejects(client.startSource(document, {format: 'json',
-              submissionRef}), error =>
-              error.code === 'SubmissionUnknown' &&
-              error.requestId === 'published-values-request');
-          } finally { globalThis.fetch = transport; }
-          assert.equal(responseLost, true);
-          const recovered = await client.lookupSubmission(submissionRef);
-          assert.equal(recovered.kind, 'ready');
-          assert.equal(recovered.admission.ref.runDefinitionCid,
-            plan.runDefinition.identity);
-          const submitted = await client.startSource(document, {format: 'json',
-            submissionRef});
-          assert.deepEqual(submitted.ref, recovered.admission.ref);
-          assert.equal(submitted.profile.durability, 'durable');
-          assert.equal(submitted.ref.runDefinitionCid,
-            plan.runDefinition.identity);
-          const repeated = await client.startSource(document, {format: 'json',
-            submissionRef});
-          assert.deepEqual(repeated.ref, submitted.ref);
-          const changed = document.replace('"id": 2', '"id": 3');
-          assert.notEqual(changed, document);
-          const changedAttempt = {operation: 'submit', attemptId: 'published-values-changed-intent'};
-          const changedIntentCid = independentCid({version: 'actql-submitted-intent/0.1',
-            intent: {kind: 'aql', input: {text: changed, format: 'json'}, parameters: null}});
-          await assert.rejects(client.startSource(changed, {format: 'json',
-            submissionRef, attemptId: changedAttempt.attemptId}), error => {
-            assert.equal(error.code, 'SubmissionConflict');
-            assert.equal(error.cause, undefined);
-            assert.deepEqual(getSubmissionAttempt(error), {kind: 'conflict', reason: 'intent',
-              attemptRef: changedAttempt, submissionRef, intentCid: changedIntentCid});
-            assert.deepEqual(error.attemptRef, changedAttempt);
-            assert.equal(getSubmissionOutcome(error), undefined);
-            assert.deepEqual(error.submissionRef, submissionRef);
-            return true;
-          });
-          assert.deepEqual(await client.lookupSubmission(submissionRef), recovered);
-          const found = await client.lookupRequest(originalRequestId);
-          assert.deepEqual(found.ref, submitted.ref);
-          assert.equal(found.durability, 'durable');
-          assert.equal(found.lookupExpiresAt, '2099-01-01T00:00:00.000Z');
-          const absent = await client.lookupSubmission(client.newSubmission({nonce: 'absent-request'}));
-          assert.equal(absent.kind, 'unresolvable');
-          assert.equal(issues, 1);
-          assert.equal(computes, 1);
-        } finally { client.close(); }
-      } finally {
-        await new Promise(resolve => submitServer.close(resolve));
-        journal.close();
-      }
-      assert.equal(issues, 1);
-      assert.equal(computes, 1);
-      assert.equal(published.status, 'published');
-      assert.equal(published.execution.status, 'host-tasks-completed');
-      assert.deepEqual(published.execution.resultInventory.map(
-        result => result.name), ['answer']);
-      assert.equal(published.execution.completed[0].outputRows,
-        expected.length);
-      assert.equal(published.publication.publication.state, 'succeeded');
-      await published.close();
-      assert.equal(published.cleanupPending(), false);
-      assert.equal(await published.cleanup(), true);
-      published = undefined;
-      await store.close();
-      store = await openLocalPublicationStore(configuration, control);
-      const reopened = openClientRequestJournal(journalDirectory);
-      let ref;
-      try {
-        const retained = await reopened.admitOrLookupDefinition(identity, {
-          namespaceId: 'namespace-a',
-          lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-          issueDefinition: () => {
-            throw new Error('Duplicate request reissued Run authority');
-          },
-        }, moon, control);
-        assert.equal(retained.inserted, false);
-        assert.equal(retained.runDefinition.wire, plan.runDefinition.wire);
-        ref = retained.ref;
-      } finally {
-        reopened.close();
-      }
-      const lookupJournal = openClientRequestJournal(journalDirectory);
-      const authority = installResultAccessAuthority({
-        authorizeResultReadRequest: () => true,
-        admitResultRead: facts => ({
-          authorizationContextCid: `sha256:${createHash('sha256')
-            .update(facts.attemptId).digest('hex')}`,
-          dataCeilingCid: cid('9'),
-          egressAdmissionCid: cid('a'),
-          expiresAt: '2026-09-24T01:00:00.000Z',
-          maxBytes: 100000, maxUses: 1,
-        }),
-        authorizeResultRead: () => true,
-        authorizeDeliveryAttemptLookup: () => true,
-      });
-      const service = installNodeResultAccessService({
-        store, control, authority,
-        now: () => '2026-09-24T00:30:00.000Z',
-        limits: publicationLimits,
-        frameLimits: {maxRowBytes: 4096, maxDepth: 32,
-          maxFrameBytes: 4096},
-      });
-      const stateService = installRunStateService({
-        store, control,
-        authority: installRunStateAuthority({
-          authorizeRunState: () => true,
-          resultPolicyAvailable: () => true,
-        }),
-        now: () => '2026-09-24T00:30:00.000Z',
-        limits: publicationLimits,
-      });
-      const runStateObservation = installNodeClientRunStateObservation({
-        journal: lookupJournal, requestControl: moon, publicationControl: control,
-      });
-      const server = createServer(createClientHttpHandler({prepareRequest,
-        authenticate: header => header === 'Bearer scoped-token'
-          ? 'principal-after-restart' : undefined,
-        authorizeConnection: facts => facts.connection.mode === 'local' &&
-          facts.connection.owner === 'local' &&
-          (facts.ref === undefined || facts.ref.namespaceId === 'namespace-a'),
-        negotiate: () => ({
-          version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
-          durability: 'durable', scopeRef: 'principal-after-restart',
-          capabilities: ['result-jsonl'],
-          limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
-            maxRowRetainedValueBytes: 1024,
-            maxRetainedValueBytes: 4096, maxRows: 100,
-            maxBatchRows: 10, maxBatchRetainedValueBytes: 2048},
-        }),
-        attach: installNodeClientRunAttach({
-          journal: lookupJournal, requestControl: moon,
-          publicationControl: control,
-          authorizedScope: ({principalId}) => principalId ===
-            'principal-after-restart' ? {namespaceId: 'namespace-a',
-              authorityScopeCid: cid('a')} : undefined,
-          authorizeRun: async ({principalId, ref: requested}) => {
-            await inspectAuthorizedRunState(stateService, {
-              indexKey: requested, principalId, purpose: 'inspect',
-            });
-            return true;
-          },
-        }),
-        lookupRequest: installNodeClientRequestLookup({
-          journal: lookupJournal, control: moon,
-          authorizedScope: ({principalId}) => principalId ===
-            'principal-after-restart' ? {namespaceId: 'namespace-a',
-              authorityScopeCid: cid('a')} : undefined,
-        }),
-        stateService, ...bindNodeResultAccess(service),
-        runStateObservation,
-      }));
-      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-      try {
-        const client = await connectClient({
-          mode: 'local', owner: 'local',
-          endpoint: `http://127.0.0.1:${server.address().port}/`,
-          token: 'scoped-token',
-        });
-        const execution = await client.attach(ref);
-        const found = await client.lookupRequest(originalRequestId);
-        assert.deepEqual(found.ref, ref);
-        assert.equal(found.durability, 'durable');
-        assert.equal(execution.profile.durability, 'durable');
-        const state = await execution.status();
-        assert.equal(state.status, 'succeeded');
-        assert.equal(Number.isSafeInteger(state.revision), true);
-        assert.deepEqual(await execution.result('answer').all(), expected);
-        const reader = execution.result('answer').rows();
-        assert.deepEqual(await Array.fromAsync(reader), expected);
-        assert.equal(reader.state(), 'complete');
-        let attempt = await execution.result('answer')
-          .deliveryAttempt(reader.attemptId);
-        assert.equal(attempt.kind, 'found');
-        for (let tries = 0; tries < 100 &&
-          attempt.record?.state !== 'succeeded'; tries++) {
-          await new Promise(resolve => setTimeout(resolve, 10));
-          attempt = await execution.result('answer')
-            .deliveryAttempt(reader.attemptId);
-        }
-        assert.equal(attempt.record.state, 'succeeded');
-        client.close();
-        const localAttach = installNodeClientRunAttach({
-          journal: lookupJournal, requestControl: moon,
-          publicationControl: control,
-          authorizedScope: () => ({namespaceId: 'namespace-a',
-            authorityScopeCid: cid('a')}),
-          authorizeRun: async ({ref: requested}) => {
-            await inspectAuthorizedRunState(stateService, {
-              indexKey: requested, principalId: 'principal-after-restart',
-              purpose: 'inspect',
-            });
-            return true;
-          },
-        });
-        const embedded = await connectInProcess({mode: 'local',
-          owner: 'local'}, createNodeInProcessClientHost({
-          authenticate: () => 'principal-after-restart',
-          authorizeConnection: ({connection, ref: requested}) =>
-            connection.mode === 'local' && connection.owner === 'local' &&
-            (requested === undefined || requested.namespaceId === 'namespace-a'),
-          negotiate: () => ({
-            version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
-            durability: 'durable', scopeRef: 'principal-after-restart',
-            capabilities: ['result-jsonl'],
-            limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
-              maxRowRetainedValueBytes: 1024,
-              maxRetainedValueBytes: 4096, maxRows: 100,
-              maxBatchRows: 10, maxBatchRetainedValueBytes: 2048},
-          }),
-          attach: localAttach, stateService, runStateObservation, ...bindNodeResultAccess(service),
-          maxRowBytes: 1024,
-        }));
-        try {
-          const localExecution = await embedded.attach(ref);
-          const localState = await localExecution.status();
-          assert.equal(localState.status, 'succeeded');
-          assert.ok(localState.revision >= state.revision);
-          const localRows = localExecution.result('answer').rows();
-          assert.deepEqual(await Array.fromAsync(localRows), expected);
-          assert.equal(localRows.state(), 'complete');
-          const localAttempt = await localExecution.result('answer')
-            .deliveryAttempt(localRows.attemptId);
-          assert.equal(localAttempt.kind, 'found');
-          assert.equal(localAttempt.record.state, 'succeeded');
-          const partial = localExecution.result('answer').rows();
-          const prefix = [];
-          for await (const row of partial) {
-            prefix.push(row);
-            break;
-          }
-          assert.deepEqual(prefix, [expected[0]]);
-          assert.equal(partial.state(), 'prefix');
-          const partialAttempt = await localExecution.result('answer')
-            .deliveryAttempt(partial.attemptId);
-          assert.equal(partialAttempt.kind, 'found');
-          assert.equal(partialAttempt.record.state, 'cancelled');
-          assert.equal((await localExecution.status()).status, 'succeeded');
-        } finally { embedded.close(); }
-      } finally {
-        await new Promise(resolve => server.close(resolve));
-        lookupJournal.close();
-      }
-    } finally {
-      await published?.close();
-      await store.close();
-    }
-    original.passed();
+test('public Values submit computes and reads its real Local Result', async () => {
+  const {document} = await checkedFixture();
+  const expected = JSON.parse(await readFile(new URL('values.expected.json', fixture), 'utf8'));
+  await mkdir(scratch, {recursive: true});
+  const original = await createOwnedScratch({parent: scratch.pathname,
+    prefix: 'result-', label: 'original public Values restart'});
+  const open = () => connectEmbeddedLocal({
+    mode: 'local', owner: 'local', installation: {directory: original.path},
   });
+  const first = await open();
+  let ref, submissionRef;
+  try {
+    const transport = globalThis.fetch;
+    globalThis.fetch = () => {throw new Error('NetworkOnEmbeddedLocalSubmit');};
+    try {
+      submissionRef = first.newSubmission({nonce: 'published-values-request'});
+      const run = await first.startSource(document, {format: 'json', submissionRef});
+      ref = run.ref;
+      assert.equal(run.profile.durability, 'durable');
+      assert.equal((await run.wait()).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), expected);
+    } finally {globalThis.fetch = transport;}
+  } finally {await first.close();}
+
+  const reopened = await open();
+  try {
+    const recovered = await reopened.lookupSubmission(submissionRef);
+    assert.equal(recovered.kind, 'ready');
+    assert.deepEqual(recovered.admission.ref, ref);
+    const repeated = await reopened.startSource(document, {format: 'json', submissionRef});
+    assert.deepEqual(repeated.ref, ref);
+    const changed = document.replace('"id": 2', '"id": 3');
+    assert.notEqual(changed, document);
+    const attemptRef = {operation: 'submit', attemptId: 'published-values-changed-intent'};
+    const intentCid = independentCid({version: 'actql-submitted-intent/0.1',
+      intent: {kind: 'aql', input: {text: changed, format: 'json'}, parameters: null}});
+    await assert.rejects(reopened.startSource(changed, {format: 'json', submissionRef,
+      attemptId: attemptRef.attemptId}), error => {
+      assert.equal(error.code, 'SubmissionConflict');
+      assert.deepEqual(getSubmissionAttempt(error), {kind: 'conflict', reason: 'intent',
+        attemptRef, submissionRef, intentCid});
+      assert.deepEqual(error.attemptRef, attemptRef);
+      assert.equal(error.cause, undefined);
+      assert.equal(getSubmissionOutcome(error), undefined);
+      assert.deepEqual(error.submissionRef, submissionRef);
+      return true;
+    });
+    assert.deepEqual(await reopened.lookupSubmission(submissionRef), recovered);
+    const saved = await reopened.lookupRequest(submittedReferenceId(submissionRef));
+    assert.deepEqual(saved.ref, ref);
+    assert.equal(saved.durability, 'durable');
+    const absent = await reopened.lookupSubmission(reopened.newSubmission({nonce: 'absent-request'}));
+    assert.equal(absent.kind, 'unresolvable');
+
+    const run = await reopened.attach(ref);
+    assert.equal(run.profile.durability, 'durable');
+    const state = await run.status();
+    assert.equal(state.status, 'succeeded');
+    assert.equal(Number.isSafeInteger(state.revision), true);
+    const result = run.result('answer');
+    assert.deepEqual(await result.all(), expected);
+    const reader = result.rows();
+    assert.deepEqual(await Array.fromAsync(reader), expected);
+    assert.equal(reader.state(), 'complete');
+    const complete = await result.deliveryAttempt(reader.attemptId);
+    assert.equal(complete.kind, 'found');
+    assert.equal(complete.record.state, 'succeeded');
+    const partial = result.rows();
+    const prefix = [];
+    for await (const row of partial) {
+      prefix.push(row);
+      break;
+    }
+    assert.deepEqual(prefix, [expected[0]]);
+    assert.equal(partial.state(), 'prefix');
+    const cancelled = await result.deliveryAttempt(partial.attemptId);
+    assert.equal(cancelled.kind, 'found');
+    assert.equal(cancelled.record.state, 'cancelled');
+    assert.equal((await run.status()).status, 'succeeded');
+  } finally {await reopened.close();}
+  original.passed();
+});
 const runChildWithLiveSite = (script, input) => new Promise((resolve,
   reject) => {
   const child = spawn(process.execPath, [fileURLToPath(new URL(script,

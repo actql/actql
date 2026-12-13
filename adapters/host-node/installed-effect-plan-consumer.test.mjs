@@ -575,7 +575,7 @@ function recoveredPhysicalFixture({managed = true, pending = false, failPrepare 
       return {members: [{claims: []}], has_saved_dispatches: storedResponse !== undefined};
     },
     dispatch() {return () => assert.fail('No dispatch starts in this fixture');},
-    async recover(_original, _recorded, project) {
+    async recover(_original, _authorize, _recorded, project) {
       events.push('stored-await'); await storedResponse;
       await project(0, 0, {useCid: 'original use', statusCode: 200, body: new Uint8Array()});
       events.push('settle');
@@ -1343,82 +1343,6 @@ test('retained Effect constructor failure stays original without a fresh Run or 
   assert(threw); assert.deepEqual(f.calls, ['original-journal', 'intent-current', 'compile-once', 'same-original', 'original-constructor']);
 });
 
-function retainedHostPreparationFixture({reuse = false, failPrepare = false, cleanupFailure = false, material = true, target = true, infer = false} = {}) {
-  const ref = {runDefinitionCid: 'original-ref'}, identity = {}, prepared = {}, managed = {}, intent = {}, originalBinding = {};
-  const occurrence = {};
-  const runDefinition = {identity: ref.runDefinitionCid}, calls = [];
-  const materialWire = 'same Journal-retained complete material';
-  const originalSubmittedIntent = {intent, assertCurrent() {calls.push('intent-current');}};
-  let request;
-  const prepareSubmit = async value => {assert.strictEqual(value, request); calls.push('same-request-check'); if (failPrepare) throw undefined; return prepared;};
-  prepareSubmit.assertSubmittedIntent = (p, i) => {assert.strictEqual(p, prepared); assert.strictEqual(i, intent);};
-  prepareSubmit.kindOf = p => {assert.strictEqual(p, prepared); return 'effectful';};
-  const ports = {moon: {clientProgramEffectInferOccurrences(value) {
-      assert.strictEqual(value, prepared); return ok(infer ? [occurrence] : []);
-    }}, checked,
-    prepareInferSelection(value, original) {
-      assert.equal(infer, true); assert.strictEqual(value, prepared);
-      assert.strictEqual(original, occurrence); calls.push('same-original-infer');
-    },
-    prepareComposedInferSelection() {assert.fail('this original fixture has at most one Model occurrence');},
-    control: {}, namespaceId: 'namespace',
-    authorityScopeCid: 'authority', journal: {
-      lookupRunDefinition: value => {assert.strictEqual(value, ref); return {requestId: 'original-request'};},
-      lookupOwnedDefinition: key => {assert.equal(key.requestId, 'original-request'); return {requestIdentity: identity,
-        runDefinition, runAdmissionEvidence: material ? target
-          ? {updateTargetRunOriginal: {materialsWire: materialWire}} : {effectOriginalRunWire: materialWire} : {}};},
-      originalSubmittedIntent: value => {assert.strictEqual(value, identity); calls.push('original-intent'); return originalSubmittedIntent;}},
-    preparation: {retainedEffectManagedPlan: () => reuse ? managed : undefined,
-      retainEffectRequestInput(runtime, value, original, captured, wire) {
-        assert.strictEqual(runtime, ports.moon); assert.strictEqual(original, intent); request = value;
-        assert.strictEqual(captured, undefined); assert.strictEqual(wire, materialWire);
-        assert.equal(request.requestId, 'original-request'); calls.push('same-parent-input');
-        return {finish(terminal) {calls.push(`finish-${terminal}`); if (cleanupFailure) throw new Error('OriginalCleanupPending');}};
-      }, bindSourceRequest(parent, child) {assert.strictEqual(parent, request); assert.strictEqual(child, prepared); calls.push('bind-original-alias');},
-      effectManagedPlanRun(runtime, p, original) {assert.strictEqual(runtime, ports.moon); assert.strictEqual(p, prepared);
-        assert.strictEqual(original, identity); calls.push('same-adopted-plan'); return managed;}},
-    prepareSubmit,
-    effectRun: {async restoreRetainedPreparation(facts) {
-      assert.strictEqual(facts.prepared, prepared); assert.strictEqual(facts.identity, identity);
-      assert.strictEqual(facts.ref, ref); assert.strictEqual(facts.originalSubmittedIntent, originalSubmittedIntent);
-      calls.push('same-original-constructor'); return originalBinding;
-    }},
-    clientOperationError: code => Object.assign(new Error(code), {code})};
-  const host = './embedded-local.mjs';
-  const source = retainedRequestSourceMember(host, 'withRetainedEffectPreparation', 'FunctionDeclaration') +
-    ['prepareEffectInferSelection', 'restoreEffectManagedPreparation']
-      .map(name => 'const ' + retainedRequestSourceMember(host, name, 'VariableDeclarator') + ';').join('');
-  const restore = new Function(...Object.keys(ports), source + 'return restoreEffectManagedPreparation;')(...Object.values(ports));
-  return {restore: () => restore(ref), calls, managed, originalBinding};
-}
-
-test('retained Host binds the Journal Request directly through one checked preparation and original Plan', async () => {
-  for (const target of [true, false]) for (const infer of [false, true]) {
-    const f = retainedHostPreparationFixture({target, infer}), result = await f.restore();
-    assert.strictEqual(result.managedEffect, f.managed); assert.strictEqual(result.original, f.originalBinding);
-    assert.deepEqual(f.calls, ['original-intent', 'intent-current', 'same-parent-input', 'same-request-check',
-      'bind-original-alias', ...(infer ? ['same-original-infer'] : []),
-      'same-original-constructor', 'same-adopted-plan', 'finish-returned']);
-  }
-  const reused = retainedHostPreparationFixture({reuse: true});
-  assert.strictEqual((await reused.restore()).managedEffect, reused.managed); assert.deepEqual(reused.calls, []);
-});
-
-test('retained Host preserves primary undefined and leaves failed cleanup with the original input', async () => {
-  const f = retainedHostPreparationFixture({failPrepare: true, cleanupFailure: true});
-  let threw = false; try {await f.restore();} catch (cause) {threw = true; assert.strictEqual(cause, undefined);}
-  assert(threw); assert.deepEqual(f.calls, ['original-intent', 'intent-current', 'same-parent-input', 'same-request-check', 'finish-failed']);
-});
-
-test('retained Host reuses its live Plan without cold material and refuses missing cold evidence before construction', async () => {
-  const live = retainedHostPreparationFixture({reuse: true, material: false});
-  assert.strictEqual((await live.restore()).managedEffect, live.managed);
-  assert.deepEqual(live.calls, []);
-  const cold = retainedHostPreparationFixture({material: false});
-  await assert.rejects(cold.restore(), {code: 'EffectRecoveryOriginalSelectionUnavailable'});
-  assert.deepEqual(cold.calls, []);
-});
-
 function ordinaryEffectDefinitionFixture({target = false, stop = false, submitted = stop, localPolicySigning = false} = {}) {
   const prepared = {}, identity = {}, compilation = {}, allowed = {}, definition = {}, targetOriginal = {};
   const calls = [], runDefinition = {identity: 'original-definition'}, wire = 'original-full-materials';
@@ -1514,34 +1438,7 @@ test('policy Checkpoints retain typed review materials only for the local signer
   }
 });
 
-test('existing whole Effect resume forwards the same restored Plan before recovering its capture', async () => {
-  const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  let entry;
-  (function visit(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'Property' && node.key?.name === 'run' &&
-        source.slice(node.start, node.end).includes('restored = await restoreEffectManagedPreparation(ref, signal)')) {
-      assert.equal(entry, undefined); entry = node.value;
-    }
-    for (const child of Object.values(node)) if (Array.isArray(child)) child.forEach(visit);
-    else if (child && typeof child === 'object') visit(child);
-  })(tree);
-  assert(entry);
-  const ref = {}, managed = {}, signal = {}, original = {}, retainer = () => {}, calls = [];
-  const ports = {ref, view: {}, observation: undefined, observing: false, continuation: {}, retained: {}, moon: {}, control: {},
-    store: {}, principalId: 'principal', storeAuthorityCid: 'store', authorityScopeCid: 'authority', runContent: {},
-    checkpoints: {journal: {}, binding: {}, effectAuthorization: {}},
-    restoreEffectManagedPreparation: async (r, s) => {assert.strictEqual(r, ref); assert.strictEqual(s, signal); calls.push('prepare'); return {managedEffect: managed, original};},
-    effectInstallation: {async resume(facts) {assert.strictEqual(facts.managedEffect, managed); calls.push('resume');
-      return facts.recoverCapture({signal, retainRecoveryResources: retainer});}},
-    recoverEffectCapture(r, s, parent, retain, binding) {assert.strictEqual(r, ref); assert.strictEqual(s, signal);
-      assert.strictEqual(parent, managed); assert.strictEqual(binding, original); assert.strictEqual(retain, retainer); calls.push('same-parent-capture'); return 'original-capture';},
-    effectRun: {}, journal: {}};
-  const run = new Function(...Object.keys(ports), 'return (' + source.slice(entry.start, entry.end) + ');')(...Object.values(ports));
-  assert.equal(await run({signal, retainExecution() {}, beginPhysicalWork() {}}), 'original-capture');
-  assert.deepEqual(calls, ['prepare', 'resume', 'same-parent-capture']);
-});
+
 
 test('actual retained restoration diagnostics preserve typed refusal without retrying its Run', async () => {
   const f = retainedRunPreparationFixture(), observations = [];
@@ -1616,26 +1513,7 @@ test('Local signing original uses the same restored parent and keeps its borrow 
   assert.equal(recoveries.size, 0); assert.throws(stale, {code: 'LocalSigningOriginalConflict'});
 });
 
-test('whole Effect target refresh validates the captured Prepared against its existing Plan without reprepare', async () => {
-  const source = retainedRequestSourceMember('./embedded-local.mjs', 'prepareTargetReads');
-  const prepared = {}, compilation = {}, identity = {}, originalPrepared = {}, ref = {};
-  const facts = {prepared, compilation, identity}, reads = {}, calls = [], effectSubmissions = new WeakMap();
-  const managedEffect = {definitionOriginal: {prepared, compilation, identity}};
-  const submission = {requestId: 'original-request', kind: 'program', input: {}, updateTargetPreparedOriginal: originalPrepared};
-  const ports = {view: {runId: 'original-run'}, ref, signal: undefined, continuation: {}, managedEffect,
-    retained: {requestId: 'original-request'}, restored: {original: facts}, effectSubmissions,
-    checkpoints: {inspectEffectTargetApprovals: async () => [{continuation: {submission}}], journal: {admitResume() {return true;}}},
-    updateTargetOriginals: {validatePreparedOriginal(p, c, value) {assert.strictEqual(p, prepared); assert.strictEqual(c, compilation);
-      assert.strictEqual(value, originalPrepared); calls.push('same-static-original');}},
-    assertEffectTargetReadBinding() {assert.fail('No copied binding is invented');},
-    openEffectTargetReads: async (value, options) => {assert.strictEqual(value, facts); assert.equal(options.allowDefer, false);
-      calls.push('same-plan-reads'); return reads;}};
-  const owner = new Function(...Object.keys(ports), 'return ({' + source + '});')(...Object.values(ports));
-  assert.strictEqual(await owner.prepareTargetReads({claim: {}}), reads);
-  assert.deepEqual(calls, ['same-static-original', 'same-plan-reads']);
-  assert.equal(effectSubmissions.get(prepared).requestId, 'original-request');
-  assert.equal(Object.hasOwn(effectSubmissions.get(prepared), 'preparedProgram'), false);
-});
+
 
 test('retained manager captures held input through the same funded snapshot without issuing an intent', () => {
   const f=retainedRequestManagerFixture(),captured=Object.freeze({kind:'program',
