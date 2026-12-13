@@ -2,6 +2,7 @@ import {constants, type Dirent} from 'node:fs';
 import {lstat, mkdir, open, opendir, rename} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
+import {rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {readBoundedConfigurationText, withOriginalFile} from './source-profile-json.mjs';
 import {assertHostJournalDirectoryInspector, inspectHostJournalDirectoryFirstEntry}
   from './host-journal-directory.mjs';
@@ -107,9 +108,11 @@ export async function rejectLegacyHostControlRoot(root: string) {
   const original = await observeRootEntry(root);
   if (original === undefined) return;
   if (!original.isDirectory()) throw formatError('UnknownHostRootFormat', root);
-  if (await containsHostRootEntry(root, ['requests', markerName])) {
+  if (await entryExists(root, markerName)) {
+    rejectCanonicalHostState(root);
     throw formatError('LegacyHostRootFormat', root);
   }
+  if (await entryExists(root, 'requests')) throw formatError('LegacyHostRootFormat', root);
   const checkpoints = join(root, 'checkpoints');
   const publication = join(root, 'publication');
   if (((await observeRootEntry(checkpoints))?.isDirectory() &&

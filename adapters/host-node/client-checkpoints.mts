@@ -160,7 +160,6 @@ const PAGE = 100;
 
 const checkpointServiceFields = ['reviewers', 'hostKey', 'reviewReaders', 'checkpointTtlMs',
   'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection', 'decide', 'answeringAuthorities'];
-const legacyCheckpointFields = ['effectRequiredClaims', 'sweepPage'];
 const combinedSourceCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'faultInjection', 'decide', 'answeringAuthorities'];
 
 export function hasInstalledHostDecider(authorization: Authorization) {
@@ -177,42 +176,50 @@ export function hasInstalledCheckpointOptions(authorization: Authorization) {
   return 'effectRequiredClaims' in authorization || checkpointServiceFields.some(name => name in authorization);
 }
 
-export function installedCheckpointServices(authorization: Authorization, configuredEffectProfile = false) {
-  if (legacyCheckpointFields.some(name => name in authorization &&
-      (name !== 'effectRequiredClaims' || !configuredEffectProfile))) return 'legacy';
-  return hasInstalledCheckpointOptions(authorization) ? 'signed' : 'none';
+export function hasInstalledCheckpointSettings(authorization: Authorization) {
+  return 'sweepPage' in authorization || hasInstalledCheckpointOptions(authorization);
 }
 
-// The remaining pre-Run, Source and Target settings move with stage 4b.
-export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {configuredSourceOnly, configuredEffectProfile, sourceFree, standardLocal, requiresOriginalPreparation}: Readonly<{
+function refuseUnmigratedCheckpointProfile(reason: string): never {
+  throw Object.assign(new Error('ClientExecutionProfileUnsupported: ' + reason),
+    {code: 'ClientExecutionProfileUnsupported'});
+}
+
+export function selectInstalledCheckpointProfile(authorization: Authorization, model: object | undefined,
+    {configuredSourceOnly, configuredEffectProfile, sourceFree, standardLocal}: Readonly<{
       configuredSourceOnly: boolean; configuredEffectProfile: boolean; sourceFree: boolean;
       standardLocal: boolean;
-      requiresOriginalPreparation(wire?: string): Promise<boolean>;
     }>) {
-  const services = installedCheckpointServices(authorization, configuredEffectProfile);
-  if (services === 'none') return 'combined';
-  if (services === 'legacy') return 'legacy';
+  if (!hasInstalledCheckpointSettings(authorization)) return 'combined';
+  if ('sweepPage' in authorization || 'effectRequiredClaims' in authorization && !configuredEffectProfile) {
+    refuseUnmigratedCheckpointProfile('legacy settings');
+  }
   if (configuredSourceOnly) {
     const usesExistingSourceRoute = !standardLocal && checkpointServiceFields.every(name =>
       !(name in authorization) || combinedSourceCheckpointFields.includes(name));
-    return authorization.hostKey !== undefined || usesExistingSourceRoute ? 'combined' : 'legacy';
+    if (authorization.hostKey === undefined && !usesExistingSourceRoute)
+      refuseUnmigratedCheckpointProfile('unsigned Source checkpoint settings');
+    return 'combined';
   }
   if (standardLocal) {
     return model === undefined ? 'combined-signed' : 'combined-model';
   }
-  if (authorization.hostKey === undefined) return configuredEffectProfile ? 'combined' : 'legacy';
+  if (authorization.hostKey === undefined) {
+    if (!configuredEffectProfile) refuseUnmigratedCheckpointProfile('unsigned checkpoint settings');
+    return 'combined';
+  }
   if (model !== undefined) return 'combined-model';
   if (configuredEffectProfile) return 'combined';
   const {accountConfig, accountConfiguration} = authorization;
   if (accountConfig != null) {
     if (hasInstalledHostDecider(authorization)) return 'combined-signed';
-    // The source-free installation can use the combined Debug owner when the
-    // current Account needs no original preparation service.
-    return sourceFree && !await requiresOriginalPreparation() ? 'combined-file-signed' : 'legacy';
+    if (!sourceFree) refuseUnmigratedCheckpointProfile('file Account preparation');
+    // The submission gate reads the live Account and refuses Delegate before Run admission.
+    return 'combined-file-signed';
   }
-  return typeof accountConfiguration !== 'string' ||
-    await requiresOriginalPreparation(accountConfiguration) ? 'legacy' : 'combined-signed';
+  if (typeof accountConfiguration !== 'string') refuseUnmigratedCheckpointProfile('missing inline Account');
+  // The submission gate refuses Delegate before a Run is admitted.
+  return 'combined-signed';
 }
 
 export function installedCheckpointLimits({checkpointTtlMs = 24 * 60 * 60 * 1000,
@@ -603,7 +610,7 @@ export async function installHostRunAcceptance(options: Installation) {
     siteKey, realizationKey} = options;
   if (authorization === null || typeof authorization !== 'object' ||
       Array.isArray(authorization) ||
-      installedCheckpointServices(authorization, false) !== 'none') {
+      hasInstalledCheckpointSettings(authorization)) {
     const checkpoints = await installRemoteCheckpoints({...options, authorization});
     if (checkpoints === undefined) fail('InvalidRemoteHostAuthorization');
     return Object.freeze({checkpoints, runAcceptance: checkpoints});

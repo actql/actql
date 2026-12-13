@@ -21,7 +21,7 @@ import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {userInfo} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import test, {after} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {types as utilTypes} from 'node:util';
@@ -1112,9 +1112,8 @@ test('HTTPS owner cancellation and lookup bind the live connection and Scope ind
   } finally {tokens.delete(token);}
 });
 
-for (const route of ['legacy', 'combined']) {
-test(`HTTPS review and answers require the original Checkpoint and their own roles (${route})`, async t => {
-  const host = await remoteHost(t, protectedHost('allow', route === 'legacy' ? {sweepPage: 100} : {}));
+test('HTTPS review and answers require the original Checkpoint and their own roles (combined)', async t => {
+  const host = await remoteHost(t, protectedHost('allow'));
   const reviewer = await host.as('reviewer-token');
   const reader = await host.as('reader-token');
   const sampleTime = Date.now();
@@ -1137,7 +1136,6 @@ test(`HTTPS review and answers require the original Checkpoint and their own rol
   await reviewer.close();
   await reader.close();
 });
-}
 
 // A bounded wait for a Host-driven outcome (lease retries and restarts take
 // real time on a loaded machine). This bounds waiting, never a count.
@@ -2192,55 +2190,72 @@ test('an accepted Host permit starts only on explicit cold resubmission, at most
   await startedHost.close();
 });
 
-for (const liveFile of [false, true]) {
-  test(`signed HTTPS preserves preparation refusal for ${liveFile ? 'a live Account file' : 'inline Delegate'}`,
-    async t => {
-      let authorization = protectedHost('delegate');
-      let accountConfig;
-      if (liveFile) {
-        const directory = await mkdtemp(join(scratch, 'live-delegate-'));
-        t.after(() => rm(directory, {recursive: true, force: true}));
-        accountConfig = join(directory, 'account.json');
-        await writeFile(accountConfig, runAcceptanceConfiguration('allow'), {mode: 0o600});
-        authorization = protectedHost(undefined, {accountConfig});
-      }
-      const host = await remoteHost(t, authorization);
-      const client = await host.as('owner-token');
-      const submissionRef = client.newSubmission({nonce: 'signed-delegate'});
-      if (accountConfig !== undefined) {
-        await writeFile(accountConfig, runAcceptanceConfiguration('delegate'), {mode: 0o600});
-      }
-      await assert.rejects(client.startSource(document, {format: 'json', submissionRef}),
-        {code: 'SubmissionPreparationFailed'});
-      assert.equal(host.dispatches(), 0);
-      await client.close();
-    });
+for (const account of ['inline Delegate', 'a live Account file', 'an Account file starting at Delegate']) {
+  test(`signed HTTPS preserves preparation refusal for ${account}`, async t => {
+    const directory = await mkdtemp(join(scratch, 'signed-delegate-'));
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const physicalDirectory = await realpath(directory);
+    const recorder = registerSqliteOpenRecorder();
+    t.after(() => recorder.deregister());
+    const firstOpen = sqliteOpens.length;
+    const accountConfig = account === 'inline Delegate' ? undefined : join(directory, 'account.json');
+    if (accountConfig !== undefined) {
+      const startup = account === 'a live Account file' ? 'allow' : 'delegate';
+      await writeFile(accountConfig, runAcceptanceConfiguration(startup), {mode: 0o600});
+    }
+    const authorization = accountConfig === undefined
+      ? protectedHost('delegate') : protectedHost(undefined, {accountConfig});
+    const host = await remoteHost(t, authorization, {directory});
+    const client = await host.as('owner-token');
+    t.after(() => client.close());
+    const submissionRef = client.newSubmission({nonce: 'signed-delegate'});
+    if (account === 'a live Account file') {
+      await writeFile(accountConfig, runAcceptanceConfiguration('delegate'), {mode: 0o600});
+    }
+    await assert.rejects(client.startSource(document, {format: 'json', submissionRef}),
+      {code: 'SubmissionPreparationFailed'});
+    assert.equal(host.dispatches(), 0);
+    await assertNoLegacyModelDatabases(join(directory, 'state'));
+    assert.deepEqual(sqliteOpens.slice(firstOpen).filter(path => path.startsWith(physicalDirectory + '/') &&
+      /(?:client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
+    await client.close();
+  });
 }
 
 test('signed HTTPS refuses a root with both existing Journal layouts', async t => {
   const legacy = await mkdtemp(join(scratch, 'mixed-legacy-'));
   const combined = await mkdtemp(join(scratch, 'mixed-combined-'));
   t.after(() => Promise.all([legacy, combined].map(root => rm(root, {recursive: true, force: true}))));
-  const legacyHost = await remoteHost(t, protectedHost('delegate'), {directory: legacy});
-  await legacyHost.close();
   const combinedHost = await remoteHost(t, {accountConfiguration: runAcceptanceConfiguration('allow')},
     {directory: combined});
   await combinedHost.close();
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const legacyRoot = join(legacy, 'state');
+  const marker = join(legacyRoot, 'host-format.json');
+  const legacyDatabases = [join(legacyRoot, 'requests', 'client-requests.sqlite3'),
+    join(legacyRoot, 'checkpoints', 'journal', 'checkpoint-journal.sqlite3')];
+  for (const file of legacyDatabases) {
+    await mkdir(dirname(file), {recursive: true});
+    await writeFile(file, 'retired journal');
+  }
+  await writeFile(marker, JSON.stringify({version: 'actql-local-host-root/0.1',
+    isolation: 'execution-namespace'}));
   const mixedState = join(legacyRoot, stateDirectory);
   await mkdir(mixedState);
-  await copyFile(join(combined, 'state', stateDirectory, journalDatabaseFile), join(mixedState, journalDatabaseFile));
-  const originals = [join(mixedState, journalDatabaseFile),
-    join(legacyRoot, 'requests', 'client-requests.sqlite3'),
-    join(legacyRoot, 'checkpoints', 'journal', 'checkpoint-journal.sqlite3')];
+  const combinedDatabase = join(mixedState, journalDatabaseFile);
+  await copyFile(join(combined, 'state', stateDirectory, journalDatabaseFile), combinedDatabase);
+  const originals = [marker, combinedDatabase, ...legacyDatabases];
   const before = await Promise.all(originals.map(path => readFile(path)));
+  const recorder = registerSqliteOpenRecorder();
+  t.after(() => recorder.deregister());
+  const firstOpen = sqliteOpens.length;
   await assert.rejects(openInstalledRemoteHttpHost({
     directory: legacyRoot, authorization: protectedHost('deny'),
     authenticate: () => userInfo().username,
     beforeDispatch: () => assert.fail('a mixed root must not dispatch'),
   }), error => (error.primaryFailure ?? error.cause ?? error).code === 'UnknownHostRootFormat');
   assert.deepEqual(await Promise.all(originals.map(path => readFile(path))), before);
+  assert.deepEqual(sqliteOpens.slice(firstOpen), []);
 });
 
 test('a synthetic historical held request is reviewed, answered and resumed by the Host',
@@ -2368,74 +2383,6 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
     assert.equal(host.dispatches(), 1);
     assert.deepEqual((await reviewer.checkpoints()).items, []);
   });
-
-test('installed Effect owner recovers one synthetic historical Run acceptance',
-  async t => {
-    const fixture = await effectFixture();
-    let starts = 0;
-    const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
-      'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
-    const effectInstallation = {
-      prepareManagedPlan: managed.prepareManagedPlan,
-      environmentWire: fixture.environmentWire,
-      privateEvidenceKey: Buffer.alloc(32, 4),
-      async execute({openComputation, retainExecution}) {
-        starts++;
-        const {execution} = await openComputation();
-        retainExecution(execution);
-        return {status: 'captured_without_apply'};
-      },
-      resume() { assert.fail('Run acceptance cannot resume an Effect apply'); },
-    };
-    const directory = await mkdtemp(join(scratch, 'effect-acceptance-'));
-    let currentHost;
-    t.after(async () => {
-      await currentHost?.close();
-      await rm(directory, {recursive: true, force: true});
-    });
-    const first = currentHost = await remoteHost(t, protectedHost('delegate',
-      {resumeAfterAnswer: false}), {directory, effectInstallation});
-    const client = await first.as('owner-token');
-    const [original] = await historicalFixtureWriters.get(client)([
-      {requestId: 'effect-held-a', document: fixture.document}]);
-    assert.equal(starts, 0);
-    assert.equal((await client.lookupRequest('effect-held-a')).state,
-      'waiting_checkpoint');
-    await first.close();
-    const diagnostics = [];
-    const restarted = currentHost = await remoteHost(t, protectedHost('delegate', {observe(name, detail) {
-      diagnostics.push({name, code: detail.code});
-    }}),
-      {directory, effectInstallation});
-    const reviewer = await restarted.as('reviewer-token');
-    const [checkpoint] = (await reviewer.checkpoints()).items;
-    assert.equal(checkpoint.subject.requestId, 'effect-held-a');
-    await approveAll(reviewer, [checkpoint]);
-    const ownerClient = await restarted.as('owner-token');
-    const found = await waitFor(async () => {
-      const value = await ownerClient.lookupRequest('effect-held-a');
-      if (value.kind === 'held' && value.state === 'ended') {
-        assert.fail(JSON.stringify({state: value.state, endReason: value.endReason,
-          terminalErrorCode: value.terminalErrorCode, diagnostics}));
-      }
-      return value.kind === 'found' ? value : undefined;
-    }).catch(error => {
-      error.message += ` ${JSON.stringify({diagnostics, starts})}`;
-      throw error;
-    });
-    const execution = await ownerClient.attach(found.ref);
-    await waitFor(async () => (await execution.status()).status ===
-      'needs_reconciliation');
-    assert.equal(starts, 1);
-    assert.equal(found.ref.authorityScopeCid, original.authorityScopeCid);
-    assert.deepEqual((await ownerClient.lookupRequest('effect-held-a')).ref, found.ref);
-    assert.deepEqual((await ownerClient.attach(found.ref)).ref, found.ref);
-    await assert.rejects(ownerClient.startSource(fixture.document,
-      {format: 'json', requestId: 'effect-held-a', unresolvedHistory: found}),
-    {code: 'SubmissionReferenceRequired'});
-    assert.equal(starts, 1);
-    await restarted.close();
-});
 
 test('installed Effect factory resumes an approved captured Set',
   async t => {
@@ -3886,77 +3833,6 @@ test('installed Effect deny sends nothing and reclaims captured inputs',
     await restarted.close();
   });
 
-test('terminal Checkpoints retire captured Effect payloads after restart',
-  async t => {
-    for (const outcome of ['cancel', 'reject', 'approved-cancel']) {
-      await t.test(outcome, async child => {
-        const fixture = await effectFixture({twoMembers: true});
-        const directory = await mkdtemp(join(scratch,
-          `effect-retirement-${outcome}-`));
-        child.after(() => rm(directory, {recursive: true, force: true}));
-        const sends = [];
-        const hooks = {directory, mappingCids: fixture.mappingCids, sends};
-        const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
-          'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
-        const effectInstallation = createInstalledEffectSite({
-          prepareManagedPlan: managed.prepareManagedPlan,
-          environmentWire: fixture.environmentWire,
-          privateEvidenceKey: Buffer.alloc(32, 11),
-          prepareCaptured: facts => managed.stage(facts, false, owned => prepareReferenceCapture(facts, {...hooks, ...owned})),
-          prepareRecovered: facts => managed.stage(facts, true, owned => prepareReferenceRecovery(facts, {...hooks, ...owned})),
-        });
-        const account = () => protectedHost(undefined, {
-          accountConfiguration: effectCommitConfiguration(),
-          resumeAfterAnswer: false,
-        });
-        const first = await remoteHost(child, account(), {directory,
-          effectInstallation});
-        const submissionClient = await first.as('owner-token');
-        const run = await submissionClient.startSource(fixture.document, {format: 'json',
-          submissionRef: submissionClient.newSubmission({nonce: `effect-retire-${outcome}`})});
-        await waitFor(async () => {
-          const state = await run.status();
-          // The original physical stop advances the Run's control revision.
-          return state.status === 'waiting_checkpoint' &&
-            (outcome === 'reject' || state.control?.physical_stop === 'confirmed');
-        });
-        const publication = join(directory, 'state', 'publication');
-        const holdings = join(publication, 'physical-holdings');
-        assert.ok((await readdir(holdings)).length > 0);
-        assert.ok((await readdir(join(publication, 'objects'))).length > 0);
-        const reviewer = await first.as('reviewer-token');
-        const [checkpoint] = (await reviewer.checkpoints()).items;
-        if (outcome !== 'cancel') {
-          const answered = await reviewer.resolveCheckpoints([
-            {checkpoint, decision: outcome === 'reject'
-              ? 'rejected' : 'approved'}], {signer: {...signer,
-                authorityScopeCid: run.ref.authorityScopeCid}});
-          assert.deepEqual(answered.results.map(item => item.status),
-            ['committed']);
-        }
-        if (outcome !== 'reject') {
-          const cancelled = await run.cancel();
-          assert.equal(cancelled.kind, 'accepted');
-          assert.equal(cancelled.cancellation.kind, 'accepted');
-          assert.deepEqual(cancelled.cancellation.ref, run.ref);
-        }
-        await waitFor(async () => ['failed', 'cancelled'].includes(
-          (await run.status()).status));
-        await first.close();
-        const restarted = await remoteHost(child, account(), {directory,
-          effectInstallation});
-        const same = await (await restarted.as('owner-token'))
-          .attach(run.ref);
-        assert.ok(['failed', 'cancelled'].includes(
-          (await same.status()).status));
-        assert.deepEqual(await readdir(holdings), []);
-        assert.deepEqual(await readdir(join(publication, 'objects')), []);
-        assert.deepEqual(sends, []);
-        await restarted.close();
-      });
-    }
-  });
-
 test('installed Effect rechecks account denial after an approved answer',
   async t => {
     const fixture = await effectFixture({twoMembers: true});
@@ -4169,263 +4045,25 @@ test('installed Effect keeps independent members after a halted row',
     await restarted.close();
   });
 
-test('installed Effect commit resumes the same Run without resending',
-  async t => {
-    const fixture = await effectFixture();
-    const directory = await mkdtemp(join(scratch, 'effect-commit-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const subjectFor = ref => contentCid({effect: 'save',
-      runDefinitionCid: ref.runDefinitionCid});
-    const effectScope = {connection: 'reference', resource: 'records',
-      operation: 'effect'};
-    let computes = 0;
-    let sends = 0;
-    let resumed = 0;
-    const diagnostics = [];
-    const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
-      'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
-    const effectInstallation = {
-      prepareManagedPlan: managed.prepareManagedPlan,
-      environmentWire: fixture.environmentWire,
-      privateEvidenceKey: Buffer.alloc(32, 4),
-      async execute({openComputation, control, ref, runDefinition,
-        publicationPlan, effectAuthorization, retainExecution}) {
-        computes++;
-        assert.equal(publicationPlan.runDefinition.identity,
-          runDefinition.identity);
-        assert.equal(publicationPlan.results.length, 1);
-        assert.ok(publicationPlan.invocation.identity);
-        const subjectCid = subjectFor(ref);
-        const {execution} = await openComputation();
-        retainExecution(execution);
-        const runId = control.runDefinitionRunId(runDefinition);
-        const gate = await effectAuthorization({runId,
-          runDefinitionCid: runDefinition.identity, unitId: 'values',
-          declaredResults: ['answer'],
-          reviewWire: canonicalJson({effect: 'save', rows: 2}),
-          projectReview: checkpointEffectReviewDouble(control,subjectCid),
-          continuationWire: canonicalJson({subjectCid}),
-          beforeDefer: () => execution.close()});
-        try {
-          const decision = await gate.authorize('effect_commit',
-            effectScope, {subjectCid});
-          assert.equal(decision.action, 'waiting');
-        } finally { gate.close(); }
-        return {status: 'waiting_checkpoint'};
-      },
-      async resume({ref, view, continuation, effectAuthorization,
-        recoverCapture,
-        checkpointJournal, checkpointBinding, retainExecution}) {
-        resumed++;
-        retainExecution({async close() {}, async cleanup() { return true; },
-          cleanupPending() { return false; }});
-        const subjectCid = subjectFor(ref);
-        assert.equal(continuation.subjectCid, subjectCid);
-        await assert.rejects(recoverCapture(),
-          {code: 'CompletedEffectfulCaptureUnavailable'});
-        const claimed = checkpointJournal.claimResume(view.runId, {
-          claimant: 'installed-effect-host', leaseMs: 60_000,
-          binding: checkpointBinding});
-        if (claimed.action !== 'claimed') return claimed;
-        const gate = await effectAuthorization({runId: view.runId,
-          runDefinitionCid: view.runDefinitionCid, unitId: 'values',
-          declaredResults: ['answer'], reviewWire: '{}',
-          continuationWire: '{}', beforeDefer() {
-            assert.fail('A resumed Effect must not create another Checkpoint');
-          }});
-        try {
-          const decision = await gate.resume('effect_commit', effectScope,
-            {subjectCid, resumption: {claim: claimed}});
-          assert.equal(decision.action, 'dispatch');
-          decision.admission.enter(`effect-commit:${view.runId}`);
-          sends++;
-          const updatedAt = new Date().toISOString();
-          checkpointJournal.completeResume(claimed.claim, {
-            runStateWire: canonicalJson({version: 'actql-run-state/0.1',
-              run_id: view.runId, status: 'needs_reconciliation', updated_at:
-                updatedAt, next_action: {kind: 'reconcile', effects: ['save']},
-              result_available: false, result_availability: {
-                answer: {state: 'unavailable', observed_at: updatedAt,
-                  reason: 'not_published'}}}),
-          });
-          return {status: 'sent_reply_unknown'};
-        } finally { gate.close(); }
-      },
-    };
-    const authorization = {...protectedHost(undefined, {
-      observe: (name, detail) => {
-        diagnostics.push({name, detail});
-      }}),
-    accountConfiguration: effectCommitConfiguration()};
-    const first = await remoteHost(t, authorization,
-      {directory, effectInstallation}).catch(error => {
-        throw error.primaryFailure ?? error;
-      });
-    const client = await first.as('owner-token');
-    const submissionRef = client.newSubmission({nonce: 'effect-commit-a'});
-    const execution = await client.startSource(fixture.document, {format: 'json',
-      submissionRef});
-    await waitFor(async () => (await execution.status()).status ===
-      'waiting_checkpoint');
-    assert.equal(computes, 1);
-    assert.equal(sends, 0);
-    const originalRef = execution.ref;
-    await first.close();
-    const second = await remoteHost(t, {...authorization,
-      resumeAfterAnswer: false},
-      {directory, effectInstallation});
-    const reviewer = await second.as('reviewer-token');
-    const [checkpoint] = (await reviewer.checkpoints()).items;
-    assert.equal(checkpoint.kind, 'effect_set');
-    const answered = await reviewer.resolveCheckpoints([
-      {checkpoint, decision: 'approved'}],
-    {signer: {...signer, authorityScopeCid: originalRef.authorityScopeCid}});
-    assert.deepEqual(answered.results.map(item => item.status),
-      ['committed']);
-    assert.equal(sends, 0);
-    assert.equal(resumed, 0);
-    await second.close();
-    const third = await remoteHost(t, authorization,
-      {directory, effectInstallation});
-    const thirdReviewer = await third.as('reviewer-token');
-    const restartedClient = await third.as('owner-token');
-    const found = await restartedClient.lookupSubmission(submissionRef);
-    assert.equal(found.kind, 'ready');
-    assert.deepEqual(found.submissionRef, submissionRef);
-    assert.deepEqual(found.admission.ref, originalRef);
-    await waitFor(async () => (await (await restartedClient.attach(
-      originalRef)).status()).status === 'needs_reconciliation').catch(
-      async error => {
-        const state = await (await restartedClient.attach(originalRef)).status();
-        throw Object.assign(error, {message: JSON.stringify({state,
-          computes, sends, resumed, diagnostics})});
-      });
-    assert.equal(computes, 1);
-    assert.equal(sends, 1);
-    assert.equal(resumed, 1);
-    const duplicate = await thirdReviewer.resolveCheckpoints(answered.signed);
-    assert.deepEqual(duplicate.results.map(item => item.status),
-      ['duplicate']);
-    assert.deepEqual((await restartedClient.startSource(fixture.document,
-      {format: 'json', submissionRef})).ref, originalRef);
-    await third.close();
-    const fourth = await remoteHost(t, authorization,
-      {directory, effectInstallation});
-    const lastClient = await fourth.as('owner-token');
-    assert.equal((await (await lastClient.attach(originalRef)).status()).status,
-      'needs_reconciliation');
-    assert.equal(sends, 1);
-    assert.equal(computes, 1);
-    const cancelledRun = await lastClient.startSource(fixture.document,
-      {format: 'json', submissionRef: lastClient.newSubmission({nonce: 'effect-cancel-a'})});
-    await waitFor(async () => (await cancelledRun.status()).status ===
-      'waiting_checkpoint');
-    const waiting = (await (await fourth.as('reviewer-token'))
-      .checkpoints()).items;
-    assert.equal(waiting.length, 1);
-    await cancelledRun.cancel();
-    await waitFor(async () => (await cancelledRun.status()).status ===
-      'cancelled');
-    assert.deepEqual((await (await fourth.as('reviewer-token'))
-      .checkpoints()).items, []);
-    assert.equal(sends, 1);
-    assert.equal(computes, 2);
-    const approvedThenCancelled = await lastClient.startSource(fixture.document,
-      {format: 'json', submissionRef: lastClient.newSubmission({nonce: 'effect-approved-cancel-a'})});
-    await waitFor(async () => (await approvedThenCancelled.status()).status ===
-      'waiting_checkpoint');
-    await fourth.close();
-    const fifth = await remoteHost(t, {...authorization,
-      resumeAfterAnswer: false}, {directory, effectInstallation});
-    const fifthReviewer = await fifth.as('reviewer-token');
-    const [approvedCheckpoint] = (await fifthReviewer.checkpoints()).items;
-    const approval = await fifthReviewer.resolveCheckpoints([
-      {checkpoint: approvedCheckpoint, decision: 'approved'}],
-    {signer: {...signer, authorityScopeCid:
-      approvedThenCancelled.ref.authorityScopeCid}});
-    assert.deepEqual(approval.results.map(item => item.status),
-      ['committed']);
-    assert.equal(sends, 1);
-    const fifthOwner = await fifth.as('owner-token');
-    await (await fifthOwner.attach(approvedThenCancelled.ref)).cancel();
-    await waitFor(async () => (await (await fifthOwner.attach(
-      approvedThenCancelled.ref)).status()).status === 'cancelled');
-    await fifth.close();
-    const sixth = await remoteHost(t, authorization,
-      {directory, effectInstallation});
-    const sixthOwner = await sixth.as('owner-token');
-    assert.equal((await (await sixthOwner.attach(
-      approvedThenCancelled.ref)).status()).status, 'cancelled');
-    assert.equal(sends, 1);
-    assert.equal(computes, 3);
-    await sixth.close();
-  });
-
-test('deferred target read starts no Effect and leaves no held Checkpoint',
-  async t => {
-    const fixture = await effectFixture();
-    const directory = await mkdtemp(join(scratch, 'effect-read-deferred-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    let reads = 0;
-    let sends = 0;
-    const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
-      'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
-    const effectInstallation = {
-      prepareManagedPlan: managed.prepareManagedPlan,
-      environmentWire: fixture.environmentWire,
-      privateEvidenceKey: Buffer.alloc(32, 4),
-      async execute({control, runDefinition, effectAuthorization,
-        retainExecution}) {
-        retainExecution({async close() {}, async cleanup() { return true; },
-          cleanupPending() { return false; }});
-        const gate = await effectAuthorization({runId:
-          control.runDefinitionRunId(runDefinition),
-        runDefinitionCid: runDefinition.identity, unitId: 'values',
-        declaredResults: ['answer'], reviewWire: '{}',
-        continuationWire: '{}', beforeDefer() {
-          assert.fail('Target-read deferral must not persist a Checkpoint');
-        }});
-        try {
-          const decision = await gate.authorize('acquisition',
-            {connection: 'reference', resource: 'records', operation: 'read'},
-            {subjectCid: contentCid({target: 'read-before-effect'})});
-          if (decision.action === 'dispatch') {
-            reads++;
-            sends++;
-            assert.fail('Deferred read must not reach the physical Site');
-          }
-          assert.equal(decision.action, 'unsupported');
-          return {status: 'failed_without_effect_dispatch'};
-        } finally { gate.close(); }
-      },
-      async resume() { sends++; assert.fail('No resume is available'); },
-    };
-    const authorization = {...protectedHost(),
-      accountConfiguration: effectCommitConfiguration('delegate')};
-    const host = await remoteHost(t, authorization,
-      {directory, effectInstallation});
-    const client = await host.as('owner-token');
-    const run = await client.startSource(fixture.document,
-      {format: 'json', submissionRef: client.newSubmission({nonce: 'effect-target-read-deferred'})});
-    const state = await waitFor(async () => {
-      const current = await run.status();
-      return current.status === 'running' ? false : current;
-    });
-    assert.equal(state.status, 'failed');
-    assert.equal(reads, 0);
-    assert.equal(sends, 0);
-    assert.deepEqual((await (await host.as('reviewer-token'))
-      .checkpoints()).items, []);
-    await host.close();
-    const restarted = await remoteHost(t, authorization,
-      {directory, effectInstallation});
-    const owner = await restarted.as('owner-token');
-    assert.equal((await (await owner.attach(run.ref)).status()).status,
-      'failed');
-    assert.equal(reads, 0);
-    assert.equal(sends, 0);
-    await restarted.close();
-  });
+test('public HTTPS refuses an Effect Site without journal capture and recovery', async t => {
+  const fixture = await effectFixture();
+  const directory = await mkdtemp(join(scratch, 'effect-without-recovery-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const physicalDirectory = await realpath(directory);
+  const recorder = registerSqliteOpenRecorder();
+  t.after(() => recorder.deregister());
+  const firstOpen = sqliteOpens.length;
+  const effectInstallation = {
+    environmentWire: fixture.environmentWire,
+    execute() { assert.fail('an unsupported Effect Site must not execute'); },
+    resume() { assert.fail('an unsupported Effect Site must not resume'); },
+  };
+  await assert.rejects(remoteHost(t, {
+    ...protectedHost(undefined), accountConfiguration: effectCommitConfiguration(),
+  }, {directory, effectInstallation}), {code: 'ClientExecutionProfileUnsupported'});
+  assert.deepEqual(sqliteOpens.slice(firstOpen).filter(path =>
+    path.startsWith(physicalDirectory + '/')), []);
+});
 
 test('rejected answers end the request without a Run; answers are per item',
   async t => {
