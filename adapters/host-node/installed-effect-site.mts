@@ -18,6 +18,8 @@ import {applyRecoveredEffectSet, authorizeCapturedEffectSet, isEffectApplyPrefli
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {PayloadAreaStartRefused} from './client-values-payload-storage.mjs';
 import {isEffectCaptureRecoveryRefusal} from './effect-run-recovery.mjs';
+import {isEffectJournalEvidenceAccessDenied, isEffectJournalResumeClaimStale} from
+  './installed-row-effect-physical-route.mjs';
 import {assertEffectTargetReadBinding, isEffectTargetReadRefusal} from
   './effect-target-read-continuation.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -640,6 +642,10 @@ export async function runRecoveredJournalEffect<Value extends Readonly<{status: 
       ...stage.apply.authorization, scopes: stage.scopes, gate,
     }});
   } catch (cause) {
+    // A stale resume no longer owns the Run's terminal write. The dispatch
+    // owner still returns the original Stage through its retained custody.
+    // A denied evidence read leaves the existing Run available for authorized recovery.
+    if (isEffectJournalResumeClaimStale(cause) || isEffectJournalEvidenceAccessDenied(cause)) throw cause;
     let observed;
     try {observed = await interrupted(stage, cause);}
     catch (completion) {throw interruptedCompletionFailure(cause, completion);}

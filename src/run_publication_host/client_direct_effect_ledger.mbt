@@ -878,10 +878,24 @@ pub fn ClientRecordedDirectEffect::witness_guard(
 }
 
 ///|
+pub fn[E] ClientRecordedDirectEffect::select_saved_response_reads(
+  self : Self,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+) -> Result[
+  FixedArray[ClientEffectSavedResponseRead],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  let { run, entries, preview_cid, .. } = self.ledger
+  select_saved_effect_response_reads(run, entries, preview_cid, members, read)
+}
+
+///|
 pub fn[E] ClientRecordedDirectEffect::read_unsettled_dispatches(
   self : Self,
   members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  authorized~ : FixedArray[ClientEffectSavedResponseRead],
 ) -> Result[
   FixedArray[ClientEffectUnsettledDispatch],
   ClientEffectDispatchWriteIssue[E],
@@ -896,6 +910,7 @@ pub fn[E] ClientRecordedDirectEffect::read_unsettled_dispatches(
     preview_cid,
     members,
     read,
+    authorized,
   )
 }
 

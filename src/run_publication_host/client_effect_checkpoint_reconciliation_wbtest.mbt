@@ -199,7 +199,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     locator,
     key,
     cid("3"),
-    cid("4"),
+    @publication.effect_preview_member_identity(preview, 0).unwrap(),
     cid("5"),
     cid("6"),
     cid("7"),
@@ -219,12 +219,114 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     artifact: fixture.checkpoint,
     effect_ledger: [prepared],
   }
+  let refused_at = 1791514800000L
+  let claim : @checkpoint.ResumeClaim = {
+    claimant: "test-owner",
+    generation: 2L,
+  }
+  let revoked_checkpoint = {
+    ..checkpoint,
+    state: @checkpoint.admit_run_state_wire(
+      @checkpoint.issue_lifecycle_run_state(
+        checkpoint.state.run_id,
+        @publication.Resuming,
+        "2026-10-09T03:00:00.000Z",
+        checkpoint.declared_results,
+        limits,
+      ).unwrap(),
+      limits,
+    ).unwrap(),
+    resume_intent_id: Some("effect-resume"),
+    resume_intent: Some({
+      state: @checkpoint.ResumeClaimed,
+      claimant: claim.claimant,
+      generation: claim.generation,
+      lease_expires_ms: refused_at + 1L,
+    }),
+    settlement_only: true,
+    effect_authorization: Some({
+      authorities: [],
+      decision_subject_cid: preview_cid,
+      requested_claims: [EffectScopeApproved],
+      configuration_cid: None,
+    }),
+  }
+  let revoked_run = {
+    ..run,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    checkpoint: Some(
+      client_checkpoint_journal_companion_row_body(revoked_checkpoint).unwrap(),
+    ),
+  }
+  let revoked_row = inventory_row(
+    client_request_scope_cid(run.request),
+    client_run_journal_row_body(revoked_run, checkpoint_companion=true).unwrap(),
+    revision=7L,
+  )
+  let revoked : ClientEffectClosedOriginal = {
+    request: run.request,
+    current: Some((revoked_row, (revoked_run, None, None))),
+    checkpoint: revoked_checkpoint,
+    companion: true,
+    approval: None,
+  }
+  let binding = { ..checkpoint.binding, authorization_context_cid: cid("a"), }
+  fn close_revoked(selected : ClientEffectClosedOriginal, now) {
+    selected.prepare_unsent_revalidation_refusal(
+      @publication.publication_contract_identity(run.definition),
+      "effect-resume",
+      claim,
+      binding,
+      preview,
+      now,
+      (_, _, _) => Ok(()),
+    )
+  }
+  guard close_revoked(revoked, refused_at) is Ok(Some((receipt, refusal))) else {
+    fail(
+      "the exact prepared original must issue a failed Set and terminal Write",
+    )
+  }
+  let set : Json = @json.parse(
+    @publication.publication_contract_json(receipt.set),
+  )
+  let row : Json = @json.parse(
+    @publication.publication_contract_json(receipt.members[0]),
+  )
+  assert_true(set is { "status": String("failed"), .. })
+  assert_true(
+    row is { "rows": Array([{ "state": String("unattempted"), .. }]), .. },
+  )
+  assert_eq(refusal.guards.length(), 2)
+  assert_eq(refusal.mutations.length(), 1)
+  assert_true(close_revoked(revoked, refused_at + 1L) is Err(ResumeFenceStale))
+  assert_true(
+    close_revoked(
+      { ..revoked, checkpoint: { ..revoked_checkpoint, effect_ledger: [], }, },
+      refused_at,
+    )
+    is Err(_),
+  )
   guard plan_prepared_effect_dispatch_batch(run.request, checkpoint, [
       { locator, key, basis, },
     ])
     is Ok(AppendEffectDispatchBatch(_, [dispatch], _)) else {
     fail("original dispatch must be reserved")
   }
+  assert_true(
+    close_revoked(
+      {
+        ..revoked,
+        checkpoint: {
+          ..revoked_checkpoint,
+          effect_ledger: [prepared, dispatch],
+        },
+      },
+      refused_at,
+    )
+    is Ok(None),
+  )
   let checkpoint = { ..checkpoint, effect_ledger: [prepared, dispatch], }
   let run = {
     ..run,
@@ -315,8 +417,31 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
     [{ locator, key, basis, }],
   ]
-  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+  let selected : Result[_, ClientEffectDispatchWriteIssue[String]] = original.select_saved_response_reads(
     claims, read,
+  )
+  guard selected is Ok([selected_response]) else {
+    fail("missing response selection")
+  }
+  assert_eq(
+    selected_response.canonical_request_cid,
+    dispatch.canonical_request_cid,
+  )
+  assert_eq(raw_reads, 0)
+  let unauthorized : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+    claims,
+    read,
+    authorized=[],
+  )
+  assert_true(unauthorized is Err(DispatchOriginalChanged))
+  assert_eq(raw_reads, 0)
+  let authorized : FixedArray[ClientEffectSavedResponseRead] = [
+    selected_response,
+  ]
+  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+    claims,
+    read,
+    authorized~,
   )
   guard saved is Ok([recovered]) else {
     fail("the original response must be recoverable")
@@ -330,11 +455,27 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   assert_true(
     response.protocol is HttpOriginal(credential, 200) && credential == use_cid,
   )
+  let original_metadata = records[metadata_key]
+  let replaced = @effect.prepare_effect_response_record_metadata(
+      use_cid, 201, bytes, 1024L,
+    )
+    .unwrap()
+    .wire()
+  records[metadata_key] = { ..original_metadata, body: replaced, }
+  let replaced_after_authorization : Result[
+    _,
+    ClientEffectDispatchWriteIssue[String],
+  ] = original.read_unsettled_dispatches(claims, read, authorized~)
+  assert_true(replaced_after_authorization is Err(DispatchOriginalChanged))
+  assert_eq(raw_reads, 1)
+  records[metadata_key] = original_metadata
   let custody_key = { namespace_name: "client_effect_custody", key: run_key, }
   let custody = records[custody_key]
   records[custody_key] = { ..custody, body: @utf8.encode(base), }
   let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
-    claims, read,
+    claims,
+    read,
+    authorized~,
   )
   assert_true(missing_witness is Err(DispatchOriginalChanged))
   let bytes_key = {
@@ -347,7 +488,9 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   records.remove(bytes_key)
   records[custody_key] = { ..custody, revision: 1L, body: @utf8.encode(base), }
   let unanswered : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
-    claims, read,
+    claims,
+    read,
+    authorized=[],
   )
   guard unanswered is Ok([attempt]) else {
     fail(

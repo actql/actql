@@ -441,6 +441,115 @@ pub fn ClientEffectClosedOriginal::prepare_unclaimed_target_read_refusal(
 }
 
 ///|
+pub struct ClientEffectRevalidationReceipt {
+  set : @publication.PublicationContract
+  members : Array[@publication.PublicationContract]
+}
+
+///|
+/// Prepare the failed Set and the terminal Write from the same prior claim.
+/// None of the prepared rows may be missing, substituted, or already entered.
+pub fn ClientEffectClosedOriginal::prepare_unsent_revalidation_refusal(
+  self : Self,
+  definition_cid : String,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  preview : @publication.EffectPreviewIdentity,
+  now_ms : Int64,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  (ClientEffectRevalidationReceipt, ClientJournalPhysicalWritePlan)?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let checkpoint = self.checkpoint
+  let preview_cid = @publication.effect_preview_semantic_identity(preview)
+  guard checkpoint.settlement_only &&
+    checkpoint.binding != binding &&
+    self.current is Some((_, (run, _, _))) &&
+    !run.cancellation_requested() &&
+    preview_cid == checkpoint.artifact.checkpoint.required_artifact_cid else {
+    return Err(InvalidOriginal)
+  }
+  self
+  .prepare_unsent_refusal(
+    definition_cid,
+    intent_id,
+    claim,
+    now_ms,
+    before_encode,
+    revoked_binding=Some(binding),
+    revalidation=true,
+  )
+  .bind(result => {
+    guard result is (ClosedUnsentEffect(_), Some(plan)) else { return Ok(None) }
+    let bounds = client_effect_receipt_wire_limits()
+    // Distinct Preview members can use the same row dispatch key.
+    let prepared : Set[(String, String)] = Set([])
+    for entry in checkpoint.effect_ledger {
+      let key = (entry.original_membership_cid, entry.dispatch_key_cid)
+      guard entry.effect_preview_cid == preview_cid && !prepared.contains(key) else {
+        return Err(InvalidOriginal)
+      }
+      prepared.insert(key)
+    }
+    let members = []
+    for index in 0..<@publication.effect_preview_member_count(preview) {
+      guard @publication.effect_preview_member_identity(preview, index)
+        is Some(member_cid) &&
+        @publication.effect_preview_row_count(preview, index) is Some(rows) else {
+        return Err(InvalidOriginal)
+      }
+      for row in 0..<rows {
+        guard @publication.effect_preview_row_key(preview, index, row)
+          is Some(key) &&
+          prepared.contains((member_cid, key)) else {
+          return Err(InvalidOriginal)
+        }
+        prepared.remove((member_cid, key))
+      }
+      if before_encode(
+          bounds.max_wire_bytes,
+          bounds.max_nodes,
+          bounds.max_depth,
+        )
+        is Err(_) {
+        return Err(InvalidOriginal)
+      }
+      guard @effect.issue_unattempted_effect_member_receipt(
+          preview,
+          index,
+          bounds.max_wire_bytes,
+          bounds.max_nodes,
+          bounds.max_depth,
+        )
+        is Ok(receipt) else {
+        return Err(InvalidOriginal)
+      }
+      members.push(receipt)
+    }
+    guard prepared.is_empty() &&
+      before_encode(bounds.max_wire_bytes, bounds.max_nodes, bounds.max_depth)
+      is Ok(_) &&
+      @publication.issue_effect_set_apply_receipt_from_members(
+        preview,
+        members,
+        Array::make(members.length(), false),
+        bounds.max_wire_bytes,
+        bounds.max_nodes,
+        bounds.max_depth,
+      )
+      is Ok(set) else {
+      return Err(InvalidOriginal)
+    }
+    Ok(Some(({ set, members, }, plan)))
+  })
+}
+
+///|
 /// A pre-dispatch refusal closes the original intent only while the exact
 /// Run and the independent unsent ledger witness still match at the Write.
 pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
@@ -455,6 +564,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
   ],
   revoked_binding~ : @checkpoint.ResumeBinding? = None,
   stop_binding~ : @checkpoint.ResumeBinding? = None,
+  revalidation~ : Bool = false,
 ) -> Result[
   (ClientEffectUnsentRefusal, ClientJournalPhysicalWritePlan?),
   ClientEffectResolutionOriginalIssue,
@@ -502,6 +612,14 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
   let limits = client_checkpoint_journal_limits()
   let state_wire = if cancelled {
     @checkpoint.issue_waiting_exit_run_state(
+      checkpoint.state.run_id,
+      at,
+      checkpoint.declared_results,
+      [],
+      limits,
+    )
+  } else if revalidation {
+    @checkpoint.issue_revalidation_failed_run_state(
       checkpoint.state.run_id,
       at,
       checkpoint.declared_results,

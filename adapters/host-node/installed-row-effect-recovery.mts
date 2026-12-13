@@ -1,4 +1,5 @@
 import {canonicalJson} from './local-account-config.mjs';
+import {assertAuthorizationAccountCurrent, authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {localContractLimits as defaultContractLimits} from './local-publication-limits.mjs';
@@ -12,7 +13,8 @@ import type {createInstalledRowEffectPreviewContext} from './installed-row-effec
 import type {createInstalledRowEffectRunControls} from './installed-row-effect-run-controls.mjs';
 import type {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import type {RunJournalRowDispatch, createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
-import type {createInstalledRowEffectCapability} from './installed-row-effect-authorization.mjs';
+import type {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision}
+  from './installed-row-effect-authorization.mjs';
 import type {createInstalledRowEffectPhysicalOperation} from './installed-row-effect-physical-read.mjs';
 
 type Ledger = ReturnType<typeof openEffectLedger>;
@@ -105,7 +107,10 @@ type JournalEffectObservation = Readonly<{useCid: string; statusCode: number; bo
 export type RunJournalEffectRecovery = Readonly<{
   prepare(facts: Parameters<Ledger['recoverClaimFacts']>[0], keys: Keys): JournalProgress;
   dispatch(recorded: JournalProgress['recorded']): RunJournalRowDispatch;
-  recover(facts: ReconcileFacts, recorded: JournalProgress['recorded'],
+  recover(facts: ReconcileFacts,
+    authorizeEvidenceRead: (binding: Readonly<{memberIndex: number; canonicalRequestCid: string}>) =>
+      false | (() => void) | PromiseLike<false | (() => void)>,
+    recorded: JournalProgress['recorded'],
     project: (memberIndex: number, rowIndex: number, observation: JournalEffectObservation) => Promise<ReadProjection>,
     lookup?: (memberIndex: number, rowIndex: number) => Promise<Readonly<{
       observation: JournalEffectObservation; projected: ReadProjection;
@@ -153,6 +158,7 @@ type RecoveryOptions<Member extends MemberRef, Installation extends Owner> = Rea
   prepareCredentialOperation: CredentialPort<Member>;
   prepareRecoveredEntries: RecoveryPort<Member>;
   admitCapability: ReturnType<typeof createInstalledRowEffectCapability<Member>>['admitCapability'];
+  readDecision: ReturnType<typeof createInstalledRowEffectReadDecision<Member>>;
   orderedSourceIndexes: ReturnType<typeof createInstalledRowEffectClaims>['orderedSourceIndexes'];
   physicalRoute: ReturnType<typeof createInstalledRowEffectPhysicalRoute<Member>>;
   admitRow: ReturnType<typeof createInstalledRowEffectCommit<Member>>['admitRow'];
@@ -166,7 +172,7 @@ type RecoveryOptions<Member extends MemberRef, Installation extends Owner> = Rea
 }>;
 
 export function createInstalledRowEffectRecovery<Member extends MemberRef, Installation extends Owner>({
-  moon, localContractLimits, ROUTING_VERSION, singular, owners, ownerOf, text, selectionChanged, runLimits,
+  moon, localContractLimits, ROUTING_VERSION, singular, owners, ownerOf, text, selectionChanged, runLimits, readDecision,
   recoveredMembers, bindRunResources, selectionFence, memberDispatch, effect, openLedger, prepareCredentialOperation,
   prepareRecoveredEntries, admitCapability, orderedSourceIndexes, physicalRoute, admitRow, projectOwnedResponse,
   recoverProjectedEffectResponse, settle, basePreflight, scopes, resourceFields, fail,
@@ -408,6 +414,20 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
             assertRecoveredCurrent();
             if (journalRecovery !== undefined) {
               return await journalRecovery.recover({members: claims, preview: ledgerPreview, signal: recoverySignal},
+                async ({memberIndex, canonicalRequestCid}) => {
+                  const member = members[memberIndex];
+                  if (member === undefined) return false;
+                  try {
+                    const decision = await readDecision(member, member.resource, canonicalRequestCid,
+                      recoverySignal, assertRecoveredCurrent);
+                    if (authorizationDispatchFacts(decision) === undefined) return false;
+                    return () => assertAuthorizationAccountCurrent(
+                      decision as Parameters<typeof assertAuthorizationAccountCurrent>[0]);
+                  } catch (cause) {
+                    if ((cause as {code?: string} | null)?.code === 'InstalledRowEffectCheckNotAuthorized') return false;
+                    throw cause;
+                  }
+                },
                 progress!.recorded, async (memberIndex, rowIndex, observation) => {
                   const projected = projectStoredResponse(memberIndex, rowIndex, observation);
                   if (recordedOnly) return projected;

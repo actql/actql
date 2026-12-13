@@ -177,6 +177,54 @@ test "member receipt requires the exact durable terminal row evidence" {
     )
     is Err(ForeignTerminalReceipt(0)),
   )
+  let prepared_receipt = issue_effect_member_receipt_from_recovered_rows(
+    preview,
+    0,
+    [Some(prepared)],
+    [None],
+    8192,
+    256,
+    12,
+    allow_prepared=true,
+  ).unwrap()
+  assert_eq(
+    @publication.publication_contract_json(prepared_receipt),
+    @publication.publication_contract_json(
+      member_evidence_test_receipt(
+        preview,
+        "unattempted",
+        dispatch.cid,
+        terminal.cid,
+        ledger_test_cid("6"),
+      ),
+    ),
+  )
+  assert_true(
+    issue_effect_member_receipt_from_recovered_rows(
+      preview,
+      0,
+      [Some(dispatch)],
+      [None],
+      8192,
+      256,
+      12,
+      allow_prepared=true,
+    )
+    is Err(ForeignTerminalReceipt(0)),
+  )
+  assert_true(
+    issue_effect_member_receipt_from_recovered_rows(
+      preview,
+      0,
+      [Some(prepared)],
+      [Some(row_receipt)],
+      8192,
+      256,
+      12,
+      allow_prepared=true,
+    )
+    is Err(ForeignTerminalReceipt(0)),
+  )
   let (member_bytes, member_nodes, member_depth) = effect_member_receipt_encoding_limits(
     1,
   ).unwrap()

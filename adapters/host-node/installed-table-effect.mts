@@ -9,7 +9,7 @@ import {checkedTableWriteBinding, verifyTableWriteBinding} from './table-write-b
 import {mkdir} from 'node:fs/promises';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
+import {assertAuthorizationAccountCurrent, authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
 import {captureCompletedEffectfulComputationEvidence, issueCompletedEffectfulComputationEvidence,
   releaseCompletedRunPreparedPayloads, releasePreparedResults, storeCompletedRunResultSet,
   prepareCompletedEffectfulPublication, returnCompletedEffectCaptureLoans}
@@ -753,10 +753,11 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       const scopes = scopesOf(targets);
       // Read evidence under the installation's current gate before any lookup
       // and after its await. No head check can manufacture original success.
+      const authorizeEvidence = (index: number, subjectCid: string) =>
+        authorization.authorize('acquisition', {...scopes[index], operation: 'read'}, {subjectCid, signal});
       const evidenceDecision = async (index: number) => {
         const claim = recorded.members[index]?.claims[0];
-        const decision = await authorization.authorize('acquisition',
-          {...scopes[index], operation: 'read'}, {subjectCid: claim?.canonicalRequestCid!, signal});
+        const decision = await authorizeEvidence(index, claim?.canonicalRequestCid!);
         if (!authorizationDispatchFacts(decision) || decision?.action !== 'dispatch') {
           fail('TableReconciliationReadNotAuthorized');
         }
@@ -792,11 +793,14 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
       };
       if (journalOwner !== undefined && progress !== undefined) {
         const reconcileStoredResponses = async (facts: Parameters<RunJournalEffectRecovery['recover']>[0]) =>
-          journalOwner.recover(facts, progress.recorded, async (memberIndex, rowIndex, observation) => {
+          journalOwner.recover(facts, async ({memberIndex, canonicalRequestCid}) => {
+            const decision = await authorizeEvidence(memberIndex, canonicalRequestCid);
+            if (authorizationDispatchFacts(decision) === undefined || decision?.action !== 'dispatch') return false;
+            return () => assertAuthorizationAccountCurrent(decision);
+          }, progress.recorded, async (memberIndex, rowIndex, observation) => {
             if (rowIndex !== 0 || recoveredInputs[memberIndex] === undefined) {
               fail('InstalledTableContinuationMismatch');
             }
-            await evidenceDecision(memberIndex);
             return projectJournalTableCommitResponse(control, bridge, recoveredInputs[memberIndex].tablePreview,
               limits.material, observation);
           }, async (memberIndex, rowIndex) => {

@@ -8,6 +8,14 @@ pub(all) enum ClientNodeEffectDispatchBatch {
 }
 
 ///|
+#export_name("clientNodeEffectDispatchResumeClaimStale")
+pub fn client_node_effect_dispatch_resume_claim_stale(
+  issue : ClientNodeEffectResolutionIssue,
+) -> Bool {
+  issue is ResumeAdmission(@publication_host.ResumeClaimStale)
+}
+
+///|
 #export_name("clientCommitNodeEffectDispatchBatch")
 pub fn client_commit_node_effect_dispatch_batch(
   journal : @node_journal.Journal,
@@ -330,10 +338,58 @@ pub fn client_read_node_unsettled_effect_responses(
   members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
   access : ClientNodeEffectJournalAccess,
   include_unanswered : Bool,
+  authorized : FixedArray[@publication_host.ClientEffectSavedResponseRead],
 ) -> Result[
   FixedArray[ClientNodeUnsettledEffectResponse],
   ClientNodeEffectResolutionIssue,
 ] {
+  with_node_resume_response_original(
+    journal,
+    input,
+    access,
+    include_unanswered,
+    (original, loan) => {
+      read_node_effect_observed_responses(
+        original, loan, members, access, include_unanswered, authorized,
+      )
+    },
+  )
+}
+
+///|
+#export_name("clientSelectNodeUnsettledEffectResponseReads")
+pub fn client_select_node_unsettled_effect_response_reads(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+  include_unanswered : Bool,
+) -> Result[
+  FixedArray[@publication_host.ClientEffectSavedResponseRead],
+  ClientNodeEffectResolutionIssue,
+] {
+  with_node_resume_response_original(
+    journal,
+    input,
+    access,
+    include_unanswered,
+    (original, loan) => {
+      select_node_effect_response_reads(original, loan, members, access)
+    },
+  )
+}
+
+///|
+fn[A] with_node_resume_response_original(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  access : ClientNodeEffectJournalAccess,
+  include_unanswered : Bool,
+  visit : (
+    @publication_host.ClientEffectClosedOriginal,
+    @node_sqlite.SqliteRecordLoan,
+  ) -> Result[A, ClientNodeEffectResolutionIssue],
+) -> Result[A, ClientNodeEffectResolutionIssue] {
   journal
   .read_snapshot(rows => {
     access.assert_current()
@@ -343,13 +399,29 @@ pub fn client_read_node_unsettled_effect_responses(
         original.owns_resume_claim(input.intent_id, input.claim) else {
         return Err(ResumeAdmission(@publication_host.ResumeClaimStale))
       }
-      read_node_effect_observed_responses(
-        original, loan, members, access, include_unanswered,
-      )
+      visit(original, loan)
     })
   })
   .map_err(cause => Loan(cause))
   .bind(value => value)
+}
+
+///|
+fn select_node_effect_response_reads(
+  original : @publication_host.ClientEffectClosedOriginal,
+  loan : @node_sqlite.SqliteRecordLoan,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[@publication_host.ClientEffectSavedResponseRead],
+  ClientNodeEffectResolutionIssue,
+] {
+  let records = client_bind_node_publication_read(loan, access.fund_body, None)
+  original
+  .select_saved_response_reads(members, (table, key, bound) => {
+    records.point(table, key, bound)
+  })
+  .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
 }
 
 ///|
@@ -359,15 +431,18 @@ fn read_node_effect_observed_responses(
   members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
   access : ClientNodeEffectJournalAccess,
   include_unanswered : Bool,
+  authorized : FixedArray[@publication_host.ClientEffectSavedResponseRead],
 ) -> Result[
   FixedArray[ClientNodeUnsettledEffectResponse],
   ClientNodeEffectResolutionIssue,
 ] {
   let records = client_bind_node_publication_read(loan, access.fund_body, None)
   original
-  .read_unsettled_dispatches(members, (table, key, bound) => {
-    records.point(table, key, bound)
-  })
+  .read_unsettled_dispatches(
+    members,
+    (table, key, bound) => records.point(table, key, bound),
+    authorized~,
+  )
   .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
   .map(entries => project_node_effect_responses(entries, include_unanswered))
 }
@@ -411,37 +486,101 @@ pub fn client_read_node_recorded_effect_responses(
   opened : ClientNodeRecordedEffectOriginal,
   members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
   access : ClientNodeEffectJournalAccess,
+  authorized : FixedArray[@publication_host.ClientEffectSavedResponseRead],
 ) -> Result[
   FixedArray[ClientNodeUnsettledEffectResponse],
   ClientNodeEffectResolutionIssue,
 ] {
-  journal
-  .read_snapshot(rows => {
-    access.assert_current()
-    let loan = rows.record_reader()
-    if opened.owner is RecordedDirectEffect(ledger, capture) {
-      let records = client_bind_node_publication_read(
-        loan,
-        access.fund_body,
-        None,
-      )
-      return select_recorded_direct_effect(loan, ledger, capture).bind(original => {
-        original
-        .read_unsettled_dispatches(members, (table, key, bound) => {
-          records.point(table, key, bound)
-        })
-        .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
-        .map(entries => project_node_effect_responses(entries, false))
-      })
-    }
-    read_node_catalog_effect_original(loan, opened, access).bind(original => {
+  with_node_recorded_response_original(
+    journal,
+    opened,
+    access,
+    (original, loan) => {
       read_node_effect_observed_responses(
         original,
         loan,
         members,
         access,
         opened.table_catalog,
+        authorized,
       )
+    },
+    (original, loan) => {
+      let records = client_bind_node_publication_read(
+        loan,
+        access.fund_body,
+        None,
+      )
+      original
+      .read_unsettled_dispatches(
+        members,
+        (table, key, bound) => records.point(table, key, bound),
+        authorized~,
+      )
+      .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
+      .map(entries => project_node_effect_responses(entries, false))
+    },
+  )
+}
+
+///|
+#export_name("clientSelectNodeRecordedEffectResponseReads")
+pub fn client_select_node_recorded_effect_response_reads(
+  journal : @node_journal.Journal,
+  opened : ClientNodeRecordedEffectOriginal,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[@publication_host.ClientEffectSavedResponseRead],
+  ClientNodeEffectResolutionIssue,
+] {
+  with_node_recorded_response_original(
+    journal,
+    opened,
+    access,
+    (original, loan) => {
+      select_node_effect_response_reads(original, loan, members, access)
+    },
+    (original, loan) => {
+      let records = client_bind_node_publication_read(
+        loan,
+        access.fund_body,
+        None,
+      )
+      original
+      .select_saved_response_reads(members, (table, key, bound) => {
+        records.point(table, key, bound)
+      })
+      .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
+    },
+  )
+}
+
+///|
+fn[A] with_node_recorded_response_original(
+  journal : @node_journal.Journal,
+  opened : ClientNodeRecordedEffectOriginal,
+  access : ClientNodeEffectJournalAccess,
+  visit_checkpoint : (
+    @publication_host.ClientEffectClosedOriginal,
+    @node_sqlite.SqliteRecordLoan,
+  ) -> Result[A, ClientNodeEffectResolutionIssue],
+  visit_direct : (
+    @publication_host.ClientRecordedDirectEffect,
+    @node_sqlite.SqliteRecordLoan,
+  ) -> Result[A, ClientNodeEffectResolutionIssue],
+) -> Result[A, ClientNodeEffectResolutionIssue] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let loan = rows.record_reader()
+    if opened.owner is RecordedDirectEffect(ledger, capture) {
+      return select_recorded_direct_effect(loan, ledger, capture).bind(original => {
+        visit_direct(original, loan)
+      })
+    }
+    read_node_catalog_effect_original(loan, opened, access).bind(original => {
+      visit_checkpoint(original, loan)
     })
   })
   .map_err(cause => Loan(cause))

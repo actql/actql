@@ -151,6 +151,7 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
 
 function responseCode(error: ErrorCode | null | undefined) {
   if (error?.code === 'RunStateAccessDenied' ||
+      error?.code === 'EffectEvidenceAccessDenied' ||
       error?.code === 'RunObservationAccessDenied' ||
       error?.code === 'StaticExplanationAccessDenied' ||
       error?.code === 'ResultAccessDenied' ||
@@ -186,6 +187,7 @@ function responseCode(error: ErrorCode | null | undefined) {
       error?.code === 'StaticExplanationEncodingRejected') return 422;
   if (error?.code === 'CheckpointReviewTooLarge') return 413;
   if (error?.code === 'ClientRequestIntentConflict' ||
+      error?.code === 'ResumeClaimStale' ||
       error?.code === 'ClientSubmittedIntentConflict' ||
       error?.code === 'ClientCancellationIntentConflict' ||
       error?.code === 'ClientCancellationRevisionConflict' ||

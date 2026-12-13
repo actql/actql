@@ -727,6 +727,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     return Err(invalid)
   }
   let mut approval = None
+  let mut refused_effect_revalidation = false
   let expected = match (resolution_cid, verified_wire) {
     (None, None) if (
         companion ||
@@ -827,7 +828,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             (companion || ledger_wires.is_empty()) {
             if (
                 artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
-                (target_read && ledger_wires.is_empty())
+                (target_read && ledger_wires.is_empty()) ||
+                (companion_effect && !ledger_wires.is_empty())
               ) &&
               @checkpoint.issue_revalidation_failed_run_state(
                 run_id,
@@ -837,6 +839,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
                 limits,
               ) ==
               Ok(state_wire) {
+              refused_effect_revalidation = companion_effect
               Ok(state_wire)
             } else {
               @checkpoint.issue_lifecycle_run_state(
@@ -923,6 +926,11 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     state.status == Cancelled &&
     resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) &&
     !effect_ledger.all(entry => entry.state is @effect.Prepared) {
+    return Err(invalid)
+  }
+  if refused_effect_revalidation &&
+    !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+    !effect_is_partially_applied(heads.iter().map(item => item.1).collect()) {
     return Err(invalid)
   }
   if (state.status == Failed || state.status == NeedsReconciliation) &&

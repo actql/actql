@@ -72,6 +72,7 @@ fn[E] read_client_effect_response_original(
   receipt_limits : @checkpoint.WireLimits,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   invalid : E,
+  check_orphan~ : Bool = true,
 ) -> Result[ClientEffectResponseOriginal?, E] {
   read(
     "client_effect_response_meta",
@@ -79,6 +80,7 @@ fn[E] read_client_effect_response_original(
     receipt_limits.max_wire_bytes.to_int64(),
   ).bind(value => {
     guard value is Some(meta) else {
+      guard check_orphan else { return Ok(None) }
       // File responses have a dispatch-addressed body and cannot leave half
       // of that original pair behind.
       return read(
@@ -158,6 +160,7 @@ pub fn[E] client_effect_response_witness_reader(
 priv struct ClientEffectResponseSelection {
   dispatches : Map[String, ClientEffectJournalResponse?]
   bodies : Map[String, Bytes]
+  allowed : Map[String, Bytes]
 }
 
 ///|
@@ -186,6 +189,12 @@ fn[E] client_effect_witness_response_reader(
         Some(selection) if selection.dispatches.contains(entry.cid) =>
           Some(selection)
         _ => None
+      }
+      if capture is Some(selection) &&
+        original.selection is EffectHttpResponseBody(_, _) {
+        guard selection.allowed.get(entry.cid) == Some(original.metadata) else {
+          return Err(invalid)
+        }
       }
       if original.selection is EffectHttpResponseBody(key, metadata) &&
         observed.contains(key) {

@@ -7761,6 +7761,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }};
         const clock = () => BigInt(Date.now());
         const storeAuthority = local.publisher.authorityInScope();
+        type EffectRevalidation = Readonly<{definition: unknown; request: unknown; locator: EffectCaptureLocator;
+          stop_input?: OpenedEffect['input']}>;
         const runtime = moon as typeof moon & Readonly<{
           clientOpenNodeEffectResume(journal: typeof local.journal.scopedFacts, target: EffectResumeTarget,
             claimant: string, leaseMs: bigint, binding: object, services: typeof access, fund: typeof submission,
@@ -7779,6 +7781,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           clientRefuseUnsentNodeEffectResume(journal: typeof local.journal.scopedFacts, resumeInput: object,
             definitionCid: string, services: typeof record,
             sampleTime: typeof clock): unknown;
+          clientCloseNodeEffectRevalidation(journal: typeof local.journal.scopedFacts,
+            selected: EffectRevalidation, preview: unknown, definitionCid: string,
+            services: typeof record, sampleTime: typeof clock): unknown;
           clientPrepareNodeResumedEffectPublication(opened: OpenedEffect, receipts: object, capture: object,
             preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number,
             sources: readonly unknown[]): unknown;
@@ -7786,14 +7791,32 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning!, local.principal, async authority => {
           const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
             environment_binding_cid: authority.binding.environmentBindingCid};
-          const opened = await withCheckpointEvidenceKey(evidence => checked(runtime.clientOpenNodeEffectResume(
+          const selection = await withCheckpointEvidenceKey(evidence => checked(runtime.clientOpenNodeEffectResume(
             local.journal.scopedFacts, target, effectClaimant, BigInt(leaseMs), binding, access,
-            submission, {...evidence, fund: construction}, clock)) as OpenedEffect | undefined);
+            submission, {...evidence, fund: construction}, clock)) as Readonly<{
+              opened?: OpenedEffect; revoked?: EffectRevalidation;
+            }> | undefined);
+          const assertResumeCurrent = (): undefined => {grant(); authority.assertCurrent();};
+          if (selection?.revoked !== undefined) {
+            const selected = selection.revoked;
+            const receipt = await withRetainedEffectCapture(selected, assertResumeCurrent, ({admitted}) => {
+              const preview = control.effectComputationPreviewLedgerIdentity(admitted.preview);
+              const receipt = checked(runtime.clientCloseNodeEffectRevalidation(
+                local.journal.scopedFacts, selected, preview, ref.runDefinitionCid, record, clock));
+              if (receipt === undefined) throw clientOperationError('CheckpointResumeOriginalUnavailable');
+              return receipt;
+            });
+            if (selected.stop_input !== undefined) {
+              await observeRun({ref, principalId: local.principal, connection},
+                undefined, undefined, undefined, selected.stop_input);
+            }
+            return {status: 'failed', receipt};
+          }
+          const opened = selection?.opened;
           if (opened === undefined) return;
           const saved = checked(runtime.clientDescribeNodeEffectResume(opened)) as EffectResumeDescription;
           const view = checkpointView(saved.checkpoint_wire, {closure: 'resolved', resolution_cid: saved.resolution_cid,
             decision_subject_cid: saved.decision_subject_cid, requested_claims_json: JSON.stringify(saved.requested_claims)});
-          const assertResumeCurrent = (): undefined => {grant(); authority.assertCurrent();};
           const renewalInput = opened.input;
           let leaseExpiresMs = Number(saved.lease_expires_ms);
           function renew() {

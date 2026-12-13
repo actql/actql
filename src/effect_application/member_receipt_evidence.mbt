@@ -134,6 +134,32 @@ pub fn issue_effect_member_receipt_from_row_partition(
 }
 
 ///|
+/// Derive the member receipt from the admitted Preview when the caller's
+/// settlement Write independently proves every row is still Prepared.
+pub fn issue_unattempted_effect_member_receipt(
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@publication.PublicationContract, EffectMemberReceiptEvidenceIssue] {
+  guard @publication.effect_preview_row_count(preview, member_index)
+    is Some(rows) else {
+    return Err(InvalidInventory)
+  }
+  issue_effect_member_receipt_from_inventory(
+    preview,
+    member_index,
+    Array::make(rows, None),
+    Array::make(rows, None),
+    rows,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
 // Single writer for a checked live row partition or recovered terminal rows.
 fn issue_effect_member_receipt_from_inventory(
   preview : @publication.EffectPreviewIdentity,
@@ -286,6 +312,7 @@ pub fn issue_effect_member_receipt_from_recovered_rows(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  allow_prepared~ : Bool = false,
 ) -> Result[@publication.PublicationContract, EffectMemberReceiptEvidenceIssue] {
   guard @publication.effect_preview_row_count(preview, member_index)
     is Some(rows) &&
@@ -297,9 +324,17 @@ pub fn issue_effect_member_receipt_from_recovered_rows(
   }
   for ordinal in 0..<rows {
     guard heads[ordinal] is Some(head) &&
-      head.state == Applied &&
       head.effect_preview_cid ==
-      @publication.effect_preview_semantic_identity(preview) &&
+      @publication.effect_preview_semantic_identity(preview) else {
+      return Err(ForeignTerminalReceipt(ordinal))
+    }
+    if allow_prepared &&
+      head.state == Prepared &&
+      head.outcome_receipt_cid is None &&
+      terminal_receipts[ordinal] is None {
+      continue
+    }
+    guard head.state == Applied &&
       terminal_receipts[ordinal] is Some(receipt) &&
       head.outcome_receipt_cid ==
       Some(@publication.publication_contract_identity(receipt)) &&
