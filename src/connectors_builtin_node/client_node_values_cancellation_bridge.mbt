@@ -274,13 +274,19 @@ pub fn client_prepare_node_values_cancellation(
         None => Err(2)
       }
     Ok(@publication_host.AppendCancellation(append)) => {
+      let original = @publication_host.client_cancellation_append_record(append)
       guard @publication_host.client_cancel_paused_checkpoint(
-          append, at, model_stop_confirmed,
+          saved,
+          original.action,
+          () => {
+            @publication_host.client_cancellation_intent_cid(original.identity)
+          },
+          at,
+          () => model_stop_confirmed,
         )
         is Ok(paused) else {
         return Err(2)
       }
-      let original = @publication_host.client_cancellation_append_record(append)
       guard @publication_host.client_cancellation_attempt_wire(
           original, attempt_id,
         )
@@ -302,23 +308,14 @@ pub fn client_prepare_node_values_cancellation(
         return Err(2)
       }
       let accepted = original.action == @publication_host.AcceptCancellation
-      let pending_effect : ClientNodeCheckpointResumeTarget? = @publication_host.client_cancellation_pending_effect_target(
-        append,
-      ).map(target => {
-        let (checkpoint_id, checkpoint_cid, run_definition_cid, store_binding) = target
-        {
-          scope: {
-            namespace_id,
-            authority_scope_cid: @publication_host.client_request_authority_scope_cid(
-              run.request,
-            ),
-            store_binding,
-          },
-          checkpoint_id,
-          checkpoint_cid,
-          run_definition_cid,
-        }
-      })
+      let pending_effect = node_cancellation_pending_effect(
+        namespace_id,
+        @publication_host.client_request_authority_scope_cid(run.request),
+        @publication_host.client_cancellation_pending_effect_target(
+          saved,
+          original.action,
+        ),
+      )
       Ok(
         (
           wire,
@@ -559,6 +556,23 @@ fn node_request_cancellation_target(
 }
 
 ///|
+fn node_cancellation_pending_effect(
+  namespace_id : String,
+  authority_scope_cid : String,
+  pending : (String, String, String, String)?,
+) -> ClientNodeCheckpointResumeTarget? {
+  pending.map(target => {
+    let (checkpoint_id, checkpoint_cid, run_definition_cid, store_binding) = target
+    {
+      scope: { namespace_id, authority_scope_cid, store_binding, },
+      checkpoint_id,
+      checkpoint_cid,
+      run_definition_cid,
+    }
+  })
+}
+
+///|
 #export_name("clientPrepareNodeRequestCancellation")
 pub fn client_prepare_node_request_cancellation(
   namespace_id : String,
@@ -572,11 +586,15 @@ pub fn client_prepare_node_request_cancellation(
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
   retained : ClientNodeValuesRetainedRead,
+  at : String,
+  model_stop_confirmed : (String) -> Bool,
 ) -> Result[
   (
     @publication_host.ClientRequestCancellationJournalWrite,
     String,
     (String, Double)?,
+    Bool,
+    ClientNodeCheckpointResumeTarget?,
   ),
   String,
 ] {
@@ -614,6 +632,8 @@ pub fn client_prepare_node_request_cancellation(
       }
     },
     bytes => if (retained.fund_tasks)(bytes) { Ok(()) } else { Err(2) },
+    at,
+    model_stop_confirmed,
   )
   .map_err(issue => {
     match issue {
@@ -631,7 +651,16 @@ pub fn client_prepare_node_request_cancellation(
       @publication_host.AlreadyRequested => "already_requested"
       @publication_host.AlreadyTerminal => "already_terminal"
     }
-    (plan, kind, run.map(value => (value.0, value.1.to_double())))
+    let (_, closed_waiting_checkpoint, pending) = @publication_host.client_request_cancellation_journal_write_completion(
+      plan,
+    )
+    (
+      plan,
+      kind,
+      run.map(value => (value.0, value.1.to_double())),
+      closed_waiting_checkpoint,
+      node_cancellation_pending_effect(namespace_id, scope, pending),
+    )
   })
 }
 
@@ -641,6 +670,7 @@ pub fn client_visit_node_request_cancellation_storage(
   plan : @publication_host.ClientRequestCancellationJournalWrite,
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+  retire : (String, String, Double, Double, Bytes) -> Bool,
 ) -> Bool {
   let (guards, writes) = @publication_host.client_request_cancellation_journal_write_rows(
     plan,
@@ -659,7 +689,14 @@ pub fn client_visit_node_request_cancellation_storage(
       return false
     }
   }
-  true
+  let (pending_index, _, _) = @publication_host.client_request_cancellation_journal_write_completion(
+    plan,
+  )
+  match pending_index {
+    Some(original) =>
+      client_visit_node_submission_exact_rows([original], retire)
+    None => true
+  }
 }
 
 ///|

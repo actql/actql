@@ -8860,8 +8860,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       do {
         const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
         workspace.begin(work);
-        let page: Readonly<{next: string; effects: readonly Readonly<{target: EffectResumeTarget; ready_at_ms: bigint}>[];
-          targets: readonly EffectResumeTarget[]; models: readonly Candidate[]; waiting_reviews: readonly Candidate[]}>;
+        let page: Readonly<{next: string; effects: readonly Candidate[]; targets: readonly Candidate[];
+          models: readonly Candidate[]; waiting_reviews: readonly Candidate[]}>;
         try {
           const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, work);
           const access = {current() {current(); return true;}, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction, fund_submission: submission};
@@ -8879,13 +8879,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }
           }
         } finally {workspace.close(work, undefined);}
-        if (recoverEffects) for (const {target, ready_at_ms} of page.effects) {
-          const readyAt = Number(ready_at_ms);
-          if (readyAt <= observedAt) launchApprovedEffect(target, connection);
-          else scheduleCheckpointRecovery(target.run_definition_cid, readyAt,
-            () => launchApprovedEffect(target, connection));
+        if (recoverEffects) {
+          const recover = ({target, ready_at_ms}: Candidate,
+              resume: typeof resumeApprovedEffect | typeof resumeApprovedTargetRead) => {
+            const readyAt = Number(ready_at_ms);
+            const launch = () => launchApprovedEffect(target, connection, resume);
+            if (readyAt <= observedAt) launch();
+            else scheduleCheckpointRecovery(target.run_definition_cid, readyAt, launch);
+          };
+          for (const candidate of page.effects) recover(candidate, resumeApprovedEffect);
+          for (const candidate of page.targets) recover(candidate, resumeApprovedTargetRead);
         }
-        if (recoverEffects) for (const target of page.targets) launchApprovedEffect(target, connection, resumeApprovedTargetRead);
         // The answer setting only controls launch by the request that resolves the Checkpoint.
         for (const {target, ready_at_ms} of page.models) {
           const leaseEnd = Number(ready_at_ms);
@@ -9062,6 +9066,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    function finishCancellation(connection: WireConnection, ref: WireRunRef,
+      closedWaitingCheckpoint: boolean, pendingEffect?: EffectResumeTarget) {
+      dispatch.cancel(ref);
+      if (closedWaitingCheckpoint) queueSourceCaptureRetirement(ref);
+      if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, connection);
+    }
     const resultObservation = bindInstalledResultObservation(preparation, observation);
     const hostOperations = {
       ...connectionPorts,
@@ -9082,11 +9092,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             dispatch.operation(request.ref) === undefined,
-            (closedWaitingCheckpoint, pendingEffect) => {
-              dispatch.cancel(request.ref);
-              if (closedWaitingCheckpoint) queueSourceCaptureRetirement(request.ref);
-              if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, request.connection);
-            });
+            (closedWaitingCheckpoint, pendingEffect) =>
+              finishCancellation(request.connection, request.ref, closedWaitingCheckpoint, pendingEffect));
           if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
             const {ref, revision} = receipt.cancellation;
             observation?.emit('run', 'cancellation_requested', {ref, revision});
@@ -9105,7 +9112,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const retained = moon.clientBindNodeValuesRetainedRead(local.policy.original, fund.nested, fund.construction);
           return cancellation.cancelRequest(scope, request.requestId, fund, authorized, retained,
             (run, rows, live) => publication.observeRequestCancellationTerminal(run, rows, live, fund),
-            ref => {dispatch.cancel(ref);});
+            now(), ref => dispatch.operation(ref) === undefined,
+            (ref, closedWaitingCheckpoint, pendingEffect) =>
+              finishCancellation(request.connection, ref, closedWaitingCheckpoint, pendingEffect));
         } catch (cause) {failure = cause; throw cause;}
         finally {workspace.close(request, failure);}
       },

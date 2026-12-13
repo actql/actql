@@ -195,7 +195,9 @@ for (const route of ['local-node', 'node']) test('the actual eager '+route+' pre
     'initial-control-public-dispatch.cjs': readFileSync(new URL('../../packages/local-node/initial-control-public-dispatch.cjs', import.meta.url))};
   for (const name of ['infer-trusted-node-preload.cjs', 'initial-control-installation-owner.cjs',
     'initial-control-package-custody.cjs', 'initial-control-image-source.cjs', 'initial-control-image-loader.cjs',
-    'initial-control-phase-envelope.cjs', 'source-managed-phase-envelope.cjs', 'initial-control-host-input.mjs']) {
+    'initial-control-phase-envelope.cjs', 'source-managed-phase-envelope.cjs', 'initial-control-host-input.mjs',
+    'host-journal-service-recipe.cjs', 'host-journal-schema-support.cjs', 'host-journal-native-image.cjs',
+    'ordinary-node-resource-runtime.cjs']) {
     sources['adapters/host-node/'+name] = actual(name);
   }
   const inventory = {...f.inventory, engine: {node: process.versions.node, v8: process.versions.v8,
