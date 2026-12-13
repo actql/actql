@@ -151,10 +151,6 @@ extern "C" fn writer_seal_ffi(
 
 ///|
 #borrow(writer)
-extern "C" fn writer_cancel_ffi(writer : Writer) -> Int32 = "actql_native_filesystem_writer_cancel"
-
-///|
-#borrow(writer)
 extern "C" fn writer_written_ffi(writer : Writer) -> Int64 = "actql_native_filesystem_writer_written"
 
 ///|
@@ -668,15 +664,6 @@ pub fn Writer::adopt_name(
     2 => Err(GenerationMismatch)
     3 => Err(WriterClosed)
     _ => Err(Write(writer_message(self)))
-  }
-}
-
-///|
-pub fn Writer::cancel(self : Writer) -> Result[Unit, NativeFilesystemIssue] {
-  match writer_cancel_ffi(self) {
-    0 => Ok(())
-    2 => Err(GenerationMismatch)
-    _ => Err(Cleanup(writer_message(self)))
   }
 }
 

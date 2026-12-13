@@ -57,13 +57,36 @@ static void release_buffers(actql_native_filesystem_writer *w) {
   free(w->staging_name); free(w->final_name); free(w->error);
   free(w->close_error);
 }
+/* Standalone C fixture exercises the physical calls with its known original. */
+static int fixture_cancel(actql_native_filesystem_writer *writer) {
+  if (actql_native_filesystem_writer_close_observation(writer) < 0) return -1;
+  if (!actql_native_filesystem_writer_ready(writer) ||
+      actql_native_filesystem_writer_cancelled(writer)) return 0;
+  if (actql_native_filesystem_writer_close_for_cleanup(writer) != 0) return -1;
+  for (int32_t final = 1; final >= 0; final--) {
+    if (!actql_native_filesystem_writer_cleanup_name_pending(writer, final)) continue;
+    uint64_t observation[4];
+    int32_t failure = actql_native_filesystem_writer_stat_cleanup_name_once(writer, final, observation);
+    assert(failure == 0 || failure == ENOENT);
+    if (failure == 0) {
+      assert(observation[0] && observation[1] == writer->device &&
+             observation[2] == writer->inode && observation[3] == (uint64_t)writer->written);
+      assert(actql_native_filesystem_writer_remove_cleanup_name_once(writer, final) == 0);
+    }
+    actql_native_filesystem_writer_ack_cleanup_name(writer, final);
+  }
+  assert(actql_native_filesystem_writer_sync_cleanup_root_once(writer) == 0);
+  actql_native_filesystem_writer_ack_cleanup(writer);
+  return 0;
+}
+
 static void retry_cannot_finish_unknown(const char *directory, bool from_seal) {
   actql_native_filesystem_root root; actql_native_filesystem_writer w;
   writer_fixture(directory, &root, &w); int original = w.fd;
   close_error = EIO;
   moonbit_bytes_t final = text("object");
   int result = from_seal ? actql_native_filesystem_writer_seal(&w, final, 6)
-                         : actql_native_filesystem_writer_cancel(&w);
+                         : fixture_cancel(&w);
   assert(result == -1 && close_calls == 1);
   moonbit_bytes_t diagnostic = actql_native_filesystem_writer_error(&w);
   int diagnostic_size = Moonbit_array_length(diagnostic);
@@ -76,8 +99,8 @@ static void retry_cannot_finish_unknown(const char *directory, bool from_seal) {
   assert(replacement >= 0);
   if (replacement != original) { assert(dup2(replacement, original) == original); assert(close(replacement) == 0); }
   assert((from_seal ? actql_native_filesystem_writer_seal(&w, final, 6)
-                    : actql_native_filesystem_writer_cancel(&w)) == -1);
-  assert(actql_native_filesystem_writer_cancel(&w) == -1);
+                    : fixture_cancel(&w)) == -1);
+  assert(fixture_cancel(&w) == -1);
   assert(close_calls == 1 && fcntl(original, F_GETFD) >= 0);
   struct stat s; assert(fstatat(root.fd, "stage", &s, AT_SYMLINK_NOFOLLOW) == 0);
   assert(fstatat(root.fd, "object", &s, AT_SYMLINK_NOFOLLOW) == -1 && errno == ENOENT);
@@ -88,8 +111,8 @@ static void interrupted_close_stays_unknown(const char *directory) {
   actql_native_filesystem_root root; actql_native_filesystem_writer w;
   writer_fixture(directory, &root, &w); int original = w.fd;
   close_error = EINTR; no_retirement = true;
-  assert(actql_native_filesystem_writer_cancel(&w) == -1);
-  assert(actql_native_filesystem_writer_cancel(&w) == -1);
+  assert(fixture_cancel(&w) == -1);
+  assert(fixture_cancel(&w) == -1);
   assert(close_calls == 1 && fcntl(original, F_GETFD) >= 0);
   // Fixture teardown owns this deliberately unretired FD; no product retry.
   assert(close(original) == 0); assert(close(root.fd) == 0); release_buffers(&w);
@@ -100,7 +123,7 @@ static void sync_failure_is_before_close(const char *directory) {
   moonbit_bytes_t final = text("object");
   assert(actql_native_filesystem_writer_seal(&w, final, 6) == -1);
   assert(close_calls == 0 && w.fd == selected_fd);
-  sync_error = 0; assert(actql_native_filesystem_writer_cancel(&w) == 0);
+  sync_error = 0; assert(fixture_cancel(&w) == 0);
   assert(close_calls == 1); assert(close(root.fd) == 0);
   moonbit_decref(final); release_buffers(&w);
 }
@@ -109,7 +132,7 @@ static void confirmed_seal_is_idempotent(const char *directory) {
   writer_fixture(directory, &root, &w); moonbit_bytes_t final = text("object");
   assert(actql_native_filesystem_writer_seal(&w, final, 6) == 0);
   assert(actql_native_filesystem_writer_seal(&w, final, 6) == 0 && close_calls == 1);
-  assert(actql_native_filesystem_writer_cancel(&w) == 0 && close_calls == 1);
+  assert(fixture_cancel(&w) == 0 && close_calls == 1);
   assert(close(root.fd) == 0); moonbit_decref(final); release_buffers(&w);
 }
 static void conflict_preserves_foreign_file(const char *directory) {
@@ -119,7 +142,7 @@ static void conflict_preserves_foreign_file(const char *directory) {
   assert(fd >= 0 && write(fd, "different", 9) == 9 && close(fd) == 0);
   moonbit_bytes_t final = text("object");
   assert(actql_native_filesystem_writer_seal(&w, final, 6) == 1);
-  assert(actql_native_filesystem_writer_cancel(&w) == 0 && close_calls == 1);
+  assert(fixture_cancel(&w) == 0 && close_calls == 1);
   char bytes[9]; fd = openat(root.fd, "object", O_RDONLY | O_CLOEXEC);
   assert(fd >= 0 && read(fd, bytes, 9) == 9 && memcmp(bytes, "different", 9) == 0);
   assert(close(fd) == 0 && close(root.fd) == 0);
@@ -135,7 +158,7 @@ static void finalizer_preserves_unknown_material(const char *directory) {
   assert(actql_native_filesystem_writer_append(writer, body, 3) == 0);
   selected_fd = writer->fd; close_calls = 0; close_error = EIO;
   no_retirement = false;
-  assert(actql_native_filesystem_writer_cancel(writer) == -1);
+  assert(fixture_cancel(writer) == -1);
   assert(actql_native_filesystem_writer_pending_cleanup(writer) == 1);
   moonbit_decref(writer);
   assert(close_calls == 1);
