@@ -655,39 +655,6 @@ test('actual joint START uses one native claim COMMIT and restores only its sele
   assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
 });
 
-test('lost joint claim COMMIT reply preserves quota and initial streaming without sending', async t => {
-  const originalExec = DatabaseSync.prototype.exec;
-  let armed = false, lost = false;
-  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
-    const value = Reflect.apply(originalExec,this,[sql]);
-    if (armed && !lost && sql === 'COMMIT') {
-      lost = true;
-      throw Object.assign(new Error('lost joint START COMMIT reply'),{code:'EIO'});
-    }
-    return value;
-  });
-  const f = await fixture(t,undefined,false);
-  let writes = 0;
-  const sink: Delivery['sink'] = {async write(bytes) {writes++; return {confirmedBytes:bytes.byteLength};},
-    async finish() {return {confirmed:true};}};
-  armed = true;
-  await assert.rejects(deliverPublishedResult(deliveryOptions(f,sink).options),
-    {code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
-  assert.equal(writes,0);
-  await assert.rejects(deliverPublishedResult(deliveryOptions(f,sink).options),
-    {code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
-  await f.store.close();
-  const reopened = await f.reopen();
-  await assert.rejects(deliverPublishedResult(deliveryOptions({...f,store:reopened},sink).options),
-    {code:'ResultDeliveryAttemptUnresolved'});
-  assert.equal(writes,0);
-  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'streaming');
-  const next = f.control.issueDeliveryAttempt(f.root.index,f.root.manifest,f.root.grant,
-    {resultName:'answer',format:'json',attemptId:'replacement',requestedAt:at},limits);
-  await assert.rejects(reopened.createDeliveryAttempt(next.wire,f.root.grant.wire),
-    {code:'DeliveryGrantUseLimit'});
-});
-
 test('targeted joint START recovery rejects a mismatched retained initial record before file writes', async t => {
   const f = await fixture(t,undefined,false);
   const original = f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,

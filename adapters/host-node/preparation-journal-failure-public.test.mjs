@@ -242,6 +242,26 @@ for (const applied of [false, true]) {
   });
 }
 
+function observeDeliveryStartUsage(root) {
+  const database = new DatabaseSync(storePath(root), {readOnly: true});
+  try {
+    const charges = database.prepare(`SELECT record_key, revision, body FROM actql_records
+      WHERE namespace = 'result_read_grant_usage'`).all();
+    const attempts = database.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'delivery_attempt'`).all();
+    assert.equal(charges.length, 1);
+    assert.equal(attempts.length, 1);
+    const {record_key: grant, revision, body} = charges[0];
+    const attempt = Buffer.from(attempts[0].body).toString('utf8');
+    assert.match(attempt, /^sha256:[a-f0-9]{64}$/u);
+    assert.equal(revision, 0);
+    const wire = Buffer.from(body).toString('utf8');
+    assert.deepEqual(JSON.parse(wire), {version: 'actql-result-read-grant-usage/0.1',
+      delivery_attempt_cids: [attempt], grant_cid: grant, max_uses: 1, use_count: 1});
+    return {grant, revision, wire, attempt};
+  } finally { database.close(); }
+}
+
 for (const failure of ['before', 'after', 'stage', 'journal-return']) {
   const refused = failure === 'stage';
   const journalReturn = failure === 'journal-return';
@@ -347,6 +367,7 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
       assert.equal(next.state(), 'complete');
       assert.deepEqual({startWrites, faults}, {startWrites: 1, faults: 1});
     }
+    const originalCharge = applied ? observeDeliveryStartUsage(stateDir) : undefined;
     await client.close();
     client = await open({stateDir});
     const retained = await client.attach(run.ref);
@@ -358,6 +379,11 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
       assert.equal(observed.record.sequence, 0);
       assert.equal(observed.record.confirmed_byte_count, 0);
       assert.equal(observed.hostReleaseReceipt, null);
+      assert.equal(observed.attempt.result_read_grant_cid, originalCharge.grant);
+      assert.deepEqual(await retained.result('answer').deliveryAttempt(reader.attemptId), observed);
+      assert.deepEqual(observeDeliveryStartUsage(stateDir), originalCharge,
+        'cold lookup preserves the original spent grant without issuing a second claim');
+      assert.deepEqual({startWrites, faults}, {startWrites: 1, faults: 1});
     } else {
       assert.deepEqual(observed, {kind: 'not_found'});
     }
