@@ -1,31 +1,19 @@
-// Public SDK/ingress component with the real request journal and
-// common Run/control issuers and cancellation-operation custody. This does not
-// establish ordinary Host or funded execution acceptance. Physical-start/close
-// facts are recorded through the existing control owner only.
+// Keep the installed combined Host's Run and operation custody. Only the
+// request/reply transport and the fixture's current connection can fail.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {generateKeyPairSync} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createServer as createTlsServer} from 'node:https';
+import {registerHooks} from 'node:module';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import test, {after} from 'node:test';
-import * as sdk from '../../packages/sdk/index.mjs';
-const {connect} = sdk;
-import {connectInProcess} from '../../packages/sdk/host-port.mjs';
-import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {issueInstalledUnpublishedRunState} from
-  '../host-common/run-state-observation.mjs';
-import {createClientHttpHandler} from './client-http.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
-import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
-import {installNodeClientRunAttach} from './client-run-attach.mjs';
-import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
+import {setTimeout as delay} from 'node:timers/promises';
+import {after} from 'node:test';
+import {connect} from '../../packages/sdk/index.mjs';
 
 const scratch = new URL('../../_build/client-cancel-tests/', import.meta.url).pathname;
 await mkdir(scratch, {recursive: true});
@@ -40,128 +28,84 @@ setDefaultCACertificates([...getCACertificates('default'), tlsCertificate.toStri
 after(() => rm(tlsRoot, {recursive: true, force: true}));
 
 export const cid = digit => `sha256:${digit.repeat(64)}`;
-const scope = {namespaceId: 'namespace-a', authorityScopeCid: cid('a')};
-export const requestId = 'saved-request';
-const publicationControl = runtimeCore(moon).publicationControl;
-const profile = {version: 'actql-client-host/0.1', mode: 'local',
-  owner: 'local', durability: 'durable', scopeRef: 'local-principal',
-  capabilities: [], limits: {maxReadWireBytes: 4096,
-    maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
-    maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 10,
-    maxBatchRetainedValueBytes: 2048}};
+const responseFixtureName = 'saved-request';
+const principal = userInfo().username;
+const keys = generateKeyPairSync('ed25519');
+const reviewers = [{
+  keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
+  publicKey: keys.publicKey.export({type: 'spki', format: 'pem'}),
+}];
+const hostKey = {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})};
+const fixtureAccount = JSON.stringify({version: 'actql-execution-account-config/0.1',
+  account_id: 'public-cancellation-fixture', entries: [{
+    entry_id: 'read-write', outcome: 'allow', principal: {all: true},
+    connection: {all: true}, resource: {all: true},
+    operation: {any_of: ['read', 'write']}, exclusions: [],
+  }]});
+
+// Wrap the original ingress constructor without connecting a second Host or
+// changing any of its Journal, dispatch, or Run observation ports.
+const fixtureKey = Symbol.for('actql.test.combined.cancellation.ingress');
+const wrappers = new Map();
+let boundary;
+for (const [file, name, local] of [['in-process-client.mjs', 'createNodeInProcessClientHost', true],
+  ['client-http.mjs', 'createClientHttpHandler', false]]) {
+  const url = new URL(file, import.meta.url);
+  const original = JSON.stringify(new URL('?cancellation-test-original', url).href);
+  const script = `export * from ${original};
+    import {${name} as original} from ${original};
+    export const ${name} = (...args) => globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(fixtureKey))})](original, ${local}, args);`;
+  wrappers.set(url.href, 'data:text/javascript,' + encodeURIComponent(script));
+}
+globalThis[fixtureKey] = (original, local, [options, ...args]) => {
+  const fixture = boundary;
+  if (!fixture) return original(options, ...args);
+  const port = original({...options, authorizeConnection(input) {
+    return fixture.authorized() && options.authorizeConnection(input);
+  }, cancel(input) {
+    fixture.cancelInvoked();
+    return options.cancel(fixture.cancelAllowed() ? input :
+      Object.freeze({...input, principalId: 'fixture-unauthorized-principal'}));
+  }, cancelRequest(input) {
+    fixture.cancelInvoked();
+    return options.cancelRequest(input);
+  }}, ...args);
+  return local ? {...port, perform: (...request) => fixture.perform(port, request)} : port;
+};
+const hook = registerHooks({resolve(specifier, context, next) {
+  const resolved = next(specifier, context);
+  const url = wrappers.get(resolved.url);
+  return url === undefined ? resolved : {url, shortCircuit: true};
+}});
+const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
+hook.deregister();
 
 export async function fixture(t, transport, loss, {physicalStart = false, terminal = false,
-  reply = null, runId = 'saved-run', targetOperation = 'cancel', cancelResponseCache, transformCancelReply, transformRunReply, transformLookupReply} = {}) {
+  reply = null, runId = 'saved-run', targetOperation = 'cancel', cancelResponseCache,
+  transformCancelReply, transformRunReply, transformLookupReply} = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-cancel-loss-'));
-  const journal = openClientRequestJournal(directory);
-  let database, server, client;
+  let database, host, server, client;
+  const reached = Promise.withResolvers(), release = Promise.withResolvers();
+  const cut = physicalStart ? 'physical_start_reserved' : 'dispatch_reserved';
+  const installation = {directory, authorization: {accountConfiguration: fixtureAccount, reviewers, hostKey,
+    async faultInjection(step) {
+      if (terminal || step !== cut) return;
+      reached.resolve();
+      await release.promise;
+    }}};
   t.after(async () => {
-    client?.close();
+    release.resolve();
+    await client?.close();
     if (server !== undefined) {
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
     }
+    await host?.close();
     database?.close();
-    journal.close();
     await rm(directory, {recursive: true, force: true});
   });
-  // The journal's existing independently authored request identity vector.
-  const identity = moon.clientRequestAdmitRecord(scope.authorityScopeCid,
-    requestId,
-    'sha256:f3514c8f22c6d72818a167ca3341b3c945397042351c51a5982d7abc881a298c',
-    'sha256:c183484727a250f184812053fce437f9b9c90ca889a7a7505a9f9791d84a7b52',
-    cid('b'),
-    'sha256:2e497e1244d7db59831b0ab81ae7dc89333babea783a102a747a55f3e7890dd3',
-    'sha256:d526e372e357f6bbd1d804e385fc8d88fad9e538ec5a70058f1205af9a0a7d9d');
-  const runDefinition = publicationControl.seal('run_definition',
-    JSON.stringify({version: 'actql-run-definition/0.1',
-      scope_id: 'namespace-a-scope', run_id: runId,
-      compiled_plan_cid: cid('1'), invocation_template_cid: cid('2'),
-      authorization_context_cid: cid('3'), input_artifact_set_cid: cid('4'),
-      created_at: '2026-09-24T00:00:00.000Z',
-      valid_until: '2098-01-01T00:00:00.000Z'}),
-    {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64});
-  const accepted = journal.acceptDefinition(identity, {
-    namespaceId: scope.namespaceId, runDefinition,
-    lookupExpiresAt: '2099-01-01T00:00:00.000Z', resultNames: ['answer'],
-  }, moon, publicationControl);
-  journal.reserveDispatch(identity, {namespaceId: scope.namespaceId,
-    currentAuthorization: true}, moon, publicationControl);
-  if (physicalStart) {
-    assert.equal(journal.reservePhysicalStart(identity, {namespaceId: scope.namespaceId,
-      ref: accepted.ref, currentAuthorization: true}, moon, publicationControl), true);
-  }
-  if (terminal) journal.markPhysicalClose(accepted.ref, 'failed');
-  // A separate SQLite connection observes committed facts, not a handler's
-  // answer, SDK state, or the fixture's in-memory counters.
-  database = new DatabaseSync(join(directory, 'client-requests.sqlite3'),
-    {readOnly: true});
-  const stored = () => database.prepare(`SELECT caller_request_id,
-    namespace_id, authority_scope_cid, run_definition_cid, revision,
-    cancellation_requested, dispatch_reserved, physical_start_reserved,
-    physical_close_confirmed FROM client_requests ORDER BY caller_request_id`)
-    .all().map(row => ({...row}));
-  const before = stored();
-  assert.equal(before.length, 1);
-  assert.equal(before[0].cancellation_requested, 0);
-  assert.equal(before[0].physical_start_reserved, physicalStart ? 1 : 0);
   let authorized = true, cancelAllowed = true, cancelCalls = 0, submits = 0, credentialFailure;
   const operations = [];
-  const options = {
-    authenticate: () => 'local-principal',
-    authorizeConnection: ({principalId}) =>
-      authorized && principalId === 'local-principal',
-    negotiate: () => profile,
-    attach: installNodeClientRunAttach({journal, requestControl: moon,
-      publicationControl, authorizedScope: () => scope,
-      authorizeRun: () => authorized}),
-    lookupRequest: installNodeClientRequestLookup({journal, control: moon,
-      authorizedScope: () => authorized ? scope : undefined}),
-    submit() { submits++; assert.fail('observation must never submit a Run'); },
-    cancel({ref, cancelId, expectedRevision, attemptRef}) {
-      cancelCalls++;
-      const {recorded: _recorded, ...outcome} = journal.recordCancellationAttempt(ref, {
-        attemptRef, cancelId, expectedRevision, currentAuthorization: cancelAllowed,
-        publicationCommitted: false,
-      }, moon, publicationControl);
-      return outcome;
-    },
-    lookupCancellation({ref, cancelId, expectedRevision}) {
-      return journal.lookupCancellationOperation({...ref, cancelId, expectedRevision},
-        {currentAuthorization: cancelAllowed}, moon, publicationControl);
-    },
-    // This fixture connects the actual request journal and existing Run
-    // cancellation owner to both installed ingress adapters. It does not
-    // replace the production held-preparation cancellation or dispatch owner.
-    cancelRequest({requestId: requested}) {
-      const existing = journal.lookupDefinition({...scope, requestId: requested},
-        moon, publicationControl);
-      assert.ok(existing);
-      cancelCalls++;
-      return {requestId: requested, ...journal.requestCancellation(existing.ref, {
-        currentAuthorization: cancelAllowed, publicationCommitted: false,
-      }, moon, publicationControl)};
-    },
-    observeRun({ref}) {
-      const retained = journal.lookupRunDefinition(ref, moon,
-        publicationControl);
-      assert.ok(retained);
-      const state = issueInstalledUnpublishedRunState(moon, {
-        runId: publicationControl.runDefinitionRunId(retained.runDefinition),
-        observedAt: '2026-10-02T00:00:00.000Z',
-        resultNames: retained.resultNames,
-        dispatchReserved: retained.dispatchReserved,
-        preDispatchFailureConfirmed: retained.preDispatchFailureConfirmed,
-        cancelledBeforeStart: retained.cancellationRequested &&
-          retained.physicalStartReserved === false,
-        observedTerminalOutcome: retained.observedTerminalOutcome ?? 'none',
-        executionUnknown: false,
-      });
-      return Object.freeze(JSON.parse(journal.publishRunState(retained, state,
-        moon, publicationControl)));
-    },
-    maxRowBytes: 1024,
-  };
   // Existing capture faults still target the durable cancellation DTO, which
   // is now nested in the invocation-bound public result.
   const alterReply = value => transformCancelReply !== undefined
@@ -172,78 +116,108 @@ export async function fixture(t, transport, loss, {physicalStart = false, termin
     : reply === 'malformed' ? {}
     : reply === 'response_object' ? new Response('{}') : value;
   let pendingLoss = loss;
-  if (transport === 'in-process') {
-    const port = createNodeInProcessClientHost(options);
-    client = await connectInProcess({mode: 'local', owner: 'local'}, {
-      async perform(operation, body, signal) {
-        operations.push(operation);
-        const phase = operation === targetOperation ? pendingLoss : undefined;
-        if (phase !== undefined) pendingLoss = undefined;
-        if (phase === 'before-dispatch') throw new Error('LostCancelTransport');
-        const reply = await port.perform(operation, body, signal);
-        if (phase === 'after-commit') throw new Error('LostCancelTransport');
-        if (operation === targetOperation) return alterReply(reply);
-        if (operation === 'status' && transformRunReply) return transformRunReply(reply);
-        if (operation === 'lookup-request' && transformLookupReply) return transformLookupReply(reply);
-        return reply;
-      },
-    });
-  } else {
-    const environmentWire = await readFile(new URL('../../packages/sdk/fixtures/values.environment.json', import.meta.url), 'utf8');
-    const environmentBody = JSON.parse(environmentWire);
-    const environment = moon.clientProgramCheckEnvironment(environmentWire.trimEnd(),
-      environmentBody.evidence_bundle_cid, false, false, true, false, false, false, false);
-    assert.ok(environment);
-    const funded = await fundedClientPreparation(t, {moon, environment, http: true});
-    const handler = createClientHttpHandler({...options, prepareRequest: funded.prepareRequest});
-    const serve = (request, response) => {
-      const operation = request.url.split('/').at(-1);
-      operations.push(operation);
-      const phase = operation === targetOperation ? pendingLoss : undefined;
-      if (phase !== undefined) pendingLoss = undefined;
-      if (phase === 'before-dispatch') {
-        request.resume();
-        response.destroy();
-        return;
-      }
-      if (phase === 'after-commit') {
-        // sendJson is reached only after the actual cancellation committed.
-        // Drop the successful response before any headers/body are delivered.
-        response.end = () => {
-          assert.equal(response.statusCode, 200);
+  let setup = true;
+  const phaseFor = operation => {
+    if (setup && operation !== 'connect') return;
+    operations.push(operation);
+    if (operation === 'submit-intent') submits++;
+    if (operation !== targetOperation) return;
+    const phase = pendingLoss;
+    pendingLoss = undefined;
+    return phase;
+  };
+  const opening = {
+    authorized: () => authorized, cancelAllowed: () => cancelAllowed,
+    cancelInvoked: () => {cancelCalls++;},
+    async perform(port, input) {
+      const operation = input[0];
+      const phase = phaseFor(operation);
+      if (phase === 'before-dispatch') throw new Error('LostCancelTransport');
+      const value = await port.perform(...input);
+      if (phase === 'after-commit') throw new Error('LostCancelTransport');
+      if (operation === targetOperation) return alterReply(value);
+      if (operation === 'status' && transformRunReply && !setup) return transformRunReply(value);
+      if (operation === 'lookup-request' && transformLookupReply) return transformLookupReply(value);
+      return value;
+    },
+  };
+  boundary = opening;
+  try {
+    if (transport === 'in-process') {
+      client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
+    } else {
+      host = await openInstalledRemoteHttpHost({...installation,
+        authenticate: () => principal, loopbackHttp: transport === 'http',
+        workspaceId: transport === 'http' ? 'local' : undefined});
+      const serve = (request, response) => {
+        const operation = request.url.split('/').at(-1);
+        const phase = phaseFor(operation);
+        if (phase === 'before-dispatch') {
+          request.resume();
           response.destroy();
-          return response;
-        };
-      }
-      if (operation === targetOperation && (reply !== null || cancelResponseCache !== undefined || transformCancelReply !== undefined)) {
-        const end = response.end;
-        response.end = function(data, ...args) {
-          assert.equal(response.statusCode, 200);
-          const value = JSON.parse(data.toString());
-          return end.call(this, JSON.stringify(alterReply(value)), ...args);
-        };
-      }
-      const transformObservation = operation === 'status' ? transformRunReply
-        : operation === 'lookup-request' ? transformLookupReply : undefined;
-      if (transformObservation) {
-        const end = response.end;
-        response.end = function(data, ...args) {
-          if (response.statusCode !== 200) return end.call(this, data, ...args);
-          return end.call(this, JSON.stringify(transformObservation(JSON.parse(data.toString()))), ...args);
-        };
-      }
-      void handler(request, response);
-    };
-    server = transport === 'https'
-      ? createTlsServer({key: tlsKey, cert: tlsCertificate}, serve) : createServer(serve);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    client = await connect({mode: 'local', owner: 'local',
-      endpoint: `${transport === 'https' ? 'https' : 'http'}://127.0.0.1:${server.address().port}/`,
-      token: async () => { if (credentialFailure) throw credentialFailure; return 'test-token'; }});
+          return;
+        }
+        const transform = operation === targetOperation &&
+          (reply !== null || cancelResponseCache !== undefined || transformCancelReply !== undefined)
+          ? alterReply : operation === 'status' && !setup ? transformRunReply
+          : operation === 'lookup-request' ? transformLookupReply : undefined;
+        if (phase === 'after-commit' || transform !== undefined) {
+          const end = response.end;
+          response.end = function(data, ...args) {
+            if (response.statusCode !== 200) return end.call(this, data, ...args);
+            if (phase === 'after-commit') {
+              response.destroy();
+              return response;
+            }
+            return end.call(this, JSON.stringify(transform(JSON.parse(data.toString()))), ...args);
+          };
+        }
+        void host.handler(request, response);
+      };
+      server = transport === 'https'
+        ? createTlsServer({key: tlsKey, cert: tlsCertificate}, serve) : createServer(serve);
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      const token = async () => { if (credentialFailure) throw credentialFailure; return 'test-token'; };
+      const port = server.address().port;
+      client = transport === 'http' ? await connect(`actql://127.0.0.1:${port}/local?transport=http`, {token})
+        : await connect({mode: 'remote', endpoint: `https://127.0.0.1:${port}/`, token});
+    }
+  } finally {
+    boundary = undefined;
   }
-  const execution = await client.attach(accepted.ref);
+  const source = terminal ? 'SELECT 1 / 0 AS answer' : `SELECT '${runId}' AS answer`;
+  const initial = await client.startSource(source, {format: 'sql', requestId: responseFixtureName});
+  const signal = AbortSignal.timeout(15_000);
+  if (terminal) {
+    assert.equal((await initial.wait({signal})).status, 'failed');
+  } else {
+    await Promise.race([reached.promise, delay(15_000, false, {ref: false})]).then(value => {
+      assert.notEqual(value, false, `physical fault boundary ${cut} was not entered`);
+    });
+  }
+  const initialState = await initial.status();
+  setup = false;
+  const execution = await client.attach(initial.ref);
+  database = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
+  const original = database.prepare(`SELECT CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace = 'client_runs'`).get();
+  const requestId = JSON.parse(JSON.parse(original.body).request).caller_request_id;
+  const stored = () => database.prepare(`SELECT revision, CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace = 'client_runs'`).all()
+    .map(row => {
+      const original = JSON.parse(row.body);
+      return {revision: Number(original.cancellation_head?.observed_revision ?? row.revision),
+      cancellation_requested: original.cancellation_head != null || original.cancellation_requested ? 1 : 0,
+      physical_start_reserved: original.physical_start_claimed ? 1 : 0,
+      physical_close_confirmed: original.physical_close_confirmed ? 1 : 0};
+    });
+  const before = stored();
+  assert.equal(before.length, 1);
+  assert.equal(before[0].cancellation_requested, 0);
+  assert.equal(before[0].physical_start_reserved, physicalStart ? 1 : 0);
   let cancelSequence = 0, lastCancellationOptions;
-  return {client, execution, before, stored, operations,
+  return {client, execution, before, stored, operations, runId: initialState.run_id,
+    scopeRef: client.profile.scopeRef, requestId,
     cancelOptions() {
       lastCancellationOptions = {cancelId: `fixture-cancel-${++cancelSequence}`,
         expectedRevision: stored()[0].revision, attemptId: `fixture-attempt-${cancelSequence}`};

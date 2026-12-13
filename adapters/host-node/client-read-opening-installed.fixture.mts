@@ -9,7 +9,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {inspect} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
-import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, explainRunObservationFailure, formatRunObservationFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
+import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, explainRequestLookup, explainRunObservationFailure, formatRunObservationFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {clientHostOperations, validClientBody} from '../../packages/client-wire/index.mjs';
 import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
@@ -435,14 +435,15 @@ try {
       assert.equal(database.prepare("DELETE FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
         .run(record.key).changes, 1);
       const lookup = await client.lookupRequest(requestId);
+      const lookupAdvice = explainRequestLookup(lookup);
       let unavailable;
       try {await run.status();} catch (cause) {unavailable = cause;}
       let readCode;
       try {await run.result('answer').all();} catch (cause) {readCode = (cause as ClientError).code;}
       const afterCounts = counts();
       const unchanged = JSON.stringify(retained.all()) === JSON.stringify(before);
-      await writeFile(output, JSON.stringify({ref: run.ref, state, found, submitted, readable, lookup,
-        statusObservation: explainRunObservationFailure(unavailable), readCode, beforeCounts, afterCounts,
+      await writeFile(output, JSON.stringify({ref: run.ref, state, found, submitted, readable, lookup, lookupAdvice, requestId,
+        endpoint: endpoint ?? 'actql:embedded', scopeRef: client.profile.scopeRef, statusObservation: explainRunObservationFailure(unavailable), readCode, beforeCounts, afterCounts,
         unchanged, definitions: admissions().definitions}));
     } finally {database.close();}
   } else if (retainedQueryTime) {

@@ -47,7 +47,7 @@ const expected = (phase: string, assertion = 'submission-input'): Parameters<typ
     })));
   }
   if (phase === 'request-record-loss') return ['local', 'https'].map(entrance => ({
-    name: `${entrance}: missing submission record preserves uncertainty despite an already published Run`,
+    name: `${entrance}: missing Run record refuses observation and Result access without another start or read`,
     assertions: [{id: assertion, operator: assertion === 'request-record-loss-kind' ? 'strictEqual' : 'deepStrictEqual'}],
   }));
   if (phase.startsWith('request-cancel-')) {
@@ -224,8 +224,8 @@ const mutations: readonly Mutation[] = [
     '        | Queries(InvalidQuery(_) | DimensionMismatch(_, _, _))', '',
     'operation-input-query', 'operation-input-public'],
   ['request record loss is presented as durable nonacceptance',
-    "    answer.kind === 'not_found' ? 'lookup_unresolved'",
-    "    answer.kind === 'not_found' ? 'not_accepted'",
+    "    answer.kind === 'not_found' ? 'lookup_unresolved' : 'lookup_unavailable';",
+    "    answer.kind === 'not_found' ? 'lookup_unresolved' : 'not_accepted';",
     'request-record-loss', 'request-record-loss-kind', [], 'packages/sdk/operation-presentation.mjs'],
   ['request record loss recommends a new submission',
     "next: answer.kind === 'found' ? { operation: 'status', ref: { ...answer.ref } } :\n            { operation: 'lookupRequest', requestId: context.requestId,\n                lookupContext: context.lookupContext },",
