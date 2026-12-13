@@ -262,6 +262,54 @@ function observeDeliveryStartUsage(root) {
   } finally { database.close(); }
 }
 
+test('ordinary Local cold delivery lookup only admits the selected attempt', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-selected-attempt-'));
+  let client;
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const result = run.result('answer');
+  const selected = result.rows();
+  assert.deepEqual(await Array.fromAsync(selected), [{x: 9}]);
+  const original = await result.deliveryAttempt(selected.attemptId);
+  assert.equal(original.kind, 'found');
+  assert.equal(original.record.state, 'succeeded');
+  assert.notEqual(original.hostReleaseReceipt, null);
+
+  const sibling = result.rows();
+  assert.deepEqual(await Array.fromAsync(sibling), [{x: 9}]);
+  assert.notEqual(sibling.attemptId, selected.attemptId);
+  const siblingOriginal = await result.deliveryAttempt(sibling.attemptId);
+  assert.equal(siblingOriginal.kind, 'found');
+  await client.close();
+
+  const database = new DatabaseSync(storePath(stateDir));
+  try {
+    const heads = database.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'delivery_record_head'").all();
+    assert.equal(heads.length, 2);
+    const siblingHead = heads.find(({body}) =>
+      JSON.parse(Buffer.from(body).toString('utf8')).delivery_attempt_cid ===
+      siblingOriginal.record.delivery_attempt_cid);
+    assert.ok(siblingHead);
+    const changed = database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'delivery_record_head' AND record_key = ?")
+      .run(Buffer.alloc(siblingHead.body.length, 0x78), siblingHead.record_key);
+    assert.equal(changed.changes, 1);
+  } finally { database.close(); }
+
+  client = await open({stateDir});
+  const retained = await client.attach(run.ref);
+  const reopened = retained.result('answer');
+  assert.deepEqual(await reopened.deliveryAttempt(selected.attemptId), original);
+  await assert.rejects(reopened.deliveryAttempt(sibling.attemptId), {code: 'ClientHostFailure'});
+  assert.deepEqual(await reopened.deliveryAttempt(selected.attemptId), original);
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
 for (const failure of ['before', 'after', 'stage', 'journal-return']) {
   const refused = failure === 'stage';
   const journalReturn = failure === 'journal-return';
