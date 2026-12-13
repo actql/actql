@@ -6,9 +6,11 @@ import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
+import {journalDirectoryEntries, snapshotJournalConfiguration} from './client-request-journal-format.mjs';
+import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
+import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
+import {connectEmbeddedLocal} from './embedded-local.mjs';
 
-type Journal = ReturnType<typeof openClientRequestJournal>;
 type PendingStatus = Readonly<{pending: boolean}>;
 type InspectionCleanup = Readonly<{status(): PendingStatus; retry(): PendingStatus}>;
 
@@ -27,63 +29,57 @@ const root=fileURLToPath(new URL('../../_build/',import.meta.url));
 async function fixture(){
   const scratch=await createOwnedScratch({parent:root,prefix:'journal-directory-bound-',
     label:'original bounded journal inspection'});
-  const directory=join(scratch.path,'requests');
-  return{directory,scratch};
+  const directory = join(scratch.path, 'state');
+  await mkdir(directory);
+  const file = join(directory, 'client.sqlite3');
+  return {directory, file, scratch};
 }
 
-// Real Node SQLite/filesystem initialization and read-only classification only.
-// No Core Run, ordinary initial-control issuer, business grant or numerical
-// funding is supplied by the constructor's inspection-work ceiling.
-test('directory acquisition refuses during the bounded scan without reclassifying current bytes as corruption',async()=>{
-  const{directory,scratch}=await fixture();
-  openClientRequestJournal(directory).close();
-  let journal: Journal | undefined;
-  const before=await readdir(directory);
-  const database=await readFile(join(directory,'client-requests.sqlite3'));
-  try{
-    assert.throws(()=>{journal=openClientRequestJournal(directory,{maxInspectionEntries:1});},
-      {code:'ClientRequestJournalInspectionUnavailable'});
-    assert.deepEqual(await readdir(directory),before);
-    assert.deepEqual(await readFile(join(directory,'client-requests.sqlite3')),database);
-  }finally{journal?.close();}
+const policy = {maxDatabaseBytes: 1024 * 1024,
+  primarySqlLimits: {maxPreparedStatements: 256, maxSqlBytes: 8192, maxTotalSqlBytes: 262144},
+  primaryExecutionLimits: {maxParameters: 32, maxParameterBytes: 262144, maxResultRows: 128},
+  maxWalFrames: 200000};
+
+test('directory acquisition refuses during the bounded scan without reclassifying current bytes as corruption', async () => {
+  const {directory, file, scratch} = await fixture();
+  openCombinedSqliteTestJournal(file, policy).close();
+  await writeFile(join(directory, 'retained-unrelated-original'), 'preserve-original');
+  const before = await readdir(directory);
+  const database = await readFile(file);
+  assert.throws(() => journalDirectoryEntries(directory, 1, undefined), {code: 'ClientRequestJournalInspectionUnavailable'});
+  assert.deepEqual(await readdir(directory), before);
+  assert.deepEqual(await readFile(file), database);
   scratch.passed();
 });
 
-test('an exact directory ceiling preserves full-name currentness and unknown retained entries',async()=>{
-  const{directory,scratch}=await fixture();
-  let journal: Journal | undefined = openClientRequestJournal(directory);journal.close();journal=undefined;
-  await writeFile(join(directory,'retained-unrelated-original'),'preserve-original');
-  const entries=await readdir(directory);
-  try{
-    journal=openClientRequestJournal(directory,{maxInspectionEntries:entries.length});
-    journal.close();journal=undefined;
-    assert.equal(await readFile(join(directory,'retained-unrelated-original'),'utf8'),'preserve-original');
-    await writeFile(join(directory,'one-more-original'),'also-preserve');
-    assert.throws(()=>{journal=openClientRequestJournal(directory,{maxInspectionEntries:entries.length});},
-      {code:'ClientRequestJournalInspectionUnavailable'});
-    assert.equal(await readFile(join(directory,'one-more-original'),'utf8'),'also-preserve');
-  }finally{journal?.close();}
+test('an exact directory ceiling preserves full-name currentness and unknown retained entries', async () => {
+  const {directory, file, scratch} = await fixture();
+  openCombinedSqliteTestJournal(file, policy).close();
+  await writeFile(join(directory, 'retained-unrelated-original'), 'preserve-original');
+  const entries = await readdir(directory);
+  assert.deepEqual(journalDirectoryEntries(directory, entries.length, undefined), entries.sort());
+  assert.equal(await readFile(join(directory, 'retained-unrelated-original'), 'utf8'), 'preserve-original');
+  await writeFile(join(directory, 'one-more-original'), 'also-preserve');
+  assert.throws(() => journalDirectoryEntries(directory, entries.length, undefined), {code: 'ClientRequestJournalInspectionUnavailable'});
+  assert.equal(await readFile(join(directory, 'one-more-original'), 'utf8'), 'also-preserve');
   scratch.passed();
 });
 
-test('invalid inspection-work ceilings refuse before creating a journal',async()=>{
-  const{directory,scratch}=await fixture();
-  await mkdir(directory,{recursive:true});
-  for(const maxInspectionEntries of[0,-1,NaN,Infinity,1.5]){
-    let journal: Journal | undefined;
-    try{assert.throws(()=>{journal=openClientRequestJournal(directory,{maxInspectionEntries});},
-      {code:'InvalidClientRequestJournalConfiguration'});}
-    finally{journal?.close();}
+test('invalid inspection-work ceilings refuse before creating a journal', async () => {
+  const {directory, file, scratch} = await fixture();
+  for (const maxInspectionEntries of [0, -1, NaN, Infinity, 1.5]) {
+    assert.throws(() => openCombinedSqliteTestJournal(file, {...policy, maxInspectionEntries}),
+      {code: 'InvalidClientRequestJournalConfiguration'});
   }
-  assert.deepEqual(await readdir(directory),[]);
+  assert.deepEqual(await readdir(directory), []);
   scratch.passed();
 });
 
 for(const mode of['false','throw'])test('real Dir '+mode+' close retains the same original callback and refuses handoff',async()=>{
-  const{directory,scratch}=await fixture();
-  const first=openClientRequestJournal(directory);first.close();
+  const {directory, file, scratch} = await fixture();
+  openCombinedSqliteTestJournal(file, policy).close();
   const originalOpen=fs.opendirSync;
-  let pending: InspectionCleanup | undefined, journal: Journal | undefined;
+  let pending: InspectionCleanup | undefined;
   let allowClose=false,reads=0,closes=0;
   const cause=Object.freeze(new Error('OriginalDirectoryCloseRefusal'));
   fs.opendirSync=function(path: Parameters<typeof fs.opendirSync>[0],options?: fs.OpenDirOptions){
@@ -104,7 +100,7 @@ for(const mode of['false','throw'])test('real Dir '+mode+' close retains the sam
   };
   syncBuiltinESMExports();
   try{
-    assert.throws(()=>{journal=openClientRequestJournal(directory);},failure=>{
+    assert.throws(() => journalDirectoryEntries(directory, 16, undefined), failure => {
       pending=originalInspectionCleanup(failure);return true;
     });
     assert(pending);
@@ -117,60 +113,69 @@ for(const mode of['false','throw'])test('real Dir '+mode+' close retains the sam
     assert.equal(reads,capturedReads);
   }finally{
     fs.opendirSync=originalOpen;syncBuiltinESMExports();
-    allowClose=true;if(pending?.status().pending)pending.retry();journal?.close();
+    allowClose=true;if(pending?.status().pending)pending.retry();
   }
   assert(pending);
   assert.equal(pending.status().pending,false);
   scratch.passed();
 });
 
-test('a full-name snapshot still refuses a new unrelated entry added during SQLite inspection',async()=>{
-  const{directory,scratch}=await fixture();
-  const first=openClientRequestJournal(directory);first.close();
-  const originalWrite=fs.writeSync;
-  let changed=false;
-  let journal: Journal | undefined;
-  fs.writeSync=function(...args: [number, ...unknown[]]){
-    const result=Reflect.apply(originalWrite,fs,args);
-    if(!changed){changed=true;fs.writeFileSync(join(directory,'concurrent-original'),'preserve-new-original');}
+test('a full-name snapshot still refuses a new unrelated entry added during SQLite inspection', async () => {
+  const {directory, file, scratch} = await fixture();
+  openCombinedSqliteTestJournal(file, policy).close();
+  const entries = journalDirectoryEntries(directory, 32, undefined);
+  const before = await readFile(file);
+  const added = join(directory, 'concurrent-original');
+  const originalWrite = fs.writeSync;
+  let changed = false;
+  fs.writeSync = function (...args: [number, ...unknown[]]) {
+    const result = Reflect.apply(originalWrite, fs, args);
+    if (!changed) {
+      changed = true;
+      fs.writeFileSync(added, 'preserve-new-original');
+    }
     return result;
   };
   syncBuiltinESMExports();
-  try{
-    assert.throws(()=>{journal=openClientRequestJournal(directory);},
-      {code:'UnknownClientRequestJournalFormat'});
-    assert.equal(changed,true);
-    assert.equal(await readFile(join(directory,'concurrent-original'),'utf8'),'preserve-new-original');
-  }finally{fs.writeSync=originalWrite;syncBuiltinESMExports();journal?.close();}
+  try {
+    assert.throws(() => inspectSqliteSnapshot(file, database => database.prepare('PRAGMA application_id').get()?.application_id, {
+      validateSource() {
+        const observed = journalDirectoryEntries(directory, 32, undefined);
+        return observed.length === entries.length && observed.every((name, index) => name === entries[index]);
+      },
+    }), {code: 'UnknownSqliteJournalFormat'});
+    assert.equal(changed, true);
+    assert.equal(await readFile(added, 'utf8'), 'preserve-new-original');
+    assert.deepEqual(await readFile(file), before);
+  } finally {fs.writeSync = originalWrite; syncBuiltinESMExports();}
   scratch.passed();
 });
 
-test('bounded inspection keeps unmarked and unknown format refusal separate from resource refusal',async()=>{
-  const{directory,scratch}=await fixture();
-  const other=join(scratch.path,'unknown');
-  await mkdir(directory,{recursive:true});await mkdir(other);
-  await writeFile(join(directory,'client-requests.sqlite3'),'preserve-legacy-original');
-  await writeFile(join(other,'unrecognized'),'preserve-unknown-original');
-  assert.throws(()=>openClientRequestJournal(directory,{maxInspectionEntries:1}),
-    {code:'UnknownClientRequestJournalFormat'});
-  assert.throws(()=>openClientRequestJournal(other,{maxInspectionEntries:1}),
-    {code:'UnknownClientRequestJournalFormat'});
-  assert.equal(await readFile(join(directory,'client-requests.sqlite3'),'utf8'),'preserve-legacy-original');
-  assert.equal(await readFile(join(other,'unrecognized'),'utf8'),'preserve-unknown-original');
+test('bounded inspection keeps unmarked and unknown format refusal separate from resource refusal', async () => {
+  const {scratch} = await fixture();
+  for (const [name, file, body, code] of [
+    ['legacy', 'requests/client-requests.sqlite3', 'preserve-legacy-original', 'LegacyHostRootFormat'],
+    ['unknown', 'unrecognized', 'preserve-unknown-original', 'LocalAccountJournalOriginalUnavailable'],
+  ]) {
+    const directory = join(scratch.path, name);
+    await mkdir(join(directory, name === 'legacy' ? 'requests' : ''), {recursive: true});
+    await writeFile(join(directory, file), body);
+    await assert.rejects(connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}}),
+      {code});
+    assert.equal(await readFile(join(directory, file), 'utf8'), body);
+  }
   scratch.passed();
 });
 
-test('retained journal copy extent is an inspection Unavailable, not corrupt or rewritten state',async()=>{
-  const{directory,scratch}=await fixture();
-  const first=openClientRequestJournal(directory);first.close();
-  const before=await readFile(join(directory,'client-requests.sqlite3'));
-  let journal: Journal | undefined;
-  try{
-    assert.throws(()=>{journal=openClientRequestJournal(directory,{maxInspectionBytes:1});},
-      {code:'ClientRequestJournalInspectionUnavailable'});
-    assert.deepEqual(await readFile(join(directory,'client-requests.sqlite3')),before);
-    journal=openClientRequestJournal(directory,{maxInspectionBytes:before.length});journal.close();journal=undefined;
-    assert.deepEqual(await readFile(join(directory,'client-requests.sqlite3')),before);
-  }finally{journal?.close();}
+test('retained journal copy extent is an inspection Unavailable, not corrupt or rewritten state', async () => {
+  const {file, scratch} = await fixture();
+  openCombinedSqliteTestJournal(file, policy).close();
+  const before = await readFile(file);
+  assert.throws(() => openCombinedSqliteTestJournal(file, {...policy, maxInspectionBytes: 1}, 'existing'),
+    {code: 'ClientRequestJournalInspectionUnavailable'});
+  assert.deepEqual(await readFile(file), before);
+  const exact = openCombinedSqliteTestJournal(file, {...policy, maxInspectionBytes: before.length}, 'existing');
+  exact.close();
+  assert.deepEqual(await readFile(file), before);
   scratch.passed();
 });

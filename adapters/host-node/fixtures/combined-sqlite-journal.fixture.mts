@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {lstatSync} from 'node:fs';
+import {dirname} from 'node:path';
 import {throwSqliteInitializationFailure} from '../../host-common/sqlite-transaction.mjs';
-import {snapshotJournalConfiguration} from '../client-request-journal-format.mjs';
+import {journalDirectoryEntries, snapshotJournalConfiguration} from '../client-request-journal-format.mjs';
+import {localSqliteCombinedFormat} from '../../store-local/local-sqlite-format.generated.mjs';
 import {createJournalObservationConnection, createJournalPrimaryConnection}
   from '../client-request-journal-sql.mjs';
 
@@ -9,9 +11,15 @@ export type CombinedSqliteTestOptions = NonNullable<Parameters<typeof snapshotJo
 
 export function openCombinedSqliteTestJournal(path: string, selected: CombinedSqliteTestOptions,
   kind: 'fresh' | 'existing' = 'fresh') {
-  const configuration = snapshotJournalConfiguration(path, selected);
+  const configuration = snapshotJournalConfiguration(path, {...selected,
+    ...(selected.primarySchemaLimits === undefined ? {} :
+      {primarySchemaSqlSupport: localSqliteCombinedFormat.catalog.map(entry => entry.ddl)})});
   const {maxDatabaseBytes, primarySqlLimits, primaryExecutionLimits, walFrames} = configuration;
   assert(maxDatabaseBytes !== undefined && primarySqlLimits && primaryExecutionLimits && walFrames);
+  const {primaryDirectoryInspection, maxInspectionEntries} = configuration;
+  const directory = dirname(path);
+  const inspectEntries = () => journalDirectoryEntries(directory, maxInspectionEntries, primaryDirectoryInspection);
+  const entries = primaryDirectoryInspection === undefined ? undefined : inspectEntries();
   const primary = createJournalPrimaryConnection(path, configuration.primaryCurrent);
   let store: ReturnType<typeof primary.openStore>;
   try {
@@ -25,7 +33,14 @@ export function openCombinedSqliteTestJournal(path: string, selected: CombinedSq
       const stat = lstatSync(path, {bigint: true});
       store = primary.openStore({...extent, file: {device: stat.dev, inode: stat.ino},
         selection: {role: 'combined', kind, profile}, inspection: {
-          maxSourceBytes: configuration.inspectionBytes, validateSource: () => true,
+          maxSourceBytes: configuration.inspectionBytes, schemaReadLimits: configuration.primarySchemaLimits,
+          schemaSqlSupport: configuration.primarySchemaSqlSupport,
+          temporaryDirectory: configuration.inspectionTemporaryDirectory,
+          validateSource() {
+            if (entries === undefined) return true;
+            const after = inspectEntries();
+            return after.length === entries.length && after.every((name, index) => name === entries[index]);
+          },
           unavailableCode: 'ClientRequestJournalInspectionUnavailable',
         }});
     }
