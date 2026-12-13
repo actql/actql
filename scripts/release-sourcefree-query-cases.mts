@@ -28,6 +28,7 @@ export const releaseSourcefreeFixturePaths = Object.freeze([
   'scripts/fixtures/release-sourcefree-authorization.mjs',
   'scripts/fixtures/release-time-series-reread.mjs',
   'scripts/fixtures/release-sourcefree-query.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/release-sourcefree-io.mjs',
   'scripts/fixtures/in-unnest-literal-array-source-input.mjs',
   'scripts/fixtures/in-unnest-source-input.mjs',

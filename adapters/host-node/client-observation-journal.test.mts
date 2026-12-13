@@ -5,6 +5,7 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
+import {localSqliteCombinedFormat, localSqliteObservationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {openClientObservationStorage} from './client-observation-journal.mjs';
 import {createJournalObservationConnection} from './client-request-journal-sql.mjs';
 
@@ -15,15 +16,30 @@ const binding = {ref, scope: 'local', revision: 'metadata/0.1'};
 const charge = {...binding, bytes: 10, maxRecords: 2, maxBytes: 20};
 function setup(path: string) {
   const db = new DatabaseSync(path);
-  db.exec(`CREATE TABLE IF NOT EXISTS client_requests (
-    namespace_id TEXT, authority_scope_cid TEXT, run_definition_cid TEXT,
-    caller_request_id TEXT) STRICT;`);
-  return {db, storage: openClientObservationStorage(db, createSqliteTransaction(db, 'Fixture'))};
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get()) {
+    for (const name of ['actql_records', 'actql_client_run_definition_unique']) {
+      const entry = localSqliteCombinedFormat.catalog.find(candidate => candidate.name === name);
+      assert.ok(entry);
+      db.exec(entry.ddl);
+    }
+    for (const entry of localSqliteObservationFormat.catalog) db.exec(entry.ddl);
+    db.exec(localSqliteObservationFormat.seed);
+  }
+  const accepted = db.prepare(localSqliteObservationFormat.readRunRequest);
+  return {db, storage: openClientObservationStorage(db, createSqliteTransaction(db, 'Fixture'), original => {
+    const row = accepted.get(original.runDefinitionCid, original.namespaceId);
+    if (typeof row?.request !== 'string') return undefined;
+    const request = JSON.parse(row.request);
+    return request.authority_scope_cid === original.authorityScopeCid ? request.caller_request_id : undefined;
+  })};
 }
-function admit(db: DatabaseSync) {
-  db.prepare('INSERT INTO client_requests VALUES (?, ?, ?, ?)')
-    .run(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, 'original');
+function admit(db: DatabaseSync, original = ref, requestId = 'original') {
+  db.prepare(localSqliteCombinedFormat.insertRecord).run('client_runs', original.runDefinitionCid,
+    Buffer.from(JSON.stringify({run_definition: JSON.stringify({scope_id: original.namespaceId,
+      run_definition_cid: original.runDefinitionCid}), request: JSON.stringify({
+      authority_scope_cid: original.authorityScopeCid, caller_request_id: requestId})})));
 }
+const acceptedRuns = (db: DatabaseSync) => db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get()!.n;
 
 test('budget survives real database reopen with exact request and context binding', () => {
   const directory = mkdtempSync(join(tmpdir(), 'actql-observation-'));
@@ -60,7 +76,7 @@ test('missing, tampered and foreign custody cannot mint a fresh budget', () => {
     db.exec("UPDATE client_observation_runs SET context_json = NULL, caller_request_id = 'foreign'");
     assert.equal(storage.consume(charge), undefined);
     assert.equal(db.prepare('SELECT records FROM client_observation_runs').get()!.records, 0);
-    assert.equal(db.prepare('SELECT count(*) AS n FROM client_requests').get()!.n, 1);
+    assert.equal(acceptedRuns(db), 1);
   } finally { db.close(); }
 });
 
@@ -70,12 +86,11 @@ test('Host custody capacity refuses only extra observations, never original requ
     admit(db);
     storage.initialize({...binding, requestId: 'original', context, maxRuns: 1});
     const next = {...ref, runDefinitionCid: `sha256:${'c'.repeat(64)}`};
-    db.prepare('INSERT INTO client_requests VALUES (?, ?, ?, ?)')
-      .run(next.namespaceId, next.authorityScopeCid, next.runDefinitionCid, 'next');
+    admit(db, next, 'next');
     assert.throws(() => storage.initialize({...binding, ref: next,
       requestId: 'next', maxRuns: 1}), {message: 'ObservationBudgetUnavailable'});
     assert.equal(db.prepare('SELECT count(*) AS n FROM client_observation_runs').get()!.n, 1);
-    assert.equal(db.prepare('SELECT count(*) AS n FROM client_requests').get()!.n, 2);
+    assert.equal(acceptedRuns(db), 2);
     db.prepare('UPDATE client_observation_runs SET context_json = ?').run('x'.repeat(1024));
     assert.equal(storage.consume(charge), undefined, 'oversized custody is not parsed as context');
   } finally { db.close(); }
@@ -115,8 +130,7 @@ test('observation cursor is scoped and damaged custody cannot reset a budget', (
     admit(db);
     storage.initialize({...binding, requestId: 'original', context});
     const next = {...ref, runDefinitionCid: `sha256:${'c'.repeat(64)}`};
-    db.prepare('INSERT INTO client_requests VALUES (?, ?, ?, ?)')
-      .run(next.namespaceId, next.authorityScopeCid, next.runDefinitionCid, 'next');
+    admit(db, next, 'next');
     storage.initialize({...binding, ref: next, requestId: 'next', context});
     const first = {...charge, ownerFactKey: 'running;1;?;?'};
     assert.deepEqual(storage.consume(first), {accepted: true, context});
@@ -129,7 +143,7 @@ test('observation cursor is scoped and damaged custody cannot reset a budget', (
       .run('x'.repeat(1024), ref.runDefinitionCid);
     assert.equal(storage.consume(first), undefined);
     assert.equal(db.prepare('SELECT sum(records) AS n FROM client_observation_runs').get()!.n, 2);
-    assert.equal(db.prepare('SELECT count(*) AS n FROM client_requests').get()!.n, 2);
+    assert.equal(acceptedRuns(db), 2);
   } finally { db.close(); }
 });
 

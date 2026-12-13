@@ -298,6 +298,8 @@ type Moon = Omit<Parameters<Journal['reservePhysicalStart']>[2], 'clientProgramA
       slots: bigint, transfer: bigint, retained: bigint, execution: bigint, fragment: Part, ordered: Part): Setup | undefined;
     clientProgramOpenSourceFreeLocalRetainedHost: Moon['clientProgramOpenSourceFreeLocalHost'];
   }>;
+export type PrepareDispatchAcquisition = (prepared: unknown, access: SourceAccess | undefined,
+  occurrence?: Occurrence, original?: Prepared) => Awaitable<Prepared>;
 type SourceProfile = Parameters<typeof installedSourceFor<Adapter>>[0] & Readonly<{
   modelPreparation?(prepared: unknown, plan: Plan): unknown;
 }>;
@@ -311,8 +313,7 @@ type Options = Pick<KeyedPorts, 'registry' | 'values' | 'fragment' | 'ordered' |
     hostConnection(input: DispatchAuthority): boolean;
     beforeDispatch?(ref: Ref): unknown; observed?: unknown;
     assertInstalledModelPreflight?(prepared: unknown): void;
-    prepareAcquisition(prepared: unknown, access: SourceAccess | undefined, occurrence?: Occurrence,
-      original?: Prepared): Awaitable<Prepared>;
+    prepareAcquisition: PrepareDispatchAcquisition;
     planFor(submission: Submission, definitionWire: string, requested: unknown): Plan;
     sourceProfile?: SourceProfile; faultInjection?: Step; runInfer?: RunInfer; runContent?: RunContent;
     computeConfigurations?: Readonly<Record<string, unknown>>;

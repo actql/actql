@@ -27,9 +27,9 @@ function closure(paths: readonly string[]) {
   }
   return {seen, missing};
 }
-test('composite release delivery closes over all eight actual modules and detects omission', () => {
+test('composite release delivery closes over all nine actual modules and detects omission', () => {
   const all = closure(releaseCompositeVectorFixturePaths);
-  assert.deepEqual(all.missing, []); assert.equal(all.seen.size, 8);
+  assert.deepEqual(all.missing, []); assert.equal(all.seen.size, 9);
   for (const omitted of ['composite-vector-installed-source.mjs', 'composite-vector-source-input.mjs']) {
     assert.deepEqual(closure(releaseCompositeVectorFixturePaths.filter(path => !path.endsWith(omitted))).missing,
       [resolve(root, 'scripts/fixtures', omitted)]);

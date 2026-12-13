@@ -4,10 +4,10 @@
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {capturedDuckDBConfiguration} from './captured-duckdb-source.mjs';
-import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
+import type {installNodeValuesClientDispatchOwner} from './client-dispatch-owner.mjs';
 import {captureOrdinarySourceOriginals, type SourceAcquisitionOriginals} from './ordinary-source-binding.mjs';
 
-type Dispatch = Parameters<ReturnType<typeof installNodeClientDispatchOwner>['start']>[3];
+type Dispatch = Parameters<ReturnType<typeof installNodeValuesClientDispatchOwner>['start']>[3];
 type PreparedSourceInputs = Pick<Dispatch, 'preparedSource' | 'preparedSourceAccess' | 'preparedSources'> &
   Readonly<{sourceOriginals?: () => SourceAcquisitionOriginals}>;
 type PreparedMember = NonNullable<Dispatch['preparedSources']>[number];

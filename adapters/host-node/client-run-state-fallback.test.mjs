@@ -4,101 +4,12 @@ import {generateKeyPairSync} from 'node:crypto';
 import {userInfo} from 'node:os';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {installRunStateAuthority, installRunStateService} from
-  '../host-common/run-state-access.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
-import {installNodeClientRunStateObservation, observeClientRunState} from
-  './client-run-state.mjs';
+import {independentCid} from '../../scripts/fixtures/string-contract-identities.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
-import {openInstalledClientHostFixture} from './fixtures/installed-client-host.fixture.mjs';
-
-// Actual Common observation issuer and physical request Journal; the Store
-// publication/availability ports below are explicit doubles, not execution or
-// Result custody evidence. No terminal status supplies an observation revision.
-const control = runtimeCore(moon).publicationControl;
-const cid = digit => `sha256:${digit.repeat(64)}`;
-const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
-const at = '2026-10-20T00:00:00.000Z';
-
-
-async function fixture(t) {
-  const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
-    prefix: 'run-state-fallback-', label: 'original public fallback Journal'});
-  const journals = [];
-  const open = () => { const journal = openClientRequestJournal(scratch.path);
-    journals.push(journal); return journal; };
-  const journal = open();
-  t.after(() => { for (const original of journals) original.close(); });
-  const definition = control.seal('run_definition', JSON.stringify({
-    version: 'actql-run-definition/0.1', scope_id: 'original-scope',
-    run_id: 'fallback-original', compiled_plan_cid: cid('1'),
-    invocation_template_cid: cid('2'), authorization_context_cid: cid('3'),
-    input_artifact_set_cid: cid('4'), created_at: at,
-    valid_until: '2098-01-01T00:00:00.000Z'}), limits);
-  const identity = moon.clientRequestAdmitRecord(cid('a'), 'saved-request',
-    'sha256:f3514c8f22c6d72818a167ca3341b3c945397042351c51a5982d7abc881a298c',
-    'sha256:c183484727a250f184812053fce437f9b9c90ca889a7a7505a9f9791d84a7b52',
-    cid('b'), 'sha256:2e497e1244d7db59831b0ab81ae7dc89333babea783a102a747a55f3e7890dd3',
-    'sha256:d526e372e357f6bbd1d804e385fc8d88fad9e538ec5a70058f1205af9a0a7d9d');
-  assert.ok(identity);
-  const {ref} = journal.acceptDefinition(identity, {namespaceId: 'namespace-a',
-    runDefinition: definition, lookupExpiresAt: '2099-01-01T00:00:00.000Z'}, moon, control);
-  const request = {indexKey: ref, principalId: 'reader', purpose: 'inspect'};
-  let allowed = true, beforeManifest, inspections = 0, servedDefinition = definition;
-  const store = {
-    async confirmCommittedIndex(key) {
-      assert.deepEqual(key, ref);
-      return {public_index_entry_cid: cid('5'), publication_attempt_cid: cid('6'),
-        result_manifest_cid: cid('7'), run_definition_cid: ref.runDefinitionCid};
-    },
-    async readPublicationContract(_cid, kind) {
-      if (kind === 'result_manifest') { inspections++; await beforeManifest?.(); }
-      return kind === 'run_definition' ? servedDefinition : {};
-    },
-    async latestRecordContract() { return {}; },
-    async observeTrustedClock() { assert.fail('empty inventory has no retention clock'); },
-    async withCommittedResult() { assert.fail('empty inventory has no Result'); },
-    async readCommittedResultRetentionExtension() { assert.fail('empty inventory has no retention'); },
-  };
-  const stateService = installRunStateService({store,
-    control: {...control, manifestResultNames: () => [],
-      projectCommittedPublicationState: () => 'succeeded'},
-    authority: installRunStateAuthority({authorizeRunState: () => allowed,
-      resultPolicyAvailable: () => true}), now: () => at, limits});
-  const bind = original => installNodeClientRunStateObservation({journal: original,
-    requestControl: moon, publicationControl: control});
-  const runStateObservation = bind(journal);
-  return {scratch, journal, open, ref, request, stateService, bind, runStateObservation,
-    setAllowed(value) { allowed = value; }, beforeManifest(callback) { beforeManifest = callback; },
-    setDefinition(value) { servedDefinition = value; },
-    inspections: () => inspections,
-    observe: (port = runStateObservation, req = request) => observeClientRunState(port, stateService, req)};
-}
-
-// Keep the direct Journal/Store fallback contract separate from the actual
-// installed transport. The production Host owns its own Journal and Store;
-// the semantic double above cannot supply its operational preparation.
-test('fallback uses the original durable observation across reread and reopen', async t => {
-  const f = await fixture(t);
-  const first = await f.observe();
-  assert.equal(first.status, 'succeeded');
-  assert.deepEqual(await f.observe(), first);
-  const original = f.journal.lookupRunDefinition(f.ref, moon, control);
-  assert.equal(first.revision, JSON.parse(f.journal.publishRunState(original, first, moon, control)).revision);
-  f.journal.close();
-  const reopened = f.open();
-  assert.deepEqual(await f.observe(f.bind(reopened)), first);
-  reopened.requestCancellation(f.ref, {currentAuthorization: true,
-    publicationCommitted: true}, moon, control);
-  const after = await f.observe(f.bind(reopened));
-  assert.ok(after.revision >= first.revision);
-  assert.equal(after.status, 'succeeded', 'a cancellation cannot replace confirmed publication');
-  f.scratch.passed();
-});
+import {installedClientSdk, openInstalledClientHostFixture} from './fixtures/installed-client-host.fixture.mjs';
 
 async function currentInstalledState(run) {
   const before = Date.now();
@@ -121,22 +32,27 @@ function sameInstalledState(actual, original) {
       observed_at: actual.result_availability.answer.observed_at}}});
 }
 
+function installedAuthorization(observePhysicalStart) {
+  const keys = generateKeyPairSync('ed25519'), principalId = userInfo().username;
+  return {
+    accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: 'run-state-installed', entries: [{entry_id: 'execution', outcome: 'allow',
+        principal: {all: true}, connection: {all: true}, resource: {all: true},
+        operation: {any_of: ['read', 'write']}, exclusions: []}]}),
+    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
+      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
+    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+    faultInjection(name) {if (name === 'physical_start_reserved') observePhysicalStart();},
+  };
+}
+
 for (const transport of ['HTTP', 'in-process']) {
   test(`${transport} installed Host retains the same Run observation across reread and reopen`, async t => {
     const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
       prefix: 'run-state-installed-', label: `${transport} installed Run observation`});
-    const keys = generateKeyPairSync('ed25519'), principalId = userInfo().username;
+    const principalId = userInfo().username;
     let physicalStarts = 0;
-    const authorization = {
-      accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
-        account_id: 'run-state-installed', entries: [{entry_id: 'execution', outcome: 'allow',
-          principal: {all: true}, connection: {all: true}, resource: {all: true},
-          operation: {any_of: ['read', 'write']}, exclusions: []}]}),
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
-        publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-      hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-      faultInjection(name) {if (name === 'physical_start_reserved') physicalStarts++;},
-    };
+    const authorization = installedAuthorization(() => physicalStarts++);
     const certificates = transport === 'HTTP' ? await fixtureCertificates(scratch.path) : undefined;
     const configuration = {entrance: transport, installation: {
       directory: join(scratch.path, 'host'), authorization},
@@ -161,97 +77,105 @@ for (const transport of ['HTTP', 'in-process']) {
   });
 }
 
-test('fallback refuses missing copied and fabricated ports and foreign or missing Run originals', async t => {
-  const f = await fixture(t);
-  for (const port of [null, {}, {...f.runStateObservation}, () => ({revision: 1})]) {
-    await assert.rejects(f.observe(port), {code: 'RunStateObservationUnavailable'});
-  }
-  assert.throws(() => f.bind({...f.journal}), {code: 'ForeignClientRequestJournalCustody'});
-  assert.equal(f.inspections(), 0);
-  await assert.rejects(f.observe(f.runStateObservation, {...f.request,
-    indexKey: {...f.ref, runDefinitionCid: cid('e')}}), {code: 'RunStateAccessDenied'});
-  assert.equal(f.inspections(), 0);
-  f.setAllowed(false);
-  await assert.rejects(f.observe({}), {code: 'RunStateAccessDenied'});
-  f.scratch.passed();
-});
-
-test('fallback reobserves a genuinely stale original frame but preserves current Account denial', async t => {
-  const f = await fixture(t);
-  let first = true;
-  f.beforeManifest(() => {
-    if (first) {
-      first = false;
-      f.journal.requestCancellation(f.ref, {currentAuthorization: true,
-        publicationCommitted: false}, moon, control);
+test('HTTPS Values submission recovers the original Run and Result after a lost acceptance response', async t => {
+  const document = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
+  const expected = JSON.parse(await readFile(
+    new URL('../../packages/sdk/fixtures/values.expected.json', import.meta.url), 'utf8'));
+  const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
+    prefix: 'values-submission-recovery-', label: 'HTTPS Values admission and Result recovery'});
+  let physicalStarts = 0;
+  const directory = join(scratch.path, 'host');
+  const configuration = {entrance: 'HTTP', installation: {directory,
+    authorization: installedAuthorization(() => physicalStarts++)},
+  authenticate: () => userInfo().username, certificates: await fixtureCertificates(scratch.path)};
+  const first = await openInstalledClientHostFixture(t, configuration);
+  const submissionRef = first.client.newSubmission({nonce: 'published-values-request'});
+  const transport = globalThis.fetch;
+  let replyLost = false;
+  globalThis.fetch = async (url, options) => {
+    const reply = await transport(url, options);
+    if (!replyLost && new URL(url).pathname.endsWith('/submit-intent')) {
+      replyLost = true;
+      await reply.arrayBuffer();
+      throw Error('Acceptance response lost after Host send');
     }
-  });
-  const state = await f.observe();
-  assert.equal(f.inspections(), 2);
-  assert.equal(state.control.cancellation_requested, true);
-  f.beforeManifest(() => f.setAllowed(false));
-  await assert.rejects(f.observe(), {code: 'RunStateAccessDenied'});
-  f.scratch.passed();
-});
-
-test('fallback exhausts only eight stale observations without issuing a CAS', async t => {
-  const f = await fixture(t);
-  const physical = new DatabaseSync(join(f.scratch.path, 'client-requests.sqlite3'));
-  t.after(() => physical.close());
-  let changes = 0;
-  f.beforeManifest(() => {
-    const expires = changes++ % 2 === 0 ? '2099-02-01T00:00:00.000Z' : '2099-03-01T00:00:00.000Z';
-    physical.prepare('UPDATE client_requests SET lookup_expires_at=?').run(expires);
-  });
-  await assert.rejects(f.observe(), {code: 'RunStateObservationUnstable'});
-  assert.equal(f.inspections(), 8);
-  assert.equal(changes, 8);
-  const row = physical.prepare('SELECT state_revision, state_observation_key FROM client_requests').get();
-  assert.equal(row.state_revision, 0);
-  assert.equal(row.state_observation_key, null);
-  f.scratch.passed();
-});
-
-test('fallback propagates uncertain observation COMMIT without retrying or issuing replacement state', async t => {
-  const f = await fixture(t);
-  const exec = DatabaseSync.prototype.exec;
-  let commits = 0;
-  const injected = t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
-    if (sql === 'COMMIT') {
-      commits++;
-      exec.call(this, sql);
-      throw new Error('ORIGINAL_STATE_COMMIT_REPLY_LOST');
-    }
-    return exec.call(this, sql);
-  });
+    return reply;
+  };
   try {
-    await assert.rejects(f.observe(), error => {
-      assert.equal(error.code, 'ClientRunStateObservationUnknown');
-      assert.equal(error.outcome, 'unknown');
-      assert.equal(error.cause.message, 'ORIGINAL_STATE_COMMIT_REPLY_LOST');
+    const submit = first.client.startSource(document, {format: 'json', submissionRef});
+    await assert.rejects(submit, error => {
+      assert.equal(error.code, 'SubmissionUnknown');
+      const input = installedClientSdk.getSubmissionInput(error);
+      assert.deepEqual(input.submissionRef, submissionRef);
+      assert.equal(input.requestId, 'published-values-request');
       return true;
     });
-    assert.equal(commits, 1);
-    assert.equal(f.inspections(), 1);
-  } finally { injected.mock.restore(); }
-  const saved = await f.observe();
-  assert.deepEqual(await f.observe(), saved);
-  f.scratch.passed();
-});
+    assert.equal(replyLost, true);
+  } finally { globalThis.fetch = transport; }
+  const recovered = await first.client.lookupSubmission(submissionRef);
+  assert.equal(recovered.kind, 'ready');
+  const accepted = await first.client.attach(recovered.admission.ref);
+  assert.deepEqual(accepted.ref, recovered.admission.ref);
+  assert.equal(accepted.profile.durability, 'durable');
+  assert.equal((await accepted.wait()).status, 'succeeded');
+  const initialRevision = (await accepted.status()).revision;
+  assert.deepEqual((await first.client.startSource(document, {format: 'json', submissionRef})).ref, accepted.ref);
 
-test('fallback rejects a foreign observed Run and propagates original Journal closure', async t => {
-  const f = await fixture(t);
-  const foreign = control.seal('run_definition', JSON.stringify({
-    version: 'actql-run-definition/0.1', scope_id: 'original-scope',
-    run_id: 'foreign-run', compiled_plan_cid: cid('1'),
-    invocation_template_cid: cid('2'), authorization_context_cid: cid('3'),
-    input_artifact_set_cid: cid('4'), created_at: at,
-    valid_until: '2098-01-01T00:00:00.000Z'}), limits);
-  f.setDefinition(foreign);
-  await assert.rejects(f.observe(), {code: 'MoonBitHostFailure'});
-  assert.equal(f.inspections(), 1);
-  f.beforeManifest(() => f.journal.close());
-  await assert.rejects(f.observe(), {code: 'ClientRequestJournalClosed'});
-  assert.equal(f.inspections(), 2);
-  f.scratch.passed();
+  const changed = document.replace('"id": 2', '"id": 3');
+  assert.notEqual(changed, document);
+  const attemptRef = {operation: 'submit', attemptId: 'published-values-changed-intent'};
+  const intentCid = independentCid({version: 'actql-submitted-intent/0.1',
+    intent: {kind: 'aql', input: {text: changed, format: 'json'}, parameters: null}});
+  await assert.rejects(first.client.startSource(changed, {format: 'json', submissionRef,
+    attemptId: attemptRef.attemptId}), error => {
+    assert.equal(error.code, 'SubmissionConflict');
+    assert.equal(error.cause, undefined);
+    assert.deepEqual(installedClientSdk.getSubmissionAttempt(error),
+      {kind: 'conflict', reason: 'intent', attemptRef, submissionRef, intentCid});
+    assert.equal(installedClientSdk.getSubmissionOutcome(error), undefined);
+    return true;
+  });
+  assert.deepEqual(await first.client.lookupSubmission(submissionRef), recovered);
+  assert.equal((await first.client.lookupSubmission(first.client.newSubmission({nonce: 'absent-request'}))).kind,
+    'unresolvable');
+  const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  let requestId;
+  try {
+    const rows = db.prepare(`SELECT CAST(body AS TEXT) AS body FROM actql_records
+      WHERE namespace = 'client_runs'`).all();
+    assert.equal(rows.length, 1);
+    const saved = JSON.parse(rows[0].body);
+    assert.equal(JSON.parse(saved.run_definition).run_definition_cid, accepted.ref.runDefinitionCid);
+    requestId = JSON.parse(saved.request).caller_request_id;
+  } finally {db.close();}
+  const found = await first.client.lookupRequest(requestId);
+  assert.deepEqual(found.ref, accepted.ref);
+  assert.equal(found.durability, 'durable');
+  assert.equal(physicalStarts, 1);
+  await first.close();
+
+  const reopened = await openInstalledClientHostFixture(t, configuration);
+  assert.deepEqual(await reopened.client.lookupRequest(requestId), found);
+  const run = await reopened.client.attach(accepted.ref);
+  assert.deepEqual(run.ref, accepted.ref);
+  assert.equal(run.profile.durability, 'durable');
+  const state = await run.status();
+  assert.equal(state.status, 'succeeded');
+  assert(Number.isSafeInteger(state.revision) && state.revision >= initialRevision);
+  const result = run.result('answer');
+  assert.deepEqual(await result.all(), expected);
+  const reader = result.rows();
+  assert.deepEqual(await Array.fromAsync(reader), expected);
+  assert.equal(reader.state(), 'complete');
+  let recorded;
+  for (let tries = 0; tries < 100; tries++) {
+    recorded = await result.deliveryAttempt(reader.attemptId);
+    if (recorded.record?.state === 'succeeded') break;
+    await delay(10);
+  }
+  assert.equal(recorded.kind, 'found');
+  assert.equal(recorded.record.state, 'succeeded');
+  assert.equal(physicalStarts, 1);
+  await reopened.close();
+  scratch.passed();
 });

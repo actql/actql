@@ -4,6 +4,7 @@ export {releaseVectorScalarEnvironment as releaseNearestCarrierEnvironment}
 export const releaseNearestCarrierFixturePaths = Object.freeze([
   'scripts/fixtures/release-nearest-carrier-worker.mjs',
   'scripts/fixtures/packed-nearest-carrier.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/nearest-carrier-installed-source.mjs',
   'scripts/fixtures/nearest-carrier-source-data.mjs',
   'scripts/release-nearest-carrier-query-cases.mjs',

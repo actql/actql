@@ -20,14 +20,26 @@ import {acquisitionsOf, capturedValueCid, capturedValueWire, coded, fail, hex, I
 import {createCheckpointReview} from '../client-checkpoint-review.mjs';
 import {createCheckpointComputationSource, createCheckpointSourceSelection,
   createCheckpointAcquisitionAccess} from '../client-checkpoint-computation-source.mjs';
+import type {runtimeCore} from '../../host-common/runtime-core.mjs';
 import type {SourceCapture} from '../client-checkpoint-admission-inputs.mjs';
 import type {CapturedRequest} from '../client-checkpoint-held-deferral.mjs';
 import {PAGE, hasInstalledCheckpointSettings, openInstalledEffectCheckpointAuthorization,
   openEffectTargetAuthorization, admitCheckpointSourceOptions, observeCheckpointBindings,
   verifyCheckpointSignature, admitInstalledCheckpointSettings} from '../client-checkpoints.mjs';
-import type {Gate, Deferral, Decision, Journal, SourceConfiguration, SourceSlot, SourceInventory,
-  ContentEvidence, Installation, EffectAuthorization, TargetAuthorization} from '../client-checkpoints.mjs';
+import type {Gate, Deferral, Decision, SourceConfiguration, SourceSlot, SourceInventory,
+  CheckpointSourceOptions, CheckpointSubject, InstalledCheckpointAuthorization, EffectAuthorization,
+  TargetAuthorization} from '../client-checkpoints.mjs';
 
+type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
+type JournalOptions = NonNullable<Parameters<typeof openSqliteCheckpointJournal>[1]>;
+type ContentEvidence = Readonly<{storeAuthorityCid: string; runtime?: unknown;
+  assertCurrent?(): unknown; rootAdmission?: 'new' | 'current'; hasSuppliedResultKey?: boolean}>;
+type Installation = CheckpointSourceOptions & CheckpointSubject & Readonly<{
+  root: string; namespaceId: string; contractControl: ReturnType<typeof runtimeCore>['publicationControl'];
+  authorization?: InstalledCheckpointAuthorization | null;
+  contentEvidence?(): ContentEvidence | PromiseLike<ContentEvidence>;
+  modelResumeVerifier?: JournalOptions['modelResumeVerifier']; now?(): number;
+}>;
 type Evidence = ReturnType<typeof openContinuationEvidence>;
 type CleanupHandle = Awaited<ReturnType<typeof retainInstalledHostInitializationFailure>>['cleanupHandle'];
 type AcceptanceResult = Readonly<{kind: 'dispatch' | 'run_created'; held?: never} | {

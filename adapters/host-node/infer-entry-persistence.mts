@@ -1,23 +1,27 @@
-import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
-
 // Installation-only physical save observation. Common owns the Entry/view,
 // current authority, one-shot send gate, outcome and cleanup responsibility.
 // Fund this adapter's handles/closures/Promise in the installed profile before
 // connecting it to a public continuation. It installs no capability itself.
 type Provenance = 'immediate' | 'deferred';
 type EntryOriginal = Readonly<{entry: object; slot: number; attemptWire: string; authorityWire: string}>;
-type OriginalJournal = ReturnType<typeof openSqliteCheckpointJournal>;
-type ImmediateReference = Parameters<OriginalJournal['enterImmediateModelCall']>[0];
-type ResumedReference = Parameters<OriginalJournal['enterResumedCall']>[1];
+type ResumeClaim = Readonly<{runId: string; intentId: string; claimant: string; generation: number}>;
+type DeferredReference = Omit<ResumeClaim, 'runId'> & Readonly<{checkpointCid: string; resolutionCid: string}>;
+type ModelCallReference = Readonly<{
+  runId: string; runDefinitionCid: string; preparedInvocationCid: string;
+  scopeCid: string; providerBindingCid: string; inputArtifactCid: string;
+  taskIndex: number; strategyRevision: number;
+  ordinal: number; slotCid: string; attemptIndex: number; attemptCid: string;
+  authorityCid?: string; provenance?: Provenance;
+}> & Partial<DeferredReference>;
+type ImmediateReference = ModelCallReference & Readonly<{attemptWire: string; authorityWire: string}>;
+type ResumedReference = ImmediateReference & Pick<DeferredReference, 'checkpointCid' | 'resolutionCid'>;
 type Reference = ImmediateReference | ResumedReference;
-export type ModelCallReceipt = Omit<ReturnType<OriginalJournal['enterImmediateModelCall']>,
-  'admittedAt' | 'modelGrantExpiresAt' | 'admission'>;
+export type ModelCallReceipt = ModelCallReference & Readonly<{provenance: Provenance; state: string}>;
 type AttemptOriginals = Readonly<{entry: Omit<ModelCallReceipt, 'state'>; attemptWire: string; authorityWire: string}>;
-type EnterImmediate = NonNullable<Parameters<OriginalJournal['enterImmediateModelCall']>[1]>;
-type ImmediateChoice = Omit<EnterImmediate, 'preparedCallSet'>;
-type ResumeClaim = Parameters<OriginalJournal['enterResumedCall']>[0];
+type ImmediateChoice = Readonly<{decision?: unknown; parentResume?: Readonly<{claim: ResumeClaim; checkpointCid: string}>}>;
+type EnterImmediate = ImmediateChoice & Readonly<{preparedCallSet?: unknown}>;
 export type ModelCallEntryJournal = Readonly<{
-  readModelAttemptOriginals(reference: Parameters<OriginalJournal['readModelAttemptOriginals']>[0]): AttemptOriginals;
+  readModelAttemptOriginals(reference: ModelCallReference): AttemptOriginals;
   enterImmediateModelCall(reference: ImmediateReference, input: EnterImmediate,
     entry: EntryOriginal['entry']): ModelCallReceipt;
   enterResumedCall(claim: ResumeClaim, reference: ResumedReference,

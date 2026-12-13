@@ -40,6 +40,7 @@ export function selectReleaseIdentifierCases({successes = quotedIdentifierSucces
 export const releaseIdentifierFixturePaths = Object.freeze([
   'scripts/fixtures/release-identifier-worker.mjs',
   'scripts/fixtures/packed-identifier-source.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/identifier-installed-source.mjs',
   'scripts/fixtures/quoted-identifier-source-input.mjs',
   'scripts/fixtures/public-query-input.mjs',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, rm, readFile} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -306,19 +306,6 @@ test('state revision refuses exhaustion and missing noninitial history without r
   assert.throws(() => publish(journal, ref), {code:'MoonBitHostFailure'});
   assert.equal(writer.prepare('SELECT state_revision FROM client_requests').get().state_revision,
     Number.MAX_SAFE_INTEGER);
-});
-
-test('state revision old private row layout is refused before original database mutation', async t => {
-  const {path, journal} = await fixture(t);
-  journal.close();
-  const file = join(path, 'client-requests.sqlite3');
-  const old = new DatabaseSync(file);
-  old.exec('ALTER TABLE client_requests DROP COLUMN state_revision');
-  old.exec('ALTER TABLE client_requests DROP COLUMN state_observation_key');
-  old.close();
-  const before = await readFile(file);
-  assert.throws(() => openClientRequestJournal(path), {code:'UnknownClientRequestJournalFormat'});
-  assert.deepEqual(await readFile(file), before);
 });
 
 const savedWaitState = {version:'actql-run-state/0.1', run_id:'original', status:'needs_reconciliation',

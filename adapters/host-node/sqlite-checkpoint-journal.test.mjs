@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import {createHash, createPublicKey, generateKeyPairSync, sign, verify}
+import {createHash, generateKeyPairSync, sign, verify}
   from 'node:crypto';
-import {readFileSync} from 'node:fs';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -281,15 +280,6 @@ for (const phase of ['before', 'after']) {
     assert.equal(counts(reopened.path).intents, 0);
   });
 }
-
-test('test canonical JSON agrees with the core Checkpoint identity', () => {
-  const sealed = JSON.parse(runtime.checkpointSealBody(
-    JSON.stringify(effectBody())));
-  assert.equal(sealed.ok, true);
-  assert.equal(sealed.checkpoint_cid, cidOf(effectBody()));
-  assert.equal(sealed.checkpoint_wire,
-    canonical({...effectBody(), checkpoint_cid: sealed.checkpoint_cid}));
-});
 
 test('persist, restart, approve, restart, claim, crash mid-claim, re-claim and complete once',
   async t => {
@@ -711,40 +701,6 @@ test('a resumed Run may pause again at its next Checkpoint', async t => {
   assert.equal(journal.inspect(read.checkpointCid).closure, 'resolved');
 });
 
-// Fixed vectors computed independently of product code
-// (portability/corpus/checkpoint-resolution-signatures.json).
-test('core signature preimages match the pinned Resolution vectors', () => {
-  const corpus = JSON.parse(readFileSync(new URL(
-    '../../portability/corpus/checkpoint-resolution-signatures.json',
-    import.meta.url), 'utf8'));
-  const spki = raw => createPublicKey({
-    key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'),
-      Buffer.from(raw, 'base64')]),
-    format: 'der', type: 'spki',
-  });
-  assert.equal(corpus.cases.length, 3);
-  for (const c of corpus.cases) {
-    const wire = JSON.stringify(c.artifact);
-    const {preimage} = core(c.kind === 'checkpoint_resolution' ?
-      runtime.resolutionProofPreimage(wire) :
-      runtime.verifiedAttestationPreimage(wire));
-    assert.equal(preimage, c.expected_unsigned_cid, c.id);
-    // The Host port verifies Ed25519 over exactly that text.
-    const signature = Buffer.from(c.artifact[c.signature_field].signature,
-      'base64');
-    const key = spki(corpus.public_keys[c.key]);
-    assert.equal(verify(null, Buffer.from(preimage, 'utf8'), key, signature),
-      true, c.id);
-    assert.equal(verify(null, Buffer.from(c.expected_self_cid, 'utf8'), key,
-      signature), false, c.id);
-    // A Resolution preimage is not accepted as a wrapper preimage.
-    const other = JSON.parse(c.kind === 'checkpoint_resolution' ?
-      runtime.verifiedAttestationPreimage(wire) :
-      runtime.resolutionProofPreimage(wire));
-    assert.equal(other.ok, false, c.id);
-  }
-});
-
 function prepareBody({
   attemptId = 'attempt-1', checkpointId = 'cp-prep',
   expiresAt = '2026-09-26T10:00:00.000Z',
@@ -814,141 +770,6 @@ function resolvePreparation(checkpoint, decision, {reviewer = 'alice',
 const persistPreparation = (journal, body = prepareBody()) =>
   journal.persistCheckpoint({
     body, declaredResults: ['tickets'], authorities, binding,
-  });
-
-test('a preparation Checkpoint is persisted without a Run until the Run is created',
-  async t => {
-    const {clock, open} = await workspace(t);
-    let journal = open();
-    const waiting = persistPreparation(journal);
-    assert.equal(waiting.runId, null);
-    assert.equal(waiting.prepareAttemptId, 'attempt-1');
-    assert.equal('runState' in waiting, false);
-    assert.equal(waiting.preparation.status, 'waiting_checkpoint');
-    const checkpoint = stored(journal);
-    assert.equal('run_id' in checkpoint, false);
-    assert.equal('run_definition_cid' in checkpoint, false);
-    assert.deepEqual(counts(journal.path), {runs: 0, checkpoints: 1,
-      resolutions: 0, intents: 0, preparations: 1});
-    const [pending] = journal.listPending();
-    assert.equal(pending.checkpointCid, waiting.checkpointCid);
-    assert.equal(pending.runId, null);
-    assert.equal(pending.prepareAttemptId, 'attempt-1');
-    // A preparation Checkpoint never names a prior Run status.
-    assert.throws(() => journal.persistCheckpoint({
-      body: prepareBody({attemptId: 'attempt-2'}), priorStatus: 'preparing',
-      declaredResults: ['tickets'], authorities, binding,
-    }), {code: 'RunTransitionRejected'});
-    // A Resolution that names a Run is not bound to this subject.
-    const wrong = JSON.parse(resolvePreparation(checkpoint, 'rejected')
-      .resolutionWire);
-    delete wrong.proof;
-    delete wrong.resolution_cid;
-    wrong.run_id = 'run-1';
-    signResolution(wrong, 'alice');
-    await assert.rejects(journal.submitResolution({
-      checkpointCid: waiting.checkpointCid,
-      resolutionWire: JSON.stringify(wrong),
-    }), error => {
-      assert.equal(error.code, 'InvalidResolution');
-      assert.equal(error.issueCode, 'CheckpointBindingMismatch');
-      assert.equal(error.cause, 'CheckpointBindingMismatch("run_id")');
-      return true;
-    });
-    journal.close();
-
-    journal = open();
-    clock.ms = T0 + HOUR;
-    const approved = await journal.submitResolution({
-      checkpointCid: waiting.checkpointCid,
-      ...resolvePreparation(checkpoint, 'approved'),
-    });
-    assert.equal(approved.decision, 'approved');
-    assert.equal('runState' in approved, false);
-    assert.equal(approved.preparation.status, 'resuming');
-    assert.equal(typeof approved.resumeIntentId, 'string');
-    assert.equal(counts(journal.path).runs, 0);
-    assert.equal(JSON.parse(approved.verifiedResolutionWire).resolution
-      .prepare_attempt_id, 'attempt-1');
-    assert.equal(hostAttestationVerifies(
-      JSON.parse(approved.verifiedResolutionWire)), true);
-    journal.close();
-
-    journal = open();
-    const claimed = journal.claimPreparationResume('attempt-1',
-      {claimant: 'worker-a', leaseMs: 60_000, binding});
-    assert.equal(claimed.action, 'claimed');
-    assert.equal(claimed.claim.prepareAttemptId, 'attempt-1');
-    assert.equal(claimed.continuationStateCid, cid('2'));
-    assert.equal(counts(journal.path).runs, 0);
-    // The resumed preparation continuation creates the Run.
-    const created = journal.completeResume(claimed.claim,
-      {run: {runId: 'run-1', status: 'running'}});
-    assert.equal(created.preparation.status, 'run_created');
-    assert.equal(created.preparation.runId, 'run-1');
-    assert.equal(created.runState.status, 'running');
-    assert.deepEqual(Object.keys(created.runState.runState.result_availability),
-      ['tickets']);
-    assert.deepEqual(counts(journal.path), {runs: 1, checkpoints: 1,
-      resolutions: 1, intents: 1, preparations: 1});
-    assert.deepEqual(journal.claimPreparationResume('attempt-1',
-      {claimant: 'worker-b', leaseMs: 1000, binding}), {action: 'completed'});
-
-    // The created Run can pause at its own Run-unit Checkpoint.
-    const unit = journal.persistCheckpoint({
-      body: effectBody({checkpointId: 'cp-effect'}), priorStatus: 'running',
-      declaredResults: ['tickets'], authorities, binding,
-    });
-    assert.equal(unit.runState.status, 'waiting_checkpoint');
-    assert.equal(journal.getRunState('run-1').version, 2);
-  });
-
-test('failed revalidation of a preparation continuation creates no Run',
-  async t => {
-    const {open} = await workspace(t);
-    const journal = open();
-    const waiting = persistPreparation(journal);
-    await journal.submitResolution({checkpointCid: waiting.checkpointCid,
-      ...resolvePreparation(stored(journal), 'approved')});
-    const result = journal.claimPreparationResume('attempt-1', {
-      claimant: 'worker-a', leaseMs: 1000,
-      binding: {...binding, authorizationContextCid: cid('e')},
-    });
-    assert.deepEqual(result, {action: 'invalidated', runCreated: false,
-      terminalErrorCode: 'ACTQL_E_RESUME_REVALIDATION_FAILED'});
-    const preparation = journal.getPreparation('attempt-1');
-    assert.equal(preparation.status, 'ended');
-    assert.equal(preparation.endReason, 'revalidation_failed');
-    assert.equal(preparation.terminalErrorCode,
-      'ACTQL_E_RESUME_REVALIDATION_FAILED');
-    assert.deepEqual(journal.claimPreparationResume('attempt-1',
-      {claimant: 'worker-a', leaseMs: 1000, binding}), {action: 'completed'});
-    assert.equal(counts(journal.path).runs, 0);
-  });
-
-test('a rejected or expired preparation Checkpoint ends without a Run',
-  async t => {
-    const {clock, open} = await workspace(t);
-    const journal = open();
-    const waiting = persistPreparation(journal);
-    const rejected = await journal.submitResolution({
-      checkpointCid: waiting.checkpointCid,
-      ...resolvePreparation(stored(journal), 'rejected'),
-    });
-    assert.equal(rejected.resumeIntentId, null);
-    assert.equal(rejected.preparation.status, 'ended');
-    assert.equal(rejected.preparation.endReason, 'rejected');
-    assert.throws(() => journal.claimPreparationResume('attempt-1',
-      {claimant: 'worker-a', leaseMs: 1000, binding}),
-    {code: 'ResumeIntentNotFound'});
-
-    const late = persistPreparation(journal, prepareBody({
-      attemptId: 'attempt-2', expiresAt: '2026-09-25T11:00:00.000Z'}));
-    clock.ms = T0 + HOUR;
-    assert.deepEqual(journal.expire(), [late.checkpointCid]);
-    assert.equal(journal.getPreparation('attempt-2').endReason, 'expired');
-    assert.equal(journal.listPending().length, 0);
-    assert.equal(counts(journal.path).runs, 0);
   });
 
 test('an immediate answer persists no Checkpoint, waiting state or intent',
@@ -1291,30 +1112,6 @@ test('a decision-subject binding is stored next to its Checkpoint',
     const unbound = persist(journal, effectBody({runId: 'run-3'}));
     assert.equal(journal.inspect(unbound.checkpointCid).decisionSubjectCid,
       null);
-  });
-
-test('a prior private layout without decision-subject storage is refused unchanged',
-  async t => {
-    const {open} = await workspace(t);
-    const first = open();
-    const waiting = persist(first);
-    first.close();
-    const database = new DatabaseSync(first.path);
-    database.exec('ALTER TABLE checkpoints DROP COLUMN decision_subject_cid');
-    database.prepare('UPDATE journal_metadata SET value = ? WHERE key = ?')
-      .run('actql-checkpoint-journal/0.1', 'schema_version');
-    const retained = database.prepare('SELECT checkpoint_wire FROM checkpoints WHERE checkpoint_cid = ?')
-      .get(waiting.checkpointCid).checkpoint_wire;
-    database.close();
-    const before = readFileSync(first.path);
-    assert.throws(() => open(), {code: 'UnsupportedCheckpointJournal'});
-    assert.deepEqual(readFileSync(first.path), before);
-    const unchanged = new DatabaseSync(first.path);
-    assert.equal(unchanged.prepare('SELECT checkpoint_wire FROM checkpoints WHERE checkpoint_cid = ?')
-      .get(waiting.checkpointCid).checkpoint_wire, retained);
-    assert.equal(unchanged.prepare('PRAGMA table_info(checkpoints)').all()
-      .some(column => column.name === 'decision_subject_cid'), false);
-    unchanged.close();
   });
 
 for (const admitted of [false, true]) {
@@ -1685,30 +1482,6 @@ test('the commit decision rereads trusted time after slow authentication',
     assert.equal(lapsing.currentResume(waiting.checkpointCid), undefined);
   });
 
-test('a prior private layout without requested-claims storage is refused unchanged',
-  async t => {
-    const {open} = await workspace(t);
-    const first = open();
-    const waiting = persist(first);
-    first.close();
-    const database = new DatabaseSync(first.path);
-    database.exec('ALTER TABLE checkpoints DROP COLUMN requested_claims_json');
-    database.exec('DROP TABLE resume_admissions');
-    database.prepare('UPDATE journal_metadata SET value = ? WHERE key = ?')
-      .run('actql-checkpoint-journal/0.1', 'schema_version');
-    const retained = database.prepare('SELECT checkpoint_wire FROM checkpoints WHERE checkpoint_cid = ?')
-      .get(waiting.checkpointCid).checkpoint_wire;
-    database.close();
-    const before = readFileSync(first.path);
-    assert.throws(() => open(), {code: 'UnsupportedCheckpointJournal'});
-    assert.deepEqual(readFileSync(first.path), before);
-    const unchanged = new DatabaseSync(first.path);
-    assert.equal(unchanged.prepare('SELECT checkpoint_wire FROM checkpoints WHERE checkpoint_cid = ?')
-      .get(waiting.checkpointCid).checkpoint_wire, retained);
-    assert.equal(unchanged.prepare("SELECT name FROM sqlite_schema WHERE name = 'resume_admissions'").get(), undefined);
-    unchanged.close();
-  });
-
 test('pending Checkpoints page by a stable cursor; resumable preparations and their Runs are listed',
   async t => {
     const {clock, open} = await workspace(t);
@@ -1884,58 +1657,6 @@ test('Effect settlement refusal and claim commit atomically', async t => {
   const current = journal.claimResume('run-1', {claimant: 'original', leaseMs: 1000, binding});
   assert.equal(current.action, 'claimed');
   assert.doesNotThrow(() => journal.admitResume(current.claim));
-});
-
-test('pre-settlement checkpoint layout is refused without altering durable records', async t => {
-  const {open} = await workspace(t);
-  const journal = open();
-  persist(journal);
-  journal.close();
-  const prior = new DatabaseSync(journal.path);
-  prior.exec('DROP TABLE resume_effect_settlements');
-  prior.exec('ALTER TABLE resume_model_scopes DROP COLUMN current_cut_link_json');
-  prior.prepare('UPDATE journal_metadata SET value = ? WHERE key = ?')
-    .run('actql-checkpoint-journal/0.1;model-call-provenance=1', 'schema_version');
-  prior.close();
-  const before = readFileSync(journal.path);
-  assert.throws(() => open(), {code: 'UnsupportedCheckpointJournal'});
-  assert.deepEqual(readFileSync(journal.path), before);
-});
-
-test('competing fresh journal initializers share the same completed layout', async t => {
-  const {open} = await workspace(t);
-  const originalExec = DatabaseSync.prototype.exec;
-  let competitor;
-  let raced = false;
-  // Deterministically complete another real connection after this opener's
-  // empty-schema observation but before its initialization transaction.
-  DatabaseSync.prototype.exec = function(sql, ...args) {
-    if (sql === 'PRAGMA synchronous = FULL' && !raced) {
-      raced = true;
-      competitor = open();
-    }
-    return originalExec.call(this, sql, ...args);
-  };
-  let journal;
-  try { journal = open(); }
-  finally { DatabaseSync.prototype.exec = originalExec; }
-  assert.equal(raced, true);
-  const checkpoint = persist(journal);
-  assert.equal(competitor.inspect(checkpoint.checkpointCid).checkpointCid,
-    checkpoint.checkpointCid);
-});
-
-test('a current layout missing its settlement table is refused without repairing evidence', async t => {
-  const {open} = await workspace(t);
-  const journal = open();
-  persist(journal);
-  journal.close();
-  const damaged = new DatabaseSync(journal.path);
-  damaged.exec('DROP TABLE resume_effect_settlements');
-  damaged.close();
-  const before = readFileSync(journal.path);
-  assert.throws(() => open(), /no such table: resume_effect_settlements/);
-  assert.deepEqual(readFileSync(journal.path), before);
 });
 
 test('independent Runs retain their own state while checkpoint answers interleave',

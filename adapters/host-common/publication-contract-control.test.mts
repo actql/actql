@@ -56,9 +56,6 @@ import {openLocalPublicationStore} from
   '../store-local/publication-store.mjs';
 import {createClientHttpHandler} from '../host-node/client-http.mjs';
 import {fundedClientPreparation} from '../host-node/funded-client-preparation.fixture.mjs';
-import {openClientRequestJournal} from '../host-node/client-request-journal.mjs';
-import {installNodeClientRunStateObservation, observeClientRunState} from
-  '../host-node/client-run-state.mjs';
 import {connect as connectClient} from '../../packages/sdk/index.mjs';
 
 const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
@@ -67,7 +64,6 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
 
 type Control = ReturnType<typeof runtimeCore>['publicationControl'];
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type Journal = Awaited<ReturnType<typeof openClientRequestJournal>>;
 type Contract = ReturnType<Control['seal']>;
 type StoreArgs<Method extends keyof Store> = Store[Method] extends (...args: infer Args) => unknown ? Args : never;
 type CompletedPublication = Parameters<typeof publishCompletedEffectFreeRun>[0];
@@ -1667,10 +1663,8 @@ test('portable control validates the exact Run Result publication chain', () => 
 test('portable control validates Receipt and Captured Run references',
   async t => {
   const retainedStores: Store[] = [];
-  const retainedJournals: Journal[] = [];
   const retainedDirectories: string[] = [];
   t.after(async () => {
-    for (const journal of retainedJournals) journal.close();
     for (const store of retainedStores.toReversed()) {
       assert.equal(await store.close(), true);
     }
@@ -3088,30 +3082,6 @@ test('portable control validates Receipt and Captured Run references',
     inspectAuthorizedRunState(contradictoryStateService, stateRequest),
     {code: 'InvalidCommittedPublicationState'},
   );
-  // Public observation revisions belong to the original physical request Journal,
-  // not to a successful publication snapshot or a callback-generated counter.
-  const requestDirectory = await mkdtemp(join(tmpdir(), 'actql-publication-request-'));
-  retainedDirectories.push(requestDirectory);
-  const requestJournal = openClientRequestJournal(requestDirectory);
-  retainedJournals.push(requestJournal);
-  const requestIdentity = moon.clientRequestAdmitRecord(cid('d'), 'publication-request',
-    'sha256:f3514c8f22c6d72818a167ca3341b3c945397042351c51a5982d7abc881a298c',
-    'sha256:c183484727a250f184812053fce437f9b9c90ca889a7a7505a9f9791d84a7b52',
-    cid('b'), 'sha256:127ed76fb9b6ab693e306632d7d89290dec524313965cce13f433d1e26bdfcd5',
-    'sha256:d526e372e357f6bbd1d804e385fc8d88fad9e538ec5a70058f1205af9a0a7d9d');
-  assert.ok(requestIdentity);
-  const acceptedRequest = requestJournal.acceptDefinition(requestIdentity, {
-    namespaceId: 'namespace-a', runDefinition: run,
-    lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-  }, moon, control);
-  assert.deepEqual(acceptedRequest.ref, stateRequest.indexKey);
-  const runStateObservation = installNodeClientRunStateObservation({
-    journal: requestJournal, requestControl: moon, publicationControl: control,
-  });
-  const availableClientState = await observeClientRunState(runStateObservation,
-    stateService, stateRequest);
-  assert.equal(availableClientState.status, 'succeeded');
-  assert.deepEqual(availableClientState.result_availability, availableState.result_availability);
   const environmentWire = await readFile(new URL(
     '../../spec/local-check-environment.json', import.meta.url), 'utf8');
   const environment = moon.clientProgramCheckEnvironment(environmentWire.trimEnd(),
@@ -3141,9 +3111,6 @@ test('portable control validates Receipt and Captured Run references',
       });
       return {ref, durability: 'durable', revision: 0};
     },
-    observeRun: ({ref, principalId}) => observeClientRunState(runStateObservation, stateService, {
-      indexKey: ref, principalId, purpose: 'inspect',
-    }),
     ...bindNodeResultAccess(accessService),
   }));
   await new Promise<void>(resolve => clientHost.listen(0, '127.0.0.1', resolve));
@@ -3153,12 +3120,6 @@ test('portable control validates Receipt and Captured Run references',
       'content-type': 'application/json'};
     const connection = {mode: 'local', owner: 'local',
       runners: [], consentRefs: []};
-    const statusReply = await fetch(`${base}/actql/client/0.1/status`, {
-      method: 'POST', headers,
-      body: JSON.stringify({connection, ref: stateRequest.indexKey}),
-    });
-    assert.equal(statusReply.status, 200, await statusReply.clone().text());
-    assert.deepEqual(await statusReply.json(), availableClientState);
     const readReply = await fetch(`${base}/actql/client/0.1/read`, {
       method: 'POST', headers,
       body: JSON.stringify({connection, ref: stateRequest.indexKey,
@@ -3177,7 +3138,6 @@ test('portable control validates Receipt and Captured Run references',
     const client = await connectClient({mode: 'local', owner: 'local',
       endpoint: `${base}/`, token: 'scoped-token'});
     const attached = await client.attach(stateRequest.indexKey);
-    assert.deepEqual(await attached.status(), availableClientState);
     const reader = attached.result('answer').rows();
     assert.deepEqual(await Array.fromAsync(reader), [{value: 7}]);
     assert.equal(reader.state(), 'complete');

@@ -96,6 +96,7 @@ assert.throws(() => import.meta.resolve('@actql/local-node/effect-run'),
   {code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 for (const path of [
   'host-node/client-request-journal.mjs', 'host-node/sqlite-checkpoint-journal.mjs',
+  'host-node/client-run-start.mjs',
   'host-node/sqlite-effect-ledger.mjs', 'store-local/publication-store.mjs',
   'store-local/delivery-attempt-index.mjs',
 ]) {

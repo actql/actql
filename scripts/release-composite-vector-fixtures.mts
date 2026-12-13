@@ -4,6 +4,7 @@ export {releaseVectorScalarEnvironment as releaseCompositeVectorEnvironment}
 export const releaseCompositeVectorFixturePaths = Object.freeze([
   'scripts/fixtures/release-composite-vector-worker.mjs',
   'scripts/fixtures/packed-composite-vector.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/composite-vector-installed-source.mjs',
   'scripts/fixtures/composite-vector-source-input.mjs',
   'scripts/fixtures/public-query-input.mjs',

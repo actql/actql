@@ -48,39 +48,29 @@ const invocationHint = 'Keep the original submission reference and use a current
 function observeAdmissionCounts(t, directory, combinedRetirement = false) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const combined = join(directory, stateDirectory, journalDatabaseFile);
-  const separate = join(directory, 'requests', 'client-requests.sqlite3');
-  const read = observeHostSqlite(t, path => path === combined || path === separate);
-  return () => read((prepare, path) => {
-    if (combinedRetirement) assert.equal(path, combined);
-    if (path === combined) {
-      assert.equal(prepare('PRAGMA application_id').get().application_id, localSqliteCombinedFormat.applicationId);
-      const {intents, issued, requests} = prepare(`SELECT
-        (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_submitted_intents') AS intents,
-        (SELECT CAST(body AS TEXT) FROM actql_records
-          WHERE namespace = 'client_submitted_intent_custody' AND record_key = 'issued') AS issued,
-        (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_runs') AS requests`).get();
-      assert.match(issued, /^(0|[1-9][0-9]*)$/u);
-      assert(Number.isSafeInteger(Number(issued)));
-      const counts = {intents, issued: Number(issued), requests};
-      if (combinedRetirement) {
-        const mark = prepare(`SELECT CAST(body AS TEXT) AS count FROM actql_records
-          WHERE namespace = 'client_submitted_intent_retirement' AND record_key = 'retired'`).get();
-        const count = mark?.count ?? '0';
-        assert.match(count, /^(0|[1-9][0-9]*)$/u);
-        assert(Number.isSafeInteger(Number(count)));
-        return {...counts, retired: Number(count)};
-      }
-      return counts;
-    }
-    return {...prepare(`SELECT
-      (SELECT COUNT(*) FROM client_submitted_intents) AS intents,
-      (SELECT issued_count FROM client_submitted_intent_custody WHERE singleton = 1) AS issued,
-      (SELECT COUNT(*) FROM client_requests) AS requests`).get()};
+  const read = observeHostSqlite(t, path => path === combined);
+  return () => read(prepare => {
+    assert.equal(prepare('PRAGMA application_id').get().application_id, localSqliteCombinedFormat.applicationId);
+    const {intents, issued, requests} = prepare(`SELECT
+      (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_submitted_intents') AS intents,
+      (SELECT CAST(body AS TEXT) FROM actql_records
+        WHERE namespace = 'client_submitted_intent_custody' AND record_key = 'issued') AS issued,
+      (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_runs') AS requests`).get();
+    assert.match(issued, /^(0|[1-9][0-9]*)$/u);
+    assert(Number.isSafeInteger(Number(issued)));
+    const counts = {intents, issued: Number(issued), requests};
+    if (!combinedRetirement) return counts;
+    const mark = prepare(`SELECT CAST(body AS TEXT) AS count FROM actql_records
+      WHERE namespace = 'client_submitted_intent_retirement' AND record_key = 'retired'`).get();
+    const count = mark?.count ?? '0';
+    assert.match(count, /^(0|[1-9][0-9]*)$/u);
+    assert(Number.isSafeInteger(Number(count)));
+    return {...counts, retired: Number(count)};
   });
 }
 
 async function installedFixture(t, entrance, {loseSubmissionReply = false, outcome = 'allow', epochClock,
-  observeAdmission = false, combinedRetirement = false} = {}) {
+  observeAdmission = false, combinedRetirement = false, decide} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-d-submission-public-'));
   const directory = join(root, 'host');
   const storedAdmissionCounts = observeAdmission || combinedRetirement
@@ -101,6 +91,7 @@ async function installedFixture(t, entrance, {loseSubmissionReply = false, outco
     reviewReaders: [principalId], hostKey: {keyId: 'host',
       privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
     observe(name) {if (name === 'computed') computes++;},
+    ...(decide === undefined ? {} : {decide}),
     ...(epochClock === undefined ? {} : {faultInjection: Object.assign(async () => {}, {
       submissionEpochTtlMs: 1000, submissionEpochNow: epochClock,
     })}),
@@ -589,7 +580,7 @@ test('installed HTTPS Host refuses epoch-less legacy execution without a Run', a
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: exact epoch expiry and restart fence new work while retaining original acceptance`, async t => {
     let clock = Date.now();
-    const f = await installedFixture(t, entrance, {epochClock: () => clock});
+    const f = await installedFixture(t, entrance, {epochClock: () => clock, observeAdmission: true});
     const saved = f.client.newSubmission({nonce: 'accepted-before-expiry'});
     const unaccepted = f.client.newSubmission({nonce: 'never-accepted'});
     clock = saved.epoch.expiresAt - 1;
@@ -600,6 +591,8 @@ for (const entrance of ['local', 'https']) {
     const original = await f.client.lookupSubmission(saved);
     assert.equal(original.kind, 'ready');
     assert.equal(f.computes, 1);
+    const counts = {intents: 1, issued: 1, requests: 1};
+    assert.deepEqual(f.storedAdmissionCounts(), counts);
     clock = saved.epoch.expiresAt;
     await assert.rejects(f.client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef: unaccepted}));
     const unresolved = await f.client.lookupSubmission(unaccepted);
@@ -611,6 +604,7 @@ for (const entrance of ['local', 'https']) {
         lookupContext: {endpoint: f.endpoint ?? 'actql:embedded', scopeRef: f.client.profile.scopeRef}}},
     '[check-mutation:submission-public-history]');
     assert.deepEqual(await f.client.lookupSubmission(saved), original);
+    assert.deepEqual(f.storedAdmissionCounts(), counts);
     assert.equal(f.computes, 1);
     await f.close();
     clock = saved.epoch.notBefore; // The persisted high-water clock cannot go backwards.
@@ -618,10 +612,54 @@ for (const entrance of ['local', 'https']) {
     await assert.rejects(f.client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef: unaccepted}));
     assert.equal((await f.client.lookupSubmission(unaccepted)).kind, 'unresolvable');
     assert.deepEqual(await f.client.lookupSubmission(saved), original);
+    assert.deepEqual(f.storedAdmissionCounts(), counts);
     const replay = await f.client.sql('SELECT 1 AS n', undefined, {submissionRef: saved});
     assert.deepEqual(replay.execution.ref, original.admission.ref);
     assert.deepEqual(await replay.all(), [{n: 1}]);
     assert.equal(f.computes, 1, 'expiry/restart observation and replay never create a second Compute');
+  });
+}
+
+for (const entrance of ['local', 'https']) {
+  test(`${entrance}: submission expiry is rechecked atomically after awaited preparation approval`, async t => {
+    let clock = 1_800_000_000_000;
+    let decisionCalls = 0;
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const f = await installedFixture(t, entrance, {outcome: 'delegate', epochClock: () => clock,
+      observeAdmission: true, async decide(view) {
+        assert.equal(view.boundary, 'preparation');
+        decisionCalls++;
+        if (decisionCalls === 1) {
+          entered.resolve();
+          await release.promise;
+        }
+        return {decision: 'permit', subject: view.subject, authority: 'reviewer', claims: []};
+      }});
+    const reference = f.client.newSubmission({nonce: 'expires-during-preparation'});
+    const refused = cause => cause?.code === 'SubmissionRefused' &&
+      getSubmissionAttempt(cause).reason === 'epoch_expired' &&
+      getSubmissionAttempt(cause).guarantee === 'attempt_uncommitted_unconsumed';
+    const submit = () => f.client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef: reference,
+      signal: AbortSignal.timeout(15000)});
+    const pending = assert.rejects(submit(), refused);
+    const noAdmission = {intents: 0, issued: 0, requests: 0};
+    try {
+      await Promise.race([entered.promise, pending.then(() => assert.fail('Expired before the first decision'))]);
+      assert.deepEqual(f.storedAdmissionCounts(), noAdmission);
+      clock = reference.epoch.expiresAt;
+    } finally {release.resolve();}
+    await pending;
+    assert.equal(decisionCalls, 1);
+    assert.deepEqual(f.storedAdmissionCounts(), noAdmission);
+    assert.equal(f.computes, 0);
+    await f.close();
+    clock = reference.epoch.notBefore;
+    await f.open();
+    await assert.rejects(submit(), refused);
+    assert.equal(decisionCalls, 1);
+    assert.deepEqual(f.storedAdmissionCounts(), noAdmission);
+    assert.equal(f.computes, 0);
   });
 }
 

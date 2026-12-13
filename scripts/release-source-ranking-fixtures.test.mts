@@ -28,7 +28,7 @@ function closure(paths: readonly string[]) {
 }
 test('normal Source ranking delivery includes the actual relative import closure', () => {
   const actual = closure(releaseSourceRankingFixturePaths);
-  assert.deepEqual(actual.missing, []); assert.equal(actual.seen.size, 8);
+  assert.deepEqual(actual.missing, []); assert.equal(actual.seen.size, 9);
   assert.ok(actual.seen.has(resolve(root, 'scripts/fixtures/source-ranking-installed-source.mjs')));
 });
 test('missing score supplier is detected before a consumer can run', () => {

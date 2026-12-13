@@ -17,7 +17,7 @@ import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs'
 import type {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
 
 type RequestJournal = ReturnType<typeof openClientRequestJournal>;
-type Journal = Pick<RequestJournal, 'issueSubmissionEpoch' | 'retainSubmissionOperation' | 'prepareSubmittedIntent' |
+type Journal = Pick<RequestJournal, 'retainSubmissionOperation' | 'prepareSubmittedIntent' |
   'lookup' | 'checkSubmittedIntent' | 'recordSubmittedIntent' | 'lookupSubmittedIntent' | 'completeSubmittedIntent' |
   'verifySubmissionEpoch' | 'submissionIdentity' | 'checkSubmissionAttempt' | 'recordSubmissionAttempt' |
   'resolveNamedSubmissionAttempt'>;
@@ -49,15 +49,16 @@ type Submission = PrepareRequest & Readonly<{preparedProgram: unknown;
   submission?: WireSubmissionRef & Readonly<{intentCid: string; currentAuthorization: boolean}>}>;
 type MaybePromise<Result> = Result | PromiseLike<Result>;
 type SelectedScope = (request: Actor) => MaybePromise<ScopeCandidate>;
-type EpochOptions = Readonly<{journal: Pick<Journal, 'issueSubmissionEpoch'>;
-  moon: Parameters<Journal['issueSubmissionEpoch']>[1]; authorizedScope: SelectedScope}>;
+type EpochJournal = Pick<ReturnType<typeof openNodeValuesJournal>, 'issueSubmissionEpoch'>;
+type EpochOptions = Readonly<{journal: EpochJournal;
+  moon: Parameters<EpochJournal['issueSubmissionEpoch']>[1]; authorizedScope: SelectedScope}>;
 type Custody = Pick<ReturnType<typeof installLocalPreparationRegistry>,
   'copy' | 'read' | 'attach' | 'capture' | 'adopt' | 'finishHandler'>;
 type Prepare = ((request: PrepareRequest) => MaybePromise<object>) &
   Readonly<{assertSubmittedIntent?(prepared: unknown, intent: unknown): unknown}>;
 type PreparationCheck = Readonly<Actor & {kind: 'program' | 'text'; scope: 'bound_input';
   input: SubmitRequest['input']; parameters: unknown}>;
-type Installation = Readonly<EpochOptions & {journal: Journal; moon: Core; prepareSubmit: Prepare;
+type Installation = Readonly<{journal: Journal; moon: Core; authorizedScope: SelectedScope; prepareSubmit: Prepare;
   submit(request: Submission, replayRef?: WireRunRef, heldIntent?: unknown): MaybePromise<WireSubmitReply>;
   retainedModelReplay?(request: Actor, ref: WireRunRef): boolean;
   lookupRequest(request: Actor & Readonly<{requestId: string}>): MaybePromise<WireRequestLookup>;

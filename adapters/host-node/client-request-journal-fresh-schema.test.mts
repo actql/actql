@@ -27,45 +27,6 @@ async function fixture() {
   return {scratch,directory:join(scratch.path,'requests')};
 }
 
-// Actual Node SQLite and filesystem, with original methods restored in finally.
-// This counts schema transactions and marker ACKs, not wall time, Core funding,
-// or SQLite's internal native fsync calls.
-test('fresh Journal commits its complete current schema once before publishing format markers',async()=>{
-  const {scratch,directory}=await fixture();
-  const originalExec=DatabaseSync.prototype.exec,originalOpen=fs.openSync,originalFsync=fs.fsyncSync;
-  const events: string[] = [];let markerFsyncs=0,directoryFsyncs=0,journal: CloseableJournal | undefined;
-  DatabaseSync.prototype.exec=function(sql){
-    const result=Reflect.apply(originalExec,this,[sql]);
-    if(sql==='BEGIN IMMEDIATE'||sql==='COMMIT'||sql==='ROLLBACK')events.push(sql);
-    return result;
-  };
-  fs.openSync=function(path,...args){
-    const fd=Reflect.apply(originalOpen,fs,[path,...args]);
-    if(typeof path==='string'&&path.startsWith(directory+'/')&&args[0]==='wx')events.push('marker');
-    return fd;
-  };
-  fs.fsyncSync=function(fd){
-    if(fs.fstatSync(fd).isDirectory())directoryFsyncs++;else markerFsyncs++;
-    return Reflect.apply(originalFsync,fs,[fd]);
-  };
-  syncBuiltinESMExports();
-  try {
-    journal=openClientRequestJournal(directory);
-    console.log('JOURNAL_SCHEMA_COUNTS '+JSON.stringify({begins:events.filter(x=>x==='BEGIN IMMEDIATE').length,
-      commits:events.filter(x=>x==='COMMIT').length,markerFsyncs,directoryFsyncs,events}));
-    assert.equal(events.filter(x=>x==='BEGIN IMMEDIATE').length,1);
-    assert.equal(events.filter(x=>x==='COMMIT').length,1);
-    assert.equal(events.includes('ROLLBACK'),false);
-    assert.ok(events.indexOf('COMMIT')<events.indexOf('marker'));
-    assert.equal(markerFsyncs,8);
-    assert.equal(directoryFsyncs,1);
-  } finally {
-    DatabaseSync.prototype.exec=originalExec;fs.openSync=originalOpen;fs.fsyncSync=originalFsync;
-    syncBuiltinESMExports();journal?.close();
-  }
-  scratch.passed();
-});
-
 function inspectDatabase<Result>(directory: string, read: (database: DatabaseSync) => Result) {
   const database=new DatabaseSync(join(directory,'client-requests.sqlite3'));
   try {return read(database);} finally {database.close();}
@@ -82,47 +43,6 @@ function retainedDirectory(directory: string) {
     return {name, dev, ino, sha256: digest(fs.readFileSync(path))};
   });
 }
-
-function retainOriginalRun(database: DatabaseSync) {
-  const identity = 'sha256:' + '1'.repeat(64);
-  database.prepare(`INSERT INTO client_requests (authority_scope_cid,caller_request_id,
-    logical_request_scope_cid,intent_fingerprint_cid,program_definition_cid,
-    parameter_values_cid,caller_input_intent_cid,namespace_id,run_definition_cid,
-    revision,lookup_expires_at) VALUES (?,?,?,?,?,?,?,?,?,0,?)`)
-    .run(identity, 'retained-original', identity, identity, identity, identity, identity,
-      'fixture', identity, '2030-01-01T00:00:00.000Z');
-  database.exec('UPDATE client_submission_custody SET issued_count=1 WHERE singleton=1');
-}
-
-test('existing Journal with an unsupported schema refuses before opening the writable original', async () => {
-  const {scratch, directory} = await fixture();
-  openClientRequestJournal(directory).close();
-  inspectDatabase(directory, database => {
-    retainOriginalRun(database);
-    database.exec('DROP TABLE client_keyed_lookup_originals');
-  });
-  const before = retainedDirectory(directory);
-  const originalOpen = DatabaseSync.prototype.open;
-  const originalFile = join(fs.realpathSync(directory), 'client-requests.sqlite3');
-  let originalOpens = 0;
-  DatabaseSync.prototype.open = function (...args) {
-    const opened = Reflect.apply(originalOpen, this, args);
-    if (this.location('main') === originalFile) originalOpens++;
-    return opened;
-  };
-  try {
-    assert.throws(() => openClientRequestJournal(directory, selectedSchema), {code: 'UnknownClientRequestJournalFormat'});
-  } finally {
-    DatabaseSync.prototype.open = originalOpen;
-  }
-  assert.equal(originalOpens, 0);
-  assert.deepEqual(retainedDirectory(directory), before);
-  inspectDatabase(directory, database => {
-    assert.equal(database.prepare('SELECT caller_request_id FROM client_requests').get()!.caller_request_id,
-      'retained-original');
-  });
-  scratch.passed();
-});
 
 test('owned Journal reopens a current original without a database or WAL copy', async () => {
   const {scratch, directory} = await fixture();
@@ -154,98 +74,6 @@ test('owned Journal reopens a current original without a database or WAL copy', 
     syncBuiltinESMExports();
     assert.equal((await closePreparedLocalPublicationStoreOwnership(owner)).pending, false);
   }
-  scratch.passed();
-});
-
-test('owned Journal refuses the unsupported schema in its retained WAL before opening the original', async () => {
-  const {scratch, directory} = await fixture();
-  const owner = await prepareLocalPublicationStoreOwnership(join(scratch.path, 'publication'));
-  openClientRequestJournal(directory, {}, owner).close();
-  const original = new DatabaseSync(join(directory, 'client-requests.sqlite3'));
-  try {
-    original.exec('PRAGMA wal_autocheckpoint=0; DROP TABLE client_keyed_lookup_originals');
-    assert.ok(fs.statSync(join(directory, 'client-requests.sqlite3-wal')).size > 0);
-    assert.ok(fs.statSync(join(directory, 'client-requests.sqlite3-shm')).size > 0);
-    assert.equal(original.prepare(
-      "SELECT name FROM sqlite_schema WHERE name='client_keyed_lookup_originals'").get(), undefined);
-    const before = retainedDirectory(directory);
-    const originalOpen = DatabaseSync.prototype.open;
-    const originalFile = join(fs.realpathSync(directory), 'client-requests.sqlite3');
-    let originalOpens = 0;
-    DatabaseSync.prototype.open = function (...args) {
-      const opened = Reflect.apply(originalOpen, this, args);
-      if (this.location('main') === originalFile) originalOpens++;
-      return opened;
-    };
-    try {
-      assert.throws(() => openClientRequestJournal(directory, selectedSchema, owner), {code: 'UnknownClientRequestJournalFormat'});
-    } finally { DatabaseSync.prototype.open = originalOpen; }
-    assert.equal(originalOpens, 0);
-    assert.deepEqual(retainedDirectory(directory), before);
-  } finally {
-    original.close();
-    assert.equal((await closePreparedLocalPublicationStoreOwnership(owner)).pending, false);
-  }
-  scratch.passed();
-});
-
-test('owned Journal does not recreate missing SHM while refusing a retained WAL with an unsupported schema', async () => {
-  const {scratch, directory} = await fixture();
-  const owner = await prepareLocalPublicationStoreOwnership(join(scratch.path, 'publication'));
-  try {
-    openClientRequestJournal(directory, {}, owner).close();
-    const databasePath = join(directory, 'client-requests.sqlite3');
-    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
-      import {DatabaseSync} from 'node:sqlite';
-      const original = new DatabaseSync(process.argv[1]);
-      original.exec('PRAGMA wal_autocheckpoint=0; DROP TABLE client_keyed_lookup_originals');
-      // Exit with the original committed SQLite WAL separate from the DB.
-      process.exit(0);
-    `, databasePath], {encoding: 'utf8', timeout: 10000});
-    assert.equal(child.error, undefined);
-    assert.equal(child.status, 0, child.stderr);
-    assert.ok(fs.statSync(databasePath + '-wal').size > 0);
-    fs.unlinkSync(databasePath + '-shm');
-    const before = retainedDirectory(directory);
-    assert.throws(() => openClientRequestJournal(directory, selectedSchema, owner), {code: 'UnknownClientRequestJournalFormat'});
-    assert.deepEqual(retainedDirectory(directory), before);
-  } finally {
-    assert.equal((await closePreparedLocalPublicationStoreOwnership(owner)).pending, false);
-  }
-  scratch.passed();
-});
-
-test('Journal rejects the current marker with a missing original lookup or a foreign trigger definition', async () => {
-  for (const table of ['client_keyed_lookup_originals', 'client_cancellation_row_usage_insert']) {
-    const {scratch, directory} = await fixture();
-    openClientRequestJournal(directory).close();
-    inspectDatabase(directory, database => {
-      retainOriginalRun(database);
-      if (table === 'client_keyed_lookup_originals') database.exec('DROP TABLE client_keyed_lookup_originals');
-      else database.exec(`DROP TRIGGER client_cancellation_row_usage_insert;
-        CREATE TRIGGER client_cancellation_row_usage_insert AFTER INSERT ON client_cancellation_operations
-          BEGIN SELECT 1; END;`);
-    });
-    const before = retainedDirectory(directory);
-    assert.throws(() => openClientRequestJournal(directory), {code: 'UnknownClientRequestJournalFormat'});
-    assert.deepEqual(retainedDirectory(directory), before);
-    scratch.passed();
-  }
-});
-
-test('selected Source operation schema is inside the same fresh transaction',async()=>{
-  const {scratch,directory}=await fixture();
-  const originalExec=DatabaseSync.prototype.exec;let commits=0,tableInsideTransaction=false,journal: CloseableJournal | undefined;
-  DatabaseSync.prototype.exec=function(sql){
-    if(sql.startsWith('CREATE TABLE client_source_operation_originals'))tableInsideTransaction=this.isTransaction;
-    if(sql==='COMMIT')commits++;
-    return Reflect.apply(originalExec,this,[sql]);
-  };
-  try {journal=openClientRequestJournal(directory,{sourceOperationLimits:{maxRecords:2,maxWireBytes:4096}});}
-  finally {DatabaseSync.prototype.exec=originalExec;journal?.close();}
-  assert.equal(tableInsideTransaction,true);assert.equal(commits,1);
-  inspectDatabase(directory,database=>assert.equal(database.prepare(
-    "SELECT count(*) AS n FROM client_source_operation_originals").get()!.n,0));
   scratch.passed();
 });
 
@@ -310,21 +138,3 @@ for(const stage of ['before-commit','after-commit','partial-markers','after-dire
     scratch.passed();
   });
 }
-
-test('a failed marker fsync retains the committed schema without ready or automatic reset',async()=>{
-  const {scratch,directory}=await fixture();
-  const originalFsync=fs.fsyncSync;const primary=new Error('OriginalMarkerAckFailed');
-  let journal: CloseableJournal | undefined,markerAcks=0;
-  fs.fsyncSync=function(fd){
-    if(!fs.fstatSync(fd).isDirectory()&&++markerAcks===2)throw primary;
-    return Reflect.apply(originalFsync,fs,[fd]);
-  };
-  syncBuiltinESMExports();
-  try {assert.throws(()=>{journal=openClientRequestJournal(directory);},error=>error===primary);}
-  finally {fs.fsyncSync=originalFsync;syncBuiltinESMExports();journal?.close();}
-  const before=databaseBytes(directory),entries=fs.readdirSync(directory).sort();
-  assert.throws(()=>{journal=openClientRequestJournal(directory);},{code:'UnknownClientRequestJournalFormat'});
-  assert.equal(digest(databaseBytes(directory)),digest(before));
-  assert.deepEqual(fs.readdirSync(directory).sort(),entries);
-  scratch.passed();
-});

@@ -3,6 +3,7 @@ import {createLocalAuthorizationGate} from './local-account-config.mjs';
 import {fail, hex, IDENTIFIER} from './client-checkpoint-admission-inputs.mjs';
 import {MODEL_CHECKPOINT_STORAGE} from './client-checkpoint-review.mjs';
 
+import type {ModelCheckpointCallSet} from '../host-common/authorization-gate.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
@@ -17,12 +18,20 @@ type ModelCheckpointPort = JournalPort & Readonly<{
   modelParentResume?: Readonly<{claim: Readonly<{runId: string}>; checkpointCid: string}>;
   attachModelCallSetCheckpoint?: Journal['attachModelCallSetCheckpoint'];
 }>;
-type ModelAuthorization = RunUnit & Readonly<{
+type ModelApproval = RunUnit & Readonly<{
   scopeCid: string; tuple: Parameters<Gate['authorize']>[1];
   declaredResults: readonly string[];
-  modelCallSet: NonNullable<Parameters<Journal['persistCheckpoint']>[0]['modelCallSet']>;
+  modelCallSet: ModelCheckpointCallSet;
   reviewWire: string; continuationWire: string; beforeDefer(): unknown;
+}>;
+type ModelAuthorization = ModelApproval & Readonly<{
   journalPort?: ModelCheckpointPort; attachImmediate?: boolean;
+}>;
+type ApprovalEvidence = Readonly<{
+  reference(runId: string, name: 'review_projection', wire: string): Readonly<{semantic_cid: string}>;
+  hold(runId: string, runDefinitionCid: string, items: readonly Readonly<{
+    name: 'review_projection' | 'continuation_record'; wire: string;
+  }>[]): PromiseLike<readonly string[]>;
 }>;
 
 type Installation = Readonly<{
@@ -42,7 +51,7 @@ type Installation = Readonly<{
 
 export async function openInstalledModelAuthorization(
   {account, gate, principal}: Pick<Installation, 'account' | 'gate' | 'principal'>,
-  {scopeCid, tuple}: Pick<ModelAuthorization, 'scopeCid' | 'tuple'>, deferral?: Deferral,
+  {scopeCid, tuple}: Pick<ModelApproval, 'scopeCid' | 'tuple'>, deferral?: Deferral,
 ) {
   const model = await createLocalAuthorizationGate({...account, principal,
     requiredClaims: ['invocation_scope_approved'], deferral});
@@ -62,11 +71,9 @@ export async function openInstalledModelAuthorization(
 export function installedModelCheckpointDeferral({contractControl, evidence, authorities,
   binding, maxReviewBytes, checkpointTtlMs, now}: Pick<Installation, 'contractControl' |
   'authorities' | 'binding' | 'maxReviewBytes' | 'checkpointTtlMs' | 'now'> & Readonly<{
-    evidence: Pick<Installation['evidence'], 'hold'> & Readonly<{
-      reference(...args: Parameters<Installation['evidence']['reference']>): Readonly<{semantic_cid: string}>;
-    }>;
+    evidence: ApprovalEvidence;
   }>, {runId, runDefinitionCid, unitId, scopeCid, declaredResults, modelCallSet,
-    reviewWire, continuationWire, beforeDefer}: ModelAuthorization, journal: Deferral['journal']): Deferral {
+    reviewWire, continuationWire, beforeDefer}: ModelApproval, journal: Deferral['journal']): Deferral {
   const review = contractControl.admitRunEvidence('run_review_projection',
     reviewWire, {maxWireBytes: maxReviewBytes, maxNodes: 10000, maxDepth: 64});
   if (review.wire !== reviewWire || modelCallSet.reviewWire !== undefined &&

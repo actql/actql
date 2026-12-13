@@ -3,17 +3,13 @@ import {recoverCompletedEffectfulComputation} from
   '../host-common/completed-run-publication.mjs';
 import {PublicationStoreError} from '../store-local/publication-store-io.mjs';
 import {runUpdateSelectionCid, originalUpdateTargetSelectionsCid} from './update-target-original-shape.mjs';
-import type {openClientRequestJournal} from './client-request-journal.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type RecoveryPublication = Parameters<typeof recoverCompletedEffectfulComputation>[0];
 type RecoveryResources = NonNullable<Parameters<typeof recoverCompletedEffectfulComputation>[1]> &
   Readonly<{close(): unknown; status(): Readonly<{pending: boolean}>}>;
-type Journal = ReturnType<typeof openClientRequestJournal>;
-type Lookup = Journal['lookupOwnedDefinition'];
-type RetainedDefinition = NonNullable<ReturnType<Lookup>>;
-type RecoveryControl = RecoveryPublication['control'] & Parameters<Lookup>[2];
-type RecoveryRuntime = Parameters<Lookup>[1] & Parameters<typeof runUpdateSelectionCid>[1] & Readonly<{
+type RecoveryControl = RecoveryPublication['control'] & ReturnType<typeof runtimeCore>['publicationControl'];
+type RecoveryRuntime = Parameters<typeof runUpdateSelectionCid>[1] & Readonly<{
   clientRequestAuthorityScopeCid(identity: unknown): string;
   clientRequestCallerId(identity: unknown): string;
   clientRequestLogicalScope(identity: unknown): unknown;
@@ -25,6 +21,14 @@ type OriginalSelection = Readonly<Record<string, unknown>> & Readonly<{
 type RequestKey = Readonly<{
   namespaceId: string; authorityScopeCid: string; requestId: string; runDefinitionCid: string;
 }>;
+type RetainedDefinition = Readonly<{
+  requestIdentity: unknown;
+  runDefinition: RecoveryPublication['runDefinition'];
+}>;
+type RecoveryJournal = Readonly<{
+  lookupOwnedDefinition(key: RequestKey, runtime: RecoveryRuntime, control: RecoveryControl):
+    RetainedDefinition | undefined;
+}>;
 type RecoveryInputs = Readonly<{
   moon: RecoveryRuntime; control: RecoveryControl;
   requestIdentity: RetainedDefinition['requestIdentity'];
@@ -34,7 +38,7 @@ type RecoveryInputs = Readonly<{
   retain(original: RecoveryResources): void;
 }>;
 type RecoveryOptions = Readonly<{
-  requests: Pick<Journal, 'lookupOwnedDefinition'>; store: RecoveryPublication['store'];
+  requests: RecoveryJournal; store: RecoveryPublication['store'];
   key: RequestKey; principalId: string;
   authorizeEvidenceRead(binding: RequestKey & Readonly<{
     principalId: string; storeAuthorityCid: string; purpose: 'recover-effect-evidence';

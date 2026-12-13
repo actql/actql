@@ -7,10 +7,67 @@ import {originalModelRunWire} from '../installed-model-originals.mjs';
 import {installNodeEffectCompiler, effectCompilerLimits as limits,
   effectRunDenied as denied, effectRunExpired as expired} from '../client-effect-compiler.mjs';
 import type {WireConnection, WireRunRef, WireRunState} from '../../../packages/client-wire/index.js';
-import type {Accept, CapturedPrepared, Compile, DefinitionFacts, EvidenceReader, InitialPreparation,
-  Installation, Owner, PreparationResponse, Publication, Reconciliation, Restore, Retained,
-  RetainedUpdateMaterial, RunDefinition, RunUpdateEvidence, Runtime, StartOptions, UpdateSelection}
-  from '../client-effect-run.mjs';
+import type {openClientRequestJournal} from '../client-request-journal.mjs';
+import type {installUpdateTargetOriginals} from '../installed-update-originals.mjs';
+import type {DefinitionFacts, InitialPreparation, PreparationResponse, RunDefinition,
+  ResultPolicy, Runtime as CompilerRuntime, Policy, QueryTime, UpdateSelection} from '../client-effect-run.mjs';
+
+type Journal = Pick<ReturnType<typeof openClientRequestJournal>, 'admitOrLookupDefinition' | 'resolveDefinition' |
+  'lookupDefinition' | 'lookupRunDefinition' | 'lookupSubmittedIntent' | 'reserveDispatch' | 'reservePhysicalStart' |
+  'originalSubmittedIntent' | 'recordReconciliationState' | 'lookupReconciliationState' | 'markPreDispatchFailure'>;
+type DefinitionOptions = Parameters<Journal['admitOrLookupDefinition']>[1];
+export type Retained = NonNullable<ReturnType<Journal['resolveDefinition']>>;
+type AdmissionMaterial = NonNullable<Retained['runAdmissionEvidence']>;
+type OriginalIntent = ReturnType<Journal['originalSubmittedIntent']>;
+export type Publication = Parameters<Journal['admitOrLookupDefinition']>[3] &
+  Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'effectReconciliationRunState' |
+    'adoptCheckedClientEffectInferRun' | 'originalCheckedClientEffectPublication'>;
+type Runtime = CompilerRuntime & Parameters<Journal['admitOrLookupDefinition']>[2] & Parameters<Journal['lookupSubmittedIntent']>[2] &
+  Parameters<Journal['originalSubmittedIntent']>[2] & Parameters<Journal['reserveDispatch']>[2] &
+  Parameters<Journal['reservePhysicalStart']>[2] & Parameters<Journal['lookupDefinition']>[1];
+type MaybePromise<Value> = Value | PromiseLike<Value>;
+type UpdateOriginals = ReturnType<typeof installUpdateTargetOriginals>;
+type ReserveOriginal = Parameters<UpdateOriginals['captureRun']>[1];
+export type CapturedPrepared = Parameters<UpdateOriginals['validatePreparedOriginal']>[2];
+export type RetainedUpdateMaterial = Parameters<UpdateOriginals['restoreRun']>[0];
+export type RunUpdateEvidence = Parameters<UpdateOriginals['validateRun']>[0]['evidence'];
+export type Accept = Readonly<{prepared: unknown; authorityScopeCid: string; requestId: string; namespaceId: string;
+  principalId: string; connection: WireConnection; lookupExpiresAt: string; submission?: DefinitionOptions['submission']}>;
+type RequestFacts = Pick<Accept, 'prepared' | 'authorityScopeCid' | 'requestId'>;
+type AcceptFacts = RequestFacts & Pick<Accept, 'namespaceId' | 'principalId' | 'connection'>;
+type StartAuthority = Pick<Accept, 'namespaceId' | 'principalId' | 'connection'> &
+  Readonly<{ref: WireRunRef; runDefinition: RunDefinition}>;
+export type Compile = (() => unknown) & {initialOriginal?: InitialPreparation};
+export type Owner = Pick<Accept, 'prepared' | 'namespaceId' | 'principalId' | 'connection'> &
+  Readonly<{identity: unknown; compile: Compile; requiresQueryTime: boolean}>;
+export type Restore = Pick<Owner, 'prepared' | 'identity' | 'namespaceId'> &
+  Readonly<{ref: WireRunRef; originalSubmittedIntent?: OriginalIntent}>;
+export type StartOptions = Readonly<{beforePhysicalStart?(): unknown; started?(): unknown; signal?: AbortSignal}>;
+type ReceiptSet = Parameters<typeof issuedEffectSetReceiptWires>[0];
+export type Reconciliation = Readonly<{issuedSet: ReceiptSet; ledger: unknown; preview: object; updatedAt?: string}>;
+type ExecutionFacts = Omit<DefinitionFacts, 'prepared'> & QueryTime & UpdateSelection & Readonly<{
+  prepared: object; ref: WireRunRef; owner: unknown; originalSubmittedIntent?: OriginalIntent; preparedExecution?: unknown; signal?: AbortSignal;
+}>;
+export type EvidenceReader = (maxOptionalBytes?: number) => AdmissionMaterial | undefined;
+export type Installation<Value> = Readonly<{moon: Runtime; publicationControl?: Publication; journal: Journal;
+  authorizeRequest(input: AcceptFacts): MaybePromise<Policy | null | undefined>;
+  authorizeRunStart(input: StartAuthority): MaybePromise<boolean>;
+  prepareExecution?(input: ExecutionFacts): unknown;
+  execute(input: ExecutionFacts): MaybePromise<Value>;
+  prepareDefinition?(input: DefinitionFacts): PreparationResponse;
+  captureDefinitionExplanation?(input: DefinitionFacts, evidence: EvidenceReader, hasIntent: boolean):
+    Readonly<{ticket: unknown; evidence?: AdmissionMaterial}> | undefined;
+  assertRequestedStopAvailable?(): unknown;
+  requestIdentityFor?(input: RequestFacts): unknown;
+  inferPlanFor?(prepared: unknown): unknown;
+  modelPlanBindingsFor?(prepared: unknown, compiled: unknown, definition: RunDefinition): AdmissionMaterial['modelPlanBindings'];
+  resultPolicyOriginalFor?(prepared: unknown): ResultPolicy | undefined;
+  validateInstallation?(input: Pick<DefinitionFacts, 'prepared' | 'compilation'>): unknown;
+  updateTargetOriginals?: UpdateOriginals;
+  reserveOriginal?: ReserveOriginal;
+  localPolicySigning?: boolean;
+  now?: () => string;
+}>;
 
 // Optional checked preparation DATA on this exact per-handle compiler thunk.
 // The selected Request already funded its one borrowed slot before returning

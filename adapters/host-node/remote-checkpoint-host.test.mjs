@@ -788,7 +788,20 @@ for (const [terminalStatus, sharedSource] of [['succeeded', false], ['failed', f
       const reviewer = await as('reviewer-token');
       const [checkpoint] = (await reviewer.checkpoints()).items;
       assert.equal(checkpoint.kind, 'effect_set');
-      assert.ok((await reviewer.reviewCheckpoint(checkpoint)).bytes.byteLength);
+      const originalReview = await reviewer.reviewCheckpoint(checkpoint);
+      assert.ok(originalReview.bytes.byteLength);
+      if (sharedSource) {
+        const maxBytes = originalReview.bytes.byteLength;
+        for (const invalid of [0, -1, 1.5]) {
+          await assert.rejects(reviewer.reviewCheckpoint(checkpoint, {maxBytes: invalid}), {code: 'InvalidReviewLimit'});
+        }
+        await assert.rejects(reviewer.reviewCheckpoint(checkpoint, {maxBytes: maxBytes - 1}),
+          {code: 'CheckpointReviewTooLarge'});
+        const foreign = 'sha256:' + 'f'.repeat(64);
+        await assert.rejects(reviewer.reviewCheckpoint(foreign, {maxBytes}), {code: 'CheckpointReviewDenied'});
+        assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint, {maxBytes}), originalReview);
+        await assert.rejects(sentRequests(), {code: 'ENOENT'});
+      }
       return {ref: run.ref, checkpoint};
     });
     if (sharedSource) {

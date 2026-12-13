@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 import {userInfo} from 'node:os';
-import {DatabaseSync} from 'node:sqlite';
+import {readPackedAcceptedRuns} from './packed-query-journal.mjs';
 import {createServer} from 'node:https';
 import {connect, type NodeConnectionOptions} from '@actql/node';
 import {createInstalledConnectorTable} from '@actql/local-node';
@@ -37,14 +37,7 @@ const completedInventory: string[] = [];
 const receipts = createVerifiedCaseReceipts(mode, writeFile, {
   prefix: 'identifier', version: 'actql-identifier-acceptance/0.1',
 });
-const observe = () => {
-  const journal = new DatabaseSync(join(directory, 'requests', 'client-requests.sqlite3'), {readOnly: true});
-  try {
-    const row = journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get();
-    assert(typeof row?.count === 'number');
-    return {...observations, acceptedRuns: row.count};
-  } finally { journal.close(); }
-};
+const observe = () => ({...observations, acceptedRuns: readPackedAcceptedRuns(directory)});
 let primary: unknown;
 let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
 let server: ReturnType<typeof createServer> | undefined;

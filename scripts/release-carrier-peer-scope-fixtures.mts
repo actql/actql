@@ -3,6 +3,7 @@ export {releaseVectorScalarEnvironment as releaseCarrierPeerEnvironment}
 export const releaseCarrierPeerFixturePaths = Object.freeze([
   'scripts/fixtures/release-carrier-peer-scope-worker.mjs',
   'scripts/fixtures/packed-carrier-peer-scope.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/nearest-carrier-installed-source.mjs',
   'scripts/fixtures/nearest-carrier-source-data.mjs',
   'scripts/release-carrier-peer-scope-query-cases.mjs',
