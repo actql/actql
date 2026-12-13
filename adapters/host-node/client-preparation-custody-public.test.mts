@@ -172,3 +172,64 @@ test('a refused combined Run Write rolls back its original plan and admission to
     assert.equal(count.get('client_run_explanation_originals')?.n, 1);
   } finally {sqlite.close();}
 });
+
+test('cold Explanation refuses foreign Facts and bounds the physical read before copying', async t => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'actql-retained-facts-read-'));
+  const path = join(realpathSync(stateDir), 'state/client.sqlite3');
+  const namespace = 'client_run_explanation_originals';
+  let host = await open({stateDir});
+  t.after(async () => {await host.close(); await rm(stateDir, {recursive: true, force: true});});
+  const original = await host.start(program(7));
+  assert.equal((await original.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
+  const expected = await original.explain();
+  assert.equal(expected.explanation.state, 'projected');
+  await host.close();
+
+  const sqlite = new DatabaseSync(path);
+  t.after(() => sqlite.close());
+  const select = sqlite.prepare('SELECT record_key AS key, revision, body FROM actql_records WHERE namespace=?');
+  const retained = select.get(namespace);
+  assert(typeof retained?.key === 'string' && retained.body instanceof Uint8Array && select.all(namespace).length === 1);
+  const facts = JSON.parse(Buffer.from(retained.body).toString('utf8'));
+  const foreign = 'sha256:' + 'f'.repeat(64);
+  assert.match(facts.parameter_values_cid, /^sha256:[0-9a-f]{64}$/u);
+  assert.notEqual(facts.parameter_values_cid, foreign);
+  const substituted = Buffer.from(canonicalJson({...facts, parameter_values_cid: foreign}, {dataKeys: true}));
+  assert.equal(substituted.length, retained.body.length, 'the substitution passes the length check');
+  const {key} = retained;
+  const replace = (body: Uint8Array) => {
+    assert.equal(sqlite.prepare('UPDATE actql_records SET body=? WHERE namespace=? AND record_key=?')
+      .run(body, namespace, key).changes, 1);
+  };
+
+  const get = StatementSync.prototype.get;
+  const reads: string[] = [];
+  t.mock.method(StatementSync.prototype, 'get', function(this: StatementSync, ...params: Parameters<StatementSync['get']>) {
+    const first = params[0];
+    const selected = typeof first === 'object' && first !== null && '?1' in first ? first['?1'] : first;
+    if (selected === namespace && this.sourceSQL === localSqliteFormat.observeRecord) reads.push('size');
+    if (selected === namespace && this.sourceSQL === localSqliteFormat.copyExactRecord) reads.push('body');
+    return Reflect.apply(get, this, params);
+  });
+  for (const [body, expectedReads, code] of [
+    [substituted, ['size', 'body'], 'RunExplanationEncodingRejected'],
+    [Buffer.alloc(1_000_001, 0x20), ['size'], 'ClientHostFailure'],
+  ] as const) {
+    replace(body);
+    host = await open({stateDir});
+    try {
+      const saved = await host.attach(original.ref);
+      reads.length = 0;
+      await assert.rejects(saved.explain(), {code});
+      assert.deepEqual(reads, expectedReads);
+      const observed = select.get(namespace);
+      assert.equal(observed?.revision, retained.revision);
+      assert.deepEqual(Buffer.from(observed?.body as Uint8Array), body);
+    } finally {await host.close();}
+  }
+  replace(retained.body);
+  host = await open({stateDir});
+  const reopened = await host.attach(original.ref);
+  assert.deepEqual(await reopened.explain(), expected);
+  assert.deepEqual(await reopened.result('answer').all(), [{x: 7}]);
+});

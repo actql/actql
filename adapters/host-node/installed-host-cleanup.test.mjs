@@ -9,7 +9,7 @@ import {compileFunction} from 'node:vm';
 import {createServer} from 'node:http';
 import {createClientHttpHandler} from './client-http.mjs';
 import {parse} from 'acorn';
-import {basename, join} from 'node:path';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
@@ -19,7 +19,6 @@ import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from
 import {createInstalledHostShutdown,
   retainInstalledHostInitializationFailure} from
   './installed-host-cleanup.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 import {openLocalPublicationStore} from
@@ -50,15 +49,6 @@ test('observation read cleanup retains its retry phase and never closes a succes
   await shutdown.close();assert.equal(closes,2);
 });
 
-function initializesRequestJournalWriter(database, sql) {
-  return sql === 'PRAGMA journal_mode = WAL' &&
-    basename(database.location() ?? '') === 'client-requests.sqlite3';
-}
-
-const requestJournalFaults = {
-  preparesWriter: () => false,
-  executesWriter: initializesRequestJournalWriter,
-};
 const combinedJournalFaults = {
   preparesWriter: (database, sql) => isCombinedJournal(database) &&
     (sql === 'PRAGMA main.journal_mode = wal' || sql === 'PRAGMA main.journal_mode'),
@@ -124,17 +114,13 @@ function failJournalInitialization(t, phase, closeFailures, points) {
 }
 
 // Install before the constructor captures its native close. Arm only the
-// original request writer selected by the WAL configuration.
-function failJournalClose(t, failure, points = requestJournalFaults) {
-  const exec = DatabaseSync.prototype.exec, close = DatabaseSync.prototype.close;
+// original combined writer selected by the WAL configuration.
+function failJournalClose(t, failure) {
+  const close = DatabaseSync.prototype.close;
   const databases = new Set(); let armed = false, calls = 0;
-  DatabaseSync.prototype.exec = function(sql) {
-    if (points.executesWriter(this, sql)) databases.add(this);
-    return Reflect.apply(exec, this, [sql]);
-  };
   const prepare = DatabaseSync.prototype.prepare;
   DatabaseSync.prototype.prepare = function(sql) {
-    if (points.preparesWriter(this, sql)) databases.add(this);
+    if (combinedJournalFaults.preparesWriter(this, sql)) databases.add(this);
     return Reflect.apply(prepare, this, [sql]);
   };
   DatabaseSync.prototype.close = function() {
@@ -142,32 +128,13 @@ function failJournalClose(t, failure, points = requestJournalFaults) {
     return Reflect.apply(close, this, []);
   };
   t.after(() => {
-    DatabaseSync.prototype.exec = exec; DatabaseSync.prototype.prepare = prepare;
+    DatabaseSync.prototype.prepare = prepare;
     DatabaseSync.prototype.close = close;
     for (const database of databases) if (database.isOpen) Reflect.apply(close, database, []);
   });
   return {arm() {assert.equal(databases.size, 1); armed = true;}, calls: () => calls,
     assertClosed() {for (const database of databases) assert.equal(database.isOpen, false);}};
 }
-
-test('request journal fences admission but retries a failed physical close',
-  async t => {
-    const root = fileURLToPath(new URL('../../_build/host-init/', import.meta.url));
-    await mkdir(root, {recursive: true});
-    const directory = await mkdtemp(join(root, 'request-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const failure = new Error('RequestJournalCloseFailure');
-    const fault = failJournalClose(t, failure);
-    const journal = openClientRequestJournal(directory);
-    fault.arm();
-    assert.throws(() => journal.close(), error => error === failure);
-    assert.throws(() => journal.lookupRunDefinition({}, {}, {}),
-      {code: 'ClientRequestJournalClosed'});
-    journal.close();
-    assert.equal(fault.calls(), 2);
-    journal.close();
-    assert.equal(fault.calls(), 2); fault.assertClosed();
-  });
 
 test('Checkpoint installation refuses non-string reviewer identities before key import', async () => {
   const {installRemoteCheckpoints} = await import('./fixtures/checkpoint-evidence.fixture.mjs');
@@ -543,48 +510,6 @@ test('Host shutdown retains a Store whose physical cleanup is pending',
       'journal', 'source', 'effect', 'store', 'store']);
   });
 
-test('real journal close failure retains only its Host cleanup owner',
-  async t => {
-    const root = fileURLToPath(new URL('../../_build/host-init/',
-      import.meta.url));
-    await mkdir(root, {recursive: true});
-    const directory = await mkdtemp(join(root, 'journal-close-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const injectedFailure = new Error('InjectedJournalCloseFailure');
-    const fault = failJournalClose(t, injectedFailure);
-    const journal = openClientRequestJournal(directory);
-    fault.arm();
-    const calls = [];
-    const shutdown = createInstalledHostShutdown({
-      stop: () => calls.push('stop'),
-      drain: () => calls.push('drain'),
-      retire: () => calls.push('retire'),
-      checkpoint: () => calls.push('checkpoint'),
-      journal: () => { calls.push('journal'); journal.close(); },
-      source: () => calls.push('source'),
-      effect: () => calls.push('effect'),
-      store: () => calls.push('store'),
-    });
-    let pending;
-    await assert.rejects(shutdown.close(), error => {
-      pending = error;
-      assert.equal(error.code, 'InstalledHostCleanupPending');
-      assert.equal(error.cleanupErrors[0].error, injectedFailure);
-      assert.deepEqual(error.cleanupHandle.status().pending, ['journal']);
-      return true;
-    });
-    assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
-      'journal', 'source', 'effect', 'store']);
-    assert.equal((await pending.cleanupHandle.retry()).storeCleanupPending,
-      false);
-    assert.deepEqual(shutdown.status().pending, []);
-    assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
-      'journal', 'source', 'effect', 'store', 'journal']);
-    assert.equal(fault.calls(), 2); fault.assertClosed();
-    const reopened = openClientRequestJournal(directory);
-    reopened.close();
-  });
-
 test('installed Host refuses requests after a failed physical close',
   async t => {
     const {openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
@@ -594,7 +519,7 @@ test('installed Host refuses requests after a failed physical close',
     const directory = await mkdtemp(join(root, 'host-close-'));
     t.after(() => rm(directory, {recursive: true, force: true}));
     const injectedFailure = new Error('InjectedHostJournalCloseFailure');
-    const fault = failJournalClose(t, injectedFailure, combinedJournalFaults);
+    const fault = failJournalClose(t, injectedFailure);
     const host = await openInstalledRemoteHttpHost({directory,
       authenticate: () => 'owner', authorization: journalAuthorization});
     fault.arm();
@@ -602,10 +527,13 @@ test('installed Host refuses requests after a failed physical close',
     await assert.rejects(host.close(), error => {
       pending = error;
       assert.equal(error.cleanupPending, true);
-      assert.ok(error.cleanupErrors.some(item =>
-        item.error === injectedFailure));
+      assert.ok(error.cleanupHandle.status().pending.includes('journal'));
+      assert.deepEqual(error.cleanupErrors.filter(({owner}) => owner === 'journal'),
+        [{owner: 'journal', error: injectedFailure}]);
       return true;
     });
+    const publication = join(directory, 'publication');
+    assertStoreOwnerHeld(publication);
     let status;
     let body;
     await host.handler({}, {writeHead(code) { status = code; },
@@ -614,7 +542,12 @@ test('installed Host refuses requests after a failed physical close',
     assert.deepEqual(JSON.parse(body), {code: 'ClientHostClosing'});
     assert.equal((await pending.cleanupHandle.retry()).storeCleanupPending,
       false);
-    assert.equal(fault.calls(), 2); fault.assertClosed();
+    assert.deepEqual(pending.cleanupHandle.status().pending, []);
+    assert.equal((await pending.cleanupHandle.retry()).storeCleanupPending, false);
+    await host.close();
+    assert.equal(fault.calls(), 2);
+    fault.assertClosed();
+    assertStoreOwnerAvailable(publication);
     const reopened = await openInstalledRemoteHttpHost({directory,
       authenticate: () => 'owner', authorization: journalAuthorization});
     await reopened.close();
@@ -873,7 +806,7 @@ for (const kind of ['frozen', 'undefined']) {
     const directory = await mkdtemp(join(root, 'combined-shutdown-'));
     t.after(() => rm(directory, {recursive: true, force: true}));
     const primary = kind === 'frozen' ? Object.freeze(new Error('CombinedJournalCloseFailed')) : undefined;
-    const fault = failJournalClose(t, primary, combinedJournalFaults);
+    const fault = failJournalClose(t, primary);
     const host = await openInstalledRemoteHttpHost({directory,
       authenticate: () => 'owner', authorization: journalAuthorization});
     t.after(() => host.close());
