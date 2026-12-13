@@ -9066,6 +9066,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    function finishCancellation(connection: WireConnection, ref: WireRunRef,
+      closedWaitingCheckpoint: boolean, pendingEffect?: EffectResumeTarget) {
+      dispatch.cancel(ref);
+      if (closedWaitingCheckpoint) queueSourceCaptureRetirement(ref);
+      if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, connection);
+    }
     const resultObservation = bindInstalledResultObservation(preparation, observation);
     const hostOperations = {
       ...connectionPorts,
@@ -9086,11 +9092,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             dispatch.operation(request.ref) === undefined,
-            (closedWaitingCheckpoint, pendingEffect) => {
-              dispatch.cancel(request.ref);
-              if (closedWaitingCheckpoint) queueSourceCaptureRetirement(request.ref);
-              if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, request.connection);
-            });
+            (closedWaitingCheckpoint, pendingEffect) =>
+              finishCancellation(request.connection, request.ref, closedWaitingCheckpoint, pendingEffect));
           if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
             const {ref, revision} = receipt.cancellation;
             observation?.emit('run', 'cancellation_requested', {ref, revision});
@@ -9109,7 +9112,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const retained = moon.clientBindNodeValuesRetainedRead(local.policy.original, fund.nested, fund.construction);
           return cancellation.cancelRequest(scope, request.requestId, fund, authorized, retained,
             (run, rows, live) => publication.observeRequestCancellationTerminal(run, rows, live, fund),
-            ref => {dispatch.cancel(ref);});
+            now(), ref => dispatch.operation(ref) === undefined,
+            (ref, closedWaitingCheckpoint, pendingEffect) =>
+              finishCancellation(request.connection, ref, closedWaitingCheckpoint, pendingEffect));
         } catch (cause) {failure = cause; throw cause;}
         finally {workspace.close(request, failure);}
       },

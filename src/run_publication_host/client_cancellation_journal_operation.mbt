@@ -272,10 +272,11 @@ pub fn client_cancellation_append_saved_physical_mutations(
 /// Return the exact address for a cancellation that needs a resume settlement.
 /// The address neither claims the continuation nor permits physical work.
 pub fn client_cancellation_pending_effect_target(
-  plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
+  saved : ClientLocalSavedRunOriginal,
+  action : ClientRunCancellationAction,
 ) -> (String, String, String, String)? {
-  guard plan.record.action == AcceptCancellation &&
-    plan.run.cancellable_checkpoint is Some(checkpoint) &&
+  guard action == AcceptCancellation &&
+    saved.cancellable_checkpoint is Some(checkpoint) &&
     checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     checkpoint.state.status == @publication.Resuming &&
     checkpoint.resume_intent is Some(intent) &&
@@ -283,7 +284,7 @@ pub fn client_cancellation_pending_effect_target(
     intent.generation == 0L else {
     return None
   }
-  let (_, run) = plan.run.run()
+  let (_, run) = saved.run()
   guard run.publication_binding is Some(store_binding) else { return None }
   Some(
     (
@@ -299,15 +300,16 @@ pub fn client_cancellation_pending_effect_target(
 /// Confirm the persisted pause under the same accepted cancellation Write.
 /// An approved Target with no resume claim can also exit inside this Write.
 pub fn client_cancel_paused_checkpoint(
-  plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
+  saved : ClientLocalSavedRunOriginal,
+  action : ClientRunCancellationAction,
+  cancellation_intent_cid : () -> String,
   at : String,
-  model_stop_confirmed : Bool,
+  model_stop_confirmed : () -> Bool,
 ) -> Result[
   (String, ClientJournalPhysicalExactRow?, Bool)?,
   ClientJournalEncodingIssue,
 ] {
-  let saved = plan.run
-  guard plan.record.action == AcceptCancellation &&
+  guard action == AcceptCancellation &&
     saved.cancellable_checkpoint is Some(checkpoint) else {
     return Ok(None)
   }
@@ -317,7 +319,7 @@ pub fn client_cancel_paused_checkpoint(
       checkpoint.state.status == @publication.WaitingCheckpoint &&
       (
         checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation ||
-        model_stop_confirmed
+        model_stop_confirmed()
       )
     ) else {
     return Ok(None)
@@ -350,7 +352,7 @@ pub fn client_cancel_paused_checkpoint(
       resume_intent: Some({
         state: @checkpoint.ResumeCompleted,
         generation: intent.generation + 1L,
-        claimant: client_cancellation_intent_cid(plan.record.identity),
+        claimant: cancellation_intent_cid(),
         lease_expires_ms: stopped_at,
       }),
     }
