@@ -64,7 +64,8 @@ DatabaseSync.prototype.exec = function(sql) {
   if (finalOperation) {
     faults++;
     if (loss === 'after-commit') originalExec.call(this, sql);
-    throw new Error('CANCELLATION_FINAL_COMMIT_REPLY_LOST');
+    throw Object.assign(new Error('CANCELLATION_FINAL_COMMIT_REPLY_LOST'),
+      {code: 'ClientCancellationRevisionConflict'});
   }
   return originalExec.call(this, sql);
 };
@@ -240,15 +241,16 @@ try {
       {flag: 'wx', mode: 0o600});
     // Select the original cancellation's final transaction, which writes all three rows.
     injectFinalCancellation = true;
+    const attemptRef = {operation: 'cancel', attemptId: 'lost-cancellation-invocation'};
     let failure, explanation;
-    try { await run.cancel({cancelId, expectedRevision: cancelRef.expectedRevision}); }
+    try { await run.cancel({cancelId, expectedRevision: cancelRef.expectedRevision, attemptId: attemptRef.attemptId}); }
     catch (error) {
-      failure = {code: error.code, cancelRef: error.cancelRef};
+      failure = {code: error.code, cancelRef: error.cancelRef, attemptRef: error.attemptRef};
       explanation = explainCancellation(error);
     }
     finally { injectFinalCancellation = false; }
     console.log('INSTALLED_CANCEL_PHASE', 'cancel-returned', failure?.code);
-    assert.deepEqual(failure, {code: 'CancellationUnknown', cancelRef});
+    assert.deepEqual(failure, {code: 'CancellationUnknown', cancelRef, attemptRef});
     assert.equal(faults, 1);
     const afterCancellationBeforeStop = await run.status();
     if (boundary === 'physical-start') {

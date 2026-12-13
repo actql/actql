@@ -38,7 +38,8 @@ for (const entrance of ['local', 'https']) {
         assert.equal(initial.status.status, 'running');
         assert.equal(initial.status.result_available, false);
         assert.equal(initial.status.control.physical_stop, 'unknown');
-        assert.deepEqual(initial.failure, {code: 'CancellationUnknown', cancelRef: initial.cancelRef});
+        assert.deepEqual(initial.failure, {code: 'CancellationUnknown', cancelRef: initial.cancelRef,
+          attemptRef: {operation: 'cancel', attemptId: 'lost-cancellation-invocation'}});
         assert.deepEqual(initial.explanation, {
           observation: 'outcome_unknown',
           summary: 'The Run cancellation outcome is unknown. The request may have been recorded.',
@@ -55,12 +56,16 @@ for (const entrance of ['local', 'https']) {
         assert.equal(initial.stopped.status, committed ? 'cancelled' : 'succeeded');
         assert.equal(initial.stopped.control.physical_stop, 'confirmed');
         assert.equal(initial.computes, committed ? 0 : 1);
-        assert.equal(initial.snapshot.issued, 1);
-        assert.equal(initial.snapshot.operations.length, 1);
-        assert.equal(initial.snapshot.requests[0].cancellation_requested, committed ? 1 : 0);
-        assert.equal(initial.snapshot.requests[0].observed_terminal_outcome, committed ? 'cancelled' : null);
-        assert.equal(initial.snapshot.operations[0].outcome_wire === null, !committed);
-        if (committed) assert.deepEqual(JSON.parse(initial.snapshot.operations[0].outcome_wire), expected.cancellation);
+        const issued = committed ? 1 : 0;
+        assert.deepEqual(initial.snapshot.issued, {revision: issued, body: String(issued)});
+        assert.equal(initial.snapshot.operations.length, issued);
+        assert.equal(initial.snapshot.originals.length, issued);
+        if (committed) {
+          const operation = JSON.parse(initial.snapshot.operations[0].body);
+          assert.equal(operation.action, 'accepted');
+          assert.equal(operation.cancel_id, initial.cancelRef.cancelId);
+          assert.equal(operation.observed_revision, String(expected.cancellation.revision));
+        }
         const restoredOutput = join(directory, 'restored.json');
         await invoke(directory, {directory, entrance, output: restoredOutput, phase: 'restored',
           boundary: 'physical-start', cancelRef: initial.cancelRef,

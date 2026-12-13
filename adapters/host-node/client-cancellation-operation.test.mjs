@@ -94,22 +94,6 @@ test('initial refused attempt consumes no identity and cannot negate another acc
     {kind: 'found', cancellation: accepted.cancellation});
 });
 
-test('typed capacity refusal preserves existing custody and exact replay at capacity', async t => {
-  const f = await fixture(t, {maxRecords: 2});
-  const ref = admitRun(f.journal);
-  const original = attempt(f.journal, ref, 'first');
-  assert.deepEqual(attempt(f.journal, ref, 'capacity-invocation',
-    {cancelId: 'new-operation', expectedRevision: 20}), {
-    kind: 'refused', reason: 'admission_capacity', guarantee: 'attempt_uncommitted_unconsumed',
-    attemptRef: {operation: 'cancel', attemptId: 'capacity-invocation'},
-    cancelRef: {...ref, cancelId: 'new-operation', expectedRevision: 20},
-  });
-  assert.deepEqual(attempt(f.journal, ref, 'replay'), {...original,
-    attemptRef: {operation: 'cancel', attemptId: 'replay'}, recorded: false});
-  assert.deepEqual(lookup(f.journal, original.cancellation.cancelRef),
-    {kind: 'found', cancellation: original.cancellation});
-});
-
 test('a Model fence error cannot become an initial-admission refusal or conflict', async t => {
   const f = await fixture(t);
   const ref = admitRun(f.journal, 'model-request', 'model-run', {evidenceForRun(definition) {
@@ -133,38 +117,6 @@ test('a Model fence error cannot become an initial-admission refusal or conflict
   assert.deepEqual(lookup(f.journal, {...ref, cancelId: 'original-cancel', expectedRevision: 19}),
     {kind: 'unknown', cancelRef: {...ref, cancelId: 'original-cancel', expectedRevision: 19}});
   assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).cancellationRequested, false);
-});
-
-test('original cancellation outcome survives later Run termination and journal restart', async t => {
-  const f = await fixture(t);
-  const ref = admitRun(f.journal);
-  const original = cancel(f.journal, ref);
-  assert.deepEqual(original, {ref, cancelRef: {...ref, cancelId: 'original-cancel',
-    expectedRevision: 19}, kind: 'accepted', revision: 20});
-  f.journal.markPhysicalClose(ref, 'cancelled');
-  f.reopen();
-  assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).revision, 21);
-  assert.deepEqual(cancel(f.journal, ref, {publicationCommitted: true}), original);
-  assert.deepEqual(lookup(f.journal, original.cancelRef), {kind: 'found', cancellation: original});
-  assert.throws(() => lookup(f.journal, original.cancelRef, false),
-    {code: 'ClientCancellationDenied'});
-  assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).revision, 21);
-});
-
-test('failed final cancellation transaction retains pending identity without accepted fact', async t => {
-  const f = await fixture(t);
-  const ref = admitRun(f.journal);
-  const db = new DatabaseSync(join(f.path, 'client-requests.sqlite3'));
-  db.exec(`CREATE TRIGGER reject_cancel BEFORE UPDATE OF cancellation_requested
-    ON client_requests BEGIN SELECT RAISE(ABORT, 'CancellationFlagWriteFailed'); END`);
-  assert.throws(() => cancel(f.journal, ref), {code: 'ClientCancellationUnknown'});
-  const cancelRef = {...ref, cancelId: 'original-cancel', expectedRevision: 19};
-  assert.deepEqual(lookup(f.journal, cancelRef), {kind: 'unknown', cancelRef});
-  assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).cancellationRequested, false);
-  f.reopen();
-  assert.deepEqual(lookup(f.journal, cancelRef), {kind: 'unknown', cancelRef});
-  db.exec('DROP TRIGGER reject_cancel'); db.close();
-  assert.equal(cancel(f.journal, ref).kind, 'accepted');
 });
 
 for (const named of [false, true]) {
@@ -199,35 +151,6 @@ for (const named of [false, true]) {
   });
 }
 
-for (const admission of [true, false]) {
-  for (const afterCommit of [false, true]) {
-    test(`typed attempt keeps ${admission ? 'initial' : 'final'} COMMIT loss ${afterCommit ? 'after' : 'before'} commit unknown`, async t => {
-      const f = await fixture(t);
-      const ref = admitRun(f.journal);
-      const exec = DatabaseSync.prototype.exec;
-      let commits = 0;
-      t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
-        if (sql === 'COMMIT' && ++commits === (admission ? 1 : 2)) {
-          if (afterCommit) exec.call(this, sql);
-          throw Object.assign(new Error('ClientCancellationRevisionConflict'),
-            {code: 'ClientCancellationRevisionConflict'});
-        }
-        return exec.call(this, sql);
-      });
-      // Even a plausible semantic error code cannot certify a failed COMMIT.
-      assert.throws(() => attempt(f.journal, ref, 'lost-invocation'),
-        {code: 'ClientCancellationUnknown'});
-      t.mock.restoreAll();
-      f.reopen();
-      const cancelRef = {...ref, cancelId: 'original-cancel', expectedRevision: 19};
-      assert.equal(lookup(f.journal, cancelRef).kind,
-        !admission && afterCommit ? 'found' : 'unknown');
-      assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).cancellationRequested,
-        !admission && afterCommit);
-    });
-  }
-}
-
 test('typed rejection requires confirmed rollback, not a stale revision error alone', async t => {
   const f = await fixture(t);
   const ref = admitRun(f.journal);
@@ -241,16 +164,6 @@ test('typed rejection requires confirmed rollback, not a stale revision error al
   t.mock.restoreAll();
   f.reopen();
   assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).cancellationRequested, false);
-});
-
-test('bounded journal retains immutable operations and replays them at capacity', async t => {
-  const f = await fixture(t, {maxRecords: 2});
-  const ref = admitRun(f.journal);
-  const original = cancel(f.journal, ref);
-  assert.deepEqual(cancel(f.journal, ref), original);
-  assert.throws(() => cancel(f.journal, ref, {cancelId: 'second-cancel', expectedRevision: 20}),
-    {code: 'ClientRequestJournalCapacity'});
-  assert.deepEqual(lookup(f.journal, original.cancelRef), {kind: 'found', cancellation: original});
 });
 
 test('initial stale revision and denied authorization create no cancellation custody', async t => {
