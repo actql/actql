@@ -1,290 +1,115 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, open, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
-import fs from 'node:fs';
-import {syncBuiltinESMExports} from 'node:module';
+import {mkdtemp, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
-import {createHash} from 'node:crypto';
-import {admitHostRootFormat} from './host-root-format.mjs';
-import {prepareOrdinaryLocalAccount} from './ordinary-local-account.mjs';
-import {createLocalResultAuthorization} from './local-result-authorization.mjs';
-import {openLocalPublicationStore, prepareLocalPublicationStoreOwnership,
-  closePreparedLocalPublicationStoreOwnership} from '../store-local/publication-store.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
+import test, {type TestContext} from 'node:test';
+import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 
-// Actual selected Common, with a test-only artifact locator when the sole
-// matching producer belongs to another checkout. Never a product override or
-// ordinary installed qualification. Store codec is an explicit test fixture;
-// file/format/exclusion/initialization operations below are the real owners.
-type Prepared = NonNullable<Awaited<ReturnType<typeof prepareOrdinaryLocalAccount>>>;
-type Subjects = Parameters<Prepared['adopt']>[1];
-type Selection = NonNullable<Parameters<typeof prepareOrdinaryLocalAccount>[0]['operatorAuthorization']>;
-type ResultRuntime = Parameters<typeof createLocalResultAuthorization>[0]['moon'];
-type Runtime = Parameters<Prepared['adopt']>[0] & ResultRuntime & Readonly<{
-  executionAuthorizationEvaluationJson(value: unknown): string;
-}>;
-type TestAuthorization = Selection & Readonly<{observe?: () => void}>;
-type AccountDocument = Readonly<{
-  bootstrap: Readonly<{profile_id: string}>;
-  entries: {operation: {any_of: string[]}; outcome: string}[];
-}>;
-type TestContext = import('node:test').TestContext;
-
-const runtime = process.env.ACTQL_TEST_COMMON_RUNTIME;
-const moon: Runtime = await import(runtime === undefined ? new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href
-  : pathToFileURL(runtime).href);
-const cid = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
-const scope = cid('ordinary local account fixture');
-const subjects: Subjects = {controlConnection: 'local-host', configuredConnections: ['local-files'],
-  modelTasks: [['provider', cid('registered Task')]], requestTarget: ['local-host', 'realization']};
-const facts = {principalId: 'person', resultName: 'answer', indexKey: {namespaceId: 'local',
-  authorityScopeCid: scope, runDefinitionCid: cid('Run fixture')}};
+type AccountDocument = {
+  bootstrap: {profile_id: string};
+  entries: {entry_id: string; outcome: string; resource: {any_of?: string[]; all?: boolean}}[];
+};
+const fixtureOptions = {mode: 'local', owner: 'local'} as const;
+const durableAccountFiles = ['source/account.json', 'state/account.json', 'state/initialization.json'];
 
 async function fixture(t: TestContext) {
-  const parent = await mkdtemp(join(tmpdir(), 'actql-standard-account-'));
-  const root = join(parent, 'host');
-  let ownership: Awaited<ReturnType<typeof prepareLocalPublicationStoreOwnership>> | undefined,
-    store: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined,
-    prepared: Awaited<ReturnType<typeof prepareOrdinaryLocalAccount<TestAuthorization>>>,
-    creation: Awaited<ReturnType<typeof admitHostRootFormat>>;
-  const close = async () => {
-    if (store !== undefined) {await store.close(); store = undefined;}
-    if (ownership !== undefined) {
-      assert.equal((await closePreparedLocalPublicationStoreOwnership(ownership)).pending, false);
-      ownership = undefined;
-    }
-  };
-  t.after(async () => {await close(); await rm(parent, {recursive: true, force: true});});
-  const start = async (authorization?: TestAuthorization, requestedSubjects = subjects, prepareBeforeStore = false) => {
-    creation = await admitHostRootFormat(root);
-    ownership = await prepareLocalPublicationStoreOwnership(join(root, 'publication'));
-    prepared = await prepareOrdinaryLocalAccount({root, principal: 'person', preparedOriginal: ownership,
-      rootCreation: creation, operatorAuthorization: authorization});
-    const installation = prepareBeforeStore ? await prepared!.installationOriginals(moon, requestedSubjects) : undefined;
-    if (installation?.journalStartupKind === 'fresh') {
-      await assert.rejects(stat(join(root, 'publication', 'store.json')), {code: 'ENOENT'});
-      assert.deepEqual(JSON.parse(await readFile(join(root, 'host-format.json'), 'utf8')), {
-        version: 'actql-local-host-root/0.1', isolation: 'execution-namespace'});
-      await assert.rejects(prepared!.installationOriginals(moon, {...requestedSubjects}),
-        {code: 'LocalAccountInitializationChanged'});
-    }
-    store = await openLocalPublicationStore({directory: join(root, 'publication'),
-      storeAuthorityCid: cid(root), capacityBytes: 1024 * 1024, maxObjectBytes: 65536,
-      maxObjects: 100, maxContractNodes: 4096, maxContractDepth: 64},
-    createPublicationContractControlFixture(), undefined, undefined, ownership);
-    const authorized = await prepared?.adopt(moon, requestedSubjects, store);
-    if (installation !== undefined) assert.strictEqual(prepared!.journalInstallationOriginals(store), installation);
-    return authorized;
-  };
-  return {root, start, close, marker: join(root, 'host-format.json'),
-    journalOriginals() {
-      assert(prepared && store);
-      assert.throws(() => prepared!.journalInstallationOriginals({...store!}),
-        {code: 'LocalAccountJournalOriginalUnavailable'});
-      return prepared.journalInstallationOriginals(store);
-    },
-    config: join(root, 'account', 'account.json'), intent: join(root, 'account-initialization.json'),
-    initialize: async () => {
-      creation = await admitHostRootFormat(root);
-      ownership = await prepareLocalPublicationStoreOwnership(join(root, 'publication'));
-      prepared = await prepareOrdinaryLocalAccount({root, principal: 'person', preparedOriginal: ownership,
-        rootCreation: creation});
-    },
-  };
+  const directory = await mkdtemp(join(tmpdir(), 'actql-standard-account-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  return {directory, originals: () =>
+    Promise.all(durableAccountFiles.map(name => readFile(join(directory, name))))};
 }
 
-test('ordinary Local durably adopts the actual standard profile and reopens without regrant', async t => {
-  const f = await fixture(t);
-  const authorization = await f.start();
-  const config = await readFile(f.config), intent = await readFile(f.intent), marker = await readFile(f.marker);
-  assert.equal((await stat(f.config)).mode & 0o777, 0o600);
-  const parsed = JSON.parse(config as unknown as string) as AccountDocument;
-  assert.equal(parsed.bootstrap.profile_id, 'actql-local-standard');
-  const authorize = createLocalResultAuthorization({moon, authorization,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope});
-  assert.equal(await authorize(facts), true);
-  await f.close();
-  const reopened = await f.start();
-  assert.equal(reopened!.accountConfig, authorization!.accountConfig);
-  assert.deepEqual(await readFile(f.config), config);
-  assert.deepEqual(await readFile(f.intent), intent);
-  assert.deepEqual(await readFile(f.marker), marker);
-  await assert.rejects(stat(join(f.root, 'reviewer.pem')), {code: 'ENOENT'});
-});
+for (const diagnostics of [false, true]) {
+  test(`standard Local retains its original Account and observes a live Result denial${diagnostics ? ' with diagnostics' : ''}`, async t => {
+    const {directory, originals} = await fixture(t);
+    const liveAccount = join(directory, 'account', 'account.json');
+    const notices: string[] = [];
+    const open = () => connectEmbeddedLocal({...fixtureOptions, installation: {directory,
+      ...(diagnostics ? {authorization: {observe: (name: string) => {notices.push(name);}}} : {})}});
+    let client = await open();
+    try {
+      const run = await client.startSource('SELECT 7 AS id |> RESULT answer;', {format: 'aql'});
+      assert.equal((await run.wait({signal: AbortSignal.timeout(10_000)})).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), [{id: 7}]);
+      const original = await originals();
+      const allowed = await readFile(liveAccount, 'utf8');
+      assert.equal((await stat(liveAccount)).mode & 0o777, 0o600);
+      const account = JSON.parse(allowed) as AccountDocument;
+      assert.equal(account.bootstrap.profile_id, 'actql-local-standard');
+      const resultRead = account.entries.find(entry => entry.entry_id === 'local-result-read');
+      assert.ok(resultRead);
+      resultRead.outcome = 'deny';
+      resultRead.resource = {any_of: ['result/answer']};
+      const denied = JSON.stringify(account);
+      const beforeDenial = notices.length;
+      await writeFile(liveAccount, denied);
+      await assert.rejects(run.result('answer').all(), {code: 'ResultAccessDenied'});
+      assert.equal(notices.length, beforeDenial);
+      assert.deepEqual(await originals(), original);
+      await client.close();
 
-test('ordinary Local prepares one immutable installation Account before Publisher adoption', async t => {
-  const f = await fixture(t);
-  await f.start(undefined, subjects, true);
-  const initial = f.journalOriginals();
-  assert.equal(initial.journalStartupKind, 'fresh');
-  const document = JSON.parse(initial.accountOriginal) as AccountDocument;
-  for (const entry of document.entries) if (entry.operation.any_of.includes('read')) entry.outcome = 'deny';
-  const restricted = JSON.stringify(document);
-  await writeFile(f.config, restricted);
-  await f.close();
-  const reopened = await f.start(undefined, subjects, true);
-  const retained = f.journalOriginals();
-  assert.equal(retained.journalStartupKind, 'retained');
-  assert.equal(retained.accountOriginal, initial.accountOriginal);
-  assert.equal(retained.settingsOriginal, initial.settingsOriginal);
-  assert.equal(await createLocalResultAuthorization({moon, authorization: reopened,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope})(facts), false);
-  assert.equal(await readFile(f.config, 'utf8'), restricted);
-});
+      client = await open();
+      const reopened = await client.attach(run.ref);
+      assert.deepEqual(reopened.ref, run.ref);
+      await assert.rejects(reopened.result('answer').all(), {code: 'ResultAccessDenied'});
+      assert.equal(await readFile(liveAccount, 'utf8'), denied);
+      assert.deepEqual(await originals(), original);
+      await writeFile(liveAccount, allowed);
+      assert.deepEqual(await reopened.result('answer').all(), [{id: 7}]);
+      await assert.rejects(stat(join(directory, 'reviewer.pem')), {code: 'ENOENT'});
+    } finally {await client.close();}
+  });
+}
 
-test('ordinary Local invalid Account subject preserves intent without publishing a partial configuration', async t => {
-  const f = await fixture(t);
-  const selected: Subjects = {controlConnection: 'local-host', modelTasks: [],
-    configuredConnections: ['']};
-  await assert.rejects(f.start(undefined, selected), {code: 'MoonBitHostFailure'});
-  assert.ok((await readFile(f.intent)).length > 0);
-  await assert.rejects(stat(f.config), {code: 'ENOENT'});
-  await assert.rejects(stat(join(f.root, 'account', 'bootstrap.json')), {code: 'ENOENT'});
-  await f.close();
-});
-
-test('ordinary Local preserves current Deny on the same Host and after reopening', async t => {
-  const f = await fixture(t);
-  const authorization = await f.start();
-  const authorize = createLocalResultAuthorization({moon, authorization,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope});
-  assert.equal(await authorize(facts), true);
-  const config = JSON.parse(await readFile(f.config, 'utf8')) as AccountDocument;
-  for (const entry of config.entries) if (entry.operation.any_of.includes('read')) entry.outcome = 'deny';
-  const restricted = JSON.stringify(config);
-  await writeFile(f.config, restricted);
-  assert.equal(await authorize(facts), false);
-  await f.close();
-  const reopened = await f.start();
-  assert.equal(await createLocalResultAuthorization({moon, authorization: reopened,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope})(facts), false);
-  assert.equal(await readFile(f.config, 'utf8'), restricted);
-});
-
-test('ordinary Local retains its installation originals separately from current Account restrictions', async t => {
-  const f = await fixture(t);
-  const initial = await f.start();
-  const original = f.journalOriginals();
-  assert.equal(f.journalOriginals(), original);
-  assert.equal(original.accountOriginal, await readFile(f.config, 'utf8'));
-  assert.equal(original.settingsOriginal, await readFile(join(f.root, 'account', 'bootstrap.json'), 'utf8'));
-  const selected = JSON.parse(moon.executionAuthorizationAccountJson(original.account));
-  const config = JSON.parse(original.accountOriginal) as AccountDocument;
-  for (const entry of config.entries) if (entry.operation.any_of.includes('read')) entry.outcome = 'deny';
-  const restricted = JSON.stringify(config);
-  await writeFile(f.config, restricted);
-  assert.equal(await createLocalResultAuthorization({moon, authorization: initial,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope})(facts), false);
-  await f.close();
-
-  const reopened = await f.start();
-  const cold = f.journalOriginals();
-  assert.equal(cold.accountOriginal, original.accountOriginal);
-  assert.equal(cold.settingsOriginal, original.settingsOriginal);
-  assert.deepEqual(JSON.parse(moon.executionAuthorizationAccountJson(cold.account)), selected);
-  assert.equal(await createLocalResultAuthorization({moon, authorization: reopened,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope})(facts), false);
-  assert.equal(await readFile(f.config, 'utf8'), restricted);
-});
-
-test('diagnostic-only authorization preserves standard bootstrap and current Deny', async t => {
-  const f = await fixture(t);
-  let observations = 0;
-  const observe = () => { observations++; };
-  const authorization = await f.start({observe});
-  assert.equal(authorization!.observe, observe);
-  assert.equal(authorization!.accountConfig, f.config);
-  assert.equal(JSON.parse(await readFile(f.config, 'utf8')).bootstrap.profile_id,
-    'actql-local-standard');
-  const authorize = createLocalResultAuthorization({moon, authorization,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope});
-  assert.equal(await authorize(facts), true);
-  const restricted = JSON.parse(await readFile(f.config, 'utf8')) as AccountDocument;
-  for (const entry of restricted.entries) {
-    if (entry.operation.any_of.includes('read')) entry.outcome = 'deny';
+test('standard Local rejects an invalid Account subject before publishing an Account', async t => {
+  const {directory} = await fixture(t);
+  const journal = prepareOrdinaryHostJournal({host: {}, installation: {root: directory}, generation: {}});
+  try {
+    await assert.rejects(journal.openCanonicalValuesInstallation({
+      directory: join(directory, 'publication'), capacityBytes: 65536, maxObjects: 8,
+      maxObjectBytes: 4096, maxContractNodes: 100, maxContractDepth: 10,
+    }, {profile: 'standard', principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+      moon: moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'],
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [''], modelTasks: []}}),
+    {code: 'MoonBitHostFailure'});
+  } finally {assert.equal((await journal.close()).pending, false);}
+  for (const path of ['source/account.json', 'account/account.json', 'state/client.sqlite3']) {
+    await assert.rejects(stat(join(directory, path)), {code: 'ENOENT'});
   }
-  await writeFile(f.config, JSON.stringify(restricted));
-  assert.equal(await authorize(facts), false,
-    'Diagnostic delivery cannot preserve an earlier Allow after Account changes');
-  assert.equal(observations, 0, 'Account checks do not fabricate diagnostic delivery');
-  await f.close();
-  const reopened = await f.start({observe});
-  assert.equal(reopened!.observe, observe);
-  assert.deepEqual(JSON.parse(await readFile(f.config, 'utf8')), restricted,
-    'Reopening with diagnostics must not regrant the standard Account');
-  assert.equal(await createLocalResultAuthorization({moon, authorization: reopened,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope})(facts), false);
 });
 
-test('ordinary Local explicit Account selection replaces bootstrap without materialization', async t => {
-  const f = await fixture(t);
-  assert.equal(await f.start({accountConfiguration: '{invalid explicit Account'}), undefined);
-  await assert.rejects(stat(f.intent), {code: 'ENOENT'});
-  await assert.rejects(stat(f.config), {code: 'ENOENT'});
-  assert.deepEqual(JSON.parse(await readFile(f.marker) as unknown as string), {
-    version: 'actql-local-host-root/0.1', isolation: 'execution-namespace'});
+test('invalid explicit Account configuration does not create a default Account', async t => {
+  const {directory} = await fixture(t);
+  await assert.rejects(connectEmbeddedLocal({...fixtureOptions, installation: {directory,
+    authorization: {accountConfiguration: '{invalid explicit Account'}}}),
+  SyntaxError);
+  for (const path of ['source/account.json', 'account/account.json', 'state/client.sqlite3']) {
+    await assert.rejects(stat(join(directory, path)), {code: 'ENOENT'});
+  }
 });
 
-test('ordinary Local retains a same pending intent across unrelated initialization failure', async t => {
-  const f = await fixture(t);
-  await f.initialize();
-  const intent = await readFile(f.intent);
-  const record = JSON.parse(intent.toString('utf8'));
-  assert.equal(record.version, 'actql-local-account-initialization/0.1');
-  assert.equal(record.principal, 'person');
-  assert.deepEqual(Object.keys(record).sort(), ['account_id', 'principal', 'record_id', 'version']);
-  await assert.rejects(readFile(f.config), {code: 'ENOENT'});
-  await f.close();
-  await f.start();
-  assert.deepEqual(await readFile(f.intent), intent);
-});
-
-test('ordinary Local confirms the same adoption after an uncertain directory commit', async t => {
-  const f = await fixture(t);
-  const original = fs.promises.open;
-  const originalRename = fs.promises.rename;
-  let injected = false, adoptionRenamed = false;
-  fs.promises.rename = async function(from, to) {
-    const result = await Reflect.apply(originalRename, this, [from, to]);
-    if (to === f.marker) adoptionRenamed = true;
-    return result;
-  };
-  fs.promises.open = async function(path, flags, ...args) {
-    const handle: Awaited<ReturnType<typeof open>> = await Reflect.apply(original, this, [path, flags, ...args]);
-    if (adoptionRenamed && path === f.root && flags === 0 && !injected) {
-      handle.sync = async function() {
-        injected = true;
-        throw Object.assign(new Error('uncertain adoption directory commit'), {code: 'EIO'});
-      };
-    }
-    return handle;
-  };
-  syncBuiltinESMExports();
-  try {await assert.rejects(f.start(), {code: 'EIO'});}
-  finally {fs.promises.open = original; fs.promises.rename = originalRename; syncBuiltinESMExports();}
-  assert.equal(injected, true);
-  const config = await readFile(f.config), marker = await readFile(f.marker);
-  await f.close();
-  await f.start();
-  assert.deepEqual(await readFile(f.config), config);
-  assert.deepEqual(await readFile(f.marker), marker);
-});
-
-test('ordinary Local partial materialization never restores a missing configuration', async t => {
-  const f = await fixture(t);
-  const original = fs.promises.rename;
-  fs.promises.rename = async function(from, to) {
-    if (to === f.marker) throw Object.assign(new Error('interrupted initial adoption'), {code: 'EIO'});
-    return Reflect.apply(original, this, [from, to]);
-  };
-  syncBuiltinESMExports();
-  try {await assert.rejects(f.start(), {code: 'EIO'});}
-  finally {fs.promises.rename = original; syncBuiltinESMExports();}
-  await f.close();
-  await rename(f.config, f.config + '.test-owned-original');
-  await assert.rejects(f.start(), {code: 'LocalAccountAdoptedStateMissing'});
-  await assert.rejects(stat(f.config), {code: 'ENOENT'});
+test('standard Local does not recreate a missing original Account after adoption', async t => {
+  const {directory, originals} = await fixture(t);
+  const open = () => connectEmbeddedLocal({...fixtureOptions, installation: {directory}});
+  const first = await open();
+  await first.close();
+  const original = await originals();
+  const account = join(directory, 'account', 'account.json');
+  const parked = account + '.test-original';
+  const live = await readFile(account);
+  await rename(account, parked);
+  await assert.rejects(open(), error => {
+    const failure = error as {code?: string; primaryFailure?: {code?: string}};
+    return failure.code === 'InstalledHostInitializationFailed' &&
+      failure.primaryFailure?.code === 'LocalAccountJournalOriginalUnavailable';
+  });
+  await assert.rejects(stat(account), {code: 'ENOENT'});
+  assert.deepEqual(await readFile(parked), live);
+  assert.deepEqual(await originals(), original);
+  await rename(parked, account);
+  const restored = await open();
+  await restored.close();
+  assert.deepEqual(await originals(), original);
 });
