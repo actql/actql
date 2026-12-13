@@ -1,26 +1,36 @@
 import assert from 'node:assert/strict';
+import {lstatSync} from 'node:fs';
+import {throwSqliteInitializationFailure} from '../../host-common/sqlite-transaction.mjs';
 import {snapshotJournalConfiguration} from '../client-request-journal-format.mjs';
 import {createJournalObservationConnection, createJournalPrimaryConnection}
   from '../client-request-journal-sql.mjs';
 
 export type CombinedSqliteTestOptions = NonNullable<Parameters<typeof snapshotJournalConfiguration>[1]>;
 
-export function openCombinedSqliteTestJournal(path: string, selected: CombinedSqliteTestOptions) {
+export function openCombinedSqliteTestJournal(path: string, selected: CombinedSqliteTestOptions,
+  kind: 'fresh' | 'existing' = 'fresh') {
   const configuration = snapshotJournalConfiguration(path, selected);
   const {maxDatabaseBytes, primarySqlLimits, primaryExecutionLimits, walFrames} = configuration;
   assert(maxDatabaseBytes !== undefined && primarySqlLimits && primaryExecutionLimits && walFrames);
   const primary = createJournalPrimaryConnection(path, configuration.primaryCurrent);
   let store: ReturnType<typeof primary.openStore>;
   try {
-    store = primary.openStore({
-      file: primary.selectFreshFile(), maxDatabaseBytes, limits: primarySqlLimits,
-      executionLimits: primaryExecutionLimits, walFrames,
-      selection: {role: 'combined', kind: 'fresh', profile: {maxReservations: 4n},
-        seed(rows) { rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null}); }},
-    });
+    const extent = {maxDatabaseBytes, limits: primarySqlLimits, executionLimits: primaryExecutionLimits, walFrames};
+    const profile = {maxReservations: 4n};
+    if (kind === 'fresh') {
+      store = primary.openStore({...extent, file: primary.selectFreshFile(),
+        selection: {role: 'combined', kind, profile,
+          seed(rows) { rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null}); }}});
+    } else {
+      const stat = lstatSync(path, {bigint: true});
+      store = primary.openStore({...extent, file: {device: stat.dev, inode: stat.ino},
+        selection: {role: 'combined', kind, profile}, inspection: {
+          maxSourceBytes: configuration.inspectionBytes, validateSource: () => true,
+          unavailableCode: 'ClientRequestJournalInspectionUnavailable',
+        }});
+    }
   } catch (cause) {
-    primary.close();
-    throw cause;
+    throwSqliteInitializationFailure(primary, cause, 'client-request-journal');
   }
   const physical = primary.physicalOriginal;
   assert(physical);
