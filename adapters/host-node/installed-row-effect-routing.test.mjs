@@ -12,6 +12,7 @@ import * as commonMoon from '../../_build/js/release/build/connectors_builtin_no
 import {createInstalledRowEffect, composeInstalledRowEffectOwners,
   retainInstalledRowEffectAdapter} from './installed-row-effect.mjs';
 import {installedEffectFor} from './installed-effect-inventory.mjs';
+import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPreview} from './installed-row-effect-preview.mjs';
 import {runtimePair, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
@@ -597,4 +598,66 @@ test('actual Salesforce installation second projection preserves the same regist
   composeInstalledRowEffectOwners([selected,f.effects[1]],f.descriptors,'{}')
     .assertPrepared({moon:f.moon,compilation:program});
   assert.deepEqual(f.calls,[]);
+});
+
+
+test('out-of-order Catalog refreshes preserve their exact dispatch originals', async () => {
+  const member = {kind: 'create', mapping: {}};
+  const original = {observation: 'original'};
+  const later = {observation: 'later'};
+  const firstCatalog = Promise.withResolvers();
+  const requests = [];
+  let refreshes = 0;
+  const owned = {recheckRequests({current}) {requests.push(current);}};
+  const route = createInstalledRowEffectPhysicalRoute({
+    moon: {async clientReadEffectTargetMembers(count, next, approve, read) {
+      assert.equal(count, 1);
+      await read(next(0), await approve(next(0), 0), 0);
+    }},
+    fail(code) {throw Object.assign(new Error(code), {code});},
+    ownerOf() {return {installed: [member.mapping], owned,
+      site: {issueEffectGrant() {return {};}}};},
+    recipeOf: () => undefined,
+    guarded: () => false,
+    describeMember: () => ++refreshes === 1 ? firstCatalog.promise : later,
+    resourceFields: () => ({}),
+    checkRows: () => {},
+    admitCapability: () => ({identity: 'capability'}),
+    routeOf: () => 'route',
+    commitDecisions: () => new Map(),
+    admitCommittedRow: () => undefined,
+    scopeKey: () => 'scope',
+    admitRow: () => ({}),
+    installedEffectWriteOperation: () => 'create',
+  })({
+    members: [member], entries: [[{requestCid: 'request'}]],
+    previewRows: [[{}]], dispatchIndexes: [[0]], dispatches: ['dispatch'],
+    subjectCid: 'subject', applyPreview: {},
+  });
+  const preflight = {observedRows: []};
+  const pending = route.current({preflight});
+  const second = await route.current({preflight});
+  firstCatalog.resolve(original);
+  const first = await pending;
+  assert.deepEqual(requests, [later, original]);
+  assert.notEqual(first, second);
+  assert.deepEqual(first.capabilities, second.capabilities);
+
+  const claim = {scope: {}, locator: {}, key: {}, basis: {}, intentFingerprintCid: 'intent',
+    canonicalRequestCid: 'request'};
+  const dispatch = route.prepareDirectDispatch({members: [{claims: [claim]}],
+    subjectCid: 'subject', decisions: []});
+  const examined = [];
+  const row = dispatch(async work => {
+    examined.push(work.requestCid);
+    return {claimed: true};
+  });
+  await assert.rejects(row({memberIndex: 0, rowIndex: 0, claim, currentPreflight: {...second}}),
+    {code: 'InvalidInstalledRowEffectRoute'});
+  assert.deepEqual(examined, []);
+  assert.deepEqual(await row({memberIndex: 0, rowIndex: 0, claim, currentPreflight: second}),
+    {claimed: true});
+  assert.deepEqual(requests, [later, original, later]);
+  assert.deepEqual(examined, ['request']);
+  assert.equal(route.retire(), true);
 });

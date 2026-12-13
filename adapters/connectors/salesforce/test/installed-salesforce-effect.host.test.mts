@@ -1241,69 +1241,24 @@ for (const changed of ['Mapping', 'Site generation', 'runtime'] as const) {
   });
 }
 
-test('out-of-order Catalog refreshes preserve the exact dispatch original and frontier', async t => {
+test('the combined Effect dispatcher uses the original current and frontier', async t => {
   const x = await setup(t, {commit: 'allow'});
-  const rechecks: unknown[] = [];
-  const firstEntered = Promise.withResolvers<void>();
-  const firstReleased = Promise.withResolvers<void>();
-  t.after(() => firstReleased.resolve());
-  let blockNextResolution = false;
   let resolutions = 0;
   let checkedDispatch = false;
-  let dispatchCatalog: unknown;
   const resolveSecret = x.installation.options.resolveSecret;
-  const loadOptions: NonNullable<RemoteOptions['loadOptions']> = {
-    salesforceMoon: Object.freeze({...salesforceMoon,
-      salesforceRecheckSingleWriteRequest(request: unknown, observation: unknown) {
-        rechecks.push(observation);
-        return salesforceMoon.salesforceRecheckSingleWriteRequest(request, observation);
-      }}),
-    async resolveSecret(...args) {
-      resolutions++;
-      if (blockNextResolution) {
-        blockNextResolution = false;
-        firstEntered.resolve();
-        await firstReleased.promise;
-      }
-      return Reflect.apply(resolveSecret, x.installation.options, args);
-    },
-  };
   const host = await remoteHost(t, x.installation, x.directory, {
-    configuration: x.configuration, loadOptions, instrument: {hooks: hooks => ({
+    configuration: x.configuration,
+    loadOptions: {async resolveSecret(...args) {
+      resolutions++;
+      return Reflect.apply(resolveSecret, x.installation.options, args);
+    }},
+    instrument: {hooks: hooks => ({
       ...hooks,
       async prepareCaptured(facts) {
         const stage = await hooks.prepareCaptured(facts);
-        assert.ok(stage?.prepareDirectDispatch && stage.apply.refreshPreflight);
-        const refresh = stage.apply.refreshPreflight;
+        assert.ok(stage?.prepareDirectDispatch);
         const prepare = stage.prepareDirectDispatch;
-        return {...stage, apply: {...stage.apply, async refreshPreflight(input) {
-          rechecks.length = 0;
-          blockNextResolution = true;
-          const first = Promise.allSettled([refresh(input)]);
-          try {
-            await firstEntered.promise;
-            const second = await refresh(input);
-            assert.ok(second);
-            dispatchCatalog = rechecks.at(-1);
-            assert.ok(dispatchCatalog);
-            assert.equal(writesOf(x.installation.org).length, 0);
-            rechecks.length = 0;
-            firstReleased.resolve();
-            const [completed] = await first;
-            assert.equal(completed.status, 'fulfilled');
-            const original = completed.value;
-            assert.ok(original);
-            const laterCatalog = rechecks.at(-1);
-            assert.ok(laterCatalog);
-            assert.notEqual(laterCatalog, dispatchCatalog);
-            assert.deepEqual(original.capabilities, second.capabilities);
-            rechecks.length = 0;
-            return second;
-          } finally {
-            firstReleased.resolve();
-            await first;
-          }
-        }}, prepareDirectDispatch(binding) {
+        return {...stage, prepareDirectDispatch(binding) {
           const dispatch = prepare(binding);
           return callback => {
             const run = dispatch(callback);
@@ -1327,11 +1282,10 @@ test('out-of-order Catalog refreshes preserve the exact dispatch original and fr
   const client = await host.as('owner-token');
   const run = await client.startSource(x.program, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'original-refresh-and-frontier'})});
-  assert.equal((await run.wait({until: new Date(Date.now() + 15_000).toISOString()})).status, 'succeeded');
+  const state = await run.wait({signal: AbortSignal.timeout(15_000)});
+  assert.equal(state.status, 'succeeded');
   assert.equal(checkedDispatch, true);
   assert.equal(writesOf(x.installation.org).length, ids.length);
-  assert.ok(rechecks.length >= ids.length);
-  assert.ok(rechecks.every(observation => observation === dispatchCatalog));
 });
 
 type IssuedCommitDecisions = readonly Awaited<ReturnType<typeof requireAuthorizedDispatch>>[];
