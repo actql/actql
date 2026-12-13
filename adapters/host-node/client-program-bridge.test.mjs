@@ -2012,8 +2012,13 @@ test('public Values submit computes and reads its real Local Result', async () =
   const original = await createOwnedScratch({parent: scratch.pathname,
     prefix: 'result-', label: 'original public Values restart'});
   const {prepareSourceNodeClient} = await import('./fixtures/source-node-client.mjs');
-  const {open: openLocal} = await prepareSourceNodeClient();
-  const open = () => openLocal({stateDir: original.path});
+  const {createHostObservationConnection} = await import('../../packages/local-node/observation.mjs');
+  const {open: openLocal} = await prepareSourceNodeClient({duckdb: false});
+  const records = [];
+  const open = () => openLocal({stateDir: original.path, installation: {
+    observation: createHostObservationConnection({include: ['run', 'compute'],
+      correlation: {include: ['run', 'task']}, deliver: record => {records.push(record);}}),
+  }});
   const first = await open();
   let ref, submissionRef;
   try {
@@ -2026,6 +2031,9 @@ test('public Values submit computes and reads its real Local Result', async () =
       assert.equal(run.profile.durability, 'durable');
       assert.equal((await run.wait()).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), expected);
+      const repeated = await first.startSource(document, {format: 'json', submissionRef});
+      assert.deepEqual(repeated.ref, ref);
+      assert.equal((await repeated.wait()).status, 'succeeded');
     } finally {globalThis.fetch = transport;}
   } finally {await first.close();}
 
@@ -2085,6 +2093,11 @@ test('public Values submit computes and reads its real Local Result', async () =
     assert.equal(cancelled.record.state, 'cancelled');
     assert.equal((await run.status()).status, 'succeeded');
   } finally {await reopened.close();}
+  const events = records.filter(record => record.attributes['actql.run.definition_cid'] === ref.runDefinitionCid)
+    .map(record => record.event);
+  assert.equal(events.filter(event => event === 'definition_admitted').length, 1);
+  assert.equal(events.filter(event => event === 'task_started').length, 1);
+  assert.equal(events.filter(event => event === 'task_completed').length, 1);
   original.passed();
 });
 const runChildWithLiveSite = (script, input) => new Promise((resolve,

@@ -130,6 +130,13 @@
       "writeOwner": "select_client_local_journal_adoption",
       "writeBoundary": "initial journal write, insert once"
     },
+    "contentEvidenceStartup": {
+      "store": "journal",
+      "namespace": "client_content_evidence_startup",
+      "key": "pending",
+      "bodyBytes": 32,
+      "writeBoundary": "insert in Node Journal genesis, delete after the evidence key and binding are durable"
+    },
     "settings": {
       "store": "journal",
       "namespace": "client_local_settings",

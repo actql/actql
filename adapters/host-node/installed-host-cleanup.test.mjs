@@ -13,7 +13,8 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteContentEvidenceStartup, localSqliteFormat} from
+  '../store-local/local-sqlite-format.generated.mjs';
 import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from
   '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {createInstalledHostShutdown,
@@ -302,27 +303,50 @@ for (const [phase, closeFailures] of [
       await reopened.close();
       await reopened.close();
     } else {
-      // A failed first initialization cannot turn its incomplete root
-      // into a fresh installation. After the COMMIT response is lost,
-      // the catalog exists, but the original evidence key was never issued.
+      // A failed first initialization cannot replace its original database.
+      // An acknowledged schema rollback and a lost COMMIT response leave different originals.
       const databasePath = join(directory, 'state', 'client.sqlite3');
       const keyPath = join(directory, 'checkpoints', 'private-evidence.key');
+      const bindingPath = join(directory, 'checkpoints', 'private-evidence-binding');
+      const {namespace, key, bodyBytes} = localSqliteContentEvidenceStartup;
+      function readStartupRecord(database) {
+        return database.prepare(localSqliteFormat.observeSingletonRecord).get(namespace, key);
+      }
       const database = new DatabaseSync(databasePath, {readOnly: true});
       try {
         const row = database.prepare("SELECT name FROM sqlite_schema WHERE name = 'actql_records'").get();
         assert.equal(row?.name, phase === 'commit' ? 'actql_records' : undefined);
+        if (phase === 'commit') assert.equal(readStartupRecord(database)?.body_bytes, bodyBytes);
       } finally {
         database.close();
       }
-      const original = await readFile(databasePath);
       await assert.rejects(fsPromises.access(keyPath), {code: 'ENOENT'});
+      await assert.rejects(fsPromises.access(bindingPath), {code: 'ENOENT'});
       if (phase === 'commit') {
-        await assert.rejects(openInstalledRemoteHttpHost(options), {code: 'PrivateEvidenceKeyUnavailable'});
+        const original = await fsPromises.stat(databasePath);
+        const reopened = await openInstalledRemoteHttpHost(options);
+        try {
+          const retained = await fsPromises.stat(databasePath);
+          assert.equal(retained.dev, original.dev);
+          assert.equal(retained.ino, original.ino);
+          assert.equal((await fsPromises.stat(keyPath)).size, 32);
+          await fsPromises.access(bindingPath);
+          const observed = new DatabaseSync(databasePath, {readOnly: true});
+          try {
+            assert.equal(readStartupRecord(observed), undefined);
+          } finally {
+            observed.close();
+          }
+        } finally {
+          await reopened.close();
+        }
       } else {
+        const original = await readFile(databasePath);
         await assert.rejects(openInstalledRemoteHttpHost(options));
+        assert.deepEqual(await readFile(databasePath), original);
+        await assert.rejects(fsPromises.access(keyPath), {code: 'ENOENT'});
+        await assert.rejects(fsPromises.access(bindingPath), {code: 'ENOENT'});
       }
-      assert.deepEqual(await readFile(databasePath), original);
-      await assert.rejects(fsPromises.access(keyPath), {code: 'ENOENT'});
       assertStoreOwnerAvailable(publication);
     }
   });

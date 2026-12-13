@@ -27,7 +27,7 @@ import {errorMonitor} from 'node:events';
 import {connect, getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {resumeControlOperationRef} from '../../packages/client-wire/index.mjs';
-import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
+import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -1030,6 +1030,50 @@ test('observed HTTPS with an Account publishes and reopens the same Run', async 
   assert(paths.includes(join(physicalDirectory, 'state', 'state', 'client.sqlite3')));
   assert.deepEqual(paths.filter(path => /\/(client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u.test(path)), []);
 });
+
+for (const transport of ['Local', 'HTTPS']) {
+  test(`public ${transport} admits Account Allow without a signer and refuses incomplete signing settings`, async t => {
+    const root = await mkdtemp(join(scratch, 'unsigned-account-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const authorization = {accountConfiguration: runAcceptanceConfiguration('allow')};
+    const open = async (base, auth) => {
+      if (transport === 'Local') {
+        const client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
+          installation: {directory: join(base, 'state'), authorization: auth}});
+        return {client};
+      }
+      const host = await remoteHost(t, auth, {directory: base});
+      return {host, client: await host.as('owner-token')};
+    };
+    const journal = observeSourceRequestJournal(t, join(root, 'state'));
+    const {host, client} = await open(root, authorization);
+    try {
+      const submissionRef = client.newSubmission({nonce: 'account-without-signer'});
+      const run = await client.startSource(document, {format: 'json', submissionRef});
+      assert.equal((await run.wait()).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
+      assert.deepEqual((await client.checkpoints()).items, []);
+      const counts = journal.counts();
+      assert.equal(counts.runs, 1);
+      assert.equal(counts.submissions, 1);
+      assert.equal(counts.physicalReservations, 1);
+      if (host) assert.equal(host.dispatches(), 1);
+    } finally {await client.close(); await host?.close();}
+    t.mock.reset();
+
+    const partial = join(root, 'partial');
+    await mkdir(partial);
+    const refusedJournal = observeSourceRequestJournal(t, join(partial, 'state'));
+    await assert.rejects(async () => {
+      const more = await open(partial, {...authorization, reviewers, checkpointTtlMs: 1000});
+      try {await more.client.close();} finally {await more.host?.close();}
+    }, error => (error.primaryFailure ?? error.cause ?? error).code === 'ClientExecutionProfileUnsupported');
+    const refused = refusedJournal.countsForReadOnly();
+    assert.equal(refused.runs, 0);
+    assert.equal(refused.submissions, 0);
+    assert.equal(refused.physicalReservations, 0);
+  });
+}
 
 test('HTTPS without an Account does not issue an epoch or send a submission', async t => {
   const allowed = await remoteHost(t, protectedHost('allow'));

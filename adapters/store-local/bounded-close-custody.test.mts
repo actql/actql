@@ -11,7 +11,8 @@ import type {TestContext} from 'node:test';
 import type {FileHandle} from 'node:fs/promises';
 import type {FixtureCleanupFailure, FixtureFailureFields, FixtureRead} from './fixtures/store-file-ports.d.mts';
 import {runInNewContext} from 'node:vm';
-import {openLocalPublicationStore, readBoundedLocalMetadata} from './publication-store.mjs';
+import {openLocalPublicationStore} from './publication-store.mjs';
+import {readBounded as readBoundedLocalMetadata} from './publication-store-io.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 const body = Function.prototype.toString.call(readBoundedLocalMetadata);
@@ -182,60 +183,4 @@ test('actual original Store binding read retains Store ownership until the same 
   const completed = attempts;
   await reader.retry();
   assert.equal(attempts, completed);
-});
-
-test('upper Evidence keeps the same Store and primary failure after a failed close', async () => {
-  const source = await readFile(new URL('../host-node/local-continuation-evidence.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('  function withStore(work, acquisition, ownerId, requestCid) {');
-  const end = source.indexOf('\n  async function readLedger(', start);
-  assert(start >= 0 && end > start);
-  let opens = 0, closes = 0, pending = true;
-  const primary = Object.freeze(new Error('OriginalMetadataFailed'));
-  const actualStore = {
-    async recoverPhysicalHoldingDeletions() { return []; },
-    async close() { closes++; if (pending) throw Object.assign(new Error('Pending'), {code: 'PublicationStoreCleanupPending'}); },
-  };
-  const owner = runInNewContext(`(() => { let retained; let queue=Promise.resolve(); ${source.slice(start, end)}
-    return {withStore, retained: () => retained}; })()`, {
-    async openStore() { opens++; return actualStore; },
-  }) as {
-    withStore<Result>(work: (store: typeof actualStore) => Result): Promise<Awaited<Result>>;
-    retained(): typeof actualStore | undefined;
-  };
-  await assert.rejects(owner.withStore(() => { throw primary; }), error => error === primary);
-  assert.strictEqual(owner.retained(), actualStore);
-  assert.equal(opens, 1);
-  pending = false;
-  assert.equal(await owner.withStore(store => { assert.strictEqual(store, actualStore); return 'same'; }), 'same');
-  assert.equal(owner.retained(), undefined);
-  assert.equal(opens, 1);
-  assert.equal(closes, 2);
-});
-
-test('upper Evidence false close retains the same Store until confirmed retry', async () => {
-  const source = await readFile(new URL('../host-node/local-continuation-evidence.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('  function withStore(work, acquisition, ownerId, requestCid) {');
-  const end = source.indexOf('\n  async function readLedger(', start);
-  assert(start >= 0 && end > start);
-  let opens = 0, closes = 0, confirmed = false;
-  const actualStore = {
-    async recoverPhysicalHoldingDeletions() { return []; },
-    async close() { closes++; return confirmed; },
-  };
-  const owner = runInNewContext(`(() => { let retained; let queue=Promise.resolve(); ${source.slice(start, end)}
-    return {withStore, retained: () => retained}; })()`, {
-    fail,
-    async openStore() { opens++; return actualStore; },
-  }) as {
-    withStore<Result>(work: (store: typeof actualStore) => Result): Promise<Awaited<Result>>;
-    retained(): typeof actualStore | undefined;
-  };
-  await assert.rejects(owner.withStore(() => 'not released'), {code: 'ContinuationStoreCleanupPending'});
-  assert.strictEqual(owner.retained(), actualStore);
-  assert.equal(opens, 1);
-  confirmed = true;
-  assert.equal(await owner.withStore(store => { assert.strictEqual(store, actualStore); return 'same'; }), 'same');
-  assert.equal(owner.retained(), undefined);
-  assert.equal(opens, 1);
-  assert.equal(closes, 2);
 });

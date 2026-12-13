@@ -888,7 +888,7 @@ test('public restart cannot replace a submission whose original Run remains avai
   }
 });
 
-test('installed HTTPS Host refuses epoch-less legacy execution without a Run', async t => {
+test('installed HTTPS Host has no legacy submit operation and creates no Run', async t => {
   const f = await installedFixture(t, 'https');
   const response = await fetch(new URL('actql/client/0.1/submit', f.endpoint), {
     method: 'POST', headers: {'content-type': 'application/json',
@@ -898,8 +898,8 @@ test('installed HTTPS Host refuses epoch-less legacy execution without a Run', a
     requestId: 'legacy-unbound', kind: 'aql', input: {text: 'SELECT 1 AS n', format: 'sql'},
     parameters: null}),
   });
-  assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), {code: 'ClientSubmissionReferenceRequired'});
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), {code: 'UnknownClientOperation'});
   assert.deepEqual(await f.client.lookupRequest('legacy-unbound'), {kind: 'not_found'});
   assert.equal(f.computes, 0);
 });

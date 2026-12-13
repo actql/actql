@@ -123,14 +123,23 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     project = source;
     selectedAccount = original;
   }
+  function openEvidenceKey(runtime: unknown, authorityCid: string, mode: 'fresh' | 'retained' | 'recovering') {
+    if (journal === undefined) return fail();
+    const {installation} = journal.publisherInstallation(runtime);
+    return openNodeEvidenceKey(checkpointDirectory, authorityCid, {mode}, () => {
+      publisher.assertOriginalStore();
+    }, runtime, installation);
+  }
   const publisher = Object.freeze({...fields,
     sourceCaptureDirectory: checkpointDirectory,
     prepareContentEvidenceKey(runtime: unknown, authorityCid: string, mode = kind): Promise<Uint8Array> {
+      return openEvidenceKey(runtime, authorityCid, mode);
+    },
+    async finishContentEvidenceStartup(runtime: unknown, authorityCid: string): Promise<void> {
       if (journal === undefined) return fail();
-      const {installation} = journal.publisherInstallation(runtime);
-      return openNodeEvidenceKey(checkpointDirectory, authorityCid, {mode}, () => {
-        publisher.assertOriginalStore();
-      }, runtime, installation);
+      const plan = journal.planContentEvidenceStartup(true);
+      (await openEvidenceKey(runtime, authorityCid, plan.mode)).fill(0);
+      if (plan.complete) journal.completeContentEvidenceStartup();
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
         subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string, frame?: AccountFrame) {
@@ -227,6 +236,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       // Connector publication verifies the physical installation and its
       // retained Account and settings. Run policy is selected by Host startup.
       journal = openOrdinaryValuesJournal(moon, root, publicationOwner, state, project, selectedAccount, recipe);
+      journal.planContentEvidenceStartup(false);
       return journal;
     },
     close: lease.close,

@@ -8,6 +8,7 @@ import type {WireCancellationAttempt, WireCancellationLookup, WireRequestCancell
 
 type SavedRead = ReturnType<typeof bindJournalSavedRunRead>;
 type Rows = Parameters<SavedRead>[1];
+type WriteRows = Parameters<Parameters<NodeValuesJournal['facts']['write']>[0]>[0];
 type Funding = Parameters<SavedRead>[3] & Readonly<{
   encode(bytes: number, nodes: number, depth: number): boolean;
 }>;
@@ -23,12 +24,14 @@ type Publication = Readonly<{
 type RequestScope = Pick<WireRunRef, 'namespaceId' | 'authorityScopeCid'>;
 type CancelledEffect = Readonly<{run_definition_cid: string; checkpoint_id: string; checkpoint_cid: string;
   scope: Readonly<{namespace_id: string; authority_scope_cid: string; store_binding: string}>}>;
+type CancellationStorageVisit = [...StorageVisit, retire: StorageVisit[0]];
 type AuthenticateEpoch = (payload: string, tag: Uint8Array) => boolean;
 type Runtime = Readonly<{
   clientPrepareNodeRequestCancellation(namespace: string, scope: string, requestId: string, point: ReadRows,
     authenticate: AuthenticateEpoch, terminal: (run: object) => boolean, submission: Funding['submission'],
-    decode: Funding['run'], encode: Funding['encode'], current: () => boolean, retained: object): unknown;
-  clientVisitNodeRequestCancellationStorage(plan: object, ...visit: StorageVisit): boolean;
+    decode: Funding['run'], encode: Funding['encode'], current: () => boolean, retained: object,
+    at: string, modelStopConfirmed: (runDefinitionCid: string) => boolean): unknown;
+  clientVisitNodeRequestCancellationStorage(plan: object, ...visit: CancellationStorageVisit): boolean;
   clientConfirmNodeRequestCancellation(plan: object, namespace: string, scope: string, requestId: string, point: ReadRows,
     authenticate: AuthenticateEpoch, submission: Funding['submission'], encode: Funding['encode'],
     current: () => boolean): boolean;
@@ -36,7 +39,7 @@ type Runtime = Readonly<{
     attemptId: string, maxRecords: number, terminal: boolean, at: string, modelStopConfirmed: boolean, point: ReadRows, scan: ReadRows,
     decode: Funding['run'], encode: Funding['encode'], current: () => boolean): unknown;
   clientVisitNodeValuesCancellationStorage(plan: object,
-    ...visit: [...StorageVisit, retire: StorageVisit[0]]): boolean;
+    ...visit: CancellationStorageVisit): boolean;
   clientRecoverNodeValuesCancellation(plan: object, exact: StorageVisit[0],
     absent: (namespace: string, key: string) => boolean, current: () => boolean, committed: () => void): boolean;
   clientObserveNodeValuesCancellation(saved: object, namespace: string, id: string,
@@ -58,6 +61,13 @@ function physicalReads(rows: Rows, fund: Funding): readonly [ReadRows, ReadRows]
         fund.body(header.bodyBytes) !== true) throw unavailable();
     return found(header.key, ...encodeJournalWord64(header.revision, 'i64'), rows.copyExact(target, header));
   }];
+}
+
+function stageCancellationStorage(rows: WriteRows, visit: (...callbacks: CancellationStorageVisit) => boolean) {
+  stageSdkDeliveryStoragePlan(rows, (guard, mutation) => visit(guard, mutation, (namespace, key, low, high, body) => {
+    rows.removeExact({key: {namespace, key}, revision: journalNonnegativeI64([low, high]), body});
+    return true;
+  }));
 }
 
 export function installNodeValuesCancellation(moon: unknown, journal: NodeValuesJournal) {
@@ -87,9 +97,12 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
   return Object.freeze({
     cancelRequest(scope: RequestScope, requestId: string, fund: Funding, current: () => boolean,
       retained: object, terminal: (run: object, rows: Rows, current: () => boolean) => boolean,
-      stop: (ref: WireRunRef) => void): WireRequestCancellation {
+      at: string, modelStopConfirmed: (ref: WireRunRef) => boolean,
+      stop: (ref: WireRunRef, closedWaitingCheckpoint: boolean, pendingEffect?: CancelledEffect) => void): WireRequestCancellation {
       const {namespaceId, authorityScopeCid} = scope;
-      let staged: Readonly<{plan: object; ref?: WireRunRef}> | undefined;
+      const runRef = (runDefinitionCid: string): WireRunRef => Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid});
+      let staged: Readonly<{plan: object; ref?: WireRunRef; closedWaitingCheckpoint: boolean;
+        pendingEffect?: CancelledEffect}> | undefined;
       let rolledBack = false;
       const scoped = (rows: Rows) => () => rows.matchExact([]) && current() === true;
       let response: WireRequestCancellation;
@@ -100,7 +113,8 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
           return journal.epoch.withOriginal(rows, words => fund.body(journalNonnegativeI64(words)), authority => {
             const [point] = physicalReads(rows, fund);
             const raw = runtime.clientPrepareNodeRequestCancellation(namespaceId, authorityScopeCid, requestId,
-              point, authority.authenticate, run => terminal(run, rows, live), fund.submission, fund.run, fund.encode, live, retained);
+              point, authority.authenticate, run => terminal(run, rows, live), fund.submission, fund.run, fund.encode, live, retained,
+              at, runDefinitionCid => modelStopConfirmed(runRef(runDefinitionCid)));
             if (runtimeIsError(raw)) {
               const code = runtimeField(raw, 0);
               if (typeof code === 'string') throw Object.assign(new Error(code), {code});
@@ -115,13 +129,14 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
               const runDefinitionCid = runtimeField(target, 0), revision = runtimeField(target, 1);
               if (typeof runDefinitionCid !== 'string' || typeof revision !== 'number' ||
                   !Number.isSafeInteger(revision) || revision < 0) throw unavailable();
-              const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid});
-              result = Object.freeze({requestId, kind, ref, revision});
+              result = Object.freeze({requestId, kind, ref: runRef(runDefinitionCid), revision});
             }
             if (kind === 'accepted') {
-              stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
-                runtime.clientVisitNodeRequestCancellationStorage(plan, guard, mutation));
-              staged = Object.freeze({plan, ref: result.ref});
+              const closedWaitingCheckpoint = runtimeField(reply, 3);
+              const pendingEffect = runtimeUnboxedReferenceOption(runtimeField(reply, 4)) as CancelledEffect | undefined;
+              if (typeof closedWaitingCheckpoint !== 'boolean') throw unavailable();
+              stageCancellationStorage(rows, (...visit) => runtime.clientVisitNodeRequestCancellationStorage(plan, ...visit));
+              staged = Object.freeze({plan, ref: result.ref, closedWaitingCheckpoint, pendingEffect});
             }
             if (!live()) throw unavailable();
             return result;
@@ -138,12 +153,14 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
                 runtime.clientConfirmNodeRequestCancellation(pending.plan, namespaceId, authorityScopeCid, requestId,
                   physicalReads(rows, fund)[0], authority.authenticate, fund.submission, fund.encode, live));
             });
-            if (confirmed && pending.ref !== undefined) stop(pending.ref);
+            if (confirmed && pending.ref !== undefined) {
+              stop(pending.ref, pending.closedWaitingCheckpoint, pending.pendingEffect);
+            }
           } catch { /* Preserve the original unknown outcome and existing fence. */ }
         }
         throw primary;
       }
-      if (staged !== undefined && response.ref !== undefined) stop(response.ref);
+      if (staged?.ref !== undefined) stop(staged.ref, staged.closedWaitingCheckpoint, staged.pendingEffect);
       return response;
     },
     cancel(target: Lookup, attemptId: string, fund: Funding, current: () => boolean,
@@ -165,11 +182,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
             if (typeof wire !== 'string' || typeof stop !== 'boolean') throw unavailable();
             if (plan !== undefined) {
               if (plan === null || typeof plan !== 'object' || Reflect.has(plan, 'then')) throw unavailable();
-              stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
-                runtime.clientVisitNodeValuesCancellationStorage(plan, guard, mutation, (namespace, key, low, high, body) => {
-                  rows.removeExact({key: {namespace, key}, revision: journalNonnegativeI64([low, high]), body});
-                  return true;
-                }));
+              stageCancellationStorage(rows, (...visit) => runtime.clientVisitNodeValuesCancellationStorage(plan, ...visit));
               original = Object.freeze({plan, stop, closedWaitingCheckpoint, pendingEffect});
             }
             if (current() !== true) throw unavailable();

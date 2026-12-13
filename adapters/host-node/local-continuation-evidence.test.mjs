@@ -90,9 +90,10 @@ test('the combined Source capture file port uses the original retention and hold
   assert.deepEqual(interrupted.held, []);
   assert.deepEqual(await afterRestart.retire(interrupted.ledger, verify, current), logical);
   assert.deepEqual(checked, [true, true]);
-  await afterRestart.finishRetirement(interrupted.ledger, current);
+  await afterRestart.finishRetirement(runId, interrupted.ledger, current);
   assert.deepEqual(await readdir(join(reopened.privateStore, 'physical-holding-deletions')), []);
   assert.equal(await afterRestart.readRetirement(runId, keyId, request, current), undefined);
+  await afterRestart.finishRetirement(runId, undefined, current);
 });
 
 test('Source capture files preserve retained prefixes across stops and current failures', async t => {
@@ -202,7 +203,7 @@ test('Source capture files preserve retained prefixes across stops and current f
             }, current);
             assert.deepEqual(checked, index === 2 ? [prior, holding] : [holding]);
             assert.deepEqual(removed, selection.logical);
-            await recovered.finishRetirement(selection.ledger, current);
+            await recovered.finishRetirement(run.runId, selection.ledger, current);
           }
           assert.equal(existsSync(holder(holding)), false);
           assert.equal(existsSync(object(holding)), false);
