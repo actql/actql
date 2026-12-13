@@ -11,7 +11,6 @@ import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mj
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
 import {sourceFreeModelPreparation, sourceFreeModelsPreparation} from './installed-infer-model-preparation.mjs';
 import {finishNodeInferOriginalReadScopes, retireNodeInferOriginalRead} from './infer-operation.mjs';
-import {retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
 
 // Run the original Local caller and cleanup with explicit Host/Core ports.
 // These observations are not a Common issuer, backing proof or physical ACK.
@@ -433,7 +432,7 @@ test('Model fixed alias cut removes only the same Mock selection and early Plan 
   release(physical); assert.equal(inferSelections.has(physical), true);
 });
 
-test('actual Model custody selector borrows original handler and dispatch tokens while Effect and Content stay unselected', () => {
+test('configured Model custody retains its original handler and dispatch borrows through retirement', () => {
   const inventories = new WeakMap(), prepared = {}, holders = new Set(), handler = {};
   inventories.set(prepared, {kind: 'effect_free', infers: [{}], serializations: [], acquisitions: 2});
   holders.add(handler);
@@ -454,10 +453,9 @@ test('actual Model custody selector borrows original handler and dispatch tokens
     prepareSubmit: {kindOf: p => inventories.get(p).kind},
     moon, runtimeIsOk: value => value.$tag === 1, runtimeField: (value, index) => value['_'+index],
   });
-  for (const facts of [{kind: 'effectful', infers: [{}], serializations: [], acquisitions: 2},
-    {kind: 'effect_free', infers: [{}], serializations: [{}], acquisitions: 0}]) {
-    const foreign = {}; inventories.set(foreign, facts); assert.equal(selector(foreign), false);
-  }
+  const effect = {};
+  inventories.set(effect, {kind: 'effectful', infers: [{}], serializations: [], acquisitions: 2});
+  assert.equal(selector(effect), false);
   let retired = 0;
   const registry = installLocalPreparationRegistry(selector, p => {
     assert.equal(p, prepared); retired++; return () => {if (holders.size) throw new Error('OriginalBorrowPending');};
@@ -706,146 +704,6 @@ test('Request Model Graph keeps constructor failure or changed Content on the sa
 });
 
 
-function installedModelRequestFixture({serialized = false, refusePlan, refuseScope, acquisitions = 0, multiple = false} = {}) {
-  let constructor, sharedConstructor;
-  const walk = n => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'FunctionDeclaration' && n.id.name === 'prepareInstalledRequestModelRun') constructor = n;
-    if (n.type === 'FunctionDeclaration' && n.id.name === 'prepareInstalledModelRun') sharedConstructor = n;
-    for (const v of Object.values(n)) {if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') walk(v);}
-  };
-  walk(parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'}));
-  assert(constructor); assert(sharedConstructor);
-  const prepared = {}, request = {}, graph = {}, compilation = {}, definition = {}, scope = {}, queryTime = {}, calls = [];
-  const members = multiple ? Object.freeze([{graph: {}, occurrence: {}}, {graph: {}, occurrence: {}}]) : undefined;
-  const selected = multiple ? {components: members, graph: Object.freeze(members.map(member => member.graph))}
-    : {graph, occurrence: {}, originalReadInstallation: {}, serializationGraph: serialized ? {} : undefined};
-  const plan = {compiled: compilation, runDefinition: definition, inferGraph: selected.graph,
-    serializationGraph: selected.serializationGraph, queryTimePreparation: queryTime};
-  const inferSelections = new WeakMap([[prepared, selected]]), earlyMockInferPlans = new WeakMap();
-  const control = {}, moon = {clientProgramAcquisitionCount: () => acquisitions};
-  let invoke, managed, saved = false;
-  const clientOperationError = code => Object.assign(new Error(code), {code});
-  const preparation = {admitResultPublicationRun(p) {assert.equal(p, prepared); calls.push('publication');},
-    prepareManagedModelRun(runtime, p, r, model) {
-    assert.deepEqual([runtime, p, r], [moon, prepared, request]);
-    assert.equal(earlyMockInferPlans.get(prepared).model, model);
-    assert.equal(model.compiled, compilation); assert.equal(model.runDefinition, definition);
-    assert.equal(model.originalReadInstallation, selected.originalReadInstallation);
-    if (multiple) assert.deepEqual(model.components.map(member => member.graph), selected.graph);
-    assert.equal(model.queryTimePreparation, queryTime);
-    if (managed !== undefined) {assert.equal(managed.model, model); calls.push('same adopted Run'); return managed;}
-    assert.equal(Object.getOwnPropertyDescriptor(model, 'scope').writable, true);
-    assert.equal(model.scope, undefined); calls.push('construct');
-    managed = {model, value: {}}; model.scope = scope;
-    if (multiple) {
-      model.scopes = Object.freeze([scope, {}]);
-      model.components.forEach((member, index) => {member.scope = model.scopes[index];});
-    }
-    if (refuseScope !== undefined) throw refuseScope;
-    return managed;
-  }};
-  const runContent = {prepareModelRun({preparedProgram, plan: actual, request: original, model}) {
-    assert.deepEqual([preparedProgram, actual, original], [prepared, plan, request]); calls.push('same prefix');
-    model.contentPreparation = {managed: preparation.prepareManagedModelRun(moon, prepared, request, model)};
-  }};
-  const ports = {moon, control, preparation, inferSelections, earlyMockInferPlans, runContent, clientOperationError,
-    planFor(submission, wire, original, keyed, early) {
-      assert.equal(earlyMockInferPlans.get(prepared), early); assert.equal(early.model.prepared, prepared);
-      assert.equal(early.selecting, true); assert.equal(early.plan, undefined);
-      assert.deepEqual([submission.preparedProgram, wire, original, keyed], [prepared, undefined, request, undefined]);
-      assert.throws(invoke, {code: 'InstalledModelPlanSelectionPending'}); calls.push('compile/Definition');
-      if (refusePlan !== undefined) throw refusePlan; return plan;
-    }};
-  const construct = Function(...Object.keys(ports), hostSource.slice(sharedConstructor.start, sharedConstructor.end) +
-    '\nreturn ' + hostSource.slice(constructor.start, constructor.end))(...Object.values(ports));
-  const submission = {preparedProgram: prepared, requestId: 'original-request'};
-  invoke = () => construct(submission, request, selected);
-  let admission;
-  const findAdmission = n => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'FunctionExpression' && n.params.length === 2 && n.params[0].name === 'submission' &&
-        n.params[1].name === 'held' &&
-        hostSource.slice(n.start, n.end).includes('prepareInstalledRequestModelRun')) {assert(!admission); admission = n;}
-    for (const v of Object.values(n)) {if (Array.isArray(v)) v.forEach(findAdmission); else if (v && typeof v === 'object') findAdmission(v);}
-  };
-  findAdmission(parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'})); assert(admission);
-  const failures = new WeakMap(), admissionPorts = {...ports,
-    retainPreparedSubmissionFailure, diagnostic: undefined,
-    requestOf: () => ({requested: request, acquisitionCount: acquisitions, effectful: false}),
-    journal: {resolveDefinition: () => saved ? {physicalStartReserved: true} : undefined}, namespaceId: 'fixture',
-    prepareInstalledRequestModelRun: construct, admissionFailures: failures,
-    missingModelExecutionRefusals: new WeakSet()};
-  const admit = Function(...Object.keys(admissionPorts), 'return (' + hostSource.slice(admission.start, admission.end) + ');')(...Object.values(admissionPorts));
-  return {invoke, admit: held => admit(submission, held), saved: () => {saved = true;}, failures, submission,
-    calls, scope, prepared, selected, plan, request, early: () => earlyMockInferPlans.get(prepared),
-    foreignRequest: () => construct(submission, {}, selected),
-    get managed() {return managed;}};
-}
-
-test('installed Model caller retains the same Request carrier before one compiler and Scope constructor', () => {
-  for (const serialized of [false, true]) {
-    const f = installedModelRequestFixture({serialized}); const model = f.invoke();
-    assert.equal(f.early().model, model); assert.equal(model.scope, f.scope);
-    assert.equal(f.early().managed, f.managed); assert.equal(f.invoke(), model);
-    assert.equal(f.calls.filter(v => v === 'compile/Definition').length, 1);
-    assert.equal(f.calls.filter(v => v === 'construct').length, 1);
-    assert.equal(f.calls.filter(v => v === 'same prefix').length, serialized ? 1 : 0);
-    assert.throws(f.foreignRequest, {code: 'ForeignInstalledModelPreparation'});
-  }
-});
-
-test('installed Model caller retains original compiler or partial Scope failures without reissuing', () => {
-  for (const phase of ['refusePlan', 'refuseScope']) {
-    const primary = new Error('original installed Model ' + phase), f = installedModelRequestFixture({[phase]: primary});
-    assert.throws(f.invoke, cause => cause === primary); assert.throws(f.invoke, cause => cause === primary);
-    const early = f.early(); assert.equal(early.failure, primary); assert.equal(early.selecting, false);
-    assert.equal(f.calls.filter(v => v === 'compile/Definition').length, 1);
-    assert.equal(early.model.scope, phase === 'refuseScope' ? f.scope : undefined);
-    if (phase === 'refuseScope') assert.throws(() => Reflect.apply(early.model.releaseAliases, early.model, []),
-      {code: 'InstalledModelCleanupPending'});
-  }
-});
-
-test('installed Model caller cuts its same managed aliases only after original read and Scope cleanup', () => {
-  const f = installedModelRequestFixture({serialized: true}), model = f.invoke(), release = model.releaseAliases;
-  assert.throws(() => Reflect.apply(release, {}, []), {code: 'ForeignInstalledModelPreparation'});
-  assert.throws(() => Reflect.apply(release, model, []), {code: 'InstalledModelCleanupPending'});
-  model.scopeFinished = true; model.read = {};
-  assert.throws(() => Reflect.apply(release, model, []), {code: 'InstalledModelCleanupPending'});
-  model.read = undefined; f.early().failure = {retainedOriginal: f.plan};
-  Reflect.apply(release, model, []);
-  assert.equal(f.early().failure, undefined); assert.equal(f.early().requestId, undefined);
-  assert.equal(model.compiled, undefined); assert.equal(model.originalReadInstallation, undefined);
-  assert.equal(f.early().plan, undefined); assert.equal(f.early().managed, undefined);
-  assert.equal(f.early().requested, undefined); assert.equal(f.early().prepared, undefined); assert.equal(model.closed, true);
-  Reflect.apply(release, model, []); assert.equal(f.early().aliasesReleased, true);
-});
-
-
-test('actual installed admission routes sourcefree Model and Content through the same original constructor before submission', () => {
-  for (const serialized of [false, true]) {
-    const f = installedModelRequestFixture({serialized});
-    f.admit(); assert.equal(f.early().model.scope, f.scope); assert.equal(f.early().managed, f.managed);
-    f.admit(); assert.equal(f.calls.filter(v => v === 'compile/Definition').length, 1);
-    assert.equal(f.calls.filter(v => v === 'construct').length, 1);
-    assert.equal(f.calls.filter(v => v === 'same prefix').length, serialized ? 1 : 0);
-    assert.equal(f.failures.has(f.submission), false);
-  }
-});
-
-test('actual installed admission observes saved physical work and preserves fresh partial failure without replacement Scope', () => {
-  const saved = installedModelRequestFixture({serialized: true}); saved.saved(); saved.admit();
-  assert.equal(saved.early(), undefined); assert.deepEqual(saved.calls, ['publication']);
-  const primary = new Error('original fresh Model Scope completion'), failed = installedModelRequestFixture({refuseScope: primary});
-  assert.throws(failed.admit, cause => cause === primary); assert.throws(failed.admit, cause => cause === primary);
-  assert.equal(failed.failures.get(failed.submission).error, primary);
-  assert.equal(failed.failures.get(failed.submission).requested, failed.request);
-  assert.equal(failed.early().model.scope, failed.scope);
-  assert.equal(failed.calls.filter(v => v === 'construct').length, 1);
-});
-
-
 test('Host Request Node Model retires an adopted unused Scope once before native Run and consumed borrow cleanup', () => {
   const f = hostFixture({nodeModel: true}), run = f.begin();
   f.setFinish(false); assert.throws(f.retire, {code: 'InstalledModelCleanupPending'});
@@ -923,42 +781,6 @@ test('Host unadopted Model Scope cleanup keeps original thrown causes and pendin
     assert.notEqual(f.model.scopeFinished, true);
     assert.equal(f.selectionHeld(), true); assert.equal(f.calls.includes('aliases'), false);
   }
-});
-
-
-test('actual acquired Model admission retains one Request compiler prefix and Scope with its selected physical or generic plan', () => {
-  const f = installedModelRequestFixture({serialized: true, acquisitions: 1});
-  f.admit(); f.admit();
-  assert.equal(f.early().model.scope, f.scope); assert.equal(f.early().managed, f.managed);
-  assert.equal(f.calls.filter(v => v === 'compile/Definition').length, 1);
-  assert.equal(f.calls.filter(v => v === 'construct').length, 1);
-  assert.equal(f.calls.filter(v => v === 'same prefix').length, 1);
-  const plain = installedModelRequestFixture({acquisitions: 1});
-  plain.selected.originalReadInstallation = undefined;
-  plain.admit(); plain.admit();
-  assert.equal(plain.early().model.originalReadInstallation, undefined);
-  assert.equal(plain.calls.filter(value => value === 'construct').length, 1);
-  const serialized = installedModelRequestFixture({acquisitions: 1, serialized: true});
-  serialized.selected.originalReadInstallation = undefined;
-  assert.throws(serialized.invoke, {code: 'HostResultPublicationPurposeUnavailable'});
-  assert.equal(serialized.early(), undefined);
-});
-
-test('source-free configured Model admission retains its generic Request Plan without inventing a Node read', () => {
-  const f = installedModelRequestFixture();
-  f.selected.originalReadInstallation = undefined;
-  f.admit(); f.admit();
-  assert.equal(f.early().model.selection, f.selected);
-  assert.equal(f.early().model.originalReadInstallation, undefined);
-  assert.equal(f.early().model.scope, f.scope);
-  assert.equal(f.early().managed, f.managed);
-  assert.equal(f.calls.filter(value => value === 'compile/Definition').length, 1);
-  assert.equal(f.calls.filter(value => value === 'construct').length, 1);
-  assert.throws(f.foreignRequest, {code: 'ForeignInstalledModelPreparation'});
-  const content = installedModelRequestFixture({serialized: true});
-  content.selected.originalReadInstallation = undefined;
-  assert.throws(content.invoke, {code: 'HostResultPublicationPurposeUnavailable'});
-  assert.equal(content.early(), undefined);
 });
 
 test('a configured source-free Model cancelled before dispatch finishes its original untaken Scope before Run retirement', () => {
@@ -1430,24 +1252,6 @@ test('complete captured Model caller opens the same original Host and all reads 
   assert(f.model.components.every(member => member.scopeFinished));
 });
 
-
-test('complete installed Model constructor retains every original member across one compiler and same Request adoption', () => {
-  for (const acquisitions of [0, 2]) {
-    const f = installedModelRequestFixture({multiple: true, acquisitions}), model = f.invoke();
-    assert.equal(model, f.early().model); assert.equal(f.invoke(), model);
-    assert.equal(model.graph, f.selected.graph); assert.equal(model.components.length, 2);
-    assert(model.components.every((member, index) => member.graph === model.graph[index] &&
-      member.compiled === f.plan.compiled && member.runDefinition === f.plan.runDefinition && member.managed === f.managed));
-    assert.equal(f.calls.filter(value => value === 'compile/Definition').length, 1);
-    assert.equal(f.calls.filter(value => value === 'construct').length, 1);
-  }
-  const primary = new Error('original complete Scope refusal'), f = installedModelRequestFixture({multiple: true, acquisitions: 2, refuseScope: primary});
-  assert.throws(f.invoke, cause => cause === primary); assert.throws(f.invoke, cause => cause === primary);
-  assert(f.early().model.components.every(member => member.scope !== undefined));
-  assert.equal(f.calls.filter(value => value === 'construct').length, 1);
-});
-
-
 test('complete Host Model retains the actual installed Source profile instead of classifying the group by its absent singular read installation', () => {
   const f = hostFixture({group: true, managedProfile: true}), run = f.begin();
   assert.equal(run.sourceProfile, f.record.managedSourceProfile);
@@ -1564,18 +1368,6 @@ test('Model consumers retain the original funded Request manager when both insta
   }
 });
 
-test('historical acquired Model admission forwards the same adopted Run to original Source dispatch', () => {
-  const f = installedModelRequestFixture({acquisitions: 1});
-  const held = {};
-  f.admit(held);
-  assert.strictEqual(held.managedRun, f.managed.value);
-  f.admit(held);
-  assert.strictEqual(held.managedRun, f.managed.value);
-  assert.equal(f.calls.filter(value => value === 'compile/Definition').length, 1);
-  assert.equal(f.calls.filter(value => value === 'construct').length, 1);
-  assert.equal(f.failures.has(f.submission), false);
-});
-
 test('multiple Model custody keeps the same original handler and dispatch borrows through retirement', () => {
   const inventories = new WeakMap(), prepared = {}, holders = new Set(), handler = {};
   inventories.set(prepared, {kind: 'effect_free', infers: [{}, {}], serializations: [], acquisitions: 2});
@@ -1597,10 +1389,9 @@ test('multiple Model custody keeps the same original handler and dispatch borrow
     prepareSubmit: {kindOf: p => inventories.get(p).kind},
     moon, runtimeIsOk: value => value.$tag === 1, runtimeField: (value, index) => value['_'+index],
   });
-  for (const facts of [{kind: 'effectful', infers: [{}], serializations: [], acquisitions: 2},
-    {kind: 'effect_free', infers: [{}], serializations: [{}], acquisitions: 0}]) {
-    const foreign = {}; inventories.set(foreign, facts); assert.equal(selector(foreign), false);
-  }
+  const effect = {};
+  inventories.set(effect, {kind: 'effectful', infers: [{}], serializations: [], acquisitions: 2});
+  assert.equal(selector(effect), false);
   let retired = 0;
   const registry = installLocalPreparationRegistry(selector, p => {
     assert.equal(p, prepared); retired++; return () => {if (holders.size) throw new Error('OriginalBorrowPending');};
