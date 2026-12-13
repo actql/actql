@@ -631,7 +631,7 @@ type EmbeddedHostPreparation = Readonly<{
   retainEffectRequestInput: (runtime: PreparationRuntime,
     request: object,
     intent: RetainEffectInputArgs[1], captured: RetainEffectInputArgs[2], materialWire?: RetainEffectInputArgs[3]) => RequestInputRetention & Readonly<{body: unknown}>;
-  retainedEffectManagedPlan: (runtime: PreparationRuntime, request: unknown, definition: EffectDefinition) => EffectPlanRun | undefined;
+  effectResumeLiveRuns: () => ReadonlySet<LiveComputeRun> | undefined;
   readStaticPlan: (request: Readonly<{original: NonNullable<OrdinaryFundedArgs[5]>;
     authorization: NonNullable<NonNullable<OrdinaryFundedArgs[5]>['acquiredPlanAuthorization']>}>, environment: OrdinaryFundedArgs[1],
     originalVerifier: OrdinaryFundedArgs[2], signal: AbortSignal | undefined, modelInstallation: OrdinaryFundedArgs[6], debugEntryInstalled: boolean) =>
@@ -4447,28 +4447,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences);
     else if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0]);
   };
-  async function withRetainedEffectPreparation<Value>(
-      requestId: string, signal: AbortSignal | undefined, intent: RetainEffectInputArgs[1],
-      materialWire: RetainEffectInputArgs[3], restore: (prepared: object) => Value | Promise<Value>): Promise<Value> {
-    signal?.throwIfAborted();
-    const request = {requestId, signal};
-    const input = preparation.retainEffectRequestInput(moon, request, intent, undefined, materialWire);
-    let returned = false;
-    try {
-      const prepared = await prepareSubmit(request);
-      preparation.bindSourceRequest(request, prepared);
-      prepareSubmit.assertSubmittedIntent(prepared, intent);
-      if (prepareSubmit.kindOf(prepared) !== 'effectful') throw clientOperationError('EffectRecoveryOriginalSelectionUnavailable');
-      prepareEffectInferSelection(prepared);
-      const result = await restore(prepared);
-      signal?.throwIfAborted();
-      returned = true;
-      return result;
-    } finally {
-      try {input.finish(returned ? 'returned' : 'failed');}
-      catch (cause) {if (returned) throw cause;}
-    }
-  }
   const needsEffectResultPolicy = (prepared: unknown) =>
     moon.clientProgramEffectAcquisitionCount(prepared) === 0 &&
     (inferSelections.has(prepared as object) ||
@@ -5252,73 +5230,104 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (moon.clientProgramEffectSerializationOccurrences(facts.prepared).length === 0) {
         return prepareManagedEffectDefinition(facts);
       }
+      return prepareCombinedEffectContentDefinition(facts);
+    }
+    async function prepareCombinedEffectContentDefinition(facts: Parameters<EffectDefinitionPreparation>[0]) {
       const store = await prepareEffectContentStore();
       return prepareManagedEffectDefinition(facts, retainCleanup => installedContent().prepareEffectFamily({
         facts, store, principalId: local.principal, retainCleanup,
       }));
     }
+    type RestoreDefinition = ReturnType<typeof control.describeNodeAdmittedRunDefinition> &
+      Parameters<EffectDefinitionPreparation>[0]['runDefinition'];
+    type RestoredApprovedEffect = ReturnType<typeof updateTargetOriginals.restoreEffectMaterials> &
+      ReturnType<NonNullable<typeof effectCompiler>['restoreQueryTime']> & Readonly<{
+        managed: EffectPlanRun; identity: unknown; runDefinition: RestoreDefinition;
+        originalSubmittedIntent: Readonly<{intent: EffectResumeOriginal['intent']; referenceWire: string; assertCurrent(): undefined}>;
+        resultPolicyOriginal: ReturnType<EffectResultPolicy>; publicationCapacity: LiveEffectMaterials['publicationCapacity'];
+        priorModelPreparation?: object;
+      }>;
+    type EffectResumePreparationPorts = Readonly<{
+      live_runs(): IterableIterator<LiveComputeRun> | undefined;
+      runtime: object;
+      check_live(run: EffectPlanRun): EffectPlanRun;
+      has_live(run: EffectPlanRun): boolean;
+      read_live_material(prepared: object): LiveEffectMaterials | undefined;
+      describe_definition(definition: unknown): RestoreDefinition;
+      assert_current(): void;
+      assert_not_aborted(): void;
+      compiler_available: boolean;
+      retain_input(request: object): RequestInputRetention;
+      prepare(request: object): Promise<object>;
+      bind_source_request(request: object, prepared: object): void;
+      assert_submitted_intent(prepared: object): void;
+      prepared_kind(prepared: object): string;
+      infer_occurrences(prepared: object): readonly unknown[];
+      prepare_one_infer(prepared: object, occurrence: unknown): void;
+      prepare_multiple_infers(prepared: object, occurrences: readonly unknown[]): void;
+      acquisition_count(prepared: object): number;
+      has_model_selection(prepared: object): boolean;
+      serialization_count(prepared: object): number;
+      compile(prepared: object, policy: ReturnType<EffectResultPolicy>): unknown;
+      restore_materials(prepared: object, compilation: unknown, definition: RestoreDefinition):
+        ReturnType<typeof updateTargetOriginals.restoreEffectMaterials>;
+      query_time_required(prepared: object): boolean;
+      restore_query_time(prepared: object, allowed: unknown, definition: unknown, identity: unknown):
+        ReturnType<NonNullable<typeof effectCompiler>['restoreQueryTime']>;
+      adopt_model_compilation(allowed: unknown, definition: RestoreDefinition, policy: ReturnType<EffectResultPolicy>): unknown;
+      prepare_definition(facts: Parameters<EffectDefinitionPreparation>[0]): ReturnType<typeof prepareCombinedEffectDefinition>;
+      prepare_content_definition(facts: Parameters<EffectDefinitionPreparation>[0]): ReturnType<typeof prepareCombinedEffectContentDefinition>;
+      retain_material(prepared: object, cid: string, materials: object, capacity: LiveEffectMaterials['publicationCapacity']): void;
+      read_prepared(prepared: object, identity: object): EffectPlanRun;
+    }>;
+    const effectRestoreRuntime = moon as {
+      clientOwnNodeEffectRestoration(): object;
+      clientRetireNodeEffectPreparation(custody: object | undefined, begin: (prepared: object) => () => void): void;
+      clientRestoreNodeApprovedEffect(original: EffectResumeOriginal, mode: 'approved' | 'fixed-model-input' | 'recorded',
+        catalog: boolean, signal: AbortSignal | undefined, custody: object | undefined,
+        ports: EffectResumePreparationPorts): Promise<RestoredApprovedEffect>;
+    };
+    const beginEffectPreparationRetirement = (prepared: object) =>
+      preparation.retireManagedComputeRun(prepared) ?? (() => {});
     async function restoreApprovedEffect(original: EffectResumeOriginal, assertCurrent: () => undefined,
-        signal: AbortSignal | undefined, restoration?: 'restore-fixed-input' | 'restore-recorded-response',
-        retainRestoration?: (prepared: object) => void) {
-      const identity = original.request;
-      const retainedDefinition = control.describeNodeAdmittedRunDefinition(original.definition);
-      const runDefinition = retainedDefinition as typeof retainedDefinition &
-        Parameters<EffectDefinitionPreparation>[0]['runDefinition'];
-      const submitted = {intent: original.intent, referenceWire: original.materials.submission_reference, assertCurrent};
-      const restore = (prepared: object, compilation: unknown) => updateTargetOriginals.restoreEffectMaterials(
-        original.materials.materials_wire, runDefinition, identity, compilation, prepared);
-      const retainedPolicy: EffectResultPolicy = prepared => {
-        if (!needsEffectResultPolicy(prepared)) return undefined;
-        const policy = runtimeUnboxedReferenceOption(original.result_policy) as
-          Readonly<{cid: string; wire: string}> | undefined;
-        if (policy === undefined) throw clientOperationError('EffectRecoveryOriginalSelectionUnavailable');
-        return {kind: 'data_policy', cid: policy.cid, wire: policy.wire};
-      };
-      // A Model resume borrows the saved input through a fresh preparation.
-      // The claimed dispatch retires the old one before running it.
-      // Recorded-response reconciliation opens the durable original without
-      // borrowing from a live attempt that may still own the response.
-      const live = restoration === 'restore-recorded-response'
-        ? undefined : preparation.retainedEffectManagedPlan(moon, identity, runDefinition);
-      if (live !== undefined && restoration === undefined) {
-        const {allowed, definition, compilation} = live.definitionOriginal!;
-        const originalMaterials = liveEffectMaterials.get(live.prepared);
-        if (originalMaterials?.cid !== original.materials.materials_cid ||
-            moon.strategyPublicationContractJson(definition) !== runDefinition.wire) {
-          throw clientOperationError('ForeignInstalledEffectManagedRun');
-        }
-        const {queryTime, queryTimePreparation} = effectCompiler!.restoreQueryTime(effectCompiler!.queryTimeRequired(live.prepared),
-          live.prepared, allowed, definition, identity);
-        return {managed: live, identity: live.request, runDefinition, originalSubmittedIntent: submitted,
-          resultPolicyOriginal: retainedPolicy(live.prepared), queryTime, queryTimePreparation,
-          publicationCapacity: originalMaterials.publicationCapacity, retirePriorModelPreparation: undefined,
-          materials: originalMaterials.materials, prepared: live.prepared, compilation, allowed, definition};
-      }
-      if (effectCompiler === undefined) throw clientOperationError('ClientProgramUnsupported');
-      return withRetainedEffectPreparation(moon.clientRequestCallerId(identity), signal, original.intent,
-        original.materials.materials_wire, async prepared => {
-          retainRestoration?.(prepared);
-          const resultPolicyOriginal = retainedPolicy(prepared);
-          const restored = restore(prepared, effectCompiler.compile(prepared, () => resultPolicyOriginal));
-          const {allowed, compilation, definition} = restored;
-          const {queryTime, queryTimePreparation} = effectCompiler.restoreQueryTime(effectCompiler.queryTimeRequired(prepared),
-            prepared, allowed, definition, identity);
-          const modelCompiled = inferSelections.has(prepared) ? control.adoptCheckedClientEffectInferRun(
-            allowed, runDefinition, resultPolicyOriginal, localContractLimits) : undefined;
-          assertCurrent();
-          const {publicationCapacity} = await prepareCombinedEffectDefinition(Object.freeze({prepared, identity, compilation, allowed, definition, runDefinition,
-            resultPolicyOriginal, modelCompiled, queryTime, queryTimePreparation}));
-          if (publicationCapacity !== undefined) {
-            liveEffectMaterials.set(prepared, {cid: original.materials.materials_cid,
-              materials: restored.materials as object, publicationCapacity});
-          }
-          return {managed: preparation.effectManagedPlanRun(moon, prepared, identity as object),
-            identity, runDefinition, originalSubmittedIntent: submitted, ...restored,
-            queryTime, queryTimePreparation, resultPolicyOriginal, publicationCapacity,
-            retirePriorModelPreparation: live === undefined ? undefined : () => {
-              preparation.retireManagedComputeRun(live.prepared!)?.();
-            }};
-        });
+        signal: AbortSignal | undefined, mode: 'approved' | 'fixed-model-input' | 'recorded' = 'approved',
+        catalog = false, custody?: object): Promise<RestoredApprovedEffect> {
+      return effectRestoreRuntime.clientRestoreNodeApprovedEffect(original, mode, catalog, signal, custody, {
+        live_runs: () => preparation.effectResumeLiveRuns()?.values(),
+        runtime: moon,
+        check_live: run => preparation.effectManagedPlanRun(moon, run.prepared!, run.request as object),
+        has_live: run => preparation.effectResumeLiveRuns()?.has(run) === true,
+        read_live_material: prepared => liveEffectMaterials.get(prepared),
+        describe_definition: definition => control.describeNodeAdmittedRunDefinition(definition) as RestoreDefinition,
+        assert_current: assertCurrent,
+        assert_not_aborted: () => signal?.throwIfAborted(),
+        compiler_available: effectCompiler !== undefined,
+        retain_input: request => preparation.retainEffectRequestInput(moon, request, original.intent,
+          undefined, original.materials.materials_wire),
+        prepare: request => prepareSubmit(request as Parameters<typeof prepareSubmit>[0]) as Promise<object>,
+        bind_source_request: (request, prepared) => preparation.bindSourceRequest(request, prepared),
+        assert_submitted_intent: prepared => prepareSubmit.assertSubmittedIntent(prepared, original.intent),
+        prepared_kind: prepared => prepareSubmit.kindOf(prepared),
+        infer_occurrences: prepared => checked(moon.clientProgramEffectInferOccurrences(prepared)) as readonly unknown[],
+        prepare_one_infer: (prepared, occurrence) => {prepareInferSelection(prepared, occurrence);},
+        prepare_multiple_infers: (prepared, occurrences) => {prepareComposedInferSelection(prepared, occurrences);},
+        acquisition_count: prepared => moon.clientProgramEffectAcquisitionCount(prepared),
+        has_model_selection: prepared => inferSelections.has(prepared),
+        serialization_count: prepared => moon.clientProgramEffectSerializationOccurrences(prepared).length,
+        compile: (prepared, policy) => effectCompiler!.compile(prepared, () => policy),
+        restore_materials: (prepared, compilation, definition) => updateTargetOriginals.restoreEffectMaterials(
+          original.materials.materials_wire, definition, original.request, compilation, prepared),
+        query_time_required: prepared => effectCompiler!.queryTimeRequired(prepared),
+        restore_query_time: (prepared, allowed, definition, identity) =>
+          effectCompiler!.restoreQueryTime(true, prepared, allowed, definition, identity),
+        adopt_model_compilation: (allowed, definition, policy) =>
+          control.adoptCheckedClientEffectInferRun(allowed, definition, policy, localContractLimits),
+        prepare_definition: async facts => prepareManagedEffectDefinition(facts),
+        prepare_content_definition: prepareCombinedEffectContentDefinition,
+        retain_material: (prepared, cid, materials, publicationCapacity) =>
+          liveEffectMaterials.set(prepared, {cid, materials, publicationCapacity}),
+        read_prepared: (prepared, identity) => preparation.effectManagedPlanRun(moon, prepared, identity),
+      });
     }
     async function prepareOrdinaryEffect(submission: NodeValuesSubmissionOriginal['request'],
         original: NodeValuesSubmissionOriginal, authorizationContextCid: string) {
@@ -7378,9 +7387,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const clock = () => BigInt(Date.now());
       type Cleanup = Readonly<{release(): unknown; status(): Readonly<{pending: boolean}>}>;
       const cleanups: Cleanup[] = [];
-      let restoredPreparation: object | undefined;
-      let finishRetirement: (() => void) | undefined;
-      let retirementStarted = false;
+      const restoredPreparation = effectRestoreRuntime.clientOwnNodeEffectRestoration();
       let closed = false;
       const close = async () => {
         while (cleanups.length !== 0) {
@@ -7389,14 +7396,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (child.status().pending) throw clientOperationError('PublicationStoreCleanupPending');
           cleanups.pop();
         }
-        if (restoredPreparation !== undefined) {
-          if (!retirementStarted) {
-            finishRetirement = preparation.retireManagedComputeRun(restoredPreparation);
-            retirementStarted = true;
-          }
-          finishRetirement?.();
-          restoredPreparation = undefined;
-        }
+        effectRestoreRuntime.clientRetireNodeEffectPreparation(restoredPreparation,
+          beginEffectPreparationRetirement);
         closed = true;
       };
       const cleanupOwner = {release: close, retry: close, status: () => ({pending: !closed})};
@@ -7408,7 +7409,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }, status: () => ({pending: !captureClosed})});
       };
       const restore = (opened: Original) => restoreApprovedEffect(opened.original, assertCurrent, signal,
-        opened.table_catalog ? undefined : 'restore-recorded-response', prepared => {restoredPreparation = prepared;});
+        'recorded', opened.table_catalog, restoredPreparation);
       const project = async (opened: Original, restored: Awaited<ReturnType<typeof restore>>,
           retained: Awaited<ReturnType<typeof recoverEffectCaptureOriginal>>) => {
         const {admitted, sources, connectorRecovery} = retained;
@@ -7988,7 +7989,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             if (effectOriginal === undefined) retain(preparation.retainModelRecoveryInput(moon, submission,
               approved.request as ModelRecoveryInputArgs[1], definition, assertCurrent, () => false));
             const effect = effectOriginal === undefined ? undefined
-              : await restoreApprovedEffect(effectOriginal, assertCurrent, undefined, 'restore-fixed-input');
+              : await restoreApprovedEffect(effectOriginal, assertCurrent, undefined, 'fixed-model-input');
             const restored = effect === undefined ? restoreModelPlan(submission, metadata, definition)
               : {kind: 'ready', prepared: effect.prepared, plan: undefined} as const;
             // Restoring the immutable Program has no send authority. The
@@ -8104,7 +8105,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               run: async physical => {
                 stopped = physical.signal;
                 if (effect !== undefined) {
-                  effect.retirePriorModelPreparation?.();
+                  effectRestoreRuntime.clientRetireNodeEffectPreparation(effect.priorModelPreparation,
+                    beginEffectPreparationRetirement);
                   const result = await withCombinedCheckpointDecision(checkpointInstallation(authorization!), checkpointSigning!,
                     local.principal, authority => {
                       if (authority.binding.authorizationContextCid !== resumeBinding.authorization_context_cid ||
@@ -10078,25 +10080,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         },
         (receipt, terminal) => Reflect.apply(finishProducer, manager, [receipt, terminal]));
     },
-    retainedEffectManagedPlan(runtime: PreparationRuntime, request: unknown, definition: EffectDefinition) {
-      if (runtime !== moon) throw clientOperationError('ForeignInstalledEffectManagedRun');
-      let selected: EffectPlanRun | undefined;
-      for (const run of record.computeLiveRuns ?? []) {
-        if (run.preparationKind !== 'effect-plan' || run.closed || run.runtime !== runtime ||
-            runtime.clientRequestRelation(run.request, request) !== 1) continue;
-        if (Object.hasOwn(run, 'failure')) throw run.failure;
-        if (run.definitionOriginal?.definition === undefined ||
-            runtime.strategyPublicationContractIdentity(run.definitionOriginal.definition) !== definition.identity ||
-            selected !== undefined) throw clientOperationError('ForeignInstalledEffectManagedRun');
-        selected = run;
-      }
-      if (selected === undefined) return undefined;
-      const current = preparation.effectManagedPlanRun(runtime, selected.prepared, selected.request as object);
-      if (current !== selected || selected.closed || !record.computeLiveRuns?.has(selected)) {
-        throw clientOperationError('ForeignInstalledEffectManagedRun');
-      }
-      return current;
-    },
+    effectResumeLiveRuns: () => record.computeLiveRuns,
     readStaticPlan(request: Parameters<EmbeddedHostPreparation['readStaticPlan']>[0], environment: OrdinaryFundedArgs[1],
         originalVerifier: OrdinaryFundedArgs[2], signal: AbortSignal | undefined, modelInstallation: OrdinaryFundedArgs[6], debugEntryInstalled: boolean) {
       const manager = sourceManaged ?? computeManaged;
