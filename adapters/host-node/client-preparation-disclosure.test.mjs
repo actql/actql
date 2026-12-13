@@ -6,11 +6,8 @@ import {readFile} from 'node:fs/promises';
 import {installNodeClientProgramPreparation, checkedRequestProgramPreparation,
   checkedRequestSnapshotPreparation, requestProgramCapacityRefusal, retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
 import {createDiagnosticObserver} from '../host-common/diagnostic-observer.mjs';
-import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
+import {createSubmissionDisclosure, observeSubmittedCheck} from './client-submission.mjs';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
-
-const common = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
 
 const invalid = JSON.parse(await readFile(new URL('../../packages/client-wire/fixtures/check-default-type.invalid.json', import.meta.url), 'utf8'));
 const verified = JSON.parse(await readFile(new URL('../../packages/client-wire/fixtures/check-outcome-pins.verified.json', import.meta.url), 'utf8'));
@@ -167,114 +164,67 @@ test('successful original Request keeps its owner without serializing or consult
   assert.throws(() => prepare.assertOwned({}), /Foreign/);
 });
 
-// Exercise the imported submission service with explicit Journal and audience
-// ports. These fixtures establish refusal/disclosure call ordering, not actual
-// SQLite/Core/Run admission or a physical cleanup acknowledgement.
-function refusalPorts(options = {}) {
-  const {observationFailure, changedScope = false} = options;
-  const report = Object.hasOwn(options, 'report') ? options.report : invalid;
-  const events = [], scope = {authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'unit'};
-  const submissionRef = {epoch: {version: 'actql-submission-epoch/0.1',
-    authorityScopeCid: scope.authorityScopeCid, epochNonce: 'b'.repeat(64),
-    notBefore: 1, expiresAt: 2, authenticator: 'c'.repeat(64)}, nonce: 'original'};
-  const intentCid = 'sha256:' + 'd'.repeat(64);
-  const intentWire = JSON.stringify({kind: 'aql', input: sourceRequest.input, parameters: sourceRequest.parameters});
-  const value = {...sourceRequest, submissionRef, intentCid};
-  const input = Object.freeze({original: 'fixture submitted intent'});
-  let observations = 0, checks = 0, recorded = 0, originalRequest, refusal;
-  let retained = options.retained ? {phase: 'not_accepted', intentWire, intentCid, submissionRef,
-    outcome: {kind: 'not_accepted', submissionRef, intentCid,
-      problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}}} : undefined;
-  const sameRef = ref => assert.deepEqual(ref, submissionRef);
-  const service = installNodeClientSubmission({
-    async authorizedScope(actual) {
-      originalRequest ??= actual;
-      assert.strictEqual(actual, originalRequest);
-      events.push('current');
-      return changedScope && observations > 0 ? {...scope, namespaceId: 'changed'} : scope;
-    },
-    async observeOriginalPreparationFailure(error, actual) {
-      assert.strictEqual(error, refusal); assert.strictEqual(actual, originalRequest);
-      observations++; events.push('original');
-      if (observationFailure) throw observationFailure;
-      return report;
-    },
-    async checkSubmissionInput(actual) {
-      assert.deepEqual(actual, {principalId: value.principalId, connection: value.connection,
-        kind: 'text', scope: 'bound_input', input: value.input, parameters: value.parameters});
-      checks++; events.push('retained-check'); return report;
-    },
-    async prepareSubmit(actual) {
-      assert.equal(actual.requestId, 'original-request');
-      assert.deepEqual(actual.input, value.input); sameRef(actual.submissionRef);
-      throw refusal;
-    },
-    submit() {assert.fail('A preparation refusal must not submit a Run');},
-    lookupRequest() {assert.fail('A retained refusal must not look up a Run');},
-    moon: {
-      ...common,
-      clientSubmittedIntent(wire) {
-        assert.deepEqual(JSON.parse(wire), JSON.parse(intentWire)); return input;
-      },
-      clientSubmittedIntentCid(actual) {assert.strictEqual(actual, input); return intentCid;},
-      clientSubmittedIntentWire(actual) {assert.strictEqual(actual, input); return intentWire;},
-    },
-    journal: {
-      checkSubmittedIntent(ref, actual) {sameRef(ref); assert.strictEqual(actual, input);},
-      lookupSubmittedIntent(ref) {sameRef(ref); return retained;},
-      verifySubmissionEpoch(epoch) {assert.deepEqual(epoch, submissionRef.epoch); return {validity: 'admissible'};},
-      submissionIdentity(epoch, nonce) {
-        assert.deepEqual(epoch, submissionRef.epoch); assert.equal(nonce, submissionRef.nonce);
-        return {requestId: 'original-request'};
-      },
-      recordSubmittedIntent(ref, actual, fields) {
-        sameRef(ref); assert.strictEqual(actual, input);
-        assert.equal(Object.hasOwn(fields.outcome, 'checkObservation'), false);
-        recorded++; events.push('record');
-        retained = {intentWire, intentCid, submissionRef: ref, phase: fields.phase, outcome: fields.outcome};
-        return retained;
-      },
-    },
+// Use the current preparation and lookup observations without a standalone
+// Journal record. The installed SDK tests exercise the durable boundary.
+function refusalDisclosure({report = invalid, throwObservation = false, changeScope = false} = {}) {
+  const scope = {authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'unit'};
+  const intent = {intentWire: JSON.stringify({
+    kind: sourceRequest.kind, input: sourceRequest.input, parameters: sourceRequest.parameters,
+  })};
+  const outcome = {kind: 'not_accepted',
+    problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}};
+  const failure = Object.assign(new Error('original typed refusal'), {code: 'ClientProgramInvalidInput'});
+  let observes = 0, checks = 0;
+  const disclose = createSubmissionDisclosure(async actual => {
+    assert.deepEqual(actual, {principalId: sourceRequest.principalId, connection: sourceRequest.connection,
+      kind: 'text', scope: 'bound_input', input: sourceRequest.input, parameters: sourceRequest.parameters});
+    checks++;
+    return report;
+  }, async (actual, selected) => {
+    assert.strictEqual(actual, sourceRequest);
+    assert.strictEqual(selected, scope);
+    if (changeScope && observes > 0) throw Object.assign(Error('Scope changed'), {code: 'ClientRequestLookupDenied'});
   });
-  return {events, counts: () => ({observations, checks, recorded}),
-    refuse(error) {refusal = error; return service.submitIntent(value);},
-    lookup() {return service.lookupSubmission({principalId: value.principalId,
-      connection: value.connection, submissionRef});},
-  };
+  const observe = () => observeSubmittedCheck((error, actual) => {
+    assert.strictEqual(error, failure);
+    assert.strictEqual(actual, sourceRequest);
+    observes++;
+    if (throwObservation) throw Error('Reporting unavailable');
+    return report;
+  }, failure, sourceRequest);
+  return {outcome, observe, disclose: observation => disclose(sourceRequest, outcome, scope, intent, observation),
+    counts: () => ({observes, checks})};
 }
 
-test('fresh original refusal projects the same checked result across the durable boundary without a semantic recheck', async () => {
-  const report = structuredClone(invalid), f = refusalPorts({report});
-  const error = Object.assign(new Error('original typed refusal'), {code: 'ClientProgramInvalidInput'});
-  const result = await f.refuse(error);
-  assert.equal(result.kind, 'not_accepted'); assert.equal(result.problem.code, error.code);
-  assert.strictEqual(result.checkObservation, report);
-  assert.deepEqual(f.counts(), {observations: 2, checks: 0, recorded: 1});
-  assert.ok(f.events.indexOf('original') < f.events.indexOf('record'));
-  assert.ok(f.events.lastIndexOf('original') > f.events.indexOf('record'));
+test('fresh original refusal projects the same checked result without a semantic recheck', async () => {
+  const report = structuredClone(invalid);
+  const f = refusalDisclosure({report});
+  const original = await f.observe();
+  assert.strictEqual(original, report);
+  assert.strictEqual(await f.disclose(original), f.outcome);
+  assert.deepEqual(f.counts(), {observes: 1, checks: 0});
 });
 
 for (const missing of ['unavailable', 'throw']) {
   test(`fresh original ${missing} projection cannot select a public semantic recheck`, async () => {
-    const f = refusalPorts({report: undefined, observationFailure: missing === 'throw' ? Error('reporting unavailable') : undefined});
-    const error = Object.assign(new Error('same typed refusal'), {code: 'ClientProgramInvalidInput'});
-    const result = await f.refuse(error);
-    assert.equal(result.problem.code, 'ClientProgramRejected');
-    assert.equal(Object.hasOwn(result, 'checkObservation'), false);
-    assert.equal(f.counts().checks, 0); assert.equal(f.counts().recorded, 1);
+    const f = refusalDisclosure({report: null, throwObservation: missing === 'throw'});
+    const original = await f.observe();
+    assert.equal(original, null);
+    const result = await f.disclose(original);
+    assert.deepEqual(result, {kind: 'not_accepted',
+      problem: {code: 'ClientProgramRejected', classification: 'operation_failed'}});
+    assert.deepEqual(f.counts(), {observes: 1, checks: 0});
   });
 }
 
-test('fresh original audience change refuses before recording and never rechecks the Program', async () => {
-  const f = refusalPorts({changedScope: true});
-  await assert.rejects(f.refuse(Object.assign(Error('original'),
-    {code: 'ClientProgramInvalidInput'})), {code: 'ClientRequestLookupDenied'});
-  assert.deepEqual(f.counts(), {observations: 1, checks: 0, recorded: 0});
+test('fresh original audience change refuses disclosure and never rechecks the Program', async () => {
+  const f = refusalDisclosure({changeScope: true});
+  await assert.rejects(f.disclose(await f.observe()), {code: 'ClientRequestLookupDenied'});
+  assert.deepEqual(f.counts(), {observes: 1, checks: 0});
 });
 
-test('retained disclosure remains a separate current-audience check-only boundary without preparing a Run', async () => {
-  const f = refusalPorts({retained: true});
-  const result = await f.lookup();
-  assert.equal(result.problem.code, 'ClientProgramInvalidInput');
-  assert.deepEqual(f.counts(), {observations: 0, checks: 1, recorded: 0});
+test('retained disclosure remains a separate current-audience check-only boundary', async () => {
+  const f = refusalDisclosure();
+  assert.strictEqual(await f.disclose(), f.outcome);
+  assert.deepEqual(f.counts(), {observes: 0, checks: 1});
 });
