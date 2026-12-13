@@ -14,9 +14,11 @@ int32_t recovery_real_insert(void *, unsigned char *, int32_t,
                              int32_t, int64_t);
 void recovery_real_fence(void *);
 void actql_native_sqlite_test_fail_commit_after(void *, int32_t, int32_t);
-int32_t recovery_real_read(void *, unsigned char *, int32_t,
-                           unsigned char *, int32_t, int64_t);
-int64_t recovery_real_revision(void *);
+int32_t recovery_real_cursor_open(void *, unsigned char *, int32_t, int32_t);
+int32_t recovery_real_cursor_bind(void *, int32_t, unsigned char *, int32_t);
+int64_t recovery_real_cursor_column(void *, int32_t);
+int32_t recovery_real_cursor_copy(void *, int32_t, int32_t, int32_t);
+int32_t recovery_real_cursor_finish(void *);
 void *recovery_real_writer(void *, unsigned char *, int32_t, int64_t);
 int32_t recovery_real_append(void *, unsigned char *, int32_t);
 void actql_native_sqlite_test_fail_commit_reply(void *, int32_t);
@@ -26,6 +28,9 @@ static void *terminal_database;
 static void *publication_database;
 static int publication_lookup;
 static uintptr_t result_writer;
+static void *point_database;
+static const char *publication_point;
+static int32_t point_copy;
 static int foreign_revision;
 
 static void observation(const char *event, int32_t value) {
@@ -92,34 +97,62 @@ int32_t actql_native_sqlite_lookup_stop(void *database, int64_t generation) {
   return reply;
 }
 
-int32_t actql_native_sqlite_database_read_with_body_limit(
-    void *database, unsigned char *scope, int32_t scope_length,
-    unsigned char *key, int32_t key_length, int64_t limit) {
-  int32_t reply = recovery_real_read(database, scope, scope_length,
-                                     key, key_length, limit);
-  if (publication_database == database && publication_lookup) {
-    if (is_scope(scope, scope_length, "committed_result")) observation("publication-result", reply);
-    if (is_scope(scope, scope_length, "public_index")) observation("publication-head", reply);
+int32_t actql_native_sqlite_record_cursor_open(
+    void *database, unsigned char *sql, int32_t length, int32_t cache_slot) {
+  int32_t reply = recovery_real_cursor_open(database, sql, length, cache_slot);
+  if (reply == 0 && cache_slot == 1) {
+    point_database = database;
+    publication_point = NULL;
+    point_copy = -1;
+    foreign_revision = 0;
   }
-  const char *mode = getenv("ACTQL_TEST_SAVED_DELIVERY_MODE");
-  static const char head[] = "delivery_record_head";
-  foreign_revision = reply == 0 && terminal_database == database &&
-      mode != NULL && strcmp(mode, "foreign") == 0 &&
-      scope_length == (int32_t)(sizeof(head) - 1) &&
-      memcmp(scope, head, sizeof(head) - 1) == 0;
   return reply;
 }
 
-int64_t actql_native_sqlite_database_result_revision(void *database) {
-  int64_t revision = recovery_real_revision(database);
-  if (foreign_revision && terminal_database == database) {
+int32_t actql_native_sqlite_record_cursor_bind_text(
+    void *database, int32_t slot, unsigned char *bytes, int32_t length) {
+  int32_t reply = recovery_real_cursor_bind(database, slot, bytes, length);
+  if (reply == 0 && point_database == database && slot == 1) {
+    if (publication_database == database && publication_lookup) {
+      if (is_scope(bytes, length, "committed_result")) publication_point = "publication-result";
+      if (is_scope(bytes, length, "public_index")) publication_point = "publication-head";
+    }
+    const char *mode = getenv("ACTQL_TEST_SAVED_DELIVERY_MODE");
+    foreign_revision = terminal_database == database &&
+      mode != NULL && strcmp(mode, "foreign") == 0 &&
+      is_scope(bytes, length, "delivery_record_head");
+  }
+  return reply;
+}
+
+int64_t actql_native_sqlite_record_cursor_integer(void *database, int32_t column) {
+  int64_t value = recovery_real_cursor_column(database, column);
+  if (database == point_database && foreign_revision && column == 0) {
     foreign_revision = 0;
-    if (revision == 1) {
+    if (value == 1) {
       observation("foreign-revision", 2);
       return 2;
     }
   }
-  return revision;
+  return value;
+}
+
+int32_t actql_native_sqlite_record_cursor_copy(
+    void *database, int32_t key_bytes, int32_t body_column, int32_t body_bytes) {
+  int32_t reply = recovery_real_cursor_copy(database, key_bytes, body_column, body_bytes);
+  if (database == point_database) point_copy = reply;
+  return reply;
+}
+
+int32_t actql_native_sqlite_record_cursor_finish(void *database) {
+  int32_t reply = recovery_real_cursor_finish(database);
+  if (database == point_database) {
+    if (publication_point != NULL) observation(publication_point, reply == 0 ? point_copy : reply);
+    point_database = NULL;
+    publication_point = NULL;
+    foreign_revision = 0;
+  }
+  return reply;
 }
 
 void *actql_native_filesystem_create_writer(void *root, unsigned char *name,
