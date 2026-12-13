@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import type {TestContext} from 'node:test';
 import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {prepareOrdinaryHostJournal} from '../ordinary-host-journal.mjs';
@@ -17,14 +17,20 @@ export function observeHoldingDirectorySync(t: TestContext, root: string, observ
 }
 
 export function interceptContentDirectorySync(t: TestContext, root: string,
-    directory: 'physical-holdings' | 'objects', run: (sync: () => Promise<void>) => Promise<void>) {
+    directory: 'physical-holdings' | 'objects' | 'prepared-custody', run: (sync: () => Promise<void>) => Promise<void>) {
   const path = join(root, 'publication', directory);
+  interceptPublicationDirectorySync(t, root, (selected, sync) => selected === path ? run(sync) : sync());
+}
+
+export function interceptPublicationDirectorySync(t: TestContext, root: string,
+    run: (path: string, sync: () => Promise<void>) => Promise<void>) {
+  const publication = join(root, 'publication');
   const open = fs.open;
   const mock = t.mock.method(fs, 'open', async (...[filePath, ...args]: Parameters<typeof open>) => {
     const file = await open(filePath, ...args);
-    if (filePath === path) {
+    if (typeof filePath === 'string' && (filePath === publication || dirname(filePath) === publication)) {
       const sync = file.sync.bind(file);
-      file.sync = () => run(sync);
+      file.sync = () => run(filePath, sync);
     }
     return file;
   });
@@ -58,6 +64,7 @@ export async function openCombinedWorkspaceContent(configuration: Configuration,
       ? await publisher.withCheckpointEvidenceKey(({key}) => publisher.bindPrivateEvidence(key))
       : publisher.bindPrivateEvidence(undefined);
     return {...await raw.capturedContent(), storeAuthorityCid: raw.storeAuthorityCid,
+      prepareModelRawEvidence: raw.prepareModelRawEvidence,
       status: () => {
         const {bytes, objects} = raw.usage();
         return {closed, storedBytes: Number(bytes), objectCount: Number(objects)};
