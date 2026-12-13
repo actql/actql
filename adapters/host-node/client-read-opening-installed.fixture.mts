@@ -960,7 +960,7 @@ try {
       assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
       assert.deepEqual(admissions(), saved);
       assert.equal((await run.status()).status, 'succeeded');
-      await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed, admissions: saved,
+      await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed, baseline: complete, admissions: saved,
         counters: {lost, readers, physicalStarts}}));
     }
   }

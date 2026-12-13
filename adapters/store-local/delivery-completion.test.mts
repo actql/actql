@@ -567,24 +567,6 @@ test('actual joint START uses one native claim COMMIT and restores only its sele
   assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
 });
 
-test('targeted joint START recovery rejects a mismatched retained initial record before file writes', async t => {
-  const f = await fixture(t,undefined,false);
-  const original = f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,
-    f.root.manifest,f.root.grant,limits);
-  await f.store.beginDeliveryAttempt(original,f.root.streaming);
-  await f.store.close();
-  const database = new DatabaseSync(join(f.directory,'delivery-attempts.sqlite3'));
-  try {database.prepare('UPDATE initial_records SET initial_wire=? WHERE attempt_cid=?')
-    .run(f.root.succeeded.wire,f.root.attempt.identity);} finally {database.close();}
-  const reopened = await f.reopen();
-  f.syncs.length = 0;
-  await assert.rejects(reopened.lookupDeliveryAttempt({indexKey: {
-    namespaceId:'namespace',authorityScopeCid:cid('a'),runDefinitionCid:cid('9')},
-    principalId:'principal',purpose:'download',resultName:'answer',attemptId:'completion'}),
-  {code:'InvalidDeliveryAttemptIndex'});
-  assert.deepEqual(f.syncs,[]);
-});
-
 test('legacy joint START cold recovery owns one file preparation through reentry', async t => {
   let reopened: Store | undefined, armed = false, entries = 0;
   const query = {indexKey: {namespaceId:'namespace',authorityScopeCid:cid('a'),
