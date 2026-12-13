@@ -38,7 +38,7 @@ function openOriginal(path: string, kind: 'fresh' | 'existing', {observe = false
   const walFrames = boundedJournalWalFrames(200000, 0, options.maxDatabaseBytes)!;
   const observation = createJournalObservationConnection(path, assertCurrent, assertCurrent, options.limits,
     options.executionLimits, walFrames, options.maxDatabaseBytes,
-    () => ({requestId: () => undefined, runId: () => undefined}));
+    () => ({prepareRequest: () => () => undefined, runId: () => undefined}));
   try {
     if (kind === 'fresh') {
       primary.openStore({...options, walFrames, file: primary.selectFreshFile(),

@@ -4,6 +4,8 @@ import {closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, openS
   writeFileSync, type BigIntStats} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import type {SQLOutputValue} from 'node:sqlite';
+import type {openClientObservationStorage} from '../client-observation-journal.mjs';
+import {localSqliteObservationFormat} from '../../store-local/local-sqlite-format.generated.mjs';
 import {inspectSqliteSnapshot} from '../../host-common/sqlite-format-inspection.mjs';
 import {inspectClientSourceOperationStorage, sourceOperationTable} from '../client-source-operation.mjs';
 import {inspectRelationSampleStartStorage, inspectRelationSampleAdoptionStorage}
@@ -851,4 +853,26 @@ export function inspectExplanationPlanOriginalStorage(database: JournalSqlConnec
     .get(explanationPlanOriginalTable.length + 1);
   if (row !== undefined && row.sql !== explanationPlanOriginalTable) fail('UnknownClientRequestJournalFormat');
   return row !== undefined;
+}
+
+
+// The standalone journal used its own on-demand observation tables and request
+// keys. The installed journal has already selected both from its fixed catalog.
+export function bindStandaloneObservation(database: Parameters<typeof openClientObservationStorage>[0]) {
+  return {
+    initializeIfMissing(transaction: Parameters<typeof openClientObservationStorage>[1]) {
+      transaction.run(() => {
+        for (const entry of localSqliteObservationFormat.catalog) database.exec(entry.ddl);
+        return database.exec(localSqliteObservationFormat.seed);
+      });
+    },
+    prepareRequest(): ReturnType<Parameters<typeof openClientObservationStorage>[2]> {
+      const statement = database.prepare(`SELECT caller_request_id FROM client_requests
+        WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`);
+      return ref => {
+        const request = statement.get(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid)?.caller_request_id;
+        return typeof request === 'string' ? request : undefined;
+      };
+    },
+  };
 }

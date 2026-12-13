@@ -65,7 +65,7 @@ for (const connection of ['primary', 'observation']) {
     const primary = createJournalPrimaryConnection(path, current);
     const {walFrames} = selectedOptions(oneMiB);
     const observation = createJournalObservationConnection(path, current, current, limits, executionLimits,
-      walFrames, oneMiB, () => ({requestId: current, runId: current}));
+      walFrames, oneMiB, () => ({prepareRequest: () => current, runId: current}));
     const originalOpen = DatabaseSync.prototype.open;
     const databases: DatabaseSync[] = [];
     DatabaseSync.prototype.open = function (this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {
@@ -147,7 +147,7 @@ test('both execution-bounded Journal connections select original in-memory tempo
   const primary = createJournalPrimaryConnection(path, current);
   const {walFrames} = selectedOptions(oneMiB);
   const observation = createJournalObservationConnection(path, current, current, limits, executionLimits,
-    walFrames, oneMiB, () => ({requestId: current, runId: current}));
+    walFrames, oneMiB, () => ({prepareRequest: () => current, runId: current}));
   const originalOpen = DatabaseSync.prototype.open;
   const databases: DatabaseSync[] = [];
   DatabaseSync.prototype.open = function (this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {

@@ -26,7 +26,7 @@ function setup(path: string) {
     db.exec(localSqliteObservationFormat.seed);
   }
   const accepted = db.prepare(localSqliteObservationFormat.readRunRequest);
-  return {db, storage: openClientObservationStorage(db, createSqliteTransaction(db, 'Fixture'), original => {
+  return {db, storage: openClientObservationStorage(db, createSqliteTransaction(db, 'Fixture'), () => original => {
     const row = accepted.get(original.runDefinitionCid, original.namespaceId);
     if (typeof row?.request !== 'string') return undefined;
     const request = JSON.parse(row.request);
@@ -153,7 +153,7 @@ test('a failed secondary open retains its original native receiver until close',
   const nativeClose = DatabaseSync.prototype.close;
   const primary = new Error('OriginalObservationOpenFailed');
   const owner = createJournalObservationConnection(':memory:', () => undefined,
-    undefined, undefined, undefined, undefined, undefined);
+    undefined, undefined, undefined, undefined, undefined, () => assert.fail('The refused open cannot bind a request'));
   const opened: DatabaseSync[] = [];
   const closed: DatabaseSync[] = [];
   t.mock.method(DatabaseSync.prototype, 'open', function(this: DatabaseSync) {

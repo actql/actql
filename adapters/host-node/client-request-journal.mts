@@ -27,7 +27,7 @@ import {admission, admissionEvidenceShape, assertKeyedInventoryRequest, assertSo
   explanationReadSelection, probeJournalExplanation, readJournalExplanation,
   insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
   type InteractivePhysicalStart, type SampleStartClaim} from './client-request-journal-records.mjs';
-import {explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable, admitJournalDirectory, columns, selectColumns, initializeJournalPrimaryStorage, validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody, assertJournalIntentCustody, assertJournalCancellationCustody}
+import {bindStandaloneObservation, explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable, admitJournalDirectory, columns, selectColumns, initializeJournalPrimaryStorage, validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody, assertJournalIntentCustody, assertJournalCancellationCustody}
   from './fixtures/retired-client-request-format.fixture.mjs';
 import {syncDirectory, snapshotJournalConfiguration} from './client-request-journal-format.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
@@ -966,7 +966,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
     {...configuration, maxOriginalExplanationWireBytes} as Parameters<typeof createJournalRunRecords>[2]);
 
   const observationConnection = createJournalObservationConnection(path, ensureOpen, primaryCurrent,
-    primarySqlLimits, primaryExecutionLimits, walFrames, maxDatabaseBytes);
+    primarySqlLimits, primaryExecutionLimits, walFrames, maxDatabaseBytes, bindStandaloneObservation);
   const closeObservationStorage = observationConnection.closeObservationStorage;
   const journal = Object.freeze({
     retainSubmissionOperation,

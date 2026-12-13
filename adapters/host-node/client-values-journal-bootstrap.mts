@@ -258,7 +258,7 @@ export function openNodeValuesJournal(original: OriginalState,
         const request = database.prepare(localSqliteObservationFormat.readRunRequest);
         const definition = database.prepare(localSqliteObservationFormat.readRunDefinition);
         return {
-          requestId(ref) {
+          prepareRequest: () => ref => {
             const wire = request.get(ref.runDefinitionCid, ref.namespaceId)?.request;
             return typeof wire === 'string' ? runtime.clientNodeObservationRequestId(wire, ref.authorityScopeCid) : undefined;
           },

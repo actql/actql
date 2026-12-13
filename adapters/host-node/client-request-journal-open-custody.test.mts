@@ -120,7 +120,7 @@ test('selected observation constructor keeps its separate original without inher
   }
   const journal = createJournalObservationConnection(path, () => undefined, () => undefined,
     undefined, undefined, undefined, undefined,
-    () => ({requestId: () => undefined, runId: () => undefined}));
+    () => ({prepareRequest: () => () => undefined, runId: () => undefined}));
   const previous=Object.getOwnPropertyDescriptor(Object.prototype,'allowBareNamedParameters');
   let reads=0;
   Object.defineProperty(Object.prototype,'allowBareNamedParameters',{configurable:true,

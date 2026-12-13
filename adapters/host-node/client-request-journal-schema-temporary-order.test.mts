@@ -31,7 +31,7 @@ test(`selected ${phase} temporary storage precedes the schema-loading Pager prag
       seed(rows) { rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null}); }}});
   if (phase === 'observation') openCombined();
   const observation = createJournalObservationConnection(path, current, current, primarySqlLimits,
-    primaryExecutionLimits, wal, maxDatabaseBytes, () => ({requestId: current, runId: current}));
+    primaryExecutionLimits, wal, maxDatabaseBytes, () => ({prepareRequest: () => current, runId: current}));
   const prepare = DatabaseSync.prototype.prepare, open = DatabaseSync.prototype.open;
   const originals: DatabaseSync[] = [];
   let geometry = 0;
