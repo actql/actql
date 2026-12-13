@@ -43,7 +43,7 @@ export function interceptPublicationDirectorySync(t: TestContext, root: string,
 
 export async function openCombinedWorkspaceContent(configuration: Configuration,
     {privateEvidence = false, assertCurrent}:
-      Readonly<{privateEvidence?: boolean; assertCurrent?: () => void}> = {}) {
+      Readonly<{privateEvidence?: boolean | Uint8Array; assertCurrent?: () => void}> = {}) {
   const root = configuration.directory;
   const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}}, assertCurrent);
   const runtime = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
@@ -61,9 +61,9 @@ export async function openCombinedWorkspaceContent(configuration: Configuration,
     }, {profile: 'standard', moon: runtime, principal: 'ordinary-test', observedAt: new Date().toISOString(),
       subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
     const publisher = await openPublisher();
-    const raw = privateEvidence
+    const raw = privateEvidence === true
       ? await publisher.withCheckpointEvidenceKey(({key}) => publisher.bindPrivateEvidence(key))
-      : publisher.bindPrivateEvidence(undefined);
+      : publisher.bindPrivateEvidence(privateEvidence || undefined);
     return {...await raw.capturedContent(), storeAuthorityCid: raw.storeAuthorityCid,
       withEvidenceKey: publisher.withCheckpointEvidenceKey,
       privateEvidenceWireLimit: publisher.view.privateEvidenceWireLimit,
