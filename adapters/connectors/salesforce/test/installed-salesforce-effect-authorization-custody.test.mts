@@ -233,6 +233,9 @@ for (const boundary of ['target', 'commit', 'compute'] as const) {
           assert.equal(refused.length, 1, 'the original owner remains pending');
           assert.equal(refused[0].closes, 0, 'the failure occurs before the real close');
           assert.ok(injection.refusals > 0);
+          await assert.rejects(run.status(), {code: 'ClientClosed'});
+          await assert.rejects(host.client.checkpoints(), {code: 'ClientClosed'});
+          assert.equal(installed.org.seen.length, io, 'a closing Host cannot make provider requests');
           await assert.rejects(handle.retry(), error => hasOriginalFailure(error, injection.original));
           const completed = injection.owners.filter(owner => owner.released)
             .map(owner => [owner, owner.closes, owner.cleanups] as const);

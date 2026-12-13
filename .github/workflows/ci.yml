@@ -2167,6 +2167,8 @@ jobs:
           for boundary in effect-source effect-capture publication-private; do
             node scripts/test-effect-capture-crash.mjs "$boundary"
           done
+      - name: Test Run budget diagnostic observation
+        run: node --test adapters/host-node/client-run-budget-observation.test.mjs
   # Preserve the existing required Client result, including failed, cancelled
   # or unexpectedly skipped producers/consumers. No acceptance runs here.
   client:
