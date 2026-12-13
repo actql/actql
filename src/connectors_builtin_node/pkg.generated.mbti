@@ -6484,7 +6484,7 @@ pub fn client_recover_node_recorded_effect_progress(ClientNodeRecordedEffectOrig
 
 pub fn client_recover_node_values_cancellation(ClientNodeValuesCancellationWrite, (String, String, Double, Double, Bytes) -> Bool, (String, String) -> Bool, () -> Bool, () -> Unit) -> Bool
 
-pub fn client_refuse_unsent_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, String, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
+pub fn client_refuse_unsent_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, String, ClientNodeEffectJournalAccess, () -> Int64, ClientNodeEffectTargetReadFailure?) -> Result[String?, ClientNodeEffectResolutionIssue]
 
 pub fn client_release_node_empty_source_capture(ClientNodeSourceCaptureCleanup) -> Result[Unit, @journal.HostError]
 
@@ -9116,6 +9116,12 @@ pub(all) struct ClientNodeEffectSourceRetirementScope {
 pub(all) struct ClientNodeEffectSourceShare {
   original : @run_publication.CapturedEffectSourceArtifact
   member_source : @run_publication.CapturedEffectSourceArtifact
+}
+
+pub(all) struct ClientNodeEffectTargetReadFailure {
+  decision_action : String
+  refusal_code : String
+  assert_current : () -> Unit
 }
 
 type ClientNodeGeneratedContentHolding

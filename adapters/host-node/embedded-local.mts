@@ -958,7 +958,8 @@ import {runUpdateSelectionCid, createUpdateTargetOriginalShapeControl}
   from './update-target-original-shape.mjs';
 import {assertInstalledConnectorTable} from './installed-connectors.mjs';
 import {isEffectPreparationRefusal, refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
-import {createInstalledEffectSite, installedEffectRecovery, installedEffectResumeLeaseMs, isEffectPreSendRefusal, runRecoveredJournalEffect,
+import {createInstalledEffectSite, installedEffectRecovery, installedEffectResumeLeaseMs, interruptedCompletionFailure,
+  isEffectPreSendRefusal, runRecoveredJournalEffect,
   type JournalRecoveredStage} from './installed-effect-site.mjs';
 import {bindDirectJournalEffectRowDispatch, bindRunJournalRecordedEffect, bindRunJournalEffectRecovery,
   type RunJournalRowDispatch} from './installed-row-effect-physical-route.mjs';
@@ -1019,7 +1020,7 @@ import {installClientStaticEffectExplanation, installClientStaticPlan} from './c
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
 import {bindSavedEffectObservations} from './client-effect-observations.mjs';
-import {assertEffectTargetReadBinding, effectTargetReadContinuation} from
+import {assertEffectTargetReadBinding, effectTargetReadContinuation, isEffectTargetReadRefusal} from
   './effect-target-read-continuation.mjs';
 import {EFFECT_TARGET_CONTINUATION} from './effect-target-read-inventory.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate,
@@ -7591,7 +7592,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             receipts: object, services: typeof record, sampleTime: typeof clock): unknown;
           clientRefuseUnsentNodeEffectResume(journal: typeof local.journal.scopedFacts, resumeInput: object,
             definitionCid: string, services: typeof record,
-            sampleTime: typeof clock): unknown;
+            sampleTime: typeof clock,
+            targetReadFailure: Readonly<{decision_action: string; refusal_code: string; assert_current(): undefined}> | undefined): unknown;
           clientCloseNodeEffectRevalidation(journal: typeof local.journal.scopedFacts,
             selected: EffectRevalidation, preview: unknown, definitionCid: string,
             services: typeof record, sampleTime: typeof clock): unknown;
@@ -7754,7 +7756,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 if (targetReads !== undefined) ports.retainAuthorization(targetReads);
                 checked(targetResumeRuntime.clientNodeCapturedTargetSubmission(opened,
                   canonicalValueJson(targetReads?.captureBinding() ?? null, {dataKeys: true})));
-                await targetReads!.prepare();
+                try {await targetReads!.prepare();}
+                catch (cause) {
+                  const targetReadFailure = {
+                    decision_action: cause instanceof ExecutionAuthorizationError ? cause.authorization?.action ?? '' : '',
+                    refusal_code: isEffectTargetReadRefusal(cause) ? (cause as {code: string}).code : '',
+                    assert_current: assertResumeCurrent,
+                  };
+                  let status;
+                  try {
+                    status = checked(runtime.clientRefuseUnsentNodeEffectResume(local.journal.scopedFacts,
+                      opened.input, ref.runDefinitionCid, record, clock, targetReadFailure));
+                  } catch (completion) {throw interruptedCompletionFailure(cause, completion);}
+                  if (runtimeUnboxedReferenceOption(status) !== 'failed') throw cause;
+                  return {terminal: {status: 'failed'}};
+                }
               }
               openReader = () => {
                 const reader = local.publisher.preparePayloadReader(assertResumeCurrent);
@@ -7805,7 +7821,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             },
             authorize: async (stage, targetReads) => {
               const gate = await openInstalledEffectCheckpointAuthorization({
-                account: {...localAuthorization, principal: local.principal}, configurationCid: authority.configurationCid,
+                account: {...localAuthorization, principal: local.principal, ...installedDecider},
+                configurationCid: authority.configurationCid,
                 authorityScopeCid: scope.authorityScopeCid, contractControl: control, binding: authority.binding,
                 authorities: [...checkpointSigning!.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId})),
                 effectClaims: checkpointSigning!.effectClaims, checkpointTtlMs: checkpointLimits.checkpointTtlMs,
@@ -7835,7 +7852,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const settled = settleUnpublished(readReceipts(stage));
               if (settled !== undefined || !isEffectPreSendRefusal(cause)) return settled;
               const status = checked(runtime.clientRefuseUnsentNodeEffectResume(local.journal.scopedFacts,
-                opened.input, ref.runDefinitionCid, record, clock));
+                opened.input, ref.runDefinitionCid, record, clock, undefined));
               return runtimeUnboxedReferenceOption(status) === 'failed' ? {status: 'failed'} : undefined;
             },
             async complete(stage, progress) {

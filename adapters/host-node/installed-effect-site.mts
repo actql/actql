@@ -210,7 +210,7 @@ const failureData = (value: unknown, key: PropertyKey): unknown => {
     return field && Object.hasOwn(field, 'value') ? field.value : undefined;
   } catch { return undefined; }
 };
-function interruptedCompletionFailure(primary: unknown, completion: unknown) {
+export function interruptedCompletionFailure(primary: unknown, completion: unknown) {
   const code = failureData(primary, 'code');
   const failure: CompletionFailure = Object.assign(new AggregateError([primary, completion],
     'InstalledEffectCompletionFailed', {cause: primary}), {
@@ -614,7 +614,7 @@ export async function runRecoveredJournalEffect<Value extends Readonly<{status: 
     retainRecoveryResources(owner: RecoveryResources): void;
     retainAuthorization(owner: Cleanup): void}>): Awaitable<Readonly<{
       stage: JournalRecoveredStage; targetReads?: TargetReads;
-    }>>;
+    }> | Readonly<{terminal: Value}>>;
   authorize(stage: JournalRecoveredStage, targetReads: TargetReads | undefined): Awaitable<Authorization['gate'] & Cleanup>;
   complete(stage: JournalRecoveredStage, progress: Awaited<ReturnType<typeof applyRecoveredEffectSet>>): Awaitable<Value>;
   interrupted(stage: JournalRecoveredStage, cause: unknown): Awaitable<Value | undefined>;
@@ -625,12 +625,17 @@ export async function runRecoveredJournalEffect<Value extends Readonly<{status: 
   const custody = cleanupCustody(undefined);
   retainExecution(custody);
   custody.requireRelease(release);
-  const {stage, targetReads} = await prepare({
+  const prepared = await prepare({
     retainRecoveryOwner: custody.attachPhysical,
     retainConstructionOwner: custody.retainConstruction,
     retainRecoveryResources: custody.retainRecoveryResources,
     retainAuthorization: custody.retainAuthorization,
   });
+  if ('terminal' in prepared) {
+    projectEffectApplication(facts.observation, facts.ref, prepared.terminal);
+    return prepared.terminal;
+  }
+  const {stage, targetReads} = prepared;
   custody.attach(stage);
   checkContinuation({...facts, targetReads}, stage);
   const gate = await authorize(stage, targetReads);

@@ -2345,6 +2345,13 @@ pub fn client_bind_node_effect_signing_records(
 }
 
 ///|
+pub(all) struct ClientNodeEffectTargetReadFailure {
+  decision_action : String
+  refusal_code : String
+  assert_current : () -> Unit
+}
+
+///|
 /// Complete a refused preparation on the original Journal before dispatch.
 #export_name("clientRefuseUnsentNodeEffectResume")
 pub fn client_refuse_unsent_node_effect_resume(
@@ -2353,7 +2360,15 @@ pub fn client_refuse_unsent_node_effect_resume(
   definition_cid : String,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
+  target_read_failure : ClientNodeEffectTargetReadFailure?,
 ) -> Result[String?, ClientNodeEffectResolutionIssue] {
+  if target_read_failure is Some(failure) {
+    guard failure.decision_action == "deny" ||
+      failure.refusal_code == "EffectTargetReadRepeatDeferralUnsupported" else {
+      return Ok(None)
+    }
+    (failure.assert_current)()
+  }
   refuse_node_unsent_effect_resume(
     journal,
     input,

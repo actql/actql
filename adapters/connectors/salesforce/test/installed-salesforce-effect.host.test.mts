@@ -140,7 +140,9 @@ const tokens = new Map([['owner-token', owner],
 // One Host process over `directory` with the installed Effect as loaded now.
 async function remoteHost(t: TestContext, installation: Installation, directory: string, {configuration,
   resumeAfterAnswer = true, beforeDispatch, decide, loseResolveReply = false, sourceProfilePaths, resolveSourceSecret,
-  decisionOptions = {}, instrument, combinedSite = false, observation}: RemoteOptions = {}) {
+  decisionOptions = {}, instrument,
+  combinedSite = instrument?.facts === undefined && instrument?.observeFailure === undefined,
+  observation}: RemoteOptions = {}) {
   // The Host and its installed Site run under the same account text.
   const effect = await installation.load({
     accountConfigurationWire: configuration});
@@ -172,7 +174,7 @@ async function remoteHost(t: TestContext, installation: Installation, directory:
     authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
     beforeDispatch, effectInstallation, observation, sourceProfilePaths, resolveSourceSecret,
     authorization: {accountConfiguration: configuration, reviewers,
-      ...(combinedSite ? {} : {decide}),
+      ...(decide === undefined ? {} : {decide}),
       ...decisionOptions,
       observe: (name: string, detail: unknown) => diagnostics.push({name,
         detail: (detail as ObservedFailure | undefined)?.stack ?? (detail as ObservedFailure | undefined)?.code ?? detail}),
@@ -258,7 +260,7 @@ async function setup(t: TestContext, {targets = ['Test_Record__c'], org = {}, ..
 }
 
 // Submit and wait until the whole Set's commit Checkpoint is held.
-async function heldSet(t: TestContext, x: Setup, requestId: string, combinedSite = false,
+async function heldSet(t: TestContext, x: Setup, requestId: string, combinedSite = true,
   observation?: HostOptions['observation']) {
   const host = await remoteHost(t, x.installation, x.directory,
     {configuration: x.configuration, combinedSite, observation});
@@ -275,7 +277,7 @@ async function heldSet(t: TestContext, x: Setup, requestId: string, combinedSite
 }
 
 async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
-  decision: ReplyDecision, authorityScopeCid: string, combinedSite = false, observation?: HostOptions['observation']) {
+  decision: ReplyDecision, authorityScopeCid: string, combinedSite = true, observation?: HostOptions['observation']) {
   const host = await remoteHost(t, x.installation, x.directory,
     {configuration: x.configuration, resumeAfterAnswer: false, combinedSite, observation});
   const reviewer = await host.as('reviewer-token');
