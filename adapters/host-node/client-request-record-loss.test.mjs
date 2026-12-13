@@ -8,6 +8,7 @@ test('a missing combined Run record refuses observation and Result access withou
     const original = await observeInstalledRead(scratch.path, {entrance, missingRunRecord: true}, 'missing-run.json');
     assert.equal(original.state.status, 'succeeded', entrance);
     assert.equal(original.state.result_available, true, entrance);
+    assert.deepEqual(original.readable, [{id: 1}, {id: 2}], entrance);
     assert.equal(original.found.kind, 'found', entrance);
     assert.deepEqual(original.found.ref, original.ref, entrance);
     assert.equal(original.submitted.kind, 'ready', entrance);
@@ -18,7 +19,7 @@ test('a missing combined Run record refuses observation and Result access withou
     assert.equal(original.statusObservation.operation, 'status', entrance);
     assert.deepEqual(original.statusObservation.next, {operation: 'status', ref: original.ref}, entrance);
     assert.equal(original.readCode, 'ClientHostFailure', entrance);
-    assert.deepEqual(original.beforeCounts, {admissions: 0, readers: 0, physicalStarts: 1, interruptions: 0}, entrance);
+    assert.deepEqual(original.beforeCounts, {admissions: 1, readers: 1, physicalStarts: 1, interruptions: 0}, entrance);
     assert.deepEqual(original.afterCounts, original.beforeCounts, entrance);
     assert.equal(original.unchanged, true, entrance);
     assert.equal(original.definitions, 0, entrance);

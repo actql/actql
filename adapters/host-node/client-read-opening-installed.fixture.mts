@@ -415,6 +415,7 @@ try {
       await delay(10, undefined, {signal: deadline});
       state = await run.status({signal: deadline});
     }
+    const readable = await run.result('answer').all({signal: deadline});
     const database = new DatabaseSync(journalPath);
     try {
       const selected = database.prepare(`SELECT record_key AS key, CAST(body AS TEXT) AS body
@@ -428,7 +429,7 @@ try {
       const found = await client.lookupRequest(requestId);
       const submitted = await client.lookupSubmission(submission);
       const retained = database.prepare(`SELECT record_key AS key, revision, hex(body) AS body
-        FROM actql_records WHERE namespace IN ('client_submitted_intents', 'public_index') ORDER BY namespace, record_key`);
+        FROM actql_records WHERE namespace IN ('client_submitted_intents', 'public_index', 'delivery_attempt') ORDER BY namespace, record_key`);
       const before = retained.all();
       const beforeCounts = counts();
       assert.equal(database.prepare("DELETE FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
@@ -440,7 +441,7 @@ try {
       try {await run.result('answer').all();} catch (cause) {readCode = (cause as ClientError).code;}
       const afterCounts = counts();
       const unchanged = JSON.stringify(retained.all()) === JSON.stringify(before);
-      await writeFile(output, JSON.stringify({ref: run.ref, state, found, submitted, lookup,
+      await writeFile(output, JSON.stringify({ref: run.ref, state, found, submitted, readable, lookup,
         statusObservation: explainRunObservationFailure(unavailable), readCode, beforeCounts, afterCounts,
         unchanged, definitions: admissions().definitions}));
     } finally {database.close();}
