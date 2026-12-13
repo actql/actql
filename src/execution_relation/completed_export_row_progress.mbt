@@ -161,7 +161,9 @@ fn advance_completed_export_row_frame(
             return Err(Admission(CaptureLimit))
           }
           cursor.phase = MeasureName({
-            frames: [SteppedTextNext(stream.order.columns[cursor.column].name(), 0)],
+            frames: [
+              SteppedTextNext(stream.order.columns[cursor.column].name(), 0),
+            ],
             workspace: cursor.workspace,
             workspace_failed: false,
           })
