@@ -97,7 +97,8 @@ async function mappingEnvironment(payloadContract = {nullable: false, type: 'jso
 
 async function installationFor(t, {changeRequestValue, payloadContract, beforePayload,
   stopBeforeProjection = false, responsePayload = {ok: true},
-  requestChildMode, targetReadOutcome = 'allow', kind = 'update', loseReply = false, combined = false} = {}) {
+  requestChildMode, targetReadOutcome = 'allow', kind = 'update', loseReply = false, combined = false,
+  beforeProject} = {}) {
   const {environmentWire, mapping} = await mappingEnvironment(payloadContract, kind);
   const root = await mkdtemp(join(tmpdir(), 'actql-installed-row-json-'));
   const closers = [];
@@ -295,6 +296,8 @@ async function installationFor(t, {changeRequestValue, payloadContract, beforePa
               stopPending = false;
               throw new Error('FixtureStoppedBeforeJsonProjection');
             }
+            const injected = beforeProject?.();
+            if (injected !== undefined) return injected;
             return {kind: 'typed-success-response', outcome: {
               state: 'applied', result: JSON.parse(projections.at(-1))}};
           },
@@ -491,6 +494,111 @@ async function assertRecoveredJsonReply(t, {payload, entrance, responsePayload =
   assert.equal(installation.recoveryCalls(), 2);
   assert.deepEqual(installation.projections, [reply, reply]);
 }
+
+test('direct JSON Effect settles a saved response after reopen without redispatch', async t => {
+  let projection = 0;
+  const installation = await installationFor(t, {
+    combined: true, stopBeforeProjection: true,
+    beforeProject() {
+      projection++;
+      if (projection === 1) throw new Error('FixtureProjectionInterruptedAgain');
+      if (projection === 2) return {kind: 'provider-response'};
+    },
+  });
+  const keys = combinedRowFixtureKeys();
+  const parents = [];
+  const open = async () => openCombinedRowEffectFixture({
+    directory: join(installation.root, 'host'), effect: await installation.load(),
+    resource: 'records', resultNames: ['answer'], keys, effectOutcome: 'allow',
+    countReads: installation.readGrants, onClose: installation.onClose,
+    observeRecovery(_preview, _requests, parent) {parents.push(parent);},
+  });
+  const payload = {kind: 'direct-recovery'};
+  const first = await open();
+  assert.equal((await first.run(programFor(payload), 'json-direct-restart')).status, 'needs_reconciliation');
+  const ref = first.ref;
+  assert.equal((await first.reviewer.checkpoints()).items.length, 0);
+  const {responses, outcomes} = responseRecords(installation.root);
+  assert.equal(responses.length, 1);
+  assert.deepEqual(outcomes, []);
+  assert.equal(installation.sends.length, 1);
+  const writeGrants = installation.writeGrants();
+  const readGrants = installation.readGrants();
+  await first.close();
+
+  const host = await open();
+  const execution = await host.submitter.attach(ref);
+  assert.deepEqual(execution.ref, ref);
+  await assert.rejects(execution.reconcile(), {code: 'ClientHostFailure'});
+  assert.equal(parents.length, 1);
+  assert.equal(parents[0].closed, true);
+  assert.deepEqual(responseRecords(installation.root), {responses, outcomes});
+  assert.equal((await execution.reconcile()).status, 'needs_reconciliation');
+  assert.equal(parents.length, 2);
+  assert.equal(parents[1].closed, true);
+  assert.deepEqual(responseRecords(installation.root), {responses, outcomes});
+  assert.equal((await execution.reconcile()).status, 'succeeded');
+  assert.equal(new Set(parents).size, 3);
+  assert.equal(parents.filter(parent => !parent.closed || parent.value !== undefined).length, 0);
+  const rows = [];
+  for await (const row of execution.result('answer').rows()) rows.push(row);
+  assert.deepEqual(rows, [{id: recordId}]);
+  assert.equal(installation.sends.length, 1);
+  assert.equal(installation.writeGrants(), writeGrants);
+  assert.equal(installation.readGrants(), readGrants);
+  await host.close();
+});
+
+test('direct JSON Effect records terminal failure from the saved observation after reopen', async t => {
+  const installation = await installationFor(t, {
+    combined: true, stopBeforeProjection: true,
+    beforeProject: () => ({kind: 'typed-failure-response',
+      outcome: {state: 'failed', error: {code: 'fixture_refused', message: 'Provider rejected the write'}}}),
+  });
+  const keys = combinedRowFixtureKeys();
+  const open = async () => openCombinedRowEffectFixture({
+    directory: join(installation.root, 'host'), effect: await installation.load(),
+    resource: 'records', resultNames: ['answer'], keys, effectOutcome: 'allow',
+    countReads: installation.readGrants, onClose: installation.onClose, observeRecovery() {},
+  });
+  const first = await open();
+  assert.equal((await first.run(programFor({state: 'refused'}), 'json-direct-rejected')).status, 'needs_reconciliation');
+  const ref = first.ref;
+  await first.close();
+
+  const host = await open();
+  const execution = await host.submitter.attach(ref);
+  const state = await execution.reconcile();
+  assert.equal(state.status, 'failed');
+  assert.equal(state.result_available, false);
+  assert.equal((await execution.status()).status, 'failed');
+  assert.equal(installation.sends.length, 1);
+  assert.equal(installation.writeGrants(), 1);
+  await host.close();
+});
+
+test('direct JSON Effect stays in reconciliation when the provider reply is lost', async t => {
+  const installation = await installationFor(t, {combined: true, loseReply: true});
+  const keys = combinedRowFixtureKeys();
+  const open = async () => openCombinedRowEffectFixture({
+    directory: join(installation.root, 'host'), effect: await installation.load(),
+    resource: 'records', resultNames: ['answer'], keys, effectOutcome: 'allow',
+    countReads: installation.readGrants, onClose: installation.onClose,
+    observeRecovery() {assert.fail('An unanswered dispatch must not restore a projection');},
+  });
+  const first = await open();
+  assert.equal((await first.run(programFor({reply: 'lost'}), 'json-direct-no-reply')).status, 'needs_reconciliation');
+  const ref = first.ref;
+  await first.close();
+
+  const host = await open();
+  const execution = await host.submitter.attach(ref);
+  assert.equal((await execution.reconcile()).status, 'needs_reconciliation');
+  assert.deepEqual(responseRecords(installation.root), {responses: [], outcomes: []});
+  assert.deepEqual(installation.projections, []);
+  assert.equal(installation.sends.length, 1);
+  await host.close();
+});
 
 test('installed JSON update preserves approved value and exact recovered outcome keys after reopening', async t => {
   const payload = {é: 1, nested: [{line: 'unchanged'}]};
