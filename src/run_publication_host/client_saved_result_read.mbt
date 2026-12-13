@@ -114,10 +114,15 @@ fn matches_saved_result_terminal_predecessor(
   plan : ClientJournalPhysicalWritePlan,
   rows : FixedArray[ClientJournalPhysicalRow?],
 ) -> Bool {
-  guard plan.guards.length() == 1 && rows.length() == plan.mutations.length() else {
+  guard plan.guards.length() == 1 &&
+    (plan.mutations.length() == 2 || plan.mutations.length() == 3) &&
+    rows.length() == plan.mutations.length() else {
     return false
   }
   let { namespace_name, row: original, } = plan.guards[0]
+  guard namespace_name == @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE else {
+    return false
+  }
   let mut head_matched = false
   for i, change in plan.mutations {
     if change.expected_revision is Some(revision) {
@@ -133,14 +138,9 @@ fn matches_saved_result_terminal_predecessor(
       }
       head_matched = true
     } else {
-      guard change.retains_exact_original() else { return false }
-      // Another delivery may already own the same immutable receipt.
-      if rows[i] is Some(row) &&
-        (
-          row.key != change.target.key ||
-          row.revision != 0L ||
-          row.body != change.body
-        ) {
+      guard change.target.namespace_name ==
+        @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE &&
+        rows[i] is None else {
         return false
       }
     }

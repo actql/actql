@@ -41,6 +41,10 @@ let payloadReads = 0;
 let reading;
 const boundary = new URL('../../connectors/local/site/root-payload-reader.mjs', import.meta.url);
 const recordRead = Symbol.for('actql.test.local-terminal-commit');
+const sinkBoundary = new URL('../../host-common/result-delivery.mjs', import.meta.url);
+const recordSink = Symbol.for('actql.test.local-terminal-commit-sink');
+const sinkCalls = {writes: 0, finishes: 0};
+globalThis[recordSink] = kind => { if (reading !== undefined) sinkCalls[kind]++; };
 globalThis[recordRead] = () => {
   payloadReads++;
   if (failRead && phase !== 'restart' && reading !== undefined) {
@@ -49,6 +53,23 @@ globalThis[recordRead] = () => {
   }
 };
 const hooks = registerHooks({load(url, options, next) {
+  if (url === sinkBoundary.href) {
+    const original = JSON.stringify(sinkBoundary.href + '?unwrapped');
+    const source = `
+      import * as delivery from ${original};
+      export * from ${original};
+      const count = globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(recordSink))})];
+      export function writeResultDeliverySink(...args) {
+        count('writes');
+        return delivery.writeResultDeliverySink(...args);
+      }
+      export function finishResultDeliverySink(...args) {
+        count('finishes');
+        return delivery.finishResultDeliverySink(...args);
+      }
+    `;
+    return {format: 'module', source, shortCircuit: true};
+  }
   if (url !== boundary.href) return next(url, options);
   const source = `
     import {prepareLocalPayloadReader as prepare} from ${JSON.stringify(boundary.href + '?unwrapped')};
@@ -67,7 +88,8 @@ const hooks = registerHooks({load(url, options, next) {
 const exec = DatabaseSync.prototype.exec;
 const writes = new WeakSet();
 let lost = 0;
-let terminalCommits = 0;
+let terminalCommits = 0, terminalCommitAttempts = 0;
+let sinkCallsAtLoss, originalTerminal;
 DatabaseSync.prototype.exec = function(sql) {
   if (this.location('main') !== databasePath) return Reflect.apply(exec, this, [sql]);
   if (sql === 'BEGIN IMMEDIATE') {
@@ -85,7 +107,11 @@ DatabaseSync.prototype.exec = function(sql) {
   }
   if (failRead) assert.equal(staged.receipt, undefined);
   else assert(staged.receipt);
+  if (originalTerminal === undefined) originalTerminal = staged;
+  else assert.deepEqual(staged, originalTerminal);
+  terminalCommitAttempts++;
   const interrupt = lost === 0 && phase !== 'restart';
+  if (interrupt) sinkCallsAtLoss = {...sinkCalls};
   if (interrupt && phase === 'before') {
     lost++;
     throw new Error('Injected original terminal COMMIT before SQLite');
@@ -130,9 +156,11 @@ try {
     DatabaseSync.prototype.exec = exec;
     hooks.deregister();
     delete globalThis[recordRead];
+    delete globalThis[recordSink];
   }
 }
-const report = {...records, lost, terminalCommits, payloadReads, delivery: savedDelivery(reading)};
+const report = {...records, lost, terminalCommits, terminalCommitAttempts, payloadReads,
+  sinkCalls, sinkCallsAtLoss, delivery: savedDelivery(reading)};
 writeSync(1, `${JSON.stringify(report)}\n`);
 // End the original process without a graceful Host close to exercise cold observation.
 if (phase !== 'restart') process.exit(0);

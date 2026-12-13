@@ -98,7 +98,12 @@ for (const {phase, failRead, title} of [
     const original = deliveryAcrossProcess({directory: root, phase, failRead});
     assert.equal(original.lost, 1);
     assert.equal(original.terminalCommits, 1);
+    assert.equal(original.terminalCommitAttempts, phase === 'before' ? 2 : 1);
     assert.equal(original.payloadReads, 1);
+    assert.equal(original.sinkCalls.finishes, failRead ? 0 : 1);
+    if (failRead) assert.equal(original.sinkCalls.writes, 0);
+    else assert.ok(original.sinkCalls.writes > 0);
+    assert.deepEqual(original.sinkCalls, original.sinkCallsAtLoss);
     assert.deepEqual(original.rows, failRead ? [] : expectedRows);
     assert.equal(original.observed.kind, 'found');
     assert.equal(original.observed.record.state, failRead ? 'failed' : 'succeeded');
@@ -126,6 +131,8 @@ for (const {phase, failRead, title} of [
     assert.deepEqual(restarted.rows, []);
     assert.equal(restarted.payloadReads, 0);
     assert.equal(restarted.terminalCommits, 0);
+    assert.equal(restarted.terminalCommitAttempts, 0);
+    assert.deepEqual(restarted.sinkCalls, {writes: 0, finishes: 0});
     directory.passed();
   });
 }
