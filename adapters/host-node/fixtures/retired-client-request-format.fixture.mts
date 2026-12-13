@@ -7,7 +7,7 @@ import type {SQLOutputValue} from 'node:sqlite';
 import type {openClientObservationStorage} from '../client-observation-journal.mjs';
 import {localSqliteObservationFormat} from '../../store-local/local-sqlite-format.generated.mjs';
 import {inspectSqliteSnapshot} from '../../host-common/sqlite-format-inspection.mjs';
-import {inspectClientSourceOperationStorage, sourceOperationTable} from '../client-source-operation.mjs';
+import {inspectClientSourceOperationStorage, snapshotClientSourceOperationLimits, sourceOperationTable} from '../client-source-operation.mjs';
 import {inspectRelationSampleStartStorage, inspectRelationSampleAdoptionStorage}
   from '../client-relation-sample-adoption.mjs';
 import type {createSqliteTransaction} from '../../host-common/sqlite-transaction.mjs';
@@ -15,8 +15,23 @@ import {assertOriginalPreparedLocalPublicationStoreOwnership} from '../../store-
 import {applyOriginal, boundedPrimarySql, boundJournalDatabaseExtent, fail,
   journalDatabaseGeometry, selectJournalTemporaryStorage, snapshotPrimaryExecutionLimits,
   type JournalSqlConnection} from '../client-request-journal-sql.mjs';
-import {journalDirectoryEntries, maxEpochTtlMs, type snapshotJournalConfiguration}
+import {journalDirectoryEntries, maxEpochTtlMs, snapshotJournalConfiguration}
   from '../client-request-journal-format.mjs';
+
+type StandaloneConfigurationInput = NonNullable<Parameters<typeof snapshotJournalConfiguration>[1]> &
+  Readonly<{sourceOperationLimits?: unknown}>;
+
+export function snapshotStandaloneJournalConfiguration(directory: unknown,
+  options: StandaloneConfigurationInput = {}, ownedOriginal?: unknown) {
+  if (ownedOriginal !== undefined) {
+    if (typeof directory !== 'string' || directory.length === 0 || basename(resolve(directory)) !== 'requests') {
+      fail('InvalidClientRequestJournalConfiguration');
+    }
+    assertOriginalPreparedLocalPublicationStoreOwnership(ownedOriginal, join(dirname(resolve(directory)), 'publication'));
+  }
+  const selected = snapshotJournalConfiguration(directory, options);
+  return {...selected, sourceOperationLimits: snapshotClientSourceOperationLimits(options.sourceOperationLimits)};
+}
 
 type Row = Record<string, SQLOutputValue>;
 type JournalStatement = ReturnType<JournalSqlConnection['prepare']>;
@@ -766,7 +781,7 @@ export function admitJournalDirectory(directory: string, maxInspectionEntries: n
 
 export function initializeJournalPrimaryStorage(database: JournalSqlConnection,
   transaction: ReturnType<typeof createSqliteTransaction>, root: string, directory: string, existed: boolean,
-  configuration: ReturnType<typeof snapshotJournalConfiguration>, selectedSql: InspectionSql | undefined,
+  configuration: ReturnType<typeof snapshotStandaloneJournalConfiguration>, selectedSql: InspectionSql | undefined,
   ownedOriginal: unknown) {
   const {maxDatabaseBytes, walFrames, primaryExecutionLimits, primarySchemaLimits, primarySchemaSqlSupport,
     maxInspectionEntries, inspectionBytes, sourceOperationLimits} = configuration;

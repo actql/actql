@@ -1,10 +1,8 @@
 // Journal startup arguments, bounded directory inspection, and durability.
 import {closeSync, fsyncSync, openSync} from 'node:fs';
-import {basename, dirname, isAbsolute, join, resolve} from 'node:path';
+import {isAbsolute} from 'node:path';
 import {inspectJournalDirectory} from '../host-common/sqlite-format-inspection.mjs';
 import {assertHostJournalDirectoryInspector, inspectHostJournalDirectory} from './host-journal-directory.mjs';
-import {snapshotClientSourceOperationLimits} from './client-source-operation.mjs';
-import {assertOriginalPreparedLocalPublicationStoreOwnership} from '../store-local/prepared-publication-store-ownership.mjs';
 import {snapshotSqliteSchemaReadLimits, snapshotSqliteSchemaSqlSupport}
   from '../host-common/sqlite-schema-resource-bounds.mjs';
 import {boundedJournalWalFrames, fail, snapshotPrimaryExecutionLimits, snapshotPrimarySqlLimits,
@@ -18,7 +16,7 @@ type JournalConfigurationInput = Readonly<{
   primaryCurrent?: Parameters<typeof boundedPrimarySql>[3]; primaryDirectoryInspection?: unknown;
   inspectionTemporaryDirectory?: string;
   maxRunDefinitionWireBytes?: number; submissionEpochTtlMs?: number; submissionEpochNow?: () => number;
-  updateOriginalControl?: unknown; sourceOperationLimits?: unknown;
+  updateOriginalControl?: unknown;
 }>;
 
 // This is an inspection-work ceiling, not a stored-request limit, format
@@ -63,15 +61,7 @@ export function snapshotJournalConfiguration(directory: unknown, {
   submissionEpochTtlMs = maxEpochTtlMs,
   submissionEpochNow = Date.now,
   updateOriginalControl,
-  sourceOperationLimits: rawSourceOperationLimits,
-}: JournalConfigurationInput = {}, ownedOriginal?: unknown) {
-  if (ownedOriginal !== undefined) {
-    if (!pathText(directory) || basename(resolve(directory)) !== 'requests') {
-      fail('InvalidClientRequestJournalConfiguration');
-    }
-    assertOriginalPreparedLocalPublicationStoreOwnership(ownedOriginal,
-      join(dirname(resolve(directory)), 'publication'));
-  }
+}: JournalConfigurationInput = {}) {
   if (!pathText(directory) || !Number.isSafeInteger(maxRecords) ||
       !Number.isSafeInteger(maxInspectionEntries) || maxInspectionEntries < 1 ||
       !Number.isSafeInteger(maxInspectionBytes) || maxInspectionBytes < 1 ||
@@ -85,7 +75,6 @@ export function snapshotJournalConfiguration(directory: unknown, {
       submissionEpochTtlMs > maxEpochTtlMs || typeof submissionEpochNow !== 'function') {
     fail('InvalidClientRequestJournalConfiguration');
   }
-  const sourceOperationLimits = snapshotClientSourceOperationLimits(rawSourceOperationLimits);
   if (primaryCurrent !== undefined && typeof primaryCurrent !== 'function') {
     fail('InvalidClientRequestJournalConfiguration');
   }
@@ -125,5 +114,5 @@ export function snapshotJournalConfiguration(directory: unknown, {
     primarySqlLimits, primaryExecutionLimits, primarySchemaLimits, primarySchemaSqlSupport,
     primaryCurrent, primaryDirectoryInspection, inspectionTemporaryDirectory,
     maxRunDefinitionWireBytes, submissionEpochTtlMs, submissionEpochNow, updateOriginalControl,
-    sourceOperationLimits, inspectionBytes, walFrames};
+    inspectionBytes, walFrames};
 }

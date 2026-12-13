@@ -27,9 +27,9 @@ import {admission, admissionEvidenceShape, assertKeyedInventoryRequest, assertSo
   explanationReadSelection, probeJournalExplanation, readJournalExplanation,
   insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
   type InteractivePhysicalStart, type SampleStartClaim} from './client-request-journal-records.mjs';
-import {bindStandaloneObservation, explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable, admitJournalDirectory, columns, selectColumns, initializeJournalPrimaryStorage, validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody, assertJournalIntentCustody, assertJournalCancellationCustody}
+import {bindStandaloneObservation, snapshotStandaloneJournalConfiguration, explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable, admitJournalDirectory, columns, selectColumns, initializeJournalPrimaryStorage, validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody, assertJournalIntentCustody, assertJournalCancellationCustody}
   from './fixtures/retired-client-request-format.fixture.mjs';
-import {syncDirectory, snapshotJournalConfiguration} from './client-request-journal-format.mjs';
+import {syncDirectory} from './client-request-journal-format.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 import {createJournalAttempts, createJournalCancellation} from './client-request-journal-attempts.mjs';
 import {createJournalSubmissionOriginals, createJournalSubmissionRows} from './client-request-journal-submission-originals.mjs';
@@ -40,7 +40,7 @@ import {relationSampleAdoptionTable, relationSampleStartTable, inspectRelationSa
 type JournalCustody = Readonly<{
   journalClosed: boolean; databaseClosed: boolean; observationAttempted: boolean; observationDatabaseClosed: boolean;
 }>;
-type JournalOptions = NonNullable<Parameters<typeof snapshotJournalConfiguration>[1]> &
+type JournalOptions = NonNullable<Parameters<typeof snapshotStandaloneJournalConfiguration>[1]> &
   Readonly<{debugEvidenceLimits?: DebugLimits}>;
 type JournalStatement = ReturnType<JournalSqlConnection['prepare']>;
 type SqlRow = NonNullable<ReturnType<JournalStatement['get']>>;
@@ -290,7 +290,7 @@ export function assertOriginalClientRequestJournal(journal: unknown): void {
 export function openClientRequestJournal(directory: string, options: JournalOptions = {}, ownedOriginal?: object) {
   const debugEvidenceLimits = options.debugEvidenceLimits;
   const debugLimits = () => debugEvidenceLimits ?? fail('ClientRunDebugEntryOriginalUnavailable');
-  const configuration = snapshotJournalConfiguration(directory, options, ownedOriginal);
+  const configuration = snapshotStandaloneJournalConfiguration(directory, options, ownedOriginal);
   const {maxRecords, maxInspectionEntries, maxInspectionBytes, maxDatabaseBytes,
     primarySqlLimits, primaryExecutionLimits, primarySchemaLimits, primarySchemaSqlSupport,
     primaryCurrent, primaryDirectoryInspection, inspectionTemporaryDirectory,
