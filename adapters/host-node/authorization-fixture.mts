@@ -121,6 +121,59 @@ const canonical = (value: unknown): string => {
 const cidOf = (value: unknown) =>
   `sha256:${createHash('sha256').update(canonical(value)).digest('hex')}`;
 
+type CheckpointWrite = Parameters<Deferral['journal']['persistCheckpoint']>[0];
+
+function authorizationDescription(now: () => number): Deferral['describe'] {
+  let sequence = 0;
+  return view => {
+  sequence += 1;
+  const runId = `run-${sequence}`;
+  const created = new Date(now()).toISOString();
+  const expires = new Date(now() + 86_400_000).toISOString();
+  return {
+    priorStatus: 'running',
+    declaredResults: ['result'],
+    body: {
+      checkpoint_id: `authorization-${sequence}`,
+      run_id: runId,
+      run_definition_cid: fixtureCid('1'),
+      continuation_state_cid: fixtureCid('2'),
+      subject: {kind: 'run_unit', run_id: runId, unit_id: 'unit-1',
+        continuation: 'resume_unit'},
+      review_projection_cid: fixtureCid('4'),
+      human_summary: `${view.boundary} ${view.tuple.connection}`,
+      created_at: created,
+      expires_at: expires,
+    },
+  };
+  };
+}
+
+// Captures the physical persistence boundary of the active gate. This fixture
+// supplies a receipt only after the test's acknowledgment resolves. Recorded
+// calls expose the actual gate's write proposal, never a reconstructed state.
+export function captureCheckpointWrites(acknowledge?: () => Promise<void>) {
+  const writes: CheckpointWrite[] = [];
+  const deferral: Deferral = {
+    authorities: [{reviewerId: 'reviewer'}],
+    binding: {authorizationContextCid: FIXTURE_CONTEXT.contextCid,
+      environmentBindingCid: fixtureCid('e')},
+    describe: authorizationDescription(Date.now),
+    journal: {
+      async persistCheckpoint(input) {
+        writes.push(input);
+        await acknowledge?.();
+        return {checkpointId: 'recorded-checkpoint', checkpointCid: fixtureCid('9'),
+          runId: 'recorded-run'};
+      },
+      submitResolution() {
+        throw new Error('UnexpectedResolutionSubmission');
+      },
+    },
+  };
+  return {deferral, writes};
+}
+
 // Durable deferral over the real SQLite Checkpoint journal. The reviewer and
 // Host attestation keys are fixture Ed25519 keys held here; `answer` signs one
 // Resolution as the fixture reviewer and commits it through the journal's
@@ -158,7 +211,6 @@ export async function sqliteDeferral(root: string, {now = () => Date.now(),
     },
     now,
   });
-  let sequence = 0;
   return Object.freeze({
     journal,
     authorities: [{keyId: 'reviewer-key', reviewerId: 'reviewer'}],
@@ -247,27 +299,6 @@ export async function sqliteDeferral(root: string, {now = () => Date.now(),
         approvalEvidenceWire: evidence ? JSON.stringify(evidence) : '',
       });
     },
-    describe(view: Parameters<Deferral['describe']>[0]) {
-      sequence += 1;
-      const runId = `run-${sequence}`;
-      const created = new Date(now()).toISOString();
-      const expires = new Date(now() + 86_400_000).toISOString();
-      return {
-        priorStatus: 'running',
-        declaredResults: ['result'],
-        body: {
-          checkpoint_id: `authorization-${sequence}`,
-          run_id: runId,
-          run_definition_cid: fixtureCid('1'),
-          continuation_state_cid: fixtureCid('2'),
-          subject: {kind: 'run_unit', run_id: runId, unit_id: 'unit-1',
-            continuation: 'resume_unit'},
-          review_projection_cid: fixtureCid('4'),
-          human_summary: `${view.boundary} ${view.tuple.connection}`,
-          created_at: created,
-          expires_at: expires,
-        },
-      };
-    },
+    describe: authorizationDescription(now),
   });
 }

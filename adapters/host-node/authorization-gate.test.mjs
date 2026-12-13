@@ -16,6 +16,7 @@ import {
   FIXTURE_CONTEXT,
   accountConfiguration,
   accountEntry,
+  captureCheckpointWrites,
   fixtureAuthorization,
   sqliteDeferral,
 } from './authorization-fixture.mjs';
@@ -503,57 +504,60 @@ test('decision failures are not rejections and dispatch nothing', async () => {
   );
 });
 
-test('without a decision function a durable journal waits in a Checkpoint',
-  async t => {
-    const root = await workspace(t);
-    const deferral = await sqliteDeferral(root);
-    t.after(() => deferral.journal.close());
+test('without a decision function the gate writes and waits in a Checkpoint',
+  async () => {
+    const {deferral, writes} = captureCheckpointWrites();
     const gate = await fixtureAuthorization(delegateEntries, {deferral});
     const decision = await gate.authorize('acquisition', scope, {subjectCid});
     assert.equal(decision.action, 'waiting');
     assert.equal(gate.counters().hostDecisionCalls, 0);
     assert.equal(gate.counters().checkpointsPersisted, 1);
     assert.equal(gate.counters().protectedDispatches, 0);
-    assert.equal(deferral.journal.listPending()[0].checkpointCid,
-      decision.checkpoint.checkpointCid);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].decisionSubjectCid, decision.checkpoint.decisionSubjectCid);
   });
 
-test('defer persists a durable Checkpoint before waiting', async t => {
-  const root = await workspace(t);
-  const deferral = await sqliteDeferral(root);
-  t.after(() => deferral.journal.close());
+test('defer waits for the durable Checkpoint receipt before reporting waiting', async () => {
+  const entered = Promise.withResolvers();
+  const commit = Promise.withResolvers();
+  const {deferral, writes} = captureCheckpointWrites(() => {
+    entered.resolve();
+    return commit.promise;
+  });
   const gate = await fixtureAuthorization(delegateEntries, {
     decide: view => ({decision: 'defer', subject: view.subject}),
     answeringAuthorities: ['reviewer'],
     deferral,
   });
-  const decision = await gate.authorize('acquisition', scope, {subjectCid});
+  let returned = false;
+  const outcome = gate.authorize('acquisition', scope, {subjectCid}).then(decision => {
+    returned = true;
+    return decision;
+  });
+  await entered.promise;
+  assert.equal(returned, false);
+  assert.equal(gate.counters().checkpointsPersisted, 0);
+  commit.resolve();
+  const decision = await outcome;
   assert.equal(decision.action, 'waiting');
-  const pending = deferral.journal.listPending();
-  assert.equal(pending.length, 1);
-  assert.equal(pending[0].checkpointCid, decision.checkpoint.checkpointCid);
-  assert.equal(pending[0].kind, 'read_access');
+  assert.equal(writes.length, 1);
+  const [pending] = writes;
+  assert.equal(pending.body.kind, 'read_access');
   // The reviewed artifact is the sealed subject artifact itself; the exact
   // decision subject is a separate binding stored next to the Checkpoint.
-  assert.equal(pending[0].requiredArtifact.cid, subjectCid);
+  assert.equal(pending.body.required_artifact.artifact_cid, subjectCid);
   assert.equal(decision.checkpoint.requiredArtifactCid, subjectCid);
-  assert.equal(pending[0].decisionSubjectCid,
+  assert.equal(pending.decisionSubjectCid,
     decision.checkpoint.decisionSubjectCid);
-  assert.match(pending[0].decisionSubjectCid, /^sha256:[0-9a-f]{64}$/);
-  assert.notEqual(pending[0].decisionSubjectCid, subjectCid);
-  assert.equal(
-    deferral.journal.getRunState(decision.checkpoint.runId).status,
-    'waiting_checkpoint',
-  );
+  assert.match(pending.decisionSubjectCid, /^sha256:[0-9a-f]{64}$/);
+  assert.notEqual(pending.decisionSubjectCid, subjectCid);
   assert.equal(gate.counters().checkpointsPersisted, 1);
   assert.equal(gate.counters().protectedDispatches, 0);
 });
 
 test('defer requires the sealed subject artifact and no substitute',
-  async t => {
-    const root = await workspace(t);
-    const deferral = await sqliteDeferral(root);
-    t.after(() => deferral.journal.close());
+  async () => {
+    const {deferral, writes} = captureCheckpointWrites();
     const defer = view => ({decision: 'defer', subject: view.subject});
     const gate = await fixtureAuthorization(delegateEntries, {
       decide: defer, answeringAuthorities: ['reviewer'], deferral,
@@ -577,7 +581,7 @@ test('defer requires the sealed subject artifact and no substitute',
       {subjectCid});
     assert.equal(substituted.action, 'failure');
     assert.equal(substituted.detail, 'SubjectArtifactMismatch');
-    assert.equal(deferral.journal.listPending().length, 0);
+    assert.equal(writes.length, 0);
     // Naming the same artifact is accepted.
     const same = await fixtureAuthorization(delegateEntries, {
       decide: defer, answeringAuthorities: ['reviewer'],
