@@ -29,6 +29,7 @@ type Configuration = Readonly<{directory: string; storeAuthorityCid: string; pri
 // filesystem writer and encryption use the existing private holding format.
 export function bindCombinedKeyedRawPublication(
   configuration: Configuration, physical: PhysicalObjects, assertCurrent: () => undefined,
+  admitsNamespace: (namespace: string) => boolean,
   readOpeningDirectory: (path: string) => Promise<readonly string[]> = readdir,
   otherUsage?: () => Readonly<{bytes: bigint; objects: bigint}>,
 ) {
@@ -81,7 +82,7 @@ export function bindCombinedKeyedRawPublication(
   const writePhysicalHoldingRecord = createPhysicalHoldingRecordWriter(staging, syncDirectory, activePhysicalRecordWriters);
   const verifyObject = createPublicationObjectVerifier(configuration, objectPath, cidHex, active,
     activeSemanticReaders, physicalContentReadWindowBytes);
-  const reader = createPhysicalHoldingRecordReader(configuration, ['publication-private', 'content']);
+  const reader = createPhysicalHoldingRecordReader(configuration, admitsNamespace);
   const readPhysicalHolding = (cid: string) => reader.readPhysicalHoldingAt(physicalHoldingPath(cid), cid);
   const readPhysicalHoldingDeletion = (cid: string) => reader.readPhysicalHoldingAt(physicalHoldingDeletionPath(cid), cid);
   const materialHasLiveReference = (cid: unknown) => physicalHoldingReferencesMaterial(holdings, cid, reader.readPhysicalHoldingAt);
