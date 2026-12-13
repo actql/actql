@@ -41,22 +41,44 @@ pub fn[Issue] seal_admitted_file(
       return Err(issue)
     }
   }
-  if !progress.final_present {
-    guard progress.staging_present else { return Err(staging_unavailable()) }
-    if (steps.link_final_exclusive)() is Err(issue) {
+  finish_file_seal(
+    progress.staging_present,
+    progress.final_present,
+    staging_unavailable,
+    steps.link_final_exclusive,
+    steps.check_final_generation,
+    steps.remove_owned_staging,
+    steps.sync_parent,
+    steps.recheck_final_generation,
+  )
+}
+
+///|
+/// Complete the link, exact-generation checks and directory durability after
+/// the caller has prepared the staged file to its backend's close boundary.
+pub fn[Issue] finish_file_seal(
+  staging_present : Bool,
+  final_present : Bool,
+  staging_unavailable : () -> Issue,
+  link_final_exclusive : () -> Result[Unit, Issue],
+  check_final_generation : () -> Result[Unit, Issue],
+  remove_owned_staging : () -> Result[Unit, Issue],
+  sync_parent : () -> Result[Unit, Issue],
+  recheck_final_generation : () -> Result[Unit, Issue],
+) -> Result[Unit, Issue] {
+  if !final_present {
+    guard staging_present else { return Err(staging_unavailable()) }
+    if link_final_exclusive() is Err(issue) {
       return Err(issue)
     }
   }
-  if (steps.check_final_generation)() is Err(issue) {
+  if check_final_generation() is Err(issue) {
     return Err(issue)
   }
-  if progress.staging_present {
-    if (steps.remove_owned_staging)() is Err(issue) {
+  if staging_present {
+    if remove_owned_staging() is Err(issue) {
       return Err(issue)
     }
   }
-  if (steps.sync_parent)() is Err(issue) {
-    return Err(issue)
-  }
-  (steps.recheck_final_generation)()
+  sync_parent().bind(_ => recheck_final_generation())
 }

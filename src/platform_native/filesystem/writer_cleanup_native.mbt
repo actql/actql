@@ -69,25 +69,6 @@ fn Writer::cleanup_failure(
 }
 
 ///|
-fn writer_file_observation(
-  error : Int32,
-  observation : FixedArray[UInt64],
-) -> Result[(Bool, UInt64, UInt64, Int64), Int32] {
-  if error == 0 {
-    Ok(
-      (
-        observation[0] != 0UL,
-        observation[1],
-        observation[2],
-        observation[3].reinterpret_as_int64(),
-      ),
-    )
-  } else {
-    Err(error)
-  }
-}
-
-///|
 fn Writer::cancel_name(
   self : Writer,
   final_name : Bool,
@@ -97,26 +78,41 @@ fn Writer::cancel_name(
   if !writer_cleanup_name_pending_ffi(self, final_name) {
     return Ok(())
   }
-  let error = writer_stat_cleanup_name_once_ffi(self, final_name, observation)
-  match
-    @physical_operations.select_file_removal(
-      generation,
-      writer_file_observation(error, observation),
-      error => error == filesystem_missing_errno_ffi(),
-    ) {
-    Ok(AlreadyAbsent) => ()
-    Ok(RemoveOriginal) => {
-      let failure = writer_remove_cleanup_name_once_ffi(self, final_name)
-      if failure != 0 {
-        return Err(self.cleanup_failure(b"remove owned file\x00", failure))
+  @physical_operations.unlink_observed_file(
+    () => {
+      let error = writer_stat_cleanup_name_once_ffi(self, final_name, observation)
+      let observed = if error == 0 {
+        Ok(
+          (
+            observation[0] != 0UL,
+            observation[1],
+            observation[2],
+            observation[3].reinterpret_as_int64(),
+          ),
+        )
+      } else {
+        Err(error)
       }
-    }
-    Ok(DifferentGeneration) => return Err(GenerationMismatch)
-    Err(failure) =>
-      return Err(self.cleanup_failure(b"inspect owned file\x00", failure))
-  }
-  writer_ack_cleanup_name_ffi(self, final_name)
-  Ok(())
+      match
+        @physical_operations.select_file_removal(generation, observed, error => {
+          error == filesystem_missing_errno_ffi()
+        }) {
+        Ok(AlreadyAbsent) => Ok(false)
+        Ok(RemoveOriginal) => Ok(true)
+        Ok(DifferentGeneration) => Err(GenerationMismatch)
+        Err(failure) =>
+          Err(self.cleanup_failure(b"inspect owned file\x00", failure))
+      }
+    },
+    () => {
+      let failure = writer_remove_cleanup_name_once_ffi(self, final_name)
+      if failure == 0 {
+        Ok(())
+      } else {
+        Err(self.cleanup_failure(b"remove owned file\x00", failure))
+      }
+    },
+  ).map(_ => writer_ack_cleanup_name_ffi(self, final_name))
 }
 
 ///|

@@ -291,9 +291,7 @@ static void actql_replace_bounded_errno_error(
   free(*target); *target = copy;
 }
 
-#define ACTQL_NATIVE_ROOT_RECLAIM
 #include "filesystem_reclaim.inc"
-#undef ACTQL_NATIVE_ROOT_RECLAIM
 
 int32_t actql_native_filesystem_stat_reclaim_name_once(
   actql_native_filesystem_root *root,
