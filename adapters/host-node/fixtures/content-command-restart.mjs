@@ -29,7 +29,7 @@ const closers = [];
 let host;
 let primaryFailure;
 let modelCalls = 0, generations = 0;
-let lastStatus, lastCheckpointKinds;
+let lastStatus, lastCheckpointKinds, resultReadStatus;
 const startedAt = performance.now();
 const persistenceTrace = [];
 const computeProgress = new Map();
@@ -65,6 +65,10 @@ try {
   stage('host-open-begin');
   host = await openContentCommandHost({scratch: {path: config.root}, generated, keys,
     entrance: config.entrance, allowSourceRead: phase === 'capture',
+    allowAttachmentRead: config.exposeAttachmentResult === true && config.denyAttachmentRead !== true,
+    ...(config.denyAttachmentRead ? {
+      observeResultReadStatus(status) { resultReadStatus = status; },
+    } : {}),
     generatedCommand: config.generatedCommand === true,
     modelApprovalRequired: config.modelApprovalRequired === true,
     ...(media === undefined ? {} : {
@@ -217,12 +221,21 @@ try {
   }
   stage('results-begin');
   const rows = state.status === 'succeeded' ? await run.result('r').all() : undefined;
-  const attachmentRows = state.status === 'succeeded' && config.exposeAttachmentResult
-    ? await run.result('attachment').all() : undefined;
+  let attachmentRows, attachmentRefusal;
+  if (state.status === 'succeeded' && config.exposeAttachmentResult) {
+    if (config.denyAttachmentRead) {
+      resultReadStatus = undefined;
+      await assert.rejects(() => run.result('attachment').all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+      assert.equal(resultReadStatus, 403);
+      attachmentRefusal = {code: 'ResultAccessDenied', status: resultReadStatus};
+    } else {
+      attachmentRows = await run.result('attachment').all();
+    }
+  }
   stage('results-done');
   stage('response-write-begin');
   process.stdout.write(JSON.stringify({pid: process.pid, phase, ref: run.ref,
-    status: state.status, reads: host.reads(), sends: host.sends(), rows, attachmentRows,
+    status: state.status, reads: host.reads(), sends: host.sends(), rows, attachmentRows, attachmentRefusal,
     modelCalls, generations, persistenceTrace, computeTrace: computeTrace(), observationProgress,
     writeGrants: host.writeGrants(), projections: host.projections,
     next_action: state.next_action, result_available: state.result_available}) + '\n');

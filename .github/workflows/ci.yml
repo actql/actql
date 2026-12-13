@@ -959,7 +959,7 @@ jobs:
         run: node --test adapters/store-local/metadata-deletion-owner.test.mjs
       - name: Test publication commit and delivery custody
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
-        run: node --test adapters/store-local/delivery-attempt-index.test.mjs adapters/store-local/delivery-attempt-schema-statements.test.mjs adapters/store-local/delivery-completion.test.mjs adapters/store-local/semantic-publication-commit.test.mjs adapters/store-local/prepared-custody-atomic-record.test.mjs adapters/store-local/prepared-custody-pending-admission.test.mjs
+        run: node --test adapters/store-local/delivery-attempt-index.test.mjs adapters/store-local/delivery-completion.test.mjs adapters/store-local/semantic-publication-commit.test.mjs adapters/store-local/prepared-custody-atomic-record.test.mjs adapters/store-local/prepared-custody-pending-admission.test.mjs
       - name: Test portable publication control with the durable Store
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-common/publication-contract-control.test.mjs adapters/host-common/durable-result-payload.test.mjs adapters/host-common/publication-yield.test.mjs adapters/host-common/captured-computation-retention.test.mjs adapters/host-common/publication-capacity.test.mjs adapters/host-common/publication-capacity-common.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs

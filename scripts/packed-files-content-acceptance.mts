@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
 
 type PackedContentCase = Readonly<{id: string; entrance: 'Local' | 'HTTPS';
-  model?: boolean; attachment?: boolean; fault?: 'lost_reply'}>;
+  model?: boolean; attachment?: boolean; denyAttachmentRead?: true; fault?: 'lost_reply'}>;
 type PackedProducer = {revision: string; tarballs: unknown};
 type ContentProjection = {media_type: string; metadata: {content_cid: string; size_bytes: number}};
 type ContentPhase = {phase: string; pid: number; ref: unknown; status: string; reads: number;
   generations: number; modelCalls: number; sends: number; writeGrants: number; result_available?: boolean;
-  rows?: {destination: unknown; name: string; content: ContentProjection}[]; attachmentRows?: unknown[]};
+  rows?: {destination: unknown; name: string; content: ContentProjection}[]; attachmentRows?: unknown[];
+  attachmentRefusal?: {code: string; status: number}};
 type ContentObservation = {scenario: PackedContentCase; phases: readonly ContentPhase[]; bytes: Uint8Array;
   receipt: {content_cid: string; request_cid: string}};
 
@@ -19,6 +20,7 @@ export const packedContentCases: readonly PackedContentCase[] = Object.freeze([
   {id: 'local-model-command', entrance: 'Local', model: true},
   {id: 'https-model-command', entrance: 'HTTPS', model: true},
   {id: 'https-intermediate-serialize', entrance: 'HTTPS', attachment: true},
+  {id: 'https-intermediate-serialize-without-result-read', entrance: 'HTTPS', attachment: true, denyAttachmentRead: true},
   {id: 'local-unknown-command', entrance: 'Local', attachment: true, fault: 'lost_reply'},
 ]);
 
@@ -68,6 +70,7 @@ export function verifyPackedContentScenario({scenario, phases, bytes, receipt}: 
     'every phase must actually finish in a different process');
   const [first] = phases;
   assert.equal(first.status, 'waiting_checkpoint');
+  assert.equal(first.attachmentRefusal, undefined);
   assert.deepEqual([first.reads, first.generations, first.modelCalls, first.sends,
     first.writeGrants], [1, 1, 0, 0, 0]);
   for (const value of phases.slice(1)) {
@@ -78,6 +81,8 @@ export function verifyPackedContentScenario({scenario, phases, bytes, receipt}: 
       value.writeGrants], [0, 0, model ? 1 : 0, command ? 1 : 0, command ? 1 : 0]);
     assert.equal(value.status, model ? 'waiting_checkpoint'
       : scenario.fault ? 'needs_reconciliation' : 'succeeded');
+    assert.deepEqual(value.attachmentRefusal, scenario.denyAttachmentRead && !model && !scenario.fault
+      ? {code: 'ResultAccessDenied', status: 403} : undefined);
     if (scenario.fault) {
       assert.equal(value.result_available, false);
       assert.equal(value.rows, undefined, 'an unknown write cannot publish success');
@@ -94,7 +99,9 @@ export function verifyPackedContentScenario({scenario, phases, bytes, receipt}: 
         provider_identity_cid: `sha256:${'a'.repeat(64)}`,
         authority_scope_cid: `sha256:${'b'.repeat(64)}`,
         boundary_cid: `sha256:${'c'.repeat(64)}`, identity_cid: `sha256:${'d'.repeat(64)}`});
-      if (scenario.attachment) {
+      if (scenario.denyAttachmentRead) {
+        assert.equal(value.attachmentRows, undefined);
+      } else if (scenario.attachment) {
         assert.equal(value.attachmentRows!.length, 1);
         const attachment = value.attachmentRows![0];
         assert.deepEqual(Object.keys(attachment as object), ['name', 'content', 'media_type', 'size_bytes', 'row_count']);

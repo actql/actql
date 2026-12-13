@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
+import {join} from 'node:path';
+import type {TestContext} from 'node:test';
+import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {prepareOrdinaryHostJournal} from '../ordinary-host-journal.mjs';
+
+type Configuration = Readonly<{directory: string; capacityBytes: number; maxObjectBytes: number;
+  maxObjects: number; maxContractNodes: number; maxContractDepth: number}>;
+
+export function observeHoldingDirectorySync(t: TestContext, root: string, observe: () => void) {
+  const path = join(root, 'publication', 'physical-holdings');
+  const open = fs.open;
+  const mock = t.mock.method(fs, 'open', async (...[filePath, ...args]: Parameters<typeof open>) => {
+    const file = await open(filePath, ...args);
+    if (filePath === path) {
+      const sync = file.sync.bind(file);
+      file.sync = async () => {
+        await sync();
+        observe();
+      };
+    }
+    return file;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  });
+}
+
+export async function openCombinedWorkspaceContent(configuration: Configuration) {
+  const root = configuration.directory;
+  const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const runtime = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+  let closed = false;
+  async function close() {
+    if (closed) return true;
+    assert.equal((await journal.closeValuesJournal()).pending, false);
+    assert.equal((await journal.close()).pending, false);
+    closed = true;
+    return true;
+  }
+  try {
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      ...configuration, directory: join(root, 'publication'), storeAuthorityCid: undefined,
+    }, {profile: 'standard', moon: runtime, principal: 'ordinary-test', observedAt: new Date().toISOString(),
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+    const publisher = await openPublisher();
+    const raw = publisher.bindPrivateEvidence(undefined);
+    return {...await raw.capturedContent(), storeAuthorityCid: raw.storeAuthorityCid,
+      status: () => {
+        const {bytes, objects} = raw.usage();
+        return {closed, storedBytes: Number(bytes), objectCount: Number(objects)};
+      }, closeContentStore: raw.close, close};
+  } catch (cause) {
+    await close();
+    throw cause;
+  }
+}

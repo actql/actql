@@ -2,12 +2,12 @@
 // candidate/funding ports are explicit fixtures, not public admission evidence.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {open, readFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {observeHoldingDirectorySync, openCombinedWorkspaceContent}
+  from './fixtures/workspace-combined-content-store.fixture.mjs';
 import {installRunKeyedContentCapture} from './installed-keyed-content-capture.mjs';
 
 const cid = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -15,21 +15,18 @@ const cid = value => `sha256:${createHash('sha256').update(value).digest('hex')}
 async function fixture(t, installedBeforeFailure) {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'keyed-holding-cleanup-', label: 'original keyed holding cleanup'});
-  const directory = join(scratch.path, 'store');
   const bytes = Buffer.from('independent captured Content bytes\n');
   const holdingCid = cid('original capture holding'), scope = cid('original scope');
-  const policy = cid('original Source policy'), authority = cid('original Store authority');
+  const policy = cid('original Source policy');
   const fault = Object.assign(new Error('Independent capture commit reply lost'), {code: 'EIO'});
   let rejectCommit = false, pending, prepared, execution, current = true;
   const counts = {writers: 0, candidates: 0, commits: 0, reserves: 0, releases: 0, issues: 0};
-  const store = await openLocalPublicationStore({directory, storeAuthorityCid: authority,
+  const store = await openCombinedWorkspaceContent({directory: scratch.path,
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 256, maxContractDepth: 32}, createPublicationContractControlFixture(), {
-    async syncDirectory(path) {
-      if (rejectCommit && path === join(directory, 'physical-holdings')) throw fault;
-      const fd = await open(path, 'r');
-      try { await fd.sync(); } finally { await fd.close(); }
-    },
+    maxContractNodes: 256, maxContractDepth: 32});
+  const authority = store.storeAuthorityCid;
+  observeHoldingDirectorySync(t, scratch.path, () => {
+    if (rejectCommit) throw fault;
   });
   // Arm the lost-commit fault after the Store has initialized its directories.
   rejectCommit = true;
@@ -116,8 +113,8 @@ test('installed keyed cleanup confirms the same lost holding before releasing or
   await assert.rejects(execution.cleanup(), error => error === f.fault);
   assert.equal(execution.cleanupPending(), true);
   assert.equal(f.counts.releases, 0);
-  assert.deepEqual(await readFile(join(f.scratch.path, 'store', 'objects', cid(f.bytes).slice(7))), f.bytes);
-  await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+  assert.deepEqual(await readFile(join(f.scratch.path, 'publication', 'objects', cid(f.bytes).slice(7))), f.bytes);
+  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   f.allowConfirmation();
   // Current execution authority is now absent. Same-owner cleanup must still
   // reconcile original custody, without granting another capture or send.

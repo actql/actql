@@ -24,9 +24,9 @@ import {contentCommandFixture} from './content-command.fixture.mjs';
 import {canonical, cid, resource, token} from './file-listing-source.fixture.mjs';
 
 export async function openContentCommandHost({scratch, generated, keys, entrance,
-  allowSourceRead = true, fault, modelInstallation, llm, hostCapacityPolicy,
+  allowSourceRead = true, allowAttachmentRead = false, fault, modelInstallation, llm, hostCapacityPolicy,
   faultInjection, modelApprovalRequired = false, generatedCommand = false,
-  onPrepareContent, prepareContentChild, originalContentValue, installEffects = true}) {
+  onPrepareContent, prepareContentChild, originalContentValue, installEffects = true, observeResultReadStatus}) {
   const content = JSON.parse(generated.description.wire);
   const destination = resource('d');
   const fixture = contentCommandFixture({contentMime: 'text/csv', inputMime: 'text/csv',
@@ -59,7 +59,7 @@ export async function openContentCommandHost({scratch, generated, keys, entrance
       operation: {any_of: ['effect']}, exclusions: []},
     {entry_id: 'host-control-result-read', outcome: 'allow',
       principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/r', 'run']},
+      resource: {any_of: allowAttachmentRead ? ['result/attachment', 'result/r', 'run'] : ['result/r', 'run']},
       operation: {any_of: ['read']}, exclusions: []},
     {entry_id: 'host-run-acceptance', outcome: 'allow', principal: {all: true},
       connection: {any_of: ['actql-remote-host']},
@@ -404,7 +404,12 @@ export async function openContentCommandHost({scratch, generated, keys, entrance
     setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
     host = await openInstalledRemoteHttpHost({...installation,
       authenticate: header => header === 'Bearer content-command-fixture' ? owner : undefined});
-    server = createServer({key, cert}, host.handler);
+    server = createServer({key, cert}, (request, response) => {
+      if (observeResultReadStatus !== undefined && request.url === '/actql/client/0.1/read') {
+        response.once('finish', () => observeResultReadStatus(response.statusCode));
+      }
+      return host.handler(request, response);
+    });
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(0, '127.0.0.1', resolve);

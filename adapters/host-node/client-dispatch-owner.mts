@@ -42,7 +42,6 @@ export {cancelNodeRunContinuation, confirmNodeRunCancellation, observeNodeRestor
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {readCombinedRelationSample} from './client-relation-sample-adoption.mjs';
 import type {prepareInstalledRunStateObservation, issueInstalledRunControlObservation}
   from '../host-common/run-state-observation.mjs';
@@ -385,7 +384,7 @@ type SourceProfile = Parameters<typeof installedSourceFor<Adapter>>[0] & Readonl
 type Options = Pick<KeyedPorts, 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' | 'storeAuthorityCid' | 'now'> &
   Readonly<{
     moon: Moon; control: Control; journal: JournalPort;
-    store: Stop['store'] & Awaited<ReturnType<typeof openLocalPublicationStore>>;
+    store: Stop['store'];
     checkpoints?: CheckpointPort;
     startRun(input: Readonly<{identity: unknown; namespaceId: string; principalId: string; connection: object}>):
       Awaitable<Readonly<{kind: string; ref: Ref; revision?: number}>>;

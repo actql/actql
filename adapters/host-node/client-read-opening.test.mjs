@@ -31,6 +31,25 @@ for (const entrance of ['local', 'https']) {
 // The same actual published Program and physical Store exercise receipt
 // durability. These two-row cases do not establish the later 121-row Run.
 for (const entrance of ['local', 'https']) {
+  test(`${entrance}: a lost failed-delivery COMMIT reply preserves the failure after restart`,
+    {timeout: 20000}, async () => {
+      const scratch = await createInstalledReadScratch('actql-read-failure-commit-', `${entrance} failed delivery`);
+      const directory = scratch.path;
+      const original = await observeInstalledRead(directory, {entrance, failedReadCommitLoss: true}, 'original.json');
+      assert.deepEqual(original.counters, {lost: 1, readers: 1, physicalStarts: 1});
+      const restored = await observeInstalledRead(directory,
+        {entrance, ref: original.ref, attemptId: original.attemptId}, 'restart.json');
+      assert.deepEqual(restored.ref, original.ref);
+      assert.equal(restored.status, 'succeeded');
+      assert.deepEqual(restored.first, original.observed);
+      assert.deepEqual(restored.second, original.observed);
+      assert.deepEqual(restored.admissions, original.admissions);
+      assert.deepEqual(restored.counters, {lost: 0, readers: 0, physicalStarts: 0});
+      scratch.passed();
+    });
+}
+
+for (const entrance of ['local', 'https']) {
   for (const completion of ['commit', 'fail']) {
     test(`${entrance}: published Run read waits for durable receipt record (${completion})`,
       {timeout: 20000}, async () => {

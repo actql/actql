@@ -18,9 +18,9 @@ import type {createLocalReadAuthorizations} from './local-result-authorization.m
 import type {createClientHttpHandler} from './client-http.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
-  completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
+  completion?: 'commit' | 'fail'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
   intentConflictPhase?: 'ready' | 'not_accepted';
   runObservation?: true; queryLanguage?: 'sql' | 'aql';
@@ -37,6 +37,8 @@ const idHash = (id: string) => createHash('sha256').update(id).digest('hex');
 const keys = generateKeyPairSync('ed25519');
 const originalExec = DatabaseSync.prototype.exec;
 let armed: string | undefined;
+let failedDeliveryAttemptId: string | undefined;
+let refusePayloadRead = false;
 let allow = true, physicalStarts = 0, lost = 0, readers = 0;
 const returningReader = Promise.withResolvers<void>();
 const releaseReader = Promise.withResolvers<void>();
@@ -48,8 +50,19 @@ const interruptionPrefix = expected === undefined ? undefined :
   Buffer.from(JSON.stringify(expected.slice(0, 120)).slice(0, -1));
 let interruptionArmed = false, interruptions = 0;
 
-// The pending transaction must contain this SDK attempt's original START.
-// A cold open, an unrelated read, or a later completion cannot trip the cut.
+function failedDeliveryRecordStaged(database: DatabaseSync, id: string) {
+  return database.prepare(`SELECT 1
+    FROM actql_records AS member
+    JOIN actql_records AS attempt
+      ON attempt.namespace = 'publication_contract' AND attempt.record_key = CAST(member.body AS TEXT)
+    JOIN actql_records AS head ON head.namespace = 'delivery_record_head'
+      AND head.record_key = json_extract(CAST(attempt.body AS TEXT), '$.delivery_attempt_cid')
+    WHERE member.namespace = 'delivery_attempt' AND member.record_key = ?
+      AND head.revision = 1 AND json_extract(CAST(head.body AS TEXT), '$.state') = 'failed'`)
+    .get(idHash(id)) !== undefined;
+}
+
+// Each fault selects an original delivery and its exact durable boundary.
 DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
   if (armed !== undefined && sql === 'COMMIT' && this.location('main') === journalPath &&
       this.prepare("SELECT 1 FROM actql_records WHERE namespace='delivery_attempt' AND record_key=?")
@@ -58,6 +71,13 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
     lost++;
     if (phase === 'after-commit' || deliveryObservation === 'after-commit') Reflect.apply(originalExec, this, [sql]);
     throw new Error('InjectedDeliveryStartReply');
+  }
+  if (failedDeliveryAttemptId !== undefined && sql === 'COMMIT' && this.location('main') === journalPath &&
+      failedDeliveryRecordStaged(this, failedDeliveryAttemptId)) {
+    Reflect.apply(originalExec, this, [sql]);
+    failedDeliveryAttemptId = undefined;
+    lost++;
+    throw new Error('InjectedFailedDeliveryCommitReply');
   }
   if (refuseCompletion && payloadReturned && sql === 'BEGIN IMMEDIATE' &&
       this.location('main') === journalPath) {
@@ -144,6 +164,10 @@ fixture[fixtureKey] = {
       let selected = false;
       return Object.freeze({...reader, start(...input: Parameters<typeof reader.start>) {
         readers++;
+        if (refusePayloadRead) {
+          refusePayloadRead = false;
+          throw Object.assign(new Error('Injected physical payload reader refusal'), {code: 'LocalPayloadReadRejected'});
+        }
         selected = completionReadStarted;
         const [file, limits, offer, signal] = input;
         if (!interruptionArmed || interruptionPrefix === undefined || offer === undefined) return reader.start(...input);
@@ -646,7 +670,8 @@ try {
     await writeFile(output, JSON.stringify({ref: run.ref, status: (await run.status()).status,
       first, second, admissions: before, counters: {lost, readers, physicalStarts}}));
   } else {
-    assert(phase !== undefined || completion !== undefined || terminator !== undefined || lookupFailures || deliveryObservation);
+    assert(phase !== undefined || completion !== undefined || failedReadCommitLoss ||
+      terminator !== undefined || lookupFailures || deliveryObservation);
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const submission = client.newSubmission({nonce: 'delivery-opening-original'});
     const run = await client.start(program, {submissionRef: submission});
@@ -771,6 +796,30 @@ try {
         previousReader, original, retainedAfterRead, freshAttempt, freshRows, freshState: fresh.state(), freshYielded: fresh.rowsYielded(),
         finalExplanation: explainReadFailure(failure), after: counts(), admissions: admissions(),
         admission, finalStatus: (await run.status()).status}));
+    } else if (failedReadCommitLoss) {
+      const reader = result.rows();
+      const rows: unknown[] = [];
+      failedDeliveryAttemptId = reader.attemptId;
+      refusePayloadRead = true;
+      await assert.rejects(async () => {
+        for await (const row of reader) rows.push(row);
+      }, {attemptId: reader.attemptId, rowsYielded: 0});
+      assert.deepEqual(rows, []);
+      const observed = await result.deliveryAttempt(reader.attemptId);
+      assert.equal(observed.kind, 'found');
+      assert.equal(observed.record?.state, 'failed');
+      assert.equal(observed.record.sequence, 1);
+      assert.equal(observed.hostReleaseReceipt, null);
+      const saved = admissions();
+      assert.equal(saved.definitions, 1);
+      assert.equal(saved.rows.length, 1);
+      assert.deepEqual(saved.rows[0].attempt, observed.attempt);
+      assert.equal(saved.rows[0].grant.max_uses, 1);
+      assert.equal(saved.rows[0].usage.use_count, 1);
+      assert.deepEqual(saved.rows[0].usage.delivery_attempt_cids, [observed.attempt.delivery_attempt_cid]);
+      assert.equal((await run.status()).status, 'succeeded');
+      await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed,
+        admissions: saved, counters: {lost, readers, physicalStarts}}));
     } else if (completion !== undefined) {
       completionReadStarted = true;
       const reader = result.rows();

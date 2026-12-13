@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import type {issueCompletedEffectfulComputationEvidence} from '../host-common/completed-run-publication.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import type {EffectSourceRetention} from './effect-source-payload.mjs';
 import type {EffectSourceExportLoan} from './effect-source-stream.mjs';
 
@@ -20,7 +20,9 @@ type Store = Pick<Capture['store'], 'storeAuthorityCid' | 'commitPhysicalHolding
 }>;
 type SetStore = Store & Pick<Capture['store'], 'retainEffectCaptureCustody'>;
 type SetStorage = Pick<SetStore, 'storeAuthorityCid'> & Partial<Omit<SetStore, 'storeAuthorityCid'>>;
-type ReadStore = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'consumePhysicalHolding'>;
+type CombinedStore = ReturnType<typeof bindCombinedKeyedRawPublication>;
+type PhysicalContentStore = Awaited<ReturnType<CombinedStore['capturedContent']>>;
+type ReadStore = Pick<PhysicalContentStore, 'consumePhysicalHolding'>;
 type ConsumeTableRows = (accept: (chunk: Uint8Array) => void) => Promise<Readonly<{cid: unknown; bytes: number}>>;
 export type ReadPreparedTableSource = (loan: EffectSourceExportLoan, maxBytes: number,
   accept: Parameters<ConsumeTableRows>[0]) => ReturnType<ConsumeTableRows>;

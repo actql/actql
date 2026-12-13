@@ -26,7 +26,6 @@ import {selectedInferOriginalCurrentStateCodec,
   snapshotInferOriginalCurrentStateCodec as originalCurrentCodecLimits} from './infer-original-installation.mjs';
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {createCheckpointModelCustody} from './client-checkpoint-model-custody.mjs';
 import type {ModelCheckpointJournal, ModelCheckpointPort} from './client-checkpoint-model-authorization.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
@@ -161,10 +160,9 @@ type GateOptions = Readonly<{
   modelWaitingCheckpoint?: SelectedModelContinuationJournalPort['modelWaitingCheckpoint'];
 }>;
 type RetainedCutFacts = ReturnType<CheckpointCustody['originalModelStateSavedFacts']>;
-type ModelStateCustody = ReturnType<typeof createCheckpointModelCustody>;
-type StorageBinding = Awaited<ReturnType<ModelStateCustody['observeModelOriginalStorageBindingSelected']>>;
-type StateReceipt = Awaited<ReturnType<ModelStateCustody['retainOriginalModelStateSelected']>>;
-type StateObservation = Awaited<ReturnType<ModelStateCustody['confirmOriginalModelStateSavedSelected']>>;
+type StorageBinding = Readonly<{kind: 'model-original-storage-binding'; identity: string; wire: string}>;
+type StateReceipt = Receipt & Readonly<{storageBindingCid: string}>;
+type StateObservation = Readonly<{kind: 'saved-original-model-state'}>;
 type StorageRead = Readonly<{storageBinding: StorageBinding; runDefinition: RunDefinition}>;
 type StateRead = StorageRead & Readonly<{receipt: StateReceipt}>;
 type ModelActivation = Readonly<{

@@ -1,6 +1,5 @@
 import {link, mkdir, readdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import type {openDeliveryAttemptIndex} from './delivery-attempt-index.mjs';
 import type {createDeliveryAttemptStore, DeliveryAttemptData, DeliveryCompletionEntry,
   DeliveryRecordData, StoredProgress} from './delivery-attempt-store.mjs';
 import type {createPublicationContractStore, PublicationContract} from './publication-contract-store.mjs';
@@ -11,8 +10,14 @@ import {cidPattern, exactKeys, fail, readBounded} from './publication-store-io.m
 type CodedCause = Readonly<{code?: unknown}> | null | undefined;
 type OriginalRecordRead<Contract> = {contract: Contract; bytes: Buffer | undefined};
 type AdmittedCompletion<Contract> = Readonly<{attempt: Contract; receipt: Contract; record: DeliveryRecordData}>;
-type DeliveryRecordIndex = Pick<Awaited<ReturnType<typeof openDeliveryAttemptIndex>>,
-  'completion' | 'attempt' | 'confirmRecord' | 'complete'>;
+type AttemptClaim = Parameters<ReturnType<typeof createDeliveryAttemptStore<PublicationContract>>['admitDeliveryClaim']>[0];
+type CompletedDelivery = Omit<DeliveryCompletionEntry, 'prior_cid'> & Readonly<{ack_revision: number}>;
+export type DeliveryRecordIndex = Readonly<{
+  completion(attemptCid: string): CompletedDelivery | undefined;
+  attempt(attemptCid: string): AttemptClaim | undefined;
+  confirmRecord(attemptCid: string, recordCid: string, wire: string): boolean;
+  complete(entry: DeliveryCompletionEntry): void;
+}>;
 type RecordPorts<Contract extends PublicationContract> = Pick<ReturnType<typeof createPublicationContractStore<Contract>>,
   'admitContract' | 'parseContract'> & Pick<ReturnType<typeof createPublicationSemanticReader<Contract>>,
   'readContract' | 'readSemanticBytes'> & Pick<ReturnType<typeof createDeliveryAttemptStore<Contract>>,
