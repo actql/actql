@@ -28,7 +28,6 @@ priv struct CompletedExportRowProgress {
 }
 
 ///|
-#valtype
 pub(all) struct CompletedOutputExportAdvance {
   batch : String?
   complete : Bool
