@@ -2303,14 +2303,20 @@ fn installed_effect_control_capacity_for_rows(
   let mut retained = 0L
   let mut workspace = 0L
   for demand in plan.operations {
+    // An empty input retains the fixed members but owns no per-row controls.
+    if rows > 0 {
+      guard @execution.checked_preparation_add_product(
+          children,
+          demand.row_extents.length().to_int64(),
+          rows.to_int64(),
+        )
+        is Some(count) else {
+        return None
+      }
+      children = count
+    }
     guard @execution.checked_preparation_add_product(
         children,
-        demand.row_extents.length().to_int64(),
-        rows.to_int64(),
-      )
-      is Some(count) &&
-      @execution.checked_preparation_add_product(
-        count,
         demand.member_extents.length().to_int64(),
         1L,
       )
