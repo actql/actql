@@ -14,7 +14,7 @@ import journalFacilityFields from './host-journal-facility-fields.cjs';
 import {createHostJournalDirectoryInspector, assertHostJournalDirectoryInspector}
   from './host-journal-directory.mjs';
 import {parse} from 'acorn';
-import type {AssignmentExpression, FunctionDeclaration, Identifier, ObjectExpression, Property} from 'acorn';
+import type {FunctionDeclaration} from 'acorn';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {admitHostRootFormat} from './host-root-format.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
@@ -24,7 +24,6 @@ import {openClientRequestJournal, observeOriginalClientRequestJournalCustody,
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {prepareLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership, closePreparedLocalPublicationStoreOwnership} from '../store-local/prepared-publication-store-ownership.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {loadSelectedJournalAdapter} from './fixtures/selected-host-journal-adapter.fixture.mjs';
 
 type Journal = ReturnType<typeof openClientRequestJournal>;
 type JournalOptions = NonNullable<Parameters<typeof openClientRequestJournal>[1]>;
@@ -42,10 +41,6 @@ type RootFailure = Error & Readonly<{
 }>;
 type Originals = Readonly<{host: object; installation: object; generation: object}>;
 type NativeBindings = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-type RootOwner = {
-  admitHostJournalRootFormat: (original: object, originals: object, root: string) => unknown;
-  originalHostPublicationOwnership: (original: object, originals: object) => unknown;
-};
 type RootHarness = Readonly<{
   prepare(originals: Originals): object;
   admitRoot(original: object, originals: Originals, root: string): ReturnType<typeof admitHostRootFormat>;
@@ -54,7 +49,6 @@ type RootHarness = Readonly<{
   close(original: object, originals: Originals): Promise<RootStatus>;
   ownership(original: object, originals: object): unknown;
   captureNative(fsOriginal: typeof fs, cryptoOriginal: typeof crypto, fsPromisesOriginal: typeof fs.promises): NativeBindings;
-  owner: RootOwner;
 }>;
 type SubjectFields = Readonly<{root?: string; principalId?: string; journalDirectory?: string}>;
 type OwnershipBounds = Readonly<{maxWireBytes: number; maxDirectoryEntries: number}>;
@@ -85,33 +79,18 @@ type RootFixture = Readonly<{
   scratch: Awaited<ReturnType<typeof createOwnedScratch>>; originals: Originals;
   directory: string; physicalRoot: string; root: RootHarness; state: FixtureState;
 }>;
-type SelectedView = Readonly<{
-  admitRootFormat(root: string): unknown;
-  openRequestJournal(directory: string, options: object): unknown;
-  publicationOwnership(): unknown;
-  close(): Promise<Pick<RootStatus, 'pending'>>;
-}>;
-
 const source = readFileSync(new URL('./node-public-initial-control-bootstrap.cjs', import.meta.url), 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'script'});
+const prefix = ast.body.find(node => node.type === 'BlockStatement');
+assert(prefix !== undefined);
 const names = ['journalOriginal', 'journalFailure', 'journalCurrent', 'journalStatus',
   'journalCleanup', 'journalAcknowledged', 'journalExclusionDependency', 'closeJournal', 'journalCarrier',
   'prepareJournal', 'admitJournalRootFormat', 'captureJournalNativeBindings', 'openJournal', 'journalPublicationOwnership'];
 const bodies = names.map(name => {
-  const nodes = ast.body.filter((node): node is FunctionDeclaration => node.type === 'FunctionDeclaration' && node.id!.name === name);
+  const nodes = prefix.body.filter((node): node is FunctionDeclaration => node.type === 'FunctionDeclaration' && node.id!.name === name);
   assert.equal(nodes.length, 1);
   return source.slice(nodes[0].start, nodes[0].end);
 }).join('\n');
-const table = (ast.body.filter(node => node.type === 'VariableDeclaration')
-  .flatMap(node => node.declarations).find(node => (node.id as Identifier).name === 'table')!.init as AssignmentExpression)
-  .right as ObjectExpression;
-const journalNames = ['prepareHostJournalInstallation', 'assertHostJournalInstallationCurrent',
-  'closeHostJournalInstallation', 'openHostJournalRequestJournal', 'originalHostPublicationOwnership',
-  'admitHostJournalRootFormat'];
-const journalProperties = table.properties.filter((node): node is Property =>
-  journalNames.includes(((node as Property).key as Identifier).name));
-assert.equal(journalProperties.length, 6);
-const originalOwner = journalProperties.map(node => source.slice(node.start, node.end)).join(',');
 const make = compileFunction(`
   let journalInstallation;
   const apply=Reflect.apply,descriptor=Object.getOwnPropertyDescriptor;
@@ -126,7 +105,7 @@ const make = compileFunction(`
   ${bodies}
   return {prepare:prepareJournal,open:openJournal,current:journalCurrent,admitRoot:admitJournalRootFormat,
     captureNative:captureJournalNativeBindings,
-    ownership:journalPublicationOwnership,owner:{${originalOwner}},
+    ownership:journalPublicationOwnership,
     close:(original,held)=>closeJournal(journalOriginal(original,held,true))};`,
 ['state', 'assertSamePreparation', 'join', 'journalFacilityFields', 'localRoot',
   'assertPrefixCurrent', 'createHostJournalDirectoryInspector', 'nativeIsProxy']);
@@ -148,11 +127,6 @@ const imageLoader: LoadImage = nativePackageRoot === undefined ? () => Object.fr
   }),
 }) : createRequire(import.meta.url)('./host-journal-native-image.cjs').loadHostJournalDirectoryNative;
 
-async function connectedJournal(f: RootFixture): Promise<SelectedView> {
-  const {prepareHostJournalInstallation} = await loadSelectedJournalAdapter(f.root.owner);
-  return prepareHostJournalInstallation(f.originals) as Promise<SelectedView>;
-}
-
 // The original Store independently adopts the prepared exclusion. The
 // selected Host's result-publication service owns its separate routing.
 function openFixtureStore(f: RootFixture, ownership: unknown): Promise<Readonly<{close(): Promise<boolean>}>> {
@@ -160,10 +134,6 @@ function openFixtureStore(f: RootFixture, ownership: unknown): Promise<Readonly<
     storeAuthorityCid: 'sha256:' + 'a'.repeat(64), capacityBytes: 65536,
     maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 100, maxContractDepth: 10},
   createPublicationContractControlFixture(), undefined, undefined, ownership);
-}
-
-async function adoptJournalStore(f: RootFixture, journal: SelectedView) {
-  return openFixtureStore(f, journal.publicationOwnership());
 }
 
 async function fixture({covered = true, open, read, current, nativeCurrent, subjectFields,
@@ -237,20 +207,6 @@ test('same Root format uses its retained native first view before real Journal a
   assert.equal(JSON.parse(readFileSync(join(f.physicalRoot, 'host-format.json')) as unknown as string).version,
     'actql-local-host-root/0.1');
   assert.equal((await f.root.close(original, f.originals)).pending, false);
-  f.scratch.passed();
-});
-
-test('selected Journal adapter uses the captured Root format original', async () => {
-  const f = await fixture({isolatedHost: true});
-  const view = await connectedJournal(f);
-  // The adapter captured this same Root callback, not a replacement looked
-  // up after preparation or an arbitrary directory/format callback.
-  f.root.owner.admitHostJournalRootFormat = () => assert.fail('Replacement must not run');
-  assert.equal(await view.admitRootFormat(f.physicalRoot), 'new');
-  await view.openRequestJournal(f.directory, {});
-  assert.equal(JSON.parse(readFileSync(join(f.physicalRoot, 'host-format.json')) as unknown as string).version,
-    'actql-local-host-root/0.1');
-  assert.equal((await view.close()).pending, false);
   f.scratch.passed();
 });
 
@@ -397,57 +353,12 @@ test('Root forwards earlier native bindings and rejects a foreign filesystem ope
   f.scratch.passed();
 });
 
-test('selected Journal adapter and actual Store retain the same ownership through both ACKs', async () => {
-  const nativeClose = DatabaseSync.prototype.close;
-  let permitted = false;
-  const f = await fixture({open(path, options) {
-    DatabaseSync.prototype.close = function (this: DatabaseSync, ...args: Parameters<typeof nativeClose>) {
-      if (!permitted) throw new Error('OriginalConnectedJournalClosePending');
-      return Reflect.apply(nativeClose, this, args);
-    };
-    try {return openClientRequestJournal(path, options);}
-    finally {DatabaseSync.prototype.close = nativeClose;}
-  }});
-  const view = await connectedJournal(f);
-  assert.throws(() => view.publicationOwnership(), {code: 'HostJournalPreparationUnavailable'});
-  await view.openRequestJournal(f.directory, {});
-  f.root.owner.originalHostPublicationOwnership = () => assert.fail('Captured original must be used');
-  const directory = join(f.scratch.path, 'publication');
-  const store = await adoptJournalStore(f, view);
-  assertStoreOwnerHeld(directory);
-  assert.throws(() => view.publicationOwnership(), {code: 'HostJournalPreparationUnavailable'});
-  assert.equal((await view.close()).pending, true);
-  await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-  assertStoreOwnerHeld(directory);
-  permitted = true;
-  assert.equal((await view.close()).pending, true);
-  assert.equal(await store.close(), true);
-  assert.equal((await view.close()).pending, false);
-  assert.throws(() => view.publicationOwnership(), {code: 'HostJournalPreparationUnavailable'});
-  f.scratch.passed();
-});
-
 test('actual Store adopts its same earlier ordinary ownership', async () => {
   const f = await fixture();
   const ownership = await prepareLocalPublicationStoreOwnership(join(f.scratch.path, 'publication'));
   const store = await openFixtureStore(f, ownership);
   assert.equal(await store.close(), true);
   assert.equal((await closePreparedLocalPublicationStoreOwnership(ownership)).pending, false);
-  f.scratch.passed();
-});
-
-test('selected Journal ownership refuses changed currentness before Store work and retains original cleanup', async () => {
-  let changed = false;
-  const cause = new Error('OriginalHostChangedBeforeStore');
-  const f = await fixture({current() {if (changed) throw cause;}});
-  const view = await connectedJournal(f);
-  await view.openRequestJournal(f.directory, {});
-  changed = true;
-  await assert.rejects(adoptJournalStore(f, view), error => error === cause);
-  assert.throws(() => readFileSync(join(f.scratch.path, 'publication', 'store.json')),
-    {code: 'ENOENT'});
-  assertStoreOwnerHeld(join(f.scratch.path, 'publication'));
-  assert.equal((await view.close()).pending, false);
   f.scratch.passed();
 });
 

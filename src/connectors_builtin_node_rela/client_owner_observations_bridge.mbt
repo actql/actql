@@ -25,11 +25,9 @@ extern "js" fn node_owner_observation_control(
   fit : (Int32, Bool, Bool, (String) -> Double) -> Bool,
   snapshot_cid : (String) -> String,
   cursor_expiry : (String, String, String, String, String, String) -> Double,
-  effect_sources : (String, String, FixedArray[String], Bool) -> String,
-  effect_state : (String) -> Result[String, String],
 ) -> NodeOwnerObservationControl =
-  #|(sourcesValid, positionValid, ownerKey, matchCursor, historyProblem, history, disclose, limits, snapshotProblem, acquisitionBytes, slotBytes, fit, snapshotCid, cursorExpiry, effectSources, effectState) =>
-  #|  ({sourcesValid, positionValid, ownerKey, matchCursor, historyProblem, history, disclose, limits, snapshotProblem, acquisitionBytes, slotBytes, fit, snapshotCid, cursorExpiry, effectSources, effectState})
+  #|(sourcesValid, positionValid, ownerKey, matchCursor, historyProblem, history, disclose, limits, snapshotProblem, acquisitionBytes, slotBytes, fit, snapshotCid, cursorExpiry) =>
+  #|  ({sourcesValid, positionValid, ownerKey, matchCursor, historyProblem, history, disclose, limits, snapshotProblem, acquisitionBytes, slotBytes, fit, snapshotCid, cursorExpiry})
 
 ///|
 #export_name("clientNodeOwnerObservationControl")
@@ -42,6 +40,5 @@ pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl {
     @publication_host.client_owner_observation_snapshot_problem, @publication_host.client_owner_observation_acquisition_bytes,
     @publication_host.client_owner_observation_slot_bytes, @publication_host.client_owner_observation_fit,
     @publication_host.client_owner_observation_snapshot_cid, @publication_host.client_owner_observation_cursor_expiry,
-    @publication_host.client_effect_owner_observation_sources, @publication_host.client_effect_owner_observation_state,
   )
 }

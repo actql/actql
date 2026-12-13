@@ -2,6 +2,7 @@ import {constants, type Dirent} from 'node:fs';
 import {lstat, mkdir, open, opendir, rename} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
+import {rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {readBoundedConfigurationText, withOriginalFile} from './source-profile-json.mjs';
 import {assertHostJournalDirectoryInspector, inspectHostJournalDirectoryFirstEntry}
   from './host-journal-directory.mjs';
@@ -107,9 +108,11 @@ export async function rejectLegacyHostControlRoot(root: string) {
   const original = await observeRootEntry(root);
   if (original === undefined) return;
   if (!original.isDirectory()) throw formatError('UnknownHostRootFormat', root);
-  if (await containsHostRootEntry(root, ['requests', markerName])) {
+  if (await entryExists(root, markerName)) {
+    rejectCanonicalHostState(root);
     throw formatError('LegacyHostRootFormat', root);
   }
+  if (await entryExists(root, 'requests')) throw formatError('LegacyHostRootFormat', root);
   const checkpoints = join(root, 'checkpoints');
   const publication = join(root, 'publication');
   if (((await observeRootEntry(checkpoints))?.isDirectory() &&
@@ -148,22 +151,6 @@ async function admitMarker(root: string): Promise<HostMarker> {
       value.version !== 'actql-local-host-root/0.1' || value.isolation !== 'execution-namespace' ||
       !validAccountAdoption(value.account_bootstrap)) throw formatError('UnsupportedHostRootFormat', root);
   return value as HostMarker;
-}
-
-export async function hasRetainedLegacyCheckpointJournal(root: string): Promise<boolean> {
-  if (!(await observeRootEntry(root))?.isDirectory() || !await entryExists(root, markerName)) return false;
-  const requests = join(root, 'requests');
-  const checkpoints = join(root, 'checkpoints');
-  const journal = join(checkpoints, 'journal');
-  if (!(await observeRootEntry(requests))?.isDirectory() || !(await observeRootEntry(checkpoints))?.isDirectory() ||
-      !(await observeRootEntry(journal))?.isDirectory() ||
-      !(await observeRootEntry(join(requests, 'journal-format.json')))?.isFile() ||
-      !(await observeRootEntry(join(requests, 'client-requests.sqlite3')))?.isFile() ||
-      !(await observeRootEntry(join(journal, 'checkpoint-journal.sqlite3')))?.isFile()) return false;
-  // Route only. Actual admission still checks the original journals under
-  // the existing Store owner before it opens either database.
-  await admitMarker(root);
-  return true;
 }
 
 // A durable selection record in the existing Host format, not an Account

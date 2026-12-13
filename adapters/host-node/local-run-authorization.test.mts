@@ -185,7 +185,12 @@ test('actual Account keeps Run-read and named-Result-read distinct and current',
   const noRead = () => assert.fail('Denied Inspect reached an original read or the sink');
   const inspect = installClientRunInspect({
     projection: clientNodeInspectProjection(),
-    selectOriginal: clientNodeInspectRun,
+    selectOriginal(scope, definition, authorize, requireCurrent, lookup, observe) {
+      return clientNodeInspectRun(scope, definition, authorize, () => {
+        requireCurrent();
+        return undefined;
+      }, lookup, observe);
+    },
     authorize(selected, operation) {
       inspectAdmissions++;
       assert.equal(operation.purpose, 'inspect');

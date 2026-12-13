@@ -1,9 +1,8 @@
 // Packed acceptance of the public Client Checkpoint connection: a clean
 // installation of the packed packages, the public Client in separate
 // processes and the installed Remote Host as a separate, restarted process.
-// Pre-Run positives are current recovery of independent synthetic historical-format
-// originals, not proof of old-public-producer acceptance. New submissions use
-// the current epoch-bound submission reference and retain exact refusal controls.
+// Submissions use the current epoch-bound reference and the public result,
+// replay and refusal controls.
 // Applications use public @actql/node and @actql/sdk entries; they never
 // open a journal or owner.
 import assert from 'node:assert/strict';
@@ -13,43 +12,13 @@ import {once} from 'node:events';
 import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 import {canonicalText} from './check-canonical-json.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 
 import type {KeyObject} from 'node:crypto';
 
-interface HeldOriginal {
-  prepareAttemptId: string;
-  requestId: string;
-  logicalRequestScopeCid: string;
-  intentFingerprintCid: string;
-  programDefinitionCid: string;
-  parameterValuesCid: string;
-  callerInputIntentCid: string;
-  originalHashes: Readonly<Record<string, string>>;
-}
-interface HeldSnapshot {
-  runs: unknown[];
-  accepted: {
-    caller_request_id: string;
-    logical_request_scope_cid: string;
-    intent_fingerprint_cid: string;
-    program_definition_cid: string;
-    parameter_values_cid: string;
-    caller_input_intent_cid: string;
-  }[];
-  intents: number;
-  physicalHoldings: Readonly<Record<string, boolean>>;
-  pendingPhysicalDeletions: number;
-}
-interface HeldLedger {
-  prepare_attempt_id: string;
-  holdings: {name: string; state: string}[];
-}
-
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const recoveryOnly = process.argv.includes('--recovery-only');
 const accountBoundaryOnly = process.argv.includes('--account-boundary-only');
 const build = join(repository, '_build');
 await mkdir(build, {recursive: true});
@@ -92,20 +61,6 @@ assert.deepEqual(sdkFiles.filter(name => /\.(m?js|json)$/u.test(name)),
     'loopback-http-unavailable.mjs', 'loopback-http.mjs', 'operation-formats.mjs',
     'operation-presentation.mjs', 'package.json', 'result-schema.mjs', 'source-query.mjs']);
 
-// Independent fixture input from this revision's normative source. It is not
-// a runtime package asset or an identity returned by the installed Host.
-const expressionContract = await readFile(join(repository,
-  'spec/contracts/actql-expressions.json'));
-await writeFile(join(root, 'actql-expressions.json'), expressionContract);
-assert.deepEqual(await readFile(join(root, 'actql-expressions.json')), expressionContract,
-  'The external fixture retains the exact normative contract bytes');
-
-for (const name of ['synthetic-historical-held-values.mjs', 'synthetic-historical-held-query.mjs']) {
-  await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
-}
-const {syntheticHeldSnapshot}: {
-  syntheticHeldSnapshot(directory: string, original: HeldOriginal): Promise<HeldSnapshot>;
-} = await import(pathToFileURL(join(root, 'synthetic-historical-held-values.mjs')).href);
 run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
   '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',
   '-subj', '/CN=localhost',
@@ -128,16 +83,14 @@ await writeFile(join(root, 'values.json'), document);
 const expected = JSON.parse(document).stages[0].steps[0].values.rows;
 await writeFile(join(root, 'expected.json'), JSON.stringify(expected));
 
-if (!recoveryOnly || accountBoundaryOnly) {
-  for (const name of ['packed-account-host-boundary.mjs', 'packed-query-journal.mjs']) {
-    await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
-  }
-  console.log(run(process.execPath, ['--test', 'packed-account-host-boundary.mjs']).trimEnd());
-  if (accountBoundaryOnly) {
-    if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') console.error(`packed Account boundary scratch kept: ${root}`);
-    else await rm(root, {recursive: true, force: true});
-    process.exit(0);
-  }
+for (const name of ['packed-account-host-boundary.mjs', 'packed-query-journal.mjs']) {
+  await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
+}
+console.log(run(process.execPath, ['--test', 'packed-account-host-boundary.mjs']).trimEnd());
+if (accountBoundaryOnly) {
+  if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') console.error(`packed Account boundary scratch kept: ${root}`);
+  else await rm(root, {recursive: true, force: true});
+  process.exit(0);
 }
 
 // Retain one explicit policy from this exact installed package for both the
@@ -147,7 +100,7 @@ const sourceBaseEnvironment: {host_policy_profile: {capacity: unknown}} = JSON.p
 const hostCapacityPolicy = sourceBaseEnvironment.host_policy_profile.capacity;
 
 // The installed DuckDB source for Programs with real input: a real table,
-// its checked Catalog view and the source's own read account (delegate).
+// its checked Catalog view and the source's own read account.
 await writeFile(join(root, 'source-program.json'), await readFile(join(
   repository, 'adapters/connectors/duckdb/node/examples/program.json')));
 {
@@ -178,7 +131,7 @@ await writeFile(join(root, 'source-program.json'), await readFile(join(
     accountConfigurationWire: canonicalText({
       version: 'actql-execution-account-config/0.1',
       account_id: 'source-account', entries: [{entry_id: 'source-read',
-        exclusions: [], operation: {any_of: ['read']}, outcome: 'delegate',
+        exclusions: [], operation: {any_of: ['read']}, outcome: 'allow',
         principal: {all: true}, connection: {all: true},
         resource: {all: true}}]}),
   }));
@@ -189,8 +142,6 @@ const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs
 const reviewer = generateKeyPairSync('ed25519');
 const host = generateKeyPairSync('ed25519');
 await writeFile(join(root, 'reviewer.pub'), pem(reviewer.publicKey));
-await writeFile(join(root, 'reviewer.key'), pem(reviewer.privateKey),
-  {mode: 0o600});
 await writeFile(join(root, 'host.key'), pem(host.privateKey), {mode: 0o600});
 
 // The installed Remote Host process. The operator selects the account
@@ -198,15 +149,12 @@ await writeFile(join(root, 'host.key'), pem(host.privateKey), {mode: 0o600});
 // dispatches and Host decision calls for the assertions.
 await writeFile(join(root, 'remote-host.mjs'), `
 import assert from 'node:assert/strict';
-import {appendFileSync, existsSync, readFileSync, writeFileSync} from
-  'node:fs';
+import {appendFileSync, readFileSync} from 'node:fs';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {openInstalledRemoteHttpHost} from
   '@actql/local-node/http-host';
-import {writeSyntheticHistoricalHeldValues, syntheticHeldSnapshot} from './synthetic-historical-held-values.mjs';
-import {writeSyntheticHistoricalHeldQuery} from './synthetic-historical-held-query.mjs';
-const log = event => appendFileSync(process.env.EVENTS, event + '\\n');
+const mark = event => appendFileSync(process.env.EVENTS, event + '\\n');
 const outcome = process.env.OUTCOME;
 const canonical = value => Array.isArray(value)
   ? '[' + value.map(canonical).join(',') + ']'
@@ -230,29 +178,8 @@ const tokens = new Map([['owner-token', userInfo().username],
   ['reviewer-token', 'reviewer-principal'],
   ['reader-token', 'reader-principal'],
   ['stranger-token', 'stranger-principal']]);
-// Every protected step is logged. A test may crash (SIGKILL) or stall the
-// Host once at a named step.
-const once = marker => !existsSync(marker) &&
-  (writeFileSync(marker, ''), true);
-async function mark(name) {
-  log(name);
-  if (process.env.CRASH_AT === name && once(process.env.STATE + '.crashed')) {
-    process.kill(process.pid, 'SIGKILL');
-    await new Promise(() => {});
-  }
-  // A fault injected into the Host's own recovery step (once, or always).
-  if (process.env.FAIL_AT === name && (process.env.FAIL_ALWAYS === '1' ||
-      once(process.env.STATE + '.failed'))) {
-    throw Object.assign(new Error(process.env.FAIL_CODE),
-      {code: process.env.FAIL_CODE});
-  }
-  if (process.env.STALL_AT === name && once(process.env.STATE + '.stalled')) {
-    await new Promise(resolve => setTimeout(resolve,
-      Number(process.env.STALL_MS)));
-  }
-}
 const decide = process.env.DECIDE === 'none' ? undefined : view => {
-  log('decide');
+  mark('decide');
   return {decision: process.env.DECIDE, subject: view.subject,
     authority: 'host-policy'};
 };
@@ -263,10 +190,7 @@ const installation = {
     {sourceProfilePath: new URL('source-profile.json',
       'file://' + process.cwd() + '/').pathname} : {}),
   authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')),
-  beforeDispatch: async () => {
-    await mark('hook');
-    if (process.env.HOLD_DISPATCH === '1') await new Promise(() => {});
-  },
+  beforeDispatch() { mark('hook'); },
   authorization: {
     ...(configuration === undefined ? {} :
       {accountConfiguration: configuration}),
@@ -277,43 +201,11 @@ const installation = {
     hostKey: {keyId: 'host-key', privateKey: readFileSync('host.key', 'utf8')},
     ...(decide === undefined ? {} :
       {decide, answeringAuthorities: ['host-policy']}),
-    resumeAfterAnswer: process.env.RESUME_AFTER_ANSWER !== '0',
-    leaseMs: Number(process.env.LEASE_MS ?? 10000),
-    checkpointTtlMs: Number(process.env.TTL_MS ?? 86400000),
-    ...(process.env.HISTORICAL_SOURCE === '1' ? {sweepPage: 100} : {}),
     faultInjection: mark,
   },
 };
 if (process.env.MISSING_ACCOUNT_SETTINGS === 'omitted') delete installation.authorization;
 if (process.env.MISSING_ACCOUNT_SETTINGS === 'empty') installation.authorization = {};
-if (process.env.HISTORICAL_REQUESTS !== undefined) {
-  const originals = JSON.parse(process.env.HISTORICAL_REQUESTS);
-  // One fixture owner initializes and closes the public installation before
-  // original bytes are written. The reopened public Host owns all admission.
-  const bootstrap = await openInstalledRemoteHttpHost({...installation,
-    authorization: {...installation.authorization, resumeAfterAnswer: false}});
-  await bootstrap.close();
-  for (const [index, requestId] of originals.entries()) {
-    const acquired = process.env.ACQUIRED === '1';
-    const parsed = JSON.parse(readFileSync(acquired ? 'source-program.json' : 'values.json', 'utf8'));
-    if (!acquired) parsed.id = requestId;
-    const document = JSON.stringify(parsed);
-    const options = {directory: process.env.STATE, document, requestId,
-      authorization: installation.authorization,
-      hostCapacityPolicy: installation.hostCapacityPolicy,
-      expressionContractUrl: new URL('actql-expressions.json', import.meta.url),
-      runtimeRootUrl: new URL('.', import.meta.resolve('@actql/local-node')), mode: 'remote'};
-    const original = acquired
-      ? await writeSyntheticHistoricalHeldQuery({...options,
-        sourceProfile: JSON.parse(readFileSync('source-profile.json', 'utf8'))})
-      : await writeSyntheticHistoricalHeldValues({...options, append: index > 0});
-    writeFileSync('original-' + requestId + '.json', JSON.stringify(original));
-    const snapshot = await syntheticHeldSnapshot(process.env.STATE, original);
-    if (snapshot.runs.length !== 0 || snapshot.accepted.length !== 0 || snapshot.intents !== 0) {
-      throw new Error('Synthetic originals must precede every Run and submission intent');
-    }
-  }
-}
 if (process.env.CHECK_REVIEWER_REGISTRATION === '1') {
   const [reviewer] = installation.authorization.reviewers;
   await assert.rejects(async () => {
@@ -346,7 +238,6 @@ process.on('SIGTERM', async () => {
 // One application step: a separate process using public Node/SDK entries.
 await writeFile(join(root, 'client.mjs'), `
 import assert from 'node:assert/strict';
-import {createPrivateKey, sign} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {connect} from '@actql/node';
 import {getSubmissionAttempt, getSubmissionOutcome} from '@actql/sdk';
@@ -354,9 +245,6 @@ const as = token => connect({mode: 'remote',
   endpoint: process.env.ENDPOINT, token, durability: 'durable'});
 const document = readFileSync('values.json', 'utf8');
 const expected = JSON.parse(readFileSync('expected.json', 'utf8'));
-const privateKey = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
-const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
-  sign: bytes => sign(null, bytes, privateKey)};
 const save = (name, value) => writeFileSync(name + '.json',
   JSON.stringify(value));
 const load = name => JSON.parse(readFileSync(name + '.json', 'utf8'));
@@ -372,55 +260,18 @@ const acquired = process.env.ACQUIRED === '1';
 const text = acquired ? readFileSync('source-program.json', 'utf8')
   : requestId === undefined ? document : variant(requestId);
 const submitOptions = acquired ? {parameters: {minimum: 1}} : {};
-async function held() {
-  const owner = await as('owner-token');
-  const original = load('original-' + requestId);
-  const held = await owner.lookupRequest(requestId);
-  assert.equal(held.kind, 'held');
-  assert.equal(held.state, 'waiting_checkpoint');
-  assert.equal(held.prepareAttemptId, original.prepareAttemptId);
-  assert.equal(held.checkpoint.checkpointCid, original.checkpointCid);
-  assert.equal('ref' in held, false);
-  return held;
-}
-async function finished(id = requestId) {
-  const owner = await as('owner-token');
-  let lookup;
-  for (let attempt = 0; attempt < 400; attempt++) {
-    lookup = await owner.lookupRequest(id);
-    if (lookup.kind === 'found') break;
-    await new Promise(resolve => setTimeout(resolve, 25));
-  }
-  assert.equal(lookup.kind, 'found', JSON.stringify(lookup));
-  // Only lookup, attach, status and wait: the Host carries the Run on by
-  // itself, the Client never submits again.
-  const execution = await owner.attach(lookup.ref);
-  let state;
-  for (let attempt = 0; attempt < 400; attempt++) {
-    state = await execution.wait();
-    if (['succeeded', 'failed', 'cancelled', 'needs_reconciliation']
-      .includes(state.status)) break;
-    await new Promise(resolve => setTimeout(resolve, 25));
-  }
-  assert.equal(state.status, process.env.EXPECT_STATUS ?? 'succeeded');
-  if (state.status === 'succeeded' && acquired) {
-    // Independent expectation from the source rows (amount >= 1).
-    assert.deepEqual((await execution.result('b').all()).map(row => row.id)
-      .sort(), [2, 3, 3]);
-    assert.deepEqual((await execution.result('c').all()).map(row => row.id)
-      .sort(), [3, 3]);
-  } else if (state.status === 'succeeded') {
-    assert.deepEqual(await execution.result('answer').all(), expected);
-  }
-  return lookup.ref;
-}
 const steps = {
   async allowed() {
     const owner = await as('owner-token');
-    const execution = await owner.startSource(text, {format: 'json',
+    const execution = await owner.startSource(text, {format: 'json', ...submitOptions,
       submissionRef: owner.newSubmission({nonce: requestId})});
     assert.equal((await execution.wait()).status, 'succeeded');
-    assert.deepEqual(await execution.result('answer').all(), expected);
+    if (acquired) {
+      assert.deepEqual((await execution.result('b').all()).map(row => row.id).sort(), [2, 3, 3]);
+      assert.deepEqual((await execution.result('c').all()).map(row => row.id).sort(), [3, 3]);
+    } else {
+      assert.deepEqual(await execution.result('answer').all(), expected);
+    }
     assert.deepEqual((await (await as('reviewer-token')).checkpoints())
       .items, []);
   },
@@ -516,143 +367,6 @@ const steps = {
       await assert.rejects(owner.checkpoints(), {code: 'ClientConnectionDenied'});
     }
   },
-  async hold() { save('held-' + requestId, await held()); },
-  async review() {
-    const reviewer = await as('reviewer-token');
-    const reader = await as('reader-token');
-    const owner = await as('owner-token');
-    await assert.rejects(as('stranger-token'),
-      {code: 'ClientConnectionDenied'});
-    const {items} = await reviewer.checkpoints();
-    const summary = items.find(item =>
-      item.subject.requestId === requestId);
-    assert.ok(summary);
-    assert.equal(summary.subject.kind, 'prepare_attempt');
-    assert.equal(JSON.stringify(items).includes('"rows"'), false);
-    // Separate permissions: status and answer rights do not read the body.
-    await assert.rejects(reviewer.reviewCheckpoint(summary),
-      {code: 'CheckpointReviewDenied'});
-    await assert.rejects(owner.reviewCheckpoint(summary),
-      {code: 'CheckpointReviewDenied'});
-    await assert.rejects(reader.reviewCheckpoint('sha256:' +
-      '0'.repeat(64)), {code: 'CheckpointReviewDenied'});
-    await assert.rejects(reader.reviewCheckpoint(summary, {maxBytes: 16}),
-      {code: 'CheckpointReviewTooLarge'});
-    // An aborted read ends only the read attempt.
-    const controller = new AbortController();
-    controller.abort();
-    await assert.rejects(reader.reviewCheckpoint(summary,
-      {signal: controller.signal}));
-    assert.equal((await owner.lookupRequest(requestId)).state,
-      'waiting_checkpoint');
-    const review = await reader.reviewCheckpoint(summary);
-    const original = load('original-' + requestId);
-    assert.equal(new TextDecoder().decode(review.bytes), original.reviewWire);
-    const projection = JSON.parse(new TextDecoder().decode(review.bytes));
-    assert.equal(projection.version, 'actql-run-review-projection/0.1');
-    assert.equal(projection.displayed_scope.request_id, requestId);
-    assert.deepEqual(JSON.parse(projection.displayed_scope.document),
-      JSON.parse(text));
-    save('summary-' + requestId, summary);
-  },
-  async approve() {
-    const reviewer = await as('reviewer-token');
-    const summary = load('summary-' + requestId);
-    // The first reply is lost in transit: the answer is stored, the Client
-    // only knows it is unknown, and resends the identical signed answer.
-    const real = globalThis.fetch;
-    let dropped = false;
-    globalThis.fetch = async (url, init) => {
-      const response = await real(url, init);
-      if (!dropped && String(url).endsWith('/resolve')) {
-        dropped = true;
-        await response.body?.cancel();
-        throw new TypeError('reply lost');
-      }
-      return response;
-    };
-    let lost;
-    try {
-      await reviewer.resolveCheckpoints([{checkpoint: summary,
-        decision: 'approved'}], {signer});
-    } catch (error) { lost = error; }
-    globalThis.fetch = real;
-    assert.equal(lost?.code, 'ResolutionUnknown');
-    const resent = await reviewer.resolveCheckpoints(lost.signed);
-    assert.deepEqual(resent.results.map(item => item.status), ['duplicate']);
-    assert.equal(resent.results[0].decision, 'approved');
-    // A contradicting answer cannot replace it.
-    const contradict = await reviewer.resolveCheckpoints([{checkpoint:
-      summary, decision: 'rejected'}], {signer});
-    assert.deepEqual(contradict.results.map(item => item.status),
-      ['conflicting']);
-  },
-  async finished() { save('ref-' + requestId, await finished()); },
-  // Cancel the existing Run of a held request through the public Client.
-  async cancelRun() {
-    const owner = await as('owner-token');
-    const lookup = await owner.lookupRequest(requestId);
-    assert.equal(lookup.kind, 'found');
-    const execution = await owner.attach(lookup.ref);
-    await execution.cancel();
-    assert.equal((await execution.status()).status, 'cancelled');
-  },
-  // A historical original remains observable/attachable after restart and
-  // can start only under its resumed authorization. Risk restart without a
-  // current submitted reference stays refused; a public name is not that ref.
-  async recoveredAgain() {
-    const owner = await as('owner-token');
-    const lookup = await owner.lookupRequest(requestId);
-    assert.equal(lookup.kind, 'found');
-    const execution = await owner.attach(lookup.ref);
-    await assert.rejects(owner.startSource(text, {format: 'json', requestId, unresolvedHistory: lookup}),
-      {code: 'SubmissionReferenceRequired'});
-    let state;
-    for (let attempt = 0; attempt < 400; attempt++) {
-      state = await execution.wait();
-      if (['succeeded', 'failed', 'cancelled'].includes(state.status)) break;
-      await new Promise(resolve => setTimeout(resolve, 25));
-    }
-    assert.equal(state.status, process.env.EXPECT_STATUS);
-  },
-  async resumeWaiting() {
-    const owner = await as('owner-token');
-    const lookup = await owner.lookupRequest(requestId);
-    assert.equal(lookup.kind, 'held');
-    assert.equal(lookup.state, 'resuming');
-  },
-  async ended() {
-    const owner = await as('owner-token');
-    let lookup;
-    for (let attempt = 0; attempt < 400; attempt++) {
-      lookup = await owner.lookupRequest(requestId);
-      if (lookup.state === 'ended') break;
-      await new Promise(resolve => setTimeout(resolve, 25));
-    }
-    assert.equal(lookup.kind, 'held');
-    assert.equal(lookup.state, 'ended');
-    assert.equal(lookup.endReason, process.env.END_REASON);
-    assert.equal('ref' in lookup, false);
-  },
-  async batch() {
-    const reviewer = await as('reviewer-token');
-    const [first, second] = process.argv.slice(3).map(id =>
-      load('summary-' + id));
-    const answered = await reviewer.resolveCheckpoints([
-      {checkpoint: first, decision: 'rejected'},
-      {checkpoint: second, decision: 'approved'}], {signer});
-    assert.deepEqual(answered.results.map(item => item.status),
-      ['committed', 'committed']);
-    const mixed = await reviewer.resolveCheckpoints([
-      {checkpoint: first, decision: 'approved'},
-      ...answered.signed.slice(1)], {signer});
-    assert.deepEqual(mixed.results.map(item => item.status),
-      ['conflicting', 'duplicate']);
-    // An answer from a principal that is not the signing reviewer.
-    const reader = await as('reader-token');
-    await assert.rejects(reader.resolveCheckpoints(answered.signed),
-      {code: 'CheckpointAnswerDenied'});
-  },
 };
 await steps[step]();
 `);
@@ -723,358 +437,56 @@ async function counts(name: string) {
 const none = Object.fromEntries(STEPS.map(step => [step, 0]));
 const ran = (extra: Record<string, number> = {}) => ({...none, dispatch_reserved: 1, hook: 1,
   physical_start_reserved: 1, computed: 1, ...extra});
-// The answer deadline of a request's Checkpoint, from its listed summary.
-const expiresAt = async (requestId: string) => Date.parse(JSON.parse(await readFile(
-  join(root, `summary-${requestId}.json`), 'utf8')).expiresAt);
-// Wait until a wall-clock instant has passed (plus a margin).
-const untilPast = async (instant: number) => {
-  const remaining = instant + 500 - Date.now();
-  if (remaining > 0) {
-    await new Promise(resolve => setTimeout(resolve, remaining));
-  }
-};
 async function withHost(name: string, options: NodeJS.ProcessEnv,
     work: (started: StartedHost) => void | Promise<void>) {
   const started = await startHost(name, options);
   try { return await work(started); }
   finally { await stopHost(started); }
 }
-// A Host that crashes at its step, possibly before it is ready.
-async function crashed(name: string, options: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, ['remote-host.mjs'], {cwd: root,
-    env: {...environment, STATE: join(root, name), EVENTS: join(root,
-      `${name}.events`), OUTCOME: 'delegate', DECIDE: 'none',
-    RESUME_AFTER_ANSWER: '1', HOLD_DISPATCH: '0', ...options}});
-  let output = '';
-  child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
-  child.stderr.setEncoding('utf8').on('data', chunk => { output += chunk; });
-  const timer = setTimeout(() => child.kill('SIGTERM'), 30000);
-  const [code, signal] = await once(child, 'exit');
-  clearTimeout(timer);
-  assert.equal(signal, 'SIGKILL', `${name}: ${code} ${output}`);
-}
-// Hold one request and approve it on a Host that only stores answers.
-async function approvedAndStopped(name: string, requestId: string, extra: NodeJS.ProcessEnv = {}) {
-  // Client steps use the same Program kind as the Host (real input or not).
-  const env = extra.ACQUIRED === undefined ? {} : {ACQUIRED: extra.ACQUIRED};
-  await withHost(name, {...extra, HISTORICAL_REQUESTS: JSON.stringify([requestId])}, started => client(started, 'hold',
-    [requestId], env));
-  await withHost(name, {RESUME_AFTER_ANSWER: '0', ...extra}, started => {
-    client(started, 'review', [requestId], env);
-    client(started, 'approve', [requestId], env);
-    client(started, 'resumeWaiting', [requestId], env);
-  });
-  const original = JSON.parse(await readFile(join(root, 'original-' + requestId + '.json'), 'utf8'));
-  const approved = await syntheticHeldSnapshot(join(root, name), original);
-  assert.deepEqual(approved.runs, []);
-  assert.deepEqual(approved.accepted, []);
-  assert.equal(approved.intents, 0);
-}
-// Wait (bounded) until the running Host has released the held evidence.
-async function untilRetired(name: string, maxWaitMs = 20_000) {
-  const deadline = Date.now() + maxWaitMs;
-  while (Date.now() < deadline) {
-    try { await assertRetired(name); return; }
-    catch {}
-    await new Promise(resolve => setTimeout(resolve, 200));
-  }
-  await assertRetired(name);
-}
-// The continuation's private evidence is retired after a terminal Run and
-// held while the Run is not terminal.
-async function assertRetired(name: string, state = 'retired') {
-  const ledgers = join(root, name, 'checkpoints', 'attempts');
-  const originals: HeldOriginal[] = await Promise.all((await readdir(root)).filter(file =>
-    file.startsWith('original-') && file.endsWith('.json')).map(async file =>
-    JSON.parse(await readFile(join(root, file), 'utf8'))));
-  for (const file of await readdir(ledgers)) {
-    const ledger: HeldLedger = JSON.parse(await readFile(join(ledgers, file), 'utf8'));
-    const original = originals.find(item => item.prepareAttemptId === ledger.prepare_attempt_id);
-    assert.ok(original, 'Every held ledger retains its independently authored original');
-    const snapshot = await syntheticHeldSnapshot(join(root, name), original);
-    assert.equal(snapshot.intents, 0);
-    for (const accepted of snapshot.accepted) {
-      const expected = originals.find(item => item.requestId === accepted.caller_request_id &&
-        item.logicalRequestScopeCid === accepted.logical_request_scope_cid);
-      assert.ok(expected, 'Accepted Run retains an original request identity');
-      assert.equal(accepted.intent_fingerprint_cid, expected.intentFingerprintCid);
-      assert.equal(accepted.program_definition_cid, expected.programDefinitionCid);
-      assert.equal(accepted.parameter_values_cid, expected.parameterValuesCid);
-      assert.equal(accepted.caller_input_intent_cid, expected.callerInputIntentCid);
-    }
-    for (const holding of ledger.holdings.filter(item =>
-      item.name !== 'invocation_request')) {
-      assert.equal(holding.state, state, `${file} ${holding.name}`);
-      assert.equal(snapshot.physicalHoldings[holding.name], state === 'held',
-        `${file} ${holding.name} physical cleanup`);
-    }
-    assert.equal(snapshot.pendingPhysicalDeletions, 0);
+// Allow executes without a Checkpoint. Denied or missing Accounts must not dispatch.
+await withHost('allow', {OUTCOME: 'allow', DECIDE: 'permit', CHECK_REVIEWER_REGISTRATION: '1'}, started => {
+  assert.match(started.output(), /Reviewer registration refusal confirmed/u);
+  client(started, 'allowed', ['allow-a']);
+});
+assert.deepEqual(await counts('allow'), ran());
+await withHost('epoch-replay', {OUTCOME: 'allow'}, started =>
+  client(started, 'replayed', ['epoch-replay']));
+assert.deepEqual(await counts('epoch-replay'), ran());
+await withHost('deny', {OUTCOME: 'deny'}, started =>
+  client(started, 'refused', ['deny-a'], {CODE: 'ACTQL_E_ACCOUNT_DENIED'}));
+assert.deepEqual(await counts('deny'), none);
+// Use the same root after a cold process restart for each missing-Account
+// configuration. Replay a real reference previously issued by an Allow Host.
+for (const settings of ['omitted', 'empty', 'signing-only']) {
+  const name = `missing-account-${settings}`;
+  for (const phase of ['initial', 'cold']) {
+    await withHost(name, {OUTCOME: 'missing', MISSING_ACCOUNT_SETTINGS: settings}, started =>
+      client(started, 'missingAccount', [`${name}-${phase}`],
+        {MISSING_ACCOUNT_SETTINGS: settings}));
+    assert.deepEqual(await counts(name), none);
+    console.log(`packed missing Account: ${settings} (${phase})`);
   }
 }
 
-// Expiry cases whose restart waits for their Checkpoint deadline. They are
-// finished after the remaining cases, in the order they were prepared.
-const pastDeadline: (() => Promise<void>)[] = [];
+// Delegate can use an immediate Host permit or rejection.
+await withHost('permit', {DECIDE: 'permit'}, started =>
+  client(started, 'allowed', ['permit-a']));
+assert.deepEqual(await counts('permit'), ran({decide: 1}));
+await withHost('reject', {DECIDE: 'reject'}, started =>
+  client(started, 'refused', ['reject-a'],
+    {CODE: 'ACTQL_E_DELEGATION_REJECTED'}));
+assert.deepEqual(await counts('reject'), {...none, decide: 1});
 
-// 1 and 9. allow runs with no Checkpoint and no Host policy call; deny and a
-// missing configuration make no protected call.
-if (!recoveryOnly) {
-  await withHost('allow', {OUTCOME: 'allow', DECIDE: 'permit', CHECK_REVIEWER_REGISTRATION: '1'}, started => {
-    assert.match(started.output(), /Reviewer registration refusal confirmed/u);
-    client(started, 'allowed', ['allow-a']);
-  });
-  assert.deepEqual(await counts('allow'), ran());
-  await withHost('epoch-replay', {OUTCOME: 'allow'}, started =>
-    client(started, 'replayed', ['epoch-replay']));
-  assert.deepEqual(await counts('epoch-replay'), ran());
-  await withHost('deny', {OUTCOME: 'deny'}, started =>
-    client(started, 'refused', ['deny-a'], {CODE: 'ACTQL_E_ACCOUNT_DENIED'}));
-  assert.deepEqual(await counts('deny'), none);
-  // Use the same root after a cold process restart for each missing-Account
-  // configuration. Replay a real reference previously issued by an Allow Host.
-  for (const settings of ['omitted', 'empty', 'signing-only']) {
-    const name = `missing-account-${settings}`;
-    for (const phase of ['initial', 'cold']) {
-      await withHost(name, {OUTCOME: 'missing', MISSING_ACCOUNT_SETTINGS: settings}, started =>
-        client(started, 'missingAccount', [`${name}-${phase}`],
-          {MISSING_ACCOUNT_SETTINGS: settings}));
-      assert.deepEqual(await counts(name), none);
-      console.log(`packed missing Account: ${settings} (${phase})`);
-    }
-  }
+// Epoch-bound submission does not defer pre-Run work.
+await withHost('new-epoch-deferred', {}, started =>
+  client(started, 'refused', ['new-epoch-deferred'], {CODE: 'ACTQL_E_DELEGATION_UNAVAILABLE'}));
+assert.deepEqual(await counts('new-epoch-deferred'), none);
 
-  // 2. delegate with an immediate Host permit or reject.
-  await withHost('permit', {DECIDE: 'permit'}, started =>
-    client(started, 'allowed', ['permit-a']));
-  assert.deepEqual(await counts('permit'), ran({decide: 1}));
-  await withHost('reject', {DECIDE: 'reject'}, started =>
-    client(started, 'refused', ['reject-a'],
-      {CODE: 'ACTQL_E_DELEGATION_REJECTED'}));
-  assert.deepEqual(await counts('reject'), {...none, decide: 1});
-
-  // The current epoch-bound public producer does not defer pre-Run work.
-  // This exact negative is separate from every historical recovery positive.
-  await withHost('new-epoch-deferred', {}, started =>
-    client(started, 'refused', ['new-epoch-deferred'], {CODE: 'ACTQL_E_DELEGATION_UNAVAILABLE'}));
-  assert.deepEqual(await counts('new-epoch-deferred'), none);
-
-  // 3, 4, 6 and 7. Hold -> Host exits -> review, lost-reply answer and
-  // contradiction from other processes on an answer-only Host -> a restarted
-  // Host resumes by itself -> Named Result, with lookup/attach/wait only.
-  await approvedAndStopped('held', 'held-a');
-  assert.deepEqual(await counts('held'), none);
-  await withHost('held', {}, started => client(started, 'finished',
-    ['held-a']));
-  assert.deepEqual(await counts('held'), ran());
-  await assertRetired('held');
-
-  // 4. The Host crashes at each step of the resume; a restarted Host carries
-  // the same request on by itself (no Client resubmission). Before the
-  // physical start reservation it starts the Run once; after it, the start is
-  // unknown and is never sent again.
-  for (const [step, expectStatus, expected] of [
-    ['resume_claimed', 'succeeded', ran()],
-    ['definition_admitted', 'succeeded', ran()],
-    ['dispatch_reserved', 'succeeded', ran({dispatch_reserved: 2})],
-    ['hook', 'succeeded', ran({dispatch_reserved: 2, hook: 2})],
-    ['physical_start_reserved', 'needs_reconciliation', ran({computed: 0})],
-  ] as const) {
-    // A short lease: the crashed claimant's lease must lapse for the restart.
-    const name = `crash-${step}`;
-    await approvedAndStopped(name, name, {LEASE_MS: '2000'});
-    await crashed(name, {CRASH_AT: step, LEASE_MS: '2000'});
-    await withHost(name, {LEASE_MS: '2000'}, started => client(started,
-      'finished', [name], {EXPECT_STATUS: expectStatus}));
-    assert.deepEqual(await counts(name), expected,
-      `${step}: ${(await events(name)).join(',')}`);
-    await assertRetired(name, expectStatus === 'succeeded' ? 'retired'
-      : 'held');
-  }
-
-  // 5. A Run defined but not started when the Host stopped is authorized
-  // again before its physical start: a configuration changed to deny, or an
-  // approval that expired meanwhile, starts nothing; the Run fails before
-  // dispatch.
-  for (const [name, crashAt, restart, extra, step] of [
-    ['deny-defined', 'definition_admitted', {OUTCOME: 'deny'},
-      {LEASE_MS: '2000'}, 'finished'],
-    ['deny-reserved', 'hook', {OUTCOME: 'deny'}, {LEASE_MS: '2000'},
-      'finished'],
-    ['expired-defined', 'definition_admitted', {},
-      {TTL_MS: '90000', LEASE_MS: '2000'}, 'finished'],
-    // The owner reattaches the original after restart: it is the existing
-    // Run, still started only under resumed authorization.
-    ['expired-recover', 'definition_admitted', {},
-      {TTL_MS: '90000', LEASE_MS: '2000'}, 'recoveredAgain'],
-  ] as [string, string, NodeJS.ProcessEnv, NodeJS.ProcessEnv, string][]) {
-    // Two Host starts, review and signing must fit before these expiry cases
-    // inject their pre-start crash. Expiry is then observed after the crash.
-    await approvedAndStopped(name, name, extra);
-    await crashed(name, {CRASH_AT: crashAt, ...extra});
-    const restartAfterCrash = async () => {
-      // Past the Checkpoint's answer deadline, which bounds the approval.
-      if (extra.TTL_MS !== undefined) await untilPast(await expiresAt(name));
-      await withHost(name, {...restart, ...extra}, started => client(started,
-        step, [name], {EXPECT_STATUS: 'failed'}));
-      const counted = await counts(name);
-      assert.equal(counted.physical_start_reserved, 0, name);
-      assert.equal(counted.computed, 0, name);
-      await assertRetired(name);
-    };
-    // An expiry case's state stays stopped until its deadline has passed.
-    // The other cases run meanwhile instead of waiting idle; each case has
-    // its own state, events and Host, so the order changes no assertion.
-    if (extra.TTL_MS === undefined) await restartAfterCrash();
-    else pastDeadline.push(restartAfterCrash);
-  }
-
-  // 8. A Run defined before a crash is cancelled through the public Client
-  // on a restarted Host whose resume is stalled; that Host is killed. The
-  // next Host settles the held request as cancelled by itself: no physical
-  // start, and its evidence is released.
-  {
-    const name = 'cancel-restart';
-    await approvedAndStopped(name, name, {LEASE_MS: '2000'});
-    // Keep the dead claimant fenced through startup. Otherwise a slow start
-    // can enter the long injected stall before the HTTP listener exists.
-    await crashed(name, {CRASH_AT: 'definition_admitted', LEASE_MS: '30000'});
-    const stalled = await startHost(name, {LEASE_MS: '2000',
-      STALL_AT: 'resume_claimed', STALL_MS: '600000'});
-    try {
-      const deadline = Date.now() + 40000;
-      for (;;) {
-        try { await readFile(join(root, name + '.stalled')); break; }
-        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-        assert(Date.now() < deadline, 'resume did not reach its injected stall');
-        await new Promise(resolve => setTimeout(resolve, 25));
-      }
-      client(stalled, 'cancelRun', [name]);
-    }
-    finally { await stopHost(stalled, 'SIGKILL'); }
-    // The running Host settles once the killed claimant's lease lapses.
-    await withHost(name, {LEASE_MS: '2000'}, async started => {
-      client(started, 'finished', [name], {EXPECT_STATUS: 'cancelled'});
-      // The killed claimant held a 30-second lease. A fast restart can observe
-      // the cancelled Run before that lease permits its preparation to retire.
-      // Allow for a loaded runner to start and sweep after that lease expires.
-      await untilRetired(name, 90_000);
-    });
-    const counted = await counts(name);
-    assert.equal(counted.physical_start_reserved, 0, name);
-    assert.equal(counted.computed, 0, name);
-  }
-
-  // D-next-2 (A3): a Program with real input is held before its source read,
-  // answered later from another process, and resumed by a restarted Host to
-  // Results computed from the real DuckDB table. The source is read once.
-  // The run itself is allowed, so the only hold is the source read.
-  const readOnly = {ACQUIRED: '1', HISTORICAL_SOURCE: '1', OUTCOME: 'allow'};
-  const readHeld = ran({acquisition_started: 1, acquisition_completed: 1});
-  await approvedAndStopped('acq-held', 'acq-held', readOnly);
-  assert.deepEqual(await counts('acq-held'), none);
-  await withHost('acq-held', readOnly, started =>
-    client(started, 'finished', ['acq-held'], readOnly));
-  assert.deepEqual(await counts('acq-held'), readHeld);
-  await assertRetired('acq-held');
-
-  // A6: the Host crashes after the acquisition started. The restarted Host
-  // keeps the Run unknown and never reads the source again.
-  await approvedAndStopped('acq-crash', 'acq-crash', {...readOnly,
-    LEASE_MS: '2000'});
-  await crashed('acq-crash', {...readOnly, LEASE_MS: '2000',
-    CRASH_AT: 'acquisition_started'});
-  await withHost('acq-crash', {...readOnly, LEASE_MS: '2000'}, started =>
-    client(started, 'finished', ['acq-crash'], {...readOnly,
-      EXPECT_STATUS: 'needs_reconciliation'}));
-  assert.deepEqual(await counts('acq-crash'),
-    ran({acquisition_started: 1, computed: 0}));
-  await assertRetired('acq-crash', 'held');
-
-}
-
-// 6. The Run-side duty: a Host that stopped after computing but before
-// recording the end. A transient failure of its recovery is retried by the
-// Host itself (no answer, submit or restart); a permanent one is observed
-// and not retried, and the evidence is kept.
-for (const [name, fail, retried] of [
-  ['recover-transient', {FAIL_CODE: 'TransientRunReadFailure'}, true],
-  ['recover-permanent', {FAIL_CODE: 'HeldRunDefinitionMissing',
-    FAIL_ALWAYS: '1'}, false],
-] as const) {
-  await approvedAndStopped(name, name, {LEASE_MS: '1000'});
-  await crashed(name, {CRASH_AT: 'computed', LEASE_MS: '1000'});
-  const observedBefore = (await events(name)).filter(item =>
-    item === 'run_observed').length;
-  const started = await startHost(name, {LEASE_MS: '1000',
-    FAIL_AT: 'run_observed', ...fail});
-  try {
-    if (retried) {
-      // Observe the automatic recovery; do not resubmit, answer, restart or
-      // retry the work from this test. The lease timer is a minimum delay,
-      // not a promise that Store admission finishes within 2.5 seconds.
-      const deadline = Date.now() + 30000;
-      while ((await events(name)).filter(item =>
-        item === 'run_observed').length - observedBefore < 2 &&
-        Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 25));
-      }
-    } else {
-      await new Promise(resolve => setTimeout(resolve, 2500));
-    }
-    const observed = (await events(name)).filter(item =>
-      item === 'run_observed').length - observedBefore;
-    assert.equal(observed, retried ? 2 : 1, name);
-    client(started, 'finished', [name]);
-  } finally { await stopHost(started); }
-  assert.deepEqual({...await counts(name), decide: 0}, ran(), name);
-  await assertRetired(name, retried ? 'retired' : 'held');
-}
-
-// 5. A claim whose lease lapses before the admission sends nothing; the
-// Host itself continues the durable intent under a later claim.
-if (!recoveryOnly) {
-  await approvedAndStopped('lease', 'lease-a', {LEASE_MS: '1000'});
-  await withHost('lease', {LEASE_MS: '1000', STALL_AT: 'resume_claimed',
-    STALL_MS: '1500'}, started => client(started, 'finished', ['lease-a']));
-  assert.deepEqual(await counts('lease'), ran());
-
-  // 5. A configuration changed while waiting (to allow) does not resume the
-  // held request: it ends without a Run and nothing is dispatched.
-  await approvedAndStopped('changed', 'changed-a');
-  await withHost('changed', {OUTCOME: 'allow'}, started =>
-    client(started, 'ended', ['changed-a'],
-      {END_REASON: 'revalidation_failed'}));
-  assert.deepEqual(await counts('changed'), none);
-
-  // 5. A second Host on the same state is refused by the Store's single
-  // owner before it can claim anything; the first resumes exactly once.
-  await approvedAndStopped('race', 'race-a');
-  const owning = await startHost('race', {});
-  try {
-    await assert.rejects(startHost('race', {}), /PublicationStoreBusy/u);
-    client(owning, 'finished', ['race-a']);
-  } finally { await stopHost(owning); }
-  assert.deepEqual(await counts('race'), ran());
-
-  // 6. A batch with independent per-item results; rejection ends the request
-  // without a Run, the approved one runs on the next Host start.
-  await withHost('batch', {RESUME_AFTER_ANSWER: '0',
-    HISTORICAL_REQUESTS: '["batch-a","batch-b"]'}, started => {
-    client(started, 'hold', ['batch-a']);
-    client(started, 'hold', ['batch-b']);
-    client(started, 'review', ['batch-a']);
-    client(started, 'review', ['batch-b']);
-    client(started, 'batch', ['batch-a', 'batch-b']);
-    client(started, 'ended', ['batch-a'], {END_REASON: 'rejected'});
-    client(started, 'resumeWaiting', ['batch-b']);
-  });
-  await withHost('batch', {}, started =>
-    client(started, 'finished', ['batch-b']));
-  assert.deepEqual(await counts('batch'), ran());
-}
-for (const restartAfterCrash of pastDeadline) await restartAfterCrash();
-console.log(recoveryOnly ? 'packed synthetic historical Checkpoint recovery: ok'
-  : 'packed current submissions and synthetic historical Checkpoint recovery: ok');
+await withHost('source-allow', {OUTCOME: 'allow', ACQUIRED: '1'}, started =>
+  client(started, 'allowed', ['source-allow'], {ACQUIRED: '1'}));
+assert.deepEqual(await counts('source-allow'),
+  ran({acquisition_started: 1, acquisition_completed: 1}));
+console.log('packed Checkpoint submission and refusal controls passed');
 // A failed run keeps its installation, states and event logs for diagnosis.
 if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
   console.error(`packed client Checkpoint scratch kept: ${root}`);

@@ -30,8 +30,6 @@ import {graphqlIssue, graphqlRoute, issueReads} from './github-graphql.fixture.m
 import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 import {observeTwoSourceProvider} from
   '../../../../scripts/fixtures/two-source-public-query.mjs';
-// The comment Effect's acceptance runs with the source's.
-import './github-comment-effect.integration.test.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION} from
   '../host/installed-github-source.mjs';
 

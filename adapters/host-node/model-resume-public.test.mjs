@@ -13,7 +13,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {readCombinedModelEvidenceFile, scopedModelHolding} from '../../scripts/fixtures/model-custody-fixture.mjs';
+import {readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 const packedInputs = process.env.ACTQL_MODEL_ACCEPTANCE_INPUTS;
 const acceptance = packedInputs === undefined ? {
   runtime: {
@@ -79,24 +79,8 @@ async function fixture(t, options = {}) {
       else assert.equal(report.error?.code, expectedCode, JSON.stringify(report));
       return report;
     },
-    journal() {
-      const database = new DatabaseSync(join(root, 'host', 'checkpoints', 'journal',
-        'checkpoint-journal.sqlite3'), {readOnly: true});
-      try {
-        const query = sql => database.prepare(sql).all().map(row => ({...row}));
-        return {
-          scopes: query('SELECT run_id, scope_cid, checkpoint_cid, inventory_json, originals_json FROM resume_model_scopes'),
-          slots: query('SELECT ordinal, state, attempt_index FROM resume_model_slots ORDER BY ordinal'),
-          attempts: query('SELECT ordinal, state, entry_json, settlement_json FROM resume_model_attempts ORDER BY ordinal'),
-          checkpoints: query('SELECT checkpoint_cid, closure, checkpoint_wire FROM checkpoints ORDER BY persisted_at'),
-          fences: query('SELECT run_id FROM run_cancellation_fences'),
-          runs: query('SELECT run_id, status, version, run_state_wire FROM runs'),
-        };
-      } finally { database.close(); }
-    },
   };
 }
-const slotStates = journal => journal.slots.map(row => row.state);
 const assertSameRun = (first, second) => {
   assert.deepEqual(second.ref, first.ref);
   if (second.runId !== undefined) assert.equal(second.runId, first.runId);
@@ -128,23 +112,24 @@ for (const decision of ['approved', 'rejected']) {
   });
 }
 
-function cancellationCustody(f) {
-  const database = new DatabaseSync(join(f.root, 'host', 'requests',
-    'client-requests.sqlite3'), {readOnly: true});
-  try {
-    return {operations: database.prepare(`SELECT cancel_id, expected_revision,
-      outcome_wire, outcome_cid FROM client_cancellation_operations`).all().map(row => ({...row})),
-    issued: database.prepare('SELECT issued_count FROM client_cancellation_custody').get().issued_count,
-    requested: database.prepare('SELECT cancellation_requested FROM client_requests').get().cancellation_requested};
-  } finally { database.close(); }
-}
-
 function readCombinedModelRun(f) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
   try {
     const {body} = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
     return JSON.parse(Buffer.from(body));
   } finally {database.close();}
+}
+
+function directModelCancellationCustody(f) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const run = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    assert.ok(run);
+    const rows = database.prepare(`SELECT namespace, record_key, revision, hex(body) AS body
+      FROM actql_records WHERE namespace IN ('client_cancellations', 'client_model_call_originals',
+        'client_model_call_settlements') ORDER BY namespace, record_key`).all();
+    return {rows, head: JSON.parse(Buffer.from(run.body)).cancellation_head};
+  } finally { database.close(); }
 }
 
 function combinedWaitingClosure(f, ref) {
@@ -225,41 +210,6 @@ function combinedModelCalls(f, count) {
     }
     return slots;
   } finally {evidenceKey.fill(0); database.close();}
-}
-
-// Verify the independently observed saved record is backed by encrypted
-// physical Store bytes. Read-only inspection never repairs/creates evidence.
-function savedEvidence(f, ordinal, role, expectedState = 'SavedSuccess') {
-  const attempt = f.journal().attempts.find(value => value.ordinal === ordinal);
-  assert.ok(attempt, `No recorded attempt for slot ${ordinal}`);
-  assert.equal(attempt.state, expectedState);
-  const evidence = JSON.parse(attempt.settlement_json).evidence[role];
-  assert.ok(evidence, `Missing original ${role}`);
-  const entry = JSON.parse(attempt.entry_json);
-  const storeCid = `sha256:${createHash('sha256').update(JSON.stringify({
-    version: 'actql-local-store-owner/0.1', root: join(f.root, 'host'),
-    principalId: JSON.parse(f.journal().scopes[0].originals_json).expectedBoundary.principal,
-  })).digest('hex')}`;
-  assert.equal(evidence.holdingCid, scopedModelHolding(join(f.root, 'host'),
-    entry.runDefinitionCid, storeCid, role, ordinal));
-  const holding = f.read(`host/publication/physical-holdings/${evidence.holdingCid.slice(7)}.json`);
-  assert.equal(holding.holding_cid, evidence.holdingCid);
-  assert.equal(holding.manifest_cid, evidence.cid);
-  assert.equal(holding.namespace, 'publication-private');
-  assert.equal(holding.objects.length, 1);
-  const object = holding.objects[0];
-  const bytes = readFileSync(join(f.root, 'host/publication/objects', object.cid.slice(7)));
-  assert.equal(bytes.byteLength, object.byte_count);
-  assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`, object.cid);
-  const envelope = JSON.parse(bytes);
-  assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
-  const key = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
-  try {
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
-    decipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0${role}\0${holding.manifest_cid}`));
-    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-    return JSON.parse(Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]));
-  } finally { key.fill(0); }
 }
 
 function savedCombinedModelContinuation(f, ref) {
@@ -716,41 +666,6 @@ for (const transport of ['local', 'https']) {
     assert.equal(closed.resumeIntent, null);
   });
 
-  test(`public Model ${transport}: lost fence acknowledgement retains original pending cancellation across restart`, async t => {
-    const f = await fixture(t, {transport, legacyFence: true});
-    const waiting = f.phase('wait');
-    if (transport === 'https') {
-      const review = f.phase('missing-account-review');
-      assert.equal(review.checkpointCid, waiting.summary.checkpointCid);
-      assert.ok(review.reviewBytes > 0);
-      assertSends(f, []);
-    }
-    const lost = f.phase('cancel-fence-loss');
-    assertSameRun(waiting, lost);
-    assert.equal(lost.cancellationRecovery.unknownCode, 'CancellationUnknown');
-    const cancelRef = f.read('cancel-ref.json');
-    assert.equal(cancelRef.cancelId, 'model-fence-original-cancel');
-    assert.deepEqual(lost.cancellationRecovery.cancelRef, cancelRef);
-    assertSends(f, []);
-    assert.equal(f.journal().fences.length, 1);
-    assert.deepEqual(slotStates(f.journal()), ['Unsent']);
-    const custody = () => cancellationCustody(f);
-    const pending = {operations: [{cancel_id: 'model-fence-original-cancel',
-      expected_revision: cancelRef.expectedRevision, outcome_wire: null, outcome_cid: null}],
-    issued: 1, requested: 0};
-    assert.deepEqual(custody(), pending);
-    // A fresh process only attaches and observes. It cannot finish the pending
-    // request operation or interpret the missing outcome as non-acceptance.
-    const lookup = f.phase('lookup-cancel-fence-loss');
-    assertSameRun(waiting, lookup);
-    assert.deepEqual(lookup.cancellationRecovery.first, {kind: 'unknown', cancelRef});
-    assert.deepEqual(lookup.cancellationRecovery.second, {kind: 'unknown', cancelRef});
-    assert.deepEqual(custody(), pending);
-    assert.equal(f.journal().fences.length, 1);
-    assert.deepEqual(slotStates(f.journal()), ['Unsent']);
-    assertSends(f, []);
-  });
-
   for (const commitLoss of ['before', 'after']) {
     test(`public Model ${transport}: ${commitLoss} COMMIT reply loss separates original cancellation from physical stop`, async t => {
       const f = await fixture(t, {transport, commitLoss});
@@ -837,49 +752,37 @@ for (const transport of ['local', 'https']) {
 
   for (const commitLoss of ['before', 'after']) {
     test(`public Model ${transport}: sent unknown retains original cancellation after ${commitLoss} final COMMIT reply loss`, async t => {
-      // This control inspects the independent legacy cancellation fence and receipt.
-      const f = await fixture(t, {transport, commitLoss, immediate: true, legacyFence: true});
+      const f = await fixture(t, {transport, commitLoss, immediate: true});
       const entered = f.phase('sent-unknown', {providerReplyLoss: 'crash'}, 77);
       assert.equal(entered.boundary, 'provider_response_lost');
       // The send process exits before it can observe public Run state. Bind
       // its captured ref to the already-written original inventory, rather
       // than inventing a state response for the crashed process.
-      const original = {ref: entered.ref, runId: f.journal().scopes[0].run_id};
+      const original = {ref: entered.ref, runId: JSON.parse(readCombinedModelRun(f).run_definition).run_id};
       assert.equal(typeof original.runId, 'string');
       assertSends(f, ['alpha']);
-      assert.deepEqual(slotStates(f.journal()), ['EnteredUnknown']);
+      assert.deepEqual(combinedModelCalls(f, 1), ['EnteredUnknown']);
       const lost = f.phase('cancel-commit-loss', {providerReplyLoss: 'crash'});
       assertSameRun(original, lost);
       assert.equal(lost.status, 'needs_reconciliation', 'unresolved call cannot become cancelled');
-      const retainedRun = f.journal().runs[0];
-      assert.equal(retainedRun.status, 'needs_reconciliation');
-      assert.equal(JSON.parse(retainedRun.run_state_wire).status, 'needs_reconciliation');
       const cancelRef = f.read('cancel-ref.json');
       const expected = commitLoss === 'before' ? {kind: 'unknown', cancelRef}
         : {kind: 'found', cancellation: {ref: original.ref, cancelRef,
           kind: 'accepted', revision: cancelRef.expectedRevision + 1}};
       assert.deepEqual(lost.cancellationRecovery.first, expected);
       assert.deepEqual(lost.cancellationRecovery.second, expected);
-      const snapshot = cancellationCustody(f);
-      assert.equal(snapshot.issued, 1);
-      assert.equal(snapshot.operations.length, 1);
-      assert.equal(snapshot.requested, commitLoss === 'after' ? 1 : 0);
-      if (commitLoss === 'after') assert.deepEqual(
-        JSON.parse(snapshot.operations[0].outcome_wire), expected.cancellation);
-      else assert.equal(snapshot.operations[0].outcome_wire, null);
-      const attempts = f.journal().attempts;
-      assert.equal(attempts.length, 1);
-      assert.equal(attempts[0].state, 'EnteredUnknown');
-      assert.equal(f.journal().fences.length, 1);
+      const snapshot = directModelCancellationCustody(f);
+      assert.equal(Boolean(snapshot.head), commitLoss === 'after');
+      assert.equal(snapshot.rows.filter(row => row.namespace === 'client_cancellations').length,
+        commitLoss === 'after' ? 1 : 0);
+      assert.deepEqual(combinedModelCalls(f, 1), ['EnteredUnknown']);
       const lookup = f.phase('lookup-cancel-commit-loss', {expectedModelUnknown: true});
       assertSameRun(original, lookup);
       assert.equal(lookup.status, 'needs_reconciliation');
       assert.deepEqual(lookup.cancellationRecovery.first, expected);
       assert.deepEqual(lookup.cancellationRecovery.second, expected);
-      assert.deepEqual(cancellationCustody(f), snapshot);
-      assert.deepEqual(f.journal().attempts, attempts, 'lookup cannot settle an unknown provider response');
-      assert.deepEqual(f.journal().runs[0], retainedRun, 'restart cannot reopen the settled restoration');
-      assert.equal(f.journal().fences.length, 1);
+      assert.deepEqual(directModelCancellationCustody(f), snapshot,
+        'lookup cannot rewrite the original cancellation or settle an unknown provider response');
       assertSends(f, ['alpha']);
     });
   }
@@ -1245,20 +1148,26 @@ for (const transport of ['local', 'https']) for (const refusal of ['denyInfer', 
 }
 
 test('public Model: a real Checkpoint attaches to an immediate partially saved inventory unchanged', async t => {
-  // The initial dispatch used the custom decide callback. Reopen the same Host
-  // format when the next process switches from that callback to a signed Review.
-  const f = await fixture(t, {count: 3, legacyFence: true});
-  f.phase('immediate-crash-saved', {permitModel: true}, 77);
+  const f = await fixture(t, {count: 3});
+  const stopped = f.phase('immediate-crash-saved', {permitModel: true}, 77);
+  assert.equal(stopped.boundary, 'infer_model_settlement_committed');
   assertSends(f, ['alpha']);
-  const original = f.journal().scopes[0];
-  assert.equal(original.checkpoint_cid, null);
+  assert.equal(readCombinedModelRun(f).checkpoint, null);
+  const original = directModelCancellationCustody(f);
+  const database = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+  let scope;
+  try {
+    const row = database.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'client_model_call_scopes' AND record_key = ?`).get(stopped.ref.runDefinitionCid);
+    assert.ok(row, 'the immediate Run already retained its original Model scope');
+    scope = Buffer.from(row.body).toString('utf8');
+  } finally {database.close();}
   const waiting = f.phase('wait', {expectedPriorCalls: 1});
+  assertSameRun(stopped, waiting);
   assert.equal(waiting.status, 'waiting_checkpoint');
-  const attached = f.journal().scopes[0];
-  assert.notEqual(attached.checkpoint_cid, null);
-  assert.equal(attached.scope_cid, original.scope_cid);
-  assert.equal(attached.originals_json, original.originals_json);
-  assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'Unsent', 'Unsent']);
+  assert.equal(savedCombinedModelContinuation(f, waiting.ref).scope, scope);
+  assert.deepEqual(directModelCancellationCustody(f), original, 'the Checkpoint reuses the original entries and responses');
+  assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
   const finished = f.phase('approve');
   assertSameRun(waiting, finished);
   assert.equal(finished.status, 'succeeded', JSON.stringify(finished));
@@ -1268,18 +1177,26 @@ test('public Model: a real Checkpoint attaches to an immediate partially saved i
 
 
 test('public Model: a durable terminal contract violation fails the Run without a fabricated slot or resend', async t => {
-  // Check the legacy settlement format alongside the combined cases below.
-  const f = await fixture(t, {immediate: true, count: 3, usageOverflow: true, legacyFence: true});
+  const f = await fixture(t, {immediate: true, combined: true, count: 3, usageOverflow: true});
   const failed = f.phase('immediate');
   assert.equal(failed.status, 'failed', JSON.stringify(failed));
   assertSends(f, ['alpha']);
-  assert.deepEqual(slotStates(f.journal()), ['SavedFailure', 'Unsent', 'Unsent']);
-  const proof = savedEvidence(f, 0, 'model_attempt_outcome', 'SavedFailure');
+  const proof = combinedModelEvidence(f, 0, 'model_attempt_outcome');
   assert.equal(proof.category, 'contract_violation');
   assert.equal(proof.failure, 'budget_exceeded');
-  const settlement = JSON.parse(f.journal().attempts[0].settlement_json);
-  assert.equal(settlement.evidence.terminalFailure, true);
-  assert.equal(settlement.evidence.model_slot_capture, undefined);
+  const database = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+  try {
+    const settlements = database.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'client_model_call_settlements'`).all();
+    assert.equal(settlements.length, 1);
+    const stored = JSON.parse(Buffer.from(settlements[0].body));
+    assert.equal(stored.slot, 0);
+    assert.ok(stored.evidence.some(leaf => leaf.role === 'model_attempt_outcome'));
+    assert.ok(stored.evidence.every(leaf => leaf.role !== 'model_slot_capture'));
+    const entered = database.prepare(`SELECT count(*) AS count FROM actql_records
+      WHERE namespace = 'client_model_call_ordinals'`).get();
+    assert.equal(entered.count, 1, 'the remaining slots were never entered');
+  } finally {database.close();}
   const replay = f.phase('resume');
   assertSameRun(failed, replay);
   assert.equal(replay.status, 'failed');

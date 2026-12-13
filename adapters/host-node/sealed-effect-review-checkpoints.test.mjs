@@ -11,7 +11,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
-import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {readContinuationLedgerBounded} from './bounded-continuation-metadata.mjs';
 import {reviewBytesMatchCid, signedAnswer} from '../../packages/sdk/checkpoints.mjs';

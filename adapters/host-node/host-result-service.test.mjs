@@ -5,7 +5,6 @@ import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse} from 'acorn';
-import {compileFunction} from 'node:vm';
 import resultRecipe from './host-result-service-recipe.cjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 
@@ -161,61 +160,4 @@ test('candidate refusal projection preserves its own callback and exact frozen c
   });
   await assert.rejects(run(accessor, prepared, journal), error => error === marker);
   assert.equal(getters, 0); assert.equal(records, 0);
-});
-
-test('same original Result service admits later bounded operations without a lifetime call quota', () => {
-  // Execute the five actual Source functions, with explicit original service
-  // and Journal doubles. This does not issue physical backing or normal Host
-  // admission; Reader/Store budgets remain separately selected and tested.
-  const source = readFileSync(new URL('./node-public-initial-control-bootstrap.cjs', import.meta.url), 'utf8');
-  const names = ['prepareResult', 'resultOriginal', 'resultCurrent',
-    'beforeResultOperation', 'beforeResultRead'];
-  const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'script'});
-  const installation = ast.body.find(node => node.type === 'BlockStatement');
-  assert(installation);
-  const bodies = names.map(name => {
-    const nodes = installation.body.filter(node => node.type === 'FunctionDeclaration' && node.id.name === name);
-    assert.equal(nodes.length, 1);return source.slice(nodes[0].start, nodes[0].end);
-  }).join('\n');
-  const make = compileFunction(`
-    let resultInstallation;
-    const apply=Reflect.apply, freeze=Object.freeze;
-    const field=(value,name)=>value[name];
-    const resultUnavailable=()=>{throw Object.assign(new Error('HostResultPublicationUnavailable'),
-      {code:'HostResultPublicationUnavailable'});};
-    const resultCarrier=(_entry,cause)=>cause;
-    ${bodies}
-    return {prepare:prepareResult,operation:beforeResultOperation,read:beforeResultRead,
-      storeCurrent:()=>resultInstallation.storeCurrent()};`,
-    ['state', 'journalInstallation', 'assertSamePreparation', 'assertResultServiceCurrent', 'journalCurrent']);
-  const held = {installation: {projectRuntime: {}}}, service = {}, ownership = {};
-  const journal = {originals: held, original: {}, journal: {}, ownership,
-    paths: {root: '/original-result-service', principalId: 'original-principal'}};
-  const subject = {root: journal.paths.root, principalId: journal.paths.principalId,
-    runtime: held.installation.projectRuntime};
-  Object.assign(service, {namespace: {}, callbacks: {read(original) {
-    assert.equal(original, held);return subject;
-  }}});
-  let current = true, currentChecks = 0;
-  const lost = new Error('OriginalResultOwnerRetired');
-  const check = () => {currentChecks++;if (!current) throw lost;};
-  const actual = make({resultService: service}, journal,
-    original => {assert.equal(original, held);check();},
-    original => {assert.equal(original, service);check();},
-    (original, input) => {assert.equal(original, journal.original);assert.equal(input, held);check();return journal;});
-  const original = actual.prepare(held);
-  let optionReads = 0;
-  const options = new Proxy({}, {get() {optionReads++;throw new Error('OwnerMustNotReadOptions');}});
-  for (let i=0;i<130;i++) {
-    actual.operation(original, held, 'describe');actual.read(held, options, undefined);
-  }
-  for (let i=0;i<4100;i++) actual.storeCurrent();
-  assert.equal(optionReads, 0);assert(currentChecks >= 3 * (1 + 260 + 4100));
-  assert.throws(() => actual.operation({}, held, 'describe'), {code: 'HostResultPublicationUnavailable'});
-  current = false;
-  assert.throws(() => actual.storeCurrent(), cause => cause === lost);
-  // Pending retirement remains attached to the same original, with no reset,
-  // second installation, quota refill or ability to use it after retirement.
-  assert.throws(() => actual.read(held, undefined, undefined), {code: 'HostResultPublicationUnavailable'});
-  assert.throws(() => actual.prepare(held), cause => cause === lost);
 });

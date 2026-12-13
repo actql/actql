@@ -19,9 +19,13 @@ test('ordinary Salesforce installation uses only shared Effect execution and ven
     `${host}salesforce-effect-request-recovery.mjs`,
     'adapters/host-node/installed-row-source.mjs',
     'adapters/host-node/installed-row-effect.mjs',
-    'adapters/host-node/effect-physical-dispatch.mjs',
-    'adapters/host-node/effect-response-recovery.mjs',
+    'adapters/host-node/installed-row-effect-physical-route.mjs',
+    'adapters/host-node/installed-row-effect-recovery.mjs',
   ]) assert.ok(graph.includes(path), `Missing installed owner: ${path}`);
+  for (const name of ['effect-physical-dispatch', 'effect-response-recovery', 'effect-ledger']) {
+    assert.ok(!graph.includes(`adapters/host-node/${name}.mjs`),
+      `Standalone Effect execution is reachable: ${name}`);
+  }
   for (const name of ['preview', 'current-use', 'dispatch', 'route', 'write']) {
     const path = `${host}salesforce-effect-${name}.mjs`;
     assert.ok(!graph.includes(path), `Parallel execution is reachable: ${path}`);

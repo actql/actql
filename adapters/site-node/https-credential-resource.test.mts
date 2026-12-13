@@ -687,7 +687,18 @@ test('scoped mutation sends exact bounded body once with a durable use',
 
 test('mutation bound and redirect preserve uncertain-send distinction',
   async t => {
-    const setup = await fixture(t);
+    const replies = [
+      {status: 302, headers: {location: '/redirected'}},
+      {status: 300, body: '["/choice-a","/choice-b"]'},
+    ];
+    const setup = await fixture(t, {onRequest(request, response) {
+      if (request.url !== '/mutation-redirect' || request.method !== 'POST') return;
+      assert.equal(request.headers.authorization, 'Bearer provider-secret');
+      const reply = replies.shift();
+      assert.ok(reply);
+      response.writeHead(reply.status, reply.headers ?? {}).end(reply.body);
+      return true;
+    }});
     const scopeCreate = scope(setup.origin, 'records:create');
     const grantCreate = control.prepare(scopeCreate);
     setup.journal.acceptGrant(setup.sign(grantCreate), control);
@@ -695,15 +706,17 @@ test('mutation bound and redirect preserve uncertain-send distinction',
       maxRequestBytes: 1,
     }), {code: 'InvalidRemoteCredentialOperation'});
     assert.equal(setup.requests(), 0);
-    const redirectScope = scope(setup.origin,
-      'records:mutation-redirect');
-    const redirectGrant = control.prepare(redirectScope);
-    setup.journal.acceptGrant(setup.sign(redirectGrant), control);
-    await assert.rejects(call(setup, redirectGrant, redirectScope,
-      'redirected-write'), {code: 'RemoteCredentialRedirectRejected'});
-    assert.equal(setup.requests(), 1);
-    assert.equal(setup.redirected(), 0);
-    assert.equal(setup.journal.recover().at(-1)!.outcome, 'unknown');
+    const redirectScope = scope(setup.origin, 'records:mutation-redirect');
+    for (const [attempt, status] of [302, 300].entries()) {
+      const redirectGrant = control.prepare(redirectScope);
+      setup.journal.acceptGrant(setup.sign(redirectGrant), control);
+      await assert.rejects(call(setup, redirectGrant, redirectScope,
+        `redirected-write-${status}`), {code: 'RemoteCredentialRedirectRejected'});
+      assert.equal(setup.requests(), attempt + 1);
+      assert.equal(setup.redirected(), 0);
+      assert.equal(setup.journal.recover().at(-1)!.outcome, 'unknown');
+    }
+    assert.deepEqual(replies, []);
   });
 
 test('resource operation attempt and revocation scope stop before HTTPS I/O',

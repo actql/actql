@@ -226,6 +226,7 @@ pub fn CommittedPublicationHead::encode(
 pub fn decode_committed_publication_head(
   body : Bytes,
   limits : CommittedPublicationLimits,
+  effect_audit~ : Bool = false,
 ) -> Result[CommittedPublicationHead, CommittedPublicationIssue] {
   let value = match committed_decode(body, limits) {
     Ok(value) => value
@@ -256,7 +257,7 @@ pub fn decode_committed_publication_head(
     valid_timestamp(committed_at) &&
     valid_timestamp(delete_by) &&
     delivery_optional_count(Some(count)) is Some(result_count) &&
-    result_count > 0L &&
+    (result_count > 0L || (effect_audit && result_count == 0L)) &&
     result_count <= 2147483647L else {
     return Err(CommittedPublicationWire)
   }
@@ -271,6 +272,11 @@ pub fn decode_committed_publication_head(
     metadata: { policy_cid, delete_by, clock_cid, },
     context_cid,
   })
+}
+
+///|
+pub fn CommittedPublicationHead::has_results(self : Self) -> Bool {
+  self.result_count > 0
 }
 
 ///|

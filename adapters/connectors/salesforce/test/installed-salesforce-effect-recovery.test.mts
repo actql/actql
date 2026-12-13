@@ -1,17 +1,22 @@
 // Recovery through the normal installed Row Effect, independent of the
 // separate JSON literal identity corpus exercised by installed-row-json tests.
 import assert from 'node:assert/strict';
+import {fork} from 'node:child_process';
+import {generateKeyPairSync, sign} from 'node:crypto';
+import {once} from 'node:events';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
-import {accountConfiguration, effectHost, effectProgram, installedEffect,
-  recordEntry} from './installed-salesforce-effect.fixture.mjs';
+import {setTimeout as delay} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
+import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
+import type {PartialApplyInput} from './installed-salesforce-partial-apply.child.mjs';
+import {accountConfiguration, effectProgram, installedSalesforceValues,
+  openSalesforceValuesHost, recordEntry} from './installed-salesforce-effect.fixture.mjs';
 
-type Installation = Awaited<ReturnType<typeof installedEffect>>;
-type Host = Awaited<ReturnType<typeof effectHost>>;
-type Stage = Parameters<NonNullable<NonNullable<Parameters<typeof effectHost>[3]>['wrapStage']>>[0];
-type Run = Awaited<ReturnType<Host['run']>>;
-type Resume = Awaited<ReturnType<Host['resume']>>;
-type Failure = {code?: string; message?: string; accepted: Run['accepted']};
+type Installation = Awaited<ReturnType<typeof installedSalesforceValues>>;
+type Host = Awaited<ReturnType<typeof openSalesforceValuesHost>>;
+type Run = Awaited<ReturnType<Host['start']>>;
 
 const writesOf = (org: Installation['org']) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');
@@ -26,129 +31,252 @@ function updateProgram(mappings: Host['installed']['mappings'], rows = ids.map(i
   rows);
 }
 
-// A Host that stops right after the first row's applied outcome is durable:
-// the second row's dispatch is refused before it claims or sends anything.
-const stopAfterFirstRow = (stage: Stage): Stage => ({...stage, apply: {...stage.apply,
-  bindDispatch: binding => {
-    const dispatch = stage.apply.bindDispatch(binding);
-    let rows = 0;
-    return async row => {
-      if (++rows === 2) {
-        throw Object.assign(new Error('HostStoppedAfterFirstRow'),
-          {code: 'HostStoppedAfterFirstRow'});
-      }
-      return dispatch(row);
-    };
-  }}});
-
-test('a restart after a partial apply sends only the unsent rows',
-  async t => {
-    // A stateful org: the first PATCH changes the stored record, so a later
-    // target read observes the change this Set itself made.
-    const installation = await installedEffect(t, {writes: [update],
-      org: {statefulRecords: true}});
-    const state = join(installation.root, 'host');
-    const first = await effectHost(t, installation, state,
-      {wrapStage: stopAfterFirstRow});
-    const stopped = await first.run(updateProgram(first.installed.mappings),
-      'partial-resume').then(() => undefined, error => error);
-    assert.equal(stopped?.code, 'HostStoppedAfterFirstRow',
-      String(stopped?.code));
-    // Exactly the first row was sent and applied.
-    const firstWrites = writesOf(installation.org);
-    assert.deepEqual(firstWrites.map(item => [item.path!.split('/').at(-1),
-      item.body]), [['a00000000000001', '{"Name":"a00000000000001"}']]);
-    assert.deepEqual(installation.org.records()!.map(record => record.Name),
-      ['a00000000000001', 'record-2', 'record-3']);
-    const {stage} = first.outcomes[0];
-    const continuation = JSON.parse((stage as Stage).continuationWire);
-    const runDefinitionCid = stopped.accepted.ref.runDefinitionCid;
-    await first.close();
-    // Restart: the applied row is not resent; the unchanged unsent row
-    // continues and the Set publishes.
-    const second = await effectHost(t, installation, state);
-    const resumed: Partial<Resume> & {error?: Failure} = await second.resume('partial-resume', runDefinitionCid,
-      continuation).then(value => value, error => ({error}));
-    assert.equal(resumed.error, undefined,
-      `${resumed.error?.code}: ${resumed.error?.message}`);
-    assert.equal(resumed.result!.status, 'published');
-    assert.deepEqual(writesOf(installation.org).map(item =>
-      item.path!.split('/').at(-1)), ['a00000000000001', 'a00000000000002']);
-    assert.deepEqual(installation.org.records()!.map(record => record.Name),
-      ['a00000000000001', 'a00000000000002', 'record-3']);
-  });
-
-// Stop after the first applied row, then restart with `resume` options.
-async function partiallyApplied(t: TestContext, requestId: string,
-  org: NonNullable<Parameters<typeof installedEffect>[1]>['org'] = {}) {
-  const installation = await installedEffect(t, {writes: [update],
-    org: {statefulRecords: true, ...org}});
-  const state = join(installation.root, 'host');
-  const first = await effectHost(t, installation, state,
-    {wrapStage: stopAfterFirstRow});
-  const stopped = await first.run(updateProgram(first.installed.mappings),
-    requestId).then(() => undefined, error => error);
-  assert.equal(stopped?.code, 'HostStoppedAfterFirstRow',
-    String(stopped?.code));
-  const continuation = JSON.parse((first.outcomes[0].stage as Stage).continuationWire);
-  await first.close();
-  return {installation, state, continuation,
-    runDefinitionCid: stopped.accepted.ref.runDefinitionCid};
+function savedRowReceipts(installation: Installation) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(installation.root, 'host', stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    return new Map(database.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ?')
+      .all('client_effect_row_receipt').map(({record_key, body}) =>
+        [record_key as string, Buffer.from(body as Uint8Array)]));
+  } finally { database.close(); }
 }
 
-test('after a partial apply, an unsent row changed outside is refused before sending',
-  async t => {
-    const {installation, state, continuation, runDefinitionCid} =
-      await partiallyApplied(t, 'partial-stale');
-    // The unsent second row changed outside ActQL while the Host was down.
-    installation.org.setRecord('a00000000000002', {Name: 'changed-outside'});
-    const second = await effectHost(t, installation, state);
-    const failure = await second.resume('partial-stale', runDefinitionCid,
-      continuation).then(() => undefined, error => error);
-    // Refused for the changed unsent row (row 1), not for the row this Set
-    // already applied (row 0).
-    // The common guard issue: Guard(Current(StalePreview(member, row))).
-    const stale = failure?.cause?._0?._0;
-    assert.deepEqual([stale?._0, stale?._1], [0, 1], String(failure?.code));
+function savedEffectCapture(installation: Installation) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(installation.root, 'host', stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    return database.prepare(`SELECT namespace, record_key, body FROM actql_records
+      WHERE namespace IN ('effect_capture_custody', 'effect_source_custody')
+      ORDER BY namespace, record_key`).all().map(({namespace, record_key, body}) =>
+      ({namespace, key: record_key, body: Buffer.from(body as Uint8Array)}));
+  } finally { database.close(); }
+}
+
+type ColdHostOptions = Pick<PartialApplyInput, 'https' | 'checkpointTtlMs'>;
+
+async function stopAfterAppliedRow(t: TestContext, leaseMs: number, options: ColdHostOptions = {}) {
+  const orgId = '00D000000000001EAA';
+  const installation = await installedSalesforceValues(t, {writes: [update],
+    entries: [recordEntry(orgId, 'effect', 'delegate'), recordEntry(orgId, 'read')],
+    org: {statefulRecords: true}});
+  const loaded = await installation.load();
+  const document = updateProgram(loaded.mappings);
+  const keys = {host: generateKeyPairSync('ed25519'), reviewer: generateKeyPairSync('ed25519')};
+  const pem = (pair: typeof keys.host) => pair.privateKey.export({type: 'pkcs8', format: 'pem'}).toString();
+  const {root, profile, ledgerRoot, options: {principalId, runtimeBundleCid, baseEnvironmentWire}} = installation;
+  const input: PartialApplyInput = {document, keys: {host: pem(keys.host), reviewer: pem(keys.reviewer)},
+    installation: {root, profile, ledgerRoot, options: {principalId, runtimeBundleCid, baseEnvironmentWire}},
+    leaseMs, ...options};
+  const child = fork(fileURLToPath(new URL('./installed-salesforce-partial-apply.child.mjs', import.meta.url)), [],
+    {execArgv: process.execArgv});
+  const exited = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await exited;
+  });
+  const message = once(child, 'message');
+  child.send(input);
+  const [{ref, checkpointExpiresAt}] = await Promise.race([message, exited.then(([code, signal]) => {
+    throw new Error(`Salesforce partial apply worker stopped before returning a reference (${code ?? signal})`);
+  })]) as [{ref: Run['ref']; checkpointExpiresAt: string}];
+  assert.deepEqual(await exited, [77, null]);
+  assert.deepEqual(writesOf(installation.org).map(item => [item.path!.split('/').at(-1), item.body]),
+    [[ids[0], JSON.stringify({Name: ids[0]})]]);
+  assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'record-2', 'record-3']);
+  return {installation, keys, ref, checkpointExpiresAt};
+}
+
+async function resumesPartialApply(t: TestContext, reopenBeforeExpiry: boolean, options: ColdHostOptions = {}) {
+  const leaseMs = reopenBeforeExpiry ? 5_000 : 2_000;
+  const {installation, keys, ref, checkpointExpiresAt} = await stopAfterAppliedRow(t, leaseMs, options);
+  const receiptBeforeReopen = savedRowReceipts(installation);
+  assert.equal(receiptBeforeReopen.size, 1);
+  if (!reopenBeforeExpiry) {
+    const approvalRemaining = options.checkpointTtlMs === undefined ? 0 : Date.parse(checkpointExpiresAt) - Date.now();
+    await delay(Math.max(leaseMs, approvalRemaining) + 100);
+  }
+  if (options.checkpointTtlMs !== undefined) assert.ok(Date.now() > Date.parse(checkpointExpiresAt));
+  const second = await openSalesforceValuesHost(installation, keys, {leaseMs, ...options});
+  const resumed = await second.client.attach(ref);
+  assert.deepEqual(resumed.ref, ref);
+  if (reopenBeforeExpiry) {
+    assert.equal((await resumed.status()).status, 'resuming');
     assert.equal(writesOf(installation.org).length, 1);
-    assert.equal(installation.org.records()![1].Name, 'changed-outside');
+  }
+  assert.equal((await resumed.wait({signal: AbortSignal.timeout(10_000)})).status, 'succeeded');
+  assert.deepEqual(await resumed.result('answer').all(), ids.map(id => ({id})));
+  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), ids);
+  assert.deepEqual(installation.org.records()!.map(record => record.Name), [...ids, 'record-3']);
+  await second.close();
+  const receipts = savedRowReceipts(installation);
+  assert.equal(receipts.size, 2);
+  for (const [key, original] of receiptBeforeReopen) assert.deepEqual(receipts.get(key), original);
+}
+
+test('a restart after a partial apply sends only the unsent rows', {timeout: 25_000},
+  t => resumesPartialApply(t, false));
+test('a restart before the approved Effect lease ends resumes the unsent row at expiry', {timeout: 25_000},
+  t => resumesPartialApply(t, true));
+test('HTTPS restart after a partial apply sends only the unsent Salesforce row', {timeout: 25_000},
+  t => resumesPartialApply(t, false, {https: true}));
+test('HTTPS restart after the approval deadline sends only the unsent Salesforce row', {timeout: 25_000},
+  t => resumesPartialApply(t, false, {https: true, checkpointTtlMs: 3_000}));
+
+
+test('revoking commit after a partial apply returns a typed refusal without another send',
+  {timeout: 25_000}, async t => {
+    const leaseMs = 2_000;
+    const {installation, keys, ref} = await stopAfterAppliedRow(t, leaseMs);
+    const originalReceipts = savedRowReceipts(installation);
+    assert.equal(originalReceipts.size, 1);
+    const {entries} = JSON.parse(installation.profile.accountConfigurationWire) as
+      {entries: Parameters<typeof accountConfiguration>[0]};
+    const denied = recordEntry(installation.org.orgId, 'effect', 'deny');
+    const accountConfigurationWire = accountConfiguration(entries.map(entry =>
+      entry.entry_id === denied.entry_id ? denied : entry));
+    await delay(leaseMs + 100);
+    const second = await openSalesforceValuesHost({...installation,
+      profile: {...installation.profile, accountConfigurationWire},
+      load: () => installation.load({accountConfigurationWire}),
+    }, keys, {leaseMs});
+    const resumed = await second.client.attach(ref);
+    assert.deepEqual(resumed.ref, ref);
+    const state = await resumed.wait({signal: AbortSignal.timeout(10_000)});
+    assert.equal(state.status, 'failed');
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
+    assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'record-2', 'record-3']);
+    await second.close();
+    assert.deepEqual(savedRowReceipts(installation), originalReceipts);
   });
 
-test('after a partial apply, a revoked commit sends nothing more',
-  async t => {
-    const {installation, state, continuation, runDefinitionCid} =
-      await partiallyApplied(t, 'partial-denied');
-    // Same installation; the account now denies the Effect commit.
-    const second = await effectHost(t, installation, state, {
-      effect: await installation.load({accountConfigurationWire:
-        accountConfiguration([recordEntry(installation.org.orgId, 'read'),
-          recordEntry(installation.org.orgId, 'effect', 'deny')])})});
-    const failure = await second.resume('partial-denied', runDefinitionCid,
-      continuation).then(() => undefined, error => error);
-    assert.equal(failure?.authorization?.action ?? failure?.code, 'deny',
-      String(failure?.code));
-    assert.equal(writesOf(installation.org).length, 1);
+for (const https of [false, true]) {
+  const title = https ? 'HTTPS refuses a changed unsent row after a partial apply'
+    : 'after a partial apply, an unsent row changed outside is refused before sending';
+  test(title, {timeout: 25_000}, async t => {
+    const leaseMs = 2_000;
+    const {installation, keys, ref} = await stopAfterAppliedRow(t, leaseMs, {https});
+    installation.org.setRecord(ids[1]!, {Name: 'changed-outside'});
+    const beforeReopen = installation.org.seen.length;
+    await delay(leaseMs + 100);
+    const second = await openSalesforceValuesHost(installation, keys, {leaseMs, https});
+    const resumed = await second.client.attach(ref);
+    assert.deepEqual(resumed.ref, ref);
+    const state = await resumed.wait({signal: AbortSignal.timeout(10_000)});
+    assert.equal(state.status, 'failed');
+    assert.equal(state.result_available, false);
+    assert.ok(installation.org.seen.slice(beforeReopen).some(item =>
+      item.method === 'GET' && item.path?.endsWith(`/${ids[1]}`)));
+    assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
+    assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'changed-outside', 'record-3']);
+    await second.close();
   });
+}
 
 test('an unknown row is never resent after a restart', async t => {
   // The org applies the first write and its reply is lost: the row is
   // unknown and, under halt, nothing more is sent.
-  const installation = await installedEffect(t, {writes: [update],
+  const installation = await installedSalesforceValues(t, {writes: [update],
     org: {statefulRecords: true, loseReplyAfterApply: [1]}});
-  const state = join(installation.root, 'host');
-  const first = await effectHost(t, installation, state);
-  const started: Partial<Run> & {error?: Failure} = await first.run(updateProgram(first.installed.mappings),
-    'partial-unknown').then(value => value, error => ({error}));
-  const continuation = JSON.parse((first.outcomes[0].stage as Stage).continuationWire);
-  const runDefinitionCid = (started.accepted ?? started.error!.accepted).ref
-    .runDefinitionCid;
-  assert.equal(writesOf(installation.org).length, 1);
+  const first = await openSalesforceValuesHost(installation);
+  const started = await first.start(updateProgram(first.installed.mappings), 'partial-unknown');
+  await started.wait({signal: AbortSignal.timeout(12_000)}).catch((error: unknown) => {
+    // The connection can report an error from the interrupted dispatch.
+    // The saved Run must expose the unresolved outcome once reopened.
+    assert.ok(error instanceof Error && 'code' in error);
+    assert.equal(error.code, 'ClientHostFailure');
+  });
+  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
   await first.close();
-  const second = await effectHost(t, installation, state);
-  const resumed: Partial<Resume> & {error?: Failure} = await second.resume('partial-unknown', runDefinitionCid,
-    continuation).then(value => value, error => ({error}));
-  assert.equal(resumed.result?.status ?? resumed.error?.code,
-    'needs_reconciliation');
-  assert.equal(writesOf(installation.org).length, 1);
-  assert.equal(installation.org.records()![0].Name, 'a00000000000001');
+
+  const second = await openSalesforceValuesHost(installation, first.keys);
+  const resumed = await second.client.attach(started.ref);
+  assert.deepEqual(resumed.ref, started.ref);
+  assert.equal((await resumed.status()).status, 'needs_reconciliation');
+  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
+  assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'record-2', 'record-3']);
+  await second.close();
+});
+
+test('an approved HTTPS Effect with a lost reply sends no further rows after reopening', async t => {
+  const orgId = '00D000000000001EAA';
+  const otherResource = 'Other_Record__c';
+  const installation = await installedSalesforceValues(t, {writes: [update, {...update, resource: otherResource}],
+    entries: [update.resource, otherResource].flatMap(resource =>
+      [recordEntry(orgId, 'effect', 'delegate', resource), recordEntry(orgId, 'read', 'allow', resource)]),
+    org: {statefulRecords: true, writableObjects: [otherResource], loseReplyAfterApply: [1]}});
+  const first = await openSalesforceValuesHost(installation, undefined, {https: true});
+  const original = await first.start(updateProgram(first.installed.mappings), 'approved-lost-reply');
+  const waiting = await original.wait({signal: AbortSignal.timeout(10_000)});
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.deepEqual(writesOf(installation.org), []);
+  const [checkpoint] = (await first.client.checkpoints()).items;
+  assert.ok(checkpoint);
+  assert.equal(checkpoint.kind, 'effect_set');
+  const answer = await first.client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+    signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: original.ref.authorityScopeCid,
+      sign: bytes => sign(null, bytes, first.keys.reviewer.privateKey)},
+  });
+  assert.equal(answer.results[0]?.status, 'committed');
+  const settled = await original.wait({since: waiting.revision, signal: AbortSignal.timeout(10_000)});
+  assert.equal(settled.status, 'needs_reconciliation');
+  assert.equal(settled.result_available, false);
+  await first.close();
+  const capture = savedEffectCapture(installation);
+  assert.deepEqual(new Set(capture.map(record => record.namespace)),
+    new Set(['effect_capture_custody', 'effect_source_custody']));
+  assert.equal(savedRowReceipts(installation).size, 0);
+
+  const second = await openSalesforceValuesHost(installation, first.keys, {https: true});
+  const restored = await second.client.attach(original.ref);
+  assert.deepEqual(restored.ref, original.ref);
+  const state = await restored.status();
+  assert.equal(state.status, 'needs_reconciliation');
+  assert.equal(state.result_available, false);
+  await second.close();
+  assert.deepEqual(savedEffectCapture(installation), capture);
+  assert.equal(savedRowReceipts(installation).size, 0);
+  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').slice(-2)), [[update.resource, ids[0]]]);
+  assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'record-2', 'record-3']);
+});
+
+test('an HTTPS 202 stays unresolved without a second Salesforce write after reopening', async t => {
+  const response = {id: 'pending-operation'};
+  const installation = await installedSalesforceValues(t, {writes: [update],
+    org: {statefulRecords: true, writeReplies: {1: {status: 202, body: response}}}});
+  const first = await openSalesforceValuesHost(installation, undefined, {https: true});
+  const original = await first.start(updateProgram(first.installed.mappings), 'partial-http-accepted');
+  assert.equal((await original.wait({signal: AbortSignal.timeout(10_000)})).status, 'needs_reconciliation');
+  await first.close();
+
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const savedResponse = () => {
+    const database = new DatabaseSync(join(installation.root, 'host', stateDirectory, journalDatabaseFile),
+      {readOnly: true});
+    try {
+      const responses = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+      const [meta, ...otherMeta] = responses.all('client_effect_response_meta');
+      const [body, ...otherBodies] = responses.all('client_effect_response_bytes');
+      assert.ok(meta && body);
+      assert.equal(otherMeta.length + otherBodies.length, 0);
+      return {meta: Buffer.from(meta.body as Uint8Array), body: Buffer.from(body.body as Uint8Array)};
+    } finally { database.close(); }
+  };
+  const before = savedResponse();
+  assert.equal(before.meta.toString('utf8').split('\n')[1], '202');
+  assert.deepEqual(JSON.parse(before.body.toString('utf8')), response);
+  assert.equal(savedRowReceipts(installation).size, 0);
+  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
+
+  const second = await openSalesforceValuesHost(installation, first.keys, {https: true});
+  const resumed = await second.client.attach(original.ref);
+  assert.deepEqual(resumed.ref, original.ref);
+  assert.equal((await resumed.status()).status, 'needs_reconciliation');
+  assert.equal((await resumed.wait({signal: AbortSignal.timeout(10_000)})).status, 'needs_reconciliation');
+  await second.close();
+  assert.deepEqual(savedResponse(), before);
+  assert.equal(savedRowReceipts(installation).size, 0);
+  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
 });

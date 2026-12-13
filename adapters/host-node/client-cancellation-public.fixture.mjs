@@ -13,8 +13,7 @@ import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-loca
 import {canonicalJson} from './local-account-config.mjs';
 
 const {directory, entrance, phase, loss, output, cancelRef: originalRef,
-  submissionRef: originalSubmission, boundary = 'publication', journal = 'legacy'} = JSON.parse(process.argv[2]);
-const combined = journal === 'combined';
+  submissionRef: originalSubmission, boundary = 'publication'} = JSON.parse(process.argv[2]);
 const requestId = 'original-cancel-successful-run';
 const cancelId = 'original-cancel-operation';
 const keys = generateKeyPairSync('ed25519');
@@ -23,8 +22,6 @@ let publicationReached, releasePublication;
 const publicationReady = new Promise(resolve => { publicationReached = resolve; });
 const publicationHeld = new Promise(resolve => { releasePublication = resolve; });
 const authorization = {
-  // Keep the old fault assertions on the legacy owner until stage 4b.
-  ...(combined ? {} : {sweepPage: 100}),
   accountConfiguration: canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'cancel-operation-fixture', entries: [{entry_id: 'owner-read', outcome: 'allow',
       principal: {any_of: [userInfo().username]}, connection: {any_of: ['actql-remote-host']},
@@ -60,11 +57,8 @@ DatabaseSync.prototype.exec = function(sql) {
   let finalOperation = false;
   if (injectFinalCancellation && sql === 'COMMIT' && faults === 0) {
     try {
-      finalOperation = combined
-        ? this.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'
-            AND json_extract(CAST(body AS TEXT), '$.cancel_id') = ?`).get(cancelId) !== undefined
-        : this.prepare(`SELECT outcome_wire FROM client_cancellation_operations
-            WHERE cancel_id = ?`).get(cancelId)?.outcome_wire != null;
+      finalOperation = this.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'
+        AND json_extract(CAST(body AS TEXT), '$.cancel_id') = ?`).get(cancelId) !== undefined;
     } catch { /* Other existing Owner databases have no such table. */ }
   }
   if (finalOperation) {
@@ -74,22 +68,14 @@ DatabaseSync.prototype.exec = function(sql) {
   }
   return originalExec.call(this, sql);
 };
-const snapshot = () => combined ? {
-  journal,
+const snapshot = () => ({
+  journal: 'combined',
   operations: database.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS body
     FROM actql_records WHERE namespace = 'client_cancellations' ORDER BY record_key`).all(),
   originals: database.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS body
     FROM actql_records WHERE namespace = 'client_cancel_originals' ORDER BY record_key`).all(),
   issued: database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
     WHERE namespace = 'client_cancel_custody' AND record_key = 'issued'`).get(),
-} : ({
-  operations: database.prepare(`SELECT namespace_id, authority_scope_cid, cancel_id,
-    run_definition_cid, expected_revision, intent_fingerprint_cid, outcome_wire,
-    outcome_cid FROM client_cancellation_operations ORDER BY cancel_id`).all().map(row => ({...row})),
-  issued: database.prepare('SELECT issued_count FROM client_cancellation_custody').get().issued_count,
-  requests: database.prepare(`SELECT caller_request_id, run_definition_cid,
-    revision, cancellation_requested, physical_close_confirmed,
-    observed_terminal_outcome FROM client_requests`).all().map(row => ({...row})),
 });
 function combinedRunClaim(ref) {
   const runs = database.prepare(`SELECT CAST(body AS TEXT) AS body
@@ -159,11 +145,8 @@ try {
     client = await connect({mode: 'remote', token: 'fixture-token',
       endpoint: `https://127.0.0.1:${server.address().port}/`});
   }
-  database = new DatabaseSync(join(installation.directory,
-    combined ? 'state/client.sqlite3' : 'requests/client-requests.sqlite3'), {readOnly: true});
-  if (combined) {
-    await assert.rejects(access(join(installation.directory, 'requests/client-requests.sqlite3')), {code: 'ENOENT'});
-  }
+  database = new DatabaseSync(join(installation.directory, 'state/client.sqlite3'), {readOnly: true});
+  await assert.rejects(access(join(installation.directory, 'requests/client-requests.sqlite3')), {code: 'ENOENT'});
   console.log('INSTALLED_CANCEL_PHASE', 'connected', new Date().toISOString());
   if (phase === 'typed-initial') {
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
@@ -181,11 +164,9 @@ try {
       attemptRef: {operation: 'cancel', attemptId: 'stale-invocation'},
       cancelRef: {...run.ref, cancelId: 'stale-operation', expectedRevision: revision - 1}});
     assert.deepEqual(snapshot().operations, []);
-    if (combined) {
-      const {originals, issued} = snapshot();
-      assert.deepEqual(originals, []);
-      assert.deepEqual({...issued}, {revision: 0, body: '0'});
-    }
+    const {originals, issued} = snapshot();
+    assert.deepEqual(originals, []);
+    assert.deepEqual({...issued}, {revision: 0, body: '0'});
     // These public operations overlap while the original physical task is
     // held. Submission replay must retain the original Run, and observation
     // progress cannot replace the cancellation's control revision.
@@ -203,14 +184,9 @@ try {
     assert.equal(observations.consistency, 'non_atomic');
     assert.equal(observations.revision, undefined);
     assert.equal(observations.owners[0].history.kind, 'not_provided');
-    if (combined) {
-      combinedRunClaim(run.ref);
-      assert.equal(database.prepare(`SELECT COUNT(*) AS count FROM actql_records
-        WHERE namespace = 'client_submitted_intents'`).get().count, 1);
-    } else {
-      assert.equal(database.prepare('SELECT COUNT(*) AS count FROM client_requests').get().count, 1);
-      assert.equal(database.prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get().count, 1);
-    }
+    combinedRunClaim(run.ref);
+    assert.equal(database.prepare(`SELECT COUNT(*) AS count FROM actql_records
+      WHERE namespace = 'client_submitted_intents'`).get().count, 1);
     assert.deepEqual(accepted, {kind: 'accepted', attemptRef: {operation: 'cancel', attemptId: 'accepted-invocation'},
       cancellation: {kind: 'accepted', ref: run.ref, cancelRef, revision: revision + 1}});
     const already = await run.cancel({cancelId: 'already-operation', expectedRevision: revision + 1,
@@ -232,7 +208,7 @@ try {
     assert.equal(stopped.status, 'cancelled');
     assert.equal(stopped.result_available, false);
     assert.equal(computes, 0);
-    if (combined) assertCombinedCancellationCustody(run.ref, stopped, [accepted.cancellation, already.cancellation]);
+    assertCombinedCancellationCustody(run.ref, stopped, [accepted.cancellation, already.cancellation]);
     await writeFile(output, JSON.stringify({ref: run.ref, submissionRef, cancelRef,
       before, conflict, accepted, already, replayAttempt, replayedRef: replayed.ref,
       observations, originalLookup, stopped, computes, snapshot: snapshot()}));
@@ -257,8 +233,7 @@ try {
     const cancelRef = {...run.ref, cancelId, expectedRevision: status.control.revision};
     await writeFile(join(directory, 'cancel-ref.json'), JSON.stringify(cancelRef),
       {flag: 'wx', mode: 0o600});
-    // Select this operation's final transaction. The legacy owner has already
-    // reserved the operation. The combined Journal writes all three rows here.
+    // Select the original cancellation's final transaction, which writes all three rows.
     injectFinalCancellation = true;
     let failure, explanation;
     try { await run.cancel({cancelId, expectedRevision: cancelRef.expectedRevision}); }
@@ -309,10 +284,8 @@ try {
     assert.equal(stopped.control.cancellation_requested, cancellationCommitted);
     assert.deepEqual(await run.lookupCancellation(cancelRef), originalLookup,
       'later physical-stop observation cannot rewrite the original cancel outcome');
-    if (combined) {
-      assertCombinedCancellationCustody(run.ref, stopped,
-        originalLookup.kind === 'found' ? [originalLookup.cancellation] : []);
-    }
+    assertCombinedCancellationCustody(run.ref, stopped,
+      originalLookup.kind === 'found' ? [originalLookup.cancellation] : []);
     await writeFile(output, JSON.stringify({ref: run.ref, submissionRef, cancelRef, status, rows,
       publishedBeforeStop, afterCancellationBeforeStop, stopped, originalLookup,
       failure, explanation, faults, computes, boundary, snapshot: snapshot()}));

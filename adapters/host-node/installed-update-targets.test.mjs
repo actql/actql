@@ -20,7 +20,7 @@ import {createInstalledRowEffect, retainInstalledRowEffectAdapter,
   validateInstalledUpdateOwnerSelections} from './installed-row-effect.mjs';
 import {installNodePublicSourcePreparation} from './public-source-preparation.mjs';
 import {fundedClientPreparation, fundedModelMaterialFixture} from './funded-client-preparation.fixture.mjs';
-import {installNodeClientEffectRun} from './client-effect-run.mjs';
+import {installNodeClientEffectRun} from './fixtures/retired-client-effect-run.fixture.mjs';
 import {readInstalledModelExecution} from './installed-model.mjs';
 import {installUpdateTargetOriginals} from './installed-update-originals.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';

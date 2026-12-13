@@ -13,7 +13,7 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from
   './local-account-config.mjs';
-import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {boundSourceInventoryFixture} from './fixtures/ordinary-source-binding.fixture.mjs';
 

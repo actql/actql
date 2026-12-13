@@ -19,21 +19,22 @@ function fixture(selected=true,{complete=false,requestChild}={}){
     authoring_context:{authoring_context_cid:'author'},effects:[{capability_evidence_cid:'capability',changes:[]}]};
   const keys=[[]];let keyConstructions=0;
   const effect={recoveredPreviewKeys:()=>{keyConstructions++;return keys;},admitPreviewIdentity:()=>({})};
-  const ledger={close(){events.push('close ledger');},recoverClaimFacts(_options,originalKeys){
+  const journalRecovery={prepare(_options,originalKeys){
     assert.strictEqual(originalKeys,keys);events.push('borrow original keys');
-    return{members:members.map(()=>({claims:[]}))};}};
+    return{members:members.map(()=>({claims:[]})),has_saved_dispatches:false};},
+    dispatch(){return () => assert.fail('No dispatch starts in this fixture');}};
   const bindings={moon,owners:[owner],singular:undefined,limits:{maxMembers:1,maxRows:10,maxWork:100,
     key:{maxBytes:100,maxNodes:10,maxDepth:5},
     preview:{maxWireBytes:1000,maxNodes:100,maxDepth:10}},localContractLimits:{},ROUTING_VERSION:'original',
     fail:code=>{throw Object.assign(new Error(code),{code});},text:value=>typeof value==='string'&&value.length>0,
     recoveredMembers:()=>members,bindRunResources(){events.push('bind resources');},
     selectionFence:()=>()=>events.push('current'),memberDispatch:()=> 'dispatch',effect,
-    openLedger:()=>ledger,recoveredEntries:()=>({entries:[[]],currents:[]}),ownerOf:()=>owner,
+    recoveredEntries:()=>({entries:[[]],currents:[]}),ownerOf:()=>owner,
     resourceFields:()=>({}),orderedSourceIndexes:()=>[],
     scopes:()=>[],
     physicalRoute(){
       if(!complete)assert.fail('No route is created before the exact terminal marker');
-      return {retire(){events.push('retire aliases');return true;}};
+      return {retire(){events.push('retire aliases');return true;},bindDispatchThrough(port){return port;}};
     },
     admitCapability(){events.push('capability');return{identity:'capability'};}};
   const runLimits=createInstalledRowEffectRunLimits({moon, limits:bindings.limits,
@@ -48,7 +49,7 @@ function fixture(selected=true,{complete=false,requestChild}={}){
       return prepareRecoveredEntries(options);
     },
   });
-  const facts={moon,control:{effectComputationPreviewWire:value=>{
+  const facts={moon,journalRecovery,control:{effectComputationPreviewWire:value=>{
     assert.strictEqual(value,preview);return JSON.stringify(body);},effectComputationPreviewLedgerIdentity:()=>({}),
     effectComputationPreviewSemanticCid(){events.push('exact terminal');if(!complete)throw stop;return 'original preview';}},
     recovered:{requestIdentity:identity,requestScope:scope,computation:{computation:{},preview,storedResults:{}}},
@@ -67,6 +68,13 @@ test('cold claim recovery borrows its single original key cohort before capabili
   assert(f.events.indexOf('borrow original keys')<f.events.indexOf('capability'));
 });
 
+test('cold row recovery requires the original Journal port before acquiring children',()=>{
+  const f=fixture();
+  assert.throws(()=>f.fn({...f.facts,journalRecovery:undefined}),{code:'InvalidInstalledEffectRecovery'});
+  assert.deepEqual(f.events,[]);
+  assert.equal(f.parent(),undefined);
+});
+
 test('selected recovered Content stays in the original parent across await and pending cleanup',async()=>{
   const f=fixture();let enter,release;
   const entered=new Promise(resolve=>{enter=resolve;}),barrier=new Promise(resolve=>{release=resolve;});
@@ -79,13 +87,13 @@ test('selected recovered Content stays in the original parent across await and p
   // The original opening owner reports pending without rejecting. Closing
   // also fences publication when its already-retained child finishes opening.
   assert.equal(await f.parent().close(),false);
-  assert.equal(f.events.includes('close ledger'),false);
+  assert.equal(f.parent().cleanupPending(),true);
   release();assert.equal((await observed).code,'InstalledRowEffectRouteRetired');
   assert.equal(f.events.includes('capability'),false);
   assert.equal(f.events.includes('exact terminal'),false);
   f.ack();assert.equal(await f.parent().cleanup(),true);
   assert.equal(f.parent().cleanupPending(),false);
-  assert.equal(f.events.filter(value=>value==='close ledger').length,1);
+  assert.equal(f.events.filter(value=>value==='release child').length,1);
 });
 
 test('failed recovered Content retains its exact failure and child without reaching capability',async()=>{
@@ -114,9 +122,10 @@ test('recovered physical operation waits for its original Content writer close w
   assert.strictEqual(stage.cleanupOwner,f.parent());
   const openingEvents=f.events.length;
   const close=stage.dispose;
-  assert.equal(await close(),false);assert.equal(f.events.includes('close ledger'),false);
+  assert.equal(await close(),false);assert.equal(f.parent().cleanupPending(),true);
   f.ack();assert.equal(await close(),true);
   assert.deepEqual(f.events.slice(openingEvents),['retire aliases','close original writer','release operation',
-    'retire aliases','close original writer','retry operation','release operation','close ledger']);
-  assert.equal(await close(),true);assert.equal(f.events.filter(event=>event==='close ledger').length,1);
+    'retire aliases','close original writer','retry operation','release operation']);
+  const cleanupEvents=f.events.length;
+  assert.equal(await close(),true);assert.equal(f.events.length,cleanupEvents);
 });

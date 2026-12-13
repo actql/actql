@@ -154,11 +154,12 @@ pub fn client_select_node_direct_model_publication(
     ClientNodeValuesPublication,
     @publication.PublicationContract,
     String,
+    @publication.PublicationContract?,
   ),
   @node_journal.HostError,
 ] {
   guard saved.direct_model_publication(installed, compiled, binding, fund)
-    is Some((journal, accepted, retention, policy_cid)) else {
+    is Some((journal, accepted, retention, policy_cid, waiting_definition)) else {
     return Err(
       node_publication_coded_error("ClientModelRecoveryOriginalUnavailable"),
     )
@@ -169,6 +170,7 @@ pub fn client_select_node_direct_model_publication(
       { accepted, prepare_terminal: (_, _) => Ok(None), },
       retention,
       policy_cid,
+      waiting_definition,
     ),
   )
 }

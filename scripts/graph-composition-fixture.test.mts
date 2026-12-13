@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {installNodeClientEffectRun} from '../adapters/host-node/client-effect-run.mjs';
+import {installNodeClientEffectRun} from '../adapters/host-node/fixtures/retired-client-effect-run.fixture.mjs';
 import {modelConfiguration} from './fixtures/composed-infer-effect-input.mjs';
 import {graphCompositionProgram, graphCompositionTemplates,
   graphCompositionExpectations, graphDefinitionCid,

@@ -6,24 +6,27 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {once} from 'node:events';
-import {createServer} from 'node:https';
+import {createServer} from 'node:http';
+import {createServer as createHttpsServer} from 'node:https';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import type {TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect, type Client} from '../../../../packages/sdk/index.mjs';
+import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens}
+  from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
 import {createInstalledEffectSite} from '../../../host-node/installed-effect-site.mjs';
+import type {RunJournalRowDispatch} from '../../../host-node/installed-row-effect-physical-route.mjs';
 import {salesforceEffectSiteHooks} from '../host/installed-salesforce-effect-hooks.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {effectHost as createRowEffectHost} from '../../../host-node/fixtures/installed-row-effect.fixture.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION, checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect,
-  publishInstalledSalesforceEffect, salesforceEffectUnit} from
+  publishInstalledSalesforceEffect} from
   '../host/installed-salesforce-effect.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
   '../host/installed-salesforce-site.mjs';
@@ -56,12 +59,6 @@ type FixtureOptions = {
   siteProfile?: Record<string, unknown>; org?: Partial<SiteFixtureOptions>;
   principalId?: string; accountConfigurationWire?: string; connectorId?: string;
 };
-type HostFixture = Parameters<typeof createRowEffectHost>;
-type RowHostOptions = NonNullable<HostFixture[3]>;
-type Effect = Awaited<ReturnType<typeof loadInstalledSalesforceEffect>>;
-type Installation = Omit<HostFixture[1], 'load'> & {load?(): Effect | PromiseLike<Effect>};
-type HostOptions = Omit<RowHostOptions, 'effect'> & {effect?: Effect};
-type Host = Omit<Awaited<ReturnType<typeof createRowEffectHost>>, 'installed'> & {installed: Effect};
 type Column = {type: string; nullable?: boolean; precision?: number; scale?: number; items?: Column};
 type Schema = Readonly<Record<string, Column>>;
 const moon = generatedCommon as typeof generatedCommon & LoaderOptions['moon'] &
@@ -210,20 +207,11 @@ export function effectProgram(effects: Record<string, unknown>, rows: readonly u
     results: {answer: {from: {stage: 'source', result: 'rows'}}}};
 }
 
-// Compatibility name retains the original Salesforce unit projection; the
-// neutral test helper contains the same capture/recovery/cleanup assembly.
-export async function effectHost(t: HostFixture[0], installation: Installation, state: HostFixture[2], options: HostOptions = {}): Promise<Host> {
-  // The shared harness uses only the preparation and close operations here;
-  // the concrete Salesforce installation still owns the returned mappings.
-  return createRowEffectHost(t, installation as HostFixture[1], state, {...options, managed: true,
-    unitOf: salesforceEffectUnit} as RowHostOptions) as unknown as Promise<Host>;
-}
-
 export function installedSalesforceValues(t: TestContext, options: FixtureOptions) {
-  const orgId = '00D000000000001EAA';
   const owner = userInfo().username;
-  const account = accountConfiguration([
-    recordEntry(orgId, 'effect', 'delegate'), recordEntry(orgId, 'read'),
+  const orgId = '00D000000000001EAA';
+  const configured = options.entries ?? [recordEntry(orgId, 'effect'), recordEntry(orgId, 'read')];
+  const account = accountConfiguration([...configured,
     {entry_id: 'host-fixture-submit', outcome: 'allow', exclusions: [], principal: {all: true},
       connection: {any_of: ['actql-remote-host']}, resource: {any_of: ['source-free-values']},
       operation: {any_of: ['write']}},
@@ -234,43 +222,104 @@ export function installedSalesforceValues(t: TestContext, options: FixtureOption
   return installedEffect(t, {...options, principalId: owner, accountConfigurationWire: account});
 }
 
-type ValuesInstallation = Pick<Installed, 'root' | 'profile' | 'load'>;
-type ChildInstallation = Pick<Installed, 'root' | 'profile' | 'ledgerRoot'> &
-  {options: Pick<Installed['options'], 'principalId' | 'runtimeBundleCid' | 'baseEnvironmentWire'>};
-type SigningKeyPair = {privateKey: import('node:crypto').KeyObject; publicKey: import('node:crypto').KeyObject};
-type RecoveryStage = Awaited<ReturnType<ReturnType<typeof salesforceEffectSiteHooks>['prepareRecovered']>>;
+type ValuesInstallation = Pick<Installed, 'root' | 'profile' | 'load'> &
+  {onClose(close: () => unknown): void};
+type PhysicalWrite = Parameters<Parameters<RunJournalRowDispatch>[0]['project']>[0];
 
-export function loadSalesforceValuesInWorker({root, profile, ledgerRoot, options}: ChildInstallation) {
+export function loadSalesforceValuesInWorker({root, profile, ledgerRoot, options}: Pick<Installed,
+  'root' | 'profile' | 'ledgerRoot'> & {options: Pick<Installed['options'], 'principalId' |
+    'runtimeBundleCid' | 'baseEnvironmentWire'>}) {
+  const loaderParents: LoaderParent[] = [];
   return {root, profile,
-    load: () => loadProvider([], profile, {...options, root, moon, salesforceMoon,
+    load: () => loadProvider(loaderParents, profile, {...options, root, moon, salesforceMoon,
       ledgerRoot, resolveSecret: async () => 'test-only-secret'},
       'effect', checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect),
+    // The crash fixture exits its process without closing the Host.
+    onClose() {},
   } satisfies ValuesInstallation;
 }
 
 export async function openSalesforceValuesHost(installation: ValuesInstallation,
-  keys: {host: SigningKeyPair; reviewer: SigningKeyPair},
-  {leaseMs, checkpointTtlMs, afterRecoveredPreparation, observe}: {leaseMs: number;
-    checkpointTtlMs: number;
-    afterRecoveredPreparation?(stage: RecoveryStage): void;
-    observe?(event: string, detail: unknown): void}) {
+  keys = {host: generateKeyPairSync('ed25519'), reviewer: generateKeyPairSync('ed25519')},
+  {leaseMs, https = false, checkpointTtlMs, beforeRecoveredDispatch, beforeRecoveredObservation,
+    beforeProjection, afterRecoveredPreparation, observe}:
+    {leaseMs?: number; https?: boolean; checkpointTtlMs?: number;
+    afterRecoveredPreparation?(stage: Awaited<ReturnType<ReturnType<typeof salesforceEffectSiteHooks>['prepareRecovered']>>): void;
+    observe?(event: string, detail: unknown): void;
+    beforeRecoveredDispatch?(memberIndex: number, rowIndex: number): void;
+    beforeRecoveredObservation?(): void;
+    beforeProjection?(requestCid: string, physical: PhysicalWrite): void} = {}) {
   const owner = userInfo().username;
+  const directory = join(installation.root, 'host');
+  const account = installation.profile.accountConfigurationWire;
   const installed = await installation.load();
   const hooks = salesforceEffectSiteHooks(installed as CaptureHook);
+  const captured: unknown[] = [];
+  const captureFailures: unknown[] = [];
+  const dispatchFailures: unknown[] = [];
+  const observeProjection = <Response extends Readonly<{claimed: boolean}>>(
+      dispatch: (work: Parameters<RunJournalRowDispatch>[0]) => Promise<Response>): typeof dispatch =>
+    beforeProjection === undefined ? dispatch : work => dispatch({...work, project(physical) {
+      beforeProjection(work.requestCid, physical);
+      return work.project(physical);
+    }});
   const effectInstallation = createInstalledEffectSite({
     ...hooks,
     leaseMs,
     async prepareJournalRecovery(facts: Parameters<typeof hooks.prepareJournalRecovery>[0]) {
-      const stage = await hooks.prepareJournalRecovery(facts);
-      afterRecoveredPreparation?.(stage);
-      return stage;
+      const prepare = async (recoveryFacts: typeof facts) => {
+        const stage = await hooks.prepareJournalRecovery(recoveryFacts);
+        afterRecoveredPreparation?.(stage);
+        return stage;
+      };
+      const original = facts.journalRecovery;
+      if (original === undefined ||
+          (beforeRecoveredDispatch === undefined && beforeRecoveredObservation === undefined && beforeProjection === undefined)) {
+        return prepare(facts);
+      }
+      const recovery = {...original};
+      if ((beforeRecoveredDispatch !== undefined || beforeProjection !== undefined) && original.dispatch !== undefined) {
+        const originalDispatch = original.dispatch;
+        recovery.dispatch = recorded => {
+          const dispatch = observeProjection(originalDispatch(recorded));
+          return work => {
+            beforeRecoveredDispatch?.(work.memberIndex, work.rowIndex);
+            return dispatch(work);
+          };
+        };
+      }
+      if (beforeRecoveredObservation !== undefined) {
+        recovery.recover = async (...args) => {
+          beforeRecoveredObservation();
+          return original.recover(...args);
+        };
+      }
+      return prepare({...facts, journalRecovery: recovery});
+    },
+    async prepareCaptured(facts: Parameters<EffectSiteOptions['prepareCaptured']>[0]) {
+      try {
+        const stage = await hooks.prepareCaptured(facts as unknown as Parameters<typeof hooks.prepareCaptured>[0]);
+        assert.ok(stage && 'captureWire' in stage);
+        captured.push(JSON.parse(facts.control.effectComputationPreviewWire(stage.preview)));
+        const prepareDirectDispatch = stage.prepareDirectDispatch;
+        if (beforeProjection !== undefined && prepareDirectDispatch !== undefined) {
+          return Object.freeze({...stage,
+            prepareDirectDispatch(binding: Parameters<typeof prepareDirectDispatch>[0]): ReturnType<typeof prepareDirectDispatch> {
+              const invoke = prepareDirectDispatch(binding);
+              return dispatch => invoke(observeProjection(dispatch));
+            }});
+        }
+        return stage;
+      } catch (error) {
+        captureFailures.push(error);
+        throw error;
+      }
     },
   } as unknown as EffectSiteOptions);
-  const tlsRoot = await mkdtemp(join(installation.root, 'host-tls-'));
-  const {ca, cert, key} = await fixtureCertificates(tlsRoot);
-  const previousTrust = getCACertificates('default');
+  const verifyDatabases = observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3'));
   let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
-  let server: ReturnType<typeof createServer> | undefined;
+  let server: ReturnType<typeof createServer> | ReturnType<typeof createHttpsServer> | undefined;
+  let previousTrust: string[] | undefined;
   let client: Client | undefined;
   let closing: Promise<void> | undefined;
   const close = () => closing ??= closeHost();
@@ -287,30 +336,47 @@ export async function openSalesforceValuesHost(installation: ValuesInstallation,
         }
         await host?.close();
       }
+      await assertNoLegacyModelDatabases(directory);
     } finally {
-      setDefaultCACertificates(previousTrust);
+      try { verifyDatabases(); }
+      finally { if (previousTrust !== undefined) setDefaultCACertificates(previousTrust); }
     }
   }
-  try {
-    host = await openInstalledRemoteHttpHost({directory: join(installation.root, 'host'),
-      workspaceId: 'salesforce-values', effectInstallation,
-      authenticate: header => header === 'Bearer salesforce-fixture' ? owner : undefined,
-      authorization: {accountConfiguration: installation.profile.accountConfigurationWire,
-        reviewReaders: [owner], leaseMs, checkpointTtlMs, observe,
-        reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: owner,
-          publicKey: keys.reviewer.publicKey.export({format: 'pem', type: 'spki'})}],
-        hostKey: {keyId: 'host', privateKey: keys.host.privateKey.export({format: 'pem', type: 'pkcs8'})}}});
+  installation.onClose(close);
+  host = await openInstalledRemoteHttpHost({directory, workspaceId: 'salesforce-values',
+    ...(!https && {loopbackHttp: true}), effectInstallation,
+    authenticate: header => header === 'Bearer salesforce-fixture' ? owner : undefined,
+    authorization: {accountConfiguration: account, reviewReaders: [owner], leaseMs, checkpointTtlMs,
+      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: owner,
+        publicKey: keys.reviewer.publicKey.export({format: 'pem', type: 'spki'})}],
+      hostKey: {keyId: 'host', privateKey: keys.host.privateKey.export({format: 'pem', type: 'pkcs8'})},
+      observe(event: string, detail: unknown) {
+        if (event === 'dispatch_failed' || event === 'effect_preflight_failed') dispatchFailures.push(detail);
+        observe?.(event, detail);
+      }}});
+  if (https) {
+    const tlsRoot = await mkdtemp(join(installation.root, 'host-tls-'));
+    const {ca, cert, key} = await fixtureCertificates(tlsRoot);
+    previousTrust = getCACertificates('default');
     setDefaultCACertificates([...previousTrust, ca.toString('utf8')]);
-    server = createServer({cert, key}, host.handler);
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const address = server.address();
-    assert(address && typeof address === 'object');
-    client = await connect(`actql://127.0.0.1:${address.port}/salesforce-values`,
-      {token: 'salesforce-fixture'});
-    return {client, close};
-  } catch (error) {
-    await close();
-    throw error;
+    server = createHttpsServer({cert, key}, host.handler);
+  } else {
+    server = createServer(host.handler);
   }
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const endpoint = https ? `actql://127.0.0.1:${address.port}/salesforce-values`
+    : `actql://localhost:${address.port}/salesforce-values?transport=http`;
+  const submitter = await connect(endpoint, {token: 'salesforce-fixture'});
+  client = submitter;
+  const start = (document: ReturnType<typeof effectProgram>, nonce: string) =>
+    submitter.startSource(JSON.stringify(document),
+      {format: 'json', submissionRef: submitter.newSubmission({nonce})});
+  return {installed, captured, captureFailures, dispatchFailures, keys, client: submitter, close, start,
+    verifyDatabases,
+    async run(document: ReturnType<typeof effectProgram>, nonce: string) {
+      return (await start(document, nonce)).wait({signal: AbortSignal.timeout(12_000)});
+    }};
 }

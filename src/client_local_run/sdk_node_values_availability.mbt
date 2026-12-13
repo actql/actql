@@ -27,7 +27,7 @@ pub fn[E] observe_local_node_values_run_availability(
     owner.view_contract(view, 2) is Ok(manifest) &&
     @publication.run_definition_run_id(definition) is Ok(run_id) &&
     @publication.manifest_result_names(manifest) is Ok(names) &&
-    !names.is_empty() &&
+    (!names.is_empty() || owner.effect_without_results(view)) &&
     names.length() <= max_results else {
     return Err(ChangedOriginal)
   }

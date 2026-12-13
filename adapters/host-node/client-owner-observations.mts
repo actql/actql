@@ -55,8 +55,6 @@ export type OwnerObservationControl = Readonly<{
   snapshotCid(canonicalWire: string): string;
   cursorExpiry(wire: string, domain: string, namespaceId: string, authorityScopeCid: string,
     runDefinitionCid: string, ownerKey: string): number;
-  effectSources(scopeCid: string, outcome: string, locators: readonly string[], hasMore: boolean): string;
-  effectState(entryWire: string): unknown;
 }>;
 type InstallOptions = Readonly<{
   control: OwnerObservationControl;

@@ -9,13 +9,13 @@ import {bindEffectLedgerCodecs, bindEffectLedgerConstruction, fail} from './effe
 import {prepareEffectLedgerEvidence} from './effect-ledger-evidence.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 
 type Control = ReturnType<typeof effectApplicationControl>;
 type Construction = NonNullable<Parameters<typeof bindEffectLedgerConstruction>[1]> &
   NonNullable<Parameters<typeof bindEffectLedgerCodecs>[1]> &
-  Partial<Pick<ReturnType<typeof prepareInstalledEffectControlConstruction>, 'ledgerHistory' | 'ledgerOpen'>>;
+  Partial<Pick<ReturnType<typeof prepareInstalledEffectControlConstruction>, 'ledgerHistory'>>;
 type Physical = ReturnType<typeof openSqliteEffectLedger>;
 type Evidence = ReturnType<typeof prepareEffectLedgerEvidence>;
 type OutcomeOptions = Parameters<Evidence['admitStoredRowOutcome']>[0];

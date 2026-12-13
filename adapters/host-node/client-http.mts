@@ -1,6 +1,6 @@
 // Client-Host HTTP ingress. Authentication and connection consent are installed
 // by the Host; Run meaning and read admission stay with the existing services.
-import {observeClientRunState} from './client-run-state.mjs';
+import {refuseUnownedRunState, type RunStateRequest} from '../host-common/run-state-access.mjs';
 import {performClientSubmit} from './client-submit.mjs';
 import {projectClientCheckUnavailable} from './client-check.mjs';
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
@@ -149,8 +149,14 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
   catch { invalid('InvalidClientRequest'); }
 }
 
+export class EffectResumeAuthorizationDenied extends Error {
+  readonly code = 'ExecutionAuthorizationDenied';
+
+  constructor() {super('ExecutionAuthorizationDenied');}
+}
+
 function responseCode(error: ErrorCode | null | undefined) {
-  if (error?.code === 'RunStateAccessDenied' ||
+  if (error instanceof EffectResumeAuthorizationDenied || error?.code === 'RunStateAccessDenied' ||
       error?.code === 'EffectEvidenceAccessDenied' ||
       error?.code === 'RunObservationAccessDenied' ||
       error?.code === 'StaticExplanationAccessDenied' ||
@@ -296,7 +302,7 @@ function observationAttempt(response: ServerResponse) {
 }
 
 export function createClientHttpHandler({
-  authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, describeResult, deliverResult,
+  authenticate, authorizeConnection, workspaceForPrincipal, stateService, describeResult, deliverResult,
   captureResultObservation,
   negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
   reconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
@@ -476,13 +482,13 @@ export function createClientHttpHandler({
       } else if (operation === 'status') {
         let state;
         if (observeRun === undefined) {
-          const stateRequest: Parameters<typeof observeClientRunState>[2] = {
+          const stateRequest: RunStateRequest = {
             indexKey: body.ref!,
             principalId: principal,
             purpose: 'inspect',
           };
           requestLifetime.bindRequest(stateRequest);
-          state = await observeClientRunState(runStateObservation, stateService!, stateRequest);
+          state = await refuseUnownedRunState(stateService!, stateRequest);
         } else state = await invoke(observeRun);
         sendJson(state);
       } else if (operation === 'plan') {

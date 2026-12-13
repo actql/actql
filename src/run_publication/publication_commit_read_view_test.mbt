@@ -709,6 +709,35 @@ test "private head and selected Result match the live commit and preserve issued
     is Err(Contract(_)),
   )
   let raw = heads[0].1
+  let zero = @utf8.encode(@utf8.decode(raw).replace(old=",1]", new=",0]"))
+  assert_true(
+    @run_publication.decode_committed_publication_head(zero, limits)
+    is Err(CommittedPublicationWire),
+  )
+  let audit_head = @run_publication.decode_committed_publication_head(
+    zero,
+    limits,
+    effect_audit=true,
+  ).unwrap()
+  assert_false(audit_head.has_results())
+  assert_true(
+    @run_publication.read_committed_publication(
+      audit_head,
+      zero.length(),
+      request,
+      fn(_, _) -> Result[Bytes?, Int32] {
+        abort(
+          "an Effect Preview is required before reading zero-result originals",
+        )
+      },
+      () => Ok(()),
+      24,
+      1048576,
+      limits,
+      32768,
+    )
+    is Err(References),
+  )
   let reopened = @run_publication.read_committed_publication(
     head,
     raw.length(),

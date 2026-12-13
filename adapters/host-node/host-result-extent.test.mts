@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
 import recipe from './host-result-service-recipe.cjs';
 
 // This validates support DATA, not a caller-issued allocation or Run permit.
@@ -13,7 +12,6 @@ test('Result publication accepts original extents beyond collection support with
     assert.equal(recipe.validOriginalResultPublicationExtent(1,rows,10000000,1),false);
   }
   assert.equal(recipe.validOriginalResultPublicationExtent(0,100000,10000000,1),false);
-  assert.equal(recipe.validOriginalResultPublicationExtent(0,100000,10000000,0),true);
   for (const bytes of [0,-1,1.5,2147483648]) {
     assert.equal(recipe.validOriginalResultPublicationExtent(1,100000,bytes,1),false);
   }
@@ -27,14 +25,19 @@ test('Result publication accepts original extents beyond collection support with
   assert.equal(service.numericalBackingClaim,false);
 });
 
-test('both Result admission consumers keep original provenance and share extent validation', () => {
-  const ordinary=readFileSync(new URL('./ordinary-host-result.mjs',import.meta.url),'utf8');
-  const startup=readFileSync(new URL('./node-public-initial-control-bootstrap.cjs',import.meta.url),'utf8');
-  assert.match(ordinary,/admitSelectedRun\(prepared, requirements\(originals, prepared\), 'pure'\)/u);
-  assert.match(ordinary,/validOriginalResultPublicationExtent\(value\.resultCount, value\.maxRows/u);
-  assert.match(ordinary,/prior\.maxRows !== value\.maxRows/u);
-  assert.match(startup,/run\.derived !== prepared \|\| run\.entry\.originals !== held \|\| !run\.admitted/u);
-  assert.match(startup,/validOriginalResultPublicationExtent\(results, rows/u);
-  assert.doesNotMatch(ordinary,/value\.maxRows > 10000/u);
-  assert.doesNotMatch(startup,/recipe\.result\.maxRows/u);
+test('command-only Effect publication preserves finite result, row and contract extents', () => {
+  const validExtent = recipe.validOriginalResultPublicationExtent;
+  const maxWireInt = 2147483647;
+  assert.equal(validExtent(0, 100000, 10000000, 0), true);
+  assert.equal(validExtent(0, 0, 1, 0), true);
+  assert.equal(validExtent(0, maxWireInt, maxWireInt, 0), true);
+  for (const results of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, NaN]) {
+    assert.equal(validExtent(results, 0, 1, 0), false);
+  }
+  for (const rows of [-1, 0.5, maxWireInt + 1, NaN]) {
+    assert.equal(validExtent(0, rows, 1, 0), false);
+  }
+  for (const bytes of [0, -1, 1.5, maxWireInt + 1]) {
+    assert.equal(validExtent(0, 0, bytes, 0), false);
+  }
 });

@@ -195,6 +195,11 @@ export async function authorizeRunStateRequest(service: RunStateService, request
   })) !== true) fail('RunStateAccessDenied');
 }
 
+export async function refuseUnownedRunState(service: RunStateService, request: RunStateRequest): Promise<never> {
+  await authorizeRunStateRequest(service, request);
+  return fail('RunStateObservationUnavailable');
+}
+
 function validateRequest(request: RunStateRequest) {
   if (!exactKeys(request, ['indexKey', 'principalId', 'purpose']) ||
       !exactKeys(request.indexKey, [

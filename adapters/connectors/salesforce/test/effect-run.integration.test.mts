@@ -19,7 +19,7 @@ import {fileURLToPath} from 'node:url';
 import * as generatedMoon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
-import {installNodeClientEffectRun} from '../../../host-node/client-effect-run.mjs';
+import {installNodeClientEffectRun} from '../../../host-node/fixtures/retired-client-effect-run.fixture.mjs';
 
 import {openClientRequestJournal} from '../../../host-node/client-request-journal.mjs';
 

@@ -7,7 +7,6 @@ import {parse, type AnyNode, type Identifier, type VariableDeclaration} from 'ac
 // compiler selection and original forwarding, not a public execution/permission.
 const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
 const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-let initializer: string | undefined;
 const helpers: string[] = [];
 function visit(value: unknown) {
   if (value === null || typeof value !== 'object') return;
@@ -16,24 +15,19 @@ function visit(value: unknown) {
       ['installedRunAdmissionOriginals', 'compileSelectedInfer'].includes(node.id!.name)) {
     helpers.push(source.slice(node.start, node.end));
   }
-  if (node.type === 'VariableDeclarator' && (node.id as Identifier).name === 'planFor') {
-    assert.equal(initializer, undefined);
-    initializer = source.slice(node.init!.start, node.init!.end);
-  }
   for (const value of Object.values(node)) {
     if (Array.isArray(value)) value.forEach(visit);
     else if (value !== null && typeof value === 'object') visit(value);
   }
 }
 visit(tree);
-assert.equal(typeof initializer, 'string');
 assert.equal(helpers.length, 2);
 const instantiate = new Function('ports', `
-  const {prepareSubmit, earlyMockInferPlans, earlyContentPlans, inferSelections,
-    inferTaskRunAdmission, control, moon, authorityScopeCid, namespaceId,
-    storeAuthorityCid, now, diagnostic, preparation} = ports;
+  const {inferTaskRunAdmission, control, moon, authorityScopeCid, namespaceId,
+    now, diagnostic, preparation} = ports;
   ${helpers.join("\n")}
-  return (${initializer});
+  return (prepared, selection) =>
+    compileSelectedInfer(installedRunAdmissionOriginals(prepared), selection, false);
 `);
 type Plan = {compiled: object; inferGraph: object};
 type PlanOptions = {inferGraph: object; compilationOriginal?: object};
@@ -44,24 +38,22 @@ function fixture({composed = false, multiple = false, modelArtifact}: FixtureOpt
   const graph = multiple ? [one, two] : one;
   const selection = {graph, ...(composed ? {occurrence} : {})};
   const calls: PlanOptions[] = [];
-  const planFor: (input: {preparedProgram: object; requestId: string}) => Plan = instantiate({
-    prepareSubmit: {assertOwned(value: unknown) {assert.strictEqual(value, prepared);}, originalInferRun() {}},
-    earlyMockInferPlans: new Map(), earlyContentPlans: new Map(),
-    inferSelections: new Map([[prepared, selection]]), control: {}, moon: {},
+  const selectedPlan: (prepared: object, selection: object) => Plan = instantiate({
+    control: {}, moon: {},
     preparation: modelArtifact === undefined ? undefined : {
       prepareManagedModelCompilation(_moon: unknown, actual: unknown, original: unknown) {
         assert.equal(actual, prepared); assert.equal(original, graph); return modelArtifact;
       },
     },
     authorityScopeCid: 'original-authority', namespaceId: 'original-namespace',
-    storeAuthorityCid: 'original-store', now: () => '2026-10-21T00:00:00.000Z',
+    now: () => '2026-10-21T00:00:00.000Z',
     diagnostic() {assert.fail('No failure substitution');},
     inferTaskRunAdmission(options: PlanOptions) {
       calls.push(options);
       return Object.freeze({compiled, inferGraph: options.inferGraph});
     },
   });
-  return {prepared, graph, compiled, calls, run: () => planFor({preparedProgram: prepared, requestId: 'original-request'})};
+  return {prepared, graph, compiled, calls, run: () => selectedPlan(prepared, selection)};
 }
 test('Host selects the composed compiler for its retained single INFER occurrence', () => {
   const f = fixture({composed: true}), plan = f.run();
