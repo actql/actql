@@ -26,14 +26,15 @@ export async function assertNoLegacyModelDatabases(root = '.state') {
   }
 }
 
-export function observeLegacyModelDatabaseOpens(expectedCombinedPath?: string) {
+export function observeLegacyModelDatabaseOpens(expectedCombinedPath?: string,
+    prepublishedDeliveryIndex?: string) {
   const sqlite = process.getBuiltinModule('node:sqlite') as {DatabaseSync: typeof DatabaseSync};
   const Original = sqlite.DatabaseSync;
   const opened = new Set<string>();
   const combined = new Set<string>();
   function record(path: string | null) {
     if (path === null) return;
-    if (legacyDatabase.test(path)) opened.add(path);
+    if (legacyDatabase.test(path) && path !== prepublishedDeliveryIndex) opened.add(path);
     if (/(?:^|[/\\])state[/\\]client\.sqlite3$/u.test(path)) combined.add(path);
   }
   sqlite.DatabaseSync = class TrackedModelDatabase extends Original {

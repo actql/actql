@@ -1292,7 +1292,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     logical_scope, locator, dispatch_key, scope, scope, scope, scope, scope, "unavailable",
     scope, scope,
   ).unwrap()
-  let (effect_ledger, _) = prepare_waiting_effect_entries(
+  let (effect_ledger, _) = prepare_effect_ledger_entries(
     client_request_scope_cid(cancelled_run.request),
     preview,
     [{ locator, key: dispatch_key, basis, }],
@@ -2061,11 +2061,11 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     Ok(())
   })
   assert_true(
-    prepare_waiting_effect_entries(scope_cid, preview, claims, fund)
+    prepare_effect_ledger_entries(scope_cid, preview, claims, fund)
     is Err(Encoding(CapacityExceeded)),
   )
   assert_true(
-    prepare_waiting_effect_entries(
+    prepare_effect_ledger_entries(
       scope_cid,
       preview,
       [claims[0], claims[0]],
@@ -2077,7 +2077,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     claims[index]
   })
   assert_true(
-    prepare_waiting_effect_entries(scope_cid, "another-preview", bounded, fund)
+    prepare_effect_ledger_entries(scope_cid, "another-preview", bounded, fund)
     is Err(ForeignOriginal),
   )
   assert_eq(quoted, [])
@@ -2094,7 +2094,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
       claim_for(1, "archive", scope, preview),
     ] {
     assert_true(
-      prepare_waiting_effect_entries(
+      prepare_effect_ledger_entries(
         scope_cid,
         preview,
         [claims[0], { ..altered, key, }],
@@ -2103,7 +2103,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
       is Err(ForeignOriginal),
     )
   }
-  let (different_members, _) = prepare_waiting_effect_entries(
+  let (different_members, _) = prepare_effect_ledger_entries(
     scope_cid,
     preview,
     [claims[0], claim_for(0, "archive", scope, preview)],
@@ -2118,7 +2118,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     different_members[0].logical_item_locator_cid,
     different_members[1].logical_item_locator_cid,
   )
-  let (entries, extent) = prepare_waiting_effect_entries(
+  let (entries, extent) = prepare_effect_ledger_entries(
     scope_cid, preview, bounded, fund,
   ).unwrap()
   assert_eq(entries.length(), CLIENT_EFFECT_DISPATCH_RUN_ROWS)
@@ -2133,7 +2133,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
   )
   assert_true(entries.all(entry => entry.state is @effect.Prepared))
   assert_true(
-    prepare_waiting_effect_entries(
+    prepare_effect_ledger_entries(
       scope_cid,
       preview,
       bounded,

@@ -157,6 +157,7 @@ export type JournalEffectCapture =
   Readonly<{
     captureWire: string;
     ledgerPreview: ApplyPreview;
+    prepareDirectDispatch?: OpenRoute['prepareDirectDispatch'];
     apply: Omit<CapturedEffectAuthorization, 'authorization' | 'signal'>;
     publication: Pick<CaptureResult['publication'], 'contractLimits'>;
   }>;
@@ -415,7 +416,8 @@ export function createInstalledRowEffectCaptureStage({
       continuationWire: continuationOf(plan, unit, members, dispatches, updateTargetSelections !== undefined),
       releaseInputs};
     if ('wire' in retained) {
-      return Object.freeze({...common, captureWire: retained.wire, ledgerPreview: applyPreview, apply,
+      return Object.freeze({...common, captureWire: retained.wire, ledgerPreview: applyPreview,
+        prepareDirectDispatch: route.prepareDirectDispatch, apply,
         publication: {contractLimits: plan.contractLimits}});
     }
     const ledger = openLedger(identity, controlConstruction);

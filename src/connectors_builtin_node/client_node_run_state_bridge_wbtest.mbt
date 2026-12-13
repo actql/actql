@@ -10,6 +10,7 @@ test "unpublished prework state issuance refuses foreign stop facts before readi
   let facts : ClientNodeUnpublishedStopFacts = {
     failure_observed: false,
     unresolved_model_calls: false,
+    unresolved_effects: false,
     prework_cancellation: true,
   }
   let requested = Ref(0)

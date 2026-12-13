@@ -592,6 +592,87 @@ pub fn client_record_node_run_pre_dispatch_refusal(
   fund_retained : (Int64) -> Bool,
   fund_nested : (Int32, Int32, Int32) -> Bool,
 ) -> Result[Unit, @node_journal.HostError] {
+  record_node_run_pre_dispatch_refusal(
+    journal,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    policy,
+    current,
+    fund_body,
+    fund_submission,
+    fund_run,
+    fund_retained,
+    fund_nested,
+    saved => {
+      @publication_host.prepare_client_run_pre_dispatch_refusal(
+        reserved,
+        saved,
+        at,
+        (retained, working) => fund_retained(retained + working),
+      )
+    },
+  )
+}
+
+///|
+#export_name("clientRecordNodeEffectDispatchBarrierRefusal")
+pub fn client_record_node_effect_dispatch_barrier_refusal(
+  journal : @node_journal.Journal,
+  pending : @publication_host.ClientLocalNodeValuesPendingStart,
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  at : String,
+  current : () -> Bool,
+  fund_body : (Int64) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_retained : (Int64) -> Bool,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, @node_journal.HostError] {
+  record_node_run_pre_dispatch_refusal(
+    journal,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    policy,
+    current,
+    fund_body,
+    fund_submission,
+    fund_run,
+    fund_retained,
+    fund_nested,
+    saved => {
+      @publication_host.prepare_client_effect_dispatch_barrier_refusal(
+        pending,
+        saved,
+        at,
+        (retained, working) => fund_retained(retained + working),
+      )
+    },
+  )
+}
+
+///|
+fn record_node_run_pre_dispatch_refusal(
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : () -> Bool,
+  fund_body : (Int64) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_retained : (Int64) -> Bool,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
+  prepare : (@publication_host.ClientLocalSavedRunOriginal) -> Result[
+    @publication_host.ClientJournalPhysicalWritePlan?,
+    @publication_host.ClientSavedRunStateUpdateIssue,
+  ],
+) -> Result[Unit, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "ClientRunFailureObservationDenied",
   )
@@ -624,13 +705,7 @@ pub fn client_record_node_run_pre_dispatch_refusal(
         record.request,
       )
       guard reader.matches(owner.namespace_name, owner.key, None) &&
-        @publication_host.prepare_client_run_pre_dispatch_refusal(
-          reserved,
-          saved,
-          at,
-          (retained, working) => fund_retained(retained + working),
-        )
-        is Ok(change) else {
+        prepare(saved) is Ok(change) else {
         @node_journal.abort_write(unavailable)
         return None
       }

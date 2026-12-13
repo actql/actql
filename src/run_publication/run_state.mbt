@@ -694,6 +694,30 @@ fn validate_unpublished_run_identity(
 }
 
 ///|
+/// Project the original Host's confirmed refusal before dispatch reservation.
+pub fn issue_confirmed_dispatch_barrier_failure_run_state_wire(
+  run_id : String,
+  updated_at : String,
+  declared_results : Array[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, RunStateIssue] {
+  validate_unpublished_run_identity(run_id, updated_at).bind(_ => {
+    issue_determined_unpublished_run_state_wire(
+      run_id,
+      updated_at,
+      declared_results,
+      Failed,
+      NoAction,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    )
+  })
+}
+
+///|
 /// Canonical DATA for a Run whose complete cancellation and lack of Result
 /// publication have already been established by its original Host owner.
 /// This function validates and encodes DATA only: it neither establishes those
