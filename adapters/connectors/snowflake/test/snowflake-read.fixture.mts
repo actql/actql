@@ -135,7 +135,9 @@ async function originalRowOwner(descriptionBody: Buffer) {
 }
 
 export async function snowflakeFixture(t: FixtureTestContext, {accountOutcome = 'allow',
-  descriptionBody = metadataBody()}: {accountOutcome?: AccountOutcome; descriptionBody?: Buffer} = {}) {
+  descriptionBody = metadataBody(), pollDelayMs = readLimits.pollDelayMs}: {
+  accountOutcome?: AccountOutcome; descriptionBody?: Buffer; pollDelayMs?: number;
+} = {}) {
   const originalDescription = Buffer.from(descriptionBody);
   const parent = join(repo, '_build/snowflake-read-fixtures');
   await mkdir(parent, {recursive: true});
@@ -227,7 +229,7 @@ export async function snowflakeFixture(t: FixtureTestContext, {accountOutcome = 
     await state.resolve?.();
     return state.secret;
   };
-  const options = {moon, limits: readLimits,
+  const options = {moon, limits: Object.freeze({...readLimits, pollDelayMs}),
     authorizationFor: async (sequence: number) => ({grant, scope, useId: `statement-${sequence}`}),
     credential: {control, journal, resolveSecret, ca}, verifyRead};
   const originalAuthorization = Object.freeze({grant, scope});

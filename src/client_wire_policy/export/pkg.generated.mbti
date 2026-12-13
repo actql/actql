@@ -58,6 +58,10 @@ pub fn valid_run_inspect_view(WireValue, WireValue, (WireValue) -> Bool) -> Bool
 
 pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
 
+pub fn wait_after_http_read_follow_up(Int32, (Int32) -> WireValue) -> WireValue
+
+pub fn wait_after_http_read_response(Double, Int32, (Int32) -> WireValue) -> WireValue
+
 // Errors
 
 // Types and methods

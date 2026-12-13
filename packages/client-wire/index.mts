@@ -43,6 +43,7 @@ import {validOperationAttemptRefShape, validCancellationAttemptShape, validSubmi
 import {validSubmissionNameShape, validNamedSubmissionAttemptShape} from './client-host.generated.js';
 import {validOwnerRefShape, validOwnerCursorShape, validOwnerObservationsShape} from './client-host.generated.js';
 export {clientHostOperations} from './client-host.generated.js';
+export {waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './client-host.generated.js';
 // Legacy JSON/YAML spellings remain accepted by the transport Client. The
 // named spellings select the corresponding installed source frontend.
 export const clientSourceFormats: typeof Public.clientSourceFormats = Object.freeze([
