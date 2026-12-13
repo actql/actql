@@ -22,7 +22,7 @@ async function namedHost(t: Pick<import('node:test').TestContext, 'diagnostic'>)
   return {
     async run(phase: 'first' | 'second', options: {
       loseReply?: boolean; refuseIndexWrite?: boolean; contend?: boolean;
-      loseCommit?: 'before' | 'after'; observeOriginal?: boolean;
+      loseCommit?: 'before' | 'after'; observeOriginal?: boolean; validateNames?: boolean;
     } = {}) {
       const child = spawnSync(process.execPath, [fixture], {
         input: JSON.stringify({root: scratch.path, phase, ...options}),
@@ -33,17 +33,17 @@ async function namedHost(t: Pick<import('node:test').TestContext, 'diagnostic'>)
       assert.equal(child.signal, null);
       return JSON.parse(await readFile(join(scratch.path, phase + '.json'), 'utf8'));
     },
-    checkDurableState(expected: number, runCount = expected) {
+    checkDurableState(expected: number, runCount = expected, names = expected) {
       const db = new DatabaseSync(join(scratch.path, 'host/state/client.sqlite3'), {readOnly: true});
       try {
         const count = db.prepare('SELECT COUNT(*) AS n FROM actql_records WHERE namespace = ?');
         const controls = db.prepare('SELECT CAST(body AS TEXT) AS value FROM actql_records WHERE namespace = ? AND record_key = ?');
         for (const [namespace, key] of [['client_submission_name_custody', 'issued'],
           ['client_submission_name_custody', 'retained'], ['client_submitted_intent_custody', 'issued']]) {
-          assert.equal(controls.get(namespace!, key!)?.value, String(expected), `${namespace}/${key}`);
+          assert.equal(controls.get(namespace!, key!)?.value, String(namespace === 'client_submission_name_custody' ? names : expected), `${namespace}/${key}`);
         }
         for (const namespace of ['client_runs', 'client_submitted_intents', 'client_submission_names']) {
-          assert.equal(count.get(namespace)!.n, namespace === 'client_runs' ? runCount : expected, namespace);
+          assert.equal(count.get(namespace)!.n, namespace === 'client_runs' ? runCount : namespace === 'client_submission_names' ? names : expected, namespace);
         }
       } finally {db.close();}
     },
@@ -127,3 +127,16 @@ for (const cut of ['before', 'after'] as const) {
     host.passed();
   });
 }
+
+test('invalid names and occupied explicit references cannot create named bindings', async t => {
+  const host = await namedHost(t);
+  const checked = await host.run('first', {validateNames: true});
+  assert.equal(checked.refusals.length, 6);
+  assert.deepEqual(checked.refusals, Array.from({length: 6},
+    () => ({status: 400, body: {code: 'InvalidClientRequest'}})));
+  assert.deepEqual(checked.occupied, {status: 500, body: {code: 'ClientHostFailure'}});
+  assert.deepEqual(checked.current, checked.original);
+  assert.equal(checked.computes, 1);
+  host.checkDurableState(1, 1, 0);
+  host.passed();
+});

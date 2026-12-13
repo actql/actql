@@ -103,6 +103,16 @@ test('the combined store refuses both split formats and an altered catalog witho
   }
 });
 
+test('combined catalog rejects a missing name custody trigger without writing', t => {
+  for (const trigger of ['actql_submission_names_insert', 'actql_submission_names_delete']) {
+    const store = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0', combined);
+    store.database.exec(`DROP TRIGGER ${trigger}`);
+    const before = store.snapshot();
+    assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+    assert.deepEqual(store.snapshot(), before);
+  }
+});
+
 test('combined catalog refusal preserves the original WAL without recreating shared memory', t => {
   const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
   store.database.prepare(combined.insertRecord).run('client_runs', 'retained-run', Buffer.from('{}'));

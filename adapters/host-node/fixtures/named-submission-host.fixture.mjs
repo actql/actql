@@ -18,7 +18,7 @@ const input = JSON.parse(await new Promise(resolve => {
   process.stdin.on('data', bytes => {text += bytes;});
   process.stdin.once('end', () => resolve(text));
 }));
-const {root, phase, loseReply, refuseIndexWrite, contend, loseCommit, observeOriginal} = input;
+const {root, phase, loseReply, refuseIndexWrite, contend, loseCommit, observeOriginal, validateNames} = input;
 const keys = JSON.parse(await readFile(join(root, 'keys.json'), 'utf8'));
 const principalId = userInfo().username;
 let computes = 0, lost = false;
@@ -109,7 +109,30 @@ try {
   const request = {...intent, connection, intentCid, requestName: 'persistent-public-name',
     submissionRef: {epoch: profile.submissionEpoch, nonce: randomUUID()},
     attemptRef: {operation: 'submit', attemptId: randomUUID()}};
-  if (observeOriginal) {
+  if (validateNames) {
+    const badNames = ['', null, false, 'x'.repeat(257), '\u0000', '\ud800'];
+    const refusals = [];
+    for (const requestName of badNames) {
+      const response = await post('submit-named-intent', {...request, requestName}, undefined, false);
+      refusals.push({status: response.status, body: await response.json()});
+    }
+    const {requestName, ...submission} = request;
+    const accepted = await (await post('submit-intent', submission)).json();
+    assert.equal(accepted.kind, 'recorded');
+    const original = accepted.outcome;
+    assert.equal(original.kind, 'ready');
+    const ref = original.admission.ref;
+    await poll(async () => {
+      const state = await (await post('status', {ref})).json();
+      return state.status === 'succeeded' ? state : undefined;
+    });
+    const occupied = await post('submit-named-intent', {...request, attemptRef: {
+      operation: 'submit', attemptId: randomUUID(),
+    }}, undefined, false);
+    const current = await (await post('lookup-submission', {submissionRef: request.submissionRef})).json();
+    await writeFile(join(root, phase + '.json'), JSON.stringify({refusals, original, current, computes,
+      occupied: {status: occupied.status, body: await occupied.json()}}), {flag: 'wx'});
+  } else if (observeOriginal) {
     const saved = JSON.parse(await readFile(join(root, 'first.json'), 'utf8'));
     const outcome = await (await post('lookup-submission', {submissionRef: saved.request.submissionRef})).json();
     await writeFile(join(root, phase + '.json'), JSON.stringify({computes, outcome}), {flag: 'wx'});
