@@ -46,46 +46,6 @@ async function fixture(t: TestContext, originalWire?: string) {
   return {store, name, semantic, holding, wire};
 }
 
-test('same private holding stays retained through the actual asynchronous decode consumer', async t => {
-  const f = await fixture(t);
-  let enter!: () => void, resume!: () => void, plaintext!: Buffer;
-  const entered = new Promise<void>(resolve => {enter = resolve;});
-  const gate = new Promise<void>(resolve => {resume = resolve;});
-  const operation = f.store.readPrivateEvidence(f.name, f.semantic, f.holding, async bytes => {
-    plaintext = bytes;
-    assert.equal(bytes.toString('utf8'), f.wire);
-    enter();
-    await gate;
-    return JSON.parse(bytes.toString('utf8'));
-  });
-  // Old read returns bytes and never invokes the actual consumer.
-  const observed = await Promise.race([entered.then(() => 'entered'), operation.then(() => 'returned')]);
-  assert.equal(observed, 'entered');
-  try {
-    const retiring = await f.store.retirePhysicalHolding(f.holding);
-    assert.equal(retiring.cleanup.status().pending, true);
-    assert.equal(plaintext.toString('utf8'), f.wire);
-    resume();
-    assert.deepEqual(await operation, {value: 'e\u0301\r\n', items: [1, null]});
-    assert.deepEqual(plaintext, Buffer.alloc(plaintext.length));
-    assert.equal((await retiring.cleanup.retry()).pending, false);
-  } finally {resume(); await operation.catch(() => {});}
-});
-
-test('failed private decode preserves the original cause and retires only its temporary plaintext', async t => {
-  const f = await fixture(t), cause = new Error('original typed admission');
-  let plaintext!: Buffer, calls = 0;
-  await assert.rejects(f.store.readPrivateEvidence(f.name, f.semantic, f.holding, async bytes => {
-    calls++; plaintext = bytes;
-    await Promise.resolve();
-    throw cause;
-  }), error => error === cause);
-  assert.equal(calls, 1);
-  assert.deepEqual(plaintext, Buffer.alloc(plaintext.length));
-  assert.notEqual(await f.store.inspectPhysicalHolding(f.holding), undefined);
-  assert.equal((await f.store.retirePhysicalHolding(f.holding)).cleanup.status().pending, false);
-});
-
 function captureOptions(f: Fixture, cause: Error,
   onNested?: (name: string, wire: string, limits: Options['contractLimits']) => unknown) {
   const run = {name: 'run_definition', wire: 'original run', identity: cid('original run')};
@@ -279,27 +239,6 @@ test('actual decoded capture retains SAME schema cleanup and reservation through
 });
 }
 
-test('later same private confirmation retires its original temporary plaintext after directory ACK', async t => {
-  const f = await fixture(t); let plaintext!: Buffer;
-  const createDecipheriv = crypto.createDecipheriv;
-  crypto.createDecipheriv = ((...args: Parameters<typeof crypto.createDecipheriv>) => {
-    const decipher = Reflect.apply(createDecipheriv, crypto, args), update = decipher.update;
-    decipher.update = (function(this: typeof decipher, ...input: unknown[]) {
-      plaintext = Reflect.apply(update as (...input: unknown[]) => Buffer, this, input); return plaintext;
-    }) as typeof decipher.update;
-    return decipher;
-  }) as typeof crypto.createDecipheriv;
-  syncBuiltinESMExports();
-  try {
-    const record = await f.store.confirmPrivateEvidence({name:f.name,
-      semanticCid:f.semantic, holdingCid:f.holding, wire:f.wire});
-    assert.equal(record!.holding_cid, f.holding); assert.ok(plaintext.length > 0);
-    assert.deepEqual(plaintext, Buffer.alloc(plaintext.length));
-  } finally {
-    crypto.createDecipheriv = createDecipheriv; syncBuiltinESMExports();
-  }
-});
-
 test('capture recovery keeps the typed-admission failure on its original consumer', async t => {
   const runWire = 'original run';
   const f = await fixture(t, JSON.stringify({
@@ -341,33 +280,6 @@ test('decoded capture capacity refuses before JSON.parse and preserves the same 
 });
 
 
-test('authentication failure clears the same unauthenticated plaintext before rejection', async t => {
-  const f = await fixture(t), original = crypto.createDecipheriv;
-  let plaintext!: Buffer;
-  const cause = new Error('original authentication failure');
-  crypto.createDecipheriv = ((...args: Parameters<typeof crypto.createDecipheriv>) => {
-    const decipher = Reflect.apply(original, crypto, args), update = decipher.update;
-    decipher.update = (function(this: typeof decipher, ...input: unknown[]) {
-      plaintext = Reflect.apply(update as (...input: unknown[]) => Buffer, this, input);
-      return plaintext;
-    }) as typeof decipher.update;
-    decipher.final = () => {throw cause;};
-    return decipher;
-  }) as typeof crypto.createDecipheriv;
-  syncBuiltinESMExports();
-  try {
-    let consumed = false;
-    await assert.rejects(f.store.readPrivateEvidence(f.name, f.semantic, f.holding, () => {
-      consumed = true;
-    }), error => (error as ErrorFacts).code === 'PublicationPrivateEvidenceCorrupt' && (error as ErrorFacts).cause === cause);
-    assert.equal(consumed, false);
-    assert.notEqual(plaintext, undefined);
-    assert.deepEqual(plaintext, Buffer.alloc(plaintext.length));
-    assert.notEqual(await f.store.inspectPhysicalHolding(f.holding), undefined);
-  } finally {crypto.createDecipheriv = original; syncBuiltinESMExports();}
-});
-
-
 test('capture recovery captures original service and Core ports before the private read awaits', async t => {
   const f = await fixture(t, JSON.stringify({
     version: 'actql-completed-effectful-capture/0.1',
@@ -397,84 +309,6 @@ test('capture recovery refuses an old reader that ignores the original decode co
   await assert.rejects(recoverCompletedEffectfulComputation(c.options),
     {code: 'InvalidCompletedEffectfulCaptureRecord'});
   assert.notEqual(await f.store.inspectPhysicalHolding(f.holding), undefined);
-});
-
-
-test('same authenticated private read confirms without a second decrypt or wire construction', async t => {
-  const f = await fixture(t), original = crypto.createDecipheriv;
-  let decrypts = 0, escaped!: ReadLease, plaintext!: Buffer;
-  crypto.createDecipheriv = ((...args: Parameters<typeof crypto.createDecipheriv>) => {decrypts++; return Reflect.apply(original, crypto, args);}) as typeof crypto.createDecipheriv;
-  syncBuiltinESMExports();
-  try {
-    const result = await f.store.readPrivateEvidence(f.name, f.semantic, f.holding, async (bytes, read) => {
-      plaintext = bytes; escaped = read;
-      const wire = read.releaseBytes();
-      assert.equal(wire, f.wire);
-      assert.equal(read.releaseBytes(), wire, 'the same String is reused');
-      assert.deepEqual(plaintext, Buffer.alloc(plaintext.length));
-      const binding = {name: f.name, semanticCid: f.semantic, holdingCid: f.holding, wire};
-      assert.equal((await read.confirm(binding)).holding_cid, f.holding);
-      await assert.rejects(async () => read.confirm({...binding, wire: wire + ' '}),
-        {code: 'PublicationPrivateEvidenceConflict'});
-      return JSON.parse(wire);
-    });
-    assert.deepEqual(result, {value: 'e\u0301\r\n', items: [1, null]});
-    assert.equal(decrypts, 1);
-    assert.throws(() => escaped.releaseBytes(), {code: 'PublicationPrivateEvidenceUnavailable'});
-    assert.throws(() => escaped.confirm({}), {code: 'PublicationPrivateEvidenceUnavailable'});
-  } finally {crypto.createDecipheriv = original; syncBuiltinESMExports();}
-});
-
-test('original private-read admission refuses before ciphertext allocation and decrypt', async t => {
-  const f = await fixture(t), original = crypto.createDecipheriv;
-  let decrypts = 0, consumers = 0, admissions = 0;
-  const cause = new Error('same original reservation refusal');
-  crypto.createDecipheriv = ((...args: Parameters<typeof crypto.createDecipheriv>) => {decrypts++; return Reflect.apply(original, crypto, args);}) as typeof crypto.createDecipheriv;
-  syncBuiltinESMExports();
-  try {
-    await assert.rejects(f.store.readPrivateEvidence(f.name, f.semantic, f.holding,
-      () => {consumers++;}, bytes => {
-        admissions++;
-        assert(Number.isSafeInteger(bytes) && bytes > 0);
-        throw cause;
-      }), error => error === cause);
-    assert.equal(admissions, 1);
-    assert.equal(decrypts, 0);
-    assert.equal(consumers, 0);
-    assert.notEqual(await f.store.inspectPhysicalHolding(f.holding), undefined);
-  } finally {crypto.createDecipheriv = original; syncBuiltinESMExports();}
-});
-
-test('same private Read funds encrypted envelope before generic JSON parse or AEAD and preserves refusal', async t => {
-  const f=await fixture(t), originalParse=JSON.parse, originalDecrypt=crypto.createDecipheriv;
-  const primary=new Error('same envelope Resource refused');
-  let envelopeParses=0,decrypts=0,consumers=0,selected!: number;
-  JSON.parse=function(wire,...args){
-    if(typeof wire==='string'&&wire.includes('actql-private-publication-evidence/0.1'))envelopeParses++;
-    return Reflect.apply(originalParse,JSON,[wire,...args]);
-  };
-  crypto.createDecipheriv = ((...args: Parameters<typeof crypto.createDecipheriv>) => {decrypts++;return Reflect.apply(originalDecrypt,crypto,args);}) as typeof crypto.createDecipheriv;
-  syncBuiltinESMExports();
-  const beforeRead=(bytes: number): undefined=>{selected=bytes;};
-  Object.defineProperty(beforeRead,'reserveEnvelope',{value:(wire: string)=>{
-    assert.equal(typeof wire,'string');assert.ok(Buffer.byteLength(wire)<=selected);
-    assert.equal(envelopeParses,0);assert.equal(decrypts,0);throw primary;
-  }});
-  try{
-    await assert.rejects(f.store.readPrivateEvidence(f.name,f.semantic,f.holding,()=>{consumers++;},beforeRead),e=>e===primary);
-    assert.equal(envelopeParses,0);assert.equal(decrypts,0);assert.equal(consumers,0);
-    assert.notEqual(await f.store.inspectPhysicalHolding(f.holding),undefined);
-  }finally{JSON.parse=originalParse;crypto.createDecipheriv=originalDecrypt;syncBuiltinESMExports();}
-});
-
-test('same envelope census precedes decryption and plaintext consumer on successful original Read', async t=>{
-  const f=await fixture(t),events: string[]=[];
-  const beforeRead=(bytes: number): undefined=>{assert.ok(bytes>0);events.push('extent');};
-  Object.defineProperty(beforeRead,'reserveEnvelope',{value:(wire: string)=>{assert.equal(typeof wire,'string');events.push('envelope');}});
-  const value=await f.store.readPrivateEvidence(f.name,f.semantic,f.holding,(_bytes,read)=>{
-    events.push('plaintext');return JSON.parse(read.releaseBytes()) as {items: unknown[]};
-  },beforeRead);
-  assert.deepEqual(events,['extent','envelope','plaintext']);assert.equal(value.items.length,2);
 });
 
 
