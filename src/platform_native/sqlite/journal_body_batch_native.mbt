@@ -1,12 +1,13 @@
 ///|
-#borrow(database)
+#borrow(database, sql)
 extern "C" fn journal_batch_prepare_ffi(
   database : Database,
-  targets : Int32,
-  guards : Int32,
-  maximum : Int64,
+  sql : Bytes,
+  sql_length : Int32,
+  first_geometry : Int32,
   base_bytes : Int64,
   slot_bytes : Int64,
+  maximum : Int64,
 ) -> Int32 = "actql_native_sqlite_journal_batch_prepare"
 
 ///|
@@ -116,63 +117,43 @@ fn Database::collect_original_journal_batch(
       Err(issue) => return Err(issue)
     }
   }
-  let first = journal_batch_step_ffi(self)
-  if first != 0 {
-    return Err(operation_issue(self, first))
-  }
-  match journal_batch_field_ffi(self, 0) {
-    0L => return Ok(NativeJournalBatchExactRowsChanged)
-    1L => ()
-    _ => return Err(Physical("invalid original journal batch guard response"))
-  }
-  let required = journal_batch_field_ffi(self, 1)
-  if required < 0L {
-    return Err(Physical("invalid original journal batch extent"))
-  }
-  if required > maximum {
-    return Ok(NativeJournalBatchResponseTooSmall(required))
-  }
-  let rows : Array[Result[NativeJournalValue?, NativeSqliteIssue]] = []
-  if targets.is_empty() {
-    return Ok(NativeJournalBatchRows(rows))
-  }
-  for i in 0..<targets.length() {
-    if journal_batch_field_ffi(self, 2) != i.to_int64() {
-      return Err(Physical("unordered original journal batch response"))
-    }
-    match journal_batch_field_ffi(self, 3) {
-      0L => {
-        let size = journal_batch_field_ffi(self, 5)
-        let revision = journal_batch_field_ffi(self, 4)
-        if size < 0L || size > targets[i].max_body_bytes || revision < 0L {
-          return Err(Physical("invalid original journal batch geometry"))
-        }
-        let body = journal_batch_body_ffi(self)
-        if body.length().to_int64() != size {
-          return Err(Physical("missing original journal batch body"))
-        }
-        rows.push(Ok(Some({ revision, body, })))
+  @batch.collect(
+    targets,
+    maximum,
+    () => {
+      match journal_batch_step_ffi(self) {
+        0 => Ok(true)
+        1 => Ok(false)
+        code => Err(operation_issue(self, code))
       }
-      1L => rows.push(Ok(None))
-      4L => {
-        rows.push(Err(BodyTooLarge))
-        break
-      }
-      7L => {
-        rows.push(Err(Physical("invalid stored journal record")))
-        break
-      }
-      _ => return Err(Physical("invalid original journal batch status"))
+    },
+    column => Some(journal_batch_field_ffi(self, column)),
+    () => Some(journal_batch_body_ffi(self)),
+    message => Physical(message),
+  ).map(result => {
+    match result {
+      @batch.ExactRowsChanged => NativeJournalBatchExactRowsChanged
+      @batch.ResponseTooSmall(required) =>
+        NativeJournalBatchResponseTooSmall(required)
+      @batch.Rows(rows) =>
+        NativeJournalBatchRows(
+          rows.map(row => {
+            match row {
+              Ok(value) =>
+                Ok(
+                  value.map(value => {
+                    revision: value.revision,
+                    body: value.body,
+                  }),
+                )
+              Err(@batch.BodyTooLarge) => Err(BodyTooLarge)
+              Err(@batch.InvalidRecord) =>
+                Err(Physical("invalid stored journal record"))
+            }
+          }),
+        )
     }
-    let next = journal_batch_step_ffi(self)
-    if next != 0 && !(next == 1 && i + 1 == targets.length()) {
-      return Err(operation_issue(self, next))
-    }
-    if next == 0 && i + 1 == targets.length() {
-      return Err(Physical("extra original journal batch row"))
-    }
-  }
-  Ok(NativeJournalBatchRows(rows))
+  })
 }
 
 ///|
@@ -187,17 +168,25 @@ pub fn Database::read_original_journal_batch(
   base_bytes : Int64,
   slot_bytes : Int64,
 ) -> Result[NativeJournalBatchResult, NativeSqliteIssue] {
-  if targets.length() > 32 || guards.length() > 32 || maximum < 0L {
+  if targets.length() > @batch.BATCH_SLOTS ||
+    guards.length() > @batch.BATCH_SLOTS ||
+    maximum < 0L ||
+    base_bytes < 0L ||
+    base_bytes > 2147483647L ||
+    slot_bytes < 0L ||
+    slot_bytes > 2147483647L {
     return Err(InvalidLimit)
   }
   self.with_original_store_sql(true, fn() {
+    let sql = @utf8.encode(@batch.select(targets.length(), guards.length()))
     let setup = journal_batch_prepare_ffi(
       self,
-      targets.length(),
-      guards.length(),
-      maximum,
+      sql,
+      sql.length(),
+      1 + 3 * targets.length() + 4 * guards.length(),
       base_bytes,
       slot_bytes,
+      maximum,
     )
     if setup != 0 {
       return Err(operation_issue(self, setup))
