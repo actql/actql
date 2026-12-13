@@ -16,8 +16,7 @@ type Ledger = ReceiptOptions['ledger'] & Readonly<{currentAdmitted(locator: stri
 type ApplyOptions = Parameters<typeof applyCapturedEffectSet>[0] | Parameters<typeof applyRecoveredEffectSet>[0];
 type ApplyRuntime = ApplyOptions['moon'] & Readonly<{
   strategyEffectPreviewSemanticCid(preview: unknown): unknown;
-  clientCompleteEffectRunPublication(progress: Progress, issue: () => Promise<IssuedSet>,
-    publish: (issuedSet: IssuedSet) => Promise<CompletedPublication>): Promise<PublicationResult>;
+  clientCompleteEffectRunPublication: NodeEffectRunPublication;
 }>;
 type ApplicationControl = Readonly<{
   logicalItemLocatorCid(locator: unknown): string;
@@ -49,12 +48,13 @@ type CompletionOptions = Readonly<{
   beforeDispatch?: () => SynchronousRuntimeData;
 }>;
 type Progress = Readonly<{status?: string; dispatched: number}> & Readonly<Record<string, unknown>>;
-type CompletedPublication = Awaited<ReturnType<typeof publishCompletedEffectfulRun>>;
-type PublicationResult =
-  | Readonly<{status: 'waiting'; progress: Progress}>
-  | Readonly<{status: 'published'; progress: Progress; issuedSet: IssuedSet; completed: CompletedPublication}>
-  | Readonly<{status: 'needs_reconciliation'; progress: Progress; issuedSet: IssuedSet}>
-  | Readonly<{status: 'failed'; progress: Progress; issuedSet: IssuedSet}>;
+export type NodeEffectRunPublication = <InputProgress extends Readonly<{status?: string}>, Receipt, Completed>(
+  progress: InputProgress, issue: () => Promise<Receipt>, publish: (issuedSet: Receipt) => Promise<Completed>,
+) => Promise<
+  | Readonly<{status: 'waiting'; progress: InputProgress}>
+  | Readonly<{status: 'published'; progress: InputProgress; issuedSet: Receipt; completed: Completed}>
+  | Readonly<{status: 'needs_reconciliation'; progress: InputProgress; issuedSet: Receipt}>
+  | Readonly<{status: 'failed'; progress: InputProgress; issuedSet: Receipt}>>;
 type ThenField = Readonly<{then?: unknown}>;
 
 const fail: () => never = () => {
