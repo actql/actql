@@ -944,7 +944,7 @@ export async function observeNativeRuntimeVerification({
     .filter(line => line.startsWith('ACTQL_NATIVE_PHASE '))
     .map(line => JSON.parse(line.slice('ACTQL_NATIVE_PHASE '.length)) as NativePhase)
     .find(phase => phase.tag === 31)?.begins;
-  const check = ['check', 'values.json', '--json'];
+  const check = ['check', 'values.json', '--format', 'json', '--json'];
   await writeFile(join(project, 'values.json'), crossJoinDocument, {mode: 0o600});
   const cold = hashSpans(await run(['adopt', '--initialize-signing', '--json']));
   assert(cold !== undefined && cold > 2);
