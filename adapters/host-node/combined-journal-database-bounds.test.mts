@@ -298,3 +298,48 @@ test('closing the combined primary does not acknowledge the separate observation
   }
   scratch.passed();
 });
+
+test('combined Journal Current refusal precedes row and argument access without creating read debt', async () => {
+  const {scratch, path} = await fixture();
+  const refusal = new Error('OriginalJournalCurrentRefused');
+  let allowed = true, reads = 0;
+  const original = openCombinedSqliteTestJournal(path, {maxDatabaseBytes: oneMiB,
+    primaryCurrent() {if (!allowed) throw refusal;},
+    primarySqlLimits: limits, primaryExecutionLimits: executionLimits, maxWalFrames: 200000});
+  const target = {kind: 'key' as const, get key() {
+    reads++;
+    return {namespace: 'client_runs', key: 'missing'};
+  }};
+  try {
+    for (let index = 0; index < 32; index++) {
+      assert.equal(original.store.read(rows => rows.observe(target)), undefined);
+    }
+    const before = reads;
+    allowed = false;
+    assert.throws(() => original.store.read(rows => rows.observe(target)),
+      cause => cause === refusal);
+    assert.throws(() => original.store.write(() => assert.fail('the revoked write lent rows')),
+      cause => cause === refusal);
+    assert.equal(reads, before);
+    allowed = true;
+    assert.equal(original.store.read(rows => rows.observe(target)), undefined);
+    assert(reads > before);
+  } finally {original.close();}
+  scratch.passed();
+});
+
+test('invalid selected SQL operation limits create no combined Journal file', async () => {
+  const {scratch, path} = await fixture();
+  const selected = {maxDatabaseBytes: oneMiB,
+    primarySqlLimits: limits, primaryExecutionLimits: executionLimits, maxWalFrames: 200000};
+  for (const invalid of [{...selected, primaryCurrent: 0},
+    {...selected, primarySqlLimits: {...limits, maxCalls: 1}},
+    {...selected, primaryExecutionLimits: {...executionLimits, maxStatementCalls: 1}},
+    {primaryExecutionLimits: executionLimits}]) {
+    assert.throws(() => openCombinedSqliteTestJournal(path,
+      invalid as Parameters<typeof openCombinedSqliteTestJournal>[1]),
+    {code: 'InvalidClientRequestJournalConfiguration'});
+    assert.equal(existsSync(path), false);
+  }
+  scratch.passed();
+});
