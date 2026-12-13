@@ -41,5 +41,18 @@ fn main {
     "extent": Json::string(extent),
     "bodies": Json::string(bodies),
   })
+  fields["reservation"] = Json::object({
+    "readReservation": Json::string(@batch.SQLITE_READ_RESERVATION),
+    "readCapacityUsage": Json::string(@batch.SQLITE_READ_CAPACITY_USAGE),
+    "readStoreUsage": Json::string(@batch.SQLITE_READ_STORE_USAGE),
+    "insertStoreUsage": Json::string(@batch.SQLITE_INSERT_STORE_USAGE),
+    "insertReservation": Json::string(@batch.SQLITE_INSERT_RESERVATION),
+    "replaceReservation": Json::string(@batch.SQLITE_REPLACE_RESERVATION),
+    "deleteReservation": Json::string(@batch.SQLITE_DELETE_RESERVATION),
+    "insertCapacityUsage": Json::string(@batch.SQLITE_INSERT_CAPACITY_USAGE),
+    "replaceCapacityUsage": Json::string(@batch.SQLITE_REPLACE_CAPACITY_USAGE),
+    "deleteCapacityUsage": Json::string(@batch.SQLITE_DELETE_CAPACITY_USAGE),
+    "replaceStoreUsage": Json::string(@batch.SQLITE_REPLACE_STORE_USAGE),
+  })
   println(roster.stringify())
 }

@@ -3,5 +3,6 @@ supported_targets = "js"
 pkgtype(kind: "foreign_library")
 
 import {
+  "actql/actql/capacity_arithmetic" @arithmetic,
   "actql/actql/sqlite_journal_batch" @batch,
 }

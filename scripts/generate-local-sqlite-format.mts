@@ -97,6 +97,7 @@ const moon = process.env.ACTQL_MOON ?? (process.env.MOON_HOME ? join(process.env
 const roster: {
   readonly namespaces: readonly {readonly name: string; readonly formatBinding?: string}[];
   readonly nativeBootstrap: readonly string[];
+  readonly reservation: Readonly<Record<'readReservation' | 'readCapacityUsage' | 'readStoreUsage' | 'insertStoreUsage' | 'insertReservation' | 'replaceReservation' | 'deleteReservation' | 'insertCapacityUsage' | 'replaceCapacityUsage' | 'deleteCapacityUsage' | 'replaceStoreUsage', string>>;
   readonly checkpointLinkedPage: Readonly<{extent: string; bodies: string}>;
   readonly recordPoint: Readonly<Record<'observeRecord' | 'observeSingletonRecord' |
     'copyExactRecord' | 'copyExactSingletonRecord' | 'observeNextRecord' | 'copyExactNextRecord' | 'matchExactRecord', string>>;
@@ -178,10 +179,7 @@ const recordKey = keyPredicate(definition.keyColumns.records);
 const sameRecord = recordKey + ' AND revision = ?3 AND length(body) = length(?4) AND body = ?4';
 const replaceExactRecord = 'UPDATE main.actql_records SET revision = ?5, body = ?6 WHERE ' +
   sameRecord + ' AND revision < ?5';
-const capacityKey = keyPredicate(definition.keyColumns.capacity);
 const claimKey = keyPredicate(definition.keyColumns.claims);
-const capacityUsageKey = keyPredicate(definition.keyColumns.capacityUsage);
-const storeUsageKey = keyPredicate(definition.keyColumns.storeUsage);
 const insertRecord = 'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3)';
 const {runDefinition, readEvidenceRequest} = definition.selector;
 const storage = {
@@ -213,22 +211,17 @@ const storage = {
   readEvidenceForRequest: 'SELECT length(body) FROM main.actql_records ' +
     'INDEXED BY actql_client_read_evidence_request WHERE ' +
     `namespace = '${readEvidenceRequest.namespace}' AND (${readEvidenceRequest.expression}) = ?1 COLLATE BINARY LIMIT ?2`,
-  readReservation: 'SELECT reserved_bytes, reserved_objects FROM main.actql_capacity WHERE ' + capacityKey,
-  readCapacityUsage: 'SELECT reservations, reserved_bytes, reserved_objects FROM main.actql_capacity_usage WHERE ' + capacityUsageKey,
-  readStoreUsage: 'SELECT reservations, records, payload_bytes FROM main.actql_store_usage WHERE ' + storeUsageKey,
-  insertStoreUsage: 'INSERT INTO main.actql_store_usage(singleton, reservations, records, payload_bytes) VALUES (?1, ?2, ?3, ?4)',
-  insertReservation: 'INSERT INTO main.actql_capacity(namespace, reservation_key, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)',
-  replaceReservation: 'UPDATE main.actql_capacity SET reserved_bytes = ?5, reserved_objects = ?6 WHERE ' +
-    capacityKey + ' AND reserved_bytes = ?3 AND reserved_objects = ?4',
-  deleteReservation: 'DELETE FROM main.actql_capacity WHERE ' +
-    capacityKey + ' AND reserved_bytes = ?3 AND reserved_objects = ?4',
-  insertCapacityUsage: 'INSERT INTO main.actql_capacity_usage(namespace, reservations, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)',
-  replaceCapacityUsage: 'UPDATE main.actql_capacity_usage SET reservations = ?5, reserved_bytes = ?6, reserved_objects = ?7 WHERE ' +
-    capacityUsageKey + ' AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4',
-  deleteCapacityUsage: 'DELETE FROM main.actql_capacity_usage WHERE ' +
-    capacityUsageKey + ' AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4',
-  replaceStoreUsage: 'UPDATE main.actql_store_usage SET reservations = ?5, records = ?6, payload_bytes = ?7 WHERE ' +
-    storeUsageKey + ' AND reservations = ?2 AND records IS ?3 AND payload_bytes IS ?4',
+  readReservation: roster.reservation.readReservation,
+  readCapacityUsage: roster.reservation.readCapacityUsage,
+  readStoreUsage: roster.reservation.readStoreUsage,
+  insertStoreUsage: roster.reservation.insertStoreUsage,
+  insertReservation: roster.reservation.insertReservation,
+  replaceReservation: roster.reservation.replaceReservation,
+  deleteReservation: roster.reservation.deleteReservation,
+  insertCapacityUsage: roster.reservation.insertCapacityUsage,
+  replaceCapacityUsage: roster.reservation.replaceCapacityUsage,
+  deleteCapacityUsage: roster.reservation.deleteCapacityUsage,
+  replaceStoreUsage: roster.reservation.replaceStoreUsage,
   readClaim: 'SELECT ordinal FROM main.actql_claims WHERE ' + claimKey,
   readLastClaim: 'SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 ORDER BY ordinal DESC LIMIT 1',
   insertClaim: 'INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)',

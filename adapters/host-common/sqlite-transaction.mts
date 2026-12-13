@@ -40,6 +40,23 @@ export type NodeSqliteReadTarget = 'key' | 'singleton' | 'after';
 export type NodeSqliteExactRecord = Readonly<{
   key: Readonly<{namespace: string; key: string}>; revision: bigint; body: Uint8Array;
 }>;
+export type NodeSqliteCapacity = Readonly<{bytes: bigint; objects: bigint}>;
+export type NodeSqliteNamespaceUsage = NodeSqliteCapacity & Readonly<{reservations: bigint}>;
+export type NodeSqliteStoreUsage = Readonly<{reservations: bigint}> & (
+  | Readonly<{records: bigint; payloadBytes: bigint}>
+  | Readonly<{records: null; payloadBytes: null}>
+);
+type ReservationWrite = 'insertReservation' | 'replaceReservation' | 'deleteReservation' |
+  'insertNamespace' | 'replaceNamespace' | 'deleteNamespace' | 'insertStore' | 'replaceStore';
+type NodeSqliteReservationAccess = Readonly<{
+  reservation(namespace: string, key: string): NodeSqliteCapacity | undefined;
+  namespaceUsage(namespace: string): NodeSqliteNamespaceUsage | undefined;
+  storeUsage(singleton: bigint): NodeSqliteStoreUsage | undefined;
+  write(operation: ReservationWrite, operands: readonly (string | bigint | null)[]): void;
+  advanceKeyed(namespace: string, key: string, prior: NodeSqliteCapacity | undefined, next: NodeSqliteCapacity,
+    maximum: bigint, current: () => void, fail: () => never): void;
+  applyNamespace(namespace: string, prior: NodeSqliteNamespaceUsage | undefined, next: NodeSqliteNamespaceUsage): void;
+}>;
 export type NodeSqliteRecordBindings = Readonly<{
   observe(scope: object, namespace: string, key: string, target: NodeSqliteReadTarget): NodeSqliteRecordHeader | undefined;
   copy(scope: object, namespace: string, key: string, target: NodeSqliteReadTarget, header: NodeSqliteRecordHeader): Uint8Array;
@@ -71,6 +88,9 @@ type NodeSqliteRuntime = Readonly<{
   clientMatchNodeSqliteExactRows(database: LocalSqlitePointConnection, rows: readonly NodeSqliteExactRecord[]): boolean;
   clientReadNodeSqliteSingleton(database: LocalSqlitePointConnection, namespace: string, key: string,
     maxBodyBytes: bigint, admit: (revision: bigint, bytes: bigint) => boolean, fail: () => never): Uint8Array;
+  clientBindNodeSqliteReservations(database: LocalSqliteConnection): NodeSqliteReservationAccess;
+  clientPrepareNodeSqliteStoreUsage(database: LocalSqlitePointConnection):
+    (singleton: bigint, fail: () => never) => NodeSqliteStoreUsage | undefined;
 }>;
 type Close = () => unknown;
 type CleanupIssue = Readonly<{owner: string; error: unknown}>;
@@ -122,6 +142,16 @@ export function readNodeSqliteSingleton(database: LocalSqlitePointConnection, na
   maxBodyBytes: bigint, admit: (revision: bigint, bytes: bigint) => boolean, fail: () => never) {
   ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
   return ownerRuntime.clientReadNodeSqliteSingleton(database, namespace, key, maxBodyBytes, admit, fail);
+}
+
+export function bindNodeSqliteReservations(database: LocalSqliteConnection) {
+  ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return ownerRuntime.clientBindNodeSqliteReservations(database);
+}
+
+export function prepareNodeSqliteStoreUsage(database: LocalSqlitePointConnection) {
+  ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return ownerRuntime.clientPrepareNodeSqliteStoreUsage(database);
 }
 
 export function createSqliteTransaction(database: TransactionDatabase, prefix: string) {

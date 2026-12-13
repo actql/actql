@@ -1,6 +1,8 @@
 import type {SQLOutputValue} from 'node:sqlite';
-import {bindNodeSqliteRecordPoints, type NodeSqliteExactRecord, type NodeSqliteReadTarget, type NodeSqliteRecordHeader, type NodeSqliteRecordLoan,
-  type NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
+import {bindNodeSqliteRecordPoints, bindNodeSqliteReservations, prepareNodeSqliteStoreUsage, type NodeSqliteCapacity,
+  type NodeSqliteExactRecord, type NodeSqliteNamespaceUsage, type NodeSqliteReadTarget, type NodeSqliteRecordHeader,
+  type NodeSqliteRecordLoan, type NodeSqliteRecordWriteLoan, type NodeSqliteStoreUsage}
+  from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import type {LocalSqliteStoreRole} from './local-sqlite-format-inspection.mjs';
 
@@ -48,13 +50,10 @@ type RecordKey = Readonly<{namespace: string; key: string}>;
 type ReadTarget = Readonly<{kind: NodeSqliteReadTarget; key: RecordKey}>;
 type RecordHeader = NodeSqliteRecordHeader;
 type ExactRecord = NodeSqliteExactRecord;
-type Capacity = Readonly<{bytes: bigint; objects: bigint}>;
-type NamespaceUsage = Capacity & Readonly<{reservations: bigint}>;
+type Capacity = NodeSqliteCapacity;
+type NamespaceUsage = NodeSqliteNamespaceUsage;
 type PublicationEvidenceInventory = Readonly<{rows: bigint; bodyBytes: bigint}>;
-type StoreUsage = Readonly<{reservations: bigint}> & (
-  | Readonly<{records: bigint; payloadBytes: bigint}>
-  | Readonly<{records: null; payloadBytes: null}>
-);
+type StoreUsage = NodeSqliteStoreUsage;
 
 function requireOneChange(statement: LocalSqliteStatement, ...values: LocalSqliteOperand[]) {
   if (statement.run(...values).changes !== 1) throw new Error('LocalSqliteRecordWriteNotApplied');
@@ -70,16 +69,8 @@ function nonnegative(value: unknown, fail = usageUnavailable): bigint {
 }
 
 export function prepareLocalSqliteStoreUsage(database: LocalSqlitePointConnection) {
-  const statement = database.prepare(format.readStoreUsage);
-  statement.setReadBigInts(true);
-  return (singleton: bigint, fail = usageUnavailable): StoreUsage | undefined => {
-    const row = statement.get(singleton);
-    if (row === undefined) return undefined;
-    const reservations = nonnegative(row.reservations, fail);
-    return row.records === null && row.payload_bytes === null
-      ? {reservations, records: null, payloadBytes: null}
-      : {reservations, records: nonnegative(row.records, fail), payloadBytes: nonnegative(row.payload_bytes, fail)};
-  };
+  const read = prepareNodeSqliteStoreUsage(database);
+  return (singleton: bigint, fail = usageUnavailable) => read(singleton, fail);
 }
 
 // The caller owns the original connection and selects each physical transaction.
@@ -108,17 +99,7 @@ export function prepareLocalSqliteRecordRows(
   const replaceRecord = database.prepare(format.replaceRecord);
   const insertRecordIfAbsent = database.prepare(format.insertRecordIfAbsent);
   const removeExactRecord = database.prepare(format.removeExactRecord);
-  const readReservation = numberRows(format.readReservation);
-  const readCapacityUsage = numberRows(format.readCapacityUsage);
-  const readStoreUsage = prepareLocalSqliteStoreUsage(database);
-  const insertStoreUsage = database.prepare(format.insertStoreUsage);
-  const insertReservation = database.prepare(format.insertReservation);
-  const updateReservation = database.prepare(format.replaceReservation);
-  const deleteReservation = database.prepare(format.deleteReservation);
-  const insertCapacityUsage = database.prepare(format.insertCapacityUsage);
-  const updateCapacityUsage = database.prepare(format.replaceCapacityUsage);
-  const deleteCapacityUsage = database.prepare(format.deleteCapacityUsage);
-  const updateStoreUsage = database.prepare(format.replaceStoreUsage);
+  const capacity = bindNodeSqliteReservations(database);
   const readClaim = numberRows(format.readClaim);
   const readLastClaim = numberRows(format.readLastClaim);
   const insertClaim = database.prepare(format.insertClaim);
@@ -173,21 +154,15 @@ export function prepareLocalSqliteRecordRows(
     },
     reservation(key: RecordKey): Capacity | undefined {
       current(this);
-      const row = readReservation.get(key.namespace, key.key);
-      return row === undefined ? undefined :
-        {bytes: nonnegative(row.reserved_bytes), objects: nonnegative(row.reserved_objects)};
+      return capacity.reservation(key.namespace, key.key);
     },
     namespaceUsage(namespace: string): NamespaceUsage | undefined {
       current(this);
-      const row = readCapacityUsage.get(namespace);
-      return row === undefined ? undefined : {
-        reservations: nonnegative(row.reservations),
-        bytes: nonnegative(row.reserved_bytes), objects: nonnegative(row.reserved_objects),
-      };
+      return capacity.namespaceUsage(namespace);
     },
     storeUsage(singleton: bigint): StoreUsage | undefined {
       current(this);
-      return readStoreUsage(singleton);
+      return capacity.storeUsage(singleton);
     },
     readPublicationEvidenceUsage(requestScope: string, limits: PublicationEvidenceInventory): PublicationEvidenceInventory {
       current(this, true);
@@ -212,38 +187,46 @@ export function prepareLocalSqliteRecordRows(
     },
     insertReservation(key: RecordKey, next: Capacity): void {
       current(this, true);
-      requireOneChange(insertReservation, key.namespace, key.key, next.bytes, next.objects);
+      capacity.write('insertReservation', [key.namespace, key.key, next.bytes, next.objects]);
     },
     replaceReservation(key: RecordKey, prior: Capacity, next: Capacity): void {
       current(this, true);
-      requireOneChange(updateReservation, key.namespace, key.key, prior.bytes, prior.objects,
-        next.bytes, next.objects);
+      capacity.write('replaceReservation', [key.namespace, key.key, prior.bytes, prior.objects,
+        next.bytes, next.objects]);
     },
     removeReservation(key: RecordKey, prior: Capacity): void {
       current(this, true);
-      requireOneChange(deleteReservation, key.namespace, key.key, prior.bytes, prior.objects);
+      capacity.write('deleteReservation', [key.namespace, key.key, prior.bytes, prior.objects]);
     },
     insertNamespaceUsage(namespace: string, next: NamespaceUsage): void {
       current(this, true);
-      requireOneChange(insertCapacityUsage, namespace, next.reservations, next.bytes, next.objects);
+      capacity.write('insertNamespace', [namespace, next.reservations, next.bytes, next.objects]);
     },
     replaceNamespaceUsage(namespace: string, prior: NamespaceUsage, next: NamespaceUsage): void {
       current(this, true);
-      requireOneChange(updateCapacityUsage, namespace, prior.reservations, prior.bytes, prior.objects,
-        next.reservations, next.bytes, next.objects);
+      capacity.write('replaceNamespace', [namespace, prior.reservations, prior.bytes, prior.objects,
+        next.reservations, next.bytes, next.objects]);
     },
     removeNamespaceUsage(namespace: string, prior: NamespaceUsage): void {
       current(this, true);
-      requireOneChange(deleteCapacityUsage, namespace, prior.reservations, prior.bytes, prior.objects);
+      capacity.write('deleteNamespace', [namespace, prior.reservations, prior.bytes, prior.objects]);
     },
     insertStoreUsage(singleton: bigint, next: StoreUsage): void {
       current(this, true);
-      requireOneChange(insertStoreUsage, singleton, next.reservations, next.records, next.payloadBytes);
+      capacity.write('insertStore', [singleton, next.reservations, next.records, next.payloadBytes]);
     },
     replaceStoreUsage(singleton: bigint, prior: StoreUsage, next: StoreUsage): void {
       current(this, true);
-      requireOneChange(updateStoreUsage, singleton, prior.reservations, prior.records, prior.payloadBytes,
-        next.reservations, next.records, next.payloadBytes);
+      capacity.write('replaceStore', [singleton, prior.reservations, prior.records, prior.payloadBytes,
+        next.reservations, next.records, next.payloadBytes]);
+    },
+    advanceKeyedReservation(key: RecordKey, prior: Capacity | undefined, next: Capacity,
+      maximum: bigint, fail: () => never): void {
+      capacity.advanceKeyed(key.namespace, key.key, prior, next, maximum, () => {current(this, true);}, fail);
+    },
+    applyNamespaceUsage(namespace: string, prior: NamespaceUsage | undefined, next: NamespaceUsage): void {
+      current(this, true);
+      capacity.applyNamespace(namespace, prior, next);
     },
     claimOrdinal(key: RecordKey): bigint | undefined {
       current(this);
