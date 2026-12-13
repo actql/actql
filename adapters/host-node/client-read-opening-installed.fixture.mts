@@ -18,7 +18,7 @@ import type {createLocalReadAuthorizations} from './local-result-authorization.m
 import type {createClientHttpHandler} from './client-http.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
   completion?: 'commit' | 'fail' | 'lost-reply'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
@@ -28,7 +28,7 @@ const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, t
   missingRunRecord?: true;
   unsupportedWrite?: string;
   invalidOperationInput?: {name: string; program: Parameters<Awaited<ReturnType<typeof connect>>['start']>[0]; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
-  output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
+  output: string; ref?: WireRunRef; attemptId?: string; damagedAttemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
 const journalPath = join(hostDirectory, 'state/client.sqlite3');
@@ -665,10 +665,19 @@ try {
     const result = run.result('answer');
     const before = admissions();
     const first = await result.deliveryAttempt(attemptId);
+    let refused;
+    if (damagedAttemptId !== undefined) {
+      assert.notEqual(damagedAttemptId, attemptId);
+      await assert.rejects(result.deliveryAttempt(damagedAttemptId), error => {
+        if (!(error instanceof ClientError)) return false;
+        refused = error.code;
+        return error.code === 'ClientHostFailure';
+      });
+    }
     const second = await result.deliveryAttempt(attemptId);
     assert.deepEqual(admissions(), before);
     await writeFile(output, JSON.stringify({ref: run.ref, status: (await run.status()).status,
-      first, second, admissions: before, counters: {lost, readers, physicalStarts}}));
+      first, second, refused, admissions: before, counters: {lost, readers, physicalStarts}}));
   } else {
     assert(phase !== undefined || completion !== undefined || failedReadCommitLoss ||
       terminator !== undefined || lookupFailures || deliveryObservation);

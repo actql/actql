@@ -385,31 +385,6 @@ test('native END metadata retains original completion across a lost reply before
   assert.equal((await deliverPublishedResult(next)).idempotent,true);
 });
 
-for(const selected of ['record','receipt']) {
-  test(`native END rejects a foreign persisted ${selected} original on its targeted read`,async t=>{
-    const f=await fixture(t,undefined,false);
-    const original=f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,
-      f.root.manifest,f.root.grant,limits);
-    await f.store.beginDeliveryAttempt(original,f.root.streaming);
-    await f.store.appendDeliveryCompletion(f.root.attempt,f.root.receipt,f.root.succeeded);
-    await f.store.close();
-    const database=new DatabaseSync(join(f.directory,'delivery-attempts.sqlite3'));
-    try {
-      if(selected==='record') database.prepare('UPDATE completions SET record_wire=?').run(f.root.streaming.wire);
-      else {
-        const foreign=f.control.issueResultDeliveryReceipt(f.root.index,f.root.manifest,f.root.grant,
-          f.root.attempt,{byteCount:3,sha256:'1'.repeat(64)},limits);
-        database.prepare('UPDATE completions SET receipt_wire=?').run(foreign.wire);
-      }
-    } finally {database.close();}
-    const reopened=await f.reopen();
-    await assert.rejects(selected==='record'
-      ? reopened.latestDeliveryRecord(f.root.attempt.identity)
-      : reopened.readPublicationContract(f.root.receipt.identity,f.root.receipt.name),
-    {code:'InvalidDeliveryAttemptIndex'});
-  });
-}
-
 test('delivery START uses native metadata durability before any row exposure', async t => {
   const f = await fixture(t, undefined, false);
   const {store, root, control, directory, syncs, admissions} = f;

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {createInstalledReadScratch, observeInstalledRead} from './fixtures/installed-read-observation.mjs';
 
 for (const entrance of ['local', 'https']) {
@@ -78,6 +81,59 @@ for (const entrance of ['local', 'https']) {
           ref: original.ref, attemptId: original.attemptId, recordState: restored.first.record.state,
           receiptCid: restored.first.hostReleaseReceipt?.result_delivery_receipt_cid,
           closeRetryConfirmed: original.expectCloseRetry, restartCounts: restored.counters}));
+        scratch.passed();
+        scratch.close();
+      });
+  }
+}
+
+for (const entrance of ['local', 'https']) {
+  for (const part of ['record', 'receipt']) {
+    test(`${entrance}: a foreign saved delivery ${part} does not affect a sibling attempt`,
+      {timeout: 20000}, async () => {
+        const scratch = await createInstalledReadScratch('actql-delivery-originals-', `${entrance} foreign ${part}`);
+        const seeded = await observeInstalledRead(scratch.path, {entrance, terminator: 'rows'}, 'original.json');
+        const {ref, admissions, original, freshAttempt: sibling} = seeded;
+        assert.equal(original.record.state, 'succeeded');
+        assert.equal(sibling.record.state, 'succeeded');
+        assert.equal(admissions.rows.length, 2);
+        assert.notEqual(original.attempt.attempt_id, sibling.attempt.attempt_id);
+        assert.equal(original.attempt.run_definition_cid, sibling.attempt.run_definition_cid);
+        const namespace = part === 'record' ? 'delivery_record_head' : 'publication_contract';
+        const key = attempt => part === 'record' ? attempt.attempt.delivery_attempt_cid
+          : attempt.hostReleaseReceipt.result_delivery_receipt_cid;
+        const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+        const path = join(scratch.path, 'host', stateDirectory, journalDatabaseFile);
+        const select = database => database.prepare(
+          'SELECT revision, body FROM actql_records WHERE namespace = ? AND record_key = ?');
+        const database = new DatabaseSync(path, {allowExtension: false});
+        let edited;
+        try {
+          const saved = select(database).get(namespace, key(original));
+          const foreign = select(database).get(namespace, key(sibling));
+          assert.ok(saved && foreign);
+          assert.notDeepEqual(saved.body, foreign.body);
+          const update = database.prepare(
+            'UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ? AND body = ?');
+          assert.equal(update.run(foreign.body, namespace, key(original), saved.body).changes, 1);
+          edited = {revision: saved.revision, body: foreign.body};
+        } finally {database.close();}
+
+        const reopened = await observeInstalledRead(scratch.path, {entrance, ref,
+          attemptId: sibling.attempt.attempt_id, damagedAttemptId: original.attempt.attempt_id}, 'restart.json');
+        assert.deepEqual(reopened.ref, ref);
+        assert.equal(reopened.status, 'succeeded');
+        assert.equal(reopened.refused, 'ClientHostFailure');
+        assert.deepEqual(reopened.first, sibling);
+        assert.deepEqual(reopened.second, sibling);
+        assert.deepEqual(reopened.admissions, admissions);
+        assert.deepEqual(reopened.counters, {lost: 0, readers: 0, physicalStarts: 0});
+        const readback = new DatabaseSync(path, {readOnly: true, allowExtension: false});
+        try {
+          const saved = select(readback).get(namespace, key(original));
+          assert.equal(saved?.revision, edited.revision);
+          assert.deepEqual(saved?.body, edited.body);
+        } finally {readback.close();}
         scratch.passed();
         scratch.close();
       });
