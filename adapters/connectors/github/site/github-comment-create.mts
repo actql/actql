@@ -1,3 +1,4 @@
+import {acceptedCredentialHttpStatus} from '@actql/client-wire';
 // GitHub's Issue comment creation at the Site, addressed by the Issue's
 // global node ID. Fixed GraphQL documents pass through the typed exchange
 // and credential resource: subject check, `addComment`, then confirmation
@@ -191,7 +192,8 @@ export function projectGitHubCommentConfirmation({moon, request, providerEvidenc
   repository, limits, accepted, observation}: Readonly<{moon: ConfirmationCodec; request: MarkedRequest;
     providerEvidence?: ProviderEvidence; repository: Repository; limits: Limits; accepted: boolean; observation?: Observation}>) {
   const owned = checkLimits(limits);
-  if (!accepted || observation?.statusCode !== 200) return undefined;
+  if (observation === undefined ||
+      !acceptedCredentialHttpStatus(accepted, () => observation.statusCode, false)) return undefined;
   if (!(observation.body instanceof Uint8Array) ||
       providerEvidence?.kind !== 'CreatedComment' ||
       typeof moon?.githubCommentConfirmationJson !== 'function') {

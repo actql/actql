@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {invocationBindingsMatch, invokeScopedCredentialOperation,
@@ -152,7 +153,7 @@ export async function readGcsFileListing(options: ListingOptions) {
     signal.throwIfAborted();
     if (charge === undefined || charge === null) fail('GcsFileListingChargeMissing');
     if (response.body.length > limits.maxPageBytes) fail('GcsFileListingPageBytesExceeded');
-    if (!response.accepted || response.statusCode !== 200) fail('GcsFileListingRejected');
+    if (!acceptedCredentialResponse(response)) fail('GcsFileListingRejected');
     if (!Array.isArray(response.headers) || response.headers.length > 1 ||
         response.headers.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
           pair[0] !== 'content-encoding' || pair[1] !== 'identity')) {

@@ -2,6 +2,8 @@
 package "actql/actql/client_wire_policy/export"
 
 // Values
+pub fn accepted_credential_http_status(Bool, () -> Double, Bool) -> Bool
+
 pub fn admit_attach_reference(WireValue, (WireValue) -> Bool) -> WireValue
 
 pub fn admit_attached_run(WireValue, WireValue, WireValue, (WireValue, WireValue) -> Bool) -> WireValue

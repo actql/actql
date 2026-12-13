@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationContext, ownInvocationAuthorization, invocationBindingsMatch,
   invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
@@ -136,7 +137,7 @@ export async function sendRawHubSpotRecordBatch({moon, originalPortalId,
     const {response: schema, charge: schemaCharge} = await receive(
       HUBSPOT_PROPERTIES_READ_OPERATION, 1,
       `/crm/v3/properties/${segment(objectType)}`, 'GET');
-    if (!schema.accepted || schema.statusCode !== 200) fail('HubSpotWriteSchemaUnavailable');
+    if (!acceptedCredentialResponse(schema)) fail('HubSpotWriteSchemaUnavailable');
     const catalog = checked(provider.hubspotProjectProperties(schema.body, objectType,
       context.limits.maxResponseBytes, context.limits.maxNodes, context.limits.maxDepth,
       context.limits.maxProperties, context.limits.maxNameUnits));

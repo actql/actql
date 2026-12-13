@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Calendar request and checked page meaning only. The shared Host reader owns
 // authentication, accounting, current checks, cancellation and physical cleanup.
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -71,7 +72,7 @@ export function prepareCalendarListPages({moon, names, limits}: ListInput, apply
         headers: [['accept','application/json']], responseHeaders: []};
     },
     decodePage(response: Response, {pageIndex, rowCount}: Progress) {
-      if (!response.accepted || response.statusCode !== 200) fail('CalendarListReadRejected');
+      if (!acceptedCredentialResponse(response)) fail('CalendarListReadRejected');
       const page = checked(provider.calendarProjectCalendarList(response.body,
         bound.maxResponseBytes, bound.maxNodes, bound.maxDepth,
         Math.min(bound.perPage, bound.maxRows - rowCount), bound.maxCursorUnits,
