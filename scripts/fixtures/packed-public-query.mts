@@ -1117,7 +1117,7 @@ DuckDBPreparedStatement.prototype.stream = function(...args: unknown[]) {
   return Reflect.apply(stream, this, args);
 };
 const observe = (directory: string) => () => ({sourceIo, sourceReads, sourceReadSessions,
-  sourceReadCommands, acceptedRuns: journal.counts(directory, true).runs});
+  sourceReadCommands, acceptedRuns: journal.counts(directory).runs});
 // Current Graph acceptance runs in the driver's shared public Host regression:
 // constructor/MATCH/TRAIL, physical snapshot roundtrip and inventory-derived
 // pre-admission refusals. Retired SGA fixtures are not execution coverage.

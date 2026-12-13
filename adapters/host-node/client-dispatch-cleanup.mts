@@ -104,11 +104,7 @@ type BudgetControl = Readonly<{
   runDefinitionRunId: (definition: unknown) => string;
   executionFailureExplanation?: Parameters<typeof publicBudgetFailureMessage>[1];
 }>;
-type CleanupJournal = ReturnType<typeof import('./client-request-journal.mjs').openClientRequestJournal>;
-type CleanupMoon = Parameters<typeof issueInstalledUnpublishedRunState>[0] &
-  Parameters<CleanupJournal['publishRunState']>[2] &
-  Parameters<ReturnType<typeof import('./client-request-journal.mjs').openClientRequestJournal>['lookupRunDefinition']>[1] &
-  Readonly<{
+type CleanupMoon = Parameters<typeof issueInstalledUnpublishedRunState>[0] & Readonly<{
   strategyHostStop: (setup: unknown) => void;
   strategyHostCloseOutputs: (setup: unknown) => void;
   strategyHostUsage: (setup: unknown) => unknown;
@@ -116,18 +112,16 @@ type CleanupMoon = Parameters<typeof issueInstalledUnpublishedRunState>[0] &
   clientProgramPreparationBorrowUsageIsolated?: (holder: unknown, run: unknown) => boolean;
   clientProgramReturnLogicalObservation?: (observation: unknown) => unknown;
 }>;
-type CleanupJournalControl = BudgetControl & Parameters<CleanupJournal['publishRunState']>[3] &
-  Parameters<ReturnType<typeof import('./client-request-journal.mjs').openClientRequestJournal>['lookupRunDefinition']>[2];
-type CleanupPorts<Ref, Frame extends BudgetFrame> = Readonly<{
+type CleanupPorts<Ref, Frame extends BudgetFrame, Moon extends CleanupMoon, Control extends BudgetControl> = Readonly<{
   entries: Map<string, CleanupEntry<Ref>>;
   keyOf: (ref: Ref) => string;
-  moon: CleanupMoon;
+  moon: Moon;
   journal?: Readonly<{
     markPreDispatchFailure: (ref: Ref) => void;
-    lookupRunDefinition: (ref: Ref, moon: CleanupMoon, control: CleanupJournalControl) => Frame | undefined;
-    publishRunState: (frame: Frame, state: PublishedState, moon: CleanupMoon, control: CleanupJournalControl) => void;
+    lookupRunDefinition: (ref: Ref, moon: Moon, control: Control) => Frame | undefined;
+    publishRunState: (frame: Frame, state: PublishedState, moon: Moon, control: Control) => void;
   }>;
-  control: CleanupJournalControl;
+  control: Control;
   now: () => string;
   checkpoints?: Readonly<{releaseAcquisition: (requestId: string) => void}>;
   observation?: Readonly<{emit: (phase: 'cleanup', kind: 'cleanup_completed', detail: Readonly<{
@@ -213,9 +207,10 @@ export async function settleOriginalDispatchExecution(
 
 // This supervisor settles the resources retained by the original dispatch.
 // The supplied stop observer and Journal still own terminal observations.
-export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({entries, keyOf, moon,
+export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame,
+  Moon extends CleanupMoon = CleanupMoon, Control extends BudgetControl = BudgetControl>({entries, keyOf, moon,
   journal, control, now, checkpoints, observation, observeStop, resourceUsage,
-  diagnostic}: CleanupPorts<Ref, Frame>) {
+  diagnostic}: CleanupPorts<Ref, Frame, Moon, Control>) {
   function retirementReady(entry: CleanupEntry<Ref>) {
     return entry.settled && entry.cleanupOwner === undefined &&
         entry.cleanupHandle === undefined && !entry.unresolvedCleanup &&

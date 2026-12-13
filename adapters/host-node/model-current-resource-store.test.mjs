@@ -3,14 +3,14 @@
 // installation, journal current-cut COMMIT or public INFER acceptance.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
-import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
+import {modelStateStoreCustody} from './fixtures/model-state-store-custody.fixture.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 
 const cid = c => `sha256:${c.repeat(64)}`;
@@ -33,15 +33,7 @@ test('same original encrypted Store bytes pass actual parked origin and Resource
       parseBounds.push({...limits});
       return Reflect.apply(actualControl.readModelOriginalResourceDocument, actualControl, [wire, limits]);
     }});
-  const keys = generateKeyPairSync('ed25519');
-  const port = await installRemoteCheckpoints({root, namespaceId: 'scope',
-    authorityScopeCid: cid('3'), ownerPrincipal: 'owner', siteKey: 'local',
-    realizationKey: 'source-free-values', environmentCid: cid('4'), contractControl: control,
-    authorization: {resumeAfterAnswer: false,
-      accountConfiguration: canonicalText({version: 'actql-execution-account-config/0.1', account_id: 'local', entries: []}),
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: 'reviewer',
-        publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-      hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}}});
+  const port = modelStateStoreCustody(root, control);
   // Park remains unresolved: preserve this exact Store/key/ledger as original
   // diagnostic custody, instead of deleting it or claiming successful cleanup.
   t.after(() => port.close());

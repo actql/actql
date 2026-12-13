@@ -47,7 +47,6 @@ import {isClientSubmitRejection, validClientConnection} from '../../packages/cli
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
-import type {openClientRequestJournal} from './client-request-journal.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 // Keep the startup's correspondence check against the original native operations.
 export const assertOriginalHostRequestJournalFacilityCurrent =
@@ -70,9 +69,8 @@ import {borrowNodeContentFirstWriteRetention} from './client-values-first-write.
 import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {physicalContentReadWindowBytes} from '../store-local/publication-store-io.mjs';
 import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
-import {installNodeClientRunStart} from './client-run-start.mjs';
 import {installNodeEffectCompiler} from './client-effect-compiler.mjs';
-import type {Installation as EffectRunInstallationType} from './client-effect-run.mjs';
+import type {EffectDefinitionPreparation, EffectExecutionFacts, EffectResultPolicy} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
 import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
@@ -191,22 +189,16 @@ type DirectSourceCoordinates = readonly [stage: number, input: number, task: num
 type JournalPreparationOriginal = Readonly<{
   root: string; principalId: string; journalDirectory: string; assertCurrent(): void;
 }>;
-type ClientJournal = ReturnType<typeof openClientRequestJournal>;
 type HostRequest<Operation extends keyof WireClientBodyByOperation> = WireClientBodyByOperation[Operation] &
   Readonly<{principalId: string; signal?: AbortSignal}>;
-type RunObservationInput = Readonly<{ref: WireRunRef; principalId: string}>;
-type JournalObservationFrame = Parameters<ClientJournal['lookupRunDefinition']>[3];
-type CancellationDecision = ReturnType<ClientJournal['requestCancellation']>;
-type AcceptedCancellationAttempt = Extract<ReturnType<ClientJournal['recordCancellationAttempt']>, {recorded: boolean}>;
 type RunObservationProjection = Pick<WireRunState, 'status' | 'terminal_error'> & Readonly<{cleanupPending?: boolean}>;
 type WaitWork = {pending: boolean; listeners: Set<() => void>};
 type SubmissionPort = Parameters<typeof installNodeClientSubmission>[0];
 type EmbeddedSubmission = Parameters<SubmissionPort['submit']>[0] & Readonly<{
   preparedProgram: object; updateTargetPreparedOriginal?: Parameters<ReturnType<typeof installUpdateTargetOriginals>['restorePrepared']>[0]; executionProfile?: unknown;
 }>;
-type DispatchInstallation = Parameters<typeof installNodeClientDispatchOwner>[0];
-type DispatchHeld = Parameters<ReturnType<typeof installNodeClientDispatchOwner>['start']>[3];
-type AcquireSource = DispatchInstallation['prepareAcquisition'];
+type DispatchInstallation = Parameters<typeof installNodeValuesClientDispatchOwner>[0];
+type AcquireSource = PrepareDispatchAcquisition;
 type AcquisitionOccurrence = NonNullable<Parameters<AcquireSource>[2]>;
 type AcquisitionReceipt = Awaited<ReturnType<ReturnType<typeof createClientDispatchSourceAcquisition<WireRunRef>>>>;
 type InferSource = Awaited<ReturnType<NonNullable<InferRunInstall['prepareAcquisition']>>>;
@@ -215,7 +207,7 @@ type PreparedAcquisition = Awaited<ReturnType<AcquireSource>> & InferSource & Re
   checkedSource: Readonly<{sourceRef: string}>;
 }>;
 type SourceAccess = Parameters<AcquireSource>[1];
-type DispatchHeldSource = NonNullable<Parameters<ReturnType<typeof installNodeClientDispatchOwner>['start']>[3]>;
+type DispatchHeldSource = NonNullable<Parameters<ReturnType<typeof installNodeValuesClientDispatchOwner>['start']>[3]>;
 type DispatchSourceAdapter = NonNullable<DispatchHeldSource['preparedSources']>[number]['adapter'];
 type BoundAcquisitionAdapter = Pick<DispatchSourceAdapter, 'admitsSource' | 'open'> & Readonly<{
   connectorBindings: readonly Readonly<{connectorId: string; bindingCid: string}>[];
@@ -308,20 +300,14 @@ type OrdinaryModelMaterialArgs = OrdinarySourceArgs<'prepareModelMaterials'>;
 type OrdinaryModelBindingArgs = OrdinarySourceArgs<'prepareModelBinding'>;
 type EffectPlanOptions = Parameters<typeof prepareInstalledEffectManagedPlanRun<SourcePreparationInstallation, PreparationRuntime>>[0];
 type UpdateOriginalInstallation = Parameters<typeof installUpdateTargetOriginals>[0];
-type EffectRunInstallation = EffectRunInstallationType<unknown>;
-type EffectDefinitionPreparation = NonNullable<EffectRunInstallation['prepareDefinition']>;
 type FundedSubmitPreparation = NonNullable<Parameters<typeof installNodeClientProgramPreparation>[0]['getFundedPreparation']>;
 type InstalledSubmitPreparation = ReturnType<typeof installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>>;
 type RestoreSubmitOriginals = Pick<Parameters<typeof installNodeClientProgramPreparation>[0],
   'restoreEffectOriginal' | 'restoreInferOriginal'>;
 type EffectPlanRun = ReturnType<typeof readInstalledEffectManagedPlanRun<SourcePreparationInstallation, PreparationRuntime>>;
 type EffectComputationInput = Parameters<typeof openAcquiredEffectComputation>[0];
-type EffectRecoveryOptions = Parameters<typeof recoverAdmittedEffectRun>[0];
 type RecoveredEffect = Awaited<ReturnType<typeof recoverAdmittedEffectRun>>;
 type LocalCheckpointAnswer = ReturnType<typeof createLocalCheckpointAnswer>;
-type EffectExecute = EffectRunInstallation['execute'];
-type EffectExecutionFacts = Parameters<EffectExecute>[0] &
-  Readonly<{retained?: ReturnType<ClientJournal['lookupRunDefinition']>}>;
 type TargetReadOptions = Parameters<typeof effectTargetReadContinuation>[0];
 type TargetReadFacts = Pick<EffectExecutionFacts,
   'prepared' | 'compilation' | 'ref' | 'runDefinition' | 'updateTargetSelections' | 'assertUpdateSelectionCurrent'>;
@@ -832,8 +818,6 @@ type BootstrapPort = ReturnType<typeof createNodeInProcessClientHost> &
   Readonly<{answerCheckpoint?: LocalCheckpointAnswer}>;
 type InProcessInstall = Parameters<typeof createNodeInProcessClientHost>[0];
 type RestoreInferArguments = Parameters<ReturnType<typeof runtimeCore>['publicationControl']['admitStoredClientInferRunOriginal']>;
-type RunDefinitionProjection = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>['runDefinition'];
-type RunAdmissionReference = Readonly<{ref: WireRunRef; runDefinition?: RunDefinitionProjection}>;
 type AcquisitionInspection = Readonly<{state: 'not_started'} |
   {state: 'completed_retained'; ref: WireRunRef; resultNames: readonly string[]} |
   {state: 'started_unknown'; ref: WireRunRef}>;
@@ -977,9 +961,8 @@ import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation, observationTraceParent,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
 import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet} from './effect-run-apply.mjs';
-import {installLocalHostStore, installNodeClientDispatchOwner, installNodeValuesClientDispatchOwner, installNodeRelationSampleStart, installNodeRelationSampleDebugEntry,
-  observeNodeRunCancellation, cancelNodeRunContinuation,
-  observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
+import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
+  installNodeRelationSampleStart, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
@@ -4488,7 +4471,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     moon.clientProgramEffectAcquisitionCount(prepared) === 0 &&
     (inferSelections.has(prepared as object) ||
       moon.clientProgramEffectSerializationOccurrences(prepared).length !== 0);
-  const effectResultPolicy: NonNullable<EffectRunInstallation['resultPolicyOriginalFor']> = prepared => {
+  const effectResultPolicy: EffectResultPolicy = prepared => {
     if (!needsEffectResultPolicy(prepared)) return undefined;
     if (installedResultDataPolicy === undefined) throw new TypeError('MissingHostResultDataPolicyOriginal');
     return installedResultDataPolicy;
@@ -5282,7 +5265,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const submitted = {intent: original.intent, referenceWire: original.materials.submission_reference, assertCurrent};
       const restore = (prepared: object, compilation: unknown) => updateTargetOriginals.restoreEffectMaterials(
         original.materials.materials_wire, runDefinition, identity, compilation, prepared);
-      const retainedPolicy: NonNullable<EffectRunInstallation['resultPolicyOriginalFor']> = prepared => {
+      const retainedPolicy: EffectResultPolicy = prepared => {
         if (!needsEffectResultPolicy(prepared)) return undefined;
         const policy = runtimeUnboxedReferenceOption(original.result_policy) as
           Readonly<{cid: string; wire: string}> | undefined;

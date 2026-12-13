@@ -20,7 +20,7 @@ const mutations: Mutation[] = [
       `${entrance}: structured Program preparation refusals retain input without a semantic observation`,
       'program-preparation-observation'))},
   {name: 'reference-only lookup acquires original input observation',
-    path: 'adapters/host-node/client-submission.mjs', file: 'adapters/host-node/client-submission.test.mjs',
+    path: 'adapters/host-node/client-submission.mjs', file: 'adapters/host-node/client-check.test.mjs',
     from: "if (!projectsProblem && originalObservation === undefined)\n            return outcome;",
     to: `if (!projectsProblem && originalObservation === undefined) {
       const intent = immutable(JSON.parse(retained.intentWire));

@@ -65,7 +65,7 @@ test "shared cancellation replay and lookup retain immutable outcome without a n
       "namespace-a",
       "cancel-é",
       expected,
-      1024,
+      1,
       Some("different-live-binding"),
       census,
       () => Ok(Some(run)),
@@ -189,22 +189,54 @@ test "shared cancellation terminal current and capacity are distinct from physic
     ..run,
     cancellation_head: Some(cancellation_journal_head_fixture),
   }
-  assert_true(
-    prepare_client_cancellation_journal_append(
-      requested.request,
-      "namespace-a",
-      "cancel-next",
-      20,
-      1,
-      None,
-      () => cancellation_journal_inspect(cancellation_journal_rows()),
-      () => Ok(Some(requested)),
-      value => cancellation_operation_facts(value, 20L),
-      _ => Ok(None),
-      _ => Ok(false),
-      () => true,
+  let exhausted = prepare_client_cancellation_journal_append(
+    requested.request,
+    "namespace-a",
+    "cancel-next",
+    20,
+    1,
+    None,
+    () => cancellation_journal_inspect(cancellation_journal_rows()),
+    () => Ok(Some(requested)),
+    value => cancellation_operation_facts(value, 20L),
+    _ => Ok(None),
+    _ => Ok(false),
+    () => true,
+  )
+  guard exhausted is Err(issue) && issue is CapacityExceeded else {
+    fail("must refuse a new operation at the retained-record limit")
+  }
+  let identity = prepare_client_cancellation_identity(
+    "namespace-a",
+    client_request_authority_scope_cid(requested.request),
+    "cancel-next",
+    requested.definition,
+    20,
+  ).unwrap()
+  guard client_cancellation_rejection_wire(
+      identity, "capacity-invocation", issue,
     )
-    is Err(CapacityExceeded),
+    is Some(wire) else {
+    fail("a capacity refusal has an original attempt outcome")
+  }
+  assert_true(
+    @json.parse(wire)
+    is {
+      "kind": String("refused"),
+      "reason": String("admission_capacity"),
+      "guarantee": String("attempt_uncommitted_unconsumed"),
+      "attemptRef": {
+        "operation": String("cancel"),
+        "attemptId": String("capacity-invocation"),
+        ..
+      },
+      "cancelRef": {
+        "cancelId": String("cancel-next"),
+        "expectedRevision": Number(20.0, ..),
+        ..
+      },
+      ..
+    },
   )
 }
 

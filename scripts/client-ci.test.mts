@@ -144,16 +144,17 @@ test('catalogue compiled projection cannot hide a preceding or selected consumer
   }
 });
 
-test('the original Model HTTP Common suite keeps whole-file coverage after the sole prepared Host and SDK', t => {
+test('the Model HTTP and encrypted response suites run after their shared Host and SDK preparation', t => {
   const steps = jobs.host.steps;
-  const common = 'adapters/host-node/infer-original-http-common.test.mjs';
-  const selected = steps.filter(step => step.run?.split(/\s+/u).includes(common));
+  const suites = ['adapters/host-node/infer-sdk-raw-store.test.mjs',
+    'packages/provider-http/model-port.test.mjs', 'packages/provider-ai-sdk/model-port.test.mjs'];
+  const selected = steps.filter(step => suites.every(suite => step.run?.split(/\s+/u).includes(suite)));
   const [gate] = selected;
   const preparation = steps.find(step => step.id === 'host-runtime-preparation');
   const commands = [
     'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps',
     'node scripts/build-local-node-adapters.mjs --stage-host-model-http-test',
-    'node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- ' + common,
+    'node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- ' + suites.join(' '),
   ];
   const directory = mkdtempSync(join(tmpdir(), 'actql-normal-model-ci-')), bin = join(directory, 'bin');
   t.after(() => rmSync(directory, {recursive: true, force: true})); mkdirSync(bin);
@@ -788,7 +789,7 @@ test('packed Effect target reads keep distinct approval phases and independent p
 
 test('normal distribution executes all original Explanation consumers once after preparation', t => {
   const files = ['client-run-explanation-https.test.mjs', 'client-run-explanation-sdk.test.mjs',
-    'client-original-explanation-journal.test.mjs', 'client-run-explanation.test.mjs']
+    'client-run-explanation.test.mjs']
     .map(file => `adapters/host-node/${file}`);
   const recipe = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
     .scripts['check:distribution-client'].split(' && ');
@@ -807,6 +808,17 @@ test('normal distribution executes all original Explanation consumers once after
   assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
   assert.equal(consumer!['continue-on-error'], undefined);
   assert.deepEqual(consumer!.env!, {...prerequisite.env, ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'});
+  const custody = 'adapters/host-node/client-preparation-custody-public.test.mjs';
+  const callerJob = jobs['client-distribution-callers'];
+  const custodyPreparation = callerJob.steps.find(step => step.id === 'distribution-preparation');
+  const custodySteps = callerJob.steps.filter(step => step.run?.split(/\s+/u).includes(custody));
+  assert.equal(recipe.filter((command: string) => command.split(/\s+/u).includes(custody)).length, 1);
+  assert.equal(custodySteps.length, 1);
+  assert(custodyPreparation && callerJob.steps.indexOf(custodyPreparation) < callerJob.steps.indexOf(custodySteps[0]));
+  assert.equal(custodySteps[0].if, consumer!.if);
+  assert.equal(custodySteps[0]['continue-on-error'], undefined);
+  assert.match(readFileSync(new URL('../' + custody.replace(/\.mjs$/u, '.mts'), import.meta.url), 'utf8'),
+    /test\('cold Explanation refuses foreign Facts and bounds the physical read before copying'/u);
   const directory = mkdtempSync(join(tmpdir(), 'actql-explanation-ci-command-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   writeFileSync(join(directory, 'node'),

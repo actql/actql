@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import type {TestContext} from 'node:test';
-import {boundedPrimarySql, fail, guardJournalCurrentness, snapshotPrimaryExecutionLimits,
+import {boundedPrimarySql, fail, snapshotPrimaryExecutionLimits,
   snapshotPrimarySqlLimits} from './client-request-journal-sql.mjs';
 
 type SqlOwner = ReturnType<typeof boundedPrimarySql>;
@@ -16,16 +16,6 @@ function sqlite(t: TestContext, {retained=1024,sqlBytes=64,entries=4,current=()=
   {maxParameters:4,maxParameterBytes:16,maxResultRows:2},current);
  return {db,owner,close(){db.close();closed=true;owner.retireClosedNativeAliases();}};
 }
-
-test('new original Journal operations remain usable beyond former 4096 lifetime attempts',()=>{
- let active=true,calls=0,current=0,closed=0;
- const original={read(){calls++;return calls;},close(){closed++;}};
- const guarded=guardJournalCurrentness(original,()=>{current++;if(!active)fail('StaleOriginal');});
- for(let i=1;i<=5000;i++)assert.equal(guarded.read(),i);
- assert.equal(guarded.read(),5001);assert.equal(current,5001);
- active=false;assert.throws(()=>guarded.read(),{code:'StaleOriginal'});
- guarded.close();assert.equal(closed,1);assert.equal(calls,5001);
-});
 
 test('real SQLite cached original executes beyond former 65536 lifetime calls without retained growth',t=>{
  const {owner,close}=sqlite(t,{entries:1,retained:18});

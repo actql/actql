@@ -192,31 +192,26 @@ test('request journal counts ignore a stale database outside the observed Host p
   t.after(() => rm(root, {recursive: true, force: true}));
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   await mkdir(join(root, 'state', stateDirectory), {recursive: true});
-  await mkdir(join(root, 'state', 'requests'), {recursive: true});
-  const separate = new DatabaseSync(join(root, 'state', 'requests', 'client-requests.sqlite3'));
+  const unrelated = new DatabaseSync(join(root, 'unrelated.sqlite3'));
   const combined = new DatabaseSync(join(root, 'state', stateDirectory, journalDatabaseFile));
-  t.after(() => { separate.close(); combined.close(); });
-  separate.exec(`
-    CREATE TABLE client_requests(dispatch_reserved, physical_start_reserved,
-      run_definition_cid, authority_scope_cid, run_admission_evidence_json);
-    INSERT INTO client_requests VALUES(1, 0, 'source-run', 'source-scope', '{"sourceInventory":"original"}');
-    CREATE TABLE client_submitted_intents(id);
-    INSERT INTO client_submitted_intents VALUES('source-request');
-    CREATE TABLE client_submitted_intent_custody(issued_count);
-    INSERT INTO client_submitted_intent_custody VALUES(2);
+  t.after(() => { unrelated.close(); combined.close(); });
+  combined.exec(`
+    PRAGMA application_id = ${localSqliteCombinedFormat.applicationId};
+    CREATE TABLE actql_records(namespace, record_key, body);
+    INSERT INTO actql_records VALUES('client_runs', 'run', '{"dispatch_reserved":true,"physical_start_claimed":false}');
+    INSERT INTO actql_records VALUES('client_submitted_intents', 'source-request', '{}');
+    INSERT INTO actql_records VALUES('client_submitted_intent_custody', 'issued', '2');
   `);
 
-  const {counts, keyedAdmissions} = observeSourceRequestJournal(t, join(root, 'state'));
+  const {counts} = observeSourceRequestJournal(t, join(root, 'state'));
+  unrelated.prepare('SELECT 1').get();
   assert.throws(counts, /found none/);
-  assert.throws(keyedAdmissions, /found none/);
-  separate.prepare('SELECT 1').get();
+  combined.prepare('SELECT 1').get();
   assert.deepEqual(counts(), {runs: 1, dispatchReservations: 1, physicalReservations: 0,
     submissions: 1, issuedSubmissions: 2});
-  assert.deepEqual(keyedAdmissions(), [{runDefinitionCid: 'source-run', authorityScopeCid: 'source-scope',
-    admissionEvidence: '{"sourceInventory":"original"}'}]);
-  combined.prepare('SELECT 1').get();
-  assert.throws(counts, /Expected one Source request journal/);
-  assert.throws(keyedAdmissions, /Expected one Source request journal/);
+  unrelated.prepare('SELECT 1').get();
+  assert.deepEqual(counts(), {runs: 1, dispatchReservations: 1, physicalReservations: 0,
+    submissions: 1, issuedSubmissions: 2});
 });
 
 async function localClient(t, configuration, installed = {}) {
@@ -871,6 +866,30 @@ for (const [entrance, open] of Object.entries(entrances)) {
     }
   });
 }
+
+test('reference-only lookup returns original acceptance without diagnostic enrichment', async t => {
+  const client = await submissionObservationClient(t, 'local', configurations.allowed);
+  const submissionRef = client.newSubmission();
+  let original;
+  await assert.rejects(client.startSource('SELECT missing AS n FROM accounts', {format: 'sql', submissionRef}), error => {
+    assert.equal(error.code, 'SubmissionNotAccepted');
+    original = frontierSDK.getSubmissionOutcome(error);
+    assert.equal(original.kind, 'not_accepted');
+    assert.deepEqual(original.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
+    assert.equal(Object.hasOwn(original, 'checkObservation'), false);
+    return true;
+  });
+  const reopened = await client.reopen();
+  let lookup;
+  try {
+    lookup = await reopened.lookupSubmission(submissionRef);
+  } catch (error) {
+    if (error?.code !== 'InvalidClientHostSubmissionOutcome') throw error;
+    assert.fail('[check-mutation:submission-check-lookup-contract] A valid original lookup must match its closed response contract.');
+  }
+  assert.deepEqual(lookup, original, '[check-mutation:submission-check-lookup-contract]');
+  client.assertNoExecution();
+});
 
 for (const [entrance, open] of Object.entries(entrances)) {
   test(`${entrance}: typed Requirement frontiers retain context and ignore presentation order`, async t => {

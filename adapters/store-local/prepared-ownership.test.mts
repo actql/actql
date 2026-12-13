@@ -9,8 +9,7 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHostJournalDirectoryInspector} from '../host-node/host-journal-directory.mjs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody}
-  from '../host-node/client-request-journal.mjs';
+import {openCombinedSqliteTestJournal} from '../host-node/fixtures/combined-sqlite-journal.fixture.mjs';
 import {openLocalPublicationStore, prepareLocalPublicationStoreOwnership,
   assertOriginalPreparedLocalPublicationStoreOwnership,
   closePreparedLocalPublicationStoreOwnership, captureOriginalLocalExecutionOwner} from './publication-store.mjs';
@@ -98,35 +97,45 @@ test('Store preparation propagates the same native consumed-close Unknown withou
   f.scratch.passed();
 });
 
-test('shared prepared exclusion survives Store cleanup until the same native Journal closes', async () => {
+test('shared prepared exclusion survives Store cleanup until the same native Journal closes', async t => {
   const f = await fixture();
+  const path = join(f.scratch.path, 'client.sqlite3');
   const close = DatabaseSync.prototype.close;
   const cause = new Error('OriginalJournalClosePending');
-  let permitted = false, journal;
-  DatabaseSync.prototype.close = function (...args) {
-    if (!permitted) throw cause;
-    return Reflect.apply(close, this, args);
-  };
-  try {journal = openClientRequestJournal(join(f.scratch.path, 'requests'));}
-  finally {DatabaseSync.prototype.close = close;}
+  let permitted = false, refused = 0;
+  const fault = t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
+    if (!permitted && this.isOpen && this.location('main') === path) {
+      refused++;
+      throw cause;
+    }
+    return close.call(this);
+  });
+  const journal = openCombinedSqliteTestJournal(path, {maxDatabaseBytes: 1024 * 1024,
+    primarySqlLimits: {maxPreparedStatements: 1000, maxSqlBytes: 65536, maxTotalSqlBytes: 1024 * 1024},
+    primaryExecutionLimits: {maxParameters: 64, maxParameterBytes: 65536, maxResultRows: 1000},
+    maxWalFrames: 200000});
   const dependency = Object.freeze({status() {
     assert.strictEqual(this, dependency);
-    const observation = observeOriginalClientRequestJournalCustody(journal);
-    return Object.freeze({pending: observation.databaseClosed !== true ||
-      observation.observationDatabaseClosed !== true});
+    return Object.freeze({pending: journal.primary.physicalOriginal !== undefined ||
+      !journal.observation.observationDatabaseClosed});
   }});
-  const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds, dependency);
-  const store = await adopt(f, original);
-  assert.throws(() => journal.close(), error => error === cause);
-  await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-  assertStoreOwnerHeld(f.directory);
-  assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, true);
-  permitted = true;
-  journal.close();
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed, true);
-  assert.equal(await store.close(), true);
-  assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-  assertStoreOwnerAvailable(f.directory);
+  try {
+    const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds, dependency);
+    const store = await adopt(f, original);
+    assert.throws(() => journal.close(), error => error === cause);
+    assert.equal(refused, 1);
+    assert(journal.primary.physicalOriginal);
+    await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
+    assertStoreOwnerHeld(f.directory);
+    assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, true);
+    fault.mock.restore();
+    permitted = true;
+    journal.close();
+    assert.equal(journal.primary.physicalOriginal, undefined);
+    assert.equal(await store.close(), true);
+    assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
+    assertStoreOwnerAvailable(f.directory);
+  } finally {permitted = true; journal.close();}
   f.scratch.passed();
 });
 

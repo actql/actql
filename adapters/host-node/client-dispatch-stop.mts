@@ -1,47 +1,54 @@
 import type {RunCancellationFacts} from '../host-common/runtime-run-state-control.mjs';
-import type {openClientRequestJournal} from './client-request-journal.mjs';
+import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 
-type Journal = ReturnType<typeof openClientRequestJournal>;
-type LookupRun = Journal['lookupRunDefinition'];
-type RunRef = Parameters<LookupRun>[0];
-type RunFrame = NonNullable<ReturnType<LookupRun>>;
+type RunFrame = Readonly<{runDefinition: unknown; cancellationRequested: boolean; physicalCloseConfirmed: boolean}>;
+type RunJournal<Moon, Control, Frame extends RunFrame> = Readonly<{
+  lookupRunDefinition(ref: WireRunRef, moon: Moon, control: Control, frame?: Frame): Frame | undefined;
+  markPhysicalClose(ref: WireRunRef, outcome?: string | null, frame?: Frame): unknown;
+}>;
+type StopControl = Readonly<{
+  runDefinitionRunId(definition: unknown): string;
+  runCancellationConfirmed(facts: RunCancellationFacts): boolean;
+}>;
 type ModelJournal = Readonly<{
   discoverModelCallSets: (selection: Readonly<{runId: string; limit: 1}>) => readonly unknown[];
   modelCancellationFenced?: (runId: string, runDefinitionCid: string) => boolean;
   hasUnresolvedModelCalls: (runId: string) => boolean;
   getRunState?: (runId: string) => Readonly<{status: string}> | undefined;
 }>;
-type RunIdentity = Readonly<{
-  ref: RunRef;
-  journal: Pick<Journal, 'lookupRunDefinition' | 'markPhysicalClose'>;
-  moon: Parameters<LookupRun>[1];
-  control: Parameters<LookupRun>[2];
+type RunIdentity<Moon, Control, Frame extends RunFrame> = Readonly<{
+  ref: WireRunRef;
+  journal: RunJournal<Moon, Control, Frame>;
+  moon: Moon;
+  control: Control;
 }>;
-type StopFacts = RunIdentity & Readonly<{
-  journal: RunIdentity['journal'] & Pick<Journal, 'lookupReconciliationState'> &
-    Partial<Pick<Journal, 'canReinspectRunStopAfterStatePublication' | 'observeStoppedLocalExecutionOwner'>>;
-  store: Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
-  control: RunIdentity['control'] & Readonly<{
-    runDefinitionRunId: (definition: RunFrame['runDefinition']) => string;
-    runCancellationConfirmed: (facts: RunCancellationFacts) => boolean;
+type StopFacts<Moon, Control extends StopControl, Frame extends RunFrame> =
+  RunIdentity<Moon, Control, Frame> & Readonly<{
+    journal: Readonly<{
+      lookupReconciliationState(ref: WireRunRef): unknown;
+      canReinspectRunStopAfterStatePublication?(before: Frame, after: Frame): boolean;
+      observeStoppedLocalExecutionOwner?(ref: WireRunRef, frame: Frame): boolean;
+    }>;
+    store: Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
+    checkpoints?: Readonly<{journal?: ModelJournal}>;
+    cleanupConfirmed?: boolean;
+    physicalStopConfirmed?: boolean;
   }>;
-  checkpoints?: Readonly<{journal?: ModelJournal}>;
-  cleanupConfirmed?: boolean;
-  physicalStopConfirmed?: boolean;
-}>;
-type Continuation = StopFacts & Readonly<{
-  currentDispatchIdle: () => boolean;
-  checkpoints: NonNullable<StopFacts['checkpoints']> & Readonly<{
-    cancelEffectContinuation: (runId: string, runDefinitionCid: string) => boolean;
+type Continuation<Moon, Control extends StopControl, Frame extends RunFrame> =
+  StopFacts<Moon, Control, Frame> & Readonly<{
+    currentDispatchIdle: () => boolean;
+    checkpoints: Readonly<{
+      journal?: ModelJournal;
+      cancelEffectContinuation(runId: string, runDefinitionCid: string): boolean;
+    }>;
   }>;
-}>;
 
 // Terminal observation only, never a send or cancellation permission. The
 // physical owner calls this after confirmed stop and temporary reclamation;
 // restored observers use their persisted physical-close confirmation.
-async function collectNodeRunStop({ref, journal, store,
-  checkpoints, moon, control, cleanupConfirmed, physicalStopConfirmed = false}: StopFacts, originalFrame?: RunFrame) {
+async function collectNodeRunStop<Moon, Control extends StopControl, Frame extends RunFrame>({ref, journal, store,
+  checkpoints, moon, control, cleanupConfirmed, physicalStopConfirmed = false}: StopFacts<Moon, Control, Frame>, originalFrame?: Frame) {
   if (typeof journal?.lookupRunDefinition !== 'function' ||
       typeof journal?.lookupReconciliationState !== 'function') return {cancelled: false};
   const before = originalFrame ?? journal.lookupRunDefinition(ref, moon, control);
@@ -69,8 +76,8 @@ async function collectNodeRunStop({ref, journal, store,
   return {cancelled, publicationCommitted, revisionUnchanged: after === before, frame: after};
 }
 
-export async function observeNodeRunCancellation(facts: StopFacts, originalFrame?: RunFrame):
-    Promise<Awaited<ReturnType<typeof collectNodeRunStop>> | Readonly<{cancelled: false}>> {
+export async function observeNodeRunCancellation<Moon, Control extends StopControl, Frame extends RunFrame>(facts: StopFacts<Moon, Control, Frame>, originalFrame?: Frame):
+    Promise<Awaited<ReturnType<typeof collectNodeRunStop<Moon, Control, Frame>>> | Readonly<{cancelled: false}>> {
   if (typeof facts.journal?.lookupRunDefinition !== 'function' ||
       typeof facts.journal?.lookupReconciliationState !== 'function') return {cancelled: false};
   const before = originalFrame ?? facts.journal.lookupRunDefinition(facts.ref, facts.moon, facts.control);
@@ -85,11 +92,11 @@ export async function observeNodeRunCancellation(facts: StopFacts, originalFrame
   return observation;
 }
 
-export async function confirmNodeRunCancellation(facts: StopFacts) {
+export async function confirmNodeRunCancellation<Moon, Control extends StopControl, Frame extends RunFrame>(facts: StopFacts<Moon, Control, Frame>) {
   return (await observeNodeRunCancellation(facts)).cancelled;
 }
 
-export async function cancelNodeRunContinuation({currentDispatchIdle, ...facts}: Continuation) {
+export async function cancelNodeRunContinuation<Moon, Control extends StopControl, Frame extends RunFrame>({currentDispatchIdle, ...facts}: Continuation<Moon, Control, Frame>) {
   if (typeof currentDispatchIdle !== 'function' || !currentDispatchIdle()) return false;
   const retained = facts.journal.lookupRunDefinition(facts.ref, facts.moon, facts.control);
   // A waiting Checkpoint may be visible before its producer has reclaimed
@@ -107,7 +114,7 @@ export async function cancelNodeRunContinuation({currentDispatchIdle, ...facts}:
     facts.control.runDefinitionRunId(retained.runDefinition), facts.ref.runDefinitionCid);
 }
 
-export async function observeNodeRestoredLocalStop(facts: StopFacts) {
+export async function observeNodeRestoredLocalStop<Moon, Control extends StopControl, Frame extends RunFrame>(facts: StopFacts<Moon, Control, Frame>) {
   // Same-process original stop is an execution observation, not a cleanup
   // acknowledgement or proof that a requested cancellation was honored.
   // Publication/Carrier cleanup remains owned by its actual original APIs.
@@ -131,17 +138,19 @@ export async function observeNodeRestoredLocalStop(facts: StopFacts) {
   throw new Error('ClientRunStopObservationChanged');
 }
 
-export async function observeNodeRestoredModelStop(facts: StopFacts) {
+export async function observeNodeRestoredModelStop<Moon, Control extends StopControl, Frame extends RunFrame>(facts: StopFacts<Moon, Control, Frame>) {
   return observeNodeRunStop(facts, {failureObserved: false});
 }
 
-export function recordNodeRunPhysicalStop({ref, journal, moon, control}: RunIdentity, outcome: Parameters<Journal['markPhysicalClose']>[1]) {
+export function recordNodeRunPhysicalStop<Moon, Control, Frame extends RunFrame>(
+  {ref, journal, moon, control}: RunIdentity<Moon, Control, Frame>, outcome: string | null | undefined,
+) {
   const retained = journal.lookupRunDefinition(ref, moon, control);
   if (retained?.physicalCloseConfirmed === true) return;
   journal.markPhysicalClose(ref, outcome, retained);
 }
 
-export async function observeNodeRunStop(facts: StopFacts, {failureObserved}: Readonly<{failureObserved: boolean}>) {
+export async function observeNodeRunStop<Moon, Control extends StopControl, Frame extends RunFrame>(facts: StopFacts<Moon, Control, Frame>, {failureObserved}: Readonly<{failureObserved: boolean}>) {
   if (facts.physicalStopConfirmed !== true || facts.cleanupConfirmed !== true) return;
   for(let inspection=0;inspection<2;inspection++){
     const before=facts.journal.lookupRunDefinition(facts.ref,facts.moon,facts.control);

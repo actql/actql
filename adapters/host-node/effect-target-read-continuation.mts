@@ -10,7 +10,7 @@ import {EFFECT_TARGET_CONTINUATION, effectTargetReadInventory} from
 import type {EffectTarget as InstalledTarget} from './client-checkpoint-admission-inputs.mjs';
 import type {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
+import type {CheckpointContinuationClaim, CheckpointContinuationJournal} from './client-checkpoints.mjs';
 import type {EffectTarget, ReadTuple} from './effect-target-read-inventory.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -22,10 +22,8 @@ type Admission = NonNullable<Decision['admission']>;
 type Claim = Readonly<Pick<Admission, 'intentId' | 'claimant' | 'generation'> & {
   runId: string; prepareAttemptId?: string | null;
 }>;
-type InstalledJournal = ReturnType<typeof openSqliteCheckpointJournal>;
-type Journal = Pick<InstalledJournal, 'persistCheckpoint' | 'submitResolution'>;
+type Journal = Pick<CheckpointContinuationJournal, 'persistCheckpoint' | 'submitResolution'>;
 type CheckpointInput = Parameters<Journal['persistCheckpoint']>[0];
-type TargetJournal = Journal & Pick<InstalledJournal, 'committedApprovalAt' | 'completeResume'>;
 type TargetGate = Readonly<{
   scopeCid: string; configurationCid?: string; contextCid: string;
   assertCurrent?(): SynchronousRuntimeData;
@@ -66,7 +64,7 @@ type State = {
   decision?: Pick<Decision, 'action' | 'basis'>;
 };
 type Checkpoints = Readonly<{
-  journal: TargetJournal;
+  journal: CheckpointContinuationJournal;
   inspectEffectTargetApprovals(runId: string, runDefinitionCid: string):
     Awaitable<readonly Readonly<{view: CheckpointView; continuation: UncheckedSaved}>[]>;
   effectTargetAuthorization(input: Readonly<{
@@ -210,7 +208,7 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
   if (resume !== undefined) validate(resume.continuation);
   const port = resume === undefined ? journalPort : {...checkpoints!.journal,
     persistCheckpoint: (checkpoint: CheckpointInput) => checkpoints!.journal.completeResume(
-      resume.claim as Parameters<InstalledJournal['completeResume']>[0],
+      resume.claim as CheckpointContinuationClaim,
       {checkpoint}) as ReturnType<Journal['persistCheckpoint']>,
   };
   try {

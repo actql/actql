@@ -19,6 +19,7 @@ export function releaseVectorScalarEnvironment(
 export const releaseVectorScalarFixturePaths = Object.freeze([
   'scripts/fixtures/release-vector-scalar-worker.mjs',
   'scripts/fixtures/packed-vector-scalar-source.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/vector-scalar-installed-source.mjs',
   'scripts/fixtures/vector-scalar-source-input.mjs',
   'scripts/fixtures/public-query-input.mjs',

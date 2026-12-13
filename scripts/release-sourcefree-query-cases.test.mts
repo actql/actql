@@ -62,7 +62,7 @@ test('normal source-free delivery contains its full relative import closure', ()
   };
   const complete = closure(releaseSourcefreeFixturePaths);
   assert.deepEqual(complete.missing, []);
-  assert.equal(complete.seen.size, 17);
+  assert.equal(complete.seen.size, 18);
   assert.deepEqual(closure(releaseSourcefreeFixturePaths.filter(path =>
     !path.endsWith('/in-unnest-source-input.mjs'))).missing,
   [resolve(root, 'scripts/fixtures/in-unnest-source-input.mjs')]);

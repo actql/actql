@@ -75,49 +75,6 @@ const facts = {principalId: 'person', connection: {mode: 'local', owner: 'local'
   ref: {namespaceId: 'local', authorityScopeCid: 'sha256:' + '1'.repeat(64),
     runDefinitionCid: 'sha256:' + '2'.repeat(64)}} as const;
 
-// Execute only this original fixture adapter with explicit issuer/Journal
-// ports. This is not a real Common, durable Journal or ordinary Host test.
-test('cancel fixture publishes its state through the same original Journal frame', () => {
-  const text = readFileSync(new URL('./client-cancel-response-loss.fixture.mjs', import.meta.url), 'utf8');
-  const properties = [...fixtureNodes(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}))]
-    .filter((node): node is Property => namedProperty(node, 'observeRun'));
-  assert.equal(properties.length, 1);
-  const fn = properties[0].value;
-  const original = {runDefinition: {}, resultNames: ['answer'], revision: 12,
-    dispatchReserved: true, preDispatchFailureConfirmed: false,
-    cancellationRequested: false, physicalStartReserved: true, physicalCloseConfirmed: false};
-  const moon = {}, control = {runDefinitionRunId(value: unknown) { assert.equal(value, original.runDefinition); return 'original'; }};
-  const state = Object.freeze({run_id: 'original', status: 'running', result_availability: {}});
-  const cancellation = Object.freeze({revision: 12, cancellation_requested: false, physical_stop: 'unknown'});
-  const failure = new Error('Original Journal publication failure');
-  let publishes = 0, reject = false;
-  const journal = {
-    lookupRunDefinition(ref: unknown, requestControl: unknown, publicationControl: unknown) {
-      assert.equal(ref, facts.ref); assert.equal(requestControl, moon); assert.equal(publicationControl, control);
-      return original;
-    },
-    publishRunState(frame: unknown, observed: typeof state, requestControl: unknown, publicationControl: unknown) {
-      publishes++;
-      assert.equal(frame, original); assert.equal(requestControl, moon); assert.equal(publicationControl, control);
-      assert.equal(Object.hasOwn(observed, 'control'), false, 'The Journal owns the same original control projection');
-      assert.equal(observed.result_availability, state.result_availability);
-      assert.equal(Object.hasOwn(observed, 'revision'), false, 'The Journal alone issues the observation revision');
-      if (reject) throw failure;
-      return JSON.stringify({...observed, control: cancellation, revision: 19});
-    },
-  };
-  const observe = new Function('assert', 'journal', 'moon', 'publicationControl',
-    'issueInstalledUnpublishedRunState', 'issueInstalledRunControlObservation',
-    'return function ' + text.slice(fn.start, fn.end))(assert, journal, moon, control, () => state,
-    () => assert.fail('The fixture must not repeat the Journal control issuer'));
-  const actual = observe({ref: facts.ref});
-  assert.equal(publishes, 1); assert.equal(actual.revision, 19);
-  assert.deepEqual(actual.control, cancellation); assert.equal(Object.isFrozen(actual), true);
-  reject = true;
-  assert.throws(() => observe({ref: facts.ref}), error => error === failure);
-  assert.equal(publishes, 2);
-});
-
 test('public Run observation entry requires its actual Account read exactly once', async () => {
   let calls = 0;
   const authorize = entrance(async value => {

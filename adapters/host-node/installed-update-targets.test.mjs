@@ -3,7 +3,6 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {DatabaseSync} from 'node:sqlite';
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
@@ -20,14 +19,12 @@ import {createInstalledRowEffect, retainInstalledRowEffectAdapter,
   validateInstalledUpdateOwnerSelections} from './installed-row-effect.mjs';
 import {installNodePublicSourcePreparation} from './public-source-preparation.mjs';
 import {fundedClientPreparation, fundedModelMaterialFixture} from './funded-client-preparation.fixture.mjs';
-import {installNodeClientEffectRun} from './fixtures/retired-client-effect-run.fixture.mjs';
 import {readInstalledModelExecution} from './installed-model.mjs';
 import {installUpdateTargetOriginals} from './installed-update-originals.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {assertUpdateTargetSelectionCurrent, assertUpdateTargetSelectionMembersCurrent,
-  createUpdateTargetOriginalShapeControl, updateTargetSelectionsCid, retainUpdateTargetSelection,
+  updateTargetSelectionsCid, retainUpdateTargetSelection,
   originalUpdateTargetSelectionsCid} from './update-target-original-shape.mjs';
 
 const runtimeUrl = process.env.ACTQL_TEST_COMMON_RUNTIME === undefined
@@ -494,164 +491,6 @@ test('plural current retains complete legacy fallback and refuses a partial type
   assert.equal(mixed.counts.credentials + complete.counts.credentials, 0);
 });
 
-test('original submitted intent binds UPDATE evidence after one shape admission', async t => {
-  const f = await fixture(t);
-  const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
-  let journal;
-  try {
-    const owner = originalOwnerFixture(installed);
-    const originalShape = createUpdateTargetOriginalShapeControl(moon);
-    let shapes = 0;
-    journal = openClientRequestJournal(join(f.root, 'intent-evidence'), {
-      updateOriginalControl: Object.freeze({run(...args) {
-        shapes++;
-        return originalShape.run(...args);
-      }}),
-    });
-    const authorityScopeCid = cid('a'), fields = {authorityScopeCid, currentAuthorization: true};
-    const submissionRef = {epoch: journal.issueSubmissionEpoch(fields, moon), nonce: 'one-original-shape'};
-    const text = "SELECT 'id' AS id, 'Ada' AS name |> RESULT updates |> EFFECT UPDATE crm.Account FROM RESULT updates ID id SET (Name = name)";
-    const intent = moon.clientSubmittedIntent(JSON.stringify({kind: 'aql',
-      input: {text, format: 'aql-text'}, parameters: null}), 1048576, 65536, 64);
-    assert.ok(intent);
-    const recorded = journal.recordSubmittedIntent(submissionRef, intent, fields, moon);
-    const identity = moon.clientProgramEffectRequestIdentity(owner.prepared,
-      authorityScopeCid, recorded.requestId, moon.clientProgramSourceFreeInputIntentCid());
-    assert.ok(identity);
-    const allowed = checked(moon.clientProgramIssueAllowedEffectRun(owner.compilation,
-      cid('1'), cid('2'), '2099-01-01T00:00:00.000Z'));
-    const definition = checked(moon.clientProgramIssueEffectRunDefinition(allowed,
-      'intent-update', 'intent-update-run', '2026-10-16T00:00:00.000Z', '2099-01-01T00:00:00.000Z'));
-    const runDefinition = owner.control.admit('run_definition', moon.strategyPublicationContractJson(definition), owner.limits);
-    const original = owner.originals.captureRun({...owner, allowed, definition, identity});
-    const evidence = {
-      prepared: moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunPrepared(allowed)),
-      authorization: moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunAuthorization(allowed)),
-      updateTargetRunOriginal: original,
-    };
-    const accepted = journal.acceptDefinition(identity, {namespaceId: 'intent-update', runDefinition,
-      runAdmissionEvidence: evidence, lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-      submission: {...submissionRef, currentAuthorization: true, intentCid: recorded.intentCid}}, moon, owner.control);
-    assert.equal(shapes, 1, 'Adding the checked intent CID does not re-admit unchanged UPDATE materials');
-    assert.deepEqual(accepted.runAdmissionEvidence, {...evidence, submittedIntentCid: recorded.intentCid});
-    const retained = journal.lookupRunDefinition(accepted.ref, moon, owner.control);
-    assert.equal(shapes, 2, 'A distinct stored observation still admits its actual evidence');
-    assert.deepEqual(retained.runAdmissionEvidence, accepted.runAdmissionEvidence);
-    assert.equal(f.counts.prepares, 0);
-    assert.equal(f.counts.credentials, 0);
-  } finally {journal?.close(); await installed.close();}
-});
-
-async function intentEvidenceCounter(t) {
-  const f = await fixture(t);
-  const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
-  let journal;
-  try {
-    const owner = originalOwnerFixture(installed), originalShape = createUpdateTargetOriginalShapeControl(moon);
-    let shapes = 0;
-    const directory = join(f.root, 'capture-controls');
-    const journalOptions = {updateOriginalControl: Object.freeze({run(...args) {
-      shapes++;
-      return originalShape.run(...args);
-    }})};
-    journal = openClientRequestJournal(directory, journalOptions);
-    const fields = {authorityScopeCid: cid('a'), currentAuthorization: true};
-    const submissionRef = {epoch: journal.issueSubmissionEpoch(fields, moon), nonce: 'captured-evidence'};
-    const text = "SELECT 'id' AS id, 'Ada' AS name |> RESULT updates |> EFFECT UPDATE crm.Account FROM RESULT updates ID id SET (Name = name)";
-    const intent = moon.clientSubmittedIntent(JSON.stringify({kind: 'aql',
-      input: {text, format: 'aql-text'}, parameters: null}), 1048576, 65536, 64);
-    const recorded = journal.recordSubmittedIntent(submissionRef, intent, fields, moon);
-    const identity = moon.clientProgramEffectRequestIdentity(owner.prepared,
-      fields.authorityScopeCid, recorded.requestId, moon.clientProgramSourceFreeInputIntentCid());
-    const allowed = checked(moon.clientProgramIssueAllowedEffectRun(owner.compilation,
-      cid('1'), cid('2'), '2099-01-01T00:00:00.000Z'));
-    const definition = checked(moon.clientProgramIssueEffectRunDefinition(allowed,
-      'capture-control', 'capture-control-run', '2026-10-16T00:00:00.000Z', '2099-01-01T00:00:00.000Z'));
-    const original = owner.originals.captureRun({...owner, allowed, definition, identity});
-    const evidence = {
-      prepared: moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunPrepared(allowed)),
-      authorization: moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunAuthorization(allowed)),
-      updateTargetRunOriginal: original,
-    };
-    const options = {namespaceId: 'capture-control',
-      runDefinition: owner.control.admit('run_definition', moon.strategyPublicationContractJson(definition), owner.limits),
-      runAdmissionEvidence: evidence, lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-      submission: {...submissionRef, currentAuthorization: true, intentCid: recorded.intentCid}};
-    return {owner, evidence, options, directory, recorded,
-      get journal() {return journal;}, get shapes() {return shapes;},
-      accept(overrides = {}) {return journal.acceptDefinition(identity, {...options, ...overrides}, moon, owner.control);},
-      reopenWithLimit(maxRunDefinitionWireBytes) {
-        journal.close();
-        journal = openClientRequestJournal(directory, {...journalOptions, maxRunDefinitionWireBytes});
-      },
-      async close() {journal.close(); await installed.close();},
-    };
-  } catch (error) {journal?.close(); await installed.close(); throw error;}
-}
-
-test('captured UPDATE evidence is local to one acceptance and changed saved bytes refuse', async t => {
-  const f = await intentEvidenceCounter(t);
-  try {
-    const first = f.accept();
-    assert.equal(f.shapes, 1);
-    const second = f.accept();
-    assert.equal(f.shapes, 2, 'A new operation admits its proposed evidence once');
-    assert.deepEqual(second.ref, first.ref);
-    assert.equal(second.inserted, false);
-    const copied = f.accept({runAdmissionEvidence: structuredClone(f.evidence)});
-    assert.equal(f.shapes, 3, 'A copied input also receives its own full admission');
-    assert.deepEqual(copied.runAdmissionEvidence, first.runAdmissionEvidence);
-    const writer = new DatabaseSync(join(f.directory, 'client-requests.sqlite3'));
-    try {
-      writer.prepare('UPDATE client_requests SET run_admission_evidence_json = ?')
-        .run(JSON.stringify({...first.runAdmissionEvidence, prepared: 'changed'}));
-      assert.throws(() => f.accept(), {code: 'ClientRequestJournalCorrupt'});
-      assert.equal(f.shapes, 5, 'Changed selected evidence follows full admission and refuses');
-    } finally {writer.close();}
-  } finally {await f.close();}
-});
-
-test('captured UPDATE evidence uses each input getter once and checks serialized materials', async t => {
-  const f = await intentEvidenceCounter(t);
-  try {
-    let preparedReads = 0;
-    const captured = f.accept({runAdmissionEvidence: {get prepared() {
-      preparedReads++;
-      return f.evidence.prepared;
-    }, authorization: f.evidence.authorization, updateTargetRunOriginal: f.evidence.updateTargetRunOriginal}});
-    assert.equal(preparedReads, 1);
-    assert.equal(captured.runAdmissionEvidence.prepared, f.evidence.prepared);
-    let serializations = 0;
-    const changed = Object.assign(Object.create({toJSON() {
-      serializations++;
-      return {...f.evidence, prepared: 'changed serialized material'};
-    }}), f.evidence);
-    assert.throws(() => f.accept({runAdmissionEvidence: changed}), {code: 'InvalidClientRunAdmissionEvidence'});
-    assert.equal(serializations, 1);
-    const beforeUnknown = f.shapes;
-    assert.throws(() => f.accept({runAdmissionEvidence: {...f.evidence, unknown: true}}),
-      {code: 'InvalidClientRunAdmissionEvidence'});
-    assert.equal(f.shapes, beforeUnknown, 'Unknown fields refuse before material admission');
-  } finally {await f.close();}
-});
-
-test('captured UPDATE intent binding retains its final wire limit and original CID check', async t => {
-  const f = await intentEvidenceCounter(t);
-  try {
-    assert.throws(() => f.accept({runAdmissionEvidence: {...f.evidence, submittedIntentCid: cid('f')}}),
-      {code: 'ClientRequestSubmittedIntentMismatch'});
-    f.reopenWithLimit(Buffer.byteLength(JSON.stringify(f.evidence)));
-    assert.throws(() => f.accept(), error => {
-      assert.equal(error.code, 'ClientRequestAcceptanceUnknown');
-      assert.equal(error.cause?.code, 'InvalidClientRunAdmissionEvidence');
-      return true;
-    }, 'The existing transaction error remains the same; no known-refusal reclassification');
-    const reader = new DatabaseSync(join(f.directory, 'client-requests.sqlite3'), {readOnly: true});
-    try {assert.equal(reader.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);}
-    finally {reader.close();}
-  } finally {await f.close();}
-});
-
 test('actual JSON UPDATE preparation retains the installed selection in its original Run', async t => {
   const f = await fixture(t);
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
@@ -694,14 +533,13 @@ test('actual JSON UPDATE preparation retains the installed selection in its orig
   } finally { await installed.close(); }
 });
 
-test('actual JSON Model UPDATE acceptance saves and restores both originals in the same SQLite Run', async t => {
+test('actual JSON Model UPDATE preparation retains the nominal Model and target selections', async t => {
   const {program, configuration} = await import('../../scripts/fixtures/installed-infer-fixture.mjs');
   const selected = adapter();
   const {installation} = configuration(JSON.parse(selected.environmentWire));
   selected.environmentWire = installation.environmentWire;
   const f = await fixture(t, {main: selected});
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
-  let journal;
   try {
     const environment = admitted(installed.environmentWire);
     const publication = sourceAliasPublication(moon, environment, [], [],
@@ -735,56 +573,13 @@ test('actual JSON Model UPDATE acceptance saves and restores both originals in t
     const limits = {maxWireBytes: 1_000_000, maxNodes: 100_000, maxDepth: 100};
     const originals = installUpdateTargetOriginals({moon, control, installedEffect: installed, limits});
     assert.equal(originals.selectionsOf(prepared)?.length, 1);
-    const policyWire = '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}';
-    const resultPolicy = control.admitSourceFreeResultPolicy({kind: 'data_policy',
-      cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563',
-      wire: policyWire}, limits);
-    const directory = join(f.root, 'model-requests');
-    const options = {updateOriginalControl: createUpdateTargetOriginalShapeControl(moon)};
-    journal = openClientRequestJournal(directory, options);
-    const owner = installNodeClientEffectRun({moon, journal, updateTargetOriginals: originals,
-      authorizeRequest: async () => ({executionContextCid: cid('1'), hostPolicyCid: cid('2'),
-        createdAt: '2026-10-16T00:00:00.000Z', expiresAt: '2099-01-01T00:00:00.000Z'}),
-      authorizeRunStart: async () => false,
-      inferPlanFor: original => { assert.equal(original, prepared); return graph; },
-      resultPolicyOriginalFor: () => resultPolicy,
-      execute: async () => assert.fail('Admission/readback must not execute Provider work'),
-      now: () => '2026-10-16T00:00:00.000Z'});
-    owner.checkSupported(prepared);
-    const captured = owner.capturePreparedOriginal(prepared);
-    assert.equal(typeof captured?.preparedWire, 'string');
-    const handle = await owner.accept({prepared, authorityScopeCid: cid('a'),
-      requestId: 'json-model-update', namespaceId: 'json-model-update', principalId: 'fixture',
-      connection: {}, lookupExpiresAt: '2099-01-01T00:00:00.000Z'});
-    const retained = journal.lookupRunDefinition(handle.ref, moon, control);
-    assert.ok(retained);
-    const evidence = retained.runAdmissionEvidence;
-    assert.equal(typeof evidence.updateTargetRunOriginal?.materialsWire, 'string');
-    assert.equal(typeof evidence.modelOriginalRunWire, 'string');
-    const run = JSON.parse(retained.runDefinition.wire);
-    assert.equal(run.effect_target_selections_cid,
-      originalUpdateTargetSelectionsCid(originals.selectionsOf(prepared)));
-    assert.equal(JSON.parse(evidence.modelOriginalRunWire).runDefinitionWire, retained.runDefinition.wire);
-    const materials = JSON.parse(evidence.updateTargetRunOriginal.materialsWire);
-    assert.equal(typeof materials.infer_execution_contract_json, 'string');
-    assert.equal(materials.infer_execution_contract_cid,
-      installation.executionContracts[0].cid);
-    journal.close();
-    journal = openClientRequestJournal(directory, options);
-    const reopened = journal.lookupOwnedDefinition({namespaceId: 'json-model-update',
-      authorityScopeCid: cid('a'), requestId: 'json-model-update',
-      runDefinitionCid: handle.ref.runDefinitionCid}, moon, control);
-    assert.ok(reopened?.requestIdentity);
-    assert.deepEqual(reopened.runAdmissionEvidence, evidence);
-    assert.equal(reopened.runDefinition.wire, retained.runDefinition.wire);
-    const restored = originals.restoreRun(evidence.updateTargetRunOriginal,
-      reopened.runDefinition, reopened.requestIdentity);
-    restored.assertUpdateSelectionCurrent();
-    assert.equal(originalUpdateTargetSelectionsCid(restored.updateTargetSelections),
-      run.effect_target_selections_cid);
+    assert.ok(graph);
+    const selection = originals.selectionsOf(prepared);
+    assert.equal(selection.length, 1);
+    assert.match(originalUpdateTargetSelectionsCid(selection), /^sha256:[a-f0-9]{64}$/u);
     assert.equal(f.counts.prepares, 0);
     assert.equal(f.counts.credentials, 0);
-  } finally { journal?.close(); await installed.close(); }
+  } finally { await installed.close(); }
 });
 
 test('same physical current uses real typed installation DATA without transporting its immutable wire again', async t => {
@@ -911,7 +706,7 @@ test('actual bound installation repeats complete current checks without generic 
   } finally { await installed.close(); }
 });
 
-test('actual UPDATE Owner saves and restores the original prepared and Run data through the same SQLite journal', async t => {
+test('actual UPDATE Owner restores the exact prepared and Run originals', async t => {
   const f = await fixture(t);
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   try {
@@ -934,29 +729,18 @@ test('actual UPDATE Owner saves and restores the original prepared and Run data 
     const evidence = {prepared: moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunPrepared(allowed)),
       authorization: moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunAuthorization(allowed)),
       updateTargetRunOriginal: original};
-    const directory = join(f.root, 'requests');
-    const configuration = {updateOriginalControl: createUpdateTargetOriginalShapeControl(moon)};
-    let journal = openClientRequestJournal(directory, configuration);
-    try {
-      journal.acceptDefinition(identity, {namespaceId: 'original-update', runDefinition,
-        runAdmissionEvidence: evidence, lookupExpiresAt: '2099-01-01T00:00:00.000Z'}, moon, owner.control);
-      journal.close();
-      journal = openClientRequestJournal(directory, configuration);
-      const retained = journal.lookupOwnedDefinition({namespaceId: 'original-update', authorityScopeCid: cid('a'),
-        requestId: 'original-update-request', runDefinitionCid: runDefinition.identity}, moon, owner.control);
-      assert.ok(retained);
-      assert.deepEqual(retained.runAdmissionEvidence, evidence);
-      const current = owner.originals.validateRun({...owner, evidence: retained.runAdmissionEvidence,
-        runDefinition: retained.runDefinition, identity: retained.requestIdentity});
-      current.assertUpdateSelectionCurrent();
-      const foreign = checked(moon.clientProgramIssueEffectRunDefinition(allowed,
-        'original-update', 'foreign-run', '2026-10-16T00:00:00.000Z', '2099-01-01T00:00:00.000Z'));
-      assert.throws(() => owner.originals.restoreRun(original,
-        owner.control.admit('run_definition', moon.strategyPublicationContractJson(foreign), owner.limits), identity));
-      const body = JSON.parse(original.materialsWire);
-      body.effect_target_selections_json = body.effect_target_selections_json.replace('mapping:crm.account.0.v1', 'mapping:foreign');
-      assert.throws(() => owner.originals.restoreRun({...original, materialsWire: canonicalJson(body)}, runDefinition, identity));
-    } finally { journal.close(); }
+    const current = owner.originals.validateRun({...owner, evidence, runDefinition, identity});
+    current.assertUpdateSelectionCurrent();
+    const admitted = owner.originals.restoreRun(structuredClone(original), runDefinition, identity);
+    assert.equal(originalUpdateTargetSelectionsCid(admitted.updateTargetSelections),
+      originalUpdateTargetSelectionsCid(restored.updateTargetSelections));
+    const foreign = checked(moon.clientProgramIssueEffectRunDefinition(allowed,
+      'original-update', 'foreign-run', '2026-10-16T00:00:00.000Z', '2099-01-01T00:00:00.000Z'));
+    assert.throws(() => owner.originals.restoreRun(original,
+      owner.control.admit('run_definition', moon.strategyPublicationContractJson(foreign), owner.limits), identity));
+    const body = JSON.parse(original.materialsWire);
+    body.effect_target_selections_json = body.effect_target_selections_json.replace('mapping:crm.account.0.v1', 'mapping:foreign');
+    assert.throws(() => owner.originals.restoreRun({...original, materialsWire: canonicalJson(body)}, runDefinition, identity));
     assert.equal(f.counts.prepares, 0);
     assert.equal(f.counts.credentials, 0);
   } finally { await installed.close(); }

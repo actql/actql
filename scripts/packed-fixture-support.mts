@@ -54,11 +54,11 @@ export async function stageShortQueryFixtures({repository, destination}: Fixture
 
 export const packedReadOpeningFixtureInputs = Object.freeze([
   'adapters/host-node/client-read-opening.test.mjs',
-  'adapters/host-node/client-read-opening.fixture.mjs',
+  'adapters/host-node/client-read-opening-installed.fixture.mjs',
   'adapters/host-node/funded-client-preparation.fixture.mjs',
-  'adapters/host-node/client-read-opening-restart.fixture.mjs',
   'adapters/host-node/client-read-run-capacity.test.mjs',
-  'adapters/host-node/client-read-run-capacity.fixture.mjs',
+  'adapters/host-node/client-read-terminator.test.mjs',
+  'adapters/host-node/client-read-reorder.test.mjs',
   'adapters/host-node/fixtures/read-121.program.json',
   'adapters/host-node/fixtures/read-121.expected.json',
   'adapters/host-node/client-values-row-limit.test.mjs',
@@ -116,6 +116,14 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
       /const \{\s*connectEmbeddedLocal,\s*openInstalledRemoteHttpHost\s*\} = await import\('(?:\.\/|(?:\.\.\/)+host-node\/)embedded-local\.mjs'\);/gu,
       "const {connect: connectEmbeddedLocal} = await import('@actql/local-node');\n" +
       "const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');");
+    if (path === 'adapters/host-node/client-read-opening-installed.fixture.mjs') {
+      for (const relativeModule of ['../connectors/local/site/root-payload-reader.mjs',
+        './local-result-authorization.mjs', './in-process-client.mjs']) {
+        const target = pathToFileURL(resolve(installedHost, 'adapters/host-node', relativeModule)).href;
+        text = text.replace("new URL(" + JSON.stringify(relativeModule) + ", import.meta.url)", "new URL(" + JSON.stringify(target) + ")");
+        text = text.replace("new URL('" + relativeModule + "', import.meta.url)", "new URL(" + JSON.stringify(target) + ")");
+      }
+    }
     if (path === 'adapters/host-node/fixtures/installed-owner-cancellation.mjs') {
       // The fixture hooks the installed Host's imports and opens its public Local entry.
       const host = pathToFileURL(join(installedHost, 'adapters/host-node/embedded-local.mjs')).href;

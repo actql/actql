@@ -63,11 +63,6 @@ export const fail: (code: string, cause?: unknown) => never = (code, cause) => {
   throw Object.assign(new Error(code, {cause}), {code});
 };
 export const applyOriginal = Reflect.apply;
-export const operationDescriptors = Object.getOwnPropertyDescriptors;
-const operationDefineProperties = Object.defineProperties;
-export const operationKeys = Reflect.ownKeys;
-const operationFreeze = Object.freeze;
-
 export function snapshotPrimarySqlLimits(value: unknown): SqlLimits | undefined {
   if (value === undefined) return undefined;
   const names = ['maxPreparedStatements', 'maxSqlBytes', 'maxTotalSqlBytes'] as const;
@@ -110,25 +105,6 @@ export function snapshotPrimaryExecutionLimits(value: unknown): ExecutionLimits 
     limits[name] = field.value;
   }
   return Object.freeze(limits);
-}
-
-export function guardJournalCurrentness<Journal extends object>(journal: Journal, assertCurrent?: Current): Journal {
-  if (assertCurrent === undefined) return journal;
-  // Every new operation checks its same installed original. Completed calls
-  // retain no lifetime issuance debt; their own finite input/SQL work remains
-  // bounded at each actual consumer. Cleanup is always reachable below.
-  const enter = () => {assertCurrent();};
-  const descriptors = operationDescriptors(journal);
-  for (const name of operationKeys(descriptors)) {
-    const field = descriptors[name as keyof typeof descriptors], original = field.value;
-    // These are the fixed authored Owner's own methods, not caller DATA.
-    // Cleanup remains reachable without operation/SQL credit or currentness.
-    if (typeof original !== 'function' || name === 'close' || name === 'closeObservationStorage') continue;
-    field.value = name === 'admitOrLookupDefinition'
-      ? async function () { enter(); return applyOriginal(original, journal, arguments); }
-      : function () { enter(); return applyOriginal(original, journal, arguments); };
-  }
-  return operationFreeze(operationDefineProperties({}, descriptors)) as Journal;
 }
 
 // One live WAL support bound for this Journal's two original writable
@@ -756,12 +732,12 @@ export function createJournalObservationConnection(path: string, ensureOpen: () 
   primarySqlLimits: Parameters<typeof boundedPrimarySql>[1] | undefined,
   primaryExecutionLimits: Parameters<typeof boundedPrimarySql>[2],
   walFrames: Parameters<typeof boundedPrimarySql>[4], maxDatabaseBytes: number | undefined,
-  bindOriginals?: (database: Parameters<typeof openClientObservationStorage>[0]) => Readonly<{
-    requestId: NonNullable<Parameters<typeof openClientObservationStorage>[2]>;
-    runId: NonNullable<Parameters<typeof openClientObservationStorage>[2]>;
+  bindOriginals: (database: Parameters<typeof openClientObservationStorage>[0]) => Readonly<{
+    prepareRequest: Parameters<typeof openClientObservationStorage>[2];
+    runId?: ReturnType<Parameters<typeof openClientObservationStorage>[2]>;
   }>) {
   let observationStorage: (ReturnType<typeof openClientObservationStorage> &
-    Readonly<{close(): undefined; runId?: NonNullable<Parameters<typeof openClientObservationStorage>[2]>}>) | undefined;
+    Readonly<{close(): undefined; runId?: ReturnType<Parameters<typeof openClientObservationStorage>[2]>}>) | undefined;
   let observationDatabase: DatabaseSync | undefined;
   let observationSql: ReturnType<typeof boundedPrimarySql> | undefined;
   let observationStorageAttempted = false;
@@ -826,10 +802,10 @@ export function createJournalObservationConnection(path: string, ensureOpen: () 
       boundJournalDatabaseExtent(selectedObservation, maxDatabaseBytes, primaryExecutionLimits, walFrames,
         false, undefined, observationSql?.prepareWalCheckpoint);
       selectedObservation.exec('PRAGMA busy_timeout = 0');
-      const originals = bindOriginals?.(selectedObservation);
+      const originals = bindOriginals(selectedObservation);
       const storage = openClientObservationStorage(selectedObservation,
-        createSqliteTransaction(selectedObservation, 'ClientObservation'), originals?.requestId);
-      observationStorage = Object.freeze({...storage, close: closeObservationStorage, runId: originals?.runId});
+        createSqliteTransaction(selectedObservation, 'ClientObservation'), originals.prepareRequest);
+      observationStorage = Object.freeze({...storage, close: closeObservationStorage, runId: originals.runId});
       return observationStorage;
     },
     get observationAttempted() { return observationStorageAttempted; },

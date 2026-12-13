@@ -5,13 +5,11 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
+import {openCombinedSqliteTestJournal, type CombinedSqliteTestOptions} from './fixtures/combined-sqlite-journal.fixture.mjs';
 import {boundedJournalWalFrames, boundedPrimarySql, createJournalPrimaryConnection}
   from './client-request-journal-sql.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
-import {initializeCheckpointJournal, prepareCheckpointJournalStatements} from './sqlite-checkpoint-journal-storage.mjs';
 
 const defaults = {maxPreparedStatements: 1000,
   maxSqlBytes: 65536, maxTotalSqlBytes: 1024 * 1024};
@@ -38,13 +36,8 @@ test('counted record replacement compares and charges both original BLOBs', () =
   } finally {original.close();}
 });
 
-test('ordered Checkpoint records and originals reopen together after a lost COMMIT reply', async t => {
+test('ordered Checkpoint records and originals reopen together after a lost COMMIT reply', async () => {
   const {scratch} = await fixture();
-  const previous = new DatabaseSync(':memory:');
-  t.after(() => previous.close());
-  initializeCheckpointJournal(previous, createSqliteTransaction(previous, 'CheckpointOrderTest'),
-    code => {throw new Error(code);});
-  const old = prepareCheckpointJournalStatements(previous);
   const at = '2026-10-02T00:00:01.000Z';
   const later = '2026-10-02T00:00:02.000Z';
   const fixtures = [
@@ -77,14 +70,7 @@ test('ordered Checkpoint records and originals reopen together after a lost COMM
           Buffer.from(JSON.stringify([['test_checkpoint_original', cid]])));
       }), {code: 'LocalSqliteStoreCommitOutcomeUnknown'});
     }
-    for (const {kind, time, cid} of fixtures) {
-      const preparation = kind === 'prepare_attempt';
-      if (preparation) old.insertPreparation.run(kind, time, '[]', cid);
-      else old.insertRun.run(kind, 'waiting_checkpoint', time, '[]', cid);
-      old.insertCheckpoint.run(cid, kind, preparation ? null : kind, preparation ? kind : null,
-        '{}', later, '[]', '{}', '', '[]', '', time);
-      write(kind, time, cid);
-    }
+    for (const {kind, time, cid} of fixtures) write(kind, time, cid);
     lost = 'before';
     write('uncommitted', later, 'sha256:' + 'd'.repeat(64));
     assert.equal(commits, 4);
@@ -97,16 +83,20 @@ test('ordered Checkpoint records and originals reopen together after a lost COMM
     const extent = reopened.prepare(readPendingCheckpointExtent);
     const page = reopened.prepare(readPendingCheckpointBodies);
     const [model, effect, preparation] = fixtures;
-    const cursors = [['', ''], [at, preparation.cid], [at.slice(0, -1), effect.cid], [later, model.cid]] as const;
-    for (const [time, cid] of cursors) {
-      const expected = old.pendingPage.all(time, time, cid, 2);
+    const cursors = [
+      {cursor: ['', ''], expected: [preparation, effect]},
+      {cursor: [at, preparation.cid], expected: [effect, model]},
+      {cursor: [at.slice(0, -1), effect.cid], expected: [preparation, effect]},
+      {cursor: [later, model.cid], expected: []},
+    ] as const;
+    for (const {cursor: [time, cid], expected} of cursors) {
       const binding = [scope, cursorKey(time, cid), 2] as const;
       const size = extent.get(...binding);
       const linked = page.all(...binding);
       assert.equal(size?.rows, expected.length);
       assert.equal(size?.owners, expected.length);
       assert.deepEqual(linked.map(row => [row.owner_key, Buffer.from(row.owner_body as Uint8Array).toString()]),
-        expected.map(row => [row.checkpoint_cid, row.checkpoint_id]));
+        expected.map(row => [row.cid, row.kind]));
     }
     const plan = reopened.prepare('EXPLAIN QUERY PLAN ' + readPendingCheckpointBodies).all(scope, '', 101)
       .map(row => row.detail).join('\n');
@@ -133,7 +123,23 @@ type Observation = {
   successfulPreparations: number;
   failPrepare?: Error;
 };
-type Journal = ReturnType<typeof openClientRequestJournal>;
+function openCombinedJournal(path: string, input: CombinedSqliteTestOptions) {
+  const {primary, close} = openCombinedSqliteTestJournal(path, {maxDatabaseBytes: 1024 * 1024,
+    primaryExecutionLimits: {maxParameters: 32, maxParameterBytes: 262144, maxResultRows: 128},
+    maxWalFrames: 200000, ...input});
+  let statement = 0;
+  return {
+    close,
+    prepareRead() {
+      // The statement-budget test deliberately requests a new actual
+      // statement. The ordinary combined point read reuses its statement.
+      return primary.selectedSql!.database.prepare(`SELECT 1 WHERE ? = ? /* distinct retained statement for the combined journal byte budget ${statement++} */`)
+        .get('client_runs', ref.runDefinitionCid);
+    },
+  };
+}
+
+type Journal = ReturnType<typeof openCombinedJournal>;
 
 function observe(action: (state: Observation) => void) {
   const open = DatabaseSync.prototype.open, exec = DatabaseSync.prototype.exec;
@@ -173,7 +179,7 @@ test('retained statement and SQL byte ceilings refuse before another native prep
     observe(state => {
       let journal: Journal | undefined;
       try {
-        assert.throws(() => { journal = openClientRequestJournal(directory + index,
+        assert.throws(() => { journal = openCombinedJournal(directory + index,
           {primarySqlLimits: {...defaults, ...selected}}); },
         {code: 'ClientRequestJournalSqlUnavailable'});
         assert.equal(state.prepared, index === 0 ? 1 : 0);
@@ -189,7 +195,7 @@ for (const [label, replacement] of [['zero', () => 0], ['NaN', () => NaN]] as co
 test(`later byteLength replacement (${label}) cannot bypass the primary aggregate SQL ceiling`, async () => {
   const {scratch, directory} = await fixture();
     observe(state => {
-      const journal = openClientRequestJournal(directory,
+      const journal = openCombinedJournal(directory,
         {primarySqlLimits: {...defaults,
           maxPreparedStatements: 10000, maxTotalSqlBytes: 65536}});
       const byteLength = Buffer.byteLength;
@@ -197,11 +203,11 @@ test(`later byteLength replacement (${label}) cannot bypass the primary aggregat
       try {
         Buffer.byteLength = replacement;
         for (let index = 0; index < 1000; index++) {
-          try { journal.lookupReconciliationState(ref); }
+          try { journal.prepareRead(); }
           catch (cause) { failure = cause; break; }
         }
         nativeCalls = state.calls;
-        try { journal.lookupReconciliationState(ref); } catch { /* Same refusal. */ }
+        try { journal.prepareRead(); } catch { /* Same refusal. */ }
       } finally { Buffer.byteLength = byteLength; journal.close(); }
       assert(failure instanceof Error && 'code' in failure);
       assert.equal(failure.code, 'ClientRequestJournalSqlUnavailable');
@@ -218,13 +224,13 @@ test('actual Journal retains each returned statement within its original populat
   const {scratch, directory} = await fixture();
   observe(state => {
     const primarySqlLimits = {...defaults, maxPreparedStatements: 70};
-    const journal = openClientRequestJournal(directory,
+    const journal = openCombinedJournal(directory,
       {primarySqlLimits});
     primarySqlLimits.maxPreparedStatements = 10000;
     try {
       let accepted = 0;
       for (; accepted < 100; accepted++) {
-        try { assert.equal(journal.lookupReconciliationState(ref), undefined); }
+        try { assert.equal(journal.prepareRead(), undefined); }
         catch (error) {
           assert(error instanceof Error && 'code' in error);
           assert.equal(error.code, 'ClientRequestJournalSqlUnavailable'); break;
@@ -233,7 +239,7 @@ test('actual Journal retains each returned statement within its original populat
       assert.ok(accepted > 0 && accepted < 100);
       assert.equal(state.prepared, 70);
       const before = state.calls;
-      assert.throws(() => journal.lookupReconciliationState(ref),
+      assert.throws(() => journal.prepareRead(),
         {code: 'ClientRequestJournalSqlUnavailable'});
       assert.equal(state.calls, before);
     } finally { journal.close(); }
@@ -245,22 +251,22 @@ test('actual Journal retains each returned statement within its original populat
 test('failed native preparation retains no returned statement and cannot enlarge the retained population', async () => {
   const {scratch, directory} = await fixture();
   observe(state => {
-    const journal = openClientRequestJournal(directory,
+    const journal = openCombinedJournal(directory,
       {primarySqlLimits: {...defaults, maxPreparedStatements: 70}});
     try {
       const cause = new Error('explicit original native prepare failure');
       state.failPrepare = cause;
       const retained = state.successfulPreparations;
       for (let index = 0; index < 80; index++) {
-        assert.throws(() => journal.lookupReconciliationState(ref), error => error === cause);
+        assert.throws(() => journal.prepareRead(), error => error === cause);
       }
       assert.equal(state.successfulPreparations, retained);
       state.failPrepare = undefined;
       while (state.successfulPreparations < 70) {
-        assert.equal(journal.lookupReconciliationState(ref), undefined);
+        assert.equal(journal.prepareRead(), undefined);
       }
       const before = state.calls;
-      assert.throws(() => journal.lookupReconciliationState(ref),
+      assert.throws(() => journal.prepareRead(),
         {code: 'ClientRequestJournalSqlUnavailable'});
       assert.equal(state.calls, before);
     } finally { journal.close(); }
@@ -284,7 +290,7 @@ test('selected primary SQL limits are immutable own DATA and refuse invalid conf
   ].entries()) {
     let journal: Journal | undefined;
     const path = directory + index;
-    try { assert.throws(() => { journal = openClientRequestJournal(path, {primarySqlLimits}); },
+    try { assert.throws(() => { journal = openCombinedJournal(path, {primarySqlLimits}); },
       {code: 'InvalidClientRequestJournalConfiguration'}); }
     finally { journal?.close(); }
     assert.equal(existsSync(path), false);

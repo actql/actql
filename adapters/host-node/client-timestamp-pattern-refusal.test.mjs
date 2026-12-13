@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFile} from 'node:fs/promises';
+import {mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
+import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {createSubmissionDisclosure} from './client-submission.mjs';
 import {checkedRequestProgramPreparation, requestProgramPreparationProblemCode,
   requestProgramPreparationRefusalCode} from './client-program-preparation.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
-
-const common = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
-
 const problemCode = 'ClientProgramTimestampPatternInvalid';
 // An explicit audience-bound report port isolates disclosure from the original
 // typed cause. The actual Request/parser test owns that cause qualification.
@@ -38,98 +39,6 @@ test('timestamp pattern cause uses one original projection and cannot be copied 
   }
 });
 
-function serviceFixture({phase = 'not_accepted', available = true, changeAudience = false,
-  category = problemCode, source: suppliedSource} = {}) {
-  const {error} = originalRefusal(category);
-  error.code = 'ClientProgramRejected'; // The nominal refusal remains invalid input.
-  const scope = {authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'timestamp'};
-  const submissionRef = {epoch: {version: 'actql-submission-epoch/0.1',
-    authorityScopeCid: scope.authorityScopeCid, epochNonce: 'b'.repeat(64),
-    notBefore: 1, expiresAt: 2, authenticator: 'c'.repeat(64)}, nonce: 'original'};
-  const intentCid = 'sha256:' + 'd'.repeat(64), input = Object.freeze({original: 'typed intent'});
-  const source = suppliedSource ?? {kind: 'aql', input: {format: 'sql',
-    text: "SELECT PARSE_TIMESTAMP('%Y', '2026') AS x"}, parameters: null};
-  const body = {principalId: 'original', connection: {}, submissionRef, intentCid, ...source};
-  const wire = JSON.stringify(source), events = [];
-  let retained, authorized = true, preparations = 0, submissions = 0, observations = 0, checks = 0, writes = 0;
-  const sameRef = actual => assert.deepEqual(actual, submissionRef);
-  const service = installNodeClientSubmission({
-    authorizedScope() {
-      if (!authorized) return undefined;
-      return changeAudience && observations > 0 ? {...scope, namespaceId: 'changed'} : scope;
-    },
-    prepareSubmit() {preparations++; if (phase === 'not_accepted') throw error; return {};},
-    submit() {submissions++; throw error;},
-    lookupRequest() {return {kind: 'not_found'};},
-    observeOriginalPreparationFailure(actual) {
-      assert.strictEqual(actual, error); observations++; events.push('original');
-      return available ? invalid : undefined;
-    },
-    checkSubmissionInput() {checks++; return available ? invalid : undefined;},
-    moon: {
-      ...common,
-      clientSubmittedIntent(actual) {assert.deepEqual(JSON.parse(actual), source); return input;},
-      clientSubmittedIntentCid(actual) {assert.strictEqual(actual, input); return intentCid;},
-      clientSubmittedIntentWire(actual) {assert.strictEqual(actual, input); return wire;},
-    },
-    journal: {
-      checkSubmittedIntent(ref, actual) {sameRef(ref); assert.strictEqual(actual, input);},
-      lookupSubmittedIntent(ref) {sameRef(ref); return retained;},
-      verifySubmissionEpoch() {return {validity: 'admissible'};},
-      submissionIdentity() {return {requestId: 'original-request'};},
-      recordSubmittedIntent(ref, actual, fields) {
-        sameRef(ref); assert.strictEqual(actual, input); writes++; events.push('record');
-        retained = {submissionRef: ref, intentCid, intentWire: wire, phase: fields.phase ?? 'preparing',
-          requestId: 'original-request', revision: 1, outcome: fields.outcome};
-        assert.equal(retained.outcome?.checkObservation, undefined);
-        return retained;
-      },
-      completeSubmittedIntent(ref, outcome) {
-        sameRef(ref); assert.equal(outcome.checkObservation, undefined); writes++;
-        retained = {...retained, phase: outcome.kind, revision: retained.revision + 1, outcome};
-        return retained;
-      },
-    },
-  });
-  return {events, submit: () => service.submitIntent(body),
-    lookup: () => service.lookupSubmission({principalId: body.principalId, connection: body.connection, submissionRef}),
-    deny() {authorized = false;}, counts: () => ({preparations, submissions, observations, checks, writes})};
-}
-
-for (const phase of ['not_accepted', 'preparation_failed']) {
-  test(`timestamp pattern ${phase} preserves original identity and current disclosure without resubmission`, async () => {
-    const f = serviceFixture({phase}), first = await f.submit();
-    assert.equal(first.kind, phase);
-    assert.deepEqual(first.problem, {code: problemCode, classification: 'invalid_input'});
-    if (phase === 'not_accepted') {
-      assert.strictEqual(first.checkObservation, invalid);
-      assert.ok(f.events.indexOf('original') < f.events.indexOf('record'));
-      assert.ok(f.events.lastIndexOf('original') > f.events.indexOf('record'));
-      assert.deepEqual(f.counts(), {preparations: 1, submissions: 0, observations: 2, checks: 0, writes: 1});
-    }
-    const before = f.counts(), saved = await f.lookup();
-    const {checkObservation, ...facts} = first; void checkObservation;
-    assert.deepEqual(saved, facts); assert.equal(saved.checkObservation, undefined);
-    assert.deepEqual(f.counts(), {...before, checks: before.checks + 1});
-    f.deny(); await assert.rejects(f.lookup(), {code: 'ClientRequestLookupDenied'});
-  });
-}
-
-test('timestamp pattern unavailable original disclosure stays coarse without a semantic recheck', async () => {
-  const f = serviceFixture({available: false}), first = await f.submit();
-  assert.deepEqual(first.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
-  assert.equal(first.checkObservation, undefined);
-  assert.deepEqual(f.counts(), {preparations: 1, submissions: 0, observations: 2, checks: 0, writes: 1});
-  assert.deepEqual(await f.lookup(), first);
-});
-
-test('timestamp pattern audience change refuses before the first durable outcome', async () => {
-  const f = serviceFixture({changeAudience: true});
-  await assert.rejects(f.submit(), {code: 'ClientRequestLookupDenied'});
-  assert.deepEqual(f.counts(), {preparations: 1, submissions: 0, observations: 1, checks: 0, writes: 0});
-});
-
-
 const collectionCauses = [
   ['ClientProgramAggregateOrderRequired', 'ClientProgramInvalidInput', 'invalid_input',
     "SELECT STRING_AGG(s, ',') AS x FROM t"],
@@ -153,32 +62,82 @@ test('collection causes retain their distinct original refusal categories withou
   }
 });
 
-for (const [category, , classification, sql] of collectionCauses) {
-  for (const phase of ['not_accepted', 'preparation_failed']) {
-    test(`collection original ${category} preserves ${phase}, current disclosure and retained identity`, async () => {
-      const f = serviceFixture({category, phase, source: collectionInput(sql)}), first = await f.submit();
-      assert.equal(first.kind, phase);
-      assert.deepEqual(first.problem, {code: category, classification});
-      if (phase === 'not_accepted') {
-        assert.deepEqual(f.counts(), {preparations: 1, submissions: 0, observations: 2, checks: 0, writes: 1});
-        assert.ok(f.events.indexOf('original') < f.events.indexOf('record'));
-        assert.ok(f.events.lastIndexOf('original') > f.events.indexOf('record'));
-      }
-      const before = f.counts(), saved = await f.lookup();
-      const {checkObservation, ...facts} = first; void checkObservation;
-      assert.deepEqual(saved, facts); assert.equal(saved.checkObservation, undefined);
-      assert.deepEqual(f.counts(), {...before, checks: before.checks + 1});
-      f.deny(); await assert.rejects(f.lookup(), {code: 'ClientRequestLookupDenied'});
+
+const causes = [
+  [problemCode, 'invalid_input', "SELECT PARSE_TIMESTAMP('%Y', '2026') AS x"],
+  ...collectionCauses.map(([code, , classification, text]) =>
+    [code, classification, collectionInput(text).input.text]),
+];
+
+test('combined Local Host retains the original preparation refusals across reopen without admitting a Run', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'combined-preparation-refusal-'));
+  const directory = join(await realpath(root), 'host');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const inspect = observeHostSqlite(t, path => path === join(directory, stateDirectory, journalDatabaseFile));
+  const {connectEmbeddedLocal} = await import('./embedded-local.mjs');
+  let client, dispatches = 0;
+  t.after(async () => {
+    await client?.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, beforeDispatch() {dispatches++;}}});
+  const census = () => inspect(prepare => {
+    const {runs, submissions} = prepare(`SELECT
+      (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_runs') AS runs,
+      (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_submitted_intents') AS submissions`).get();
+    return {runs, submissions};
+  });
+  client = await open();
+  const retained = [];
+  for (const [code, classification, text] of causes) {
+    const submissionRef = client.newSubmission({nonce: code});
+    await assert.rejects(client.startSource(text, {format: 'sql', submissionRef}), error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      const outcome = getSubmissionOutcome(error);
+      assert.equal(outcome.kind, 'not_accepted');
+      assert.deepEqual(outcome.submissionRef, submissionRef);
+      assert.deepEqual(outcome.problem, {code, classification});
+      retained.push(outcome);
+      return true;
     });
   }
-}
+  assert.deepEqual(census(), {runs: 0, submissions: 3});
+  await client.close();
+  client = await open();
+  for (const outcome of retained) {
+    assert.deepEqual(await client.lookupSubmission(outcome.submissionRef), outcome);
+    assert.equal(outcome.checkObservation, undefined);
+  }
+  assert.deepEqual(census(), {runs: 0, submissions: 3});
+  assert.equal(dispatches, 0);
+});
 
-test('collection unavailable original disclosure cannot reveal either specific order cause', async () => {
-  for (const [category, , , sql] of collectionCauses) {
-    const f = serviceFixture({category, available: false, source: collectionInput(sql)}), first = await f.submit();
-    assert.deepEqual(first.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
-    assert.equal(first.checkObservation, undefined);
-    assert.deepEqual(f.counts(), {preparations: 1, submissions: 0, observations: 2, checks: 0, writes: 1});
-    assert.deepEqual(await f.lookup(), first);
+test('current disclosure preserves exact preparation causes only for the original checked audience', async () => {
+  const actor = {principalId: 'original', connection: {}};
+  const scope = {authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'original'};
+  let current = true, checks = 0;
+  const disclose = createSubmissionDisclosure(async () => {checks++; return invalid;},
+    async (selectedActor, selectedScope) => {
+      assert.strictEqual(selectedActor, actor);
+      assert.strictEqual(selectedScope, scope);
+      if (!current) throw Object.assign(Error('Scope changed'), {code: 'ClientRequestLookupDenied'});
+    });
+  for (const [code, classification, text] of causes) {
+    const intent = {intentWire: JSON.stringify({kind: 'aql', input: {format: 'sql', text}, parameters: null})};
+    for (const kind of ['not_accepted', 'preparation_failed']) {
+      const outcome = {kind, problem: {code, classification}};
+      const before = checks;
+      assert.deepEqual(await disclose(actor, outcome, scope, intent, invalid), outcome);
+      assert.deepEqual(await disclose(actor, outcome, scope, intent, null), {kind,
+        problem: {code: 'ClientProgramRejected', classification: 'operation_failed'}});
+      assert.equal(checks, before);
+      assert.deepEqual(await disclose(actor, outcome, scope, intent), outcome);
+      assert.equal(checks, before + 1);
+      current = false;
+      await assert.rejects(disclose(actor, outcome, scope, intent, invalid), {code: 'ClientRequestLookupDenied'});
+      await assert.rejects(disclose(actor, outcome, scope, intent), {code: 'ClientRequestLookupDenied'});
+      current = true;
+    }
   }
 });

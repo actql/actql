@@ -136,7 +136,7 @@ test('ordinary records alias retains declared Source/view/schema identity throug
     assert.equal(installed.observations.sourceIo, 0);
   } finally {await rm(directory, {recursive: true});}
 });
-test('carrier normal release delivers its complete nine-module closure and bounded entry syntax', () => {
+test('carrier normal release delivers its complete ten-module closure and bounded entry syntax', () => {
   const delivered = new Set(releaseCarrierContinuationFixturePaths.map(path => resolve(root, path)));
   const pending = [resolve(root, 'scripts/fixtures/release-carrier-continuation-worker.mjs')], seen = new Set();
   while (pending.length) {
@@ -146,7 +146,7 @@ test('carrier normal release delivers its complete nine-module closure and bound
       pending.push(resolve(dirname(path), match[2]!));
     }
   }
-  assert.equal(seen.size, 9); assert.equal(delivered.size, 9);
+  assert.equal(seen.size, 10); assert.equal(delivered.size, 10);
   for (const path of ['scripts/test-package-release-carrier-continuation.mjs',
     'scripts/fixtures/packed-carrier-continuation.mjs']) {
     const file = resolve(root, path);

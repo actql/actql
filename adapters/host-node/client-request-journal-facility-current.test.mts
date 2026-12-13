@@ -9,10 +9,12 @@ import {nativeBindings} from './client-request-journal-facility-current.fixture.
 import {spawnSync} from 'node:child_process';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody,
-  assertOriginalClientRequestJournalFacilityCurrent} from './client-request-journal.mjs';
+import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
+import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
 
-const limits = Object.freeze({maxDatabaseBytes: 1048576,
+const {assertOriginalClientRequestJournalFacilityCurrent} = originalClientRequestJournalFacility;
+
+const limits = Object.freeze({maxDatabaseBytes: 1048576, maxWalFrames: 200000,
   primarySqlLimits: {maxPreparedStatements: 256,
     maxSqlBytes: 8192, maxTotalSqlBytes: 262144},
   primaryExecutionLimits: {maxParameters: 32,
@@ -24,7 +26,7 @@ async function fixture() {
     parent: fileURLToPath(new URL('../../_build/', import.meta.url)),
     prefix: 'journal-facility-current-', label: 'same native Journal facility currentness',
   });
-  return {scratch, directory: join(scratch.path, 'requests')};
+  return {scratch, directory: join(scratch.path, 'client.sqlite3')};
 }
 
 // Actual native SQLite and filesystem, with explicit currentness faults.
@@ -86,7 +88,7 @@ for (const selected of ['crypto','directory','realpath']) {
 test('selected current refusal precedes the first Journal directory or database acquisition', async () => {
   const {scratch, directory} = await fixture();
   const original = new Error('OriginalJournalFacilityNotCurrent');
-  assert.throws(() => openClientRequestJournal(directory, {...limits,
+  assert.throws(() => openCombinedSqliteTestJournal(directory, {...limits,
     primaryCurrent() { throw original; }}), error => error === original);
   assert.equal(existsSync(directory), false);
   scratch.passed();
@@ -96,33 +98,32 @@ test('later current refusal prevents Journal use without disabling its original 
   const {scratch, directory} = await fixture();
   let current = true;
   const original = new Error('OriginalJournalFacilityChanged');
-  const journal = openClientRequestJournal(directory, {...limits, primaryCurrent() {
+  const journal = openCombinedSqliteTestJournal(directory, {...limits, primaryCurrent() {
     if (!current) throw original;
     assertOriginalClientRequestJournalFacilityCurrent(DatabaseSync, StatementSync);
   }});
   current = false;
-  assert.throws(() => journal.observationStorage(), error => error === original);
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).observationAttempted, false);
+  assert.throws(() => journal.observation.observationStorage(), error => error === original);
+  assert.equal(journal.observation.observationAttempted, false);
   journal.close();
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed, true);
+  assert.equal(journal.primary.physicalOriginal, undefined);
   scratch.passed();
 });
 
 test('same selected current and SQL execution bounds cover the separate observation connection', async () => {
   const {scratch, directory} = await fixture();
   let observations = 0;
-  const journal = openClientRequestJournal(directory, {...limits, primaryCurrent() {
+  const journal = openCombinedSqliteTestJournal(directory, {...limits, primaryCurrent() {
     observations++;
     assertOriginalClientRequestJournalFacilityCurrent(DatabaseSync, StatementSync);
   }});
   const before = observations;
-  journal.observationStorage();
+  journal.observation.observationStorage();
   assert.ok(observations > before + 8);
   journal.close();
-  assert.deepEqual(observeOriginalClientRequestJournalCustody(journal), {
-    journalClosed: true, databaseClosed: true, observationAttempted: true,
-    observationDatabaseClosed: true,
-  });
+  assert.equal(journal.primary.physicalOriginal, undefined);
+  assert.equal(journal.observation.observationAttempted, true);
+  assert.equal(journal.observation.observationDatabaseClosed, true);
   scratch.passed();
 });
 

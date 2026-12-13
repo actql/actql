@@ -43,6 +43,14 @@ export function observeCombinedSubmissionMaintenance() {
       const {journal, moon, install} = select(root);
       return install(moon, journal).retire({...physical(reference, now), expectedRevision});
     },
+    prepareOriginal(root, {reference, input, actorId, now}) {
+      const {journal, moon, install} = select(root);
+      const intent = moon.clientSubmittedIntent(JSON.stringify({kind: 'program', input,
+        parameters: null}), 1048576, 65536, 64);
+      assert.ok(intent);
+      return install(moon, journal)({...physical(reference, now), ...journal.submissionLimits,
+        intent, actorId, fundRun: () => true, fundEncode: () => true, reauthorize: () => true});
+    },
     restartAndRetire(root, {fresh, previous, expectedRevision, acknowledgement, actorId, now, sql = 'SELECT 1 AS n'}) {
       const {journal, moon, install} = select(root);
       const intent = moon.clientSubmittedIntent(JSON.stringify({kind: 'aql',

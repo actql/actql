@@ -1,45 +1,18 @@
 // Real Checkpoint authorization owners, including a callback that outlives its
 // timeout. The Site composition cases below isolate cleanup from apply setup.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
-import {mkdir, mkdtemp, rm} from 'node:fs/promises';
-import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {installedEffectAuthorizationFixture} from './fixtures/installed-effect-authorization.fixture.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
 const tuple = {connection: 'reference', resource: 'records'};
-const continuation = {runId: 'commit-cleanup', runDefinitionCid: cid('1'),
-  unitId: 'effect', declaredResults: ['answer'], reviewWire: '{}',
-  continuationWire: '{}', beforeDefer() { assert.fail('No deferred answer'); }};
-
 async function fixture(t, decide) {
-  const scratch = new URL('../../_build/effect-authorization-cleanup/', import.meta.url);
-  await mkdir(scratch, {recursive: true});
-  const root = await mkdtemp(join(scratch.pathname, 'host-'));
-  const reviewer = generateKeyPairSync('ed25519');
-  const host = generateKeyPairSync('ed25519');
-  const checkpoints = await installRemoteCheckpoints({root, namespaceId: 'local',
-    authorityScopeCid: cid('3'), ownerPrincipal: 'owner', siteKey: 'local',
-    realizationKey: 'source-free-values', environmentCid: cid('4'),
-    contractControl: runtimeCore(moon).publicationControl,
-    authorization: {accountConfiguration: canonicalJson({
-      version: 'actql-execution-account-config/0.1', account_id: 'local',
-      entries: [{entry_id: 'records', outcome: 'delegate', principal: {all: true},
-        connection: {any_of: ['reference']}, resource: {any_of: ['records']},
-        operation: {any_of: ['effect', 'read']}, exclusions: []}]}),
-    decide, resumeAfterAnswer: false,
-    reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
-      principalId: 'reviewer', publicKey: pem(reviewer.publicKey)}],
-    reviewReaders: ['reviewer'], hostKey: {keyId: 'host-key', privateKey: pem(host.privateKey)}}});
-  t.after(async () => { await checkpoints.close(); await rm(root, {recursive: true, force: true}); });
-  return checkpoints.effectAuthorization(continuation);
+  const installed = await installedEffectAuthorizationFixture(moon, {decide});
+  t.after(() => installed.close());
+  return installed.open('commit-cleanup');
 }
 
 for (const reason of ['timeout', 'abort']) {

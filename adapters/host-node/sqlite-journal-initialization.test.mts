@@ -4,17 +4,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {openSqliteTransferJournal} from
   '../site-node/sqlite-transfer-journal.mjs';
 import {openSqliteCredentialJournal} from
   '../site-node/sqlite-credential-journal.mjs';
 import {retainInstalledHostInitializationFailure} from
   './installed-host-cleanup.mjs';
-import {openSqliteCheckpointJournal} from
-  './sqlite-checkpoint-journal.mjs';
-
-const checkpointRuntime = await loadCheckpointRuntime();
 
 type OpenJournal = (root: string) => {close(): unknown};
 type CleanupIssue = {error: unknown};
@@ -30,18 +25,13 @@ type JournalInitializationFailure = Error & {
   };
 };
 
-function unexpectedResolutionHook(): never {
-  assert.fail('Journal initialization must not enter resolution');
+function openTransferJournal(root: string) {
+  return openSqliteTransferJournal(root,
+    {destinationSiteKey: 'site-a', destinationSiteGeneration: 1});
 }
 
 const openers: readonly [string, OpenJournal][] = [
-  ['transfer-journal', root => openSqliteTransferJournal(root,
-    {destinationSiteKey: 'site-a', destinationSiteGeneration: 1})],
-  ['checkpoint-journal', root => openSqliteCheckpointJournal(root,
-    {runtime: checkpointRuntime,
-      expectedAuthorityScopeCid: `sha256:${'a'.repeat(64)}`,
-      authorizeResolution: unexpectedResolutionHook,
-      attestResolution: unexpectedResolutionHook})],
+  ['transfer-journal', openTransferJournal],
   ['credential-journal', root => openSqliteCredentialJournal(root,
     {credentialAuthorities: new Map([['authority-a', new Map()]])})],
 ];
@@ -171,8 +161,8 @@ test('Host initialization retains the transaction cause and cleanup owner',
     t.after(() => rm(root, {recursive: true, force: true}));
     const exec = DatabaseSync.prototype.exec;
     const close = DatabaseSync.prototype.close;
-    const primary = new Error('CheckpointCommitFailure');
-    const cleanup = new Error('CheckpointCloseFailure');
+    const primary = new Error('TransferJournalCommitFailure');
+    const cleanup = new Error('TransferJournalCloseFailure');
     let closes = 0;
     DatabaseSync.prototype.exec = function(sql) {
       const result = exec.call(this, sql);
@@ -185,11 +175,7 @@ test('Host initialization retains the transaction cause and cleanup owner',
     };
     let inner: unknown;
     try {
-      assert.throws(() => openSqliteCheckpointJournal(root,
-        {runtime: checkpointRuntime,
-          expectedAuthorityScopeCid: `sha256:${'a'.repeat(64)}`,
-          authorizeResolution: unexpectedResolutionHook,
-          attestResolution: unexpectedResolutionHook}), error => {
+      assert.throws(() => openTransferJournal(root), error => {
         inner = error;
         return true;
       });
@@ -207,10 +193,6 @@ test('Host initialization retains the transaction cause and cleanup owner',
       DatabaseSync.prototype.exec = exec;
       DatabaseSync.prototype.close = close;
     }
-    const reopened = openSqliteCheckpointJournal(root,
-      {runtime: checkpointRuntime,
-        expectedAuthorityScopeCid: `sha256:${'a'.repeat(64)}`,
-        authorizeResolution: unexpectedResolutionHook,
-        attestResolution: unexpectedResolutionHook});
+    const reopened = openTransferJournal(root);
     reopened.close();
   });

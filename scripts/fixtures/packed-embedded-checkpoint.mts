@@ -56,7 +56,7 @@ try {
     return true;
   });
   assert.deepEqual(journal.databaseFiles(directory), {combined: 1, legacy: []});
-  assert.deepEqual(journal.counts(directory, true), {runs: 0, dispatchReservations: 0, physicalReservations: 0});
+  assert.deepEqual(journal.counts(directory), {runs: 0, dispatchReservations: 0, physicalReservations: 0});
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {

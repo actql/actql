@@ -940,6 +940,101 @@ const execute = async () => { try {
     });
     return;
   }
+  if (phase === 'batch-model-answers') {
+    const runs: Run[] = [];
+    for (const id of ['a', 'b', 'c']) {
+      const submissionRef = client!.newSubmission({nonce: `batch-${id}`});
+      const selected = await client!.start(program, {submissionRef});
+      await until(async () => (await selected.status()).status === 'waiting_checkpoint' || undefined);
+      runs.push(selected);
+    }
+    const readPages = async () => {
+      const first = await client!.checkpoints({limit: 2});
+      assert.equal(first.items.length, 2);
+      assert.ok(first.next);
+      const second = await client!.checkpoints({after: first.next, limit: 2});
+      assert.equal(second.items.length, 1);
+      assert.equal(second.next, undefined);
+      return [...first.items, ...second.items];
+    };
+    const summaries = await readPages();
+    assert.deepEqual(await readPages(), summaries);
+    const byRun = new Map(summaries.map(summary => [(summary.subject as RunSubject).runDefinitionCid, summary]));
+    const selected = runs.map(value => byRun.get(value.ref.runDefinitionCid)!);
+    assert.ok(selected.every(Boolean));
+    const [a, b, c] = selected;
+    const [approveA, approveB, rejectB, rejectC] = await Promise.all([
+      signCheckpointAnswer(a, 'approved', signer),
+      signCheckpointAnswer(b, 'approved', signer),
+      signCheckpointAnswer(b, 'rejected', signer),
+      signCheckpointAnswer(c, 'rejected', signer),
+    ]);
+    function retainedIntents() {
+      const database = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+      try {
+        const read = database.prepare("SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_runs'");
+        const byRun = new Map(read.all().map(row => {
+          const body = JSON.parse(String(row.body));
+          const checkpoint = JSON.parse(body.checkpoint);
+          return [JSON.parse(body.run_definition).run_definition_cid,
+            {resolutionCid: checkpoint.resolution_cid,
+              intent: checkpoint.resume_intent}];
+        }));
+        return runs.map(value => byRun.get(value.ref.runDefinitionCid));
+      } finally {database.close();}
+    }
+    const first = await client!.resolveCheckpoints([approveA, {...approveA, checkpointCid: c.checkpointCid}, approveB]);
+    const pending = await client!.checkpoints();
+    assert.deepEqual(pending.items, [c]);
+    const before = retainedIntents();
+    assert.ok(before[0]?.intent);
+    assert.ok(before[1]?.intent);
+    assert.notEqual(before[0]?.resolutionCid, before[1]?.resolutionCid);
+    assert.equal(before[0]?.resolutionCid, first.results[0].resolutionCid);
+    assert.equal(before[1]?.resolutionCid, first.results[2].resolutionCid);
+    assert.equal(before[2]?.intent, null);
+    assert.equal(before[2]?.resolutionCid, null);
+    const second = await client!.resolveCheckpoints([approveA, rejectB, rejectC]);
+    const after = retainedIntents();
+    assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
+    assert.equal(after[2]?.intent, null);
+    assert.ok(after[2]?.resolutionCid);
+    assert.deepEqual((await client!.checkpoints()).items, []);
+    const statuses = await Promise.all(runs.map(async value => (await value.status()).status));
+    assert.equal(calls().length, 0);
+    output({first: first.results, second: second.results, statuses});
+    return;
+  }
+  if (phase === 'foreign-model-answers') {
+    const summary = read<CheckpointSummary>('model_invocation-summary.json');
+    const ref = read<RunReference>('run.json');
+    const selected = await client!.attach(ref);
+    const before = await selected.status();
+    const attempts = [];
+    for (const label of ['Resolution', 'compatibility approval'] as const) {
+      let signatures = 0;
+      const answer = await signCheckpointAnswer(summary, 'approved', {...signer, sign: bytes => {
+        signatures++;
+        const foreign = signatures === (label === 'Resolution' ? 2 : 1);
+        return sign(null, bytes, foreign ? keys.hostPrivate : keys.reviewerPrivate);
+      }});
+      assert.equal(signatures, 2);
+      const resolution = await client!.resolveCheckpoints([answer]);
+      attempts.push({label, results: resolution.results});
+      assert.equal(calls().length, 0);
+    }
+    for (const field of ['reviewProjectionCid', 'preparedInvocationCid'] as const) {
+      const foreign = {...summary, [field]: cid({foreign: field})};
+      const answer = await signCheckpointAnswer(foreign, 'approved', signer);
+      const resolution = await client!.resolveCheckpoints([answer]);
+      attempts.push({label: field, results: resolution.results});
+      assert.equal(calls().length, 0);
+    }
+    const after = await selected.status();
+    assert.deepEqual(after.control, before.control);
+    output({ref, before: before.status, after: after.status, attempts});
+    return;
+  }
   if (phase === 'probe-expired-source-model-approval') {
     const saved = await client!.attach(read<RunReference>('run.json'));
     const resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('expired-model-signed.json'));

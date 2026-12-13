@@ -43,54 +43,117 @@ import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import type {openClientRequestJournal} from './client-request-journal.mjs';
+import type {readCombinedRelationSample} from './client-relation-sample-adoption.mjs';
+import type {prepareInstalledRunStateObservation, issueInstalledRunControlObservation}
+  from '../host-common/run-state-observation.mjs';
 import type {bindNodeValuesDispatch} from './client-values-dispatch-reservation.mjs';
 import type {installClientRunSample} from './client-run-plan.mjs';
 import type {SelectNodeModelJournal} from './installed-model-continuation.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Ref = WireRunRef;
-type Journal = ReturnType<typeof openClientRequestJournal>;
 type PublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type NextSampleRead = NonNullable<Parameters<typeof installClientRunSample>[0]['readNextRetained']>;
 type DispatchAuthority = Readonly<{principalId: string; connection: object; ref: Ref}>;
 type DebugActor = Omit<DispatchAuthority, 'ref'> & Readonly<{authorize(): boolean}>;
-type DebugResumeActor = DebugActor & Readonly<{reserve: NonNullable<Parameters<Journal['acceptDebugTaskResume']>[1]['receiptOriginal']>['reserve']}>;
-type DebugPark = Parameters<Journal['debugPauseCurrent']>[1]['parked'];
-export type RetainedDebugEntry = Readonly<{park: Extract<DebugPark, {controlRevision?: undefined}>;
-  assertCurrent(): true; ready(): void}>;
-type PhysicalStartOptions = Parameters<Journal['reservePhysicalStart']>[1];
-type DebugStartSelection = NonNullable<PhysicalStartOptions['debugResume']>;
-type DebugStartWitness = Parameters<DebugStartSelection['capture']>[0];
-type SampleStartSelection = NonNullable<PhysicalStartOptions['captureSampleStart']>;
-type SampleWriter = Parameters<NonNullable<SampleStartSelection['captureAdoption']>>[0];
-type SampleProfile = ReturnType<NonNullable<NonNullable<
-  ReturnType<Journal['originalSubmittedIntent']>>['checkSampleProfile']>>;
+type Reserve = (bytes: number) => unknown;
+type DebugResumeActor = DebugActor & Readonly<{reserve: Reserve}>;
+type DebugDefinition = Readonly<{name: 'run_definition'; identity: string; wire: string}>;
+type DebugEntryPark = Readonly<{kind: 'parked'; revision: number; pausedAt: number; expiresAt: number;
+  entryStep?: Readonly<{logicalMapCid: string; stepId: string}>; controlRevision?: undefined}>;
+type DebugTaskPosition = Readonly<{stepId: string; nextStepId: string | null; committedGeneration: number}>;
+type DebugTaskPark = Omit<DebugEntryPark, 'controlRevision'> & DebugTaskPosition & Readonly<{controlRevision: number}>;
+type DebugPark = DebugEntryPark | DebugTaskPark;
+type DebugExpired = Readonly<{kind: 'expired'}>;
+type DebugEntryResume = Readonly<{kind: 'resume_accepted'; revision: number; commandCid: string;
+  until: 'step' | 'terminal'; acceptedAt: number; entry?: object}>;
+type DebugTaskResume = DebugEntryResume & DebugTaskPosition & Readonly<{controlRevision: number}>;
+type DebugReceiptOriginal = Readonly<{runDefinition: DebugDefinition; logicalMapCid: string; reserve: Reserve}>;
+type DebugResumeInput = Readonly<{commandWire: string; current(): unknown; receiptOriginal?: DebugReceiptOriginal}>;
+type DebugEntryInput = Readonly<{ref: Ref; expectedRevision: number; current(): unknown; entryStep?: DebugEntryPark['entryStep']}>;
+type SampleReader = typeof readCombinedRelationSample;
+type SampleCustody = Parameters<SampleReader>[6] & Readonly<{debugPause?: Readonly<{
+  parked: DebugTaskPark; startRevision: number;
+  producer: Readonly<{stepId: string; outputPortId: string; carrierContractCid: string;
+    generation: number; attemptSequence: number}>;
+}>}>;
+type DefinitionControl = Readonly<{
+  admit(name: 'run_definition', wire: string, limits: typeof localContractLimits): unknown;
+}>;
+type DebugReceiptControl = Pick<PublicationControl,
+  'admitRunEvidence' | 'issueLocalDebugResumeReceipt' | 'runDefinitionRunId' | 'localDebugResumeReceiptConstructionBytes'>;
+export type DebugControl = DefinitionControl & DebugReceiptControl & Parameters<SampleReader>[5];
+export type DebugJournal = Readonly<{
+  parkDebugTask(ref: Ref, input: DebugTaskPosition & Readonly<{startRevision: number; expectedRevision: number;
+    controlRevision: number; expiresAt?: number; current(): unknown}>,
+    control: DefinitionControl & Pick<DebugControl, 'admitRunEvidence'>): DebugTaskPark | DebugExpired;
+  debugPauseCurrent(ref: Ref, input: Readonly<{parked: DebugPark; startRevision?: number;
+    current(): unknown; requireEntryDeadline?: boolean}>): boolean;
+  acceptDebugEntryResume(ref: Ref, input: DebugResumeInput & Readonly<{
+    capture?(value: DebugEntryResume): unknown;
+  }>, control: DebugReceiptControl): DebugEntryResume | DebugExpired;
+  acceptDebugTaskResume(ref: Ref, input: DebugResumeInput & DebugTaskPosition & Readonly<{
+    startRevision: number; controlRevision: number;
+    capture(value: DebugTaskResume, recordBoundary?: () => void): unknown;
+  }>, control: DebugReceiptControl): DebugTaskResume | DebugExpired;
+  readRetainedRelationSample(ref: Ref, selected: Parameters<SampleReader>[4] & Readonly<{nextStepId?: string}>,
+    custody: SampleCustody, control: Parameters<SampleReader>[5]): ReturnType<SampleReader>;
+}> & (
+  Readonly<{parkCombinedEntry(input: DebugEntryInput): DebugEntryPark | DebugExpired}> |
+  Readonly<{parkDebugEntry(identity: unknown, input: DebugEntryInput & Readonly<{expiresAt: number}>,
+    moon: DebugRequestControl, control: DefinitionControl): DebugEntryPark | DebugExpired}>
+);
+export type RetainedDebugEntry = Readonly<{park: DebugEntryPark; assertCurrent(): true; ready(): void}>;
+type DebugStartWitness = Readonly<{commandCid: string; until: 'step' | 'terminal';
+  acceptedRevision: number; physicalStartRevision: number}>;
+type DebugStartSelection = Readonly<{commandCid: string; current(): unknown; capture(value: DebugStartWitness): void}>;
+type SampleWriter = (ticket: object) => unknown;
+type SampleStartSelection = Readonly<{program: unknown; compiled: unknown; startTicket: object;
+  captureRevision(revision: number): void; captureAdoption?(writer: SampleWriter): void}>;
+type SampleProfile = Readonly<{profile: object; startTicket: object;
+  withAdoption?: (prefix: unknown, current: () => unknown, use: (ticket: object) => unknown) => void;
+  logicalMapCid: unknown}>;
 type CombinedSampleProfile = ReturnType<PublicationControl['checkClientRelationSampleProfile']>;
-type DebugDefinition = NonNullable<Parameters<Journal['acceptDebugTaskResume']>[1]['receiptOriginal']>['runDefinition'];
-type DebugEntryResume = Parameters<NonNullable<Parameters<Journal['acceptDebugEntryResume']>[1]['capture']>>[0] &
-  Readonly<{entry?: object}>;
-type AcceptDebugTaskResume = Parameters<Journal['acceptDebugTaskResume']>;
-export type DebugJournal = Pick<Journal, 'parkDebugTask' | 'debugPauseCurrent' |
-  'acceptDebugEntryResume' | 'readRetainedRelationSample'> & (
-    Pick<Journal, 'parkDebugEntry'> | {
-      parkCombinedEntry(input: Omit<Parameters<Journal['parkDebugEntry']>[1], 'expiresAt'>):
-        ReturnType<Journal['parkDebugEntry']>;
-    }) & {
-    acceptDebugTaskResume(ref: AcceptDebugTaskResume[0], input: Omit<AcceptDebugTaskResume[1], 'capture'> & {
-      controlRevision: number;
-      capture(value: Parameters<AcceptDebugTaskResume[1]['capture']>[0], recordBoundary?: () => void): unknown;
-    }, control: AcceptDebugTaskResume[2]): ReturnType<Journal['acceptDebugTaskResume']>;
-  };
-export type DebugControl = Parameters<Journal['parkDebugEntry']>[3] &
-  Parameters<Journal['acceptDebugTaskResume']>[2] & Parameters<Journal['readRetainedRelationSample']>[3];
+type PhysicalStartOptions = Readonly<{namespaceId: unknown; ref: Ref; currentAuthorization: unknown;
+  captureSourceOperation?: Readonly<{program: unknown; compiled: unknown;
+    store: object & {privateEvidenceWireLimit?: () => number}; capture(scope: object): SynchronousRuntimeData}>;
+  localExecutionOwner?: Readonly<{program: unknown; compiled: unknown}>;
+  captureSampleStart?: SampleStartSelection;
+  debugResume?: DebugStartSelection;
+}>;
+type RequestIdentityControl = Readonly<{
+  clientRequestAdmitRecord(scope: string, requestId: string, program: string, parameters: string,
+    input: string, logicalScope: string, intent: string): unknown;
+  clientRequestAuthorityScopeCid(handle: unknown): unknown;
+  clientRequestCallerId(handle: unknown): unknown;
+  clientRequestScopeCid(handle: unknown): unknown;
+  clientRequestIntentCid(handle: unknown): unknown;
+  clientRequestProgramCid(handle: unknown): unknown;
+  clientRequestParametersCid(handle: unknown): unknown;
+  clientRequestInputCid(handle: unknown): unknown;
+}>;
+type DebugRequestControl = RequestIdentityControl & Readonly<{
+  clientSubmittedIntentRequestsDebug(intent: unknown): unknown;
+}>;
+type PhysicalStartControl = RequestIdentityControl & Readonly<{
+  clientRunPhysicalStartWithCancellationAction(original: unknown, retained: unknown, definition: DebugDefinition,
+    runDefinitionCid: string, reserved: boolean, fresh: boolean, current: boolean, cancelled: boolean): unknown;
+  clientProgramComposedInferOccurrences?(program: unknown): unknown;
+  clientProgramSerializationOccurrences?(program: unknown): unknown;
+}>;
+type PhysicalStartPublication = DefinitionControl & Partial<Pick<PublicationControl,
+  'checkClientCompiledRunOwner' | 'checkClientCompiledRunDefinition' | 'checkClientCompiledLocalExecutionOwner'>>;
+type RunStateControl = RequestIdentityControl & Parameters<typeof prepareInstalledRunStateObservation>[0] &
+  Parameters<typeof issueInstalledRunControlObservation>[0];
+type RunStatePublication = DefinitionControl &
+  Pick<PublicationControl, 'runDefinitionRunId' | 'executionFailureExplanation'>;
 type DebugBinding = [profile: unknown, owner: unknown, setup: unknown];
 type DebugAccountBinding = [...DebugBinding, account: unknown, principal: string, site: string];
 type DebugCommand = 'prepare' | 'step' | 'terminal';
 type SampleStartMoon = Readonly<{
   clientProgramAdvanceRelationSampleStartControl?(...args: [...DebugAccountBinding, advance: boolean]): unknown;
 }>;
-export type DebugMoon = Parameters<Journal['parkDebugEntry']>[2] & Readonly<{
+export type DebugMoon = DebugRequestControl & Readonly<{
   clientProgramAdvanceRelationSampleDebugEntry?(...args: [...DebugAccountBinding, command: DebugCommand, revision: number]): unknown;
   clientProgramRelationSampleDebugEntryStep?(...args: DebugBinding): unknown;
   clientProgramRelationSampleDebugEntryRunnable?(...args: [...DebugBinding, startRevision: number]): unknown;
@@ -106,7 +169,8 @@ type DebugLive = {setup: unknown; owner: unknown; authority: DispatchAuthority; 
   signal: AbortSignal; logicalMapCid?: string; runDefinition?: DebugDefinition; startRevision: number; revision: number};
 type DebugWait = {parked: DebugPark; resolve(handoff: string | undefined): void; reject(reason: unknown): void;
   listener: ReturnType<typeof addAbortListener>; timer?: ReturnType<typeof setTimeout>; unresolved?: boolean};
-type Stop = Parameters<typeof observeNodeRunStop>[0];
+type StopControl = DefinitionControl & Parameters<typeof observeNodeRunStop>[0]['control'];
+type Stop = Parameters<typeof observeNodeRunStop<RequestIdentityControl, StopControl, Accepted>>[0];
 type InferAdmission = PublicationControl['admitInferCapturedInput'];
 type CleanupPorts = Parameters<typeof createClientDispatchCleanup<Ref, Accepted>>[0];
 type TrackingPorts = Parameters<typeof createClientDispatchTracking<Ref>>[0];
@@ -178,7 +242,11 @@ type Held = {
   debugResumeCid?: string;
   keyedSource?: Readonly<{acquisition: unknown; prepared: Prepared; occurrence: Occurrence; requestIdentity: unknown}>;
 };
-type Accepted = NonNullable<ReturnType<Journal['lookupRunDefinition']>>;
+type Accepted = Readonly<{
+  ref: Ref; runDefinition: DebugDefinition; resultNames: string[] | undefined;
+  dispatchReserved: boolean; preDispatchFailureConfirmed: boolean; physicalStartReserved: boolean | undefined;
+  physicalCloseConfirmed: boolean; cancellationRequested: boolean; observedTerminalOutcome: string | null;
+}>;
 type Submission = Readonly<{requestId: string; principalId: string; connection: object; preparedProgram: unknown;
   kind?: unknown; input?: unknown; parameters?: unknown}>;
 type RequestGate = Readonly<{beforePhysicalStart(): unknown; started(): unknown}>;
@@ -220,8 +288,20 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
 type Failure = Readonly<{cause?: unknown; code?: unknown; message?: unknown;
   cleanupPending?: boolean; cleanupHandle?: FailureHandle}>;
 type Step = (name: string, detail: unknown) => unknown;
-type JournalPort = Stop['journal'] & NonNullable<CleanupPorts['journal']> & DebugJournal & Pick<Journal,
-  'reservePhysicalStart' | 'sourceOperationConfigured' | 'originalSubmittedIntent'>;
+type JournalPort = Stop['journal'] & DebugJournal & Readonly<{
+  sourceOperationConfigured: boolean;
+  reservePhysicalStart(identity: unknown, input: PhysicalStartOptions,
+    request: PhysicalStartControl, publication: PhysicalStartPublication): boolean;
+  originalSubmittedIntent(identity: unknown, input: Readonly<{namespaceId: unknown; sampleRunRef: Ref;
+    reserveSampleRead(bytes: number, previousBytes?: number): unknown}>,
+    request: RequestIdentityControl, publication: DefinitionControl): Readonly<{
+      checkSampleProfile?(owner: unknown, definition: unknown, observation: unknown,
+        records: unknown, limits: typeof localContractLimits): SampleProfile;
+    }> | undefined;
+  markPreDispatchFailure(ref: Ref): void;
+  publishRunState(frame: Accepted, state: Parameters<NonNullable<CleanupPorts['journal']>['publishRunState']>[1],
+    request: RunStateControl, publication: RunStatePublication): string;
+}>;
 type CheckpointPort = NonNullable<Stop['checkpoints']> & NonNullable<CleanupPorts['checkpoints']> & Readonly<{
   heldOrigin(requestId: string): unknown;
   acquisitionAccess(requestId: string, access: SourceAccess | undefined, scope?: unknown): SourceAccess | undefined;
@@ -250,9 +330,9 @@ type RunInfer<Original extends object = Pick<PhysicalDispatch, 'store'>> =
 type RunContent = ((facts: PhysicalDispatch & Readonly<{acquiredContent?: unknown}>) => Awaitable<unknown>) &
   NonNullable<KeyedPorts['runContent']> & {prepareKeyedLedger?: PrepareLedger; prepareAcquiredLedger?: PrepareLedger;
     prepareOrdinaryAcquiredLedger?: PrepareLedger};
-type Control = Parameters<Journal['reservePhysicalStart']>[3] & Stop['control'] & CleanupPorts['control'] &
+type Control = PhysicalStartPublication & Stop['control'] & CleanupPorts['control'] & RunStatePublication &
   Omit<KeyedPorts['control'], 'takeSourceEvidenceOriginal'> & Direct['control'] & Logical[1] &
-  Parameters<Journal['readRetainedRelationSample']>[3] &
+  Parameters<SampleReader>[5] &
   Pick<PublicationControl, 'checkClientRelationSampleProfile' | 'reserveClientRelationSampleStart' | 'acknowledgeClientRelationSampleStart'> &
   Readonly<{
     takeSourceEvidenceOriginal(capture: unknown): Readonly<{wire: string; identity: string; name: string}>;
@@ -261,8 +341,7 @@ type Control = Parameters<Journal['reservePhysicalStart']>[3] & Stop['control'] 
 type Part = KeyedPorts['fragment'];
 type Values = KeyedPorts['values'];
 type Setup = Parameters<Published>[0];
-type Moon = Omit<Parameters<Journal['reservePhysicalStart']>[2], 'clientProgramAcquisitionCount'> &
-  Parameters<Journal['originalSubmittedIntent']>[2] & Stop['moon'] & CleanupPorts['moon'] &
+type Moon = PhysicalStartControl & CleanupPorts['moon'] & RunStateControl &
   KeyedPorts['moon'] & Direct['moon'] & Logical[0] &
   Parameters<typeof retainDispatchPreparationHost>[1] & Readonly<{
     clientProgramAcquisitionCount(prepared: unknown): number;
@@ -298,6 +377,8 @@ type Moon = Omit<Parameters<Journal['reservePhysicalStart']>[2], 'clientProgramA
       slots: bigint, transfer: bigint, retained: bigint, execution: bigint, fragment: Part, ordered: Part): Setup | undefined;
     clientProgramOpenSourceFreeLocalRetainedHost: Moon['clientProgramOpenSourceFreeLocalHost'];
   }>;
+export type PrepareDispatchAcquisition = (prepared: unknown, access: SourceAccess | undefined,
+  occurrence?: Occurrence, original?: Prepared) => Awaitable<Prepared>;
 type SourceProfile = Parameters<typeof installedSourceFor<Adapter>>[0] & Readonly<{
   modelPreparation?(prepared: unknown, plan: Plan): unknown;
 }>;
@@ -311,8 +392,7 @@ type Options = Pick<KeyedPorts, 'registry' | 'values' | 'fragment' | 'ordered' |
     hostConnection(input: DispatchAuthority): boolean;
     beforeDispatch?(ref: Ref): unknown; observed?: unknown;
     assertInstalledModelPreflight?(prepared: unknown): void;
-    prepareAcquisition(prepared: unknown, access: SourceAccess | undefined, occurrence?: Occurrence,
-      original?: Prepared): Awaitable<Prepared>;
+    prepareAcquisition: PrepareDispatchAcquisition;
     planFor(submission: Submission, definitionWire: string, requested: unknown): Plan;
     sourceProfile?: SourceProfile; faultInjection?: Step; runInfer?: RunInfer; runContent?: RunContent;
     computeConfigurations?: Readonly<Record<string, unknown>>;
@@ -659,7 +739,7 @@ export function installNodeRelationSampleDebugEntry(moon: DebugMoon, observeAcco
           }
           if (wait.unresolved) throw reconciliationRequired();
           const {runDefinition, logicalMapCid} = original;
-          let receiptOriginal: Parameters<Journal['acceptDebugTaskResume']>[1]['receiptOriginal'];
+          let receiptOriginal: DebugReceiptOriginal | undefined;
           if (reserve !== undefined) {
             if (runDefinition === undefined || logicalMapCid === undefined) {
               throw new Error('ClientRunDebugEntryOriginalUnavailable');

@@ -25,7 +25,6 @@ import {createEffectPreviewControls} from '../host-common/runtime-effect-preview
 import {checkedRequestSnapshotPreparation, requestProgramCapacityRefusal}
   from './client-program-preparation.mjs';
 import {diagnosticObserver} from '../host-common/diagnostic-observer.mjs';
-import {installNodeClientEffectRun} from './fixtures/retired-client-effect-run.fixture.mjs';
 import {createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import {checked as checkedRuntime} from '../host-common/runtime-result.mjs';
@@ -942,73 +941,6 @@ test('bound original Effect validation rejects a foreign Prepared despite equal 
 
 // Execute the existing retained Run owner with explicit Journal/Core ports.
 // This checks original handoff and refusal, not Common admission or provider I/O.
-function retainedRunPreparationFixture({marked = true} = {}) {
-  const prepared = {}, compilation = {}, allowed = {}, definition = {}, identity = {};
-  const original = {}, materials = {}, calls = [];
-  const runDefinition = {identity: 'original-run'}, ref = {runDefinitionCid: runDefinition.identity};
-  const preparedEvidence = 'original-prepared', authorizationEvidence = 'original-authorization';
-  const evidence = {prepared: preparedEvidence, authorization: authorizationEvidence,
-    ...(marked ? {updateTargetRunOriginal: original} : {effectOriginalRunWire: 'original-wire'})};
-  const restored = {prepared, compilation, allowed, definition, materials,
-    assertUpdateSelectionCurrent() {calls.push('selection-current');}};
-  const intent = {intent: {}, assertCurrent() {calls.push('intent-current');}};
-  const unused = () => assert.fail('Restoration must not authorize, start, compile or execute another Run');
-  const moon = {clientProgramEffectCompilationIssueCode: unused,
-    clientProgramEffectTargetSelections: unused, clientProgramEffectTargetSelectionOriginal: unused,
-    clientProgramEffectRunStartCurrent: unused, clientRunStartAction: unused,
-    clientRequestAuthorityScopeCid: unused, clientRequestCallerId: unused,
-    clientSubmittedIntentEffectCompatible: (actual, owner) => actual === intent.intent && owner === prepared,
-    clientProgramCompileLocalEffects: unused,
-    clientProgramAllowedEffectRunPrepared: value => value === allowed ? preparedEvidence : 'foreign',
-    clientProgramAllowedEffectRunAuthorization: value => value === allowed ? authorizationEvidence : 'foreign',
-    strategyRunEvidenceJson: value => value};
-  const restore = (value, run, request, compiler, owner) => {
-    assert.strictEqual(value, marked ? original : 'original-wire');
-    assert.strictEqual(run, runDefinition); assert.strictEqual(request, identity);
-    assert.strictEqual(compiler, compilation); assert.strictEqual(owner, prepared);
-    calls.push(marked ? 'target-original' : 'material-original'); return restored;
-  };
-  const owner = installNodeClientEffectRun({moon, publicationControl: {admit: unused},
-    journal: {lookupDefinition: unused, reserveDispatch: unused, reservePhysicalStart: unused,
-      originalSubmittedIntent: unused,
-      resolveDefinition(actual, scope) {assert.strictEqual(actual, identity);
-        assert.deepEqual(scope, {namespaceId: 'scope'}); return {ref, runDefinition, runAdmissionEvidence: evidence};}},
-    authorizeRequest: unused, authorizeRunStart: unused, execute: unused,
-    updateTargetOriginals: {compilationFor(actual) {assert.strictEqual(actual, prepared); return compilation;},
-      restoreRun: restore, restoreEffectMaterials: restore},
-    prepareDefinition(facts) {assert.strictEqual(facts.prepared, prepared);
-      assert.strictEqual(facts.compilation, compilation); assert.strictEqual(facts.allowed, allowed);
-      assert.strictEqual(facts.definition, definition); calls.push('prepare-original');}});
-  return {owner, prepared, compilation, allowed, definition, identity, restored, calls, intent,
-    recover: () => owner.restoreRetainedPreparation({prepared, identity, namespaceId: 'scope', ref,
-      originalSubmittedIntent: intent})};
-}
-
-test('retained Effect restoration forwards its same compiler and Prepared to either original inverse', async () => {
-  for (const marked of [true, false]) {
-    const f = retainedRunPreparationFixture({marked}), recovered = await f.recover();
-    for (const key of ['prepared', 'compilation', 'allowed', 'definition', 'materials'])
-      assert.strictEqual(recovered[key], f.restored[key]);
-    assert.deepEqual(f.calls, ['intent-current', marked ? 'target-original' : 'material-original',
-      'prepare-original', 'intent-current', 'selection-current']);
-  }
-});
-
-test('retained Effect restoration refuses foreign material originals before preparing another Plan', async () => {
-  for (const key of ['prepared', 'compilation', 'allowed']) {
-    const f = retainedRunPreparationFixture(); f.restored[key] = {};
-    await assert.rejects(f.recover(), {code: 'ClientEffectRunDenied'});
-    assert.deepEqual(f.calls, ['intent-current', 'target-original']);
-  }
-});
-
-test('retained Effect restoration keeps original current refusal and never enters its inverse', async () => {
-  const f = retainedRunPreparationFixture(), primary = new Error('original current refusal');
-  f.intent.assertCurrent = () => {throw primary;};
-  await assert.rejects(f.recover(), error => error === primary);
-  assert.deepEqual(f.calls, []);
-});
-
 function retainedRequestSourceMember(path, name, kind = 'Property') {
   const source = readFileSync(new URL(path, import.meta.url), 'utf8');
   const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
@@ -1251,211 +1183,21 @@ test('retained manager fences same-original retirement before native decode', ()
   assert.deepEqual(f.calls, ['open-parent', 'retain-original', 'original-cleanup', 'producer-return']);
 });
 
-function retainedEffectPreparationFixture({marked = true, constructorFailure = false, failure} = {}) {
-  const prepared = {}, compilation = {}, identity = {}, allowed = {}, definition = {}, intent = {};
-  const ref = {runDefinitionCid: 'original-run'}, runDefinition = {identity: ref.runDefinitionCid};
-  const preparedEvidence = {}, authorization = {}, calls = [], original = {};
-  const evidence = {prepared: preparedEvidence, authorization,
-    ...(marked ? {updateTargetRunOriginal: original} : {effectOriginalRunWire: 'original-wire'})};
-  const restored = {prepared, compilation, allowed, definition,
-    assertUpdateSelectionCurrent() {calls.push('selection-current');}};
-  const retained = {ref, runDefinition, runAdmissionEvidence: evidence,
-    physicalStartReserved: true, cancellationRequested: true, observedTerminalOutcome: 'failed'};
-  const originalSubmittedIntent = {intent, assertCurrent() {calls.push('intent-current');}};
-  const unused = () => assert.fail('Retained restoration must not authorize, start, or execute a new Run');
-  const moon = {
-    clientProgramEffectCompilationIssueCode: () => undefined,
-    clientProgramEffectTargetSelections: unused,
-    clientProgramEffectTargetSelectionOriginal: unused,
-    clientProgramEffectRunStartCurrent: unused,
-    clientRunStartAction: unused,
-    clientRequestAuthorityScopeCid: unused,
-    clientRequestCallerId: unused,
-    clientSubmittedIntentEffectCompatible(actual, owner) {
-      assert.strictEqual(actual, intent);
-      return owner === prepared;
-    },
-    strategyRunEvidenceJson: value => value,
-    clientProgramAllowedEffectRunPrepared: value => value === allowed ? preparedEvidence : undefined,
-    clientProgramAllowedEffectRunAuthorization: value => value === allowed ? authorization : undefined,
-    clientProgramCompileLocalEffects(actual) {
-      assert.strictEqual(actual, prepared);
-      calls.push('compile-once');
-      return ok(compilation);
-    },
-  };
-  const restoreOriginal = (expected, label) => (value, run, request, compiler, originalPrepared) => {
-    assert.strictEqual(value, expected);
-    assert.strictEqual(run, runDefinition);
-    assert.strictEqual(request, identity);
-    assert.strictEqual(compiler, compilation);
-    assert.strictEqual(originalPrepared, prepared);
-    calls.push(label);
-    return restored;
-  };
-  const publicationControl = {admit: unused};
-  const owner = installNodeClientEffectRun({moon, publicationControl,
-    journal: {
-      originalSubmittedIntent: unused,
-      lookupDefinition: unused,
-      reserveDispatch: unused,
-      reservePhysicalStart: unused,
-      resolveDefinition(actual, scope, runtime, control) {
-        assert.strictEqual(actual, identity);
-        assert.deepEqual(scope, {namespaceId: 'original-namespace'});
-        assert.strictEqual(runtime, moon);
-        assert.strictEqual(control, publicationControl);
-        calls.push('original-journal');
-        return retained;
-      },
-    },
-    authorizeRequest: unused, authorizeRunStart: unused, execute: unused,
-    updateTargetOriginals: {
-      compilationFor(actual) {assert.strictEqual(actual, prepared);},
-      restoreRun: restoreOriginal(original, 'same-original'),
-      restoreEffectMaterials: restoreOriginal('original-wire', 'same-stop-original'),
-    },
-    prepareDefinition(facts) {assert(Object.isFrozen(facts));
-      for (const key of ['prepared', 'identity', 'compilation', 'allowed', 'definition', 'queryTimePreparation', 'modelCompiled']) assert(Object.hasOwn(facts, key), key);
-      assert.strictEqual(facts.prepared, prepared); assert.strictEqual(facts.compilation, compilation);
-      assert.strictEqual(facts.identity, identity); calls.push('original-constructor');
-      if (constructorFailure) throw failure;
-    },
-  });
-  return {calls, prepared, compilation, identity,
-    restore() {return owner.restoreRetainedPreparation({prepared, identity, namespaceId: 'original-namespace', ref, originalSubmittedIntent});}};
-}
-
-test('retained Effect restores only the original resource constructor for target and stop material', async () => {
-  for (const marked of [true, false]) {
-    const f = retainedEffectPreparationFixture({marked}), facts = await f.restore();
-    assert.strictEqual(facts.prepared, f.prepared); assert.strictEqual(facts.compilation, f.compilation);
-    assert.strictEqual(facts.identity, f.identity); assert.equal(Object.hasOwn(facts, 'owner'), false, 'no execution Owner');
-    assert.deepEqual(f.calls, ['original-journal', 'intent-current', 'compile-once',
-      marked ? 'same-original' : 'same-stop-original', 'original-constructor', 'intent-current', 'selection-current']);
-  }
-});
-
-test('retained Effect constructor failure stays original without a fresh Run or fallback', async () => {
-  const f = retainedEffectPreparationFixture({constructorFailure: true, failure: undefined});
-  let threw = false;
-  try {await f.restore();} catch (cause) {threw = true; assert.strictEqual(cause, undefined);}
-  assert(threw); assert.deepEqual(f.calls, ['original-journal', 'intent-current', 'compile-once', 'same-original', 'original-constructor']);
-});
-
-function ordinaryEffectDefinitionFixture({target = false, stop = false, submitted = stop, localPolicySigning = false} = {}) {
-  const prepared = {}, identity = {}, compilation = {}, allowed = {}, definition = {}, targetOriginal = {};
-  const calls = [], runDefinition = {identity: 'original-definition'}, wire = 'original-full-materials';
-  const reserveOriginal = () => assert.fail('Only the original converter owns reservation');
-  const unused = () => assert.fail('Definition acceptance must not dispatch physical work');
-  const moon = {
-    clientProgramIssueAllowedEffectRun(c) {assert.strictEqual(c, compilation); return ok(allowed);},
-    clientProgramIssueEffectRunDefinition(a) {assert.strictEqual(a, allowed); return ok(definition);},
-    clientProgramEffectRunStartCurrent(a, d) {assert.strictEqual(a, allowed); assert.strictEqual(d, definition); return true;},
-    clientProgramEffectCompilationResultNames: c => {assert.strictEqual(c, compilation); return ['answer'];},
-    clientProgramAllowedEffectRunPrepared: a => {assert.strictEqual(a, allowed); return 'prepared-evidence';},
-    clientProgramAllowedEffectRunAuthorization: a => {assert.strictEqual(a, allowed); return 'authorization-evidence';},
-    strategyRunEvidenceJson: value => value,
-  };
-  const ports = {moon, checked, prepared, identity, reserveOriginal, limits: {}, requiresQueryTime: false, localPolicySigning,
-    assertRequestedStopAvailable() {calls.push('requested-stop');},
-    policy: {createdAt: 'original-time', expiresAt: 'original-expiry'}, namespaceId: 'original-scope',
-    randomUUID: () => 'original-run', now: () => 'current-time', expired: () => new Error('expired'),
-    compiled: () => compilation, contentPolicies: new WeakMap(), resultPolicyOriginalFor: undefined,
-    inferPlanFor: undefined, control: {admit: unused, originalCheckedClientEffectPublication(a, d) {
-      assert.strictEqual(a, allowed); assert.strictEqual(d, definition); return {runDefinition};
-    }}, updateTargetOriginals: {captureRun(facts, reserve) {
-      assert.strictEqual(reserve, reserveOriginal);
-      assert.strictEqual(facts.prepared, prepared); assert.strictEqual(facts.allowed, allowed);
-      assert.strictEqual(facts.definition, definition); assert.strictEqual(facts.identity, identity);
-      assert.strictEqual(facts.compilation, compilation); assert.strictEqual(facts.runDefinition, runDefinition);
-      calls.push('capture-target'); return target ? targetOriginal : undefined;
-    }, captureEffectMaterials(facts) {
-      assert.strictEqual(facts.prepared, prepared); assert.strictEqual(facts.compilation, compilation);
-      assert.strictEqual(facts.runDefinition, runDefinition);
-      assert.equal(facts.retainForReview, stop || (submitted && localPolicySigning));
-      assert.strictEqual(facts.allowed, allowed); assert.strictEqual(facts.definition, definition);
-      assert.strictEqual(facts.identity, identity); calls.push('capture-full-original'); return wire;
-    }, compilationFor(value) {assert.strictEqual(value, prepared);return compilation;}}, prepareDefinition(facts) {
-      assert.strictEqual(facts.prepared, prepared); assert.strictEqual(facts.compilation, compilation);
-      assert.strictEqual(facts.identity, identity); calls.push('same-parent-constructor');
-    }};
-  Object.assign(moon, {
-    clientProgramEffectCompilationIssueCode: () => undefined,
-    clientProgramCompileLocalEffects(value) {assert.strictEqual(value, prepared);return ok(compilation);},
-    clientProgramEffectTargetSelections: unused, clientProgramEffectTargetSelectionOriginal: unused,
-    clientRunStartAction: unused, clientRequestAuthorityScopeCid: unused, clientRequestCallerId: unused,
-    clientSubmittedIntent: () => 'original-intent',
-    clientSubmittedIntentEffectCompatible: (intent, value) => intent === 'original-intent' && value === prepared,
-    clientSubmittedIntentRequestsCommitStop: () => stop,
-  });
-  let issued;
-  const journal = {
-    reservePhysicalStart: unused, originalSubmittedIntent: unused,
-    lookupDefinition: unused, reserveDispatch: unused,
-    lookupSubmittedIntent: submission => ({requestId: 'original-request', intentCid: submission.intentCid,
-      intentWire: 'original-intent-wire'}),
-    async admitOrLookupDefinition(original, {issueDefinition}) {
-      assert.strictEqual(original, identity);
-      issued = await issueDefinition();
-      return {ref: {runDefinitionCid: runDefinition.identity}, revision: 1, durability: 'fixture'};
-    },
-  };
-  const owner = installNodeClientEffectRun({...ports, publicationControl: ports.control, journal,
-    authorizeRequest: async facts => {assert.strictEqual(facts.prepared, prepared);return ports.policy;},
-    authorizeRunStart: unused, execute: unused, requestIdentityFor: () => identity});
-  return {async issue() {
-    await owner.accept({prepared, authorityScopeCid: 'original-authority', requestId: 'original-request',
-      namespaceId: 'original-scope', principalId: 'owner', connection: {},
-      ...(submitted ? {submission: {intentCid: 'original-intent-cid'}} : {})});
-    return issued;
-  }, wire, targetOriginal, runDefinition, calls};
-}
-
-test('ordinary Effect approval retains full original materials without an explicit commit stop', async () => {
-  const f = ordinaryEffectDefinitionFixture(), issued = await f.issue();
-  assert.strictEqual(issued.runDefinition, f.runDefinition);
-  assert.equal(issued.runAdmissionEvidence.effectOriginalRunWire, f.wire);
-  assert.deepEqual(f.calls, ['capture-target', 'capture-full-original', 'same-parent-constructor']);
-});
-
-test('ordinary Effect target custody keeps its one original codec and requested stop still retains its materials', async () => {
-  const target = ordinaryEffectDefinitionFixture({target: true}), targeted = await target.issue();
-  assert.strictEqual(targeted.runAdmissionEvidence.updateTargetRunOriginal, target.targetOriginal);
-  assert.equal(Object.hasOwn(targeted.runAdmissionEvidence, 'effectOriginalRunWire'), false);
-  assert.deepEqual(target.calls, ['capture-target', 'same-parent-constructor']);
-  const stop = ordinaryEffectDefinitionFixture({stop: true}), stopped = await stop.issue();
-  assert.equal(stopped.runAdmissionEvidence.effectOriginalRunWire, stop.wire);
-  assert.deepEqual(stop.calls, ['requested-stop', 'capture-target', 'capture-full-original', 'same-parent-constructor']);
-});
-
-test('policy Checkpoints retain typed review materials only for the local signer and an original submission', async () => {
-  for (const [submitted, localPolicySigning] of [[true, true], [true, false], [false, true]]) {
-    const fixture = ordinaryEffectDefinitionFixture({submitted, localPolicySigning});
-    const issued = await fixture.issue();
-    assert.equal(issued.runAdmissionEvidence.effectOriginalRunWire, fixture.wire);
-    assert.deepEqual(fixture.calls, ['capture-target', 'capture-full-original', 'same-parent-constructor']);
-  }
-});
-
-
-
-test('actual retained restoration diagnostics preserve typed refusal without retrying its Run', async () => {
-  const f = retainedRunPreparationFixture(), observations = [];
+test('dispatch diagnostics preserve typed refusal without retrying its Run', async () => {
+  const observations = [];
   let cause;
   try {checkedRuntime({$tag: 0, _0: {$tag: 10, _0: 6}});} catch (error) {cause = error;}
   assert.equal(cause.code, 'MoonBitHostFailure');
-  f.intent.assertCurrent = () => {throw cause;};
   const dispatcher = installNodeClientDispatchOwner({observed(event, detail) {
     if (event === 'dispatch_failed') observations.push(detail);
   }});
   const ref = {runDefinitionCid: 'original-run'}; let starts = 0;
   const stopped = [];
-  const operation = dispatcher.track(ref, {run() {starts++; return f.recover();},
+  const operation = dispatcher.track(ref, {run() {starts++; throw cause;},
     observeStopped: value => stopped.push(value)});
   await assert.rejects(operation, error => error === cause);
   await dispatcher.drain();
-  assert.equal(starts, 1); assert.deepEqual(f.calls, []);
+  assert.equal(starts, 1);
   assert.equal(observations.length, 1);
   assert.equal(observations[0].primaryCode, cause.code);
   assert.equal(observations[0].issueTag, 10);

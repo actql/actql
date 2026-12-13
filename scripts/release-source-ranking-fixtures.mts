@@ -4,6 +4,7 @@ export {releaseVectorScalarEnvironment as releaseSourceRankingEnvironment}
 export const releaseSourceRankingFixturePaths = Object.freeze([
   'scripts/fixtures/release-source-ranking-worker.mjs',
   'scripts/fixtures/packed-source-ranking.mjs',
+  'scripts/fixtures/packed-query-journal.mjs',
   'scripts/fixtures/source-ranking-installed-source.mjs',
   'scripts/fixtures/source-ranking-public-input.mjs',
   'scripts/fixtures/public-query-input.mjs',

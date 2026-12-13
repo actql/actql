@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
+import {mkdirSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -9,7 +9,10 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import recipeModule from './host-journal-service-recipe.cjs';
 import nativeImage from './host-journal-native-image.cjs';
 import {createHostJournalDirectoryInspector} from './host-journal-directory.mjs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody, assertOriginalClientRequestJournalFacilityCurrent} from './client-request-journal.mjs';
+import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
+import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
+
+const {assertOriginalClientRequestJournalFacilityCurrent} = originalClientRequestJournalFacility;
 
 const shared = Object.freeze({explicitUnaccountedControlFixture: true});
 const recipe = recipeModule.declareHostJournalServiceRecipe(shared);
@@ -95,40 +98,46 @@ function selectedArguments(current: Parameters<typeof createHostJournalDirectory
   const limits = Object.freeze({...recipe.directoryLimits, temporaryDirectory});
   const image = nativeImage.loadHostJournalDirectoryNative(packageRoot, fact, limits, noCurrent);
   const inspection = createHostJournalDirectoryInspector(image.operations, limits, current);
-  return recipe.selectArguments({}, inspection, temporaryDirectory, current);
+  const {submissionEpochTtlMs, submissionEpochNow, ...selected} =
+    recipe.selectArguments({}, inspection, temporaryDirectory, current);
+  assert.equal(submissionEpochTtlMs, undefined);
+  assert.equal(submissionEpochNow, undefined);
+  return selected;
 }
 async function fixture(label: string) {
   const scratch = await createOwnedScratch({
     parent: fileURLToPath(new URL('../../_build/', import.meta.url)),
     prefix: 'journal-selected-service-', label,
   });
-  return {scratch, directory: join(scratch.path, 'requests')};
+  const directory = join(scratch.path, 'state');
+  mkdirSync(directory);
+  return {scratch, path: join(directory, 'client.sqlite3')};
 }
 
 test('fixed service arguments construct both actual Journal connections and inspect their same saved bytes', async () => {
-  const {scratch, directory} = await fixture('fixed Journal recipe actual constructor and cold inspection');
+  const {scratch, path} = await fixture('fixed Journal recipe actual constructor and cold inspection');
   let fences = 0;
   const current = () => {
     fences++;
     assertOriginalClientRequestJournalFacilityCurrent(DatabaseSync, StatementSync);
   };
   const selected = selectedArguments(current);
-  const first = openClientRequestJournal(directory, selected as Parameters<typeof openClientRequestJournal>[1]);
-  first.observationStorage();
+  const first = openCombinedSqliteTestJournal(path, selected);
+  first.observation.observationStorage();
   first.close();
-  assert.equal(observeOriginalClientRequestJournalCustody(first).databaseClosed, true);
-  assert.equal(observeOriginalClientRequestJournalCustody(first).observationDatabaseClosed, true);
-  const second = openClientRequestJournal(directory, selected as Parameters<typeof openClientRequestJournal>[1]);
-  second.observationStorage();
+  assert.equal(first.primary.physicalOriginal, undefined);
+  assert.equal(first.observation.observationDatabaseClosed, true);
+  const second = openCombinedSqliteTestJournal(path, selected, 'existing');
+  second.observation.observationStorage();
   second.close();
-  assert.equal(observeOriginalClientRequestJournalCustody(second).databaseClosed, true);
-  assert.equal(observeOriginalClientRequestJournalCustody(second).observationDatabaseClosed, true);
+  assert.equal(second.primary.physicalOriginal, undefined);
+  assert.equal(second.observation.observationDatabaseClosed, true);
   assert.ok(fences > 1);
   scratch.passed();
 });
 
 test('same fixed current reaches native operations while original Journal close remains reachable', async () => {
-  const {scratch, directory} = await fixture('fixed Journal recipe same current and physical close');
+  const {scratch, path} = await fixture('fixed Journal recipe same current and physical close');
   let changed = false;
   const original = new Error('same selected facility changed');
   const current = () => {
@@ -136,11 +145,11 @@ test('same fixed current reaches native operations while original Journal close 
     assertOriginalClientRequestJournalFacilityCurrent(DatabaseSync, StatementSync);
   };
   const selected = selectedArguments(current);
-  const journal = openClientRequestJournal(directory, selected as Parameters<typeof openClientRequestJournal>[1]);
+  const journal = openCombinedSqliteTestJournal(path, selected);
   changed = true;
-  assert.throws(() => journal.observationStorage(), value => value === original);
+  assert.throws(() => journal.observation.observationStorage(), value => value === original);
   journal.close();
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed, true);
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).observationAttempted, false);
+  assert.equal(journal.primary.physicalOriginal, undefined);
+  assert.equal(journal.observation.observationAttempted, false);
   scratch.passed();
 });

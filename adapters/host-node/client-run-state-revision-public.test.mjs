@@ -3,8 +3,6 @@ import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
-import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 
@@ -45,15 +43,8 @@ test('actual Local Run state revision survives Host release and attach without a
   assert.equal(after.control.physical_stop, 'confirmed');
   const reread = await attached.status();
   assert.equal(reread.revision, after.revision);
-  const database = new DatabaseSync(join(scratch.path, 'requests/client-requests.sqlite3'), {readOnly:true});
-  try {
-    const saved = database.prepare(`SELECT state_revision, state_observation_key, revision
-      FROM client_requests WHERE run_definition_cid = ?`).get(run.ref.runDefinitionCid);
-    assert.equal(saved.state_revision, reread.revision);
-    assert.equal(saved.revision, reread.control.revision);
-    assert.equal(typeof saved.state_observation_key, 'string');
-    assert.equal(saved.state_observation_key.includes('updated_at'), false);
-  } finally { database.close(); }
+  assert.equal(reread.control.revision, after.control.revision);
+  assert.deepEqual(await attached.result('answer').all(), [{id:1},{id:2}]);
   assert.equal(computations, 1);
   await reopened.close();
   scratch.passed();

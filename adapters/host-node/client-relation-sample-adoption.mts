@@ -4,12 +4,11 @@ import {createHash} from 'node:crypto';
 import {validWireSampleRelationShape} from '../../packages/client-wire/index.mjs';
 import {runtimeField, runtimeIsError, runtimeTupleFromFields, runtimeUnboxedReferenceOption}
   from '../host-common/compiler-binding.generated.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {WireSampleCapture, WireSampleSource} from '../../packages/client-wire/interactive-control.generated.js';
 import type {JournalSqlConnection} from './client-request-journal-sql.mjs';
-import type {createJournalAttempts} from './client-request-journal-attempts.mjs';
 
 type Statement = ReturnType<JournalSqlConnection['prepare']>;
 type SampleLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
@@ -52,7 +51,8 @@ type SampleProducerOccurrence = Readonly<{startRevision: number; generation: str
 type SampleLookupArgs = [definition: string, sample: string, namespace: string, authority: string];
 type SampleStorage = Readonly<{
   ensureOpen(): unknown;
-  transact: ReturnType<typeof createJournalAttempts>['transact'];
+  transact<Result extends SynchronousRuntimeData>(operation: string, unknownCode: string,
+    known: (error: unknown) => boolean, action: () => Result, options?: Readonly<{readOnly?: boolean}>): Result;
   now(): number;
   maxRecords: number;
   maxWireBytes: number;

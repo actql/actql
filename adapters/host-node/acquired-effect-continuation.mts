@@ -10,7 +10,7 @@ import {validInstallationBinding} from './ordinary-source-binding.mjs';
 
 import type {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 import type {CapturedOccurrence} from './client-checkpoint-admission-inputs.mjs';
-import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
+import type {CheckpointContinuationJournal} from './client-checkpoints.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -19,14 +19,13 @@ type Scope = Parameters<Authorization['authorize']>[1];
 type Decision = Awaited<ReturnType<Authorization['authorize']>>;
 type AuthorizationOptions = Parameters<Authorization['authorize']>[2];
 type ResumeOptions = Parameters<Authorization['resume']>[2];
-type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
+type Journal = CheckpointContinuationJournal;
 type Admission = NonNullable<Decision['admission']>;
 type Claim = Readonly<Pick<Admission, 'intentId' | 'claimant' | 'generation'> & {
   runId: string; prepareAttemptId?: string | null;
 }>;
 type Checkpoint = Parameters<Journal['persistCheckpoint']>[0];
 type ResolutionSubmission = Parameters<Journal['submitResolution']>[0];
-type SourceJournal = Pick<Journal, 'persistCheckpoint' | 'committedApprovalAt' | 'completeResume' | 'submitResolution'>;
 type Occurrence = Readonly<{stage: number; input: number; task: number; computeTask?: number}>;
 type InstallationBinding = typeof validInstallationBinding extends (value: unknown) => value is infer Binding ? Binding : never;
 type SourceScope = Occurrence & Readonly<{
@@ -75,10 +74,10 @@ type Gate = Readonly<{
   close(): boolean;
 }>;
 type Checkpoints = SourceCaptureStore & Readonly<{
-  journal: SourceJournal;
+  journal: Journal;
   computationSourceAuthorization(options: Readonly<{
     runId: string; runDefinitionCid: string; unitId: string; occurrence: SourceScope; declaredResults: readonly string[];
-    beforeDefer(): Promise<void>; continuation(): Promise<string>; journalPort?: SourceJournal;
+    beforeDefer(): Promise<void>; continuation(): Promise<string>; journalPort?: Journal;
   }>): Awaitable<Gate>;
 }>;
 export type OpenedSourceCaptures = Readonly<{

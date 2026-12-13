@@ -4,9 +4,8 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody} from './client-request-journal.mjs';
-
-type Journal = Readonly<{close(): void; observationStorage(): unknown}>;
+import {boundedJournalWalFrames, createJournalObservationConnection, createJournalPrimaryConnection}
+  from './client-request-journal-sql.mjs';
 
 const options = {maxDatabaseBytes: 1024 * 1024, maxWalFrames: 200000,
   primarySqlLimits: {maxPreparedStatements: 1000,
@@ -20,9 +19,19 @@ test(`selected ${phase} temporary storage precedes the schema-loading Pager prag
     parent: fileURLToPath(new URL('../../_build/', import.meta.url)),
     prefix: 'journal-schema-temporary-order-', label: 'same original schema temporary order',
   });
-  const path = join(scratch.path, 'requests');
-  let journal: Journal | undefined;
-  if (phase === 'observation') journal = openClientRequestJournal(path, options);
+  const path = join(scratch.path, 'client.sqlite3');
+  const current = () => undefined;
+  const primary = createJournalPrimaryConnection(path, current);
+  const file = primary.selectFreshFile();
+  const {maxDatabaseBytes, maxWalFrames, primarySqlLimits, primaryExecutionLimits} = options;
+  const wal = boundedJournalWalFrames(maxWalFrames, 0, maxDatabaseBytes)!;
+  const openCombined = () => primary.openStore({file, maxDatabaseBytes, limits: primarySqlLimits,
+    executionLimits: primaryExecutionLimits, walFrames: wal,
+    selection: {kind: 'fresh', role: 'combined', profile: {maxReservations: 4n},
+      seed(rows) { rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null}); }}});
+  if (phase === 'observation') openCombined();
+  const observation = createJournalObservationConnection(path, current, current, primarySqlLimits,
+    primaryExecutionLimits, wal, maxDatabaseBytes, () => ({prepareRequest: () => current, runId: current}));
   const prepare = DatabaseSync.prototype.prepare, open = DatabaseSync.prototype.open;
   const originals: DatabaseSync[] = [];
   let geometry = 0;
@@ -41,18 +50,18 @@ test(`selected ${phase} temporary storage precedes the schema-loading Pager prag
     return Reflect.apply(prepare, this, [sql]);
   };
   try {
-    if (phase === 'primary') journal = openClientRequestJournal(path, options);
-    else journal!.observationStorage();
+    if (phase === 'primary') openCombined();
+    else observation.observationStorage();
     assert.equal(geometry, 1);
   } finally {
     DatabaseSync.prototype.open = open;
     DatabaseSync.prototype.prepare = prepare;
-    journal?.close();
+    observation.closeObservationStorage();
+    primary.close();
     assert(originals.every(database => database.isOpen === false));
   }
-  const custody = observeOriginalClientRequestJournalCustody(journal);
-  assert.equal(custody.databaseClosed, true);
-  assert.equal(custody.observationDatabaseClosed, true);
+  assert.equal(primary.physicalOriginal, undefined);
+  assert.equal(observation.observationDatabaseClosed, true);
   scratch.passed();
 });
 }

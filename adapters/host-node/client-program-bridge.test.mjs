@@ -19,12 +19,8 @@ import {createRetainedGraphAuthorization} from '../../scripts/fixtures/retained-
 import {inspect} from 'node:util';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {openClientRequestJournal} from './client-request-journal.mjs';
-import {installNodeClientSubmission, issueNodeClientSubmissionEpoch} from './client-submission.mjs';
 import {composeInstalledCheckEnvironment} from
   './installed-check-environment.mjs';
-import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
-import {createClientHttpHandler} from './client-http.mjs';
 import {fundedClientPreparation, openFundedClientPreparation, fundedAuthoringContextOriginalFixture} from './funded-client-preparation.fixture.mjs';
 import {adoptCapturedPublicationFixture} from './fixtures/local-publication-original.mjs';
 import {createNodeHostEntry, completeCapturedEffectRun, recoverAdmittedEffectRun,
@@ -35,7 +31,7 @@ import {createNodeHostEntry, completeCapturedEffectRun, recoverAdmittedEffectRun
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {connect as connectClient, getSubmissionAttempt, getSubmissionOutcome}
+import {getSubmissionAttempt, getSubmissionOutcome}
   from '../../packages/sdk/index.mjs';
 import {acquiredTaskRunAdmission, acquiredTaskPublicationPlan,
   acquiredEffectPublicationAdmission, acquiredEffectPublicationPlan} from
@@ -60,8 +56,6 @@ import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 import {applyCapturedEffectSet, applyRecoveredEffectSet} from './effect-run-apply.mjs';
 import {expectedLogicalTableReceipt} from './fixtures/table-logical-receipt.mjs';
 import {issueFixtureTableMapping, projectFixtureTableResponse} from './fixtures/table-provider.fixture.mjs';
-import {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
-import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {issueAuthorizedEffectSetReceipt} from './effect-response-recovery.mjs';
 import {commitPinnedEffectSourceHolding, exportPinnedEffectInput,
   exportPinnedEffectLocalResult,
@@ -1642,7 +1636,7 @@ test('Node JS bridge derives the checked named Result and request identity', asy
 });
 
 test('Node JS bridge binds separately supplied Parameters through the shared checker',
-  async t => {
+  async () => {
     const {environment} = await checkedFixture();
     const [json, yaml] = await Promise.all([
       readFile(new URL('parameter-values.json', fixture), 'utf8'),
@@ -1690,17 +1684,6 @@ test('Node JS bridge binds separately supplied Parameters through the shared che
       moon.clientRequestParametersCid(other));
     assert.notEqual(moon.clientRequestIntentCid(first),
       moon.clientRequestIntentCid(other));
-    await mkdir(scratch, {recursive: true});
-    const path = await mkdtemp(join(scratch.pathname, 'parameters-'));
-    t.after(() => rm(path, {recursive: true, force: true}));
-    const journal = openClientRequestJournal(path);
-    t.after(() => journal.close());
-    const admission = {namespaceId: 'namespace-a', runDefinitionCid: cid('c'),
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z'};
-    assert.equal(journal.accept(first, admission, moon).inserted, true);
-    assert.equal(journal.accept(same, admission, moon).inserted, false);
-    assert.throws(() => journal.accept(other, admission, moon),
-      {code: 'ClientRequestIntentConflict'});
     const withDefault = json.replace('"n": {"type": "number"}',
       '"n": {"type": "number", "default": 5}');
     assert.notEqual(withDefault, json);
@@ -1708,129 +1691,44 @@ test('Node JS bridge binds separately supplied Parameters through the shared che
   });
 
 test('public submit rejects checker failures before Run admission', async t => {
-  const {environment} = await checkedFixture();
-  const document = await readFile(new URL('parameter-values.json', fixture),
-    'utf8');
-  const preparation = await fundedClientPreparation(t, {moon, environment, http: true});
-  assert.equal(typeof preparation.prepareRequest, 'function');
-  const prepareSubmit = preparation.prepareSubmit;
-  let admissions = 0;
-  let admittedIdentity, admittedRequestId;
+  const document = await readFile(new URL('parameter-values.json', fixture), 'utf8');
   await mkdir(scratch, {recursive: true});
-  const directory = await mkdtemp(join(scratch.pathname, 'submission-checker-'));
-  t.after(() => rm(directory, {recursive: true, force: true}));
-  const journal = openClientRequestJournal(directory);
-  t.after(() => journal.close());
-  const control = runtimeCore(moon).publicationControl;
-  const lookupRequest = installNodeClientRequestLookup({journal, control: moon,
-    authorizedScope: ({principalId}) => principalId === 'principal-a'
-      ? {namespaceId: 'namespace-a', authorityScopeCid: cid('a')} : undefined});
-  const submitProgram = async ({preparedProgram, requestId}) => {
-    admissions++;
-    admittedRequestId = requestId;
-    admittedIdentity = moon.clientProgramRequestIdentity(preparedProgram, cid('a'), requestId, cid('b'));
-    const accepted = await journal.admitOrLookupDefinition(admittedIdentity, {
-      namespaceId: 'namespace-a', lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-      issueDefinition: () => checkedValuesPublicationPlan(preparedProgram, control, cid('a'), requestId).runDefinition,
-    }, moon, control);
-    return {ref: accepted.ref, durability: accepted.durability, revision: accepted.revision};
-  };
-  const authorizedScope = ({principalId}) => principalId === 'principal-a'
-    ? {namespaceId: 'namespace-a', authorityScopeCid: cid('a')} : undefined;
-  const epochOptions = {journal, moon, authorizedScope};
-  const submission = installNodeClientSubmission({journal, moon, prepareSubmit,
-    ...preparation.submission, submit: submitProgram, lookupRequest, authorizedScope});
-  const server = createServer(createClientHttpHandler({
-    authenticate: header => header === 'Bearer scoped-token'
-      ? 'principal-a' : undefined,
-    authorizeConnection: () => true,
-    negotiate: async request => ({
-      version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
-      durability: 'durable', scopeRef: 'principal-a', capabilities: [],
-      submissionEpoch: await issueNodeClientSubmissionEpoch(epochOptions, request),
-      limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
-        maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
-        maxRows: 100, maxBatchRows: 10,
-        maxBatchRetainedValueBytes: 2048},
-    }),
-    prepareRequest: preparation.prepareRequest,
-    prepareSubmit, lookupRequest, submit: submitProgram,
-    submitIntent: submission.submitAttempt, lookupSubmission: submission.lookupSubmission,
-    maxRequestBytes: 100000,
-  }));
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  try {
-    const origin = `http://127.0.0.1:${server.address().port}/`;
-    const connection = {mode: 'local', owner: 'local', runners: [], consentRefs: []};
-    const epoch = await issueNodeClientSubmissionEpoch(epochOptions, {principalId: 'principal-a', connection});
-    let nonce = 0;
-    const submit = parameters => {
-      const source = {kind: 'aql', input: {text: document, format: 'json'}, parameters};
-      const intent = moon.clientSubmittedIntent(JSON.stringify(source), 1048576, 65536, 64);
-      assert.ok(intent);
-      const submissionRef = {epoch, nonce: `checker-${++nonce}`};
-      const attemptRef = {operation: 'submit', attemptId: `checker-attempt-${nonce}`};
-      return fetch(new URL('actql/client/0.1/submit-intent', origin), {
-        method: 'POST', headers: {authorization: 'Bearer scoped-token', 'content-type': 'application/json'},
-        body: JSON.stringify({connection, submissionRef, attemptRef,
-          intentCid: moon.clientSubmittedIntentCid(intent), ...source}),
-      });
-    };
-    for (const [parameters, code, classification] of [
-      [null, 'ClientProgramNeedsInputs', 'requirements'],
-      [{n: null}, 'ClientProgramInvalidInput', 'invalid_input'],
-      [{n: 'bad'}, 'ClientProgramInvalidInput', 'invalid_input'],
-      [{n: 2, extra: true}, 'ClientSuppliedParameterUndeclared', 'invalid_input'],
-      // The funded Request admits this wire demand; its String still fails
-      // the original number contract. Raw bounded-bridge refusal is separate.
-      [{n: 'x'.repeat(65536)}, 'ClientProgramInvalidInput', 'invalid_input'],
-    ]) {
-      const response = await submit(parameters);
-      assert.equal(response.status, 200);
-      const attempt = await response.json();
-      assert.equal(attempt.kind, 'recorded');
-      assert.deepEqual(attempt.attemptRef,
-        {operation: 'submit', attemptId: `checker-attempt-${nonce}`});
-      const outcome = attempt.outcome;
-      assert.equal(outcome.kind, 'not_accepted');
-      assert.deepEqual(outcome.problem, {code, classification});
-      assert.deepEqual(await submission.lookupSubmission({principalId: 'principal-a', connection,
-        submissionRef: outcome.submissionRef}), outcome);
-    }
-    assert.equal(admissions, 0);
-    const client = await connectClient({mode: 'local', owner: 'local',
-      endpoint: origin, token: 'scoped-token'});
-    try {
-      await assert.rejects(client.startSource(document, {format: 'json',
-        submissionRef: client.newSubmission({nonce: 'sdk-invalid-parameter'}), parameters: {n: null}}),
-      error => error.code === 'SubmissionNotAccepted' &&
-        error.outcome.kind === 'not_accepted' &&
-        error.outcome.problem.code === 'ClientProgramInvalidInput' &&
-        error.outcome.problem.classification === 'invalid_input');
-      assert.equal(admissions, 0);
-    } finally {
-      client.close();
-    }
-    const prepared = await preparation.prepare({kind: 'aql',
-      input: {text: document, format: 'json'}, parameters: {n: 2}});
-    assert.equal(moon.clientProgramResultName(prepared, 0), 'answer');
-    const objectPrepared = await preparation.prepare({kind: 'program',
-      input: JSON.parse(document), parameters: {n: 2}});
-    assert.equal(moon.clientProgramSemanticsCid(objectPrepared),
-      moon.clientProgramSemanticsCid(prepared));
-    const accepted = await submit({n: 2});
-    assert.equal(accepted.status, 200);
-    const acceptedAttempt = await accepted.json();
-    assert.equal(acceptedAttempt.kind, 'recorded');
-    assert.deepEqual(acceptedAttempt.attemptRef, {operation: 'submit', attemptId: `checker-attempt-${nonce}`});
-    assert.equal(acceptedAttempt.outcome.kind, 'ready');
-    assert.equal(admissions, 1);
-    assert.equal(moon.clientRequestParametersCid(admittedIdentity),
-      moon.clientRequestParametersCid(moon.clientProgramRequestIdentity(
-        prepared, cid('a'), admittedRequestId, cid('b'))));
-  } finally {
-    await new Promise(resolve => server.close(resolve));
+  const root = await mkdtemp(join(scratch.pathname, 'submission-checker-'));
+  const {prepareSourceNodeClient} = await import('./fixtures/source-node-client.mjs');
+  const {open: openLocal} = await prepareSourceNodeClient();
+  let host;
+  t.after(async () => {
+    await host?.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  host = await openLocal({stateDir: root});
+  for (const [parameters, code, classification] of [
+    [null, 'ClientProgramNeedsInputs', 'requirements'],
+    [{n: null}, 'ClientProgramInvalidInput', 'invalid_input'],
+    [{n: 'bad'}, 'ClientProgramInvalidInput', 'invalid_input'],
+    [{n: 2, extra: true}, 'ClientSuppliedParameterUndeclared', 'invalid_input'],
+    [{n: 'x'.repeat(65536)}, 'ClientProgramInvalidInput', 'invalid_input'],
+  ]) {
+    const submissionRef = host.newSubmission();
+    let refused;
+    await assert.rejects(host.startSource(document, {format: 'json', submissionRef, parameters}), error => {
+      refused = getSubmissionOutcome(error);
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      assert.equal(refused.kind, 'not_accepted');
+      assert.deepEqual(refused.submissionRef, submissionRef);
+      assert.deepEqual(refused.problem, {code, classification});
+      return true;
+    });
+    assert.deepEqual(await host.lookupSubmission(submissionRef), refused);
   }
+  const database = new DatabaseSync(join(root, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    const runs = database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace='client_runs'");
+    assert.equal(runs.get().n, 0);
+    const valid = await host.startSource(document, {format: 'json', parameters: {n: 2}});
+    assert.equal((await valid.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
+    assert.equal(runs.get().n, 1);
+  } finally {database.close();}
 });
 
 test('funded HTTP fixture shares its original Request across aliases and retires it once', async t => {
@@ -1860,7 +1758,7 @@ test('funded HTTP fixture shares its original Request across aliases and retires
 });
 
 test('Node publication admission rejects evidence from another checked Program',
-  async t => {
+  async () => {
     const {document, environment} = await checkedFixture();
     const prepared = moon.clientProgramPrepareEffectFree(
       document, 'json', environment);
@@ -1895,22 +1793,6 @@ test('Node publication admission rejects evidence from another checked Program',
       createdAt: '2026-09-24T00:00:00.000Z',
       validUntil: '2027-01-01T00:00:00.000Z',
     }, limits);
-    await mkdir(scratch, {recursive: true});
-    const path = await mkdtemp(join(scratch.pathname, 'admission-'));
-    t.after(() => rm(path, {recursive: true, force: true}));
-    const journal = openClientRequestJournal(path);
-    const accepted = journal.acceptDefinition(identity, {
-      namespaceId: 'namespace-a', runDefinition: definition,
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-    }, moon, control);
-    assert.equal(accepted.inserted, true);
-    assert.equal(accepted.ref.runDefinitionCid, definition.identity);
-    journal.close(); // Lose the acceptance reply before using the Run ref.
-    const restarted = openClientRequestJournal(path);
-    t.after(() => restarted.close());
-    const retained = restarted.resolveDefinition(identity,
-      {namespaceId: 'namespace-a'}, moon, control);
-    assert.equal(retained.runDefinition.wire, definition.wire);
     const changed = moon.clientProgramPrepareEffectFree(
       document.replace('"id": 2', '"id": 3'), 'json', environment);
     assert.ok(changed);
@@ -1919,15 +1801,6 @@ test('Node publication admission rejects evidence from another checked Program',
     assert.throws(() => control.admitCheckedClientRunPublication(
       changed, ...bound, plan),
     /Publication evidence differs from checked Program/u);
-    const changedRequest = moon.clientProgramRequestIdentity(
-      changed, cid('a'), 'saved-request', cid('b'));
-    assert.throws(() => restarted.resolveDefinition(changedRequest,
-      {namespaceId: 'namespace-a'}, moon, control),
-    {code: 'ClientRequestIntentConflict'});
-    assert.throws(() => restarted.acceptDefinition(changedRequest, {
-      namespaceId: 'namespace-a', runDefinition: definition,
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-    }, moon, control), {code: 'ClientRequestIntentConflict'});
     const foreignSemantics = publicationEvidence(
       moon.clientRequestProgramCid(identity),
       moon.clientRequestParametersCid(identity), cid('f'), evidenceCid,
@@ -1944,7 +1817,7 @@ test('Node publication admission rejects evidence from another checked Program',
   });
 
 test('Node Run Definition binding rejects changed supplied Parameters',
-  async t => {
+  async () => {
     const {environment} = await checkedFixture();
     const document = await readFile(new URL('parameter-values.json', fixture),
       'utf8');
@@ -1993,57 +1866,7 @@ test('Node Run Definition binding rejects changed supplied Parameters',
     assert.throws(() => control.checkClientRunDefinitionBinding(preparedA,
       first.admission, second.definition),
     /Run Definition differs from checked Program/u);
-    await mkdir(scratch, {recursive: true});
-    const path = await mkdtemp(join(scratch.pathname, 'foreign-parameters-'));
-    t.after(() => rm(path, {recursive: true, force: true}));
-    const journal = openClientRequestJournal(path);
-    t.after(() => journal.close());
-    await assert.rejects(journal.admitOrLookupDefinition(first.request, {
-      namespaceId: 'namespace-a',
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-      issueDefinition: () => {
-        control.checkClientRunDefinitionBinding(preparedA,
-          first.admission, second.definition);
-        return second.definition;
-      },
-    }, moon, control), /Run Definition differs from checked Program/u);
-    assert.equal(journal.lookup({namespaceId: 'namespace-a',
-      authorityScopeCid: cid('a'),
-      requestId: 'parameter-definition-request'}, moon), undefined);
   });
-
-test('durable request deduplication uses checked Program identity', async t => {
-  const {document, environment} = await checkedFixture();
-  const prepared = moon.clientProgramPrepareEffectFree(
-    document, 'json', environment);
-  const request = moon.clientProgramRequestIdentity(
-    prepared, cid('a'), 'saved-request', cid('b'));
-  await mkdir(scratch, {recursive: true});
-  const path = await mkdtemp(join(scratch.pathname, 'case-'));
-  t.after(() => rm(path, {recursive: true, force: true}));
-  const journal = openClientRequestJournal(path);
-  t.after(() => journal.close());
-  const admission = {
-    namespaceId: 'namespace-a',
-    runDefinitionCid: cid('d'),
-    lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-  };
-  assert.equal(journal.accept(request, admission, moon).inserted, true);
-  assert.equal(journal.accept(request, {...admission,
-    runDefinitionCid: cid('e')}, moon).inserted, false);
-  const changed = moon.clientProgramPrepareEffectFree(
-    document.replace('"id": 2', '"id": 3'), 'json', environment);
-  assert.ok(changed);
-  const changedRequest = moon.clientProgramRequestIdentity(
-    changed, cid('a'), 'saved-request', cid('b'));
-  assert.equal(moon.clientRequestRelation(request, changedRequest), 2);
-  assert.throws(() => journal.accept(changedRequest, {...admission,
-    runDefinitionCid: cid('e')}, moon),
-  {code: 'ClientRequestIntentConflict'});
-  assert.equal(journal.lookup({namespaceId: 'namespace-a',
-    authorityScopeCid: cid('a'), requestId: 'saved-request'}, moon)
-    .ref.runDefinitionCid, cid('d'));
-});
 
 test('checked source-free Program executes through the standard Local Host',
   async () => {
@@ -2159,7 +1982,7 @@ test('input-only Stage publishes through the public SDK Host', async t => {
 });
 
 test('normal Node Run issuance rejects a valid foreign Definition before journaling',
-  async t => {
+  async () => {
     const {document, environment} = await checkedFixture();
     const preparedA = moon.clientProgramPrepareEffectFree(
       document, 'json', environment);
@@ -2180,25 +2003,6 @@ test('normal Node Run issuance rejects a valid foreign Definition before journal
     assert.throws(() => control.checkClientRunDefinitionBinding(
       preparedA, planA.admission, otherContext.runDefinition),
     /Run Definition differs from checked Program/u);
-    await mkdir(scratch, {recursive: true});
-    const path = await mkdtemp(join(scratch.pathname, 'foreign-run-'));
-    t.after(() => rm(path, {recursive: true, force: true}));
-    const journal = openClientRequestJournal(path);
-    t.after(() => journal.close());
-    const request = moon.clientProgramRequestIdentity(preparedA,
-      cid('a'), 'foreign-definition-request', cid('b'));
-    await assert.rejects(journal.admitOrLookupDefinition(request, {
-      namespaceId: 'namespace-a',
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-      issueDefinition: () => {
-        control.checkClientRunDefinitionBinding(preparedA,
-          planA.admission, planB.runDefinition);
-        return planB.runDefinition;
-      },
-    }, moon, control), /Run Definition differs from checked Program/u);
-    assert.equal(journal.lookup({namespaceId: 'namespace-a',
-      authorityScopeCid: cid('a'), requestId: 'foreign-definition-request'},
-    moon), undefined);
   });
 
 test('public Values submit computes and reads its real Local Result', async () => {
@@ -3719,7 +3523,7 @@ test('checked Effect member resolution is Stage-scoped', async () => {
 });
 
 test('Effectful Client request identity binds checked intent before Run',
-  async t => {
+  async () => {
     const create = await effectFixture({writeKind: 'create'});
     const update = await effectFixture({writeKind: 'update'});
     const prepare = fixture => {
@@ -3764,35 +3568,10 @@ test('Effectful Client request identity binds checked intent before Run',
       original, cid('a'), '', cid('b')), undefined);
     assert.equal(moon.clientProgramEffectRequestIdentity(
       original, cid('a'), 'write-request', 'foreign'), undefined);
-    await mkdir(scratch, {recursive: true});
-    const path = await mkdtemp(join(scratch.pathname, 'effect-request-'));
-    t.after(() => rm(path, {recursive: true, force: true}));
-    const admission = {namespaceId: 'namespace-a', runDefinitionCid: cid('d'),
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z'};
-    const journal = openClientRequestJournal(path);
-    assert.equal(journal.accept(request, admission, moon).inserted, true);
-    journal.close();
-    const reopened = openClientRequestJournal(path);
-    t.after(() => reopened.close());
-    assert.equal(reopened.accept(replay, {...admission,
-      runDefinitionCid: cid('e')}, moon).inserted, false);
-    assert.throws(() => reopened.accept(conflict, admission, moon),
-      {code: 'ClientRequestIntentConflict'});
-    assert.equal(reopened.lookup({namespaceId: 'namespace-a',
-      authorityScopeCid: cid('a'), requestId: 'write-request'}, moon)
-      .ref.runDefinitionCid, cid('d'));
-    const retained = reopened.lookupIdentity({namespaceId: 'namespace-a',
-      authorityScopeCid: cid('a'), requestId: 'write-request'}, moon);
-    assert.equal(moon.clientRequestRelation(request, retained), 1);
-    assert.equal(effect.logicalRequestScopeCid(
-      moon.clientProgramEffectRequestScope(original, retained)),
-    effect.logicalRequestScopeCid(scope));
-    assert.equal(reopened.lookupIdentity({namespaceId: 'foreign',
-      authorityScopeCid: cid('a'), requestId: 'write-request'}, moon), undefined);
   });
 
 test('Host admits and retains the exact checked Effect Run Definition',
-  async t => {
+  async () => {
     const first = await effectFixture({writeKind: 'create'});
     const second = await effectFixture({writeKind: 'update'});
     const prepare = fixture => {
@@ -3806,8 +3585,6 @@ test('Host admits and retains the exact checked Effect Run Definition',
     const changed = prepare(second);
     const request = moon.clientProgramEffectRequestIdentity(
       prepared, cid('a'), 'effect-run-request', cid('b'));
-    const changedRequest = moon.clientProgramEffectRequestIdentity(
-      changed, cid('a'), 'effect-run-request', cid('b'));
     const control = runtimeCore(moon).publicationControl;
     const evidence = publicationEvidence(
       moon.clientRequestProgramCid(request),
@@ -3862,30 +3639,9 @@ test('Host admits and retains the exact checked Effect Run Definition',
     } finally {
       await execution.close();
     }
-    await mkdir(scratch, {recursive: true});
-    const path = await mkdtemp(join(scratch.pathname, 'effect-admission-'));
-    t.after(() => rm(path, {recursive: true, force: true}));
-    const journal = openClientRequestJournal(path);
-    assert.equal(journal.acceptDefinition(request, {
-      namespaceId: 'namespace-a', runDefinition: definition,
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-    }, moon, control).inserted, true);
-    journal.close();
-    const reopened = openClientRequestJournal(path);
-    t.after(() => reopened.close());
-    assert.equal(reopened.resolveDefinition(request,
-      {namespaceId: 'namespace-a'}, moon, control).runDefinition.wire,
-    definition.wire);
-    assert.throws(() => reopened.resolveDefinition(changedRequest,
-      {namespaceId: 'namespace-a'}, moon, control),
-    {code: 'ClientRequestIntentConflict'});
     const key = {namespaceId: 'namespace-a', authorityScopeCid: cid('a'),
       requestId: moon.clientRequestCallerId(request),
       runDefinitionCid: definition.identity};
-    const retained = reopened.lookupOwnedDefinition(key, moon, control);
-    assert.equal(moon.clientRequestRelation(request,
-      retained.requestIdentity), 1);
-    assert.equal(retained.runDefinition.identity, definition.identity);
     const forbidLookup = {lookupOwnedDefinition() {
       assert.fail('Denied recovery must not read the request journal');
     }};
@@ -3895,17 +3651,6 @@ test('Host admits and retains the exact checked Effect Run Definition',
       authorizeEvidenceRead: () => false};
     await assert.rejects(recoverAdmittedEffectRun(recoveryOptions),
       {code: 'EffectEvidenceAccessDenied'});
-    const foreignKey = {...key, runDefinitionCid: cid('f')};
-    await assert.rejects(recoverAdmittedEffectRun({...recoveryOptions,
-      requests: reopened, key: foreignKey,
-      authorizeEvidenceRead: async binding => {
-        assert.equal(binding.runDefinitionCid, cid('f'));
-        foreignKey.runDefinitionCid = definition.identity;
-        foreignKey.namespaceId = 'foreign-namespace';
-        await Promise.resolve();
-        assert.equal(binding.namespaceId, 'namespace-a');
-        return true;
-      }}), {code: 'EffectRecoveryRequestMismatch'});
     const abort = new AbortController();
     await assert.rejects(recoverAdmittedEffectRun({...recoveryOptions,
       signal: abort.signal, authorizeEvidenceRead: () => {

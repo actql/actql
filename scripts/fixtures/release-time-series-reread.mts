@@ -7,7 +7,7 @@ import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import type {Client, NodeConnectionOptions, OpenOptions} from '@actql/node';
 import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
-import {DatabaseSync} from 'node:sqlite';
+import {readPackedAcceptedRuns} from './packed-query-journal.mjs';
 import {sourcefreeFixtureAuthorization} from './release-sourcefree-authorization.mjs';
 import {selectInstalledSourcefreeQuerySuite, sourcefreeSuiteRequiresReread}
   from '../release-sourcefree-query-cases.mjs';
@@ -34,9 +34,7 @@ const directory = resolve(`sourcefree-${mode}`), completed = [], io = guardRelea
 let primary: unknown, host: InstalledHost | undefined, server: Server | undefined, client: Client | undefined;
 const count = () => {
   io.assertQuiet();
-  const journal = new DatabaseSync(resolve(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
-  try {return (journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get() as {count: number}).count;}
-  finally {journal.close();}
+  return readPackedAcceptedRuns(directory);
 };
 try {
   const {open} = await import('@actql/node');

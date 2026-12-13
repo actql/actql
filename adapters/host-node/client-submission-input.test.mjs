@@ -1,31 +1,25 @@
-import {publicationOriginalFixture} from './fixtures/local-publication-original.mjs';
 // Actual preparation, checked Run issuance and SQLite acceptance, without
 // physical dispatch. Reply loss never supplies evidence of nonacceptance.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {createHash, generateKeyPairSync} from 'node:crypto';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
+import {createRequire, registerHooks} from 'node:module';
+import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {after} from 'node:test';
 import * as sdk from '../../packages/sdk/index.mjs';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {createClientHttpHandler} from './client-http.mjs';
-import {installNodeClientCheck} from './client-check.mjs';
-import {sourceAliasPublication} from './source-alias-publication.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
-import {openFundedClientPreparation} from './funded-client-preparation.fixture.mjs';
-import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
-import {sourceFreeValuesPlan} from './local-values-plan.mjs';
-import {createNodeAuthorizationGate} from './authorization.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
-import {runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
+import {clientCheckSourceEnvironment} from './fixtures/client-check-source-environment.mjs';
+import {selectInstalledHostEnvironment} from './installed-host-policy.mjs';
+import {observeCombinedSubmissionMaintenance} from './fixtures/combined-submission-retirement.fixture.mjs';
 
 const scratch = new URL('../../_build/client-submission-input-tests/', import.meta.url).pathname;
 await mkdir(scratch, {recursive: true});
@@ -39,14 +33,6 @@ const tlsCertificate = await readFile(join(tlsRoot, 'remote.crt'));
 setDefaultCACertificates([...getCACertificates('default'), tlsCertificate.toString('utf8')]);
 after(() => rm(tlsRoot, {recursive: true, force: true}));
 const document = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
-const environmentWire = await readFile(new URL('../../packages/sdk/fixtures/values.environment.json', import.meta.url), 'utf8');
-const environment = moon.clientProgramCheckEnvironment(environmentWire.trimEnd(),
-  'sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904',
-  false, false, true, false, false, false, false);
-assert.ok(environment);
-const control = runtimeCore(moon).publicationControl;
-const cid = digit => `sha256:${digit.repeat(64)}`;
-const scope = {namespaceId: 'namespace-a', authorityScopeCid: cid('a')};
 // Assemble the documented preimages independently of the product's identity
 // helpers; the Host supplies the authenticated epoch fields, not this digest.
 const submissionRequestId = ({epoch, nonce}) => {
@@ -134,221 +120,257 @@ const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local'
     maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
     maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}};
 
-async function fixture(t, entrance, loss, {checkingEnvironment = environment, publication,
-  sourceAccesses = [], mapOriginalReport} = {}) {
+const principal = userInfo().username;
+const signer = generateKeyPairSync('ed25519');
+const testAuthorization = {
+  accountConfiguration: canonicalText({version: 'actql-execution-account-config/0.1',
+    account_id: 'original-submission-input', entries: [{
+      entry_id: 'original-submission-owner', outcome: 'allow',
+      principal: {any_of: [principal]}, connection: {all: true}, resource: {all: true},
+      operation: {any_of: ['read', 'write']}, exclusions: [],
+    }]}),
+  reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
+    publicKey: signer.publicKey.export({type: 'spki', format: 'pem'})}],
+  hostKey: {keyId: 'host', privateKey: signer.privateKey.export({type: 'pkcs8', format: 'pem'})},
+};
+const fixtureKey = Symbol.for('actql.test.installed.submission.input');
+const opening = new AsyncLocalStorage();
+const combined = observeCombinedSubmissionMaintenance();
+after(() => combined.close());
+const wrapped = new Map();
+for (const [file, name] of [
+  ['in-process-client.mjs', 'createNodeInProcessClientHost'],
+  ['client-http.mjs', 'createClientHttpHandler'],
+  ['client-check.mjs', 'installNodeClientCheck'],
+  ['client-submission.mjs', 'installNodeClientSubmission'],
+]) {
+  const url = new URL(file, import.meta.url);
+  const delegate = JSON.stringify(new URL('?submission-input-original', url).href);
+  const source = `export * from ${delegate};
+    import {${name} as original} from ${delegate};
+    export const ${name} = (...args) => globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(fixtureKey))})](${JSON.stringify(name)}, original, args);`;
+  wrapped.set(url.href, 'data:text/javascript,' + encodeURIComponent(source));
+}
+globalThis[fixtureKey] = (name, original, [options, ...rest]) => {
+  const selected = opening.getStore();
+  if (selected === undefined) return original(options, ...rest);
+  if (name === 'installNodeClientCheck') {
+    const {sourceAccesses, ...settings} = options;
+    const wrappedAccesses = selected.beforeRead === undefined ? sourceAccesses : sourceAccesses?.map(
+      access => ({...access, authorization: {...access.authorization, async authorize(...input) {
+        await selected.beforeRead();
+        return access.authorization.authorize(...input);
+      }}}));
+    const checker = original({...settings, sourceAccesses: wrappedAccesses}, ...rest);
+    if (selected.mapOriginalReport === undefined) return checker;
+    return Object.assign((...input) => checker(...input), {...checker,
+      projectOriginal(input, project) {
+        return checker.projectOriginal(input, original => selected.mapOriginalReport(project(original)));
+      },
+    });
+  }
+  if (name === 'installNodeClientSubmission') {
+    const prepareSubmit = Object.assign(request => {
+      selected.prepared();
+      return options.prepareSubmit(request);
+    }, options.prepareSubmit);
+    return original({...options, prepareSubmit}, ...rest);
+  }
+  const ingress = name === 'createClientHttpHandler' ? {
+    submitIntent(request) {
+      selected.track('submit-intent', request);
+      return options.submitIntent(request);
+    },
+    check: Object.assign(request => {
+      selected.track('check', request);
+      return options.check(request);
+    }, {unavailable: options.check.unavailable}),
+  } : {};
+  const port = original({...options, ...ingress,
+    async authenticate(...args) {
+      selected.authenticated();
+      if (name === 'createNodeInProcessClientHost') await selected.beforeBoundary();
+      return options.authenticate(...args);
+    },
+    authorizeConnection(input) {
+      return selected.authorized() && options.authorizeConnection(input);
+    },
+  }, ...rest);
+  return name === 'createNodeInProcessClientHost' ? {...port,
+    perform: (operation, body, signal) => selected.perform(operation, body,
+      exact => port.perform(operation, exact, signal))} : port;
+};
+const hook = registerHooks({resolve(specifier, context, next) {
+  const resolved = next(specifier, context);
+  const url = wrapped.get(resolved.url);
+  return url === undefined ? resolved : {url, shortCircuit: true};
+}});
+const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
+hook.deregister();
+
+async function sourceProfile(directory, {readOutcome, publishAlias}) {
+  const {DuckDBInstance} = createRequire(new URL('../connectors/duckdb/node/package.json', import.meta.url))('@duckdb/node-api');
+  const database = join(directory, 'records.duckdb');
+  const instance = await DuckDBInstance.create(database);
+  const connection = await instance.connect();
+  try {await connection.run('CREATE TABLE records(id DOUBLE, amount DOUBLE)');}
+  finally {connection.closeSync(); instance.closeSync();}
+  const authored = JSON.parse(await readFile(new URL('./fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
+  const hostWire = selectInstalledHostEnvironment(moon,
+    (await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd());
+  const environment = clientCheckSourceEnvironment(authored, hostWire);
+  const sourceRef = environment.schema_snapshots[0].source_ref;
+  const [view] = environment.source_views;
+  const path = join(directory, 'source-profile.json');
+  await writeFile(path, JSON.stringify({version: 'actql-installed-duckdb-source/0.1',
+    database, schema: 'main', table: 'records', sourceRef,
+    acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
+    queryAliases: publishAlias ? [{name: 'records', sourceRef,
+      sourceViewContractCid: view.contract_cid, schemaContractCid: view.output.schema.cid}] : [],
+    checkEnvironmentWire: canonicalText(environment),
+    accountConfigurationWire: canonicalText({version: 'actql-execution-account-config/0.1',
+      account_id: 'submission-source', entries: [{entry_id: 'source-access', outcome: readOutcome,
+        principal: {all: true}, connection: {all: true}, resource: {all: true},
+        operation: {any_of: ['read']}, exclusions: []}]}),
+  }));
+  return path;
+}
+
+async function fixture(t, entrance, loss, {
+  source, beforeRead, mapOriginalReport, alterIntent,
+} = {}) {
   const directory = await mkdtemp(join(scratch, 'request-'));
-  const journal = openClientRequestJournal(directory);
-  const submissionEpoch = journal.issueSubmissionEpoch({...scope, currentAuthorization: true}, moon);
-  const observer = new DatabaseSync(join(directory, 'client-requests.sqlite3'), {readOnly: true});
-  let client, server, funded, authorized = true, submits = 0, issues = 0;
-  let endpoint = 'actql:embedded';
-  const operations = [], received = [];
+  const stateRoot = join(directory, 'host');
+  const releaseDispatch = Promise.withResolvers();
+  let client, host, server, authorized = true, endpoint = 'actql:embedded';
   let credentials = 0, authentications = 0, preparations = 0, pause;
+  const operations = [], received = [];
   const beforeBoundary = async () => {
-    const pending = pause; pause = undefined;
+    const pending = pause;
+    pause = undefined;
     if (pending) await pending;
   };
-  // Register teardown before opening the actual Request preparation owner.
+  let pendingLoss = loss;
+  const phaseFor = operation => {
+    operations.push(operation);
+    if (operation !== 'submit-intent') return;
+    const phase = pendingLoss;
+    pendingLoss = undefined;
+    return phase;
+  };
+  const track = (operation, body) => {
+    if (operation === 'check' || operation === 'submit-intent') {
+      received.push(structuredClone({input: body.input, parameters: body.parameters}));
+    }
+  };
   t.after(async () => {
+    releaseDispatch.resolve();
     await client?.close();
     if (server) {
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
     }
-    // No ingress or original HTTP handler may outlive its Request parent.
-    await funded?.close();
-    observer.close();
-    journal.close();
+    await host?.close();
     await rm(directory, {recursive: true, force: true});
   });
-  funded = await openFundedClientPreparation({moon, environment: checkingEnvironment,
-    http: entrance === 'https'});
-  const prepare = entrance === 'https' ? funded.prepareSubmit : funded.prepare;
-  // This routes DATA to the existing owner, never certifies a failure/report.
-  // The nested original SubmissionRef distinguishes concurrent calls even if
-  // a caller throws the same Error object; the manager still checks identity.
-  const failedRequests = new WeakMap();
-  let diagnosticRecords = 0;
-  const diagnose = detail => {
-    if (process.env.ACTQL_TEST_PREPARATION_DIAGNOSTICS !== '1') return;
-    if (diagnosticRecords >= 12) return;
-    diagnosticRecords++;
-    try {t.diagnostic(`ACTQL_PREPARATION_ORIGINAL ${JSON.stringify(detail)}`);}
-    catch { /* Diagnostic delivery cannot replace the original operation. */ }
-  };
-  const prepareSubmit = Object.freeze(Object.assign(async request => {
-    preparations++;
-    received.push(structuredClone({input: request.input, parameters: request.parameters}));
-    const originalRequest = entrance === 'https' ? funded.originalRequest(request) : request;
-    try {return await prepare(request);}
-    catch (failure) {
-      // The existing adapter preserves the original Core terminal in cause.
-      // Record only three compiler tags, never constructor payloads, inputs,
-      // Error strings, opaque references or a reconstructed Result. These
-      // diagnostics neither classify the public failure nor change its oracle.
-      try {
-        const terminal = Object.getOwnPropertyDescriptor(failure, 'cause')?.value;
-        const detail = runtimeOptionalField(terminal, 0);
-        const nested = runtimeOptionalField(detail, 0);
-        diagnose({port: 'prepareSubmit.catch', tags: [terminal, detail, nested].map(value => {
-          const tag = runtimeTag(value);
-          return Number.isSafeInteger(tag) && tag >= 0 && tag <= 65535 ? tag : null;
-        })});
-      } catch {
-        // Missing diagnostic shape cannot replace the same original failure.
-      }
-      if (failure !== null && (typeof failure === 'object' || typeof failure === 'function') &&
-          request.submissionRef !== null && typeof request.submissionRef === 'object') {
-        let requests = failedRequests.get(failure);
-        if (requests === undefined) {requests = new WeakMap(); failedRequests.set(failure, requests);}
-        requests.set(request.submissionRef, originalRequest);
-      }
-      throw failure;
-    }
-  }, {assertSubmittedIntent: prepare.assertSubmittedIntent}));
-  const check = installNodeClientCheck({moon, environment: checkingEnvironment, publication, sourceAccesses});
-  const configuration = {
-    authenticate: async () => {
-      authentications++;
-      if (entrance === 'local') await beforeBoundary();
-      return 'principal-a';
+  const installation = {directory: stateRoot,
+    ...(source === undefined ? {} : {sourceProfilePath: await sourceProfile(directory, source)}),
+    authorization: {...testAuthorization, async faultInjection(step) {
+    if (step === 'dispatch_reserved') await releaseDispatch.promise;
+  }}};
+  const boundary = {
+    beforeRead, mapOriginalReport, prepared: () => {preparations++;},
+    authorized: () => authorized, authenticated() {authentications++;}, beforeBoundary, track,
+    async perform(operation, body, run) {
+      const phase = phaseFor(operation);
+      if (phase === 'before-dispatch') throw new Error('private-submission-cause');
+      track(operation, body);
+      const selected = operation === 'submit-intent' && alterIntent !== undefined ? alterIntent(body) : body;
+      const answer = await opening.run(boundary, () => run(selected));
+      if (phase === 'after-commit') throw new Error('private-submission-cause');
+      return answer;
     },
-    authorizeConnection: () => authorized,
-    negotiate: () => ({...profile, submissionEpoch}),
-    prepareSubmit,
-    ...(entrance === 'https' ? {prepareRequest: funded.prepareRequest} : {}),
-    check: Object.assign(request => {
-      received.push(structuredClone({input: request.input, parameters: request.parameters}));
-      return check(request);
-    }, {unavailable: check.unavailable}),
-    async submit({preparedProgram, requestId, submission}) {
-      submits++;
-      const identity = moon.clientProgramRequestIdentity(preparedProgram,
-        scope.authorityScopeCid, requestId, cid('b'));
-      assert.ok(identity);
-      const accepted = await journal.admitOrLookupDefinition(identity, {
-        namespaceId: scope.namespaceId, submission,
-        lookupExpiresAt: '2099-01-01T00:00:00.000Z',
-        issueDefinition: () => {
-          issues++;
-          return sourceFreeValuesPlan({moon, control, preparedProgram, publicationOriginal: publicationOriginalFixture(moon, preparedProgram),
-            ...scope, storeAuthorityCid: cid('7'),
-            now: () => '2026-10-04T00:00:00.000Z'}).runDefinition;
-        },
-      }, moon, control);
-      return {ref: accepted.ref, durability: 'durable', revision: accepted.revision};
-    },
-    lookupRequest: installNodeClientRequestLookup({journal, control: moon,
-      authorizedScope: () => authorized ? scope : undefined}),
-    maxRowBytes: 1024,
   };
-  const submission = installNodeClientSubmission({journal, moon,
-    ...(entrance === 'https' ? funded.submission : {}),
-    authorizedScope: () => authorized ? scope : undefined,
-    prepareSubmit: configuration.prepareSubmit, submit: configuration.submit,
-    lookupRequest: configuration.lookupRequest, checkSubmissionInput: check,
-    async observeOriginalPreparationFailure(failure, value) {
-      const request = failedRequests.get(failure)?.get(value.submissionRef);
-      if (request === undefined) return undefined;
-      const current = () => {
-        if (!authorized) throw Object.assign(new Error('ClientConnectionDenied'), {code: 'ClientConnectionDenied'});
-      };
-      current();
-      const outcome = await funded.manager.observeOriginalCheckOutcome(request, failure, project =>
-        check.projectOriginal({principalId: value.principalId, connection: value.connection,
-          kind: value.kind === 'program' ? 'program' : 'text', scope: 'bound_input',
-          input: value.input, parameters: value.parameters, signal: value.signal},
-        mapOriginalReport === undefined ? project : metadata => mapOriginalReport(project(metadata))));
-      current();
-      diagnose({port: 'observeOriginalCheckOutcome.return', defined: outcome !== undefined});
-      return outcome;
-    }});
-  Object.assign(configuration, {submitIntent: submission.submitAttempt,
-    lookupSubmission: submission.lookupSubmission});
-  let pendingLoss = loss;
-  if (entrance === 'local') {
-    const port = createNodeInProcessClientHost(configuration);
-    client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {
-      async perform(operation, body, signal) {
-        operations.push(operation);
-        const phase = operation === 'submit-intent' ? pendingLoss : undefined;
-        if (phase) pendingLoss = undefined;
-        if (phase === 'before-dispatch') throw new Error('private-submission-cause');
-        const answer = await port.perform(operation, body, signal);
-        if (phase === 'after-commit') throw new Error('private-submission-cause');
-        return answer;
-      },
-    });
-  } else {
-    const handler = createClientHttpHandler(configuration);
-    server = createServer({key: tlsKey, cert: tlsCertificate}, (request, response) => {
-      const operation = request.url.split('/').at(-1);
-      operations.push(operation);
-      const phase = operation === 'submit-intent' ? pendingLoss : undefined;
-      if (phase) pendingLoss = undefined;
-      if (phase === 'before-dispatch') {
-        request.resume(); response.destroy(); return;
-      }
-      if (phase === 'after-commit') {
-        response.end = () => {
-          assert.equal(response.statusCode, 200);
-          response.destroy(); return response;
-        };
-      }
-      void handler(request, response);
-    });
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    endpoint = `https://127.0.0.1:${server.address().port}/`;
-    client = await sdk.connect({mode: 'local', owner: 'local',
-      endpoint, token: async () => {
+  await opening.run(boundary, async () => {
+    if (entrance === 'local') {
+      client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
+    } else {
+      host = await openInstalledRemoteHttpHost({...installation, authenticate: () => principal});
+      server = createServer({key: tlsKey, cert: tlsCertificate}, (request, response) => {
+        const operation = request.url.split('/').at(-1);
+        const phase = phaseFor(operation);
+        if (phase === 'before-dispatch') {
+          request.resume();
+          response.destroy();
+          return;
+        }
+        if (phase === 'after-commit') response.end = () => {response.destroy(); return response;};
+        void opening.run(boundary, () => host.handler(request, response));
+      });
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      endpoint = `https://127.0.0.1:${server.address().port}/`;
+      client = await sdk.connect({mode: 'remote', endpoint, token: async () => {
         credentials++;
         await beforeBoundary();
         return 'private-token';
       }});
-  }
-  return {client, endpoint, operations, received,
-    retainPreparingProgram(input, submissionRef) {
-      const owned = moon.clientSubmittedIntent(JSON.stringify({kind: 'program', input, parameters: null}),
-        1048576, 65536, 64);
-      assert.ok(owned);
-      return journal.recordSubmittedIntent(submissionRef, owned,
-        {...scope, currentAuthorization: true, actorId: 'principal-a'}, moon);
-    },
+    }
+  });
+  const stored = () => {
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const observer = new DatabaseSync(join(stateRoot, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      return observer.prepare(`SELECT CAST(body AS TEXT) AS body
+        FROM actql_records WHERE namespace='client_runs' ORDER BY record_key`).all().map(({body}) => {
+        const row = JSON.parse(body);
+        const request = JSON.parse(row.request);
+        return {caller_request_id: request.caller_request_id, authority_scope_cid: request.authority_scope_cid,
+          program_definition_cid: request.program_definition_cid,
+          run_definition_cid: JSON.parse(row.run_definition).run_definition_cid,
+          physical_start_reserved: row.physical_start_claimed ? 1 : 0};
+      });
+    } finally {observer.close();}
+  };
+  return {client, endpoint, scopeRef: client.profile.scopeRef, operations, received, stored,
+    retainPreparingProgram: (input, reference) =>
+      combined.prepareOriginal(stateRoot, {input, reference, now: Date.now(), actorId: principal}),
     activity: () => ({credentials, authentications, preparations}),
     pauseNext: () => {
-      let release; pause = new Promise(resolve => { release = resolve; });
+      let release;
+      pause = new Promise(resolve => { release = resolve; });
       return release;
-    }, revoke: () => { authorized = false; },
-    counts: () => ({submits, issues}),
-    stored: () => observer.prepare(`SELECT caller_request_id, namespace_id,
-      authority_scope_cid, program_definition_cid, run_definition_cid,
-      dispatch_reserved, physical_start_reserved FROM client_requests`).all().map(row => ({...row}))};
+    },
+    revoke: () => { authorized = false; },
+    counts: () => {const runs = stored().length; return {submits: runs, issues: runs};},
+  };
 }
 
+test('an incorrect intent digest cannot prepare or admit a Run through Local ingress', async t => {
+  let altered = 0;
+  const f = await fixture(t, 'local', undefined, {alterIntent(body) {
+    altered++;
+    assert.notEqual(body.intentCid, `sha256:${'0'.repeat(64)}`);
+    return {...body, intentCid: `sha256:${'0'.repeat(64)}`};
+  }});
+  const submissionRef = f.client.newSubmission({nonce: 'incorrect-intent'});
+  await assert.rejects(f.client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef}), {
+    code: 'SubmissionUnknown',
+  });
+  assert.equal(altered, 1);
+  assert.equal(f.activity().preparations, 0);
+  assert.deepEqual(f.counts(), {issues: 0, submits: 0});
+  assert.equal((await f.client.lookupSubmission(submissionRef)).kind, 'unresolvable');
+});
+
 test('local: original submission disclosure waits for the current Source read decision', async t => {
-  const wire = JSON.parse(await readFile(new URL('./fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
-  const checkingEnvironment = moon.clientProgramCheckEnvironment(canonicalText(wire), wire.evidence_bundle_cid,
-    false, false, true, false, false, false, false);
-  assert.ok(checkingEnvironment);
-  const view = wire.source_views[0], sourceRef = 'connector://crm/main/r#v';
-  const publication = sourceAliasPublication(moon, checkingEnvironment, [{name: 'records', sourceRef,
-    sourceViewContractCid: view.contract_cid, schemaContractCid: view.output.schema.cid}]);
-  const gate = await createNodeAuthorizationGate({configuration: JSON.stringify({
-    version: 'actql-execution-account-config/0.1', account_id: 'original-observation-test', entries: [{
-      entry_id: 'source-read', outcome: 'allow', principal: {all: true}, connection: {all: true},
-      resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]}),
-    context: {principal: 'principal-a', contextCid: cid('3')}});
-  t.after(() => gate.close());
   const started = Promise.withResolvers(), release = Promise.withResolvers();
   let projected = 0;
-  const f = await fixture(t, 'local', undefined, {checkingEnvironment, publication,
-    sourceAccesses: [{sourceRef, connection: 'source', resource: 'r', authorization: {
-      async authorize(...args) {
-        started.resolve();
-        await release.promise;
-        return gate.authorize(...args);
-      },
-    }}],
+  const f = await fixture(t, 'local', undefined, {
+    source: {readOutcome: 'allow', publishAlias: true},
+    beforeRead() {
+      started.resolve();
+      return release.promise;
+    },
     mapOriginalReport(wire) {projected++; return wire;},
   });
   const rejected = assert.rejects(f.client.startSource('SELECT (', {format: 'sql'}), error => {
@@ -430,7 +452,6 @@ for (const entrance of ['local', 'https']) {
           // Definition preimages include the current expression contract closure.
           assert.equal(stored[0].program_definition_cid,
             'sha256:df7cd69afb575ed9b04e2fdeae1488114efb9cd1a39a77545c47415c5b247103');
-          assert.equal(stored[0].dispatch_reserved, 0);
           assert.equal(stored[0].physical_start_reserved, 0);
         }
         assert.deepEqual(f.operations, ['connect', 'submit-intent']);
@@ -440,7 +461,7 @@ for (const entrance of ['local', 'https']) {
         assert.deepEqual(snapshot.parameters, {}, '[check-mutation:submission-input]');
         assert.equal(snapshot.requestId, 'saved-request');
         assert.deepEqual(snapshot.submissionRef, options.submissionRef);
-        assert.equal(snapshot.lookupContext.scopeRef, 'principal-a');
+        assert.equal(snapshot.lookupContext.scopeRef, f.scopeRef);
         assert.equal(snapshot.lookupContext.endpoint, f.endpoint);
         assert.equal(Object.isFrozen(snapshot), true);
         assert.equal(Object.isFrozen(snapshot.parameters), true);
@@ -452,12 +473,11 @@ for (const entrance of ['local', 'https']) {
           observation: 'acceptance_unknown',
           summary: 'Submission acceptance is unknown. Work may already have started.',
           next: {operation: 'lookupSubmission', submissionRef: options.submissionRef,
-            lookupContext: {endpoint: f.endpoint, scopeRef: 'principal-a'}},
+            lookupContext: {endpoint: f.endpoint, scopeRef: f.scopeRef}},
         } : {
           observation: 'run_reference_received',
           summary: 'The Host returned a validated Run reference. Check the current Run state for execution progress.',
-          next: {operation: 'status', ref: {namespaceId: 'namespace-a',
-            authorityScopeCid: cid('a'), runDefinitionCid: stored[0].run_definition_cid}},
+          next: {operation: 'status', ref: {...result.ref}},
         };
         assert.deepEqual(explanation, expectedExplanation,
           '[check-mutation:submission-explanation]');
@@ -560,7 +580,8 @@ for (const entrance of ['local', 'https']) {
     const submissionRef = f.client.newSubmission({nonce: 'preparing-program'});
     // The existing journal Owner supplies a durable preparing intent, as after
     // restart before preflight. No response or execution outcome is fabricated.
-    assert.equal(f.retainPreparingProgram(program, submissionRef).phase, 'preparing');
+    assert.equal((await f.retainPreparingProgram(program, submissionRef)).kind, 'inserted');
+    assert.equal((await f.client.lookupSubmission(submissionRef)).kind, 'preparing');
     let rejected;
     try {await f.client.start(program, {submissionRef});} catch (error) {rejected = error;}
     assert.equal(rejected?.code, 'SubmissionPreparationFailed');
@@ -683,23 +704,9 @@ for (const entrance of ['local', 'https']) {
   });
 
   test(`${entrance}: structured Program protected Sources retain only independent public obligations`, async t => {
-    const wire = JSON.parse(await readFile(new URL('./fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
-    const checkingEnvironment = moon.clientProgramCheckEnvironment(canonicalText(wire), wire.evidence_bundle_cid,
-      false, false, true, false, false, false, false);
-    assert.ok(checkingEnvironment);
-    const view = wire.source_views[0];
-    const publication = sourceAliasPublication(moon, checkingEnvironment, [{name: 'records',
-      sourceRef: 'connector://crm/main/r#v', sourceViewContractCid: view.contract_cid,
-      schemaContractCid: view.output.schema.cid}]);
-    const denied = await createNodeAuthorizationGate({configuration: JSON.stringify({
-      version: 'actql-execution-account-config/0.1', account_id: 'structured-test', entries: [{
-        entry_id: 'read-denied', outcome: 'deny', principal: {all: true}, connection: {all: true},
-        resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]}),
-      context: {principal: 'principal-a', contextCid: cid('3')}});
-    t.after(() => denied.close());
-    const peers = [await fixture(t, entrance), await fixture(t, entrance, undefined, {checkingEnvironment}),
-      await fixture(t, entrance, undefined, {checkingEnvironment, publication, sourceAccesses: [{
-        authorization: denied, sourceRef: 'connector://crm/main/r#v', connection: 'source', resource: 'r'}]})];
+    const peers = [await fixture(t, entrance),
+      await fixture(t, entrance, undefined, {source: {readOutcome: 'deny', publishAlias: false}}),
+      await fixture(t, entrance, undefined, {source: {readOutcome: 'deny', publishAlias: true}})];
     const program = {version: 'actql/0.1', id: 'protected',
       params: {missing: {type: 'number'}, wrong: {type: 'number'}},
       stages: [{id: 'main', inputs: {rows: {connector: 'crm/main', resource: 'r', view: 'v'}},

@@ -25,7 +25,7 @@ type ObservationCharge = Parameters<ObservationStorage['consume']>[0];
 type RunReference = ObservationStart['ref'];
 type RetainedRequest = (ref: RunReference) => string | undefined;
 
-const {version, catalog, seed} = localSqliteObservationFormat;
+const {version} = localSqliteObservationFormat;
 const columns = ['namespace_id', 'authority_scope_cid', 'run_definition_cid',
   'caller_request_id', 'scope', 'configuration_revision', 'context_json',
   'records', 'bytes', 'owner_fact_key'].sort();
@@ -41,29 +41,17 @@ const factKey = (value: unknown) => typeof value === 'string' && value.length <=
 
 export function openClientObservationStorage(database: ObservationDatabase,
   transaction: Pick<ReturnType<typeof createSqliteTransaction>, 'run'>,
-  combinedRetainedRequest?: RetainedRequest) {
+  prepareRequest: () => RetainedRequest) {
   const tables = database.prepare(`SELECT name FROM sqlite_master WHERE
     type = 'table' AND name IN ('client_observation_format', 'client_observation_runs')`).all();
-  if (tables.length === 0 && combinedRetainedRequest === undefined) {
-    transaction.run(() => {
-      for (const entry of catalog) database.exec(entry.ddl);
-      return database.exec(seed);
-    });
-  } else if (tables.length !== 2) fail();
+  if (tables.length !== 2) fail();
   if (JSON.stringify(database.prepare('PRAGMA table_info(client_observation_runs)')
     .all().map(x => x.name).sort()) !== JSON.stringify(columns)) fail();
   const formats = database.prepare('SELECT * FROM client_observation_format').all();
   if (formats.length !== 1 || formats[0].singleton !== 1 || formats[0].version !== version ||
     Object.keys(formats[0]).sort().join(',') !== 'singleton,version') fail();
   const args = (ref: RunReference) => [ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid];
-  const retained = combinedRetainedRequest ?? (() => {
-    const statement = database.prepare(`SELECT caller_request_id FROM client_requests
-      WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`);
-    return (ref: RunReference) => {
-      const request = statement.get(...args(ref))?.caller_request_id;
-      return typeof request === 'string' ? request : undefined;
-    };
-  })();
+  const retained = prepareRequest();
   const select = database.prepare(`SELECT namespace_id, authority_scope_cid,
     run_definition_cid, caller_request_id, scope, configuration_revision,
     CASE WHEN length(context_json) <= 256 THEN context_json

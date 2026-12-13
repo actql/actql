@@ -36,7 +36,7 @@ try {
     acquisitionPlanningFor: plannerSelectionPlanningFor});
   summary.observations = await exercisePlannerSelectionPublicQuery({
     connect, openInstalledRemoteHttpHost, root, installation, duckdb, tls,
-    acceptedRuns: directory => journal.counts(directory, true).runs});
+    acceptedRuns: directory => journal.counts(directory).runs});
   summary.status = 'passed';
   summary.cases = summary.observations.length;
   console.log('Packed planner candidate selection: 22 Local/HTTPS cases passed');

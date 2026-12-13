@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
 import {approveHeldSet, expectedOrgAfterSuccess, expectedUpdates,
   readComputeEffectInstallation, waitFor} from
   '../connectors/salesforce/test/read-compute-effect.fixture.mjs';
@@ -49,6 +48,10 @@ test('requested first Effect pauses Account Allow and completes only the same ap
   const before = await owner.checkpoints();
   assert.equal(before.items.length, 1);
   assert.equal(before.items[0].kind, 'effect_set');
+  const [pending] = before.items;
+  assert.deepEqual((await owner.checkpoints({checkpointId: pending.checkpointId, limit: 1})).items, [pending]);
+  assert.deepEqual((await owner.checkpoints({checkpointId: pending.checkpointCid, limit: 1})).items, []);
+  assert.deepEqual((await owner.checkpoints({checkpointId: 'missing-effect-commit', limit: 1})).items, []);
   await first.close();
 
   const reviewHost = await setup.openHost({diagnostics});
@@ -56,6 +59,7 @@ test('requested first Effect pauses Account Allow and completes only the same ap
   const lookup = await recoveredOwner.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, originalRef);
+  assert.deepEqual((await recoveredOwner.checkpoints({checkpointId: pending.checkpointId, limit: 1})).items, [pending]);
   const sameRun = await recoveredOwner.attach(originalRef);
   const checkpoint = await approveHeldSet(reviewHost, sameRun);
   observations.afterApproval = await sameRun.status();
@@ -90,25 +94,8 @@ test('requested first Effect pauses Account Allow and completes only the same ap
   assert.equal(setup.queries(), 1);
   assert.equal(setup.writes().length, 2, 'a later Host cannot resend the completed Effect');
   assert.deepEqual((await finalOwner.checkpoints()).items, []);
+  assert.deepEqual((await finalOwner.checkpoints({checkpointId: pending.checkpointId, limit: 1})).items, []);
   await finalHost.close();
-  // Read the original journal only after every Host has closed. Pending-only
-  // public lists are not a history oracle. No receipt or grant is constructed
-  // from these rows; the real Owner already performed the resume above.
-  const database = new DatabaseSync(join(setup.root, 'state', 'checkpoints',
-    'journal', 'checkpoint-journal.sqlite3'), {readOnly: true});
-  try {
-    database.exec('PRAGMA query_only=ON; BEGIN');
-    const rows = database.prepare(`SELECT c.checkpoint_cid, c.closure,
-      r.decision, i.state, i.outcome_status FROM checkpoints c
-      JOIN resolutions r USING (checkpoint_cid)
-      JOIN resume_intents i USING (checkpoint_cid)
-      WHERE c.run_id = ?`).all(originalRunId);
-    assert.deepEqual(rows.map(row => ({...row})), [{
-      checkpoint_cid: before.items[0].checkpointCid,
-      closure: 'resolved', decision: 'approved', state: 'completed',
-      outcome_status: 'succeeded'}]);
-    database.exec('ROLLBACK');
-  } finally { database.close(); }
   assert.deepEqual(diagnostics.filter(event => event.name.endsWith('_resume_failed'))
     .map(event => ({name: event.name, code: event.detail?.code})), []);
 });

@@ -13,9 +13,9 @@ import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-loca
 import {canonicalJson} from './local-account-config.mjs';
 
 const {directory, entrance, phase, loss, output, cancelRef: originalRef,
-  submissionRef: originalSubmission, boundary = 'publication'} = JSON.parse(process.argv[2]);
+  submissionRef: originalSubmission, additionalCancelRef, cancelByRequest = false, boundary = 'publication'} = JSON.parse(process.argv[2]);
 const requestId = 'original-cancel-successful-run';
-const cancelId = 'original-cancel-operation';
+const cancelId = phase === 'typed-initial' ? 'cancel-é' : 'original-cancel-operation';
 const keys = generateKeyPairSync('ed25519');
 let computes = 0;
 let publicationReached, releasePublication;
@@ -37,7 +37,7 @@ const authorization = {
     console.log('INSTALLED_CANCEL_OWNER', name, detail?.code ?? '', new Date().toISOString());
   },
   async faultInjection(name) {
-    if (['initial', 'typed-initial'].includes(phase) && name === (boundary === 'physical-start' ? 'physical_start_reserved' : 'computed')) {
+    if (['initial', 'typed-initial', 'skipped-run-update'].includes(phase) && name === (boundary === 'physical-start' ? 'physical_start_reserved' : 'computed')) {
       // Hold the real dispatch after its physical start reservation, or
       // after Store publication, without claiming stop or cleanup success.
       publicationReached();
@@ -64,7 +64,8 @@ DatabaseSync.prototype.exec = function(sql) {
   if (finalOperation) {
     faults++;
     if (loss === 'after-commit') originalExec.call(this, sql);
-    throw new Error('CANCELLATION_FINAL_COMMIT_REPLY_LOST');
+    throw Object.assign(new Error('CANCELLATION_FINAL_COMMIT_REPLY_LOST'),
+      {code: 'ClientCancellationRevisionConflict'});
   }
   return originalExec.call(this, sql);
 };
@@ -189,12 +190,17 @@ try {
       WHERE namespace = 'client_submitted_intents'`).get().count, 1);
     assert.deepEqual(accepted, {kind: 'accepted', attemptRef: {operation: 'cancel', attemptId: 'accepted-invocation'},
       cancellation: {kind: 'accepted', ref: run.ref, cancelRef, revision: revision + 1}});
-    const already = await run.cancel({cancelId: 'already-operation', expectedRevision: revision + 1,
+    // The two spellings are canonically equivalent Unicode but identify
+    // different operations, even for the same Run and owner.
+    const alreadyId = 'cancel-e\u0301';
+    assert.notEqual(alreadyId, cancelId);
+    assert.equal(alreadyId.normalize(), cancelId);
+    const already = await run.cancel({cancelId: alreadyId, expectedRevision: revision + 1,
       attemptId: 'already-invocation'});
     assert.deepEqual(already, {kind: 'already_satisfied',
       attemptRef: {operation: 'cancel', attemptId: 'already-invocation'},
       cancellation: {kind: 'already_requested', ref: run.ref,
-        cancelRef: {...run.ref, cancelId: 'already-operation', expectedRevision: revision + 1}, revision: revision + 1}});
+        cancelRef: {...run.ref, cancelId: alreadyId, expectedRevision: revision + 1}, revision: revision + 1}});
     const originalLookup = await run.lookupCancellation(cancelRef);
     assert.deepEqual(originalLookup, {kind: 'found', cancellation: accepted.cancellation});
     releasePublication();
@@ -212,6 +218,47 @@ try {
     await writeFile(output, JSON.stringify({ref: run.ref, submissionRef, cancelRef,
       before, conflict, accepted, already, replayAttempt, replayedRef: replayed.ref,
       observations, originalLookup, stopped, computes, snapshot: snapshot()}));
+  } else if (phase === 'skipped-run-update') {
+    const submissionRef = client.newSubmission({nonce: requestId});
+    const run = await client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef});
+    await publicationReady;
+    const before = await run.status();
+    const previousRun = combinedRunClaim(run.ref);
+    const beforeReceipts = snapshot();
+    const cancelRef = {...run.ref, cancelId, expectedRevision: before.control.revision};
+    const callerId = JSON.parse(previousRun.request).caller_request_id;
+    const cancel = () => cancelByRequest
+      ? client.cancelRequest(callerId)
+      : run.cancel({cancelId, expectedRevision: cancelRef.expectedRevision, attemptId: 'same-run-update'});
+    const writable = new DatabaseSync(join(installation.directory, 'state/client.sqlite3'));
+    try {
+      writable.exec(`CREATE TRIGGER skip_run_cancellation BEFORE UPDATE ON actql_records
+        WHEN OLD.namespace = 'client_runs' AND NEW.body <> OLD.body
+          AND (json_extract(CAST(NEW.body AS TEXT), '$.cancellation_head') IS NOT NULL
+            OR json_extract(CAST(NEW.body AS TEXT), '$.cancellation_requested') = 1)
+        BEGIN SELECT RAISE(IGNORE); END`);
+      await assert.rejects(cancel(), error => {
+        assert.equal(error.code, 'CancellationUnknown');
+        if (cancelByRequest) assert.equal(error.requestId, callerId);
+        else assert.deepEqual(error.cancelRef, cancelRef);
+        return true;
+      });
+      assert.deepEqual(combinedRunClaim(run.ref), previousRun);
+      assert.deepEqual(snapshot(), beforeReceipts);
+      if (!cancelByRequest) assert.deepEqual(await run.lookupCancellation(cancelRef), {kind: 'unknown', cancelRef});
+    } finally {
+      writable.exec('DROP TRIGGER IF EXISTS skip_run_cancellation');
+      writable.close();
+    }
+    const accepted = await cancel();
+    assert.equal(accepted.kind, 'accepted');
+    assert.equal((await run.status()).control.cancellation_requested, true);
+    releasePublication();
+    const stopped = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(stopped.status, 'cancelled');
+    assert.equal(computes, 0);
+    await writeFile(output, JSON.stringify({ref: run.ref, submissionRef,
+      cancelRef: cancelByRequest ? undefined : cancelRef, accepted, stopped}));
   } else if (phase === 'initial') {
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const submissionRef = client.newSubmission({nonce: requestId});
@@ -235,15 +282,16 @@ try {
       {flag: 'wx', mode: 0o600});
     // Select the original cancellation's final transaction, which writes all three rows.
     injectFinalCancellation = true;
+    const attemptRef = {operation: 'cancel', attemptId: 'lost-cancellation-invocation'};
     let failure, explanation;
-    try { await run.cancel({cancelId, expectedRevision: cancelRef.expectedRevision}); }
+    try { await run.cancel({cancelId, expectedRevision: cancelRef.expectedRevision, attemptId: attemptRef.attemptId}); }
     catch (error) {
-      failure = {code: error.code, cancelRef: error.cancelRef};
+      failure = {code: error.code, cancelRef: error.cancelRef, attemptRef: error.attemptRef};
       explanation = explainCancellation(error);
     }
     finally { injectFinalCancellation = false; }
     console.log('INSTALLED_CANCEL_PHASE', 'cancel-returned', failure?.code);
-    assert.deepEqual(failure, {code: 'CancellationUnknown', cancelRef});
+    assert.deepEqual(failure, {code: 'CancellationUnknown', cancelRef, attemptRef});
     assert.equal(faults, 1);
     const afterCancellationBeforeStop = await run.status();
     if (boundary === 'physical-start') {
@@ -289,6 +337,15 @@ try {
     await writeFile(output, JSON.stringify({ref: run.ref, submissionRef, cancelRef, status, rows,
       publishedBeforeStop, afterCancellationBeforeStop, stopped, originalLookup,
       failure, explanation, faults, computes, boundary, snapshot: snapshot()}));
+  } else if (phase === 'skipped-request-restored') {
+    const request = await client.lookupSubmission(originalSubmission);
+    assert.equal(request.kind, 'ready');
+    const run = await client.attach(request.admission.ref);
+    const status = await run.status();
+    assert.equal(status.status, 'cancelled');
+    assert.equal(status.control.cancellation_requested, true);
+    assert.equal(computes, 0);
+    await writeFile(output, JSON.stringify({ref: run.ref, status, computes}));
   } else {
     const request = await client.lookupSubmission(originalSubmission);
     console.log('INSTALLED_CANCEL_PHASE', 'request-found');
@@ -299,6 +356,8 @@ try {
     const lookup = await run.lookupCancellation(callerRef);
     callerRef.cancelId = 'edited-after-lookup';
     const repeated = await run.lookupCancellation(originalRef);
+    const additional = additionalCancelRef === undefined ? undefined :
+      await run.lookupCancellation(additionalCancelRef);
     if (lookup.kind === 'found') {
       await assert.rejects(run.lookupCancellation({...originalRef, expectedRevision: originalRef.expectedRevision + 1}),
         {code: 'ClientCancellationIntentConflict'});
@@ -311,7 +370,7 @@ try {
     const formats = Object.fromEntries(['text', 'html', 'json'].map(format =>
       [format, formatCancellation(lookup, {format})]));
     await writeFile(output, JSON.stringify({ref: run.ref, request, lookup, repeated,
-      explanation, repeatedExplanation: explainCancellation(repeated), formats,
+      explanation, repeatedExplanation: explainCancellation(repeated), additional, formats,
       copiedExplanationAbsent: explainCancellation({...lookup}) === undefined,
       status, computes, snapshot: snapshot()}));
   }

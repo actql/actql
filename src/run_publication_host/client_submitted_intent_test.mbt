@@ -413,3 +413,39 @@ test "submitted Debug marks bind the original map and ordered step choices" {
     )
   }
 }
+
+///|
+test "submitted intent codec uses the selected UTF8 byte and value limits" {
+  let text = "{\"input\":{\"format\":\"aql-text\",\"text\":\"/*" +
+    "猫".repeat(360000) +
+    "*/SELECT 1\"},\"kind\":\"aql\",\"parameters\":null}"
+  let bytes = @utf8.encode(text).length()
+  assert_true(bytes > 1048576)
+  let exact = @run_publication_host.prepare_client_submitted_intent(
+    text, bytes, 32, 16,
+  ).unwrap()
+  assert_eq(@run_publication_host.client_submitted_intent_wire(exact), text)
+  assert_true(
+    @run_publication_host.prepare_client_submitted_intent(
+      text,
+      bytes - 1,
+      32,
+      16,
+    )
+    is Err(Limit),
+  )
+  let flat = "{\"input\":{\"values\":[" +
+    "0,".repeat(65536) +
+    "0]},\"kind\":\"program\",\"parameters\":null}"
+  let extent = @utf8.encode(flat).length()
+  assert_true(
+    @run_publication_host.prepare_client_submitted_intent(
+      flat, extent, 65536, 16,
+    )
+    is Err(Limit),
+  )
+  let expanded = @run_publication_host.prepare_client_submitted_intent(
+    flat, extent, 66000, 16,
+  ).unwrap()
+  assert_eq(@run_publication_host.client_submitted_intent_wire(expanded), flat)
+}
