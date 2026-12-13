@@ -8,3 +8,6 @@ const READ_PRIVATE_EFFECT_RESULT_RECOVERY : String = "SELECT record_key, revisio
 
 ///|
 pub const SUBMISSION_NAMES_NAMESPACE : String = "client_submission_names"
+
+///|
+pub const PUBLICATION_INDEX_NAMESPACE : String = "public_index"

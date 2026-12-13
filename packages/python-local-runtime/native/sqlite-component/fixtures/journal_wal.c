@@ -10,6 +10,7 @@
 #include "owned_region.h"
 #include "scoped_read.h"
 #include "../../../../../src/platform_native/sqlite/sqlite_stub.c"
+#include "record_seed.h"
 #include "../../../../../src/platform_native/remote_journal/inspection_stub.c"
 
 static const unsigned char recipe[32] = {17};
@@ -120,13 +121,13 @@ int main(int argc, char **argv) {
     assert(library && actql_native_sqlite_library_ready(library));
     actql_native_sqlite_database *writer = actql_native_sqlite_initialize_owned_journal_database(
         library, (moonbit_bytes_t)path, (int32_t)strlen(path),
-        owned.st_dev, owned.st_ino, command_bounds ? 131072 : 65536);
+        owned.st_dev, owned.st_ino, command_bounds ? 131072 : 65536, 5000);
     fprintf(stderr, "selected writer ready=%d error=%s\n",
         actql_native_sqlite_database_ready(writer), writer->error ? writer->error : "<none>");
     assert(actql_native_sqlite_database_ready(writer));
-    if (!command_bounds) assert(actql_native_sqlite_database_insert(writer,
+    if (!command_bounds) seed_record(writer,
         (moonbit_bytes_t)"ns", 2, (moonbit_bytes_t)"key", 3,
-        (moonbit_bytes_t)"original", 8) == 0);
+        (moonbit_bytes_t)"original", 8);
 
     if (finalizer_current) {
         /* The physical close ACK is already held. Later shell retirement
@@ -252,8 +253,7 @@ int main(int argc, char **argv) {
         for (int row = 0; row < 8; row++) {
             key[511] = (unsigned char)('0' + row);
             memset(body, 'A' + row, 131072);
-            assert(actql_native_sqlite_database_insert(writer,
-                (moonbit_bytes_t)"bounded", 7, key, 512, body, 131072) == 0);
+            seed_record(writer, (moonbit_bytes_t)"bounded", 7, key, 512, body, 131072);
         }
         actql_journal_inspection *snapshot = inspection_open_bounded(
             (moonbit_bytes_t)path, (int32_t)strlen(path), 8 * 1024 * 1024);
@@ -289,7 +289,7 @@ int main(int argc, char **argv) {
         moonbit_decref(body);
     } else if (strcmp(name, "exclusive-conflict") == 0) {
         actql_native_sqlite_database *second = actql_native_sqlite_open_existing_journal_database(
-            library, (moonbit_bytes_t)path, (int32_t)strlen(path), 65536);
+            library, (moonbit_bytes_t)path, (int32_t)strlen(path), 65536, 5000);
         assert(second && !actql_native_sqlite_database_ready(second));
         close_database(second);
         read_original(writer);
@@ -329,7 +329,7 @@ int main(int argc, char **argv) {
         /* Generic restoration remains the generic route and sees the same row. */
         actql_native_sqlite_database *generic = actql_native_sqlite_open_existing_database(
             library, (moonbit_bytes_t)path, (int32_t)strlen(path),
-            command_bounds ? 131072 : 65536);
+            command_bounds ? 131072 : 65536, 5000);
         assert(generic && actql_native_sqlite_database_ready(generic));
         assert(generic->journal_descriptor_ack == NULL);
         if (command_bounds) {

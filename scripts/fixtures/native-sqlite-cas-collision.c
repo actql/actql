@@ -23,14 +23,20 @@ static int counted_finalize(sqlite3_stmt *statement) {
 static void sql(sqlite3 *database, const char *text) {
   assert(sqlite3_exec(database, text, NULL, NULL, NULL) == SQLITE_OK);
 }
-static int cas(actql_native_sqlite_database *database, int64_t revision, const char *body) {
+typedef struct {
+  int64_t status, finished, changed;
+} cas_reply;
+static cas_reply cas(actql_native_sqlite_database *database, int64_t revision, const char *body) {
   steps = finalizes = 0;
-  int code = actql_native_sqlite_database_compare_exchange(database,
+  static const char sql[] = "UPDATE actql_records SET revision = revision + 1, body = ?3 "
+    "WHERE namespace = ?1 AND record_key = ?2 AND revision = ?4";
+  int64_t reply[5] = {0};
+  if (!actql_native_sqlite_database_ready(database)) return (cas_reply){-2, 0, 0};
+  actql_native_sqlite_record_write_clear_result(database);
+  actql_native_sqlite_record_write(database, (moonbit_bytes_t)sql, sizeof(sql) - 1,
     (moonbit_bytes_t)"client_runs", 11, (moonbit_bytes_t)"two", 3,
-    revision, (moonbit_bytes_t)body, (int32_t)strlen(body));
-  printf("physical CAS code: %d\n", code);
-  fflush(stdout);
-  return code;
+    (moonbit_bytes_t)body, (int32_t)strlen(body), 3, revision, 4, false, reply);
+  return (cas_reply){reply[0], reply[1], reply[2]};
 }
 static void row(sqlite3 *database, int64_t revision, const char *body) {
   sqlite3_stmt *statement = NULL;
@@ -71,38 +77,44 @@ int main(void) {
   const char *other = "{\"run_definition\":\"other\"}";
   const char *next = "{\"run_definition\":\"next\"}";
   sql(database.database, "BEGIN IMMEDIATE");
-  REQUIRE(cas(&database, 0, same) == 2);
-  REQUIRE(steps == 1 && finalizes == 1 && database.result_revision == 0);
+  REQUIRE(cas(&database, 0, same).status == SQLITE_CONSTRAINT);
+  REQUIRE(steps == 1 && finalizes == 1);
   REQUIRE(!sqlite3_get_autocommit(database.database));
   row(database.database, 0, other);
   puts("primary UNIQUE update collision preserves original row and transaction: PASS");
 
   assert(sqlite3_extended_result_codes(database.database, 1) == SQLITE_OK);
-  REQUIRE(cas(&database, 0, same) == 2);
-  REQUIRE(steps == 1 && finalizes == 1 && database.result_revision == 0);
+  REQUIRE(cas(&database, 0, same).status == SQLITE_CONSTRAINT_UNIQUE);
+  REQUIRE(steps == 1 && finalizes == 1);
   row(database.database, 0, other);
   puts("extended UNIQUE update collision has the same existing result: PASS");
 
-  REQUIRE(cas(&database, 99, next) == 2);
-  REQUIRE(steps == 1 && finalizes == 1 && database.result_revision == 0);
+  cas_reply stale = cas(&database, 99, next);
+  REQUIRE(stale.status == SQLITE_DONE && stale.finished == SQLITE_OK && stale.changed == 0);
+  REQUIRE(steps == 1 && finalizes == 1);
   row(database.database, 0, other);
   puts("stale revision remains a collision without mutation: PASS");
 
   forced_step = SQLITE_BUSY;
-  REQUIRE(cas(&database, 0, next) == 3);
-  REQUIRE(steps == 1 && finalizes == 1 && database.result_revision == 0);
+  REQUIRE(cas(&database, 0, next).status == SQLITE_BUSY);
+  REQUIRE(steps == 1 && finalizes == 1);
   row(database.database, 0, other);
-  puts("injected busy remains distinct and retires original statement: PASS");
+  forced_step = SQLITE_LOCKED_SHAREDCACHE;
+  REQUIRE(cas(&database, 0, next).status == SQLITE_LOCKED_SHAREDCACHE);
+  REQUIRE(steps == 1 && finalizes == 1);
+  row(database.database, 0, other);
+  puts("injected BUSY and extended LOCKED each attempt and retire one statement: PASS");
 
   forced_step = SQLITE_IOERR;
-  REQUIRE(cas(&database, 0, next) == -1);
-  REQUIRE(steps == 1 && finalizes == 1 && database.result_revision == 0);
+  REQUIRE(cas(&database, 0, next).status == SQLITE_IOERR);
+  REQUIRE(steps == 1 && finalizes == 1);
   row(database.database, 0, other);
   puts("injected IO failure is not a collision or success: PASS");
 
   forced_step = 0;
-  REQUIRE(cas(&database, 0, next) == 0);
-  REQUIRE(steps == 1 && finalizes == 1 && database.result_revision == 1);
+  cas_reply committed = cas(&database, 0, next);
+  REQUIRE(committed.status == SQLITE_DONE && committed.finished == SQLITE_OK && committed.changed == 1);
+  REQUIRE(steps == 1 && finalizes == 1);
   row(database.database, 1, next);
   sql(database.database, "ROLLBACK");
   row(database.database, 0, other);
@@ -110,7 +122,8 @@ int main(void) {
 
   sql(database.database, "BEGIN IMMEDIATE");
   forced_finalize = SQLITE_IOERR;
-  REQUIRE(cas(&database, 0, next) == -1);
+  cas_reply unconfirmed = cas(&database, 0, next);
+  REQUIRE(unconfirmed.status == SQLITE_DONE && unconfirmed.finished == SQLITE_IOERR);
   REQUIRE(steps == 1 && finalizes == 1 && !sqlite3_get_autocommit(database.database));
   forced_finalize = 0;
   sql(database.database, "ROLLBACK");
@@ -118,7 +131,7 @@ int main(void) {
   puts("injected finalize failure never confirms the actual write or COMMIT: PASS");
 
   database.opened = false;
-  REQUIRE(cas(&database, 0, next) == 5);
+  REQUIRE(cas(&database, 0, next).status == -2);
   REQUIRE(steps == 0 && finalizes == 0);
   actql_clear_result(&database);
   assert(sqlite3_close(database.database) == SQLITE_OK);
