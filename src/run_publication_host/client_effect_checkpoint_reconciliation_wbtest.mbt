@@ -199,7 +199,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     locator,
     key,
     cid("3"),
-    cid("4"),
+    @publication.effect_preview_member_identity(preview, 0).unwrap(),
     cid("5"),
     cid("6"),
     cid("7"),
