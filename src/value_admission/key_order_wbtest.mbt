@@ -255,21 +255,24 @@ test "numeric leaf recheck has the same contract and bounds as generic recheck" 
   let accepted = @contract.primitive(@contract.NumberType, nullable=false)
   let nullable = @contract.primitive(@contract.NumberType, nullable=true)
   let rejected = @contract.primitive(@contract.StringType, nullable=false)
-  let unit = { max_nodes: 1, max_text_bytes: 0, max_depth: 0 }
+  let unit = { max_nodes: 1, max_text_bytes: 0, max_depth: 0, }
   for contract in [accepted, nullable, rejected] {
     for
       limits in [
         unit,
-        { ..unit, max_nodes: 0 },
-        { ..unit, max_text_bytes: -1 },
-        { ..unit, max_depth: -1 },
+        { ..unit, max_nodes: 0, },
+        { ..unit, max_text_bytes: -1, },
+        { ..unit, max_depth: -1, },
       ] {
       for value in [0.0, 1.25, -1.25, -0.0, 0.0 / 0.0, 1.0 / 0.0] {
         let generic = recheck_runtime_value(Number(value), contract, limits)
         let specialized = recheck_number_value(value, contract, limits)
         assert_eq(generic is Some(_), specialized is Some(_))
         if specialized is Some(Number(checked)) {
-          assert_eq(checked.reinterpret_as_uint64(), value.reinterpret_as_uint64())
+          assert_eq(
+            checked.reinterpret_as_uint64(),
+            value.reinterpret_as_uint64(),
+          )
         }
       }
     }
