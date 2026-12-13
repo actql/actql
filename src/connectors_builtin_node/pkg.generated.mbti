@@ -284,6 +284,10 @@ pub fn client_credential_http_outcome(String, Bool, Bool, Int32) -> Result[NodeC
 
 pub fn client_credential_http_request_headers(Int32, (Int32) -> String, (Int32) -> String) -> String
 
+pub fn client_credential_http_response_fits_limit(Int64, Int64) -> Bool
+
+pub fn client_credential_http_response_read_size(Int64, Int64, Int32) -> Int32
+
 pub fn client_credential_http_text_original_matches(FixedArray[String], String, String, String, String, String, String, String, Double, Double, String, String) -> Bool
 
 pub fn client_describe_node_approved_model_preparation(ClientNodeApprovedModelInput) -> ClientNodeApprovedModelPreparation
