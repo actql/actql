@@ -314,7 +314,7 @@ test "Effect Set validates each member before checking earlier members" {
 test "Effect Set footprint work grows with the number of indexed entries" {
   let boundary = footprint_test_cid("a")
   let scheme = footprint_test_cid("b")
-  for (member_count, expected_work) in [(1, 35), (10, 341), (100, 3401)] {
+  for (member_count, expected_work) in [(1, 11), (10, 110), (100, 1100)] {
     let target_count = member_count * 10
     let members = Array::makei(member_count, member_index => {
       let targets = Array::makei(10, row => {
@@ -329,8 +329,7 @@ test "Effect Set footprint work grows with the number of indexed entries" {
         targets,
       )
     })
-    // One validation per member and target, two index operations per target,
-    // three per member, and one insertion for the shared boundary.
+    // Each member and target consumes one work unit, including its index checks.
     assert_eq(
       check_effect_footprint_work(members, member_count, target_count, 10000),
       Ok(expected_work),
@@ -359,5 +358,62 @@ test "Effect Set footprint work grows with the number of indexed entries" {
       )
       is Err(CapacityExceeded),
     )
+  }
+}
+
+///|
+test "Effect Set indexed checks preserve small input budgets" {
+  let scheme = footprint_test_cid("b")
+  let boundaries = Array::makei(8, index => {
+    footprint_test_cid(index.to_string())
+  })
+  let target_cids = Array::makei(64, index => {
+    "sha256:" + @sha.text_hex(index.to_string()).unwrap()
+  })
+  for member_count in 1..<=8 {
+    let prior_members = member_count * (member_count - 1) / 2
+    for targets_per_member in 0..<=8 {
+      let target_count = member_count * targets_per_member
+      let validations = member_count + target_count
+      let within_member = targets_per_member * (targets_per_member - 1) / 2
+      for shared_boundary in [false, true] {
+        let members = Array::makei(member_count, member_index => {
+          let boundary_index = if shared_boundary { 0 } else { member_index }
+          footprint(
+            "write-" + member_index.to_string(),
+            ExactTargets,
+            boundaries[boundary_index],
+            scheme,
+            Array::makei(targets_per_member, target_index => {
+              target_cids[member_index * 8 + target_index]
+            }),
+          )
+        })
+        // The old check also scanned every prior member, every earlier target
+        // in this member, and every pair of targets sharing a boundary.
+        let old_cross_targets = if shared_boundary {
+          prior_members * targets_per_member * targets_per_member
+        } else {
+          0
+        }
+        let old_work = validations +
+          member_count * within_member +
+          prior_members +
+          old_cross_targets
+        assert_eq(
+          check_effect_footprint_work(
+            members, member_count, target_count, old_work,
+          ),
+          Ok(validations),
+        )
+        assert_true(validations <= old_work)
+        assert_true(
+          check_effect_set_footprint_conflicts(
+            members, member_count, target_count, validations,
+          )
+          is Ok(_),
+        )
+      }
+    }
   }
 }

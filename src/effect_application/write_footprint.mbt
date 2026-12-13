@@ -60,17 +60,9 @@ fn check_effect_footprint_work(
     members.length() > max_members {
     return Err(InvalidLimits)
   }
-  let remaining = Ref(max_work)
-  // Charge one unit per member or target validation and per index operation.
-  // The indexes grow only for entries actually encountered.
-  let spend = () => {
-    if remaining.val == 0 {
-      false
-    } else {
-      remaining.val -= 1
-      true
-    }
-  }
+  // Keep the original member and target charges. Each charge now covers its
+  // index operations, so even the smallest valid inputs keep their budget.
+  let mut remaining = max_work
   let effect_ids : Map[String, Int32] = Map([])
   let boundaries : Map[String, Int32] = Map([])
   // The first index identifies a cross-member overlap. The last index
@@ -78,7 +70,8 @@ fn check_effect_footprint_work(
   let owners : Map[(String, String, String, String), (Int32, Int32)] = Map([])
   let mut targets = 0
   for index, current in members {
-    guard spend() else { return Err(CapacityExceeded) }
+    guard remaining > 0 else { return Err(CapacityExceeded) }
+    remaining -= 1
     if !canonical_bounded_text(current.effect_id, 4096) {
       return Err(InvalidMember)
     }
@@ -94,7 +87,8 @@ fn check_effect_footprint_work(
     targets += current.provider_object_identity_cids.length()
     let mut first_overlap = None
     for target in current.provider_object_identity_cids {
-      guard spend() else { return Err(CapacityExceeded) }
+      guard remaining > 0 else { return Err(CapacityExceeded) }
+      remaining -= 1
       if !effect_cid_valid(target) {
         return Err(InvalidFootprint)
       }
@@ -104,7 +98,6 @@ fn check_effect_footprint_work(
         current.resource_identity_scheme_cid,
         target,
       )
-      guard spend() else { return Err(CapacityExceeded) }
       let first_owner = match owners.get(key) {
         Some((_, last)) if last == index => return Err(OverlappingTarget)
         Some((first, _)) => {
@@ -115,12 +108,10 @@ fn check_effect_footprint_work(
         }
         None => index
       }
-      guard spend() else { return Err(CapacityExceeded) }
       owners[key] = (first_owner, index)
     }
     // All accepted members in a shared boundary agree with its first member.
     // Only that member can be the earliest independence failure.
-    guard spend() else { return Err(CapacityExceeded) }
     let first_boundary = boundaries.get(current.provider_boundary_cid)
     let conflict = match first_boundary {
       Some(first) => {
@@ -137,7 +128,6 @@ fn check_effect_footprint_work(
       }
       None => None
     }
-    guard spend() else { return Err(CapacityExceeded) }
     let duplicate_id = effect_ids.get(current.effect_id)
     // The old traversal reported the first offending prior member. A reused
     // effect ID wins over a footprint conflict with that same member.
@@ -148,14 +138,12 @@ fn check_effect_footprint_work(
     if duplicate_id is Some(_) {
       return Err(InvalidMember)
     }
-    guard spend() else { return Err(CapacityExceeded) }
     effect_ids[current.effect_id] = index
     if first_boundary is None {
-      guard spend() else { return Err(CapacityExceeded) }
       boundaries[current.provider_boundary_cid] = index
     }
   }
-  Ok(max_work - remaining.val)
+  Ok(max_work - remaining)
 }
 
 ///|
