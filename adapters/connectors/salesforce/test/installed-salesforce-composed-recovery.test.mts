@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
-import {createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
+import {createPrivateKey, createPublicKey, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {once} from 'node:events';
 import {realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -8,22 +8,40 @@ import {registerHooks} from 'node:module';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import {connect} from '../../../../packages/sdk/index.mjs';
+import {connect, type Client, type RunReference} from '../../../../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 
-const observers = {
-  captured: undefined,
-  recover: undefined,
-  recheck: undefined,
-  project: undefined,
+type CreateSite = typeof import('../../../host-node/installed-effect-site.mjs').createInstalledEffectSite;
+type Capture = Parameters<CreateSite>[0]['prepareCaptured'];
+type Recover = ReturnType<typeof import('../../../host-node/installed-row-effect-recovery.mjs').createInstalledRowEffectRecovery>;
+type RecoverFacts = Parameters<Recover>[0];
+type HostInput = {
+  account: string;
+  directory: string;
+  document: ReturnType<typeof effectProgram>;
+  keys: {host: string; reviewer: string};
+  profilePaths: string[];
+  tls: {ca: string; cert: string; key: string};
+};
+type OpenOptions = {resumeAfterAnswer?: boolean; observe?(event: string, detail: unknown): void};
+type WorkerInput = {input: HostInput; partial: boolean};
+type WorkerMessage = {ref?: RunReference; preview?: string};
+type CodedFailure = Error & {code?: string};
+const observers: {
+  captured?: (stage: Awaited<ReturnType<Capture>>, facts: Parameters<Capture>[0]) => void | Promise<void>;
+  recover?: (facts: RecoverFacts, prepare: Recover) => ReturnType<Recover>;
+  recheck?: (request: unknown, observation: unknown) => void;
+  project?: (observation: unknown) => void;
+} = {
+  captured: undefined, recover: undefined, recheck: undefined, project: undefined,
 };
 const observerKey = Symbol.for('actql.test.salesforce-composed-recovery');
-globalThis[observerKey] = observers;
+Object.assign(globalThis, {[observerKey]: observers});
 
 // Observe named production ports. The original Host, approval, recovery,
 // authorization and provider still run, including the checks we exercise.
@@ -31,13 +49,13 @@ const recoveryUrl = new URL('../../../host-node/installed-row-effect-recovery.mj
 const siteUrl = new URL('../../../host-node/installed-effect-site.mjs', import.meta.url).href;
 const providerUrl = new URL('../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js',
   import.meta.url).href;
-const instrument = (url, name, body) => [url,
+const instrument = (url: string, name: string, body: string) => [url,
   'data:text/javascript,' + encodeURIComponent(`
     import { ${name} as original } from ${JSON.stringify(url)};
     export * from ${JSON.stringify(url)};
     const observers = globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(observerKey))})];
     export function ${name}(...args) { ${body} }
-  `)];
+  `)] as const;
 const replacements = new Map([
   instrument(recoveryUrl, 'createInstalledRowEffectRecovery', `
     const recover = original(...args);
@@ -81,17 +99,21 @@ const {recoverCapturedSalesforceSingleRequests} = await import('../host/salesfor
 const owner = userInfo().username;
 const workspace = 'salesforce-composed';
 const secret = async () => 'test-only-secret';
-const leaseMs = installedEffectResumeLeaseMs();
+const leaseMs = installedEffectResumeLeaseMs(undefined);
 const checkpointTtlMs = 120_000;
 const orgIds = ['00D000000000001EAA', '00D000000000002EAA'];
-const privatePem = key => key.export({type: 'pkcs8', format: 'pem'});
-const preview = (facts, value) => facts.control.effectComputationPreviewWire(value);
+const privatePem = (key: KeyObject) => key.export({type: 'pkcs8', format: 'pem'}).toString();
+const preview = (facts: {control: Pick<RecoverFacts['control'], 'effectComputationPreviewWire'>}, value: unknown) =>
+  facts.control.effectComputationPreviewWire(value);
 
-async function open(input, {resumeAfterAnswer = true, observe} = {}) {
+async function open(input: HostInput, {resumeAfterAnswer = true, observe}: OpenOptions = {}) {
   const reviewerKey = createPrivateKey(input.keys.reviewer);
+  const [firstProfile, secondProfile, ...remainingProfiles] = input.profilePaths;
+  assert(firstProfile);
   const host = await openInstalledRemoteHttpHost({directory: input.directory,
-    workspaceId: workspace, ...(input.profilePaths.length === 1
-      ? {effectProfilePath: input.profilePaths[0]} : {effectProfilePaths: input.profilePaths}),
+    workspaceId: workspace, ...(secondProfile === undefined
+      ? {effectProfilePath: firstProfile}
+      : {effectProfilePaths: [firstProfile, secondProfile, ...remainingProfiles]}),
     resolveEffectSecret: secret, authenticate: header => header === 'Bearer salesforce-fixture' ? owner : undefined,
     authorization: {accountConfiguration: input.account, reviewReaders: [owner],
       hostKey: {keyId: 'host', privateKey: input.keys.host},
@@ -101,8 +123,8 @@ async function open(input, {resumeAfterAnswer = true, observe} = {}) {
   const trust = getCACertificates('default');
   setDefaultCACertificates([...trust, input.tls.ca]);
   const server = createServer(input.tls, host.handler);
-  let client;
-  let closing;
+  let client: Client | undefined;
+  let closing: Promise<void> | undefined;
   const close = () => closing ??= (async () => {
     try {
       await client?.close();
@@ -120,7 +142,9 @@ async function open(input, {resumeAfterAnswer = true, observe} = {}) {
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    client = await connect(`actql://127.0.0.1:${server.address().port}/${workspace}`, {token: 'salesforce-fixture'});
+    const address = server.address();
+    assert(address !== null && typeof address !== 'string');
+    client = await connect(`actql://127.0.0.1:${address.port}/${workspace}`, {token: 'salesforce-fixture'});
     return {client, reviewerKey, close};
   } catch (error) {
     await close();
@@ -128,7 +152,7 @@ async function open(input, {resumeAfterAnswer = true, observe} = {}) {
   }
 }
 
-async function fixture(t, {orgCount = 2, rows = [{left: 'left-original', right: 'right-original'}]} = {}) {
+async function fixture(t: TestContext, {orgCount = 2, rows = [{left: 'left-original', right: 'right-original'}]} = {}) {
   const ids = orgIds.slice(0, orgCount);
   const account = accountConfiguration([
     ...ids.flatMap((id, index) => ['read', 'effect'].map(operation => ({
@@ -141,7 +165,7 @@ async function fixture(t, {orgCount = 2, rows = [{left: 'left-original', right: 
       operation: {any_of: [operation]},
     })),
   ]);
-  const installations = [];
+  const installations: Awaited<ReturnType<typeof installedEffect>>[] = [];
   for (const [index, orgId] of ids.entries()) {
     installations.push(await installedEffect(t, {writeOperation: 'create',
       writes: [{resource: 'Test_Record__c', kind: 'createFromResult',
@@ -151,17 +175,19 @@ async function fixture(t, {orgCount = 2, rows = [{left: 'left-original', right: 
       siteProfile: {siteKey: `site-${index}`}, org: {orgId, statefulRecords: true}}));
   }
   const directory = join(await realpath(installations[0].root), 'host');
-  const tls = Object.fromEntries(Object.entries(await fixtureCertificates(installations[0].root))
-    .map(([name, value]) => [name, value.toString('utf8')]));
-  const keys = Object.fromEntries(['host', 'reviewer'].map(name =>
-    [name, privatePem(generateKeyPairSync('ed25519').privateKey)]));
-  const profilePaths = [];
-  const effects = {};
+  const certificates = await fixtureCertificates(installations[0].root);
+  const tls = {ca: certificates.ca.toString('utf8'), cert: certificates.cert.toString('utf8'),
+    key: certificates.key.toString('utf8')};
+  const keys = {host: privatePem(generateKeyPairSync('ed25519').privateKey),
+    reviewer: privatePem(generateKeyPairSync('ed25519').privateKey)};
+  const profilePaths: string[] = [];
+  const effects: Record<string, unknown> = {};
   for (const [index, installation] of installations.entries()) {
     const path = join(installation.root, 'host-effect.json');
     await writeFile(path, JSON.stringify({...installation.profile,
       publicationPath: join(installation.root, 'host-publication.json')}));
-    const published = await publishInstalledEffect({effectProfilePath: path, directory, resolveEffectSecret: secret});
+    const published = await publishInstalledEffect({effectProfilePath: path, directory, resolveEffectSecret: secret}) as
+      {mappings: readonly {mappingRef: string}[]};
     const {mappingRef} = published.mappings[0];
     const target = `connector://${installation.profile.connectorId}/Test_Record__c`;
     effects[`save_${index}`] = {create: {target, mapping: mappingRef, from: {result: 'rows'}}};
@@ -171,7 +197,7 @@ async function fixture(t, {orgCount = 2, rows = [{left: 'left-original', right: 
     {left: {type: 'string', nullable: false}, right: {type: 'string', nullable: false}});
   const input = {account, directory, document, keys, profilePaths, tls};
   const writes = () => installations.map(({org}) => org.seen.filter(({method}) => method === 'POST'));
-  const reopen = async options => {
+  const reopen = async (options?: OpenOptions) => {
     const host = await open(input, options);
     installations[0].onClose(host.close);
     return host;
@@ -185,14 +211,15 @@ async function fixture(t, {orgCount = 2, rows = [{left: 'left-original', right: 
   return {input, writeCounts: () => writes().map(requests => requests.length), writes, reopen};
 }
 
-async function startAndApprove(host, document, started) {
+async function startAndApprove(host: Awaited<ReturnType<typeof open>>, document: HostInput['document'],
+  started?: (ref: RunReference) => void) {
   const {client, reviewerKey} = host;
   const run = await client.startSource(JSON.stringify(document), {
     format: 'json', submissionRef: client.newSubmission({nonce: 'salesforce-composed-effect'}),
   });
   started?.(run.ref);
   const deadline = performance.now() + 10_000;
-  let checkpoint;
+  let checkpoint: Awaited<ReturnType<Client['checkpoints']>>['items'][number] | undefined;
   while (performance.now() < deadline) {
     [checkpoint] = (await client.checkpoints()).items;
     if (checkpoint !== undefined) break;
@@ -208,7 +235,7 @@ async function startAndApprove(host, document, started) {
   return run;
 }
 
-function stopAfterFirstReceipt(directory) {
+function stopAfterFirstReceipt(directory: string) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journalPath = join(directory, stateDirectory, journalDatabaseFile);
   const execute = DatabaseSync.prototype.exec;
@@ -222,15 +249,15 @@ function stopAfterFirstReceipt(directory) {
   };
 }
 
-async function startInWorker(t, input, partial) {
+async function startInWorker(t: TestContext, input: HostInput, partial: boolean) {
   const child = fork(fileURLToPath(import.meta.url), ['worker']);
   const exited = once(child, 'exit');
   t.after(async () => {
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await exited;
   });
-  let ref, originalPreview;
-  child.on('message', message => {
+  let ref: RunReference | undefined, originalPreview: string | undefined;
+  child.on('message', (message: WorkerMessage) => {
     if (message.ref !== undefined) ref = message.ref;
     if (message.preview !== undefined) originalPreview = message.preview;
   });
@@ -243,40 +270,43 @@ async function startInWorker(t, input, partial) {
   return {ref, originalPreview};
 }
 
-const wait = run => run.wait({signal: AbortSignal.timeout(10_000)});
+const wait = (run: Awaited<ReturnType<Client['attach']>>) => run.wait({signal: AbortSignal.timeout(10_000)});
 
 if (process.argv[2] === 'worker') {
-  const [{input, partial}] = await once(process, 'message');
+  const [{input, partial}] = await once(process, 'message') as [WorkerInput];
   observers.captured = async (stage, facts) => {
     if (stage?.preview === undefined) return;
-    await new Promise((resolve, reject) => process.send({preview: preview(facts, stage.preview)},
+    await new Promise<void>((resolve, reject) => process.send!({preview: preview(facts, stage.preview)},
       error => error ? reject(error) : resolve()));
   };
   if (partial) stopAfterFirstReceipt(input.directory);
   const host = await open(input, {resumeAfterAnswer: partial});
-  const run = await startAndApprove(host, input.document, ref => process.send({ref}));
+  const run = await startAndApprove(host, input.document, ref => process.send!({ref}));
   if (partial) throw new Error(`Expected the first receipt to stop the process, reached ${(await wait(run)).status}`);
   await host.close();
-  process.disconnect();
+  process.disconnect!();
 } else {
   test.after(() => {
     hooks.deregister();
-    delete globalThis[observerKey];
+    Reflect.deleteProperty(globalThis, observerKey);
   });
 
   test("Salesforce recovery rejects another member's installed Site", {timeout: 35_000}, async t => {
     const {input, writeCounts, reopen} = await fixture(t);
     const {ref} = await startInWorker(t, input, false);
-    let refusal;
+    let refusal: CodedFailure | undefined;
     observers.recover = async (facts, prepare) => {
-      const continuation = structuredClone(facts.continuation);
-      const [first, second] = (continuation.provider ?? continuation).members;
+      const saved = facts.continuation;
+      const provider = saved.provider ?? saved;
+      assert.equal(provider.members.length, 2);
+      const [first, second] = provider.members;
       assert.notDeepEqual(first.installation, second.installation);
-      second.installation = first.installation;
+      const substituted = {...provider, members: [first, {...second, installation: first.installation}]};
+      const continuation = saved.provider === undefined ? substituted : {...saved, provider: substituted};
       try {
         return await prepare({...facts, continuation});
       } catch (error) {
-        refusal = error;
+        if (error instanceof Error) refusal = error;
         throw error;
       }
     };
@@ -293,13 +323,16 @@ if (process.argv[2] === 'worker') {
     const {input, writeCounts, writes, reopen} = await fixture(t);
     const {ref, originalPreview} = await startInWorker(t, input, true);
     assert.deepEqual(writeCounts(), [1, 0]);
-    const previews = [];
+    const previews: string[] = [];
     observers.recover = (facts, prepare) => {
       previews.push(preview(facts, facts.recovered.computation.preview));
       return prepare(facts);
     };
-    const diagnostics = [];
-    const host = await reopen({observe: (event, detail) => diagnostics.push([event, detail?.code, detail?.cause?.code])});
+    const diagnostics: {event: string; code?: string; cause?: string}[] = [];
+    const host = await reopen({observe(event, detail) {
+      const failure = detail as {code?: string; cause?: {code?: string}} | undefined;
+      diagnostics.push({event, code: failure?.code, cause: failure?.cause?.code});
+    }});
     const run = await host.client.attach(ref);
     assert.deepEqual(run.ref, ref);
     const state = await wait(run).catch(async error => {
@@ -322,9 +355,12 @@ if (process.argv[2] === 'worker') {
     let checked = 0;
     observers.recover = (facts, prepare) => {
       const journal = facts.journalRecovery;
+      assert(journal);
       return prepare({...facts, journalRecovery: {...journal, prepare(original, keys) {
         const recorded = journal.prepare(original, keys);
-        const recovered = facts.recovered.computation;
+        const {connectorRecovery} = facts.recovered.computation;
+        assert(connectorRecovery);
+        const recovered = {...facts.recovered.computation, connectorRecovery};
         const previewWire = preview(facts, recovered.preview);
         const body = JSON.parse(previewWire);
         const options = {moon: salesforceMoon, recovered, recorded, previewWire,
@@ -358,8 +394,9 @@ if (process.argv[2] === 'worker') {
         : 'the original supplies the same Catalog to both dispatches', async t => {
         const {input, writes, reopen} = await fixture(t, {orgCount: 1,
           rows: [{left: 'first', right: 'unused'}, {left: 'second', right: 'unused'}]});
-        const observations = [];
-        let candidateCatalog, capturedCatalog, dispatchCatalog, dispatchFailure;
+        const observations: unknown[] = [];
+        let candidateCatalog: unknown, capturedCatalog: unknown, dispatchCatalog: unknown;
+        let dispatchFailure: CodedFailure | undefined;
         observers.recheck = (_request, observation) => observations.push(observation);
         observers.project = observation => {candidateCatalog = observation;};
         observers.captured = () => {capturedCatalog = candidateCatalog;};
@@ -384,7 +421,7 @@ if (process.argv[2] === 'worker') {
                 try { return await dispatch(row); }
                 catch (error) {
                   // Observe the refusal before HTTPS projects it to a public error.
-                  dispatchFailure = error;
+                  if (error instanceof Error) dispatchFailure = error;
                   throw error;
                 }
               };
@@ -404,7 +441,10 @@ if (process.argv[2] === 'worker') {
           assert(dispatchCatalog);
           assert.ok(observations.length >= 2);
           for (const observation of observations) assert.strictEqual(observation, dispatchCatalog);
-          assert.deepEqual(writes().map(requests => requests.map(({body}) => JSON.parse(body))), [[
+          assert.deepEqual(writes().map(requests => requests.map(({body}) => {
+            assert(typeof body === 'string');
+            return JSON.parse(body);
+          })), [[
             {External_Key__c: 'first', Name: 'first'}, {External_Key__c: 'second', Name: 'second'},
           ]]);
         }
