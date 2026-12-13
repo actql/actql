@@ -58,7 +58,7 @@ fn Database::scan_row(
   scope : Bytes,
   after_key : Bytes,
   expected_key : Bytes?,
-  selection : @scan.Scan,
+  selection : @batch.Scan,
 ) -> Result[NativeJournalHeader, NativeSqliteIssue] {
   for slot, bytes in [scope, after_key] {
     let code = scan_bind_text_ffi(self, slot + 1, bytes, bytes.length())
@@ -90,12 +90,13 @@ fn Database::scan_row(
     selection.validate_row(
       scan_body_limit_ffi(self),
       key_bytes,
-      header,
+      header.revision,
+      header.body_bytes,
       scan_integer_ffi(self, 3) == 1L,
       expected_key is None || scan_integer_ffi(self, 4) == 1L,
     ) {
     Ok(_) => ()
-    Err(@scan.InvalidRecord) => {
+    Err(@batch.InvalidScanRecord) => {
       let message = "invalid stored journal record"
       return Err(
         Physical(
@@ -106,8 +107,8 @@ fn Database::scan_row(
         ),
       )
     }
-    Err(@scan.OriginalChanged) => return Err(Collision)
-    Err(@scan.BodyTooLarge) => return Err(BodyTooLarge)
+    Err(@batch.ScanOriginalChanged) => return Err(Collision)
+    Err(@batch.ScanBodyTooLarge) => return Err(BodyTooLarge)
   }
   let code = scan_copy_ffi(
     self,
@@ -131,7 +132,7 @@ fn Database::scan_record(
   scope : String,
   after_key : String,
   expected_key : String?,
-  scan : @scan.Scan,
+  scan : @batch.Scan,
 ) -> Result[(String, NativeJournalHeader), NativeSqliteIssue] {
   let namespace_name = @utf8.encode(scope)
   let after = @utf8.encode(after_key)
@@ -142,7 +143,7 @@ fn Database::scan_record(
   if expected_key is Some(key) && !valid_name(key) {
     return Err(InvalidName)
   }
-  if scope == @scan.SUBMISSION_NAMES_NAMESPACE &&
+  if scope == @batch.SUBMISSION_NAMES_NAMESPACE &&
     database_ready_ffi(self) &&
     scan_test_refusal_ffi(self) {
     return Err(operation_issue(self, -1))
@@ -176,7 +177,7 @@ fn Database::scan_entry(
   scope : String,
   after_key : String,
   expected_key : String?,
-  scan : @scan.Scan,
+  scan : @batch.Scan,
 ) -> Result[NativeJournalEntry, NativeSqliteIssue] {
   self
   .scan_record(scope, after_key, expected_key, scan)
@@ -195,7 +196,7 @@ pub fn Database::scan_after(
   after_key : String,
 ) -> Result[NativeJournalEntry, NativeSqliteIssue] {
   self.with_original_store_sql(true, () => {
-    self.scan_entry(scope, after_key, None, @scan.Read(None))
+    self.scan_entry(scope, after_key, None, @batch.Read(None))
   })
 }
 
@@ -210,7 +211,7 @@ pub fn Database::scan_after_with_body_limit(
 ) -> Result[NativeJournalEntry, NativeSqliteIssue] {
   self.with_original_store_sql(true, () => {
     guard max_body_bytes >= 0L else { return Err(InvalidLimit) }
-    self.scan_entry(scope, after_key, None, @scan.Read(Some(max_body_bytes)))
+    self.scan_entry(scope, after_key, None, @batch.Read(Some(max_body_bytes)))
   })
 }
 
@@ -222,7 +223,7 @@ pub fn Database::observe_scan_body_extent(
   after_key : String,
 ) -> Result[(String, NativeJournalHeader), NativeSqliteIssue] {
   self.with_original_store_sql(true, () => {
-    self.scan_record(scope, after_key, None, @scan.Observe)
+    self.scan_record(scope, after_key, None, @batch.Observe)
   })
 }
 
@@ -246,7 +247,7 @@ pub fn Database::scan_exact_body_extent(
       scope,
       after_key,
       Some(expected_key),
-      @scan.CopyOriginal(original.revision, original.body_bytes),
+      @batch.CopyOriginal(original.revision, original.body_bytes),
     )
   })
 }

@@ -3,7 +3,6 @@ supported_targets = "+js+wasm+native"
 import {
   "actql/actql/capacity_arithmetic" @arithmetic,
   "actql/actql/sqlite_journal_batch" @batch,
-  "actql/actql/sqlite_record_scan" @scan,
   "moonbitlang/core/encoding/utf8",
   "actql/actql/platform_native/filesystem",
 }

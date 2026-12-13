@@ -6,16 +6,10 @@ pub(all) enum Scan {
 }
 
 ///|
-pub(all) enum RowIssue {
-  InvalidRecord
-  OriginalChanged
-  BodyTooLarge
-}
-
-///|
-pub(all) struct Header {
-  revision : Int64
-  body_bytes : Int64
+pub(all) enum ScanRowIssue {
+  InvalidScanRecord
+  ScanOriginalChanged
+  ScanBodyTooLarge
 }
 
 ///|
@@ -62,26 +56,26 @@ pub fn Scan::validate_row(
   self : Scan,
   database_limit : Int64,
   key_bytes : Int32,
-  header : Header,
+  revision : Int64,
+  body_bytes : Int64,
   storage_is_blob : Bool,
   original_key_matches : Bool,
-) -> Result[Unit, RowIssue] {
-  let { revision, body_bytes, } = header
+) -> Result[Unit, ScanRowIssue] {
   guard key_bytes > 0 &&
     key_bytes <= 512 &&
     revision >= 0L &&
     body_bytes >= 0L &&
     body_bytes <= 2147483647L else {
-    return Err(InvalidRecord)
+    return Err(InvalidScanRecord)
   }
   match self {
-    Read(_) if body_bytes > database_limit => Err(InvalidRecord)
-    Read(Some(limit)) if body_bytes > limit => Err(BodyTooLarge)
+    Read(_) if body_bytes > database_limit => Err(InvalidScanRecord)
+    Read(Some(limit)) if body_bytes > limit => Err(ScanBodyTooLarge)
     Read(_) => Ok(())
-    _ if !storage_is_blob => Err(InvalidRecord)
+    _ if !storage_is_blob => Err(InvalidScanRecord)
     CopyOriginal(expected_revision, expected_bytes) if !original_key_matches ||
       revision != expected_revision ||
-      body_bytes != expected_bytes => Err(OriginalChanged)
+      body_bytes != expected_bytes => Err(ScanOriginalChanged)
     _ => Ok(())
   }
 }
