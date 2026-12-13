@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {realpath, readFile, writeFile} from 'node:fs/promises';
+import {realpath, readdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {registerHooks} from 'node:module';
 import {userInfo} from 'node:os';
@@ -37,7 +37,7 @@ const idHash = (id: string) => createHash('sha256').update(id).digest('hex');
 const keys = generateKeyPairSync('ed25519');
 const originalExec = DatabaseSync.prototype.exec;
 let armed: string | undefined;
-let openingTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readDeliveryRecords>>;
+let deliveryTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readDeliveryRecords>>;
   writes: ReturnType<typeof readDeliveryRecords>[]} | undefined;
 let terminalReplyLoss: {id: string; state: 'failed' | 'succeeded'} | undefined;
 let refusePayloadRead = false;
@@ -66,15 +66,15 @@ function terminalDeliveryRecordStaged(database: DatabaseSync, id: string, state:
 
 // Each fault selects an original delivery and its exact durable boundary.
 DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
-  if (openingTransactions !== undefined && this.location('main') === journalPath) {
+  if (deliveryTransactions !== undefined && this.location('main') === journalPath) {
     if (sql === 'BEGIN' || sql === 'BEGIN IMMEDIATE') {
-      openingTransactions.before.set(this, readDeliveryRecords(this));
+      deliveryTransactions.before.set(this, readDeliveryRecords(this));
     } else if (sql === 'COMMIT') {
-      const before = openingTransactions.before.get(this);
+      const before = deliveryTransactions.before.get(this);
       assert(before);
       const staged = readDeliveryRecords(this);
-      if (!isDeepStrictEqual(staged, before)) openingTransactions.writes.push(staged);
-      openingTransactions.before.delete(this);
+      if (!isDeepStrictEqual(staged, before)) deliveryTransactions.writes.push(staged);
+      deliveryTransactions.before.delete(this);
     }
   }
   if (armed !== undefined && sql === 'COMMIT' && this.location('main') === journalPath &&
@@ -879,7 +879,14 @@ try {
         assert.equal(before.definitions, 1);
         assert.equal(before.rows[0].grant.max_uses, 1);
         assert.equal(before.rows[0].usage.use_count, 1);
-        if (completion === 'lost-reply') terminalReplyLoss = {id: reader.attemptId, state: 'succeeded'};
+        const beforeTerminal = completion === 'lost-reply' ? deliveryRecords() : undefined;
+        const publication = join(hostDirectory, 'publication');
+        const filesBefore = beforeTerminal === undefined ? undefined : (await readdir(publication, {recursive: true})).sort();
+        const transactions: NonNullable<typeof deliveryTransactions> = {before: new WeakMap(), writes: []};
+        if (beforeTerminal !== undefined) {
+          terminalReplyLoss = {id: reader.attemptId, state: 'succeeded'};
+          deliveryTransactions = transactions;
+        }
         const final = iterator.next();
         releaseReader.resolve();
         if (completion !== 'fail') {
@@ -891,12 +898,17 @@ try {
           assert.equal(reader.state(), 'prefix');
           assert(completionRefusals > 0);
         }
+        deliveryTransactions = undefined;
         const initial = await result.deliveryAttempt(reader.attemptId);
         assert.equal(initial.kind, 'found');
         assert.deepEqual(initial.attempt, pending.attempt);
         assert.equal(initial.record?.state, completion === 'fail' ? 'streaming' : 'succeeded');
         assert.equal(initial.hostReleaseReceipt === null, completion === 'fail');
-        if (completion === 'lost-reply') {
+        if (beforeTerminal !== undefined) {
+          const kept = deliveryRecords();
+          assert.equal(transactions.writes.length, 1, 'one COMMIT writes the terminal record and receipt');
+          assert.deepEqual(kept, transactions.writes[0]);
+          assert.deepEqual((await readdir(publication, {recursive: true})).sort(), filesBefore);
           assert.equal(initial.record?.sequence, 1);
           const receipt = initial.hostReleaseReceipt;
           const delivered = '{"id":1}\n{"id":2}\n';
@@ -904,6 +916,17 @@ try {
           assert.equal(receipt.delivered_byte_count, Buffer.byteLength(delivered));
           assert.equal(receipt.delivered_sha256, idHash(delivered));
           assert.equal(initial.record.result_delivery_receipt_cid, receipt.result_delivery_receipt_cid);
+          const head = JSON.stringify(['delivery_record_head', initial.attempt.delivery_attempt_cid]);
+          const record = JSON.stringify(['publication_contract', initial.record.delivery_record_cid]);
+          const receiptKey = JSON.stringify(['publication_contract', receipt.result_delivery_receipt_cid]);
+          const streamed = JSON.stringify(['publication_contract', pending.record.delivery_record_cid]);
+          assert.equal(beforeTerminal.get(streamed)?.revision, 0);
+          assert.deepEqual([...kept.keys()].filter(key => !beforeTerminal.has(key)).sort(), [record, receiptKey].sort());
+          assert.deepEqual([...beforeTerminal.keys()].filter(key =>
+            !isDeepStrictEqual(beforeTerminal.get(key), kept.get(key))), [head]);
+          assert.equal(beforeTerminal.get(head)?.revision, 0);
+          assert.equal(kept.get(head)?.revision, 1);
+          assert.equal(kept.get(head)?.body, kept.get(record)?.body);
           const database = new DatabaseSync(journalPath, {readOnly: true, allowExtension: false});
           try {
             const receipts = database.prepare(`SELECT record_key, revision, body FROM actql_records
@@ -941,6 +964,7 @@ try {
           process.exit(0);
         }
       } finally {
+        deliveryTransactions = undefined;
         releaseReader.resolve();
         await iterator.return?.();
         refuseCompletion = false;
@@ -958,11 +982,11 @@ try {
       armed = reader.attemptId;
       const rows: unknown[] = [];
       let failure: unknown;
-      const transactions: NonNullable<typeof openingTransactions> = {before: new WeakMap(), writes: []};
-      openingTransactions = transactions;
+      const transactions: NonNullable<typeof deliveryTransactions> = {before: new WeakMap(), writes: []};
+      deliveryTransactions = transactions;
       try {for await (const row of reader) rows.push(row);}
       catch (cause) {failure = cause;}
-      finally {openingTransactions = undefined;}
+      finally {deliveryTransactions = undefined;}
       const original = failure as {attemptId?: string; rowsYielded?: number} | undefined;
       assert.equal(original?.attemptId, reader.attemptId);
       assert.equal(original?.rowsYielded, 0);

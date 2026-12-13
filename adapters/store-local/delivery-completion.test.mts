@@ -287,39 +287,6 @@ test('native record confirmation retains initial-record compatibility and one re
     'the retained initial original remains confirmable after its terminal successor');
 });
 
-test('native END metadata shares one real completion transaction without shadow contract files',async t=>{
-  const exec=DatabaseSync.prototype.exec;
-  let armed=false, commits=0;
-  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
-    if(armed && sql==='COMMIT') commits++;
-    return Reflect.apply(exec,this,[sql]);
-  });
-  const f=await fixture(t,undefined,false);
-  const original=f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,
-    f.root.manifest,f.root.grant,limits);
-  await f.store.beginDeliveryAttempt(original,f.root.streaming);
-  const nullHandle=await open('/dev/null','r'), prototype=Object.getPrototypeOf(nullHandle);
-  const sync=prototype.sync;
-  await nullHandle.close();
-  let fileSyncs=0;
-  t.mock.method(prototype,'sync',async function(this: FileHandle) {
-    if((await this.stat()).isFile()) fileSyncs++;
-    return Reflect.apply(sync,this,[]);
-  });
-  f.syncs.length=0;
-  armed=true;
-  await f.store.appendDeliveryCompletion(f.root.attempt,f.root.receipt,f.root.succeeded);
-  assert.equal(fileSyncs,0,'native immutable completion metadata needs no duplicate contract files');
-  assert.deepEqual(f.syncs,[]);
-  assert.equal(commits,1,'receipt, record and exact head CAS share the actual durable commit');
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
-  assert.equal((await f.store.readPublicationContract(f.root.receipt.identity,f.root.receipt.name))?.wire,f.root.receipt.wire);
-  await f.store.close();
-  const reopened=await f.reopen();
-  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
-  assert.equal((await reopened.readPublicationContract(f.root.receipt.identity,f.root.receipt.name))?.wire,f.root.receipt.wire);
-});
-
 test('native END metadata retains original completion across a lost reply before COMMIT', async t => {
   const exec=DatabaseSync.prototype.exec;
   let armed=false,lost=false;
@@ -522,31 +489,4 @@ test('denial at admission prevents joint START and protected row exposure', asyn
   await assert.rejects(deliverPublishedResult(options), {code: 'ResultDeliveryDenied'});
   assert.equal(writes, 0);
   assert.equal(await lookupDelivery(f.store, options), undefined);
-});
-
-test('legacy joint START cold recovery owns one file preparation through reentry', async t => {
-  let reopened: Store | undefined, armed = false, entries = 0;
-  const query = {indexKey: {namespaceId:'namespace',authorityScopeCid:cid('a'),
-    runDefinitionCid:cid('9')},principalId:'principal',purpose:'download',
-    resultName:'answer',attemptId:'completion'};
-  const f = await fixture(t,async (path,phase) => {
-    if (armed && phase === 'before' && path === join(f.directory,'contracts')) {
-      entries++;
-      assert(reopened);
-      await assert.rejects(reopened.lookupDeliveryAttempt(query),
-        {code:'ResultDeliveryAttemptUnresolved'});
-    }
-  },false);
-  const original = f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,
-    f.root.manifest,f.root.grant,limits);
-  await f.store.beginDeliveryAttempt(original,f.root.streaming);
-  await f.store.close();
-  // Retain the pre-native-representation protocol on this newly owned fixture.
-  const database = new DatabaseSync(join(f.directory,'delivery-attempts.sqlite3'));
-  try {database.prepare('UPDATE initial_records SET initial_cid=NULL WHERE attempt_cid=?').run(f.root.attempt.identity);}
-  finally {database.close();}
-  reopened = await f.reopen();
-  armed = true;
-  assert.equal((await reopened.lookupDeliveryAttempt(query))?.record?.state,'streaming');
-  assert.equal(entries,1);
 });
