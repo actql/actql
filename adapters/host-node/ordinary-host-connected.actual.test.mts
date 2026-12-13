@@ -17,6 +17,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {ClientError, getSubmissionAttempt, type RunReference} from '../../packages/sdk/index.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {loadExecutionAuthorizationRuntime} from './authorization.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {selectInstalledSerializationGraph} from './local-model-content-publication.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
@@ -924,6 +925,7 @@ test('retained standard Source adoption preserves its Account and refuses a fore
   const configured = {...common, profile: 'configured' as const,
     currentAuthorization: {accountConfiguration: current, siteKey: connection},
     retainedSourceAdoption: {authorityScopeCid: scope}};
+  const authorization = await loadExecutionAuthorizationRuntime();
   const original = newJournal();
   let saved: string;
   try {
@@ -932,10 +934,10 @@ test('retained standard Source adoption preserves its Account and refuses a fore
     assert.ok(opened.adoptedAuthorization.accountConfig);
     saved = await readFile(opened.adoptedAuthorization.accountConfig, 'utf8');
     assert.equal(JSON.parse(saved).entries.length, 198);
-    const account = moon.executionAuthorizationAdmit(saved);
+    const account = authorization.executionAuthorizationAdmit(saved);
     const outcome = (subject: string, resource: string, operation: string) => JSON.parse(
-      moon.executionAuthorizationEvaluationJson(
-        moon.executionAuthorizationEvaluate(account, principal, subject, resource, operation))).outcome;
+      authorization.executionAuthorizationEvaluationJson(
+        authorization.executionAuthorizationEvaluate(account, principal, subject, resource, operation))).outcome;
     for (const source of configuredConnections) assert.equal(outcome(source, 'records', 'read'), 'allow');
     for (const [provider, projectedTask] of modelTasks) assert.equal(outcome(provider, projectedTask, 'infer'), 'allow');
     assert.equal(outcome('unregistered', 'records', 'read'), 'deny');
@@ -947,9 +949,9 @@ test('retained standard Source adoption preserves its Account and refuses a fore
     assert.equal(opened.retainedStandardSourceAdopted, true);
     assert.equal(opened.authorityScopeCid, scope);
     assert.equal(opened.currentAuthorization.accountConfiguration, current);
-    const currentAccount = moon.executionAuthorizationAdmit(current);
-    assert.equal(JSON.parse(moon.executionAuthorizationEvaluationJson(
-      moon.executionAuthorizationEvaluate(currentAccount, principal, configuredConnections[0]!, 'records', 'read'))).outcome, 'deny');
+    const currentAccount = authorization.executionAuthorizationAdmit(current);
+    assert.equal(JSON.parse(authorization.executionAuthorizationEvaluationJson(
+      authorization.executionAuthorizationEvaluate(currentAccount, principal, configuredConnections[0]!, 'records', 'read'))).outcome, 'deny');
     assert.ok(opened.adoptedAuthorization.accountConfig);
     assert.equal(await readFile(opened.adoptedAuthorization.accountConfig, 'utf8'), saved);
     assert.notEqual(JSON.parse(saved).account_id, 'effect-owner');
