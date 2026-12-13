@@ -53,6 +53,7 @@ type LocalFormat = {
     modelResourceCut: RecordRole<'journal'> & {readonly maxWireBytes: number};
     sourceCaptureReservations: RecordRole<'journal'> & {readonly keyBytes: 36; readonly bodyBytes: 41};
     adoption: RecordRole<'journal'> & {readonly key: string; readonly bodyVersion: string};
+    contentEvidenceStartup: RecordRole<'journal'> & {readonly key: string; readonly bodyBytes: 32};
     settings: RecordRole<'journal'> & {
       readonly manifestKey: string;
       readonly manifestBodyVersion: string;
@@ -124,6 +125,7 @@ const definition: LocalFormat = {
     modelResourceCut: withNamespace(format.records.modelResourceCut, 'ModelResourceCut'),
     sourceCaptureReservations: withNamespace(format.records.sourceCaptureReservations, 'SourceCaptureReservations'),
     adoption: withNamespace(format.records.adoption, 'LocalAdoption'),
+    contentEvidenceStartup: withNamespace(format.records.contentEvidenceStartup, 'ContentEvidenceStartup'),
     settings: withNamespace(format.records.settings, 'LocalSettings'),
     runIdLocator: withNamespace(format.records.runIdLocator, 'RunIdIndex'),
     runReferenceLocator: withNamespace(format.records.runReferenceLocator, 'RunReferenceIndex'),
@@ -395,20 +397,21 @@ if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
 }
 const {records, stateOwnership} = definition;
 const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract,
-  modelResourceCut, sourceCaptureReservations} = records;
+  modelResourceCut, sourceCaptureReservations, contentEvidenceStartup} = records;
 if (stateOwnership.platform !== 'native' || stateOwnership.directory !== 'stateDirectory' ||
     stateOwnership.acquire !== 'flock-exclusive-nonblocking-before-either-sqlite-open' ||
     stateOwnership.release !== 'after-all-opened-sqlite-connections-close' ||
     adoption.store !== 'journal' || settings.store !== 'journal' || runIdLocator.store !== 'journal' ||
     runReferenceLocator.store !== 'journal' ||
     capturedContent.store !== 'journal' || modelResourceCut.store !== 'journal' ||
-    sourceCaptureReservations.store !== 'journal' ||
+    sourceCaptureReservations.store !== 'journal' || contentEvidenceStartup.store !== 'journal' ||
     publicationIndex.store !== 'publication' || publicationContract.store !== 'publication') {
   throw new Error('Invalid Local SQLite record or state directory ownership');
 }
 const names = [adoption.namespace, settings.namespace, runIdLocator.namespace,
   runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace,
-  resultRecordNamespace, capturedContent.namespace, modelResourceCut.namespace, sourceCaptureReservations.namespace];
+  resultRecordNamespace, capturedContent.namespace, modelResourceCut.namespace, sourceCaptureReservations.namespace,
+  contentEvidenceStartup.namespace];
 if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
     new Set(names).size !== names.length || !/^[a-z][a-z0-9_]*$/u.test(settings.manifestKey) ||
     !/^actql-[a-z0-9-]+\/[0-9]+\.[0-9]+$/u.test(settings.manifestBodyVersion) ||
@@ -416,7 +419,8 @@ if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
     !/^[a-z]+$/u.test(runIdLocator.ambiguous) || !/^[a-z]+$/u.test(runReferenceLocator.ambiguous) ||
     !Number.isSafeInteger(publicationIndex.pointerBytes) || publicationIndex.pointerBytes < 1 ||
     !Number.isSafeInteger(modelResourceCut.maxWireBytes) || modelResourceCut.maxWireBytes < 1 ||
-    sourceCaptureReservations.keyBytes !== 36 || sourceCaptureReservations.bodyBytes !== 41) {
+    sourceCaptureReservations.keyBytes !== 36 || sourceCaptureReservations.bodyBytes !== 41 ||
+    contentEvidenceStartup.key !== 'pending' || contentEvidenceStartup.bodyBytes !== 32) {
   throw new Error('Invalid Local SQLite record role');
 }
 const quoted = JSON.stringify;
@@ -446,6 +450,7 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
   JSON.stringify({...storage, replaceExactRecord}, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
   JSON.stringify(publication, null, 2) + ' as const;\n\n' +
+  'export const localSqliteContentEvidenceStartup = ' + JSON.stringify(contentEvidenceStartup, null, 2) + ' as const;\n\n' +
   'export const localSqlitePhysicalObjectCatalog = ' + JSON.stringify(physicalObjectCatalog, null, 2) + ' as const;\n\n' +
   'export const localSqliteObservationFormat = ' +
   JSON.stringify({...observation, seed: observationSeed, readRunRequest: observationRunRequest, readRunDefinition: observationRunDefinition}, null, 2) + ' as const;\n\n' +
@@ -547,6 +552,9 @@ generated('src/run_publication_host/client_local_journal_location_generated.mbt'
   moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_NAMESPACE', 'String', adoption.namespace) +
   moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_KEY', 'String', adoption.key) +
   moonConstant('CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION', 'String', adoption.bodyVersion) +
+  moonConstant('CLIENT_CONTENT_EVIDENCE_STARTUP_NAMESPACE', 'String', contentEvidenceStartup.namespace, 'pub ') +
+  moonConstant('CLIENT_CONTENT_EVIDENCE_STARTUP_KEY', 'String', contentEvidenceStartup.key, 'pub ') +
+  moonConstant('CLIENT_CONTENT_EVIDENCE_STARTUP_BYTES', 'Int32', contentEvidenceStartup.bodyBytes, 'pub ') +
   moonConstant('CLIENT_CAPTURED_CONTENT_NAMESPACE', 'String', capturedContent.namespace, 'pub ') +
   moonConstant('CLIENT_MODEL_RESOURCE_CUT_NAMESPACE', 'String', modelResourceCut.namespace, 'pub ') +
   moonConstant('CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES', 'Int32', modelResourceCut.maxWireBytes, 'pub ') +

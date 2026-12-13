@@ -62,6 +62,12 @@ pub const CLIENT_CAPTURED_CONTENT_NAMESPACE : String = "captured_content"
 
 pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
 
+pub const CLIENT_CONTENT_EVIDENCE_STARTUP_BYTES : Int32 = 32
+
+pub const CLIENT_CONTENT_EVIDENCE_STARTUP_KEY : String = "pending"
+
+pub const CLIENT_CONTENT_EVIDENCE_STARTUP_NAMESPACE : String = "client_content_evidence_startup"
+
 pub const CLIENT_EFFECT_LEDGER_COMPANION_NODES : Int32 = 1120
 
 pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 800
@@ -3196,6 +3202,8 @@ pub fn parse_client_cancellation_receipt_kind(String) -> ClientRunCancellationAc
 
 pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
 
+pub fn plan_client_content_evidence_startup(String, Bool, Bool) -> String?
+
 pub fn plan_client_content_key_directory(String, String, Bool, Bool, String) -> ClientContentKeyDirectoryPlan
 
 pub fn plan_fact_manifest_identity_cid(PlanFactManifestIdentity) -> String
@@ -4748,6 +4756,7 @@ pub(all) enum ClientConfiguredResolutionOriginal {
 
 pub(all) enum ClientContentKeyDirectoryPlan {
   CreateContentKeyDirectory
+  CreateContentKeyInDirectory
   ReadContentKeyDirectory
   ObserveUnopenedContentKeyStore
   NoContentKeyDirectory

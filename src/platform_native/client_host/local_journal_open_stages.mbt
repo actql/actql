@@ -109,6 +109,21 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if self.canonical_journal is Some(_) &&
+    selection is @host.ObserveRetainedOriginal(_) {
+    // Only Node can complete its evidence key initialization. Do not issue
+    // an epoch or publish a Native connection to that unfinished root.
+    let namespace_name = @host.CLIENT_CONTENT_EVIDENCE_STARTUP_NAMESPACE
+    let key = @host.CLIENT_CONTENT_EVIDENCE_STARTUP_KEY
+    let size = @host.CLIENT_CONTENT_EVIDENCE_STARTUP_BYTES.to_int64()
+    let pending = match reads {
+      None => database.read_with_body_limit(namespace_name, key, size)
+      Some(original) if physical_equal(database, original.database) =>
+        (original.read_bounded)(namespace_name, key, size)
+      Some(_) => Err(@sqlite.Collision)
+    }
+    guard pending is Err(@sqlite.NotFound) else { return Err(CustodyLost) }
+  }
   let epoch = match
     open_native_client_epoch_authority_with_reads(
       database,

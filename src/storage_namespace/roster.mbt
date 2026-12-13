@@ -338,6 +338,13 @@ fn native_bootstrap() -> Array[Namespace] {
 fn other_namespaces() -> Array[Namespace] {
   [
     namespace_row(
+      "client_content_evidence_startup",
+      Control,
+      "Literal pending",
+      "Node Local Journal genesis and content evidence initialization",
+      format_binding="ContentEvidenceStartup",
+    ),
+    namespace_row(
       "client_run_control_receipts",
       Run,
       "Original Run record key and accepted-from control revision",
