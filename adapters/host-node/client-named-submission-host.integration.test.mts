@@ -38,6 +38,20 @@ async function namedHost(t: Pick<import('node:test').TestContext, 'diagnostic'>)
       try {
         const count = db.prepare('SELECT COUNT(*) AS n FROM actql_records WHERE namespace = ?');
         const controls = db.prepare('SELECT CAST(body AS TEXT) AS value FROM actql_records WHERE namespace = ? AND record_key = ?');
+        const intents = db.prepare(`SELECT CAST(body AS TEXT) AS body FROM actql_records
+          WHERE namespace = 'client_submitted_intents'`).all();
+        let retainedBytes = 0;
+        for (const original of intents) {
+          const {intent} = JSON.parse(String(original.body));
+          assert.equal(typeof intent, 'string');
+          assert.match(intent, /猫/u);
+          assert(Buffer.byteLength(intent, 'utf8') > intent.length);
+          retainedBytes += Buffer.byteLength(intent, 'utf8');
+        }
+        const usage = db.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
+          WHERE namespace = 'client_submitted_intent_usage' AND record_key = 'retained'`).get();
+        assert.equal(usage?.revision, expected);
+        assert.equal(usage?.body, `${expected}:${retainedBytes}`);
         for (const [namespace, key] of [['client_submission_name_custody', 'issued'],
           ['client_submission_name_custody', 'retained'], ['client_submitted_intent_custody', 'issued']]) {
           assert.equal(controls.get(namespace!, key!)?.value, String(namespace === 'client_submission_name_custody' ? names : expected), `${namespace}/${key}`);

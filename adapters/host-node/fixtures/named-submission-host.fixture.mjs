@@ -99,8 +99,9 @@ const poll = async read => {
 try {
   const profile = await (await post('connect', {})).json();
   const program = {version: 'actql/0.1', id: 'named-source-free', stages: [{id: 's', inputs: {},
-    steps: [{as: 'rows', values: {schema: {id: {type: 'number', nullable: false}}, rows: [{id: 1}]}}],
-    results: {out: {from: 'rows', fields: ['id']}}}], results: {answer: {from: {stage: 's', result: 'out'}}}};
+    steps: [{as: 'rows', values: {schema: {id: {type: 'number', nullable: false},
+      label: {type: 'string', nullable: false}}, rows: [{id: 1, label: '猫'}]}}],
+    results: {out: {from: 'rows', fields: ['id', 'label']}}}], results: {answer: {from: {stage: 's', result: 'out'}}}};
   const intent = {kind: 'program', input: program, parameters: null, readOnly: true};
   const intentCid = 'sha256:' + createHash('sha256').update(canonicalJson({
     version: 'actql-submitted-intent/0.1', intent}, {dataKeys: true})).digest('hex');
@@ -198,7 +199,7 @@ async function verifyNamedSubmission(request, profile, intentCid) {
     responseValue: response => response.json(),
   }, {activeReaders, readerCleanups}, () => undefined)('answer');
   const rows = await result.all();
-  assert.deepEqual(rows, [{id: 1}]);
+  assert.deepEqual(rows, [{id: 1, label: '猫'}]);
   assert.equal(activeReaders.size, 0);
   assert.equal(readerCleanups.size, 0);
   await writeFile(join(root, phase + '.json'), JSON.stringify({pid: process.pid, request,

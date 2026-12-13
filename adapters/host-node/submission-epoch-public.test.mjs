@@ -10,7 +10,7 @@ import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {realpathSync} from 'node:fs';
 import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -44,6 +44,19 @@ async function retirementModelInstallation() {
 // These public SQL inputs omit RESULT. The ordinary Source frontend selects
 // its public_primary Result `main` (source_frontend/lower.mbt), while the
 // internal stage keeps `rows`; no structured `answer` export is authored here.
+function retainedIntentUsage(directory) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const originals = database.prepare(`SELECT CAST(body AS TEXT) AS body
+      FROM actql_records WHERE namespace = 'client_submitted_intents'`).all();
+    const usage = database.prepare(`SELECT revision, CAST(body AS TEXT) AS body
+      FROM actql_records WHERE namespace = 'client_submitted_intent_usage' AND record_key = 'retained'`).get();
+    const intents = originals.map(row => JSON.parse(row.body).intent);
+    return {usage, intents};
+  } finally {database.close();}
+}
+
 const invocationHint = 'Keep the original submission reference and use a currently authorized lookup. This invocation outcome does not establish another invocation\'s acceptance, grant permission to resubmit, or authorize changed input or a new restart decision.';
 function observeAdmissionCounts(t, directory, combinedRetirement = false) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
@@ -146,6 +159,96 @@ async function installedFixture(t, entrance, {loseSubmissionReply = false, outco
     get endpoint() {return server && `https://127.0.0.1:${server.address().port}/`;},
     loseNextReply() {loseReply = true;}, close, open, storedAdmissionCounts, retire};
 }
+
+test('selected submission quota does not aggregate history during admission or reopen', async t => {
+  const statements = new WeakMap(), aggregate = [];
+  const prepare = DatabaseSync.prototype.prepare;
+  let selected, checked = 0, auditing = false;
+  const census = f => {
+    auditing = true;
+    try {return f.storedAdmissionCounts();}
+    finally {auditing = false;}
+  };
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql, ...args) {
+    const statement = Reflect.apply(prepare, this, [sql, ...args]);
+    if (this.location() === selected) statements.set(statement, sql);
+    return statement;
+  });
+  for (const method of ['get', 'iterate', 'all']) {
+    const read = StatementSync.prototype[method];
+    t.mock.method(StatementSync.prototype, method, function(...args) {
+      const sql = statements.get(this);
+      if (sql !== undefined && !auditing) {
+        checked++;
+        const namespaces = args.flatMap(arg => arg !== null && typeof arg === 'object' ? Object.values(arg) : [arg]);
+        if (/\b(?:count|sum)\s*\(/iu.test(sql) &&
+            (/client_submitted_intents|client_submission_restarts/u.test(sql) ||
+             namespaces.some(value => value === 'client_submitted_intents' || value === 'client_submission_restarts'))) {
+          aggregate.push(sql);
+        }
+      }
+      return Reflect.apply(read, this, args);
+    });
+  }
+  const text = "SELECT missing AS n, '猫' AS label";
+  for (const history of [0, 5, 25]) {
+    const f = await installedFixture(t, 'local', {observeAdmission: true});
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    selected = join(realpathSync(f.root), 'host', stateDirectory, journalDatabaseFile);
+    // Reopen after selecting the exact fixture path so cached statements
+    // carry their original SQL in the independent observation.
+    await f.close();
+    await f.open();
+    for (let index = 0; index < history; index++) {
+      const submissionRef = f.client.newSubmission({nonce: `history-${index}`});
+      await assert.rejects(f.client.startSource(text, {format: 'sql', submissionRef}), {code: 'SubmissionNotAccepted'});
+    }
+    const observedBefore = checked;
+    const refsBefore = census(f);
+    assert.deepEqual(refsBefore, {intents: history, issued: history, requests: 0});
+    const submissionRef = f.client.newSubmission({nonce: 'fresh-original'});
+    await assert.rejects(f.client.startSource(text, {format: 'sql', submissionRef}), {code: 'SubmissionNotAccepted'});
+    const original = await f.client.lookupSubmission(submissionRef);
+    assert.equal(original.kind, 'not_accepted');
+    await f.close();
+    await f.open();
+    assert.deepEqual(await f.client.lookupSubmission(submissionRef), original);
+    assert.deepEqual(census(f), {intents: history + 1, issued: history + 1, requests: 0});
+    assert.equal(f.computes, 0);
+    assert(checked > observedBefore);
+    assert.deepEqual(aggregate, []);
+    await f.close();
+  }
+});
+
+test('a combined Journal missing submission usage refuses before rebuilding it', async t => {
+  const f = await installedFixture(t, 'local');
+  const original = f.client.newSubmission({nonce: 'missing-submission-usage'});
+  await assert.rejects(f.client.startSource('SELECT missing AS n', {format: 'sql', submissionRef: original}),
+    {code: 'SubmissionNotAccepted'});
+  await f.close();
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(f.root, 'host', stateDirectory, journalDatabaseFile);
+  const database = new DatabaseSync(path);
+  try {
+    const deleted = database.prepare(`DELETE FROM actql_records
+      WHERE namespace = 'client_submitted_intent_usage' AND record_key = 'retained'`).run();
+    assert.equal(deleted.changes, 1);
+  } finally {database.close();}
+  const before = await readFile(path);
+  let originalFailure;
+  await assert.rejects(f.open(), error => {
+    assert.equal(error.code, 'InstalledHostInitializationFailed');
+    assert.equal(error.primaryFailure?.code, 'ClientSubmittedIntentCustodyLost');
+    originalFailure = error;
+    return true;
+  });
+  if (originalFailure.cleanupHandle !== undefined) {
+    assert.equal((await originalFailure.cleanupHandle.retry()).pending, false);
+  }
+  assert.deepEqual(await readFile(path), before);
+  assert.equal(f.computes, 0);
+});
 
 test('Local and HTTPS admit a timed SQL Run while the wall clock advances', async t => {
   const WallDate = globalThis.Date;
@@ -668,12 +771,24 @@ for (const entrance of ['local', 'https']) {
     let now = 1_800_000_000_000;
     const f = await installedFixture(t, entrance, {epochClock: () => now, combinedRetirement: true});
     const originalRef = f.client.newSubmission({nonce: 'expired-retired-admission'});
-    await assert.rejects(f.client.startSource('SELECT missing AS n',
+    const text = "SELECT missing AS n, '猫' AS label";
+    const directory = join(f.root, 'host');
+    await assert.rejects(f.client.startSource(text,
       {format: 'sql', submissionRef: originalRef}), {code: 'SubmissionNotAccepted'});
+    const acceptedUsage = retainedIntentUsage(directory);
+    assert.equal(acceptedUsage.intents.length, 1);
+    const [originalIntent] = acceptedUsage.intents;
+    assert.match(originalIntent, /猫/u);
+    assert(Buffer.byteLength(originalIntent, 'utf8') > originalIntent.length);
+    const bytes = Buffer.byteLength(originalIntent, 'utf8');
+    assert.deepEqual({...acceptedUsage.usage}, {revision: 1, body: `1:${bytes}`});
     assert.equal(f.computes, 0);
     await f.close(); now = originalRef.epoch.expiresAt;
     await f.open();
     f.retire(originalRef, now);
+    const retiredUsage = retainedIntentUsage(directory);
+    assert.deepEqual(retiredUsage.intents, []);
+    assert.deepEqual({...retiredUsage.usage}, {revision: 2, body: '0:0'});
     await f.close();
     await f.open();
     const counts = f.storedAdmissionCounts;
