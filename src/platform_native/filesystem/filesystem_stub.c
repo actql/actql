@@ -2374,40 +2374,83 @@ int32_t actql_native_filesystem_writer_close_retaining_files(
   return 0;
 }
 
-int32_t actql_native_filesystem_writer_cancel(
-  actql_native_filesystem_writer *writer
-) {
-  if (writer == NULL) return 0;
-  if (writer->close_result < 0) return -1;
-  if (!writer->ready) return 0;
-  if (writer->cancelled) return 0;
+// Test fixture: consume the descriptor without giving the Owner a close ACK.
+int32_t actql_native_filesystem_test_consume_writer_descriptor(actql_native_filesystem_writer *writer) {
+  return close(writer->fd) == 0;
+}
+
+int32_t actql_native_filesystem_writer_close_observation(actql_native_filesystem_writer *writer) {
+  return writer->close_result;
+}
+
+int32_t actql_native_filesystem_writer_cancelled(actql_native_filesystem_writer *writer) {
+  return writer->cancelled;
+}
+
+int32_t actql_native_filesystem_writer_close_for_cleanup(actql_native_filesystem_writer *writer) {
   writer->cleanup_requested = true;
   writer->sealed = false;
   actql_replace_bounded_error(&writer->error,
     writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, NULL);
-  if (actql_close_writer_file(writer) != 0) return -1;
+  return actql_close_writer_file(writer);
+}
 
-  if (writer->final_name != NULL) {
-    int result = actql_remove_owned_name(
-      writer,
-      writer->final_name,
-      &writer->final_present
-    );
-    if (result != 0) return result;
-  }
-  int result = actql_remove_owned_name(
-    writer,
-    writer->staging_name,
-    &writer->staging_present
-  );
-  if (result != 0) return result;
-  if (actql_sync_root(writer->root) != 0) {
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "sync Store root", errno);
-    return -1;
-  }
-  writer->cancelled = true;
+static const char *actql_writer_cleanup_name(actql_native_filesystem_writer *writer, int32_t final) {
+  return final ? writer->final_name : writer->staging_name;
+}
+
+int32_t actql_native_filesystem_writer_cleanup_name_pending(
+  actql_native_filesystem_writer *writer, int32_t final
+) {
+  return actql_writer_cleanup_name(writer, final) != NULL &&
+    (final ? writer->final_present : writer->staging_present);
+}
+
+int32_t actql_native_filesystem_writer_stat_cleanup_name_once(
+  actql_native_filesystem_writer *writer, int32_t final, uint64_t *observation
+) {
+  struct stat status;
+  if (fstatat(writer->root->fd, actql_writer_cleanup_name(writer, final),
+        &status, AT_SYMLINK_NOFOLLOW) != 0) return errno;
+  observation[0] = (uint64_t)S_ISREG(status.st_mode);
+  observation[1] = (uint64_t)status.st_dev;
+  observation[2] = (uint64_t)status.st_ino;
+  observation[3] = (uint64_t)status.st_size;
   return 0;
+}
+
+int32_t actql_native_filesystem_writer_remove_cleanup_name_once(
+  actql_native_filesystem_writer *writer, int32_t final
+) {
+  return unlinkat(writer->root->fd, actql_writer_cleanup_name(writer, final), 0) == 0
+    ? 0 : errno;
+}
+
+void actql_native_filesystem_writer_ack_cleanup_name(
+  actql_native_filesystem_writer *writer, int32_t final
+) {
+  if (final) writer->final_present = false;
+  else writer->staging_present = false;
+}
+
+int32_t actql_native_filesystem_writer_sync_cleanup_root_once(
+  actql_native_filesystem_writer *writer
+) {
+  return actql_sync_root(writer->root) == 0 ? 0 : errno;
+}
+
+void actql_native_filesystem_writer_ack_cleanup(actql_native_filesystem_writer *writer) {
+  writer->cancelled = true;
+}
+
+int32_t actql_native_filesystem_missing_errno(void) { return ENOENT; }
+
+void actql_native_filesystem_writer_record_cleanup_error(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t operation, int32_t error
+) {
+  actql_replace_bounded_errno_error(&writer->error,
+    writer->root == NULL ? 0 : writer->root->diagnostic_ceiling,
+    (const char *)operation, error);
 }
 
 int64_t actql_native_filesystem_writer_written(
