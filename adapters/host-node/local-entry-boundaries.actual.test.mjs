@@ -87,26 +87,36 @@ test('installed Local Result applies the negotiated wire bound and retires narro
   directory.passed();
 });
 
-for (const phase of ['before', 'after']) {
-  test(`installed Local Result retains one receipt after a lost ${phase}-COMMIT reply`, async () => {
+for (const {phase, failRead, title} of [
+  {phase: 'before', failRead: false, title: 'retains one receipt after a lost before-COMMIT reply'},
+  {phase: 'after', failRead: false, title: 'retains one receipt after a lost after-COMMIT reply'},
+  {phase: 'before', failRead: true, title: 'records a refused read after a lost before-COMMIT reply'},
+]) {
+  test(`installed Local Result ${title}`, async () => {
     const directory = await scratch('Result terminal COMMIT reply loss');
     const root = await realpath(directory.path);
-    const original = deliveryAcrossProcess({directory: root, phase});
+    const original = deliveryAcrossProcess({directory: root, phase, failRead});
     assert.equal(original.lost, 1);
     assert.equal(original.terminalCommits, 1);
     assert.equal(original.payloadReads, 1);
-    assert.deepEqual(original.rows, expectedRows);
+    assert.deepEqual(original.rows, failRead ? [] : expectedRows);
     assert.equal(original.observed.kind, 'found');
-    assert.equal(original.observed.record.state, 'succeeded');
+    assert.equal(original.observed.record.state, failRead ? 'failed' : 'succeeded');
     assert.equal(original.delivery.revision, 1);
-    assert.equal(original.delivery.receipts, 1);
+    assert.equal(original.delivery.receipts, failRead ? 0 : 1);
     assert.equal(original.delivery.grants.use_count, 1);
     assert.deepEqual(original.delivery.grants.delivery_attempt_cids, [original.observed.attempt.delivery_attempt_cid]);
-    assert.deepEqual(original.delivery.receipt, original.observed.hostReleaseReceipt);
-    assert.equal(original.delivery.record.result_delivery_receipt_cid,
-      original.delivery.receipt.result_delivery_receipt_cid);
+    if (failRead) {
+      assert.equal(original.observed.hostReleaseReceipt, null);
+      assert.equal(original.delivery.receipt, undefined);
+      assert.equal(Object.hasOwn(original.delivery.record, 'result_delivery_receipt_cid'), false);
+    } else {
+      assert.deepEqual(original.delivery.receipt, original.observed.hostReleaseReceipt);
+      assert.equal(original.delivery.record.result_delivery_receipt_cid,
+        original.delivery.receipt.result_delivery_receipt_cid);
+    }
 
-    const restarted = deliveryAcrossProcess({directory: root, phase: 'restart',
+    const restarted = deliveryAcrossProcess({directory: root, phase: 'restart', failRead,
       ref: original.ref, attemptId: original.attemptId});
     assert.deepEqual(restarted.ref, original.ref);
     assert.equal(restarted.status, 'succeeded');

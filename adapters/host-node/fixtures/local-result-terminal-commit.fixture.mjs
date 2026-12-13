@@ -6,7 +6,8 @@ import {registerHooks} from 'node:module';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 
-const {directory, phase, ref, attemptId: priorAttempt} = JSON.parse(process.argv[2]);
+const {directory, phase, ref, attemptId: priorAttempt, failRead = false} = JSON.parse(process.argv[2]);
+const terminalState = failRead ? 'failed' : 'succeeded';
 const databasePath = join(directory, 'state/client.sqlite3');
 const point = (db, namespace, key) => db.prepare(
   'SELECT revision, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ? AND record_key = ?',
@@ -37,9 +38,16 @@ function savedDelivery(id) {
 }
 
 let payloadReads = 0;
+let reading;
 const boundary = new URL('../../connectors/local/site/root-payload-reader.mjs', import.meta.url);
 const recordRead = Symbol.for('actql.test.local-terminal-commit');
-globalThis[recordRead] = () => { payloadReads++; };
+globalThis[recordRead] = () => {
+  payloadReads++;
+  if (failRead && phase !== 'restart' && reading !== undefined) {
+    throw Object.assign(new Error('Injected physical payload reader refusal'),
+      {code: 'LocalPayloadReadRejected'});
+  }
+};
 const hooks = registerHooks({load(url, options, next) {
   if (url !== boundary.href) return next(url, options);
   const source = `
@@ -58,7 +66,6 @@ const hooks = registerHooks({load(url, options, next) {
 
 const exec = DatabaseSync.prototype.exec;
 const writes = new WeakSet();
-let reading;
 let lost = 0;
 let terminalCommits = 0;
 DatabaseSync.prototype.exec = function(sql) {
@@ -73,10 +80,11 @@ DatabaseSync.prototype.exec = function(sql) {
     return Reflect.apply(exec, this, [sql]);
   }
   const staged = delivery(this, reading);
-  if (staged?.revision !== 1 || staged.record.state !== 'succeeded') {
+  if (staged?.revision !== 1 || staged.record.state !== terminalState) {
     return Reflect.apply(exec, this, [sql]);
   }
-  assert(staged.receipt);
+  if (failRead) assert.equal(staged.receipt, undefined);
+  else assert(staged.receipt);
   const interrupt = lost === 0 && phase !== 'restart';
   if (interrupt && phase === 'before') {
     lost++;
@@ -107,7 +115,11 @@ try {
     assert.equal((await run.wait()).status, 'succeeded');
     const reader = run.result('answer').rows();
     reading = reader.attemptId;
-    for await (const row of reader) rows.push(row);
+    async function readRows() {
+      for await (const row of reader) rows.push(row);
+    }
+    if (failRead) await assert.rejects(readRows, {code: 'ClientHostFailure'});
+    else await readRows();
   }
   const status = (await run.status()).status;
   const observed = await run.result('answer').deliveryAttempt(reading);
