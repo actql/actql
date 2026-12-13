@@ -572,6 +572,25 @@ for (const transport of ['local', 'https']) {
   });
 }
 
+test('public Model https: a synchronous provider exception closes once and exposes the same uncertain Run without resending', async t => {
+  const f = await fixture(t, {transport: 'https', count: 2, onNonSuccess: 'fail'});
+  const waiting = f.phase('wait');
+  // A successful phase exits only after its one Host close has finished.
+  const interrupted = f.phase('approve', {providerReplyLoss: 'throw'});
+  assert.deepEqual(interrupted.ref, waiting.ref);
+  assert.equal(interrupted.runId, waiting.runId);
+  assert.equal(interrupted.status, 'needs_reconciliation');
+  assertSends(f, ['alpha']);
+  assert.deepEqual(combinedModelCalls(f, 2), ['EnteredUnknown', 'Unsent']);
+
+  const recovered = f.phase('resume');
+  assert.deepEqual(recovered.ref, waiting.ref);
+  assert.equal(recovered.runId, waiting.runId);
+  assert.equal(recovered.status, 'needs_reconciliation');
+  assertSends(f, ['alpha']);
+  assert.deepEqual(combinedModelCalls(f, 2), ['EnteredUnknown', 'Unsent']);
+});
+
 for (const transport of ['local', 'https']) {
   for (const onNonSuccess of ['outcomes', 'fail']) {
     test(`public Model ${transport}: saved/unknown/unsent crash preserves uncertainty under ${onNonSuccess}`, async t => {
@@ -896,6 +915,21 @@ function sourceCaptureReservation(root, runId) {
     return row === undefined ? undefined : {...row};
   } finally { database.close(); }
 }
+
+test('public Model https: cold start resumes distinct Runs after a batch answer without resending', async t => {
+  const f = await fixture(t, {transport: 'https', resumeAfterAnswer: false});
+  const batch = f.phase('cold-batch-answers');
+  assert.deepEqual(batch.resolution.results.map(result => result.status), ['committed', 'committed', 'committed']);
+  assert.deepEqual(batch.statuses, ['resuming', 'resuming', 'cancelled']);
+  assertSends(f, []);
+
+  const expected = batch.runs.map((run, index) => ({...run, status: index < 2 ? 'succeeded' : 'cancelled'}));
+  const sends = () => f.lines('provider-calls.jsonl').map(call => call.text).sort();
+  assert.deepEqual(f.phase('cold-batch-reopen').runs, expected);
+  assert.deepEqual(sends(), ['alpha', 'bravo']);
+  assert.deepEqual(f.phase('cold-batch-reopen').runs, expected);
+  assert.deepEqual(sends(), ['alpha', 'bravo']);
+});
 
 test('public Source and Model local: Project files survive approval and cold reopen', async t => {
   const f = await fixture(t, {projectFiles: true, observeSourceModelBoundary: true});

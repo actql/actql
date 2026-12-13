@@ -3,6 +3,7 @@ package "actql/actql/platform_native/sqlite"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/sqlite_journal_batch",
 }
 
 // Values
@@ -67,7 +68,7 @@ pub fn Database::read_exact_body_extent(Self, String, String, NativeJournalHeade
 pub fn Database::read_header(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
 pub fn Database::read_local_journal_catalog(Self) -> Result[Int64, NativeSqliteIssue]
 pub fn Database::read_local_publication_catalog(Self) -> Result[Int64, NativeSqliteIssue]
-pub fn Database::read_original_journal_batch(Self, Array[NativeJournalBatchTarget], Array[NativeJournalBatchGuard], Int64, Int64, Int64) -> Result[NativeJournalBatchResult, NativeSqliteIssue]
+pub fn Database::read_original_journal_batch(Self, Array[@sqlite_journal_batch.Target], Array[@sqlite_journal_batch.ExactRow], Int64, Int64, Int64) -> Result[NativeJournalBatchResult, NativeSqliteIssue]
 pub fn Database::read_with_body_limit(Self, String, String, Int64) -> Result[NativeJournalValue, NativeSqliteIssue]
 pub fn Database::release_capacity(Self, String, String, Int64, Int64) -> Result[Bool, NativeSqliteIssue]
 pub fn Database::release_capacity_in_transaction(Self, String, String, Int64, Int64) -> Result[Bool, NativeSqliteIssue]
@@ -115,23 +116,10 @@ pub(all) struct NativeDatabaseUsage {
   reservation_count : Int64
 }
 
-pub(all) struct NativeJournalBatchGuard {
-  namespace_name : String
-  key : String
-  revision : Int64
-  body : Bytes
-}
-
 pub(all) enum NativeJournalBatchResult {
   NativeJournalBatchRows(Array[Result[NativeJournalValue?, NativeSqliteIssue]])
   NativeJournalBatchResponseTooSmall(Int64)
   NativeJournalBatchExactRowsChanged
-}
-
-pub(all) struct NativeJournalBatchTarget {
-  namespace_name : String
-  key : String
-  max_body_bytes : Int64
 }
 
 pub(all) struct NativeJournalEntry {
@@ -303,5 +291,8 @@ pub fn NativeStoreWrite::reserve_capacity(Self, String, String, Int64, Int64, In
 pub fn NativeStoreWrite::reserve_capacity_in_transaction(Self, String, String, Int64, Int64, Int64, Int64) -> Result[Bool, NativeSqliteIssue]
 
 // Type aliases
+pub using @sqlite_journal_batch {type ExactRow as NativeJournalBatchGuard}
+
+pub using @sqlite_journal_batch {type Target as NativeJournalBatchTarget}
 
 // Traits

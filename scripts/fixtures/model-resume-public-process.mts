@@ -383,6 +383,11 @@ assert.equal(fixtureInputs.length, count);
 assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
   [text, ['high', 'low', 'medium'][index % 3]]));
+const coldBatchInputs = ['alpha', 'bravo', 'charlie'];
+if (phase === 'cold-batch-answers' || phase === 'cold-batch-reopen') {
+  // The fixture detects resends by input text. Each Run needs its own input.
+  for (const text of coldBatchInputs) fixtureRisk.set(text, 'high');
+}
 if (options.secondModelScope) fixtureRisk.set('delta', 'low');
 const modelStage = (id: string, inputs: readonly string[]) => ({id,
   inputs: acquired ? {source: {connector: 'crm/main', resource: 'r'}} : {},
@@ -740,6 +745,7 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
           sourceRestoreReads?.finish();
           log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
           if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
+          if (options.providerReplyLoss === 'throw') throw new Error('Injected synchronous Model provider exception');
           if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
               text === 'bravo') crash('provider_response_lost', {text});
           if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
@@ -963,6 +969,39 @@ const execute = async () => { try {
     const resolution = options.accountlessAnswer === undefined ? undefined :
       await client!.resolveCheckpoints([{checkpoint: summary, decision: options.accountlessAnswer}], {signer});
     output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength, resolution});
+    return;
+  }
+  if (phase === 'cold-batch-answers') {
+    const runs: Run[] = [];
+    for (const [index, text] of coldBatchInputs.entries()) {
+      const submissionRef = client!.newSubmission({nonce: `cold-batch-${index}`});
+      const run = await client!.start({...program, stages: [modelStage(unitId, [text])]}, {submissionRef});
+      await until(async () => (await run.status()).status === 'waiting_checkpoint' || undefined);
+      runs.push(run);
+    }
+    const {items} = await client!.checkpoints();
+    assert.equal(items.length, runs.length);
+    const answers = runs.map((run, index) => {
+      const checkpoint = items.find(item => item.subject.kind === 'run_unit' &&
+        item.subject.runDefinitionCid === run.ref.runDefinitionCid);
+      assert.ok(checkpoint);
+      return signCheckpointAnswer(checkpoint, index < 2 ? 'approved' : 'rejected', signer);
+    });
+    const resolution = await client!.resolveCheckpoints(await Promise.all(answers));
+    const states = await Promise.all(runs.map(run => run.status()));
+    const originals = runs.map((run, index) => ({ref: run.ref, runId: states[index].run_id}));
+    save('cold-batch-runs.json', originals);
+    output({resolution, runs: originals, statuses: states.map(state => state.status)});
+    return;
+  }
+  if (phase === 'cold-batch-reopen') {
+    const originals = read<{ref: RunReference; runId: string}[]>('cold-batch-runs.json');
+    const runs = await Promise.all(originals.map(async ({ref}) => {
+      const run = await client!.attach(ref);
+      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+      return {ref: run.ref, runId: state.run_id, status: state.status};
+    }));
+    output({runs});
     return;
   }
   if (phase === 'evidence-capacity') {

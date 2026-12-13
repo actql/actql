@@ -50,16 +50,10 @@ fn NativeClientRunJournal::require_file_effect_completion_locked(
           ordinal,
         )
         is Some(row) &&
-        @publication.effect_apply_receipt_row_state(receipt, row) ==
-        Some("applied") &&
-        @publication.effect_apply_receipt_row_field(
-          receipt, row, "dispatch_entry_cid",
-        )
-        is Some(dispatch_cid) &&
-        @publication.effect_apply_receipt_row_field(
-          receipt, row, "outcome_receipt_cid",
-        )
-        is Some(outcome_cid) &&
+        @publication.effect_apply_receipt_ordered_row(receipt, ordinal, row)
+        is Some(
+          ("applied", Some(dispatch_cid), _, Some(outcome_cid), receipt_attempt),
+        ) &&
         checkpoint.effect_ledger
         .iter()
         .find_first(entry => {
@@ -75,8 +69,7 @@ fn NativeClientRunJournal::require_file_effect_completion_locked(
         @effect.effect_ledger_entry_state_code(head) == 2 &&
         head.outcome_receipt_cid == Some(outcome_cid) &&
         head.attempt_sequence == dispatch.attempt_sequence &&
-        @publication.effect_apply_receipt_row_attempt_sequence(receipt, row) ==
-        Some(dispatch.attempt_sequence) else {
+        receipt_attempt == Some(dispatch.attempt_sequence) else {
         return Err(Checkpoint(InvalidMaterial))
       }
       let original = match

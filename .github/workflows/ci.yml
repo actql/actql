@@ -945,6 +945,9 @@ jobs:
       - name: Test prepared holder cleanup owner
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node scripts/local-checks.mjs test node -- adapters/store-local/prepared-holder-owner.test.mjs
+      - name: Test bounded metadata and continuation Evidence custody
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        run: node --test adapters/host-node/bounded-continuation-metadata.test.mjs adapters/host-node/local-continuation-read-binding.test.mjs adapters/host-node/local-result-metadata-demand.actual.test.mjs adapters/store-local/bounded-close-custody.test.mjs adapters/store-local/bounded-reader-close-ack.test.mjs
       - name: Test publication object writer cleanup owner
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/store-local/object-writer-owner.test.mjs
@@ -2161,12 +2164,16 @@ jobs:
           node --test adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs
       - name: Test restart with multiple pages of approved Effects
         run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/approved-effect-startup-pages.test.mjs
+      - name: Test Effect retirement after a transient page failure
+        run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/effect-retirement-pages.test.mjs
       - name: Recover incomplete Effect capture custody after process death
         run: |
           node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
           for boundary in effect-source effect-capture publication-private; do
             node scripts/test-effect-capture-crash.mjs "$boundary"
           done
+      - name: Test Run budget diagnostic observation
+        run: node --test adapters/host-node/client-run-budget-observation.test.mjs
   # Preserve the existing required Client result, including failed, cancelled
   # or unexpectedly skipped producers/consumers. No acceptance runs here.
   client:

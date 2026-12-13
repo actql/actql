@@ -16,8 +16,15 @@ priv enum Frame {
   ArrayItems(Bool)
   ObjectKey(Bool, Map[String, Unit])
   ObjectValue(Map[String, Unit])
-  OrderedObjectKey(String?, Int32)
-  OrderedObjectValue(String, Int32)
+  OrderedObject(OrderedObjectFrame)
+}
+
+///|
+/// The key/value state stays on its original frame for the entire object.
+priv struct OrderedObjectFrame {
+  mut previous : String
+  mut fields : Int32
+  mut expects_value : Bool
 }
 
 ///|
@@ -706,11 +713,14 @@ fn value_start(w : Writer) -> Unit raise EncodeFailure {
         }
         w.frames[index] = ArrayItems(false)
       }
-      RetiredFrame | ObjectKey(_, _) | OrderedObjectKey(_, _) =>
-        fail(w, InvalidStructure)
+      RetiredFrame | ObjectKey(_, _) => fail(w, InvalidStructure)
       ObjectValue(keys) => w.frames[index] = ObjectKey(false, keys)
-      OrderedObjectValue(previous, fields) =>
-        w.frames[index] = OrderedObjectKey(Some(previous), fields)
+      OrderedObject(frame) => {
+        if !frame.expects_value {
+          fail(w, InvalidStructure)
+        }
+        frame.expects_value = false
+      }
     }
   }
   w.remaining_nodes -= 1
@@ -932,11 +942,18 @@ pub fn begin_object(w : Writer) -> Unit raise EncodeFailure {
     WorkGeometryOutput(_, _, _)
     | WorkTextOutput(_, _)
     | WorkHashOutput(_, _)
-    | WorkCompareOutput(_, _) => w.frames.push(OrderedObjectKey(None, 0))
+    | WorkCompareOutput(_, _) => push_ordered_object_frame(w)
     _ => w.frames.push(ObjectKey(true, Map([])))
   }
   observe_construction_container(w, object=true)
   w.peak_depth = w.peak_depth.max(w.frames.length())
+}
+
+///|
+fn push_ordered_object_frame(w : Writer) -> Unit {
+  w.frames.push(
+    OrderedObject({ previous: "", fields: 0, expects_value: false, }),
+  )
 }
 
 ///|
@@ -949,7 +966,7 @@ pub fn begin_ordered_object(w : Writer) -> Unit raise EncodeFailure {
     fail(w, OutputLimit)
   }
   ascii(w, "{")
-  w.frames.push(OrderedObjectKey(None, 0))
+  push_ordered_object_frame(w)
   observe_construction_container(w, object=true)
   w.peak_depth = w.peak_depth.max(w.frames.length())
 }
@@ -965,11 +982,25 @@ struct OrderedKeyEmitCursor {
 }
 
 ///|
-fn enter_ordered_key(w : Writer, name : String) -> String? raise EncodeFailure {
-  idle(w)
-  guard w.frames.last() is Some(OrderedObjectKey(previous, _)) else {
+fn ordered_object_key_frame(
+  w : Writer,
+) -> OrderedObjectFrame raise EncodeFailure {
+  let index = w.frames.length() - 1
+  guard index >= 0 &&
+    w.frames[index] is OrderedObject(frame) &&
+    !frame.expects_value else {
     fail(w, InvalidStructure)
   }
+  frame
+}
+
+///|
+fn enter_ordered_key(
+  w : Writer,
+  name : String,
+) -> OrderedObjectFrame raise EncodeFailure {
+  idle(w)
+  let frame = ordered_object_key_frame(w)
   // Reject the UTF-16 lower bound before touching the previous key. Exact
   // escaping and punctuation still use the existing bounded writer below.
   if name.length() > w.remaining_bytes {
@@ -984,7 +1015,7 @@ fn enter_ordered_key(w : Writer, name : String) -> String? raise EncodeFailure {
   construction_work_step(w, 1)
   w.string_active = true
   observe_construction_field(w)
-  previous
+  frame
 }
 
 ///|
@@ -992,7 +1023,8 @@ pub fn start_ordered_key(
   w : Writer,
   name : String,
 ) -> OrderedKeyEmitCursor raise EncodeFailure {
-  let previous = enter_ordered_key(w, name)
+  let frame = enter_ordered_key(w, name)
+  let previous = if frame.fields == 0 { None } else { Some(frame.previous) }
   {
     writer: w,
     text: name,
@@ -1010,11 +1042,10 @@ pub fn start_ordered_key(
 ///|
 fn finish_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
   ascii(w, "\":")
-  let index = w.frames.length() - 1
-  guard index >= 0 && w.frames[index] is OrderedObjectKey(_, fields) else {
-    fail(w, InvalidStructure)
-  }
-  w.frames[index] = OrderedObjectValue(name, fields + 1)
+  let frame = ordered_object_key_frame(w)
+  frame.previous = name
+  frame.fields += 1
+  frame.expects_value = true
   w.string_active = false
   observe_construction_text(w, name.length(), value=false)
 }
@@ -1100,9 +1131,9 @@ pub fn cancel_ordered_key(cursor : OrderedKeyEmitCursor) -> Unit {
 /// the same resumable ordering, quoting and work boundaries.
 pub fn ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
   if name.length() <= 64 && !construction_work_active(w) {
-    let previous = enter_ordered_key(w, name)
-    if previous is Some(value) {
-      if name.lexical_compare(value) <= 0 {
+    let frame = enter_ordered_key(w, name)
+    if frame.fields > 0 {
+      if name.lexical_compare(frame.previous) <= 0 {
         fail(w, InvalidStructure)
       }
       ascii(w, ",")
@@ -1149,11 +1180,8 @@ pub fn key(w : Writer, name : String) -> Unit raise EncodeFailure {
       w.frames[index] = ObjectValue(keys)
       observe_construction_field(w)
     }
-    RetiredFrame
-    | ArrayItems(_)
-    | ObjectValue(_)
-    | OrderedObjectKey(_, _)
-    | OrderedObjectValue(_, _) => fail(w, InvalidStructure)
+    RetiredFrame | ArrayItems(_) | ObjectValue(_) | OrderedObject(_) =>
+      fail(w, InvalidStructure)
   }
 }
 
@@ -1172,8 +1200,7 @@ pub fn end_array(w : Writer) -> Unit raise EncodeFailure {
     Some(RetiredFrame)
     | Some(ObjectKey(_, _))
     | Some(ObjectValue(_))
-    | Some(OrderedObjectKey(_, _))
-    | Some(OrderedObjectValue(_, _))
+    | Some(OrderedObject(_))
     | None => fail(w, InvalidStructure)
   }
 }
@@ -1182,26 +1209,20 @@ pub fn end_array(w : Writer) -> Unit raise EncodeFailure {
 pub fn end_object(w : Writer) -> Unit raise EncodeFailure {
   idle(w)
   construction_work_step(w, 1)
-  match w.frames.last() {
-    Some(ObjectKey(_, _)) | Some(OrderedObjectKey(_, _)) => {
-      let fields = match w.frames[w.frames.length() - 1] {
-        ObjectKey(_, keys) => keys.length()
-        OrderedObjectKey(_, count) => count
-        _ => 0
-      }
-      observe_construction_object_end(w, fields)
-      // Native pop retains its backing slot. Retire the payload before the
-      // O(1) pop so completed Maps and borrowed keys are no longer retained.
-      w.frames[w.frames.length() - 1] = RetiredFrame
-      ignore(w.frames.pop())
-      ascii(w, "}")
-    }
-    Some(RetiredFrame)
-    | Some(ArrayItems(_))
-    | Some(ObjectValue(_))
-    | Some(OrderedObjectValue(_, _))
-    | None => fail(w, InvalidStructure)
+  let index = w.frames.length() - 1
+  if index < 0 {
+    fail(w, InvalidStructure)
   }
+  let fields = match w.frames[index] {
+    ObjectKey(_, keys) => keys.length()
+    OrderedObject(frame) if !frame.expects_value => frame.fields
+    _ => fail(w, InvalidStructure)
+  }
+  observe_construction_object_end(w, fields)
+  // Native pop retains its backing slot. Retire it before the O(1) pop.
+  w.frames[index] = RetiredFrame
+  ignore(w.frames.pop())
+  ascii(w, "}")
 }
 
 ///|

@@ -1050,9 +1050,6 @@ const plus = (date: string, milliseconds: number) => new Date(Date.parse(date) +
   milliseconds).toISOString();
 const clientOperationError = (code: string, cause?: unknown) => Object.assign(
   new Error(code, cause === undefined ? undefined : {cause}), {code});
-async function refuseSubmissionWithoutReference(): Promise<never> {
-  throw clientOperationError('ClientSubmissionReferenceRequired');
-}
 // The installed source-free Debug policy is canonical configuration. Common
 // admits it again alongside the original Run's compiled map and intent.
 const sourceFreeDebugProfile = '{"execution":{"breakpoints":[],"default_until":"terminal","guards":null,' +
@@ -4768,6 +4765,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type EffectRetirementPage = Readonly<{holdings: readonly string[]; next: string | undefined}>;
     type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
     const effectRetirementRuntime = moon as typeof moon & {
+      clientNodeEffectRetirementDelayMs(stopped: boolean, sourcePending: boolean, capturePending: boolean,
+        failed: boolean): number;
       clientReadNodeEffectSourceRetirementPage(journal: typeof canonicalJournal.scopedFacts, after: string): unknown;
       clientFundNodeEffectCaptureConstruction(plaintext: number, maximum: number, fund: (bytes: bigint) => boolean): boolean;
       clientMatchNodeEffectCaptureLocator(expected: EffectCaptureLocator, observed: EffectCaptureLocator): boolean;
@@ -8788,19 +8787,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let effectRetirementFlight: Promise<void> | undefined;
     let effectRetirementAfter: string | undefined;
     let effectCaptureRetirementAfter: string | undefined = '';
-    function continueEffectRetirement() {
-      if (modelRecoveryStopped ||
-          (effectRetirementAfter === undefined && effectCaptureRetirementAfter === undefined)) return;
+    function continueEffectRetirement(failed = false) {
+      const delayMs = effectRetirementRuntime.clientNodeEffectRetirementDelayMs(modelRecoveryStopped,
+        effectRetirementAfter !== undefined, effectCaptureRetirementAfter !== undefined, failed);
+      if (delayMs === 0) return;
       effectRetirementTimer = setTimeout(() => {
+        let pageFailed = false;
         effectRetirementFlight = (async () => {
           if (effectRetirementAfter !== undefined) {
             effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter);
           } else if (effectCaptureRetirementAfter !== undefined) {
             effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
           }
-          continueEffectRetirement();
-        })().catch(reportEffectRetirementFailure).finally(() => {effectRetirementFlight = undefined;});
-      }, 1);
+        })().catch(cause => {
+          pageFailed = true;
+          reportEffectRetirementFailure(cause);
+        }).finally(() => {
+          effectRetirementFlight = undefined;
+          continueEffectRetirement(pageFailed);
+        });
+      }, delayMs);
       effectRetirementTimer.unref();
     }
     function armCheckpointRecoveryTimer() {
@@ -8862,8 +8868,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       do {
         const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
         workspace.begin(work);
-        let page: Readonly<{next: string; effects: readonly Readonly<{target: EffectResumeTarget; ready_at_ms: bigint}>[];
-          targets: readonly EffectResumeTarget[]; models: readonly Candidate[]; waiting_reviews: readonly Candidate[]}>;
+        let page: Readonly<{next: string; effects: readonly Candidate[]; targets: readonly Candidate[];
+          models: readonly Candidate[]; waiting_reviews: readonly Candidate[]}>;
         try {
           const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, work);
           const access = {current() {current(); return true;}, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction, fund_submission: submission};
@@ -8881,13 +8887,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }
           }
         } finally {workspace.close(work, undefined);}
-        if (recoverEffects) for (const {target, ready_at_ms} of page.effects) {
-          const readyAt = Number(ready_at_ms);
-          if (readyAt <= observedAt) launchApprovedEffect(target, connection);
-          else scheduleCheckpointRecovery(target.run_definition_cid, readyAt,
-            () => launchApprovedEffect(target, connection));
+        if (recoverEffects) {
+          const recover = ({target, ready_at_ms}: Candidate,
+              resume: typeof resumeApprovedEffect | typeof resumeApprovedTargetRead) => {
+            const readyAt = Number(ready_at_ms);
+            const launch = () => launchApprovedEffect(target, connection, resume);
+            if (readyAt <= observedAt) launch();
+            else scheduleCheckpointRecovery(target.run_definition_cid, readyAt, launch);
+          };
+          for (const candidate of page.effects) recover(candidate, resumeApprovedEffect);
+          for (const candidate of page.targets) recover(candidate, resumeApprovedTargetRead);
         }
-        if (recoverEffects) for (const target of page.targets) launchApprovedEffect(target, connection, resumeApprovedTargetRead);
         // The answer setting only controls launch by the request that resolves the Checkpoint.
         for (const {target, ready_at_ms} of page.models) {
           const leaseEnd = Number(ready_at_ms);
@@ -9064,12 +9074,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    function finishCancellation(connection: WireConnection, ref: WireRunRef,
+      closedWaitingCheckpoint: boolean, pendingEffect?: EffectResumeTarget) {
+      dispatch.cancel(ref);
+      if (closedWaitingCheckpoint) queueSourceCaptureRetirement(ref);
+      if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, connection);
+    }
     const resultObservation = bindInstalledResultObservation(preparation, observation);
     const hostOperations = {
       ...connectionPorts,
       captureResultObservation: resultObservation.captureResultObservation,
       check: combinedCheck, plan, staticEffectExplanation,
-      submit: refuseSubmissionWithoutReference,
       discovery: sourceProfile?.discovery,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
       submitNamedIntent: request => withSubmissionWork(request, submission.submitNamedAttempt),
@@ -9084,11 +9099,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             dispatch.operation(request.ref) === undefined,
-            (closedWaitingCheckpoint, pendingEffect) => {
-              dispatch.cancel(request.ref);
-              if (closedWaitingCheckpoint) queueSourceCaptureRetirement(request.ref);
-              if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, request.connection);
-            });
+            (closedWaitingCheckpoint, pendingEffect) =>
+              finishCancellation(request.connection, request.ref, closedWaitingCheckpoint, pendingEffect));
           if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
             const {ref, revision} = receipt.cancellation;
             observation?.emit('run', 'cancellation_requested', {ref, revision});
@@ -9107,7 +9119,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const retained = moon.clientBindNodeValuesRetainedRead(local.policy.original, fund.nested, fund.construction);
           return cancellation.cancelRequest(scope, request.requestId, fund, authorized, retained,
             (run, rows, live) => publication.observeRequestCancellationTerminal(run, rows, live, fund),
-            ref => {dispatch.cancel(ref);});
+            now(), ref => dispatch.operation(ref) === undefined,
+            (ref, closedWaitingCheckpoint, pendingEffect) =>
+              finishCancellation(request.connection, ref, closedWaitingCheckpoint, pendingEffect));
         } catch (cause) {failure = cause; throw cause;}
         finally {workspace.close(request, failure);}
       },

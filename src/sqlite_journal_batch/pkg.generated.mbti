@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/sqlite_journal_batch"
+
+// Values
+pub const BATCH_SLOTS : Int32 = 32
+
+pub fn[E] collect(Array[Target], Int64, () -> Result[Bool, E], (Int32) -> Int64?, () -> Bytes?, (String) -> E) -> Result[BatchResult, E]
+
+pub fn select(Int32, Int32) -> String
+
+// Errors
+
+// Types and methods
+pub(all) enum BatchResult {
+  Rows(Array[Result[Value?, RowIssue]])
+  ResponseTooSmall(Int64)
+  ExactRowsChanged
+}
+
+pub(all) struct ExactRow {
+  namespace_name : String
+  key : String
+  revision : Int64
+  body : Bytes
+}
+
+pub(all) enum RowIssue {
+  BodyTooLarge
+  InvalidRecord
+}
+
+pub(all) struct Target {
+  namespace_name : String
+  key : String
+  max_body_bytes : Int64
+}
+
+pub(all) struct Value {
+  revision : Int64
+  body : Bytes
+}
+
+// Type aliases
+
+// Traits

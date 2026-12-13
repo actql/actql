@@ -758,6 +758,30 @@ test "Authored Preview dispatch preserves a nontrivial original row order" {
   )
   assert_eq(effect_preview_row_key(completed, 0, 0), Some(original_key))
   assert_eq(effect_preview_row_key(completed, 0, 1), Some(second_key))
+  let first_cid = effect_preview_ordered_row_identity(completed, 0, 0).unwrap()
+  let next_cid = effect_preview_ordered_row_identity(completed, 0, 1).unwrap()
+  let order =
+    $|"row_order":["\{first_cid}","\{next_cid}"]
+  let repeated =
+    $|"row_order":["\{first_cid}","\{first_cid}"]
+  let repeated_order = wire.replace_all(old=order, new=repeated)
+  assert_true(
+    admit_effect_preview_identity(repeated_order, run, authoring, 8192, 256, 12)
+    is Err(PreviewShape(InvalidField("effect_preview"))),
+  )
+  let repeated_value = parse_contract_wire(
+    repeated_order,
+    8192,
+    256,
+    12,
+    data_keys=true,
+  ).unwrap()
+  assert_true(
+    admit_effect_preview_identity_original(
+      repeated_value, run, authoring, 8192, 256, 12,
+    )
+    is Err(RowInventoryMismatch(0)),
+  )
   let response = Bytes::from_array([0x7B, 0x7D])
   let dispatch = preview_identity_test_cid("d")
   let credential_use = preview_identity_test_cid("e")
@@ -801,6 +825,112 @@ test "Authored Preview dispatch preserves a nontrivial original row order" {
     admit_prepared_effect_preview_dispatch(duplicate)
     is Err(RowInventoryMismatch(0)),
   )
+}
+
+///|
+test "Effect Preview indexes row inventory and dispatch order with linear work" {
+  let run = preview_identity_test_cid("b")
+  let authoring = "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a"
+  let target = "001000000000002"
+  let placeholder = preview_identity_test_cid("a")
+  let template = preview_identity_test_wire(
+    run,
+    authoring,
+    preview_identity_test_cid("4"),
+    target,
+    placeholder,
+    placeholder,
+  )
+  let original = parse_effect_preview_shape(template, 8192, 256, 12).unwrap()
+  guard @json.object_field(original, "effects") is Some(@json.Array(members)) &&
+    @json.object_field(@json.array_at(members, 0).unwrap(), "changes")
+    is Some(@json.Array(changes)) else {
+    abort("Expected an update with one original row")
+  }
+  let original_row = @json.array_at(changes, 0).unwrap()
+  guard @json.object_field(original_row, "row_preview_cid")
+    is Some(@json.String(row_cid)) else {
+    abort("Expected the original row CID")
+  }
+  let row = @json.stringify_value(original_row, 8192, 256, 12)
+  let target_id = (ordinal : Int32) => {
+    let suffix = ordinal.to_string()
+    "001" + "0".repeat(12 - suffix.length()) + suffix
+  }
+  let max_bytes = 1048576
+  let max_nodes = 100000
+  let max_depth = 16
+  for (count, old_comparisons) in [(10, 245), (100, 24950), (1000, 2499500)] {
+    let rows = Array::makei(count, index => {
+      row.replace_all(old=target, new=target_id(count - index))
+    })
+    let supplied_order =
+      $|"row_order":["\{row_cid}"]
+    let draft = template
+      .replace_all(old=row, new=rows.join(","))
+      .replace_all(old="\"count\":1", new="\"count\":" + count.to_string())
+      .replace_all(
+        old="\"max_items\":1",
+        new="\"max_items\":" + count.to_string(),
+      )
+      .replace_all(old="\"kind\":\"exact_targets\"", new="\"kind\":\"opaque\"")
+      .replace_all(old="[\"" + preview_identity_test_cid("1") + "\"]", new="[]")
+      .replace_all(old=supplied_order, new="\"row_order\":[]")
+    let authored = prepare_authored_effect_preview(
+      draft, run, authoring, max_bytes, max_nodes, max_depth,
+    ).unwrap()
+    let preview = parse_effect_preview_shape(
+      authored.wire,
+      max_bytes,
+      max_nodes,
+      max_depth,
+    ).unwrap()
+    let mut insertions = 0
+    let mut row_checks = 0
+    let mut lookups = 0
+    let mut old_duplicate_comparisons = 0
+    let mut old_lookup_comparisons = 0
+    let admitted = admit_effect_preview_identity_original(
+      preview,
+      run,
+      authoring,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      insert_unique=(seen, key) => {
+        // The old arrays searched every previously accepted item.
+        old_duplicate_comparisons += seen.length()
+        insertions += 1
+        seen.insert_and_check(key)
+      },
+      take_row=(seen, key) => {
+        // The old order check searched every row already placed in the order.
+        old_duplicate_comparisons += row_checks
+        row_checks += 1
+        seen.remove_and_check(key)
+      },
+      lookup_row=(indices, key) => {
+        lookups += 1
+        let position = indices.get(key)
+        if position is Some(index) {
+          old_lookup_comparisons += index + 1
+        }
+        position
+      },
+    ).unwrap()
+    // Both old row searches started at index zero in the same source array.
+    assert_eq(
+      old_duplicate_comparisons + 2 * old_lookup_comparisons,
+      old_comparisons,
+    )
+    assert_eq((insertions, row_checks, lookups), (2 * count, count, count))
+    for index in 0..<count {
+      assert_eq(
+        effect_preview_ordered_row_correlation_wire(admitted, 0, index),
+        Some("\"" + target_id(index + 1) + "\""),
+      )
+    }
+  }
 }
 
 ///|

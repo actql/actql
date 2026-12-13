@@ -149,3 +149,32 @@ test "native Journal batch reads pending original rows within the caller's trans
   assert_eq(test_readback_close_count(independent), 1)
   assert_eq(test_readback_close_count(database), 1)
 }
+
+///|
+test "native Journal batch stops at malformed stored bodies before returning a suffix" {
+  let (library, _, root) = existing_database_fixture()
+  let database = library
+    .open_database(root + "/journal-batch-corrupt.sqlite3", 256L)
+    .unwrap()
+  database.insert("rows", "bad", b"text").unwrap() |> ignore
+  assert_true(observed_scan_body_text(database))
+  database.insert("rows", "B", b"BBB").unwrap() |> ignore
+  database.insert("rows", "é", b"e").unwrap() |> ignore
+  let targets : Array[NativeJournalBatchTarget] = [
+    { namespace_name: "rows", key: "B", max_body_bytes: 8L, },
+    { namespace_name: "rows", key: "bad", max_body_bytes: 8L, },
+    { namespace_name: "rows", key: "é", max_body_bytes: 8L, },
+  ]
+  guard native_test_batch(database, targets, [], 84L)
+    is NativeJournalBatchRows(rows) else {
+    fail("malformed body must retain the valid prefix")
+  }
+  assert_eq(rows.length(), 2)
+  assert_true(rows[0] is Ok(Some({ revision: 0L, body: b"BBB", })))
+  assert_true(rows[1] is Err(Physical("invalid stored journal record")))
+  assert_true(
+    native_test_batch(database, targets, [], 83L)
+    is NativeJournalBatchResponseTooSmall(84L),
+  )
+  database.close_checked().unwrap()
+}

@@ -11,9 +11,11 @@ import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {connect} from '../../packages/sdk/index.mjs';
+import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {salesforceEffectSiteHooks} from '../connectors/salesforce/host/installed-salesforce-effect-hooks.mjs';
@@ -150,7 +152,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
   const writes = () => installed.org.seen.filter(item => ['PATCH', 'POST'].includes(item.method));
   const runtimeSource = await readFile(new URL('./infer-operation.mjs', import.meta.url));
   let advancedColdEffectClock = false;
-  const open = async (cold = false) => {
+  const open = async (cold = false, {resumeLeaseMs = leaseMs} = {}) => {
     if (cold && coldLease !== undefined) {
       t.mock.timers.enable({
         apis: coldLease.renew || coldLease.expire ? ['Date', 'setInterval'] : ['Date'],
@@ -187,7 +189,7 @@ async function modelEffectFixture(t, {sourceBacked = false, delegatedSources = [
         })});
       effectOptions = {effectInstallation};
     }
-    const hostLeaseMs = coldLease === undefined ? leaseMs : cold ? 1_000 : 60_000;
+    const hostLeaseMs = coldLease === undefined ? resumeLeaseMs : cold ? 1_000 : 60_000;
     const host = await openInstalledRemoteHttpHost({directory,
       authenticate: header => header === 'Bearer fixture-owner' ? owner : undefined,
       ...effectOptions,
@@ -417,8 +419,79 @@ function sourceCustody(root, runId) {
   } finally { db.close(); }
 }
 
-for (const outcome of ['succeeded', 'cancelled']) {
-  test(`public Source and Model: Effect ${outcome} releases captured input before Host close`, async t => {
+for (const cancellation of ['run', 'request', 'lost-commit']) {
+  test(`public Source and Model: ${cancellation} cancellation releases a waiting Model's Source reservation`, async t => {
+    const {root, modelInputs, writes, open, waitFor, program} = await modelEffectFixture(t, {sourceBacked: true});
+    let loseCommitReply = false;
+    let faults = 0;
+    if (cancellation === 'lost-commit') {
+      const exec = DatabaseSync.prototype.exec;
+      t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+        const result = exec.call(this, sql);
+        if (loseCommitReply && faults === 0 && sql === 'COMMIT' &&
+            this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() &&
+            this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_request_cancellations' LIMIT 1").get()) {
+          faults++;
+          throw new Error('lost committed request cancellation acknowledgement');
+        }
+        return result;
+      });
+    }
+    const {client} = await open();
+    const run = await client.start(program(), {submissionRef: client.newSubmission({nonce: `cancel-model-${cancellation}`})});
+    const checkpoint = await waitFor(async () => (await client.checkpoints()).items.find(item => item.kind === 'model_invocation'));
+    const runId = checkpoint.subject.runId;
+    const held = sourceCustody(root, runId);
+    assert.ok(held.reservation);
+    const requestId = submittedRequestId(run);
+
+    if (cancellation === 'run') {
+      const receipt = await run.cancel();
+      assert.equal(receipt.kind, 'accepted');
+      assert.deepEqual(receipt.cancellation.ref, run.ref);
+    } else if (cancellation === 'request') {
+      const receipt = await client.cancelRequest(requestId);
+      assert.equal(receipt.kind, 'accepted');
+      assert.deepEqual(receipt.ref, run.ref);
+    } else {
+      const before = await run.status();
+      loseCommitReply = true;
+      try {
+        await assert.rejects(client.cancelRequest(requestId), {code: 'CancellationUnknown', requestId});
+        assert.equal(faults, 1);
+      } finally {
+        loseCommitReply = false;
+      }
+      const stopped = await run.status();
+      assert.equal(stopped.status, 'cancelled');
+      assert.equal(stopped.control.revision, before.control.revision + 1);
+      const original = await client.cancelRequest(requestId);
+      assert.equal(original.kind, 'already_terminal');
+      assert.equal(original.requestId, requestId);
+      assert.deepEqual(original.ref, run.ref);
+      assert.equal(original.revision, stopped.control.revision);
+      assert.deepEqual((await run.status()).control, stopped.control);
+    }
+
+    const stopped = await waitFor(async () => {
+      const state = await run.status();
+      return state.status === 'cancelled' ? state : undefined;
+    });
+    assert.equal(stopped.run_id, runId);
+    assert.deepEqual((await client.checkpoints()).items, []);
+    const released = await waitFor(() => {
+      const current = sourceCustody(root, runId);
+      return current.reservation === undefined ? current : undefined;
+    }, 'Source capture reservation retirement');
+    assert.equal(held.bytes - released.bytes, held.reservation.readUInt32LE(4));
+    assert.equal(held.objects - released.objects, held.reservation.readUInt32LE(0));
+    assert.deepEqual(modelInputs, []);
+    assert.equal(writes().length, 0);
+  });
+}
+
+for (const [outcome, cancellation] of [['succeeded', undefined], ['cancelled', 'run'], ['cancelled', 'request']]) {
+  test(`public Source and Model: Effect ${outcome}${cancellation === 'request' ? ' by request ID' : ''} releases captured input before Host close`, async t => {
     const {root, modelInputs, writes, open, waitFor, signer, program, sourceObserver} =
       await modelEffectFixture(t, {sourceBacked: true, leaseMs: outcome === 'cancelled' ? 1_000 : undefined});
     const {client} = await open();
@@ -463,8 +536,12 @@ for (const outcome of ['succeeded', 'cancelled']) {
       const answer = await client.resolveCheckpoints([{checkpoint: effect, decision: 'approved'}],
         {signer: {...signer, authorityScopeCid: run.ref.authorityScopeCid}});
       assert.equal(answer.results[0].status, 'committed');
-    } else {
+    } else if (cancellation === 'run') {
       assert.equal((await run.cancel()).kind, 'accepted');
+    } else {
+      const receipt = await client.cancelRequest(submittedRequestId(run));
+      assert.equal(receipt.kind, 'accepted');
+      assert.deepEqual(receipt.ref, run.ref);
     }
     const terminal = await waitFor(async () => {
       const state = await run.status();
@@ -603,6 +680,82 @@ for (const {title, includeModel, immediate, renewAfterCapture, broadSources, los
   const files = await readdir(join(root, 'state'), {recursive: true});
   assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')).sort(),
     [join('publication', '.actql-publication-owner.sqlite3'), join('state', 'client.sqlite3')]);
+});
+
+test('a reopened Host resumes an approved Source after the saved lease expires', async t => {
+  const {root, writes, open, waitFor, sourceObserver, signer, program} =
+    await modelEffectFixture(t, {sourceBacked: true, delegatedSources: ['right'],
+      configuredEffect: true, includeModel: false, effectPermission: 'allow'});
+  const journalPath = join(root, 'state', 'state', 'client.sqlite3');
+  const reads = () => sourceObserver.snapshot().sourceReadCommands.map(({database}) => database.split('/').at(-1));
+  // Stop the resume between its durable claim and the snapshot that opens
+  // that claim for physical reads. The previous Host leaves the lease intact.
+  let approvedCheckpoint, leaseExpiresAt, interrupted = false;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+    const own = approvedCheckpoint !== undefined && this.location() === journalPath;
+    if (own && leaseExpiresAt !== undefined && !interrupted && sql === 'BEGIN') {
+      interrupted = true;
+      throw new Error('Test interrupted the saved Source resume before its first read');
+    }
+    exec.call(this, sql);
+    if (!own || sql !== 'COMMIT' || leaseExpiresAt !== undefined) return;
+    const row = this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    const saved = JSON.parse(JSON.parse(Buffer.from(row.body)).checkpoint);
+    const intent = JSON.parse(saved.resume_intent);
+    if (intent?.state !== 'claimed') return;
+    assert.equal(JSON.parse(saved.checkpoint).checkpoint_cid, approvedCheckpoint);
+    leaseExpiresAt = Number(intent.lease_expires_ms);
+  });
+  const first = await open(false, {resumeLeaseMs: 1_000});
+  const run = await first.client.start(program(), {
+    submissionRef: first.client.newSubmission({nonce: 'approved-source-saved-lease'}),
+  });
+  const checkpoint = await waitFor(async () =>
+    (await first.client.checkpoints()).items.find(item => item.kind === 'read_access'), 'Source approval');
+  assert.equal(checkpoint.subject.runDefinitionCid, run.ref.runDefinitionCid);
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.equal(writes().length, 0);
+
+  const realNow = Date.now;
+  t.mock.timers.enable({apis: ['Date'], now: realNow()});
+  approvedCheckpoint = checkpoint.checkpointCid;
+  const answer = await first.client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+  assert.equal(answer.results[0].status, 'committed');
+  await waitFor(() => interrupted, 'interrupted Source resume after saving the claim');
+  assert.ok(leaseExpiresAt > Date.now());
+  await first.close();
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.equal(writes().length, 0);
+
+  // Keep the lease active through startup and its first recovery attempt.
+  // Restore wall time on the same Host after the real expiry so the
+  // provider's credential checks use their normal clock.
+  t.mock.timers.setTime(leaseExpiresAt - 100);
+  const reopened = await open();
+  const attached = await reopened.client.attach(run.ref);
+  assert.deepEqual(attached.ref, run.ref);
+  const before = await attached.status();
+  assert.equal(before.run_id, checkpoint.subject.runId);
+  assert.equal(before.status, 'resuming');
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.equal(writes().length, 0);
+
+  await delay(Math.max(1_000, leaseExpiresAt - realNow()));
+  assert.deepEqual(reads(), ['left.duckdb']);
+  assert.equal(writes().length, 0);
+  t.mock.timers.reset();
+  const terminal = await waitFor(async () => {
+    const state = await attached.status();
+    return ['failed', 'cancelled', 'succeeded', 'needs_reconciliation'].includes(state.status) ? state : undefined;
+  }, 'approved Source after its saved lease expires');
+  assert.equal(terminal.status, 'succeeded', JSON.stringify(terminal));
+  assert.equal(terminal.run_id, checkpoint.subject.runId);
+  assert.deepEqual(await attached.result('updates').all(), compositionExpectations.updates);
+  await reopened.close();
+  assert.deepEqual(reads(), ['left.duckdb', 'right.duckdb']);
+  assert.deepEqual(writes().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body)})),
+    compositionExpectations.writes);
 });
 
 test('public Source approval resumes an immediately allowed Effect on the same Run', async t => {

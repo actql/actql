@@ -180,6 +180,7 @@ pub fn client_select_node_local_journal_adoption(
 #export_name("clientVisitNodeLocalJournalFirstWrite")
 pub fn client_visit_node_local_journal_first_write(
   first : @publication_host.ClientLocalJournalFirstAdoption,
+  selected : ClientNodeLocalJournalInstallation,
   authentication_key : Bytes,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
 ) -> Bool {
@@ -198,7 +199,117 @@ pub fn client_visit_node_local_journal_first_write(
       mutation,
     )
   }
-  genesis.all(write) && installation.all(write)
+  genesis.all(write) &&
+  installation.all(write) &&
+  client_visit_node_submission_mutation(
+    @publication_host.CLIENT_CONTENT_EVIDENCE_STARTUP_NAMESPACE,
+    @publication_host.CLIENT_CONTENT_EVIDENCE_STARTUP_KEY,
+    None,
+    node_content_evidence_startup_body(selected, first.exact_row().row.body),
+    mutation,
+  )
+}
+
+///|
+fn node_content_evidence_startup_body(
+  selected : ClientNodeLocalJournalInstallation,
+  adoption : Bytes,
+) -> Bytes {
+  // The initialization original comes from the same physical sidecar, not
+  // the pending row. Its nonce and the adoption both belong to this root.
+  @sha.digest(
+    b"actql-node-content-evidence-startup\x00" +
+    @sha.digest(selected.initialization) +
+    @sha.digest(adoption),
+  )
+}
+
+///|
+fn node_content_evidence_startup_unavailable() -> @node_journal.HostError {
+  node_publication_coded_error("PrivateEvidenceKeyUnavailable")
+}
+
+///|
+fn node_content_evidence_startup_pending(
+  rows : @node_journal.ReadRows,
+  selected : ClientNodeLocalJournalInstallation,
+  adoption : Bytes,
+) -> Result[Bool, @node_journal.HostError] {
+  let namespace_name = @publication_host.CLIENT_CONTENT_EVIDENCE_STARTUP_NAMESPACE
+  let key = @publication_host.CLIENT_CONTENT_EVIDENCE_STARTUP_KEY
+  let size = @publication_host.CLIENT_CONTENT_EVIDENCE_STARTUP_BYTES.to_int64()
+  match
+    rows
+    .record_reader()
+    .read(namespace_name, key, size, extent => extent == size) {
+    Ok(None) => Ok(false)
+    Ok(Some({ revision: 0L, body, })) if body ==
+      node_content_evidence_startup_body(selected, adoption) => {
+      let target = @publication_host.client_local_journal_adoption_point().key
+      if rows.matches_exact(target.namespace_name, target.key, 0L, adoption) {
+        Ok(true)
+      } else {
+        Err(node_content_evidence_startup_unavailable())
+      }
+    }
+    _ => Err(node_content_evidence_startup_unavailable())
+  }
+}
+
+///|
+#external
+type NodeContentEvidenceStartupPlan
+
+///|
+extern "js" fn node_content_evidence_startup_plan(
+  mode : String,
+  complete : Bool,
+) -> NodeContentEvidenceStartupPlan = "(mode, complete) => ({mode, complete})"
+
+///|
+#export_name("clientPlanNodeContentEvidenceStartup")
+pub fn client_plan_node_content_evidence_startup(
+  rows : @node_journal.ReadRows,
+  selected : ClientNodeLocalJournalInstallation,
+  adoption : Bytes,
+  kind : String,
+  can_finish : Bool,
+) -> Result[NodeContentEvidenceStartupPlan, @node_journal.HostError] {
+  node_content_evidence_startup_pending(rows, selected, adoption).bind(pending => {
+    match
+      @publication_host.plan_client_content_evidence_startup(
+        kind, pending, can_finish,
+      ) {
+      Some(mode) => Ok(node_content_evidence_startup_plan(mode, pending))
+      None => Err(node_content_evidence_startup_unavailable())
+    }
+  })
+}
+
+///|
+#export_name("clientCompleteNodeContentEvidenceStartup")
+pub fn client_complete_node_content_evidence_startup(
+  rows : @node_journal.WriteRows,
+  selected : ClientNodeLocalJournalInstallation,
+  adoption : Bytes,
+) -> Result[Unit, @node_journal.HostError] {
+  let writer = rows.record_writer()
+  let target = @publication_host.client_local_journal_adoption_point().key
+  guard writer.matches(target.namespace_name, target.key, {
+      revision: 0L,
+      body: adoption,
+    }) &&
+    writer.remove_exact(
+      @publication_host.CLIENT_CONTENT_EVIDENCE_STARTUP_NAMESPACE,
+      @publication_host.CLIENT_CONTENT_EVIDENCE_STARTUP_KEY,
+      {
+        revision: 0L,
+        body: node_content_evidence_startup_body(selected, adoption),
+      },
+    ) else {
+    return Err(node_content_evidence_startup_unavailable())
+  }
+  Ok(())
 }
 
 ///|

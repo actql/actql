@@ -92,6 +92,15 @@ test "admitted Preview footprint accepts finite caller ceilings while preserving
   let preview = @publication.admit_effect_preview_identity(
     wire, run, authoring, 8192, 256, 12,
   ).unwrap()
+  // The Preview projection and conflict check each consume a member and a target.
+  assert_eq(
+    check_admitted_effect_preview_footprint_conflicts(preview, 1, 1, 4),
+    Ok(()),
+  )
+  assert_eq(
+    check_admitted_effect_preview_footprint_conflicts(preview, 1, 1, 3),
+    Err(CapacityExceeded),
+  )
   for ceiling in [100000, 1000000] {
     assert_true(
       check_admitted_effect_preview_footprint_conflicts(

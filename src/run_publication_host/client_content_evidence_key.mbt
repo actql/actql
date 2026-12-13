@@ -1,11 +1,27 @@
 ///|
 pub(all) enum ClientContentKeyDirectoryPlan {
   CreateContentKeyDirectory
+  CreateContentKeyInDirectory
   ReadContentKeyDirectory
   ObserveUnopenedContentKeyStore
   NoContentKeyDirectory
   RefuseContentKeyDirectory
   ConflictingContentKeyDirectory
+}
+
+///|
+/// Choose the key file plan only after the Journal has checked its pending original.
+pub fn plan_client_content_evidence_startup(
+  kind : String,
+  pending : Bool,
+  can_finish : Bool,
+) -> String? {
+  match (kind, pending, can_finish) {
+    ("fresh", true, true) => Some("fresh")
+    ("retained", true, true) => Some("recovering")
+    ("retained", false, _) => Some("retained")
+    _ => None
+  }
 }
 
 ///|
@@ -22,6 +38,10 @@ pub fn plan_client_content_key_directory(
     ) {
     ("fresh", false, _, _, _) => CreateContentKeyDirectory
     ("fresh", true, _, _, _) => ConflictingContentKeyDirectory
+    ("recovering", false, _, _, _) => CreateContentKeyDirectory
+    ("recovering", true, _, _, "") => ObserveUnopenedContentKeyStore
+    ("recovering", true, _, _, "unopened") => CreateContentKeyInDirectory
+    ("recovering", true, _, _, "occupied") => ReadContentKeyDirectory
     ("retained" | "publication" | "checkpoint", true, _, _, _) =>
       ReadContentKeyDirectory
     ("publication", false, "new", _, "") => ObserveUnopenedContentKeyStore

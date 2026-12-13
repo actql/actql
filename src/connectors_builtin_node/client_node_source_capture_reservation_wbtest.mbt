@@ -41,9 +41,14 @@ test "Source capture reservation refuses corrupt extents and states" {
   }
   let encoded = original.encode()
   assert_true(SourceCaptureReservation::decode(encoded + b"\x00") is None)
+  let returned = SourceCaptureReservation::decode(
+    encoded[:8].to_owned() + b"\x03" + encoded[9:].to_owned(),
+  ).unwrap()
+  assert_true(returned.state is SourceCaptureCapacityReturned)
+  assert_true(returned.same_inventory(original))
   assert_true(
     SourceCaptureReservation::decode(
-      encoded[:8].to_owned() + b"\x03" + encoded[9:].to_owned(),
+      encoded[:8].to_owned() + b"\x04" + encoded[9:].to_owned(),
     )
     is None,
   )
@@ -405,7 +410,7 @@ test "Source capture retirement returns the selected usage at most once" {
       (holding, semantic),
     ]).unwrap(),
   }
-  for fault in ["", "rollback", "unknown"] {
+  for fault in ["", "rollback", "lost", "unknown"] {
     let root = model_state_test_directory()
     defer remove_model_state_test_directory(root)
     let db = open_original_model_state_test_database(
@@ -455,6 +460,7 @@ test "Source capture retirement returns the selected usage at most once" {
     assert_true(debit is Committed(_))
     let owner_bytes = original.owner.body.length()
     let untouched : FixedArray[Int32] = [41 + owner_bytes, 3, 1, 300]
+    let pending : FixedArray[Int32] = [41 + owner_bytes, 2, 1, 200]
     let remainder : FixedArray[Int32] = [owner_bytes, 2, 1, 200]
     let selected : ClientNodeSourceCaptureRetirement = {
       journal: original_model_state_test_journal(db, points, fault),
@@ -465,6 +471,9 @@ test "Source capture retirement returns the selected usage at most once" {
       ledger: retained,
       current: () => true,
     }
+    assert_true(
+      client_complete_node_source_capture_retirement(selected) is Err(_),
+    )
     assert_true(
       client_finish_node_source_capture_retirement(selected, []) is Err(_),
     )
@@ -509,13 +518,30 @@ test "Source capture retirement returns the selected usage at most once" {
     } else {
       assert_true(released is Ok(_))
     }
-    assert_eq(original_model_state_test_footprint(db), remainder)
+    assert_eq(original_model_state_test_footprint(db), pending)
+    let returned = { ..reservation, state: SourceCaptureCapacityReturned, }
+    let resumed = {
+      ..selected,
+      journal: writer,
+      point: { revision: 1L, body: returned.encode(), },
+      reservation: returned,
+    }
     assert_true(
       client_finish_node_source_capture_retirement(
         { ..selected, journal: writer, },
         retained,
       )
       is Err(_),
+    )
+    assert_eq(original_model_state_test_footprint(db), pending)
+    assert_true(
+      client_finish_node_source_capture_retirement(resumed, retained) is Err(_),
+    )
+    assert_true(
+      client_complete_node_source_capture_retirement(resumed) is Ok(_),
+    )
+    assert_true(
+      client_complete_node_source_capture_retirement(resumed) is Err(_),
     )
     assert_eq(original_model_state_test_footprint(db), remainder)
   }

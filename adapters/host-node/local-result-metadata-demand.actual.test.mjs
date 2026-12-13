@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {readBoundedLocalMetadata} from '../store-local/publication-store.mjs';
+import {readBounded as readBoundedLocalMetadata} from '../store-local/publication-store-io.mjs';
 import {createPublicationSemanticReader} from '../store-local/publication-semantic-reader.mjs';
 import {openDeliveryAttemptIndex} from '../store-local/delivery-attempt-index.mjs';
 import {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs';

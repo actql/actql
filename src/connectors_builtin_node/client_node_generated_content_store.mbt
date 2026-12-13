@@ -409,6 +409,29 @@ extern "js" fn node_write_content_block(
 ) -> Int32 = "writeSync"
 
 ///|
+fn node_write_file_once(
+  fd : Int32,
+  body : Bytes,
+  offset : Int32,
+  length : Int32,
+) -> Result[Int32, @node_journal.HostError] {
+  @node_journal.attempt(() => node_write_content_block(fd, body, offset, length))
+}
+
+///|
+fn node_write_file_all(
+  fd : Int32,
+  bytes : BytesView,
+  unavailable : () -> @node_journal.HostError,
+) -> Unit {
+  match @physical.write_all(fd, bytes, node_write_file_once) {
+    Ok(_) => ()
+    Err(System(cause)) => @node_journal.abort_write(cause)
+    Err(NoProgress) => @node_journal.abort_write(unavailable())
+  }
+}
+
+///|
 fn ClientNodeGeneratedContentHolding::append(
   self : ClientNodeGeneratedContentHolding,
   bytes : BytesView,
@@ -419,15 +442,7 @@ fn ClientNodeGeneratedContentHolding::append(
   .bind(_ => {
     @node_journal.attempt(() => {
       let fd = self.open_staging()
-      let body = bytes.data()
-      let end = bytes.start_offset() + bytes.length()
-      for offset = bytes.start_offset(); offset < end; {
-        let written = node_write_content_block(fd, body, offset, end - offset)
-        if written <= 0 {
-          node_content_abort()
-        }
-        continue offset + written
-      }
+      node_write_file_all(fd, bytes, node_content_refusal)
       self.written = required
     })
   })

@@ -80,6 +80,7 @@ pub fn client_plan_node_content_evidence_directory(
       mode, root_admission, has_supplied_result_key, directory_exists, store_admission,
     ) {
     CreateContentKeyDirectory => Ok("create")
+    CreateContentKeyInDirectory => Ok("create-files")
     ReadContentKeyDirectory => Ok("reopen")
     ObserveUnopenedContentKeyStore => Ok("observe-store")
     NoContentKeyDirectory => Ok("skip")

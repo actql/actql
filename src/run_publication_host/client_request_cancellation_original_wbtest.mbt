@@ -109,6 +109,8 @@ fn verify_request_cancellation_run_transfer(
       installed,
       (_, _, _) => Ok(()),
       _ => Ok(()),
+      "2026-07-01T00:00:00.000Z",
+      _ => true,
     )
     is Err(CustodyLost),
   )
@@ -125,6 +127,8 @@ fn verify_request_cancellation_run_transfer(
       installed,
       (_, _, _) => Ok(()),
       _ => Ok(()),
+      "2026-07-01T00:00:00.000Z",
+      _ => true,
     )
     is Ok((AlreadyTerminal, None)),
   )
@@ -141,6 +145,8 @@ fn verify_request_cancellation_run_transfer(
       installed,
       (_, _, _) => Ok(()),
       _ => Ok(()),
+      "2026-07-01T00:00:00.000Z",
+      _ => true,
     )
     is Err(Observation("publication currentness lost")),
   )
@@ -162,6 +168,8 @@ fn verify_request_cancellation_run_transfer(
       installed,
       (_, _, _) => Ok(()),
       _ => Ok(()),
+      "2026-07-01T00:00:00.000Z",
+      _ => true,
     )
   }
   let pending = plan(preparing_target, absence, _ => {
@@ -289,6 +297,8 @@ fn verify_request_cancellation_run_transfer(
       installed,
       (_, _, _) => Ok(()),
       _ => Ok(()),
+      "2026-07-01T00:00:00.000Z",
+      _ => true,
     )
   }
   assert_true(
