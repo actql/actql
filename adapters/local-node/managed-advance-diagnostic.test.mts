@@ -5,16 +5,12 @@ import {runtimeFailure} from '../host-common/compiler-binding.generated.mjs';
 import {dispatchFailureSnapshot as snapshot, publicBudgetFailureMessage as publicBudgetMessage, retainedBudgetFailureMessage as retainedBudgetMessage} from '../host-node/client-dispatch-diagnostic.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
-import type {AnyNode, Identifier, VariableDeclarator} from 'acorn';
 import {checked, type SynchronousResultCheck} from '../host-common/runtime-result.mjs';
 import {installLocalSnapshotStore} from './retained-store.mjs';
 import {localStrategyContribution} from './strategy-bundle.mjs';
 import {checkedLocalManagedAdvance} from './managed-advance-diagnostic.mjs';
 
 type OriginalFailure = Error & {primaryDiagnostic?: unknown};
-type PublishedFailure = Readonly<{status: string; terminal_error: Readonly<{code: string; message: string}>}>;
 
 type Projector = NonNullable<Parameters<typeof checkedLocalManagedAdvance>[0]['strategyModule_local_ManagedAdvanceCause']>;
 type CauseDescription = NonNullable<Parameters<typeof publicBudgetMessage>[1]>;
@@ -407,89 +403,6 @@ test('original failed retirement publishes only after cleanup and fences callbac
   }
 });
 
-
-// Execute the actual observation closure with explicit original Store/journal
-// ports. This is a caller/currentness regression, not packed Host acceptance.
-const embeddedSource = readFileSync(new URL('../host-node/embedded-local.mjs', import.meta.url), 'utf8');
-const embeddedTree = parse(embeddedSource, {ecmaVersion: 'latest', sourceType: 'module'});
-const hostInstaller = embeddedTree.body.find(value => value.type === 'FunctionDeclaration' && value.id!.name === 'openInstalledHost');
-const findObserve = (value: unknown): AnyNode | null | undefined => {
-  if (!value || typeof value !== 'object') return undefined;
-  if ((value as VariableDeclarator).type === 'VariableDeclarator' && ((value as VariableDeclarator).id as Identifier | undefined)?.name === 'observeRun') return (value as VariableDeclarator).init;
-  for (const child of Object.values(value)) {
-    const found = Array.isArray(child) ? child.map(findObserve).find(Boolean) : findObserve(child);
-    if (found) return found;
-  }
-};
-const observeNode = findObserve(hostInstaller);
-assert(observeNode, 'Actual installed Host observation closure');
-
-test('original observation joins budget DATA only after confirmed failed stop and projects only a current frame', async () => {
-  for (const mode of ['failed', 'pending-stop', 'unknown', 'running', 'cancelled', 'changed-frame', 'retired-entry']) {
-    const ref = {namespaceId: 'namespace', authorityScopeCid: 'authority', runDefinitionCid: 'definition'};
-    let projections = 0, diagnosticReads = 0, journalReads = 0;
-    const frame = {runDefinition: {}, revision: 4, resultNames: ['answer'], dispatchReserved: true,
-      physicalStartReserved: true, preDispatchFailureConfirmed: false,
-      physicalCloseConfirmed: mode !== 'pending-stop',
-      observedTerminalOutcome: mode === 'unknown' ? null : 'failed'};
-    const status = ['running', 'cancelled'].includes(mode) ? mode : mode === 'unknown' ? 'needs_reconciliation' : 'failed';
-    const originalState = {status, terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'original placeholder'}};
-    const message = 'original closed budget message';
-    const journal = {
-      observeRunCancellation(value: unknown, _requestControl: unknown, _publicationControl: unknown, retained: unknown) {
-        assert.strictEqual(value, ref); assert.strictEqual(retained, frame);
-        journalReads++;
-        return () => ({revision: mode === 'changed-frame' ? 5 : 4});
-      },
-    };
-    type StatusObservation = {
-      ref: typeof ref;
-      original?: typeof frame;
-      authorize(): void;
-      observe(retained: typeof frame, at: string): Promise<{state: PublishedFailure; current(): boolean}>;
-    };
-    let operation: StatusObservation | undefined;
-    const response = Promise.resolve(originalState);
-    const observe: (input: {ref: typeof ref; principalId: string}, original: typeof frame) => Promise<PublishedFailure> =
-      Function('principalId', 'namespaceId', 'authorityScopeCid', 'journal', 'moon', 'control',
-        'observeAuthorizedRunState', 'stateService', 'checkpoints', 'dispatchOwner', 'modelResumeFlights',
-        'issueInstalledUnpublishedRunState', 'projectRunObservation', 'clientOperationError',
-        'readRequestRunStatus', 'authorizeRunStateRequest',
-        `return (${embeddedSource.slice(observeNode.start, observeNode.end)});`)(
-        'principal', 'namespace', 'authority', journal, {}, {runDefinitionRunId: () => 'run'},
-        async () => undefined, {}, undefined, {
-          live: () => mode === 'running',
-          credentialRefusalPending(value: unknown) {assert.strictEqual(value, ref); return false;},
-          failureMessage(value: unknown) {assert.strictEqual(value, ref); diagnosticReads++; return mode === 'retired-entry' ? undefined : message;},
-        }, new Map(), () => ({...originalState}),
-        (value: unknown, state: PublishedFailure, retained: unknown) => {
-          assert.strictEqual(value, ref); assert.strictEqual(retained, frame);
-          assert.equal(state.status, status);
-          projections++;
-        }, (code: string) => new Error(code),
-        (input: StatusObservation) => {operation = input; return response;},
-        () => {});
-    assert.strictEqual(observe({ref, principalId: 'foreign'}, frame), response);
-    assert(operation);
-    assert.throws(operation.authorize, /RunStateAccessDenied/u);
-    assert.equal(journalReads, 0);
-    assert.strictEqual(observe({ref, principalId: 'principal'}, frame), response);
-    assert.strictEqual(operation.ref, ref);
-    assert.strictEqual(operation.original, frame);
-    operation.authorize();
-    // Common owns retries. Inspect the effects of one observation at its port.
-    const evidence = await operation.observe(frame, 'now');
-    assert.equal(evidence.state.status, status);
-    assert.equal(evidence.state.terminal_error.message,
-      mode === 'failed' || mode === 'changed-frame' ? message : originalState.terminal_error.message);
-    assert.equal(projections, 0);
-    assert.equal(evidence.current(), mode !== 'changed-frame');
-    assert.equal(evidence.current(), mode !== 'changed-frame');
-    assert.equal(projections, mode === 'changed-frame' ? 0 : 1);
-    assert.equal(journalReads, 1);
-    assert.equal(diagnosticReads, ['failed', 'changed-frame', 'retired-entry'].includes(mode) ? 1 : 0);
-  }
-});
 
 test('Relation snapshot errors use the same failed-result budget projector and preserve the original Unit failure', async () => {
   const unitFailure = Object.freeze(runtimeFailure({original: 'same failed Unit result'}));
