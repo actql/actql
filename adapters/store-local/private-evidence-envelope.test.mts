@@ -5,15 +5,12 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import type {BinaryLike, CipherGCM} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {mkdtemp, rm} from 'node:fs/promises';
+import fs, {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, sep} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {syncBuiltinESMExports} from 'node:module';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
 import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
 import {encodePrivateEvidenceEnvelope} from './publication-store-private-evidence.mjs';
 
 const hash = (bytes: BinaryLike) => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -51,7 +48,7 @@ type Input = string | Uint8Array;
 type CipherArguments = [
   algorithm: 'aes-256-gcm', key: crypto.CipherKey, iv: BinaryLike, options?: crypto.CipherGCMOptions,
 ];
-async function oldEnvelope(input: Input, {evidenceName = name, splitFinal = false} = {}) {
+async function oldEnvelope(input: Input, {splitFinal = false} = {}) {
   let envelope: Buffer | undefined;
   // Evaluate only the frozen historical input. The current encoder and Store
   // run through their real imports below.
@@ -75,16 +72,19 @@ async function oldEnvelope(input: Input, {evidenceName = name, splitFinal = fals
       };
     },
   });
-  const prepared = await prepare(evidenceName, input, semanticCid, typeof input === 'string');
+  const prepared = await prepare(name, input, semanticCid, typeof input === 'string');
   assert.equal(prepared.physicalCid, cid(envelope!));
   return envelope!;
 }
 
-function expectedEnvelope(wire: string, key: Uint8Array) {
+function expectedEnvelope(input: Input, key: Uint8Array, role = name) {
   const nonce = Buffer.alloc(12, 9);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(aad(name, semanticCid));
-  const ciphertext = Buffer.concat([cipher.update(wire, 'utf8'), cipher.final()]);
+  cipher.setAAD(aad(role, semanticCid));
+  const ciphertext = Buffer.concat([
+    typeof input === 'string' ? cipher.update(input, 'utf8') : cipher.update(input),
+    cipher.final(),
+  ]);
   return Buffer.from(JSON.stringify({version: 'actql-private-publication-evidence/0.1',
     nonce: nonce.toString('base64'), tag: cipher.getAuthTag().toString('base64'),
     ciphertext: ciphertext.toString('base64')}));
@@ -121,20 +121,6 @@ async function observeEncoding<T>(operation: (counts: Counts) => T | Promise<T>,
   }
 }
 
-async function standaloneFixture(t: TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-c-envelope-'));
-  const configuration = {directory, storeAuthorityCid: cid('envelope authority'),
-    privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1024 * 1024,
-    maxObjectBytes: 16384, maxObjects: 32, maxContractNodes: 4096, maxContractDepth: 64};
-  const control = createPublicationContractControlFixture();
-  const store = await openLocalPublicationStore(configuration, control);
-  t.after(async () => {
-    assert.equal(await store.close(), true);
-    await rm(directory, {recursive: true, force: true});
-  });
-  return store;
-}
-
 async function combinedFixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-combined-envelope-'));
   const configuration = {directory, capacityBytes: 1024 * 1024,
@@ -149,25 +135,49 @@ async function combinedFixture(t: TestContext) {
     stores.push(store);
     return store;
   }
-  return {store: await openStore(), openStore};
+  return {store: await openStore(), openStore, directory};
 }
 
-test('private envelope: encoding completes synchronously before the writer wait', async t => {
-  const store = await standaloneFixture(t);
-  const input = Uint8Array.from([0, 255, 13]);
-  const original = await oldEnvelope(input, {evidenceName: 'model_raw_content'});
+test('private envelope: exact original bytes are encrypted before the physical writer waits', async t => {
+  const {store, directory} = await combinedFixture(t);
+  const evidence = Uint8Array.from([0, 255, 13]);
+  const binding = {semanticCid, holdingCid: cid('raw holding'),
+    contentCid: cid(evidence), byteCount: evidence.byteLength, wire: ''};
+  const original = await store.withEvidenceKey(({key}) => expectedEnvelope(evidence, key, 'model_raw_content'));
+  const staging = join(directory, 'publication', 'staging') + sep;
+  const open = fs.open;
+  const input = Uint8Array.from(evidence);
   await observeEncoding(async counts => {
-    const pending = store.prepareModelRawEvidence({semanticCid, holdingCid: cid('raw holding'),
-      contentCid: cid(input), byteCount: input.byteLength, wire: ''}, input);
-    const synchronousEncodes = counts.crypto;
-    input.fill(88);
-    const objects = await pending;
+    let writerOpened = false;
+    const mock = t.mock.method(fs, 'open', async (...args: Parameters<typeof open>) => {
+      if (!writerOpened && typeof args[0] === 'string' && args[0].startsWith(staging)) {
+        writerOpened = true;
+        assert.equal(counts.crypto, 1, 'hash and encryption finish before the first physical writer open');
+        input.fill(88);
+      }
+      return open(...args);
+    });
+    syncBuiltinESMExports();
     try {
-      assert.equal(synchronousEncodes, 1);
-      assert.equal(objects[1].physicalCid, cid(original));
-      assert.equal(objects[1].bytes, original.byteLength);
+      const changed = Uint8Array.from(evidence);
+      const refused = store.prepareModelRawEvidence(binding, changed);
+      changed.fill(88);
+      await assert.rejects(refused, {code: 'PublicationModelRawContentMismatch'});
+      assert.equal(counts.crypto, 0);
+      assert.equal(writerOpened, false);
+      assert.equal(store.status().objectCount, 0);
+      const objects = await store.prepareModelRawEvidence(binding, input);
+      try {
+        assert.equal(writerOpened, true);
+        assert.equal(counts.crypto, 2, 'one encryption each for the raw response and its descriptor');
+        assert.equal(objects[1].physicalCid, cid(original));
+        assert.equal(objects[1].bytes, original.byteLength);
+      } finally {
+        for (const object of objects) assert.equal(await object.prepared.release(), true);
+      }
     } finally {
-      for (const object of objects) assert.equal(await object.prepared.release(), true);
+      mock.mock.restore();
+      syncBuiltinESMExports();
     }
   });
 });
