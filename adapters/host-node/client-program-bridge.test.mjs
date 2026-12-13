@@ -2207,9 +2207,9 @@ test('public Values submit computes and reads its real Local Result', async () =
   await mkdir(scratch, {recursive: true});
   const original = await createOwnedScratch({parent: scratch.pathname,
     prefix: 'result-', label: 'original public Values restart'});
-  const open = () => connectEmbeddedLocal({
-    mode: 'local', owner: 'local', installation: {directory: original.path},
-  });
+  const {prepareSourceNodeClient} = await import('./fixtures/source-node-client.mjs');
+  const {open: openLocal} = await prepareSourceNodeClient();
+  const open = () => openLocal({stateDir: original.path});
   const first = await open();
   let ref, submissionRef;
   try {
