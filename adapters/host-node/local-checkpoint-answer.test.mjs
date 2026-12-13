@@ -1,41 +1,21 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {mkdtemp} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {createHash, randomUUID, sign, verify, createPublicKey, generateKeyPairSync} from 'node:crypto';
+import crypto, {createHash, verify, generateKeyPairSync} from 'node:crypto';
+import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
-import {parse} from 'acorn';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {createLocalSigningMetadata} from '../host-common/local-signing-metadata.mjs';
-import {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
-// Focused components may supply their SAME-source canonical debug modules.
-// CI/default consumers retain the original normal release module locations.
-const checkpointRuntime = await import(process.env.ACTQL_CHECKPOINT_RUNTIME_URL ??
-  new URL('../../_build/js/release/build/checkpoint_runtime_node/checkpoint_runtime_node.js', import.meta.url).href);
+import {createLocalCheckpointAnswer} from './local-checkpoint-answer.mjs';
 const credentialRuntime = await import(process.env.ACTQL_SOURCE_CREDENTIAL_RUNTIME_URL ??
   new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 
-// Execute the exact new coordinator with explicit Checkpoint/initialization
-// ports, real SQLite/Ed25519 and the actual selected Credential codec.
-// The NEW proof/subject exports below are doubles: this is not a matching new
-// Common runtime, an initialized Host/Account or ordinary installed approval.
-const source = readFileSync(new URL('./local-checkpoint-answer.mjs', import.meta.url), 'utf8');
-const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-const code = tree.body.filter(node => node.type !== 'ImportDeclaration').map(node => {
-  const original = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
-  return source.slice(original.start, original.end);
-}).join('\n') + '\nreturn createLocalCheckpointAnswer;';
+// The active signing owner with a controlled physical record port and real
+// Ed25519. Installed authority tests independently exercise the SQLite CAS.
 const hash = value => 'sha256:' + createHash('sha256').update(canonicalJson(value)).digest('hex');
 const cid = digit => 'sha256:' + digit.repeat(64);
 const T0 = Date.parse('2026-09-25T10:01:00.000Z');
 const ok = value => ({$tag: 1, _0: value});
 
-async function fixture({deny = false, delayedKey} = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'actql-local-answer-counter-'));
-  console.log('Fresh original signing fixture KEEP: ' + root);
+function fixture({deny = false, delayedKey} = {}) {
   let nativeCalls = 0, current = true, clock = T0;
   const pair = generateKeyPairSync('ed25519');
   const summary = {checkpointId: 'original-cp', checkpointCid: cid('1'), kind: 'effect_set',
@@ -43,9 +23,15 @@ async function fixture({deny = false, delayedKey} = {}) {
     requiredArtifact: {type: 'effect_set_preview', cid: cid('3')}, reviewProjectionCid: cid('4'),
     requirements: ['effect_scope_approved'], createdAt: new Date(T0 - 1000).toISOString(),
     expiresAt: new Date(T0 + 3600000).toISOString(), humanSummary: 'Original'};
-  const journal = openSqliteCheckpointJournal(root, {runtime: checkpointRuntime,
-    expectedAuthorityScopeCid: cid('5'), authorizeResolution() {assert.fail('No business resolution');},
-    attestResolution() {assert.fail('No Host attestation');}});
+  const records = new Map();
+  const journal = {
+    localSigningRecord(operation) {return records.get(operation);},
+    transitionLocalSigningRecord(operation, previous, next) {
+      assert.equal(records.get(operation), previous);
+      records.set(operation, next);
+      return next;
+    },
+  };
   const fence = () => {if (!current) throw Object.assign(new Error('Original revoked'), {code: 'OriginalRevoked'});};
   const metadata = createLocalSigningMetadata(credentialRuntime);
   const originalKey = {policyWire: 'original-policy', policyCid: cid('6'),
@@ -78,25 +64,27 @@ async function fixture({deny = false, delayedKey} = {}) {
   }};
   const loadRunOriginal = async (_view, _signal, consume) => consume({materials: ownedMaterials, referenceWire: 'original-submission',
     requestIdentity: identity, invocation: {identity: cid('a')}, assertCurrent: fence});
-  const tracedSign = (...args) => {
-    fence(); nativeCalls++;
-    const record = JSON.parse(journal.localSigningRecord(hash({checkpoint_cid: summary.checkpointCid,
-      purpose: 'reviewer_proof'})));
-    assert(Object.values(record.signatures).some(value => value.state === 'claimed'),
-      'A confirmed original claim precedes every actual native signature');
-    return sign(...args);
+  const originalSign = crypto.sign;
+  crypto.sign = (...args) => {
+    if (args[2] === pair.privateKey) {
+      fence();
+      nativeCalls++;
+      const record = JSON.parse(journal.localSigningRecord(hash({checkpoint_cid: summary.checkpointCid,
+        purpose: 'reviewer_proof'})));
+      assert(Object.values(record.signatures).some(value => value.state === 'claimed'),
+        'A confirmed original claim precedes every actual native signature');
+    }
+    return originalSign(...args);
   };
-  const factory = new Function('createHash', 'randomUUID', 'sign', 'verify', 'createPublicKey',
-    'canonicalJson', 'checked', 'runtimeField', code)(createHash, randomUUID, tracedSign,
-      verify, createPublicKey, canonicalJson, checked, runtimeField);
-  const make = () => factory({moon, checkpoints, mockAccount, store, authorityScopeCid: cid('5'),
+  syncBuiltinESMExports();
+  const make = () => createLocalCheckpointAnswer({moon, checkpoints, mockAccount, store, authorityScopeCid: cid('5'),
     principalId: 'original-owner', metadata, assertCurrent: fence, loadRunOriginal, now: () => clock});
   return {summary, journal, pair, make, calls: () => nativeCalls, revoke() {current = false;},
-    expire() {clock = T0 + 300000;}, close() {metadata.retireMetadataView(); journal.close();}};
+    expire() {clock = T0 + 300000;}, close() {crypto.sign = originalSign; syncBuiltinESMExports(); metadata.retireMetadataView();}};
 }
 
 test('same saved Reviewer answer is returned without another physical signature or a new use', async () => {
-  const f = await fixture();
+  const f = fixture();
   try {
     const first = await f.make()(f.summary, 'approved');
     assert.equal(f.calls(), 2);
@@ -112,7 +100,7 @@ test('same saved Reviewer answer is returned without another physical signature 
 });
 
 test('a saved signature cannot replace its exact claimed use with another valid metadata use', async () => {
-  const f = await fixture();
+  const f = fixture();
   try {
     await f.make()(f.summary, 'approved'); assert.equal(f.calls(), 2);
     const operation = hash({checkpoint_cid: f.summary.checkpointCid, purpose: 'reviewer_proof'});
@@ -128,12 +116,12 @@ test('a saved signature cannot replace its exact claimed use with another valid 
 });
 
 test('current Deny and expiry do not issue a replacement signing operation', async () => {
-  const denied = await fixture({deny: true});
+  const denied = fixture({deny: true});
   try {
     await assert.rejects(denied.make()(denied.summary, 'approved'), {code: 'CheckpointAnswerDenied'});
     assert.equal(denied.calls(), 0);
   } finally {denied.close();}
-  const f = await fixture();
+  const f = fixture();
   try {
     await f.make()(f.summary, 'rejected'); assert.equal(f.calls(), 1);
     f.expire();
@@ -146,7 +134,7 @@ test('revocation during original key observation prevents native use and concurr
   let release, entered;
   const pending = new Promise(resolve => {release = resolve;});
   const observed = new Promise(resolve => {entered = resolve;});
-  const f = await fixture({delayedKey: async () => {entered(); await pending;}});
+  const f = fixture({delayedKey: async () => {entered(); await pending;}});
   try {
     const answer = f.make(), first = answer(f.summary, 'approved');
     await observed;
