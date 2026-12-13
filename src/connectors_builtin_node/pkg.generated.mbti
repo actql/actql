@@ -552,6 +552,8 @@ pub fn client_node_effect_projection_is_terminal(String, () -> String) -> Bool
 
 pub fn client_node_effect_resume_authorization_denied(ClientNodeEffectResolutionIssue) -> Bool
 
+pub fn client_node_effect_retirement_delay_ms(Bool, Bool, Bool, Bool) -> Int32
+
 pub fn client_node_host_connection_matches(String, String, String, String, String, String, String, Bool, String, String) -> Bool
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection

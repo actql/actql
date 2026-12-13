@@ -4766,6 +4766,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type EffectRetirementPage = Readonly<{holdings: readonly string[]; next: string | undefined}>;
     type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
     const effectRetirementRuntime = moon as typeof moon & {
+      clientNodeEffectRetirementDelayMs(stopped: boolean, sourcePending: boolean, capturePending: boolean,
+        failed: boolean): number;
       clientReadNodeEffectSourceRetirementPage(journal: typeof canonicalJournal.scopedFacts, after: string): unknown;
       clientFundNodeEffectCaptureConstruction(plaintext: number, maximum: number, fund: (bytes: bigint) => boolean): boolean;
       clientMatchNodeEffectCaptureLocator(expected: EffectCaptureLocator, observed: EffectCaptureLocator): boolean;
@@ -8786,11 +8788,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let effectRetirementFlight: Promise<void> | undefined;
     let effectRetirementAfter: string | undefined;
     let effectCaptureRetirementAfter: string | undefined = '';
-    function continueEffectRetirement(delayMs = 1) {
-      if (modelRecoveryStopped ||
-          (effectRetirementAfter === undefined && effectCaptureRetirementAfter === undefined)) return;
+    function continueEffectRetirement(failed = false) {
+      const delayMs = effectRetirementRuntime.clientNodeEffectRetirementDelayMs(modelRecoveryStopped,
+        effectRetirementAfter !== undefined, effectCaptureRetirementAfter !== undefined, failed);
+      if (delayMs === 0) return;
       effectRetirementTimer = setTimeout(() => {
-        let retryDelayMs: number | undefined;
+        let pageFailed = false;
         effectRetirementFlight = (async () => {
           if (effectRetirementAfter !== undefined) {
             effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter);
@@ -8798,12 +8801,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
           }
         })().catch(cause => {
-          // Keep the failed cursor and give an unavailable Store time to recover.
-          retryDelayMs = 1_000;
+          pageFailed = true;
           reportEffectRetirementFailure(cause);
         }).finally(() => {
           effectRetirementFlight = undefined;
-          continueEffectRetirement(retryDelayMs);
+          continueEffectRetirement(pageFailed);
         });
       }, delayMs);
       effectRetirementTimer.unref();

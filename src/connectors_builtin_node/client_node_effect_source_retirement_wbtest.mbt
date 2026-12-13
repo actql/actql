@@ -1091,3 +1091,38 @@ test "aborted result reclamation returns only an exact unpublished generation's 
     }
   }
 }
+
+///|
+test "Effect retirement yields between successful pages and retries pending Source or Capture pages" {
+  assert_eq(client_node_effect_retirement_delay_ms(false, true, true, false), 1)
+  assert_eq(
+    client_node_effect_retirement_delay_ms(false, false, true, false),
+    1,
+  )
+  assert_eq(
+    client_node_effect_retirement_delay_ms(false, true, false, true),
+    1000,
+  )
+  assert_eq(
+    client_node_effect_retirement_delay_ms(false, false, true, true),
+    1000,
+  )
+}
+
+///|
+test "Effect retirement schedules nothing after the last page or Host close" {
+  for failed in [false, true] {
+    assert_eq(
+      client_node_effect_retirement_delay_ms(false, false, false, failed),
+      0,
+    )
+    assert_eq(
+      client_node_effect_retirement_delay_ms(true, true, false, failed),
+      0,
+    )
+    assert_eq(
+      client_node_effect_retirement_delay_ms(true, false, true, failed),
+      0,
+    )
+  }
+}
