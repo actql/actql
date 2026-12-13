@@ -17,6 +17,66 @@ pub struct ClientEffectUnsettledDispatch {
 }
 
 ///|
+fn client_effect_dispatch_heads(
+  ledger : Array[@effect.EffectLedgerEntry],
+) -> (
+  Map[String, @effect.EffectLedgerEntry],
+  Map[String, @effect.EffectLedgerEntry],
+) {
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
+  let dispatches : Map[String, @effect.EffectLedgerEntry] = Map([])
+  for entry in ledger {
+    heads[entry.logical_item_locator_cid] = entry
+    if entry.state is @effect.Dispatching {
+      dispatches[entry.logical_item_locator_cid] = entry
+    }
+  }
+  (heads, dispatches)
+}
+
+///|
+/// Look for saved HTTP response metadata for a row that still needs an
+/// outcome. Recovery authenticates the body and projects the terminal outcome.
+pub fn[E] ClientEffectClosedOriginal::has_unsettled_http_response(
+  self : Self,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+) -> Result[Bool, ClientEffectDispatchWriteIssue[E]] {
+  guard self.current is Some((_, (run, _, _))) && self.companion else {
+    return Err(DispatchOriginalChanged)
+  }
+  let (heads, dispatches) = client_effect_dispatch_heads(
+    self.checkpoint.effect_ledger,
+  )
+  let scope = client_request_scope_cid(run.request)
+  let read_original = (table, key, bound) => {
+    read(table, key, bound).map_err(cause => DispatchRead(cause))
+  }
+  for locator, head in heads {
+    guard head.state is @effect.Dispatching || head.state is @effect.Unknown else {
+      continue
+    }
+    guard dispatches.get(locator) is Some(dispatch) else {
+      return Err(DispatchOriginalChanged)
+    }
+    let original = read_client_effect_response_original(
+      scope,
+      dispatch.cid,
+      CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
+      client_effect_receipt_wire_limits(),
+      read_original,
+      DispatchOriginalChanged,
+    )
+    match original {
+      Ok(Some({ selection: EffectHttpResponseBody(_, _), .. })) =>
+        return Ok(true)
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(false)
+}
+
+///|
 /// Select exact possibly sent attempts, including those without a witnessed
 /// reply. Table recovery can query the original Catalog operation for those.
 pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
@@ -31,14 +91,9 @@ pub fn[E] ClientEffectClosedOriginal::read_unsettled_dispatches(
     return Err(DispatchOriginalChanged)
   }
   let checkpoint = self.checkpoint
-  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
-  let dispatches : Map[String, @effect.EffectLedgerEntry] = Map([])
-  for entry in checkpoint.effect_ledger {
-    heads[entry.logical_item_locator_cid] = entry
-    if entry.state is @effect.Dispatching {
-      dispatches[entry.logical_item_locator_cid] = entry
-    }
-  }
+  let (heads, dispatches) = client_effect_dispatch_heads(
+    checkpoint.effect_ledger,
+  )
   let targets = []
   let scope = client_request_scope_cid(run.request)
   let preview = checkpoint.artifact.checkpoint.required_artifact_cid

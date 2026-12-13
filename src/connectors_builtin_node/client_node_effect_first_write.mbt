@@ -132,18 +132,25 @@ pub(all) struct ClientNodeEffectCheckpointCapture {
 ///|
 /// The existing continuation selects where its own authenticated capture lives.
 /// Installed Table keeps its private physical holding; row captures are inline.
-fn node_effect_is_table_capture(continuation : String) -> Bool {
+fn node_effect_capture_provider_version(continuation : String) -> String? {
   let envelope = @json.parse(continuation, reject_duplicate_keys=true) catch {
-    _ => return false
+    _ => return None
   }
   guard envelope is Object(fields) &&
     fields.get("version")
     is Some(String("actql-installed-effect-continuation/0.1")) &&
     fields.get("provider") is Some(Object(provider)) else {
-    return false
+    return None
   }
-  provider.get("version")
-  is Some(String("actql-installed-table-continuation/0.1"))
+  match provider.get("version") {
+    Some(String(version)) => Some(version)
+    _ => None
+  }
+}
+
+///|
+fn node_effect_is_table_capture(version : String?) -> Bool {
+  version == Some("actql-installed-table-continuation/0.1")
 }
 
 ///|
@@ -726,7 +733,7 @@ pub fn client_commit_node_effect_target_waiting(
       }
       let (plan, record, execution) = match (claim, resumed, clock) {
         (Some(claim), None, _) => {
-          guard claim.step.prepare_effect_target_waiting(
+          guard claim.step.prepare_effect_read_waiting(
               checkpoint,
               approval,
               resume_binding,
@@ -737,6 +744,7 @@ pub fn client_commit_node_effect_target_waiting(
               (bytes, nodes, depth, held) => {
                 access.fund_output(bytes + held, nodes, depth)
               },
+              review=review_wire,
             )
             is Ok((plan, record)) else {
             @node_journal.abort_write(invalid)
@@ -762,6 +770,7 @@ pub fn client_commit_node_effect_target_waiting(
               at,
               access,
               clock,
+              source_review=review_wire,
             )
             is Ok((plan, record)) else {
             @node_journal.abort_write(invalid)
@@ -1378,7 +1387,7 @@ pub fn client_read_node_checkpoint_review(
         }
         artifact
       }
-      TargetReadReview(selected) => {
+      TargetReadReview(selected) | SourceReadReview(selected) => {
         let checkpoint = match selected {
           PendingEffect(waiting) => waiting.checkpoint
           ClosedEffect(closed) if closed.checkpoint.resolution_cid is Some(_) =>
@@ -1530,8 +1539,8 @@ fn read_node_configured_checkpoint_resolution(
     match original {
       Some(EffectReview(effect)) =>
         Ok(@publication_host.EffectResolutionOriginal(effect))
-      Some(TargetReadReview(target)) =>
-        Ok(@publication_host.TargetReadResolutionOriginal(target))
+      Some(TargetReadReview(read)) | Some(SourceReadReview(read)) =>
+        Ok(@publication_host.ReadAccessResolutionOriginal(read))
       Some(ClosedModelReview(closed)) =>
         if storage is Some(_) {
           Ok(
@@ -1809,6 +1818,7 @@ pub struct ClientNodeCatalogEffectOriginal {
   capture : ClientNodeEffectCaptureLocator
   ledger : FixedArray[@effect.EffectLedgerEntry]
   final_outcome : @publication_host.ClientCatalogEffectFinalOutcome?
+  table_catalog : Bool
 }
 
 ///|
@@ -1869,8 +1879,7 @@ pub struct ClientNodeCatalogEffectSelection {
 }
 
 ///|
-/// Select the uncertain Effect on the existing authorized Read. The sealed
-/// continuation determines whether it has a Table Catalog.
+/// Select the uncertain Effect on the existing authorized Read.
 #export_name("clientSelectNodeCatalogEffect")
 pub fn client_select_node_catalog_effect(
   saved : @publication_host.ClientLocalSavedRunOriginal,
@@ -1883,8 +1892,8 @@ pub fn client_select_node_catalog_effect(
 }
 
 ///|
-/// Reopen the exact uncertain Table Checkpoint and its Catalog operation.
-/// A row Effect or an unstarted attempt does not select a Catalog lookup.
+/// Reopen the exact uncertain Checkpoint. Only Table may look up a missing
+/// observation. A row Effect can project its saved response only.
 #export_name("clientOpenNodeCatalogEffectOriginal")
 pub fn client_open_node_catalog_effect_original(
   journal : @node_journal.Journal,
@@ -1897,6 +1906,8 @@ pub fn client_open_node_catalog_effect_original(
   access : ClientNodeEffectJournalAccess,
   fund_submission : ClientNodeJournalDecodeFunding,
   storage : ClientNodeModelEvidenceStorage,
+  table_installed : Bool,
+  row_installed : Bool,
 ) -> Result[ClientNodeCatalogEffectOriginal?, ClientNodeEffectResolutionIssue] {
   guard @publication_host.client_publication_store_binding_body(
       namespace_id, authority, device, inode,
@@ -1921,8 +1932,32 @@ pub fn client_open_node_catalog_effect_original(
           let continuation = @utf8.decode(bytes) catch {
             _ => return Err(Changed)
           }
-          if !node_effect_is_table_capture(continuation) {
+          let version = node_effect_capture_provider_version(continuation)
+          let table_catalog = node_effect_is_table_capture(version)
+          guard (table_catalog && table_installed) ||
+            (
+              row_installed &&
+              (
+                version == Some("actql-installed-row-effect-continuation/0.1") ||
+                version == Some("actql-installed-row-effect-routing/0.1")
+              )
+            ) else {
             return Ok(None)
+          }
+          if !table_catalog {
+            let records = client_bind_node_publication_read(
+              reader,
+              access.fund_body,
+              None,
+            )
+            match
+              selected.has_unsettled_http_response((table, key, bound) => {
+                records.point(table, key, bound)
+              }) {
+              Ok(true) => ()
+              Ok(false) => return Ok(None)
+              Err(issue) => return Err(Dispatch(issue))
+            }
           }
           guard read_node_effect_capture_locator(rows, artifact, storage.fund)
             is Some(capture) else {
@@ -1942,6 +1977,7 @@ pub fn client_open_node_catalog_effect_original(
               preview_cid: artifact.checkpoint.required_artifact_cid,
               ledger: FixedArray::from_array(selected.checkpoint.effect_ledger),
               final_outcome: None,
+              table_catalog,
             })
           })
         })
@@ -2535,7 +2571,7 @@ fn client_submit_node_checkpoint_resolution(
             resolution,
             original.pending_approved_resume().map(resume_target),
             original.pending_model_resume().map(resume_target),
-            original.pending_target_resume().map(resume_target),
+            original.pending_read_resume().map(resume_target),
           ),
         )
       }
@@ -2776,8 +2812,9 @@ pub fn client_read_node_checkpoint_resume_page(
               run_definition_cid,
             })
           }
-        Ok(Some(@publication_host.TargetReadReview(ClosedEffect(closed)))) =>
-          if closed.pending_approved_target_run()
+        Ok(Some(@publication_host.TargetReadReview(ClosedEffect(closed))))
+        | Ok(Some(@publication_host.SourceReadReview(ClosedEffect(closed)))) =>
+          if closed.pending_approved_read_run()
             is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) {
             targets.push({
               scope,
