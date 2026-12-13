@@ -28,15 +28,6 @@ fn effect_response_projection(
 }
 
 ///|
-fn effect_outcome_state(state : String) -> @effect.EffectRowState? {
-  match state {
-    "applied" => Some(@effect.Applied)
-    "failed" => Some(@effect.Failed)
-    _ => None
-  }
-}
-
-///|
 #export_name("clientStartEffectResponseConfirmation")
 pub fn client_start_effect_response_confirmation(
   confirmation : JsEffectSettlementValue,

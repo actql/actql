@@ -1264,6 +1264,15 @@ pub fn client_use_node_effect_batch_response(
 }
 
 ///|
+fn effect_outcome_state(state : String) -> @effect.EffectRowState? {
+  match state {
+    "applied" => Some(@effect.Applied)
+    "failed" => Some(@effect.Failed)
+    _ => None
+  }
+}
+
+///|
 /// Admit the same provider projection used by the existing route before
 /// handing its outcome to the combined Journal's atomic write.
 #export_name("clientNodeEffectProjectionIsTerminal")

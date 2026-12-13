@@ -356,7 +356,13 @@ test "combined Journal reopens one saved response for two ordered Effect dispatc
     bind_original_model_state_test_points(reopened),
     "",
   )
-  let authorized = client_select_node_unsettled_effect_response_reads(journal, input, [claims], access, false).unwrap()
+  let authorized = client_select_node_unsettled_effect_response_reads(
+    journal,
+    input,
+    [claims],
+    access,
+    false,
+  ).unwrap()
   let responses = client_read_node_unsettled_effect_responses(
     journal,
     input,
