@@ -64,7 +64,7 @@ export async function openCombinedWorkspaceContent(configuration: Configuration,
       ? await publisher.withCheckpointEvidenceKey(({key}) => publisher.bindPrivateEvidence(key))
       : publisher.bindPrivateEvidence(undefined);
     return {...await raw.capturedContent(), storeAuthorityCid: raw.storeAuthorityCid,
-      putSemantic: raw.putSemantic,
+      withEvidenceKey: publisher.withCheckpointEvidenceKey, putSemantic: raw.putSemantic,
       confirmModelRawCaptureOriginals: raw.confirmModelRawCaptureOriginals,
       prepareModelRawEvidence: raw.prepareModelRawEvidence,
       prepareLookupRawEvidence: raw.prepareLookupRawEvidence,
