@@ -68,6 +68,18 @@ test('packed read-opening uses the installed facility metadata for standalone co
   assert.equal(rewrite(imported), `import '${pathToFileURL(join(installedHost, module)).href}';`);
 });
 
+test('packed read-opening keeps the cancellation child on the installed Host after fixture setup', async () => {
+  const repository = fileURLToPath(new URL('../', import.meta.url));
+  const path = 'adapters/connectors/salesforce/test/read-compute-effect.embedded-child.mjs';
+  const source = await readFile(join(repository, path), 'utf8');
+  const rewritten = readOpeningImportRewriter(repository, path, '/installed-local-node')(source);
+  assert.deepEqual(rewritten.split('\n').filter(line => line.includes('= await import(') &&
+    (line.includes('connectEmbeddedLocal') || line.includes('openInstalledRemoteHttpHost'))), [
+    "const {connect: connectEmbeddedLocal} = await import('@actql/local-node');",
+    "const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');",
+  ]);
+});
+
 test('packed fixture support follows unnamed transitive helpers without copying product modules', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-packed-fixture-graph-'));
   t.after(() => rm(root, {recursive: true, force: true}));

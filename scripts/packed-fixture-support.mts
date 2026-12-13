@@ -111,12 +111,11 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
         "import {connect as connectEmbeddedLocal} from '@actql/local-node';\n" +
         "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
     }
-    if (path === 'adapters/host-node/submission-epoch-public.test.mjs') {
-      text = text.replace(
-        "const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');",
-        "const {connect: connectEmbeddedLocal} = await import('@actql/local-node');\n" +
-        "const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');");
-    }
+    // These child processes import after registering their fixture hooks.
+    text = text.replace(
+      /const \{\s*connectEmbeddedLocal,\s*openInstalledRemoteHttpHost\s*\} = await import\('(?:\.\/|(?:\.\.\/)+host-node\/)embedded-local\.mjs'\);/gu,
+      "const {connect: connectEmbeddedLocal} = await import('@actql/local-node');\n" +
+      "const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');");
     if (path === 'adapters/host-node/fixtures/installed-owner-cancellation.mjs') {
       // The fixture hooks the installed Host's imports and opens its public Local entry.
       const host = pathToFileURL(join(installedHost, 'adapters/host-node/embedded-local.mjs')).href;
