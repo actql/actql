@@ -6,10 +6,11 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {openInstalledRemoteHttpHost} from '../embedded-local.mjs';
 import {canonicalJson} from '../../../packages/sdk/host-port.mjs';
 import {createResultFactory} from '../../../packages/sdk/internal/result-read.mjs';
+import {localSqliteFormat} from '../../store-local/local-sqlite-format.generated.mjs';
 import {validNamedSubmissionAttempt} from '../../../packages/client-wire/index.mjs';
 
 const input = JSON.parse(await new Promise(resolve => {
@@ -17,10 +18,47 @@ const input = JSON.parse(await new Promise(resolve => {
   process.stdin.on('data', bytes => {text += bytes;});
   process.stdin.once('end', () => resolve(text));
 }));
-const {root, phase, loseReply} = input;
+const {root, phase, loseReply, refuseIndexWrite, contend, loseCommit, observeOriginal} = input;
 const keys = JSON.parse(await readFile(join(root, 'keys.json'), 'utf8'));
 const principalId = userInfo().username;
 let computes = 0, lost = false;
+const originalRun = StatementSync.prototype.run;
+const originalPrepare = DatabaseSync.prototype.prepare;
+const originalExec = DatabaseSync.prototype.exec;
+const inserts = new WeakMap();
+let stagedName, refusals = 0;
+if (refuseIndexWrite || loseCommit) {
+  DatabaseSync.prototype.prepare = function (sql) {
+    const statement = Reflect.apply(originalPrepare, this, [sql]);
+    if (sql === localSqliteFormat.insertRecord || sql === localSqliteFormat.insertRecordIfAbsent) {
+      inserts.set(statement, this);
+    }
+    return statement;
+  };
+  StatementSync.prototype.run = function (...args) {
+    const database = inserts.get(this);
+    const namespace = typeof args[0] === 'object' && args[0] !== null ? args[0]['?1'] : args[0];
+    if (database !== undefined && namespace === 'client_submission_names') {
+      if (refuseIndexWrite) {
+        refusals++;
+        throw new Error('FixtureNamedIndexWriteRefused');
+      }
+      stagedName = database;
+    }
+    return Reflect.apply(originalRun, this, args);
+  };
+  if (loseCommit) {
+    DatabaseSync.prototype.exec = function (sql) {
+      if (this === stagedName && sql === 'COMMIT' && refusals === 0) {
+        refusals++;
+        if (loseCommit === 'after') Reflect.apply(originalExec, this, [sql]);
+        throw new Error('FixtureNamedCommitReplyLost');
+      }
+      return Reflect.apply(originalExec, this, [sql]);
+    };
+  }
+}
+const {openInstalledRemoteHttpHost} = await import('../embedded-local.mjs');
 const host = await openInstalledRemoteHttpHost({directory: join(root, 'host'),
   authenticate: () => principalId, loopbackHttp: true,
   authorization: {
@@ -42,11 +80,11 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `http://127.0.0.1:${server.address().port}/actql/client/0.1/`;
 const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
-const post = async (operation, body, signal = AbortSignal.timeout(10000)) => {
+const post = async (operation, body, signal = AbortSignal.timeout(10000), expectSuccess = true) => {
   const response = await fetch(endpoint + operation, {method: 'POST',
     headers: {'content-type': 'application/json', authorization: 'Bearer fixture-owner'},
     body: JSON.stringify({connection, ...body}), signal});
-  assert.equal(response.status, 200, `${operation}: ${await (response.status === 200
+  if (expectSuccess) assert.equal(response.status, 200, `${operation}: ${await (response.status === 200
     ? Promise.resolve('') : response.text())}`);
   return response;
 };
@@ -71,6 +109,46 @@ try {
   const request = {...intent, connection, intentCid, requestName: 'persistent-public-name',
     submissionRef: {epoch: profile.submissionEpoch, nonce: randomUUID()},
     attemptRef: {operation: 'submit', attemptId: randomUUID()}};
+  if (observeOriginal) {
+    const saved = JSON.parse(await readFile(join(root, 'first.json'), 'utf8'));
+    const outcome = await (await post('lookup-submission', {submissionRef: saved.request.submissionRef})).json();
+    await writeFile(join(root, phase + '.json'), JSON.stringify({computes, outcome}), {flag: 'wx'});
+  } else if (refuseIndexWrite || loseCommit) {
+    const response = await post('submit-named-intent', request, undefined, false);
+    const body = await response.json();
+    await writeFile(join(root, phase + '.json'),
+        JSON.stringify({status: response.status, body, computes, refusals, request}), {flag: 'wx'});
+  } else if (contend) {
+    const otherProfile = await (await post('connect', {})).json();
+    const requests = [request, {...request, submissionRef: {epoch: otherProfile.submissionEpoch, nonce: randomUUID()},
+      attemptRef: {operation: 'submit', attemptId: randomUUID()}}];
+    const replies = await Promise.all(requests.map(async candidate => {
+      const reply = await (await post('submit-named-intent', candidate)).json();
+      assert.equal(validNamedSubmissionAttempt(reply, connection, candidate.requestName,
+        candidate.submissionRef, intentCid, candidate.attemptRef), true);
+      return reply;
+    }));
+    const reference = replies.find(reply => reply.outcome?.kind === 'ready')?.outcome.admission.ref;
+    assert.ok(reference);
+    await poll(async () => {
+      const state = await (await post('status', {ref: reference})).json();
+      return state.status === 'succeeded' ? state : undefined;
+    });
+    await writeFile(join(root, phase + '.json'), JSON.stringify({requests, replies, computes}), {flag: 'wx'});
+  } else {
+    await verifyNamedSubmission(request, profile, intentCid);
+  }
+} finally {
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+  try {await host.close();} finally {
+    StatementSync.prototype.run = originalRun;
+    DatabaseSync.prototype.prepare = originalPrepare;
+    DatabaseSync.prototype.exec = originalExec;
+  }
+}
+
+async function verifyNamedSubmission(request, profile, intentCid) {
   let answer, unknown = false;
   try {answer = await (await post('submit-named-intent', request)).json();}
   catch (error) {
@@ -102,8 +180,4 @@ try {
   assert.equal(readerCleanups.size, 0);
   await writeFile(join(root, phase + '.json'), JSON.stringify({pid: process.pid, request,
     answer, outcome, state, rows, computes, unknown, lost}, null, 2) + '\n', {flag: 'wx'});
-} finally {
-  server.closeAllConnections();
-  await new Promise(resolve => server.close(resolve));
-  await host.close();
 }

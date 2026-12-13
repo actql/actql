@@ -264,3 +264,37 @@ for (const phase of ['before', 'after']) {
     scratch.passed();
   });
 }
+
+test('closing the combined primary does not acknowledge the separate observation connection', async t => {
+  const {scratch, path} = await fixture();
+  const primary = createJournalPrimaryConnection(path, current);
+  const {walFrames} = selectedOptions(oneMiB);
+  const observation = createJournalObservationConnection(path, current, current, limits, executionLimits,
+    walFrames, oneMiB, () => ({prepareRequest: () => current, runId: current}));
+  const open = DatabaseSync.prototype.open;
+  const opened: DatabaseSync[] = [];
+  t.mock.method(DatabaseSync.prototype, 'open', function(this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {
+    opened.push(this);
+    return Reflect.apply(open, this, args);
+  });
+  try {
+    openFresh(primary, oneMiB);
+    assert.equal(observation.observationDatabaseClosed, true);
+    observation.observationStorage();
+    const [originalPrimary, originalObserver] = opened;
+    assert.equal(opened.length, 2);
+    assert(originalPrimary?.isOpen);
+    assert(originalObserver?.isOpen);
+    primary.close();
+    assert.equal(originalPrimary.isOpen, false);
+    assert.equal(originalObserver.isOpen, true);
+    assert.equal(observation.observationDatabaseClosed, false);
+    observation.closeObservationStorage();
+    assert.equal(originalObserver.isOpen, false);
+    assert.equal(observation.observationDatabaseClosed, true);
+  } finally {
+    observation.closeObservationStorage();
+    primary.close();
+  }
+  scratch.passed();
+});
