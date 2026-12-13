@@ -1,0 +1,62 @@
+///|
+/// Observations retained by the admitted writer across seal attempts.
+pub(all) struct FileSealProgress {
+  staging_open : Bool
+  staging_present : Bool
+  final_present : Bool
+}
+
+///|
+/// Each step returns the original failure. The writer records acknowledged
+/// close, link, and unlink outcomes as they occur so a later attempt starts
+/// from the retained progress.
+pub(all) struct FileSealSteps[Issue] {
+  sync_staging : () -> Result[Unit, Issue]
+  check_staging_generation : () -> Result[Unit, Issue]
+  close_staging : () -> Result[Unit, Issue]
+  link_final_exclusive : () -> Result[Unit, Issue]
+  check_final_generation : () -> Result[Unit, Issue]
+  remove_owned_staging : () -> Result[Unit, Issue]
+  sync_parent : () -> Result[Unit, Issue]
+  recheck_final_generation : () -> Result[Unit, Issue]
+}
+
+///|
+/// Seal after writer admission and final-name validation. The caller must
+/// refuse an unconfirmed earlier close before entering and acknowledge the
+/// seal only after the final generation check succeeds.
+pub fn[Issue] seal_admitted_file(
+  progress : FileSealProgress,
+  staging_unavailable : Issue,
+  steps : FileSealSteps[Issue],
+) -> Result[Unit, Issue] {
+  if progress.staging_open {
+    if (steps.sync_staging)() is Err(issue) {
+      return Err(issue)
+    }
+    if (steps.check_staging_generation)() is Err(issue) {
+      return Err(issue)
+    }
+    if (steps.close_staging)() is Err(issue) {
+      return Err(issue)
+    }
+  }
+  if !progress.final_present {
+    guard progress.staging_present else { return Err(staging_unavailable) }
+    if (steps.link_final_exclusive)() is Err(issue) {
+      return Err(issue)
+    }
+  }
+  if (steps.check_final_generation)() is Err(issue) {
+    return Err(issue)
+  }
+  if progress.staging_present {
+    if (steps.remove_owned_staging)() is Err(issue) {
+      return Err(issue)
+    }
+  }
+  if (steps.sync_parent)() is Err(issue) {
+    return Err(issue)
+  }
+  (steps.recheck_final_generation)()
+}
