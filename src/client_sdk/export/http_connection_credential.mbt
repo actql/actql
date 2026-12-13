@@ -5,5 +5,8 @@ pub fn valid_http_connection_credential(
   connection_string : Bool,
 ) -> Bool {
   credential.is_string() &&
-  @client.valid_http_connection_credential(credential.as_text(), connection_string)
+  @client.valid_http_connection_credential(
+    credential.as_text(),
+    connection_string,
+  )
 }
