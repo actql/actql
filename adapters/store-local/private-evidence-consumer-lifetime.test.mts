@@ -7,11 +7,8 @@ import {syncBuiltinESMExports} from 'node:module';
 import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openLocalPublicationStore} from './publication-store.mjs';
 import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
-import {recoverCompletedEffectfulComputation} from
+import {admitCompletedEffectfulRecoveryRecord, recoverCompletedEffectfulComputation, withCaptureRecoveryResources} from
   '../host-common/completed-run-publication.mjs';
 import {prepareEffectCaptureResources} from '../host-node/effect-capture-resources.mjs';
 
@@ -28,30 +25,12 @@ type Mutable<Value> = {-readonly [Key in keyof Value]: Value[Key]};
 type MutableRecoveryOptions = {-readonly [Key in keyof Options]: Mutable<Options[Key]>};
 
 const cid = (text: string) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
-type PrivateEvidenceStore = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 type CaptureBody = string | ((authority: string) => string);
 const capacity = {capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 32,
   maxContractNodes: 4096, maxContractDepth: 64};
 async function fixture(t: TestContext, originalWire?: CaptureBody) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-consumer-'));
   const store = await openCombinedWorkspaceContent({directory, ...capacity}, {privateEvidence: true});
-  return saveCapture(t, directory, store, originalWire);
-}
-
-// A historical decoded capture also materializes schema files and its
-// separate Source holding. The remaining schema fixtures exercise that format.
-async function schemaFileFixture(t: TestContext, wire: string) {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-schema-'));
-  const store = await openLocalPublicationStore({directory, ...capacity,
-    storeAuthorityCid: cid('consumer authority'), privateEvidenceKey: Buffer.alloc(32, 7)},
-    createPublicationContractControlFixture());
-  return saveCapture(t, directory, store, wire);
-}
-
-async function saveCapture<Store extends Pick<PrivateEvidenceStore,
-    'storeAuthorityCid' | 'preparePrivateEvidence' | 'commitPhysicalHolding' | 'close'>>(
-  t: TestContext, directory: string, store: Store, originalWire?: CaptureBody,
-) {
   t.after(async () => {
     assert.equal(await store.close(), true);
     t.diagnostic(`Original fixture retained: ${directory}`);
@@ -150,68 +129,49 @@ test('funded private inverse preserves the Store refusal of nonvoid reservation 
 });
 
 for (const preparedProjection of [false,true]) {
-test('actual decoded capture retains SAME schema cleanup and reservation through failed release'+
+test('actual decoded capture keeps the original reservation through a failed consumer release'+
   (preparedProjection?' using prepared Source projection':''), async t => {
-  const capturedCid = cid('original capture'), captureCid = cid('zero payload capture');
-  const run = {name:'run_definition', identity:cid('original run'), wire:'original run'};
-  const body = {version:'actql-completed-effectful-capture/0.1',
-    store_authority_cid:cid('consumer authority'), run_definition:run.wire,
+  const capturedCid = cid('original capture');
+  const run = {name: 'run_definition', identityField: 'run_definition_cid',
+    identity: cid('original run'), wire: 'original run'};
+  const schema = {cid: cid('schema'), wire: 'original schema'};
+  const artifactWire = JSON.stringify({result_schema_cid: schema.cid});
+  const f = await fixture(t, authority => JSON.stringify({version:'actql-completed-effectful-capture/0.1',
+    store_authority_cid:authority, run_definition:run.wire,
     invocation:'invocation', definitions:[], artifacts:[], derivations:[], orderings:[], retentions:[],
     durable_bindings:[], result_schemas:[], manifest:'manifest', computation_receipt:'receipt',
     captured_run:'captured', preview:'preview', authoring_context:'authoring',
-    effect_source_artifacts:preparedProjection?[{member_index:0,artifact:'source artifact'}]:[],
-    connector_recovery:[], effect_dependency_payloads:[]};
-  const f = await schemaFileFixture(t, JSON.stringify(body));
-  await f.store.commitPhysicalHolding({version:'actql-local-physical-holding/0.1',
-    namespace:'effect-capture', holding_cid:captureCid, manifest_cid:capturedCid, objects:[]}, []);
-  const sourceCid=cid('original source holding'),sourceArtifactCid=cid('source artifact'),source={};
-  if(preparedProjection)await f.store.commitPhysicalHolding({version:'actql-local-physical-holding/0.1',
-    namespace:'effect-source',holding_cid:sourceCid,manifest_cid:sourceArtifactCid,objects:[]},[]);
-  let pending = true, releases = 0, retries = 0, retired = 0, resource!: ReturnType<typeof prepareEffectCaptureResources>, reserves = 0, completed = 0;
-  let begins = 0, admissions = 0, projections=0,chainChecked=false;
-  const recoveryEvents: string[] = [];
-  const original = new Error('original schema release');
-  const schema = {prepared:{status:() => ({pending}),
-    async release() {releases++; throw original;},
-    async retry() {retries++; pending = false; return {pending};}}};
-  const store = {...f.store,
-    async putPreparedResultSchema(wire: string, identity: string, definition: string) {
-      assert.equal(wire, 'original schema'); assert.equal(identity, cid('schema'));
-      assert.equal(definition, run.identity); return schema;
-    }};
+    effect_source_artifacts: preparedProjection ? [{member_index: 0, artifact: artifactWire, schema}] : [],
+    connector_recovery:[], effect_dependency_payloads:[]}));
+  const source = {};
+  let pending = true, releases = 0, retired = 0, resource!: ReturnType<typeof prepareEffectCaptureResources>, reserves = 0, completed = 0;
+  let begins = 0, admissions = 0, projections = 0, chainChecked = false;
+  const releaseFailure = new Error('original consumer release');
+  const holding = await f.store.inspectPhysicalHolding(f.holding);
+  assert.ok(holding);
   const control = {
     admit(name: string, wire: string) {
       assert.equal(begins, 1, 'same original begin must precede every admission');
-      admissions++; recoveryEvents.push('admit:' + name);
+      admissions++;
       return name === 'run_definition' ? run
-        : {name, wire, identity:name === 'captured_run' ? capturedCid : name==='effect_source_artifact'?sourceArtifactCid:cid(name)};
+        : {name, wire, identity:name === 'captured_run' ? capturedCid : cid(name)};
     },
     admitRunEvidence:() => ({}), admitEffectComputationPreview:() => ({}),
-    effectComputationCaptureHoldingCid:() => captureCid,
-    effectComputationRecordHoldingCid:() => f.holding,
     effectfulComputationEvidenceChainValid:() => {assert.equal(preparedProjection,false);chainChecked=true;return true;},
     ...(preparedProjection?{hasPreparedCapturedEffectRun:()=>true,
     prepareCapturedEffectSourceInventory(chain: {capturedRun: {identity: string}; invocation: {wire: string};
-      runDefinition: {identity: string}},_preview: unknown,sources: readonly {memberIndex: number}[],authority: string){
+      runDefinition: {identity: string}},_preview: unknown,
+      sources: readonly {memberIndex: number; schema: typeof schema; artifact: {wire: string}}[], authority: string) {
       assert.equal(begins,1);assert.equal(reserves,1);assert.equal(completed,0);
       assert.equal(chain.capturedRun.identity,capturedCid);assert.equal(chain.invocation.wire,'invocation');
       assert.equal(chain.runDefinition.identity,run.identity);chainChecked=true;
-      assert.equal(authority,store.storeAuthorityCid);assert.deepEqual(sources.map(value=>value.memberIndex),[0]);
+      assert.equal(authority,f.store.storeAuthorityCid);assert.deepEqual(sources.map(value=>value.memberIndex),[0]);
+      assert.deepEqual(sources[0].schema, schema);
+      assert.equal(sources[0].artifact.wire, artifactWire);
       projections++;return [source];
     }}:{}),
     capturedEffectSourceInventoryFromCaptureValid:() => {assert.equal(preparedProjection,false);return true;},
     admitCapturedEffectSourceFromCapture:assert.fail,
-    capturedEffectSourceHoldingCid:(actual: unknown)=>{assert.strictEqual(actual,source);return sourceCid;},
-    capturedEffectSourceArtifactCid:(actual: unknown)=>{assert.strictEqual(actual,source);return sourceArtifactCid;},
-    capturedEffectDependencyPayloadBindings:() => [],
-    capturedEffectDependencySchemas:() => [{wire:'original schema', cid:cid('schema')}],
-    publicationPreparedReleaseAction(index: number, _count: number, inspected: boolean, isPending: boolean, attempted: boolean) {
-      return index < 0 ? 'finished' : !inspected ? 'inspect' : isPending && !attempted ? 'release' : 'advance';
-    },
-    publicationCleanupOwnerAction(index: number, count: number, inspected: boolean, isPending: boolean, available: boolean, attempted: boolean) {
-      return index >= count ? 'finished' : !inspected ? 'inspect'
-        : isPending && available && !attempted ? 'retry' : 'advance';
-    },
     reserveEffectCaptureRecovery:assert.fail,
   };
   const originalDefinition = {}, recovery = {}, moon = {clientProgramPrepareInstalledEffectCaptureRecovery(
@@ -221,12 +181,12 @@ test('actual decoded capture retains SAME schema cleanup and reservation through
     assert.equal(this, moon); assert.equal(value, recovery);
     assert.equal(admissions, 0); assert.equal(reserves, 0);
     assert.equal(completed, 0); assert.equal(retired, 0);
-    begins++; recoveryEvents.push('begin'); return {$tag:1, _0:undefined};
+    begins++; return {$tag:1, _0:undefined};
   }, clientProgramReserveInstalledEffectCaptureRecovery(_value: unknown, bytes: number) {
     assert.equal(begins, 1);
     assert.equal(_value,recovery);assert.ok(bytes > 0); reserves++; return {$tag:1, _0:undefined};
   }, clientProgramReserveInstalledEffectCaptureDecoded(value: unknown, wire: string) {
-    assert.equal(value,recovery);assert.equal(wire, JSON.stringify(body)); return {$tag:1, _0:undefined};
+    assert.equal(value,recovery);assert.equal(wire, f.wire); return {$tag:1, _0:undefined};
   }, clientProgramCompleteInstalledEffectCaptureRecovery(value: unknown) {
     assert.equal(value,recovery);assert.equal(reserves,1);assert.equal(retired,0);
     completed++;return {$tag:1, _0:undefined};
@@ -240,22 +200,37 @@ test('actual decoded capture retains SAME schema cleanup and reservation through
     contractLimits:limits, managed:{value:{},prepared:{},request:{}, definitionOriginal:{definition:originalDefinition}}, assertCurrent() {},
     retain(originalView) {resource = originalView;}});
   assert.equal(resources, resource as unknown);
-  const recovered = await recoverCompletedEffectfulComputation({store: store as unknown as Options['store'],
-    control: control as unknown as Options['control'], runDefinition:run, contractLimits:limits}, resources);
-  assert.equal(recovered.storedResults.results.length, 0); assert.equal(reserves, 1); assert.equal(retired, 0);
+  const recovered = await withCaptureRecoveryResources(resources, (beforeRead, extent) =>
+    f.store.readPrivateEvidence(f.name, f.semantic, f.holding, (_plaintext, read) => {
+      assert.deepEqual(read.observedHolding(), holding);
+      const wire = read.releaseBytes();
+      resources.reserveDecoded(wire);
+      assert.equal(extent?.bytes, holding.objects[0].byte_count);
+      const maxWireBytes = Math.min(limits.maxWireBytes, Buffer.byteLength(wire));
+      const admitted = admitCompletedEffectfulRecoveryRecord(wire, f.store.storeAuthorityCid, run,
+        control as unknown as Options['control'], {...limits, maxWireBytes},
+        {manifestCid: holding.manifest_cid, resources});
+      resources.retainCleanup(() => {
+        releases++;
+        if (pending) throw releaseFailure;
+      });
+      return admitted;
+    }, beforeRead));
+  assert.equal(recovered.resultSchemas.length, 0); assert.equal(reserves, 1); assert.equal(retired, 0);
+  assert.deepEqual(recovered.sources.map(member => member.source), preparedProjection ? [source] : []);
+  if (preparedProjection) assert.strictEqual(recovered.sources[0].source, source);
   assert.equal(begins, 1); assert.ok(admissions > 0);
-  assert.deepEqual(recoveryEvents.slice(0, 2), ['begin', 'admit:run_definition']);
   assert.equal(completed,1);
-  await assert.rejects(resources.close(), error => (error as ErrorFacts).cleanupPending === true && (error as ErrorFacts).cleanupHandle.status().pending);
+  await assert.rejects(resources.close(), error => error === releaseFailure);
   assert.equal(releases, 1); assert.equal(retired, 0);
-  assert.equal(await resources.close(), true); assert.equal(retries, 1); assert.equal(retired, 1);
-  assert.equal(await resources.close(), true); assert.equal(releases, 1); assert.equal(retries, 1);
+  pending = false;
+  assert.equal(await resources.close(), true); assert.equal(releases, 2); assert.equal(retired, 1);
+  assert.equal(await resources.close(), true); assert.equal(releases, 2);
   assert.equal(completed,1);
   assert.equal(begins,1, 'cleanup must not re-enter admission or reserve another peak');
   assert.equal(projections,preparedProjection?1:0);
   assert(chainChecked);
-  assert.notEqual(await f.store.inspectPhysicalHolding(f.holding), undefined);
-  assert.notEqual(await f.store.inspectPhysicalHolding(captureCid), undefined);
+  assert.deepEqual(await f.store.inspectPhysicalHolding(f.holding), holding);
 });
 }
 
