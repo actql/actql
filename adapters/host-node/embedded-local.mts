@@ -9222,7 +9222,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             // Retry the first page after draining local Runs, then spend one
             // more page at the live sweep's cursor (or at the next fresh page).
             const next = await retireEffectSourcePage('', drainedOwner);
-            const after = effectRetirementAfter ?? next;
+            const after = effectRetirementAfter || next;
             if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
             const nextCapture = await retireEffectCapturePage('', drainedOwner);
             const captureAfter = effectCaptureRetirementAfter || nextCapture;
