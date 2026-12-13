@@ -291,7 +291,45 @@ static void actql_replace_bounded_errno_error(
   free(*target); *target = copy;
 }
 
+#define ACTQL_NATIVE_ROOT_RECLAIM
 #include "filesystem_reclaim.inc"
+#undef ACTQL_NATIVE_ROOT_RECLAIM
+
+int32_t actql_native_filesystem_stat_reclaim_name_once(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t name,
+  uint64_t *observation
+) {
+  struct stat status;
+  if (fstatat(root->fd, (const char *)name, &status, AT_SYMLINK_NOFOLLOW) != 0)
+    return errno;
+  observation[0] = S_ISREG(status.st_mode);
+  observation[1] = (uint64_t)status.st_dev;
+  observation[2] = (uint64_t)status.st_ino;
+  observation[3] = (uint64_t)status.st_size;
+  return 0;
+}
+
+int32_t actql_native_filesystem_unlink_reclaim_name_once(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t name
+) {
+  return unlinkat(root->fd, (const char *)name, 0) == 0 ? 0 : errno;
+}
+
+void actql_native_filesystem_record_reclaim_error(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t operation,
+  int32_t error
+) {
+  if (error == 0) {
+    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+      (const char *)operation);
+  } else {
+    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+      (const char *)operation, error);
+  }
+}
 
 MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_sync_root_once(
   actql_native_filesystem_root *root

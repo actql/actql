@@ -7,6 +7,7 @@ import {
 #cfg(target="native")
 import {
   "actql/actql/physical_operations",
+  "actql/actql/physical_operations/file_reclamation",
 }
 
 import {
@@ -21,6 +22,8 @@ options(
     "writer_custody_native_wbtest.mbt": [ "native" ],
     "writer_custody_unsupported_wbtest.mbt": [ "not", "native" ],
     "filesystem_native.mbt": [ "native" ],
+    "file_reclamation_native.mbt": [ "native" ],
+    "file_reclamation_native_wbtest.mbt": [ "native" ],
     "writer_cleanup_native.mbt": [ "native" ],
     "ordinary_file_native.mbt": [ "native" ],
     "ordinary_file_unsupported.mbt": [ "not", "native" ],
