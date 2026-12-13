@@ -220,8 +220,9 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
 type Failure = Readonly<{cause?: unknown; code?: unknown; message?: unknown;
   cleanupPending?: boolean; cleanupHandle?: FailureHandle}>;
 type Step = (name: string, detail: unknown) => unknown;
-type JournalPort = Stop['journal'] & NonNullable<CleanupPorts['journal']> & DebugJournal & Pick<Journal,
-  'reservePhysicalStart' | 'sourceOperationConfigured' | 'originalSubmittedIntent'>;
+type JournalPort = Stop['journal'] & DebugJournal & Pick<Journal,
+  'reservePhysicalStart' | 'sourceOperationConfigured' | 'originalSubmittedIntent' |
+  'markPreDispatchFailure' | 'publishRunState'>;
 type CheckpointPort = NonNullable<Stop['checkpoints']> & NonNullable<CleanupPorts['checkpoints']> & Readonly<{
   heldOrigin(requestId: string): unknown;
   acquisitionAccess(requestId: string, access: SourceAccess | undefined, scope?: unknown): SourceAccess | undefined;
@@ -251,6 +252,7 @@ type RunContent = ((facts: PhysicalDispatch & Readonly<{acquiredContent?: unknow
   NonNullable<KeyedPorts['runContent']> & {prepareKeyedLedger?: PrepareLedger; prepareAcquiredLedger?: PrepareLedger;
     prepareOrdinaryAcquiredLedger?: PrepareLedger};
 type Control = Parameters<Journal['reservePhysicalStart']>[3] & Stop['control'] & CleanupPorts['control'] &
+  Parameters<Journal['publishRunState']>[3] &
   Omit<KeyedPorts['control'], 'takeSourceEvidenceOriginal'> & Direct['control'] & Logical[1] &
   Parameters<Journal['readRetainedRelationSample']>[3] &
   Pick<PublicationControl, 'checkClientRelationSampleProfile' | 'reserveClientRelationSampleStart' | 'acknowledgeClientRelationSampleStart'> &
@@ -263,6 +265,7 @@ type Values = KeyedPorts['values'];
 type Setup = Parameters<Published>[0];
 type Moon = Omit<Parameters<Journal['reservePhysicalStart']>[2], 'clientProgramAcquisitionCount'> &
   Parameters<Journal['originalSubmittedIntent']>[2] & Stop['moon'] & CleanupPorts['moon'] &
+  Parameters<Journal['publishRunState']>[2] &
   KeyedPorts['moon'] & Direct['moon'] & Logical[0] &
   Parameters<typeof retainDispatchPreparationHost>[1] & Readonly<{
     clientProgramAcquisitionCount(prepared: unknown): number;
