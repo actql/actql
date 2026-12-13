@@ -1113,6 +1113,110 @@ test(`durable lifetime preparation ${kind} retains ${afterCommit ? 'committed' :
 });
 }
 
+test('owned physical quota lifetime seals only its bounded final changes', t => {
+  let armed = false, commits = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    if (armed && sql === 'COMMIT') commits++;
+    return Reflect.apply(exec, this, [sql]);
+  });
+  const {open} = combinedPhysicalFixture(t);
+  const lifetime = open('fresh');
+  const {rows: index} = lifetime;
+  const first = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+  const second = {...first, cid: 'sha256:' + '2'.repeat(64), inode: '3'};
+  index.beginPhysicalObjectLifetime();
+  index.recordPhysicalObjects([first]);
+  armed = true;
+  index.stagePhysicalObjects([second]);
+  index.recordPhysicalObjects([second]);
+  assert.deepEqual(index.pendingPhysicalObjects(), []);
+  index.removePhysicalObjects([second]);
+  const replacement = {...first, inode: '4'};
+  index.removePhysicalObjects([first]);
+  index.recordPhysicalObjects([replacement]);
+  assert.throws(() => index.removePhysicalObjects([first]), {code: 'PublicationObjectAccountingMismatch'});
+  assert.equal(index.physicalObjectUsage().bytes, 13);
+  assert.equal(commits, 0);
+  lifetime.seal();
+  lifetime.close();
+  assert.equal(commits, 1);
+  armed = false;
+  const {rows: cold} = open('existing');
+  assert.equal(cold.physicalObjectRecoveryRequired(), false);
+  assert.deepEqual(cold.physicalObject(first.cid), replacement);
+  assert.equal(cold.physicalObject(second.cid), undefined);
+  assert.equal(cold.physicalObjectUsage().objects, 1);
+});
+
+for (const afterCommit of [false, true]) {
+  test(`owned physical quota seal keeps its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, t => {
+    let armed = false, lost = false;
+    const exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (armed && !lost && sql === 'COMMIT') {
+        lost = true;
+        if (afterCommit) Reflect.apply(exec, this, [sql]);
+        throw Object.assign(new Error('lost original quota seal reply'), {code: 'EIO'});
+      }
+      return Reflect.apply(exec, this, [sql]);
+    });
+    const {open} = combinedPhysicalFixture(t);
+    const lifetime = open('fresh');
+    const {rows: index} = lifetime;
+    index.beginPhysicalObjectLifetime();
+    const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+    index.recordPhysicalObjects([original]);
+    armed = true;
+    assert.throws(lifetime.seal,
+      error => error instanceof Error && 'outcome' in error && error.outcome === 'unknown');
+    assert(lost);
+    assert.throws(() => index.recordPhysicalObjects([{...original, inode: '3'}]),
+      {code: 'DeliveryAttemptIndexCleanupPending'});
+    lifetime.seal();
+    lifetime.close();
+    armed = false;
+    const {rows: cold} = open('existing');
+    assert.equal(cold.physicalObjectRecoveryRequired(), false);
+    assert.deepEqual(cold.physicalObject(original.cid), original);
+    assert.equal(cold.physicalObjectUsage().bytes, 13);
+  });
+}
+
+for (const [damage, sql, expected] of [
+  ['header', 'PRAGMA user_version=2', 'DeliveryAttemptIndexUnavailable'],
+  ['table', 'PRAGMA user_version=1; DROP TABLE physical_objects', 'UnknownSqliteJournalFormat'],
+  ['counter', 'PRAGMA user_version=1; DELETE FROM physical_object_usage', 'DeliveryAttemptIndexUnavailable'],
+]) {
+  test(`unclean physical quota refuses adopted ${damage} loss without recreating coverage`, t => {
+    const {open, path} = combinedPhysicalFixture(t);
+    open('fresh').close();
+    const damaged = new DatabaseSync(path);
+    try { damaged.exec(sql); } finally { damaged.close(); }
+    const bytes = readFileSync(path);
+    // The publisher checks usage before listing or reconciling objects.
+    assert.throws(() => open('existing').rows.physicalObjectUsage(), {code: expected});
+    assert.deepEqual(readFileSync(path), bytes);
+  });
+}
+
+for (const [missing, sql, expected] of [
+  ['physical_objects', 'DROP TABLE physical_objects', 'UnknownSqliteJournalFormat'],
+  ['physical_object_usage', 'DROP TABLE physical_object_usage', 'UnknownSqliteJournalFormat'],
+  ['physical_object_preparations', 'DROP TABLE physical_object_preparations', 'UnknownSqliteJournalFormat'],
+  ['singleton', 'DELETE FROM physical_object_usage', 'DeliveryAttemptIndexUnavailable'],
+]) {
+  test(`physical object accounting refuses missing adopted ${missing}`, t => {
+    const {open, path} = combinedPhysicalFixture(t);
+    open('fresh').close();
+    const damaged = new DatabaseSync(path);
+    try { damaged.exec(sql); } finally { damaged.close(); }
+    const bytes = readFileSync(path);
+    assert.throws(() => open('existing').rows.physicalObjectUsage(), {code: expected});
+    assert.deepEqual(readFileSync(path), bytes);
+  });
+}
+
 test('the selected primary bootstraps and reopens Run and Publication rows in one file', t => {
   const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-primary-'));
   const path = join(directory, 'client-requests.sqlite3');
