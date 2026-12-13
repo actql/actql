@@ -21,6 +21,7 @@ test('public cancellation status retains the same original Run and accepted revi
     cancellation_requested: true,
     physical_stop: 'unknown',
   });
+  assert.equal(current.control.revision, accepted.cancellation.revision);
   assert.deepEqual((await f.execution.status()).control, current.control);
   assert.deepEqual(f.stored(), [{...f.before[0], revision: current.control.revision,
     cancellation_requested: 1}]);

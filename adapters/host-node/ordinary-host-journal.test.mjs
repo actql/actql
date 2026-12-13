@@ -63,14 +63,19 @@ test('installed Journal commits its original records before one directory acknow
   const openAndClose = async () => {const host = await open({stateDir: root}); await host.close();};
   assert.equal(await withStateDirectorySync(state, openAndClose, () => {original = readback();}), 1);
   const issuance = ({namespace, record_key}) => namespace === 'client_submission_epoch' && record_key === 'authority';
+  const startupPending = ({namespace, record_key}) => namespace === 'client_content_evidence_startup' && record_key === 'pending';
+  const originalRecords = original.filter(record => !issuance(record) && !startupPending(record));
   const originalAuthority = original.filter(issuance);
   assert.equal(originalAuthority.length, 1);
+  assert.equal(original.filter(startupPending).length, 1);
   const afterFreshOpen = readback();
-  assert.deepEqual(afterFreshOpen.filter(record => !issuance(record)), original.filter(record => !issuance(record)));
+  assert.equal(afterFreshOpen.filter(startupPending).length, 0);
+  assert.deepEqual(afterFreshOpen.filter(record => !issuance(record)), originalRecords);
   assert.equal(afterFreshOpen.find(issuance).revision, originalAuthority[0].revision + 1);
   assert.equal(await withStateDirectorySync(state, openAndClose), 0);
   const afterColdOpen = readback();
-  assert.deepEqual(afterColdOpen.filter(record => !issuance(record)), original.filter(record => !issuance(record)));
+  assert.equal(afterColdOpen.filter(startupPending).length, 0);
+  assert.deepEqual(afterColdOpen.filter(record => !issuance(record)), originalRecords);
   assert.equal(afterColdOpen.find(issuance).revision, afterFreshOpen.find(issuance).revision + 1);
 });
 
