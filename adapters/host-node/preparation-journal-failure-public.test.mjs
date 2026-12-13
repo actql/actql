@@ -617,92 +617,222 @@ for (const loss of ['before-publication', 'after-publication']) {
   });
 }
 
-test('ordinary Local observes the retained Result clock floor without opening a delivery', async t => {
-  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-floor-'));
+function publicationClockRows(stateDir) {
+  const database = new DatabaseSync(storePath(stateDir), {readOnly: true});
+  try {
+    return database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'").all();
+  } finally { database.close(); }
+}
+
+test('ordinary Local advances the same Result clock in order and refuses regressions', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-order-'));
   let client;
   t.after(async () => {
     try { await client?.close(); }
     finally { await rm(stateDir, {recursive: true, force: true}); }
   });
-
   client = await open({stateDir});
   const run = await client.start(program(9));
-  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
-  assert.equal((await run.result('answer').describe()).resultName, 'answer');
-  assert.equal((await run.status()).result_availability.answer.state, 'available');
-  await client.close();
-
-  const database = new DatabaseSync(storePath(stateDir));
-  const future = Buffer.from('2099-01-01T00:00:00.000Z');
-  let clock;
-  try {
-    const clocks = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'").all();
+  const completed = await run.wait({signal: AbortSignal.timeout(15000)});
+  assert.equal(completed.status, 'succeeded');
+  const start = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: start});
+  const result = run.result('answer');
+  let originalKey;
+  for (const {at, revision, available, requests = 1} of [
+    {at: 0, revision: 0, available: true},
+    {at: 20, revision: 1, available: true, requests: 2},
+    {at: 10, revision: 1, available: false},
+    {at: 20, revision: 1, available: true},
+    {at: 30, revision: 2, available: true},
+  ]) {
+    t.mock.timers.setTime(start + at);
+    if (available) {
+      const descriptions = await Promise.all(Array.from({length: requests}, () => result.describe()));
+      assert.deepEqual(descriptions.map(description => description.resultName), Array(requests).fill('answer'));
+    } else {
+      await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+    }
+    const clocks = publicationClockRows(stateDir);
     assert.equal(clocks.length, 1);
-    clock = clocks[0];
-    assert.equal(clock.revision, 0);
-    assert.match(Buffer.from(clock.body).toString('utf8'), /^\d{4}-\d{2}-\d{2}T/u);
-    assert.equal(database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?")
-      .run(future, clock.record_key).changes, 1);
-  } finally { database.close(); }
-
-  client = await open({stateDir});
-  const reopened = await client.attach(run.ref);
-  const state = await reopened.status();
-  assert.equal(state.status, 'succeeded');
-  assert.equal(state.result_availability.answer.state, 'unknown');
-  assert.equal(state.result_availability.answer.reason, 'clock_uncertain');
-  const {observed_at: firstObservation, ...availability} = state.result_availability.answer;
-  const {observed_at: secondObservation, ...repeated} = (await reopened.status()).result_availability.answer;
-  assert.deepEqual(repeated, availability);
-  assert.ok(Date.parse(secondObservation) >= Date.parse(firstObservation));
-  assert.ok(Date.parse(secondObservation) < Date.parse(future.toString('utf8')));
+    const [clock] = clocks;
+    originalKey ??= clock.record_key;
+    assert.equal(clock.record_key, originalKey);
+    assert.equal(clock.revision, revision);
+    assert.equal(Buffer.from(clock.body).toString('utf8'),
+      new Date(start + (available ? at : 20)).toISOString());
+  }
   await client.close();
-
-  const persisted = new DatabaseSync(storePath(stateDir), {readOnly: true});
-  try {
-    const stored = persisted.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'trusted_clock' AND record_key = ?")
-      .get(clock.record_key);
-    assert.equal(stored.revision, clock.revision);
-    assert.deepEqual(Buffer.from(stored.body), future);
-    const attempts = persisted.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'delivery_attempt'").get();
-    assert.equal(attempts.count, 0);
-  } finally { persisted.close(); }
+  client = await open({stateDir});
+  const retained = await client.attach(run.ref);
+  assert.equal((await retained.status()).run_id, completed.run_id);
+  t.mock.timers.setTime(start + 20);
+  await assert.rejects(retained.result('answer').describe(), {code: 'ClientHostFailure'});
+  assert.deepEqual(publicationClockRows(stateDir).map(row =>
+    [row.record_key, row.revision, Buffer.from(row.body).toString('utf8')]),
+  [[originalKey, 2, new Date(start + 30).toISOString()]]);
   assertSourceRuntimeReceiptCurrent(coherence);
 });
 
-for (const applied of [false, true]) {
-  test(`ordinary Local observes manifest use when its COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
-    const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-manifest-use-reply-'));
-    const prepare = DatabaseSync.prototype.prepare;
-    const execute = DatabaseSync.prototype.exec;
-    const runStatement = StatementSync.prototype.run;
-    const inserts = new WeakMap();
-    const staged = new WeakSet();
-    let client, writes = 0, faults = 0;
+for (const [condition, refusedBody] of [
+  ['future floor', Buffer.from('2099-01-01T00:00:00.000Z')],
+  ['damaged record', Buffer.of(0xff)],
+]) {
+  test(`ordinary Local keeps an unreadable Result clock (${condition}) without opening a delivery`, async t => {
+    const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-floor-'));
+    let client;
     t.after(async () => {
       try { await client?.close(); }
       finally { await rm(stateDir, {recursive: true, force: true}); }
     });
-    t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
-      const statement = Reflect.apply(prepare, this, [sql]);
-      if (sql === localSqliteFormat.insertRecord) inserts.set(statement, this);
-      return statement;
+
+    client = await open({stateDir});
+    const run = await client.start(program(9));
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    assert.equal((await run.result('answer').describe()).resultName, 'answer');
+    assert.equal((await run.status()).result_availability.answer.state, 'available');
+    await client.close();
+
+    const database = new DatabaseSync(storePath(stateDir));
+    let clock;
+    try {
+      const clocks = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'").all();
+      assert.equal(clocks.length, 1);
+      clock = clocks[0];
+      assert.equal(clock.revision, 0);
+      assert.match(Buffer.from(clock.body).toString('utf8'), /^\d{4}-\d{2}-\d{2}T/u);
+      assert.equal(database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?")
+        .run(refusedBody, clock.record_key).changes, 1);
+    } finally { database.close(); }
+
+    client = await open({stateDir});
+    const reopened = await client.attach(run.ref);
+    const state = await reopened.status();
+    assert.equal(state.status, 'succeeded');
+    assert.equal(state.result_availability.answer.state, 'unknown');
+    assert.equal(state.result_availability.answer.reason, 'clock_uncertain');
+    const {observed_at: firstObservation, ...availability} = state.result_availability.answer;
+    const {observed_at: secondObservation, ...repeated} = (await reopened.status()).result_availability.answer;
+    assert.deepEqual(repeated, availability);
+    assert.ok(Date.parse(secondObservation) >= Date.parse(firstObservation));
+    if (condition === 'future floor') {
+      assert.ok(Date.parse(secondObservation) < Date.parse(refusedBody.toString('utf8')));
+    }
+    await assert.rejects(reopened.result('answer').describe(), {code: 'ClientHostFailure'});
+    await client.close();
+
+    const persisted = new DatabaseSync(storePath(stateDir), {readOnly: true});
+    try {
+      const stored = persisted.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'trusted_clock' AND record_key = ?")
+        .get(clock.record_key);
+      assert.equal(stored.revision, clock.revision);
+      assert.deepEqual(Buffer.from(stored.body), refusedBody);
+      const attempts = persisted.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'delivery_attempt'").get();
+      assert.equal(attempts.count, 0);
+    } finally { persisted.close(); }
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
+
+function loseOriginalRecordCommit(t, stateDir, namespace, applied, armed = () => true) {
+  const {prepare, exec} = DatabaseSync.prototype;
+  const runStatement = StatementSync.prototype.run;
+  const inserts = new WeakMap();
+  const staged = new WeakSet();
+  let writes = 0, faults = 0;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const statement = Reflect.apply(prepare, this, [sql]);
+    if (this.location() === storePath(stateDir) &&
+        (sql === localSqliteFormat.insertRecord || sql === localSqliteFormat.insertRecordIfAbsent ||
+          sql === localSqliteFormat.replaceRecord)) {
+      inserts.set(statement, this);
+    }
+    return statement;
+  });
+  t.mock.method(StatementSync.prototype, 'run', function (...args) {
+    const result = Reflect.apply(runStatement, this, args);
+    const database = inserts.get(this);
+    if (armed() && database !== undefined && (args[0]?.['?1'] ?? args[0]) === namespace &&
+        Number(result.changes) === 1) {
+      writes++;
+      staged.add(database);
+    }
+    return result;
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    if (sql !== 'COMMIT' || !staged.delete(this) || faults !== 0) return Reflect.apply(exec, this, [sql]);
+    if (applied) Reflect.apply(exec, this, [sql]);
+    faults++;
+    throw new Error(`test lost the original ${namespace} COMMIT reply`);
+  });
+  return () => ({writes, faults});
+}
+
+for (const applied of [false, true]) {
+  test(`ordinary Local refuses a Result description when its clock COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
+    const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-reply-'));
+    let client, armed = false;
+    const observe = loseOriginalRecordCommit(t, stateDir, 'trusted_clock', applied, () => armed);
+    t.after(async () => {
+      try { await client?.close(); }
+      finally { await rm(stateDir, {recursive: true, force: true}); }
     });
-    t.mock.method(StatementSync.prototype, 'run', function (...args) {
-      const result = Reflect.apply(runStatement, this, args);
-      const database = inserts.get(this);
-      if (database !== undefined && (args[0]?.['?1'] ?? args[0]) === 'manifest_read_grant_use' &&
-          Number(result.changes) === 1) {
-        writes++;
-        staged.add(database);
-      }
-      return result;
-    });
-    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-      if (sql !== 'COMMIT' || !staged.delete(this) || faults !== 0) return Reflect.apply(execute, this, [sql]);
-      if (applied) Reflect.apply(execute, this, [sql]);
-      faults++;
-      throw new Error('test lost the original manifest use COMMIT reply');
+
+    client = await open({stateDir});
+    const run = await client.start(program(9));
+    const completed = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(completed.status, 'succeeded');
+    const start = Date.now();
+    t.mock.timers.enable({apis: ['Date'], now: start});
+    assert.equal((await run.result('answer').describe()).resultName, 'answer');
+    const original = publicationClockRows(stateDir);
+    assert.equal(original.length, 1);
+    armed = true;
+    t.mock.timers.setTime(start + 20);
+    await assert.rejects(run.result('answer').describe(), {code: 'ClientHostFailure'});
+    armed = false;
+    assert.deepEqual(observe(), {writes: 1, faults: 1});
+    await client.close();
+
+    const publication = new DatabaseSync(storePath(stateDir), {readOnly: true});
+    try {
+      const clocks = publication.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'").all();
+      assert.equal(clocks.length, 1);
+      assert.equal(clocks[0].record_key, original[0].record_key);
+      assert.equal(clocks[0].revision, original[0].revision + (applied ? 1 : 0));
+      assert.equal(Buffer.from(clocks[0].body).toString('utf8'), new Date(start + (applied ? 20 : 0)).toISOString());
+      assert.equal(publication.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'manifest_read_grant_use'").get().count, 1);
+      assert.equal(publication.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'delivery_attempt'").get().count, 0);
+    } finally { publication.close(); }
+
+    client = await open({stateDir});
+    const retained = await client.attach(run.ref);
+    assert.equal((await retained.status()).run_id, completed.run_id);
+    t.mock.timers.setTime(start + 30);
+    assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+    const recovered = new DatabaseSync(storePath(stateDir), {readOnly: true});
+    try {
+      const clocks = recovered.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'").all();
+      assert.equal(clocks.length, 1);
+      const manifestUses = recovered.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'manifest_read_grant_use'").get();
+      assert.equal(manifestUses.count, 2);
+      assert.equal(clocks[0].record_key, original[0].record_key);
+      assert.equal(clocks[0].revision, original[0].revision + (applied ? 2 : 1));
+      assert.equal(Buffer.from(clocks[0].body).toString('utf8'), new Date(start + 30).toISOString());
+    } finally { recovered.close(); }
+    assert.equal(observe().faults, 1);
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
+
+for (const applied of [false, true]) {
+  test(`ordinary Local observes manifest use when its COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
+    const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-manifest-use-reply-'));
+    const observe = loseOriginalRecordCommit(t, stateDir, 'manifest_read_grant_use', applied);
+    let client;
+    t.after(async () => {
+      try { await client?.close(); }
+      finally { await rm(stateDir, {recursive: true, force: true}); }
     });
 
     client = await open({stateDir});
@@ -711,7 +841,7 @@ for (const applied of [false, true]) {
     const description = run.result('answer').describe();
     if (applied) assert.equal((await description).resultName, 'answer');
     else await assert.rejects(description, {code: 'ClientHostFailure'});
-    assert.deepEqual({writes, faults}, {writes: 1, faults: 1});
+    assert.deepEqual(observe(), {writes: 1, faults: 1});
 
     const publication = new DatabaseSync(storePath(stateDir), {readOnly: true});
     try {

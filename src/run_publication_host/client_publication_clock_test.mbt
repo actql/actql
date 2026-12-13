@@ -1,5 +1,9 @@
 ///|
 test "stored publication clocks use the same strict UTF-8 on every target" {
+  assert_true(
+    @run_publication_host.admit_client_publication_clock_sample("invalid")
+    is None,
+  )
   guard @run_publication_host.admit_client_publication_clock_sample(
       "2026-12-04T00:00:00.000Z",
     )
