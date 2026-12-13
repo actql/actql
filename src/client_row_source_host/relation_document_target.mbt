@@ -68,6 +68,7 @@ pub struct RelationTargetDocument {
   priv writable_fields : Array[String]
   priv row_array : @decode.Cursor
   priv rows : Array[Array[@admitted.CheckedValue]]
+  priv identities : Map[RelationTargetIdentity, Int32]
   priv limits : RowPageLimits
   priv usage : @decode.AdmissionUsage
 }
@@ -623,6 +624,7 @@ fn project_relation_target_document_selected(
       max_text_bytes: limits.max_bytes,
     }
     let rows : Array[Array[@admitted.CheckedValue]] = []
+    let identities : Map[RelationTargetIdentity, Int32] = Map([])
     for index in 0..<row_count {
       let cursor = @decode.element_at(row_array, index).unwrap()
       let object = @decode.closed_object(cursor, columns).unwrap_or_else(() => {
@@ -642,13 +644,18 @@ fn project_relation_target_document_selected(
         }
         row.push(value)
       }
-      for previous in rows {
-        if relation_target_rows_share_identity(
-            identity_index, ordered_positions, previous, row, work,
-          ) {
-          raise RelationDocumentStop(InvalidPage)
-        }
+      let identity = match ordered_positions {
+        None => relation_target_identity_part(row[identity_index], work)
+        Some(positions) =>
+          OrderedIdentity(
+            positions.map(position => {
+              relation_target_identity_part(row[position], work)
+            }),
+          )
       }
+      identities.update_or_default(identity, index, _ => {
+        raise RelationDocumentStop(InvalidPage)
+      })
       rows.push(row)
     }
     let document : RelationTargetDocument = {
@@ -668,6 +675,7 @@ fn project_relation_target_document_selected(
       writable_fields: writable,
       row_array,
       rows,
+      identities,
       limits,
       usage,
     }
@@ -711,52 +719,29 @@ fn relation_target_identity_matches_path(
 }
 
 ///|
-fn relation_target_key_cell_matches(
-  left : @admitted.CheckedValue,
-  right : @admitted.CheckedValue,
-  work : Ref[Int32],
-) -> Bool raise RelationDocumentStop {
-  relation_document_work(work, 1)
-  if (left.value, right.value) is (@admitted.Text(a), @admitted.Text(b)) {
-    relation_document_work(work, a.length())
-    relation_document_work(work, b.length())
-  }
-  match @admitted.compare_key_values(left, right) {
-    Ok(order) => order == 0
-    Err(_) => raise RelationDocumentStop(InvalidInputSchema)
-  }
+// Ordered File keys admit only non-null Text and Signed64. Keep the admitted
+// values and tuple boundaries so numeric spelling and separator characters
+// cannot affect equality. The map owns its tuple arrays.
+#derive(Eq, Hash)
+priv enum RelationTargetIdentity {
+  TextIdentity(String)
+  SignedIdentity(Int64)
+  OrderedIdentity(Array[RelationTargetIdentity])
 }
 
 ///|
-fn relation_target_rows_share_identity(
-  identity_index : Int32,
-  ordered_positions : Array[Int32]?,
-  left : Array[@admitted.CheckedValue],
-  right : Array[@admitted.CheckedValue],
+fn relation_target_identity_part(
+  value : @admitted.CheckedValue,
   work : Ref[Int32],
-) -> Bool raise RelationDocumentStop {
-  match ordered_positions {
-    None => {
-      guard (left[identity_index].value, right[identity_index].value)
-        is (@admitted.Text(a), @admitted.Text(b)) else {
-        raise RelationDocumentStop(InvalidInputSchema)
-      }
-      relation_document_work(work, a.length())
-      relation_document_work(work, b.length())
-      a == b
+) -> RelationTargetIdentity raise RelationDocumentStop {
+  relation_document_work(work, 1)
+  match value.value {
+    @admitted.Text(text) => {
+      relation_document_work(work, text.length())
+      TextIdentity(text)
     }
-    Some(positions) => {
-      for position in positions {
-        if !relation_target_key_cell_matches(
-            left[position],
-            right[position],
-            work,
-          ) {
-          return false
-        }
-      }
-      true
-    }
+    @admitted.Signed64(number) => SignedIdentity(number)
+    _ => raise RelationDocumentStop(InvalidInputSchema)
   }
 }
 
@@ -834,12 +819,7 @@ pub fn observe_relation_target(
   if position < 0 {
     return Err(InvalidInputSchema)
   }
-  let index = document.rows
-    .search_by(row => {
-      row[position].value is @admitted.Text(value) && value == identity
-    })
-    .unwrap_or_else(() => -1)
-  if index < 0 {
+  guard document.identities.get(TextIdentity(identity)) is Some(index) else {
     return Err(InvalidPage)
   }
   relation_target_observation(document, index, before_document~)
@@ -1023,7 +1003,7 @@ pub fn admit_relation_target_key_wire(
 }
 
 ///|
-/// Prove absence only after completing the original bounded comparison.
+/// Prove absence against the original projection's complete identity index.
 /// A foreign layout, retired document, exhausted work, or failed row
 /// observation remains an error and cannot be treated as a missing target.
 pub fn find_relation_target_with_key(
@@ -1056,23 +1036,10 @@ fn find_relation_target_index_with_key(
   }
   try {
     let work = document.backing.work
-    for index, row in document.rows {
-      let mut matches = true
-      for ordinal, position in positions {
-        if !relation_target_key_cell_matches(
-            row[position],
-            key.checked[ordinal],
-            work,
-          ) {
-          matches = false
-          break
-        }
-      }
-      if matches {
-        return Ok(Some(index))
-      }
-    }
-    Ok(None)
+    let identity = OrderedIdentity(
+      key.checked.map(value => relation_target_identity_part(value, work)),
+    )
+    Ok(document.identities.get(identity))
   } catch {
     RelationDocumentStop(issue) => Err(issue)
   }
@@ -1220,8 +1187,8 @@ pub fn prepare_relation_target_insert(
 
 ///|
 /// Prepare the insert side of UPSERT from the locked original document.
-/// The checked tuple supplies all key columns. Projection and a complete
-/// typed search must both succeed before this constructor can append a row.
+/// The checked tuple supplies all key columns. A complete projection and
+/// an absent identity are required before this constructor can append a row.
 pub fn prepare_relation_target_insert_with_key(
   backing : RelationDocument,
   prepared : RelationDocumentPreparedKey,
@@ -1359,15 +1326,8 @@ fn prepare_relation_target_insert_row(
             raise RelationDocumentStop(Value(name))
           },
         )
-        for row in document.rows {
-          guard row[index].value is @admitted.Text(previous) else {
-            raise RelationDocumentStop(InvalidInputSchema)
-          }
-          relation_document_work(work, previous.length())
-          relation_document_work(work, identity.length())
-          if previous == identity {
-            raise RelationDocumentStop(InvalidPage)
-          }
+        if document.identities.contains(TextIdentity(identity)) {
+          raise RelationDocumentStop(InvalidPage)
         }
         key
       } else {

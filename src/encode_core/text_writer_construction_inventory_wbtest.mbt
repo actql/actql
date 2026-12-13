@@ -121,7 +121,7 @@ test "wide ordered values retain literal unordered keys and identical text hash 
   for frame in text.frames {
     match frame {
       ObjectKey(_, map) | ObjectValue(map) => keys += map.length()
-      OrderedObjectKey(_, _) | OrderedObjectValue(_, _) => ordered += 1
+      OrderedObject(_) => ordered += 1
       _ => ()
     }
   }
