@@ -809,6 +809,7 @@ test('a normalization-distinct GitHub comment is refused at physical claim admis
   const {execution, state} = await submitted(setup, first, 'comment-physical-body',
     [{node_id: 'I_7', comment: body}]);
   assert.equal(state.status, 'waiting_checkpoint');
+  await approvedAndStopped(setup, first, execution, requireGithubCommentPreview(state));
 
   const credentialUses = () => {
     const journal = new DatabaseSync(join(setup.hostRoot, '..', 'credential-journal',
@@ -883,7 +884,6 @@ test('a normalization-distinct GitHub comment is refused at physical claim admis
     return sent;
   };
   try {
-    await approvedAndStopped(setup, first, execution, requireGithubCommentPreview(state));
     const {state: completed} = await resumed(setup, execution);
     assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
     assert.equal(refused, 1);
