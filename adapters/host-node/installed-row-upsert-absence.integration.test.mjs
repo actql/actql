@@ -1,19 +1,15 @@
-// Real Common capture, SQLite request/publication journals and the existing
-// generic Row Effect. The finite observation driver below is not a Provider,
-// installed kintone, token send or a new approval/cleanup Owner.
+// Real Common capture and recovery for a bounded row observation fixture.
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
-import {inspect} from 'node:util';
 import {checked} from '../host-common/runtime-result.mjs';
-import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {canonicalJson} from './local-account-config.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {installRowSourceAuthorization, openRowSourceCredentialSite} from './installed-row-source.mjs';
-import {effectHost} from './fixtures/installed-row-effect.fixture.mjs';
+import {combinedRowFixtureKeys, fixtureRowWriteRecipe, openCombinedRowEffectFixture} from './fixtures/combined-row-effect.fixture.mjs';
 
 const repo = new URL('../../', import.meta.url);
 const cid = value => 'sha256:' + createHash('sha256').update(
@@ -31,7 +27,7 @@ const program = (mapping, {kind = 'upsert', rows = originalRows} = {}) => ({
       })}}},
   }], results: {answer: {from: {stage: 'source', result: 'rows'}}}});
 
-async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubstitution = false} = {}) {
+async function fixture(t, {kind = 'upsert', observation = 'absent', inspectCapture, observeRecovery, resumeAfterAnswer} = {}) {
   const parent = new URL('../../_build/generic-row-upsert-fixtures/', import.meta.url);
   await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent.pathname, 'capture-'));
@@ -45,7 +41,7 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
     for (const close of closes.reverse()) try {await close();} catch (cause) {errors.push(cause);}
     try {site?.close();} catch (cause) {errors.push(cause);}
     t.diagnostic(`Retained owned generic UPSERT capture: ${root}`);
-    if (errors.length) throw new AggregateError(errors, 'OriginalDeleteCaptureCleanupUnconfirmed');
+    if (errors.length) throw new AggregateError(errors, 'OriginalRowCaptureCleanupUnconfirmed');
   });
   // Explicit trusted test installation DATA, admitted by the real Common
   // checker below. No vendor uniqueness, remote observation or grant is
@@ -98,7 +94,9 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
     if (phase === 'acquisition' && scope.operation === 'read') state.readDecisions.push(decision);
     return decision;
   }});
-  const effect = await createInstalledRowEffect({moon, environmentWire,
+  const writeOperation = creating ? 'fixture:records:create' : 'fixture:records:upsert';
+  const managedPlanRecipe = fixtureRowWriteRecipe(moon, writeOperation);
+  const effect = await createInstalledRowEffect({moon, environmentWire, managedPlanRecipe,
     mappings: [{resource: 'records', mappingRef: mapping.mapping_ref,
       mappingCid: mapping.mapping_contract_cid, body: canonicalJson(mapping)}],
     connectorId: 'archive', connectorRegistration: 'fixture', connectorRevision: 'fixture-1',
@@ -115,7 +113,7 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
           checkedRows.push({request, grant: original.grant, useId: original.useId});
         },
       } : {targetRead: Object.freeze({operation: 'fixture:records:observe'})}),
-      writeOperation: () => creating ? 'fixture:records:create' : 'fixture:records:upsert',
+      writeOperation: () => writeOperation,
       prepareRequest({value, selector}) {
         const request = Object.freeze({...(creating ? {} : {target: selector}),
           ...(kind === 'delete' ? {} : {value: structuredClone(value)})});
@@ -133,7 +131,7 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
           const original = typeof state.observation === 'function' ? state.observation(entry, index)
             : {identity: entry.target, ...(state.observation === 'absent' ? {state: 'absent'} :
               {versionCid: state.version, before: {id: 'original-id', value: 'original before'}})};
-          observations.push(targetSubstitution ? {...original, identity: 'foreign-id'} : original);
+          observations.push(original);
         }
         return observations;
       },
@@ -156,60 +154,69 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
       send() {state.sends++; assert.fail('A captured required-approval Set cannot send');},
       project() {assert.fail('No Provider response exists in this capture test');},
     }});
-  const host = await effectHost(t, {onClose: close => closes.push(close)}, join(root, 'host'),
-    {effect, stopBeforeApply: true});
-  return {root, effect, host, state, mapping, checkedRows,
-    reopen: () => effectHost(t, {onClose: close => closes.push(close)}, join(root, 'host'),
-      {effect, stopBeforeApply: true})};
+  const keys = combinedRowFixtureKeys();
+  const open = () => openCombinedRowEffectFixture({directory: join(root, 'host'), effect, resource: 'records',
+    countReads: () => ({decisions: state.readDecisions.length, grants: state.grants.length,
+      observations: state.observations, checks: checkedRows.length}),
+    inspectCapture: stage => inspectCapture?.(stage, state),
+    observeRecovery, keys, resumeAfterAnswer, onClose: close => closes.push(close)});
+  return {host: await open(), reopen: open, state, mapping, checkedRows};
 }
 
 test('installed Node Host captures two CREATE rows under one grant for the declared preflight read', async t => {
   const f = await fixture(t, {kind: 'create'});
   const rows = [{id: 'first', value: 'one'}, {id: 'second', value: 'two'}];
-  const result = await f.host.run(program(f.mapping, {kind: 'create', rows}), 'create-check-two-rows');
-  assert.equal(result.started.kind, 'started');
-  assert.equal(result.started.value.status, 'captured');
-  assert.deepEqual(f.state.grants.map(grant => grant.maxUses), [2]);
-  assert.equal(f.checkedRows.length, 2);
-  assert.strictEqual(f.checkedRows[0].grant, f.checkedRows[1].grant);
-  assert.notEqual(f.checkedRows[0].useId, f.checkedRows[1].useId);
+  const capture = await waitingCapture(f, program(f.mapping, {kind: 'create', rows}), 'create-check-two-rows');
+  assert.equal(capture.reads.grants, 1);
+  assert.equal(capture.reads.checks, 2);
+  assert.deepEqual(f.state.grants.map(grant => grant.maxUses), [2, 2]);
+  assert.equal(f.checkedRows.length, 4);
+  const [first, second, refreshedFirst, refreshedSecond] = f.checkedRows;
+  assert.strictEqual(first.grant, second.grant);
+  assert.notEqual(first.useId, second.useId);
+  assert.strictEqual(refreshedFirst.grant, refreshedSecond.grant);
+  assert.notEqual(refreshedFirst.grant, first.grant);
+  assert.notEqual(refreshedFirst.useId, refreshedSecond.useId);
   assert.equal(f.state.sends, 0);
 });
 
+async function waitingCapture(f, input, nonce) {
+  const state = await f.host.run(input, nonce);
+  assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(f.host.refusals));
+  assert.equal(f.host.previews.length, 1);
+  const [capture] = f.host.previews;
+  return capture;
+}
+
 test('Node target observation makes one decision per member with one-use grants for capture and refresh', async t => {
   for (const count of [2, 7]) {
-    const f = await fixture(t);
-    const rows = Array.from({length: count}, (_, index) => ({id: `record-${index}`, value: `value-${index}`}));
-    await f.host.run(program(f.mapping, {rows}), `target-grants-${count}`);
-    const stage = f.host.outcomes[0].stage;
-    assert.equal(f.state.readDecisions.length, 1);
-    assert.equal(f.state.grants.length, count);
-    await stage.apply.refreshPreflight({preflight: stage.apply.preflight});
-    const grants = f.state.grants.map(grant => grant.maxUses);
-    t.diagnostic(JSON.stringify({rows: count, decisions: f.state.readDecisions.length,
-      grants, observations: f.state.observations}));
-    assert.equal(f.state.readDecisions.length, 2);
-    assert.notEqual(f.state.readDecisions[0], f.state.readDecisions[1]);
-    assert.deepEqual(grants, Array(2 * count).fill(1));
-    for (const [index, grant] of f.state.grants.entries()) {
-      assert.equal(grant.decision, f.state.readDecisions[index < count ? 0 : 1]);
-    }
-    assert.equal(f.state.observations, 2 * count);
-    assert.equal(f.state.sends, 0);
+    await t.test(`${count} rows`, async t => {
+      const f = await fixture(t);
+      const rows = Array.from({length: count}, (_, index) => ({id: `record-${index}`, value: `value-${index}`}));
+      const capture = await waitingCapture(f, program(f.mapping, {rows}), `target-grants-${count}`);
+      assert.deepEqual(capture.reads, {decisions: 1, grants: count, observations: count, checks: 0});
+      const grants = f.state.grants.map(grant => grant.maxUses);
+      assert.equal(f.state.readDecisions.length, 2);
+      assert.notEqual(f.state.readDecisions[0], f.state.readDecisions[1]);
+      assert.deepEqual(grants, Array(2 * count).fill(1));
+      for (const [index, grant] of f.state.grants.entries()) {
+        assert.equal(grant.decision, f.state.readDecisions[index < count ? 0 : 1]);
+      }
+      assert.equal(f.state.observations, 2 * count);
+      assert.equal(f.state.sends, 0);
+    });
   }
 });
 
 test('actual Common captures original explicit UPSERT absence without a synthetic before value or version', async t => {
-  const f = await fixture(t);
-  const result = await f.host.run(program(f.mapping), 'original-upsert-absent').catch(async cause => {
-    await writeFile(join(f.root, 'original-capture-failure.txt'), inspect(cause, {depth: 20}) + '\n', {mode: 0o600});
-    t.diagnostic(inspect(cause.cause, {depth: 8}));
-    throw cause;
-  });
-  assert.equal(result.started.value.status, 'captured');
-  const stage = f.host.outcomes[0].stage;
-  const preview = JSON.parse(f.host.control.effectComputationPreviewWire(stage.preview));
-  const member = preview.effects[0], row = member.changes[0];
+  const f = await fixture(t, {async inspectCapture({apply}) {
+    assert.deepEqual(apply.preflight.observedRows, []);
+    const current = await apply.refreshPreflight({preflight: apply.preflight});
+    assert.deepEqual(current.guardVersions, []);
+  }});
+  const {body} = await waitingCapture(f, program(f.mapping), 'original-upsert-absent');
+  const [member] = body.effects;
+  const [row] = member.changes;
   assert.equal(member.effect_kind, 'upsert'); assert.equal(member.preview_strength, 'full_diff');
   assert.equal(member.approval, 'required');
   assert.equal(row.target_row_identity, 'original-id');
@@ -217,139 +224,189 @@ test('actual Common captures original explicit UPSERT absence without a syntheti
   assert.deepEqual(row.target_guard, {state: 'not_applicable'});
   assert.deepEqual(row.after, {state: 'present', value: {id: 'original-id', value: 'original before'}});
   assert.deepEqual(row.intended_changes, row.after);
-  assert.deepEqual(stage.apply.preflight.observedRows, []);
-  const current = await stage.apply.refreshPreflight({preflight: stage.apply.preflight});
-  assert.deepEqual(current.guardVersions, []);
-  assert.equal(f.state.observations, 2); assert.equal(f.state.sends, 0);
+  assert.equal(f.state.observations, 3);
+  assert.equal(f.state.sends, 0);
 });
 
-
 test('actual present-side UPSERT retains its original version; same presence with a new version is stale', async t => {
-  const f = await fixture(t, {observation: 'present'});
-  await f.host.run(program(f.mapping), 'original-upsert-present');
-  const stage = f.host.outcomes[0].stage;
-  const row = JSON.parse(f.host.control.effectComputationPreviewWire(stage.preview)).effects[0].changes[0];
+  let observed;
+  const f = await fixture(t, {observation: 'present', async inspectCapture({apply}, evidence) {
+    observed = await apply.refreshPreflight({preflight: apply.preflight});
+    checked(moon.clientProgramCheckEffectPreviewTargetGuards(apply.capturedInputs,
+      observed.observedRows, observed.guardVersions, 100, 10000));
+    const version = evidence.version;
+    try {
+      evidence.version = cid('changed original version');
+      const changed = await apply.refreshPreflight({preflight: apply.preflight});
+      assert.throws(() => checked(moon.clientProgramCheckEffectPreviewTargetGuards(apply.capturedInputs,
+        changed.observedRows, changed.guardVersions, 100, 10000)), {code: 'MoonBitHostFailure'});
+    } finally {
+      evidence.version = version;
+    }
+  }});
+  const {body} = await waitingCapture(f, program(f.mapping), 'original-upsert-present');
+  const row = body.effects[0].changes[0];
   assert.deepEqual(row.before, {state: 'present', value: {id: 'original-id', value: 'original before'}});
   assert.deepEqual(row.target_guard, {state: 'version', version_cid: f.state.version});
-  const current = await stage.apply.refreshPreflight({preflight: stage.apply.preflight});
-  assert.deepEqual(current.observedRows, [row.row_preview_cid]);
-  assert.deepEqual(current.guardVersions, [f.state.version]);
-  checked(moon.clientProgramCheckEffectPreviewTargetGuards(stage.apply.capturedInputs,
-    current.observedRows, current.guardVersions, 100, 10000));
-  f.state.version = cid('changed original version');
-  const changed = await stage.apply.refreshPreflight({preflight: stage.apply.preflight});
-  assert.throws(() => checked(moon.clientProgramCheckEffectPreviewTargetGuards(stage.apply.capturedInputs,
-    changed.observedRows, changed.guardVersions, 100, 10000)), {code: 'MoonBitHostFailure'});
+  assert.deepEqual(observed.observedRows, [row.row_preview_cid]);
+  assert.deepEqual(observed.guardVersions, [f.state.version]);
   assert.equal(f.state.sends, 0);
 });
 
 test('apply refresh refuses switching the sealed absent/present branch before any send', async t => {
   for (const original of ['absent', 'present']) {
-    const f = await fixture(t, {observation: original});
-    await f.host.run(program(f.mapping), 'original-upsert-presence');
-    const stage = f.host.outcomes[0].stage;
-    f.state.observation = original === 'absent' ? 'present' : 'absent';
-    await assert.rejects(stage.apply.refreshPreflight({preflight: stage.apply.preflight}),
-      {code: 'InstalledRowEffectTargetPresenceChanged'});
-    assert.equal(f.state.sends, 0);
+    await t.test(original, async t => {
+      const f = await fixture(t, {observation: original, async inspectCapture({apply}, state) {
+        state.observation = original === 'absent' ? 'present' : 'absent';
+        try {
+          await assert.rejects(apply.refreshPreflight({preflight: apply.preflight}),
+            {code: 'InstalledRowEffectTargetPresenceChanged'});
+        } finally {
+          state.observation = original;
+        }
+      }});
+      await waitingCapture(f, program(f.mapping), 'original-upsert-presence');
+      assert.equal(f.state.sends, 0);
+    });
   }
 });
 
+async function assertCaptureRefused(f, input, nonce) {
+  const state = await f.host.run(input, nonce);
+  assert.equal(state.status, 'needs_reconciliation');
+  assert.equal(state.control.physical_stop, 'confirmed');
+  assert.deepEqual(f.host.refusals, ['ForeignInstalledRowEffectObservation']);
+  assert.deepEqual((await f.host.reviewer.checkpoints()).items, []);
+  assert.equal(f.state.observations, 1);
+  assert.equal(f.state.sends, 0);
+  assert.equal(f.host.previews.length, 0);
+}
+
 test('UPDATE and DELETE still require original present before-data and a version', async t => {
   for (const kind of ['update', 'delete']) {
-    const f = await fixture(t, {kind});
-    await assert.rejects(f.host.run(program(f.mapping, {kind}), 'original-guarded-absence'),
-      {code: 'ForeignInstalledRowEffectObservation'});
-    assert.equal(f.state.observations, 1); assert.equal(f.state.sends, 0);
+    await t.test(kind, async t => {
+      const f = await fixture(t, {kind});
+      await assertCaptureRefused(f, program(f.mapping, {kind}), 'original-guarded-absence');
+    });
   }
 });
 
 test('missing/unknown presence, placeholder values and contradictory version data cannot author absence', async t => {
   const invalid = [
-    entry => ({identity: entry.target, before: {}}),
-    entry => ({identity: entry.target, state: 'unknown'}),
-    entry => ({identity: entry.target, state: 'absent', before: {}}),
-    entry => ({identity: entry.target, state: 'absent', before: null}),
-    entry => ({identity: entry.target, state: 'absent', versionCid: cid('invented absent version')}),
-    entry => ({identity: entry.target, state: 'present', versionCid: cid('version')}),
-    () => ({identity: 'foreign-target', state: 'absent'}),
+    ['missing state and version', entry => ({identity: entry.target, before: {}})],
+    ['unknown state', entry => ({identity: entry.target, state: 'unknown'})],
+    ['absent with a value', entry => ({identity: entry.target, state: 'absent', before: {}})],
+    ['absent with null', entry => ({identity: entry.target, state: 'absent', before: null})],
+    ['absent with a version', entry => ({identity: entry.target, state: 'absent',
+      versionCid: cid('invented absent version')})],
+    ['present without a value', entry => ({identity: entry.target, state: 'present', versionCid: cid('version')})],
+    ['foreign target', () => ({identity: 'foreign-target', state: 'absent'})],
   ];
-  for (const observation of invalid) {
-    const f = await fixture(t, {observation});
-    await assert.rejects(f.host.run(program(f.mapping), 'original-upsert-invalid'),
-      {code: 'ForeignInstalledRowEffectObservation'});
-    assert.equal(f.state.sends, 0); assert.equal(f.host.outcomes.length, 0);
+  for (const [name, observation] of invalid) {
+    await t.test(name, async t => {
+      const f = await fixture(t, {observation});
+      await assertCaptureRefused(f, program(f.mapping), 'original-upsert-invalid');
+    });
   }
 });
 
+async function readClaimsAndGuards({apply}) {
+  const current = await apply.refreshPreflight({preflight: apply.preflight});
+  checked(moon.clientProgramCheckEffectPreviewTargetGuards(apply.capturedInputs,
+    current.observedRows, current.guardVersions, 100, 10000));
+  return {claims: apply.members[0].claims.map(row => row.canonicalRequestCid), current};
+}
+
 test('mixed original presence binds only actual version rows in sealed canonical row order', async t => {
   const rows = [{id: 'c-key', value: 'c'}, {id: 'b-key', value: 'b'}, {id: 'a-key', value: 'a'}];
+  let proof;
   const f = await fixture(t, {observation: entry => ({identity: entry.target,
     ...(entry.target === 'b-key' ? {state: 'absent'} :
       {state: 'present', versionCid: cid(entry.target + ' version'),
-        before: {id: entry.target, value: 'original ' + entry.target}})})});
-  await f.host.run(program(f.mapping, {rows}), 'original-upsert-mixed');
-  const stage = f.host.outcomes[0].stage;
-  const member = JSON.parse(f.host.control.effectComputationPreviewWire(stage.preview)).effects[0];
+        before: {id: entry.target, value: 'original ' + entry.target}})}),
+    async inspectCapture(stage) {proof = await readClaimsAndGuards(stage);}});
+  const {body} = await waitingCapture(f, program(f.mapping, {rows}), 'original-upsert-mixed');
+  const [member] = body.effects;
   assert.equal(member.changes.length, 3);
   assert.deepEqual(member.changes.map(row => row.target_row_identity), ['c-key', 'b-key', 'a-key']);
   const byCid = new Map(member.changes.map(row => [row.row_preview_cid, row]));
   assert.deepEqual(member.row_order.map(row => byCid.get(row).target_row_identity), ['a-key', 'b-key', 'c-key']);
-  assert.deepEqual(stage.apply.members[0].claims.map(row => row.canonicalRequestCid),
-    [...rows].reverse().map(value => cid({target: value.id, value})));
+  assert.deepEqual(proof.claims, [...rows].reverse().map(value => cid({target: value.id, value})));
   assert.deepEqual(member.changes.find(row => row.target_row_identity === 'b-key').before, {state: 'absent'});
   const present = ['a-key', 'c-key'].map(key => member.changes.find(row => row.target_row_identity === key));
-  const current = await stage.apply.refreshPreflight({preflight: stage.apply.preflight});
-  assert.deepEqual(current.observedRows, present.map(row => row.row_preview_cid));
-  assert.deepEqual(current.guardVersions, [cid('a-key version'), cid('c-key version')]);
-  checked(moon.clientProgramCheckEffectPreviewTargetGuards(stage.apply.capturedInputs,
-    current.observedRows, current.guardVersions, 100, 10000));
+  assert.deepEqual(proof.current.observedRows, present.map(row => row.row_preview_cid));
+  assert.deepEqual(proof.current.guardVersions, [cid('a-key version'), cid('c-key version')]);
   assert.equal(f.state.sends, 0);
 });
 
 for (const kind of ['update', 'delete']) {
   test(`actual ${kind} keeps source Plan order separate from canonical original claim order`, async t => {
     const rows = [{id: 'c-key', value: 'c'}, {id: 'a-key', value: 'a'}];
+    let proof;
     const f = await fixture(t, {kind, observation: entry => ({identity: entry.target,
       versionCid: cid(entry.target + ' version'),
-      before: {id: entry.target, value: 'original ' + entry.target}})});
-    await f.host.run(program(f.mapping, {kind, rows}), 'original-guarded-order');
-    const stage = f.host.outcomes[0].stage;
-    const member = JSON.parse(f.host.control.effectComputationPreviewWire(stage.preview)).effects[0];
+      before: {id: entry.target, value: 'original ' + entry.target}}),
+      async inspectCapture(stage) {proof = await readClaimsAndGuards(stage);}});
+    const {body} = await waitingCapture(f, program(f.mapping, {kind, rows}), 'original-guarded-order');
+    const [member] = body.effects;
     assert.deepEqual(member.changes.map(row => row.target_row_identity), ['c-key', 'a-key']);
     const byCid = new Map(member.changes.map(row => [row.row_preview_cid, row]));
     assert.deepEqual(member.row_order.map(row => byCid.get(row).target_row_identity), ['a-key', 'c-key']);
-    assert.deepEqual(stage.apply.members[0].claims.map(row => row.canonicalRequestCid),
+    assert.deepEqual(proof.claims,
       [...rows].reverse().map(value => cid({target: value.id, ...(kind === 'delete' ? {} : {value})})));
-    const current = await stage.apply.refreshPreflight({preflight: stage.apply.preflight});
-    assert.deepEqual(current.observedRows, member.row_order);
-    assert.deepEqual(current.guardVersions, [cid('a-key version'), cid('c-key version')]);
-    checked(moon.clientProgramCheckEffectPreviewTargetGuards(stage.apply.capturedInputs,
-      current.observedRows, current.guardVersions, 100, 10000));
+    assert.deepEqual(proof.current.observedRows, member.row_order);
+    assert.deepEqual(proof.current.guardVersions, [cid('a-key version'), cid('c-key version')]);
     assert.equal(f.state.sends, 0);
   });
 }
 
-test('same saved mixed UPSERT restores original source requests and canonical claims without authority or send', async t => {
+test('same saved mixed UPSERT recovers original requests only after approval and refuses a stale target', async t => {
   const rows = [{id: 'c-key', value: 'c'}, {id: 'b-key', value: 'b'}, {id: 'a-key', value: 'a'}];
-  const f = await fixture(t, {observation: entry => ({identity: entry.target,
-    ...(entry.target === 'b-key' ? {state: 'absent'} :
-      {versionCid: cid(entry.target + ' version'), before: {id: entry.target, value: 'original ' + entry.target}})})});
-  const first = await f.host.run(program(f.mapping, {rows}), 'original-upsert-reopen');
-  const original = f.host.outcomes[0].stage;
-  const originalWire = f.host.control.effectComputationPreviewWire(original.preview);
+  let targetChanged = false;
+  let recovered;
+  let canonicalClaims;
+  const f = await fixture(t, {
+    observation: entry => ({identity: entry.target,
+      ...(entry.target === 'b-key' ? {state: 'absent'} :
+        {versionCid: cid(entry.target + (targetChanged ? ' changed' : ' version')),
+          before: {id: entry.target, value: 'original ' + entry.target}})}),
+    inspectCapture({apply}) {canonicalClaims = apply.members[0].claims.map(row => row.canonicalRequestCid);},
+    observeRecovery(previewWire, requestCids) {recovered = {body: JSON.parse(previewWire), requestCids};},
+    resumeAfterAnswer: false,
+  });
+  const original = await waitingCapture(f, program(f.mapping, {rows}), 'original-upsert-reopen');
   const expected = [...rows].reverse().map(value => cid({target: value.id, value}));
-  assert.deepEqual(original.apply.members[0].claims.map(row => row.canonicalRequestCid), expected);
-  const continuation = JSON.parse(original.continuationWire);
+  assert.deepEqual(canonicalClaims, expected);
+  const ref = f.host.ref;
+  const [checkpoint] = (await f.host.reviewer.checkpoints()).items;
+  assert.equal(checkpoint.subject.runId, (await (await f.host.submitter.attach(ref)).status()).run_id);
+  const review = await f.host.reviewer.reviewCheckpoint(checkpoint.checkpointCid);
   await f.host.close();
-  const reopened = await f.reopen();
-  // Recovery retains the exact original Run/Preview and requests. Missing
-  // original commit authority still refuses; reopening cannot mint approval.
-  await assert.rejects(reopened.resume('original-upsert-reopen', first.accepted.ref.runDefinitionCid,
-    continuation), error => error instanceof ExecutionAuthorizationError && error.authorization.action === 'deny');
+
+  const waiting = await f.reopen();
+  const run = await waiting.submitter.attach(ref);
+  assert.deepEqual(run.ref, ref);
+  assert.equal((await run.status()).status, 'waiting_checkpoint');
+  assert.deepEqual(await waiting.reviewer.reviewCheckpoint(checkpoint.checkpointCid), review);
+  await assert.rejects(waiting.reviewer.approve(checkpoint.checkpointId), {code: 'CheckpointSignerUnavailable'});
+  assert.equal((await run.status()).status, 'waiting_checkpoint');
+  assert.equal(f.state.recoveries ?? 0, 0);
+  assert.equal(f.state.sends, 0);
+
+  const result = await waiting.reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+    {signer: {...waiting.signer, authorityScopeCid: ref.authorityScopeCid}});
+  assert.equal(result.results[0].status, 'committed');
+  assert.equal(f.state.recoveries ?? 0, 0);
+  await waiting.close();
+  const readsBeforeResuming = f.state.observations;
+  targetChanged = true;
+  const resumed = await f.reopen();
+  const recoveredRun = await resumed.submitter.attach(ref);
+  assert.deepEqual(recoveredRun.ref, ref);
+  const terminal = await recoveredRun.wait({signal: AbortSignal.timeout(10_000)});
+  assert.equal(terminal.status, 'failed');
   assert.equal(f.state.recoveries, 1);
-  const recovered = reopened.outcomes[0].stage;
-  assert.equal(reopened.control.effectComputationPreviewWire(recovered.publication.preview), originalWire);
-  assert.deepEqual(recovered.receipt.members[0].rowOwners.map(row => row.claim.canonicalRequestCid), expected);
+  assert.deepEqual(recovered, {body: original.body, requestCids: expected});
+  assert.equal(f.state.observations, readsBeforeResuming + rows.length);
   assert.equal(f.state.sends, 0);
 });

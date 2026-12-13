@@ -10,6 +10,7 @@ import {once} from 'node:events';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
+import {registerHooks} from 'node:module';
 import {realpathSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {userInfo} from 'node:os';
@@ -23,17 +24,67 @@ import {providerBindingOriginals} from '../../../../scripts/fixtures/model-provi
 import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
   '../../../../scripts/fixtures/installed-infer-fixture.mjs';
 import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
-import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
+import type {RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
-import {observeHostSqlite} from '../../../host-node/fixtures/host-sqlite-observation.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment,
   type GithubCommentRow} from './github-comment-exchange.fixture.mjs';
 import {commentSends} from './github-graphql.fixture.mjs';
-import {INSTALLED_GITHUB_SITE_VERSION} from
-  '../host/installed-github-source.mjs';
+import type {createInstalledRowEffectCommit} from '../../../host-node/installed-row-effect-commit.mjs';
+import type {RunJournalRowDispatch} from '../../../host-node/installed-row-effect-physical-route.mjs';
+
+type AdmitRow = ReturnType<typeof createInstalledRowEffectCommit>['admitRow'];
+const admissionProbeKey = Symbol.for('actql.test.github-comment-claim');
+const dispatchProbeKey = Symbol.for('actql.test.github-comment-reclaim');
+const claimProbes = globalThis as typeof globalThis & {
+  [admissionProbeKey]?: (admit: AdmitRow, input: Parameters<AdmitRow>[0]) => ReturnType<AdmitRow>;
+  [dispatchProbeKey]?: (moon: unknown, dispatch: RunJournalRowDispatch,
+    work: Parameters<RunJournalRowDispatch>[0]) => ReturnType<RunJournalRowDispatch>;
+};
+const commitUrl = new URL('../../../host-node/installed-row-effect-commit.mjs', import.meta.url);
+const originalCommitUrl = new URL('?original', commitUrl).href;
+const dispatchUrl = new URL('../../../host-node/installed-row-effect-physical-route.mjs', import.meta.url);
+const originalDispatchUrl = new URL('?original', dispatchUrl).href;
+// Submit and approve through the installed Host. Inject the alternate
+// request at row admission and re-present the claim at the Journal boundary.
+const commitProbeUrl = 'data:text/javascript,' + encodeURIComponent(`
+  import {createInstalledRowEffectCommit as original} from ${JSON.stringify(originalCommitUrl)};
+  export * from ${JSON.stringify(originalCommitUrl)};
+  export function createInstalledRowEffectCommit(options) {
+    const commit = original(options);
+    return {...commit, admitRow(input) {
+      const probe = globalThis[Symbol.for('actql.test.github-comment-claim')];
+      return probe === undefined ? commit.admitRow(input) : probe(commit.admitRow, input);
+    }};
+  }
+`);
+const dispatchProbeUrl = 'data:text/javascript,' + encodeURIComponent(`
+  import {bindRunJournalEffectRecovery as original} from ${JSON.stringify(originalDispatchUrl)};
+  export * from ${JSON.stringify(originalDispatchUrl)};
+  export function bindRunJournalEffectRecovery(...args) {
+    const recovery = original(...args);
+    return {...recovery, dispatch(recorded) {
+      const dispatch = recovery.dispatch(recorded);
+      return work => {
+        const probe = globalThis[Symbol.for('actql.test.github-comment-reclaim')];
+        return probe === undefined ? dispatch(work) : probe(args[0], dispatch, work);
+      };
+    }};
+  }
+`);
+const claimProbeHooks = registerHooks({resolve(specifier, context, next) {
+  const resolved = next(specifier, context);
+  if (resolved.url === commitUrl.href) return {url: commitProbeUrl, shortCircuit: true};
+  if (resolved.url === dispatchUrl.href) return {url: dispatchProbeUrl, shortCircuit: true};
+  return resolved;
+}});
+after(() => claimProbeHooks.deregister());
+const {connect} = await import('../../../../packages/sdk/index.mjs');
+const {INSTALLED_GITHUB_SITE_VERSION} = await import('../host/installed-github-source.mjs');
+const github = await import('../../../../_build/js/release/build/connectors/github/host_node/host_node.js');
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder, sqliteOpens} = await import(observer.href);
 const sqliteRecorder = registerSqliteOpenRecorder();
@@ -240,7 +291,8 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'),
     owner, ref, readResult, observeOwners, hostCapacityPolicy: model?.hostCapacityPolicy});
   return {api, state, mapping, hostRoot, openHost, coldSaved, alterEffectInput, original, observeJournal,
-    program: (rows: readonly GithubCommentRow[]) => githubCommentProgram(mapping, rows)};
+    program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
+      githubCommentProgram(mapping, rows, options)};
 }
 
 async function readColdSaved(input: ColdSavedInput) {
@@ -272,9 +324,10 @@ async function waitFor<T>(check: () => T | PromiseLike<T>, {attempts = 400} = {}
 const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 
 // Submit and wait until the Run is held for approval or has ended.
-async function submitted(setup: Installation, host: Host, requestId: string, rows: readonly GithubCommentRow[]) {
+async function submitted(setup: Installation, host: Host, requestId: string, rows: readonly GithubCommentRow[],
+  options?: Parameters<Installation['program']>[1]) {
   const client = await host.as('owner-token');
-  const execution = await client.startSource(setup.program(rows), {format: 'json',
+  const execution = await client.startSource(setup.program(rows, options), {format: 'json',
     submissionRef: client.newSubmission({nonce: requestId})});
   const state = await waitFor(async () => {
     const current = await execution.status();
@@ -372,6 +425,45 @@ function assertAppliedCommentHistory(saved: ColdSavedReceipt, ref: RunReference)
   assert.deepEqual(refused.history, {kind: 'cursor_mismatch'});
 }
 
+function assertPublishedEffectAudit(directory: string, ref: RunReference, bindingCount: number) {
+  const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const parsed = (row: {body?: unknown} | undefined) => {
+      assert.ok(row?.body instanceof Uint8Array, 'the original audit record is retained');
+      return JSON.parse(Buffer.from(row.body).toString('utf8'));
+    };
+    const saved = db.prepare(`SELECT body FROM actql_records WHERE namespace = 'public_index'
+      AND json_extract(CAST(body AS TEXT), '$[1][1]') = ?
+      AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`).get(ref.authorityScopeCid, ref.runDefinitionCid);
+    const [, [, , , indexCid, , manifestCid], receiptCid, captureCid, requestCid, attemptCid, , , , , , count]
+      = parsed(saved);
+    assert.equal(count, bindingCount);
+    const contracts = db.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?");
+    const read = (cid: string) => parsed(contracts.get(cid));
+    const index = read(indexCid);
+    const receipt = read(receiptCid);
+    const capture = read(captureCid);
+    assert.deepEqual([index.run_definition_cid, index.run_receipt_cid, index.captured_run_cid,
+      index.result_manifest_cid, index.publication_request_cid, index.publication_attempt_cid],
+    [ref.runDefinitionCid, receiptCid, captureCid, manifestCid, requestCid, attemptCid]);
+    assert.equal(index.durable_result_binding_cids.length, bindingCount);
+    assert.equal(Object.keys(read(manifestCid).results).length, bindingCount);
+    assert.equal(read(attemptCid).publication_request_cid, requestCid);
+    assert.equal(read(requestCid).run_definition_cid, ref.runDefinitionCid);
+    assert.equal(receipt.captured_run_cid, capture.captured_run_cid);
+    assert.match(receipt.effect_set_apply_receipt_cid, /^sha256:[0-9a-f]{64}$/);
+    assert.deepEqual(Object.keys(capture.effect_context.effect_source_artifacts), ['comment']);
+    const outcome = parsed(db.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_effect_row_receipt'
+      AND json_extract(CAST(body AS TEXT), '$.effect_preview_cid') = ?`).get(receipt.effect_preview_cid));
+    const ledger = parsed(db.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_effect_ledger_entries'
+      AND json_extract(CAST(body AS TEXT), '$.outcome_receipt_cid') = ?`).get(outcome.receipt_cid));
+    assert.equal(outcome.typed_outcome.state, 'applied');
+    assert.equal(ledger.state, 'applied');
+  } finally {
+    db.close();
+  }
+}
+
 test('an existing combined Host publishes and observes a GitHub Effect with zero legacy SQLite opens', async t => {
   const setup = await installation(t, {existingCombined: true});
   assert.ok(setup.original);
@@ -394,6 +486,7 @@ test('an existing combined Host publishes and observes a GitHub Effect with zero
   assert.equal(saved.status, 'succeeded');
   assert.deepEqual(saved.rows, [{node_id: 'I_7', comment: 'hello from actql'}]);
   assertAppliedCommentHistory(saved, execution.ref);
+  assertPublishedEffectAudit(setup.hostRoot, execution.ref, 1);
   assert.equal(saved.journal?.legacy, 0);
   assert.ok(saved.journal.combined > 0);
   assert.equal(setup.api.seen().length, priorRequests);
@@ -401,6 +494,35 @@ test('an existing combined Host publishes and observes a GitHub Effect with zero
     ({...request.variables, body: logicalCommentBody(request.variables.body)})),
   [{subjectId: 'I_7', body: 'hello from actql'}]);
   t.diagnostic(`SQLite open/create attempts: publisher and Hosts ${JSON.stringify(setup.observeJournal!())}, cold Host ${JSON.stringify(saved.journal)}`);
+});
+
+test('a combined GitHub Effect without a Named Result sends once and reopens as succeeded', async t => {
+  const setup = await installation(t, {existingCombined: true});
+  const first = await setup.openHost();
+  const {execution, state} = await submitted(setup, first, 'comment-without-result',
+    [{node_id: 'I_7', comment: 'command only'}], {publishResult: false});
+  assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
+  assert.deepEqual(commentSends(setup.api), []);
+  await approvedAndStopped(setup, first, execution);
+  const {host, attached, state: done} = await resumed(setup, execution);
+  assert.equal(done.status, 'succeeded', JSON.stringify(done));
+  assert.equal(done.result_available, false);
+  await assert.rejects(attached.result('answer').all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+  await host.close();
+
+  const priorRequests = setup.api.seen().length;
+  const saved = await setup.coldSaved(execution.ref, false, true);
+  assert.equal(saved.runId, done.run_id);
+  assert.equal(saved.status, 'succeeded');
+  assert.equal(saved.resultAvailable, false);
+  assertAppliedCommentHistory(saved, execution.ref);
+  assertPublishedEffectAudit(setup.hostRoot, execution.ref, 0);
+  assert.equal(saved.journal?.legacy, 0);
+  assert.ok(saved.journal.combined > 0);
+  assert.equal(setup.api.seen().length, priorRequests);
+  assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+    [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', 'command only']]);
+  assert.equal(setup.observeJournal!().legacy, 0);
 });
 
 for (const existingCombined of [false, true]) {
@@ -500,32 +622,6 @@ test('signed rejection cancels the original comment without a provider mutation'
   assert.equal(commentSends(setup.api).length, 0);
 });
 
-test('the SQLite observer faults only the used ledger and its original close can be retried', async t => {
-  const directory = await mkdtemp(join(scratch, 'ledger-observer-'));
-  t.after(() => rm(directory, {recursive: true, force: true}));
-  const ledgerPath = join(realpathSync(directory), 'effect-ledger.sqlite3');
-  const stalePath = join(realpathSync(directory), 'stale.sqlite3');
-  const stale = new DatabaseSync(stalePath);
-  const injected = new Error('InjectedLedgerCloseFailure');
-  let attempts = 0;
-  const read = observeHostSqlite(t, path => path === ledgerPath, close => {
-    if (++attempts === 1) throw injected;
-    close();
-  });
-  stale.prepare('SELECT 0').get();
-  stale.close();
-  assert.throws(() => read(prepare => prepare('SELECT 0').get()), /found none/);
-  const ledger = new DatabaseSync(ledgerPath);
-  ledger.exec("CREATE TABLE effect_ledger_entries(body TEXT); INSERT INTO effect_ledger_entries VALUES ('original')");
-  ledger.prepare('SELECT 1').get();
-  assert.equal(read(prepare => prepare('SELECT body FROM effect_ledger_entries').get()?.body), 'original');
-  assert.throws(() => ledger.close(), error => error === injected);
-  assert.equal(ledger.isOpen, true);
-  ledger.close();
-  assert.equal(attempts, 2);
-  assert.equal(ledger.isOpen, false);
-});
-
 test('the Host retries the same Journal close after Effect recovery without resending',
   async t => {
     const setup = await installation(t);
@@ -538,6 +634,10 @@ test('the Host retries the same Journal close after Effect recovery without rese
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     await waitFor(async () => (await attached.status()).control?.physical_stop === 'confirmed');
     fault.arm();
+    const unrelated = new DatabaseSync(join(setup.hostRoot, '..', 'unrelated-test.sqlite3'));
+    unrelated.prepare('SELECT 1').get();
+    unrelated.close();
+    assert.equal(unrelated.isOpen, false);
     let cleanup: {retry(): Promise<unknown>} | undefined;
     await assert.rejects(host.close(), error => {
       const shutdown = error as {code?: string; cleanupHandle: {retry(): Promise<unknown>}};
@@ -656,6 +756,145 @@ test('an Effect input altered after approval is refused before any send',
     assert.equal(commentSends(setup.api).length, 0);
     assert.equal(setup.state.comments.length, 0);
   });
+
+test('a different comment body for the same submission leaves its only dispatch unchanged', async t => {
+  const setup = await installation(t, {existingCombined: true});
+  const first = await setup.openHost();
+  const client = await first.as('owner-token');
+  const submissionRef = client.newSubmission({nonce: 'comment-original-body'});
+  const options = {format: 'json' as const, submissionRef};
+  const body = 'caf\u00e9';
+  const original = setup.program([{node_id: 'I_7', comment: body}]);
+  const changed = setup.program([{node_id: 'I_7', comment: 'cafe\u0301'}]);
+  const execution = await client.startSource(original, options);
+  const held = await waitFor(async () => {
+    const state = await execution.status();
+    return state.status === 'waiting_checkpoint' ? state : undefined;
+  });
+  await assert.rejects(client.startSource(changed, options), {code: 'SubmissionConflict'});
+  assert.equal(commentSends(setup.api).length, 0);
+  await approvedAndStopped(setup, first, execution, requireGithubCommentPreview(held));
+  const {host, state: done} = await resumed(setup, execution);
+  assert.equal(done.status, 'succeeded', JSON.stringify(done));
+  await host.close();
+
+  function originalDispatches() {
+    const db = new DatabaseSync(join(setup.hostRoot, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      return db.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_effect_ledger_entries'
+        AND json_extract(CAST(body AS TEXT), '$.state') = 'dispatching' ORDER BY record_key`)
+        .all().map(({body}) => Buffer.from(body as Uint8Array));
+    } finally { db.close(); }
+  }
+  const dispatches = originalDispatches();
+  assert.equal(dispatches.length, 1);
+  const reopened = await setup.openHost();
+  const retry = await reopened.as('owner-token');
+  const providerRequests = setup.api.seen().length;
+  await assert.rejects(retry.startSource(changed, options), {code: 'SubmissionConflict'});
+  const retained = await retry.startSource(original, options);
+  assert.deepEqual(retained.ref, execution.ref);
+  assert.equal((await retained.status()).status, 'succeeded');
+  assert.deepEqual(await retained.result('answer').all(), [{node_id: 'I_7', comment: body}]);
+  assert.equal(setup.api.seen().length, providerRequests);
+  assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+    [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', body]]);
+  assert.deepEqual(originalDispatches(), dispatches);
+});
+
+test('a normalization-distinct GitHub comment is refused at physical claim admission', async t => {
+  const setup = await installation(t, {existingCombined: true});
+  const first = await setup.openHost();
+  const body = 'caf\u00e9';
+  const {execution, state} = await submitted(setup, first, 'comment-physical-body',
+    [{node_id: 'I_7', comment: body}]);
+  assert.equal(state.status, 'waiting_checkpoint');
+  await approvedAndStopped(setup, first, execution, requireGithubCommentPreview(state));
+
+  const credentialUses = () => {
+    const journal = new DatabaseSync(join(setup.hostRoot, '..', 'credential-journal',
+      'credential-journal.sqlite3'), {readOnly: true});
+    try {return journal.prepare('SELECT use_cid FROM credential_uses ORDER BY use_cid').all();}
+    finally {journal.close();}
+  };
+  let refused = 0;
+  let rejectedReplay = 0;
+  let changedRequestCid: string;
+  claimProbes[admissionProbeKey] = (admit, input) => {
+    const {claim, entry} = input;
+    const request = entry.request as {origin: string; subjectId: string; logicalBody: string; requestTag: string};
+    assert.equal(request.logicalBody, body);
+    assert.equal(entry.requestCid, claim.canonicalRequestCid);
+    const changed = JSON.parse(github.githubFinalizeCommentRequestJson(
+      request.origin, request.subjectId, body.normalize('NFD'), request.requestTag));
+    assert.equal(typeof changed.requestCid, 'string');
+    changedRequestCid = changed.requestCid;
+    assert.notEqual(changed.requestCid, entry.requestCid);
+    assert.equal(logicalCommentBody(JSON.parse(changed.body).variables.body), body.normalize('NFD'));
+    const uses = credentialUses();
+    const sends = commentSends(setup.api).length;
+    const wrongRequest = {...request, logicalBody: body.normalize('NFD'), ...changed};
+    assert.throws(() => admit({...input, entry: {...entry, request: wrongRequest, requestCid: changed.requestCid}}),
+      {code: 'InvalidInstalledRowWrite'});
+    assert.throws(() => admit({...input, entry: {...entry, requestCid: changed.requestCid}}),
+      {code: 'ForeignInstalledRowEffectRequest'});
+    assert.deepEqual(credentialUses(), uses);
+    assert.equal(commentSends(setup.api).length, sends);
+    refused++;
+    return admit(input);
+  };
+  claimProbes[dispatchProbeKey] = async (moon, dispatch, work) => {
+    const sent = await dispatch(work);
+    assert.equal(sent.claimed, true);
+    assert.ok(changedRequestCid);
+    const journal = new DatabaseSync(join(setup.hostRoot, 'state', 'client.sqlite3'), {readOnly: true});
+    const dispatchEntries = () => journal.prepare(
+      "SELECT body FROM actql_records WHERE namespace = 'client_effect_ledger_entries' ORDER BY record_key")
+      .all().map(({body}) => Buffer.from(body as Uint8Array));
+    try {
+      const original = dispatchEntries();
+      const [record] = original.map(bytes => JSON.parse(bytes.toString('utf8')))
+        .filter(entry => entry.state === 'dispatching');
+      assert.equal(record?.canonical_request_cid, work.requestCid);
+      const {scope, locator, key} = work.claim;
+      const effect = runtimeCore(moon).effectApplicationControl;
+      const basis = effect.ledgerBasis(scope, locator, key, record.unit_definition_cid,
+        record.original_membership_cid, record.intent_fingerprint_cid, changedRequestCid,
+        record.recovery_contract_cid, record.capability, record.reservation_evidence_cid,
+        record.retention_contract_cid);
+      const uses = credentialUses();
+      const sends = commentSends(setup.api).length;
+      let retried = false;
+      const noSend = () => {
+        retried = true;
+        return assert.fail('A replay cannot obtain another physical send');
+      };
+      await assert.rejects(dispatch({...work, claim: {...work.claim, basis,
+        canonicalRequestCid: changedRequestCid}, requestCid: changedRequestCid, send: noSend}),
+      {code: 'MoonBitHostFailure'});
+      assert.equal((await dispatch({...work, send: noSend})).claimed, false);
+      assert.equal(retried, false);
+      assert.deepEqual(dispatchEntries(), original);
+      assert.deepEqual(credentialUses(), uses);
+      assert.equal(commentSends(setup.api).length, sends);
+      rejectedReplay++;
+    } finally {
+      journal.close();
+    }
+    return sent;
+  };
+  try {
+    const {state: completed} = await resumed(setup, execution);
+    assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+    assert.equal(refused, 1);
+    assert.equal(rejectedReplay, 1);
+    assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+      [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', body]]);
+  } finally {
+    delete claimProbes[admissionProbeKey];
+    delete claimProbes[dispatchProbeKey];
+  }
+});
 
 // Several rows of one member: their canonical order may differ from the
 // input order, and equal rows stay separate operations.

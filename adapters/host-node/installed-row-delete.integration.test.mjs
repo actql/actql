@@ -1,16 +1,15 @@
-// Real Common capture, SQLite request/publication journals and the existing
-// generic Row Effect. The finite observation driver below is not a Provider,
-// installed kintone, token send or a new approval/cleanup Owner.
+// Real Common capture and approval on the installed Host's Run Journal.
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {canonicalJson} from './local-account-config.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {installRowSourceAuthorization, openRowSourceCredentialSite} from './installed-row-source.mjs';
-import {effectHost} from './fixtures/installed-row-effect.fixture.mjs';
+import {canonicalJson} from './local-account-config.mjs';
+
+import {fixtureRowWriteRecipe, openCombinedRowEffectFixture} from './fixtures/combined-row-effect.fixture.mjs';
 
 const repo = new URL('../../', import.meta.url);
 const cid = value => 'sha256:' + createHash('sha256').update(
@@ -79,7 +78,8 @@ async function fixture(t, {valueSubstitution = false, targetSubstitution = false
     commonMoon: moon, admitsApprovalTarget: () => false,
     resolveSecret: async () => assert.fail('This capture test performs no Provider I/O')});
   const requestCid = request => cid(request);
-  const effect = await createInstalledRowEffect({moon, environmentWire,
+  const managedPlanRecipe = fixtureRowWriteRecipe(moon, 'fixture:records:delete');
+  const effect = await createInstalledRowEffect({moon, environmentWire, managedPlanRecipe,
     mappings: [{resource: 'records', mappingRef: mapping.mapping_ref,
       mappingCid: mapping.mapping_contract_cid, body: canonicalJson(mapping)}],
     connectorId: 'archive', connectorRegistration: 'fixture', connectorRevision: 'fixture-1',
@@ -117,19 +117,31 @@ async function fixture(t, {valueSubstitution = false, targetSubstitution = false
       send() {state.sends++; assert.fail('A captured required-approval Set cannot send');},
       project() {assert.fail('No Provider response exists in this capture test');},
     }});
-  const host = await effectHost(t, {onClose: close => closes.push(close)}, join(root, 'host'),
-    {effect, stopBeforeApply: true});
-  return {root, effect, host, state, mapping};
+  const host = await openCombinedRowEffectFixture({directory: join(root, 'host'), effect,
+    resource: 'records',
+    countReads: () => ({grants: state.grants, observations: state.observations}),
+    onClose: close => closes.push(close)});
+  return {host, state, mapping};
 }
 
 test('actual Common captures the original DELETE full-diff without an UPDATE or Command body', async t => {
   const f = await fixture(t);
-  const result = await f.host.run(program(f.mapping), 'original-delete-capture');
-  assert.equal(result.started.kind, 'started');
-  assert.equal(result.started.value.status, 'captured');
-  const stage = f.host.outcomes[0].stage;
-  const wire = f.host.control.effectComputationPreviewWire(stage.preview);
-  const preview = JSON.parse(wire), member = preview.effects[0], row = member.changes[0];
+  const state = await f.host.run(program(f.mapping), 'original-delete-capture');
+  assert.equal(state.status, 'waiting_checkpoint', JSON.stringify({state, refusals: f.host.refusals}));
+  const {items} = await f.host.reviewer.checkpoints();
+  assert.equal(items.length, 1);
+  const [checkpoint] = items;
+  assert.equal(checkpoint.kind, 'effect_set');
+  assert.equal(checkpoint.subject.runId, state.run_id);
+  assert.equal(checkpoint.checkpointCid, state.checkpoint.checkpoint_cid);
+  const review = await f.host.reviewer.reviewCheckpoint(checkpoint.checkpointCid);
+  assert.equal(review.checkpointCid, checkpoint.checkpointCid);
+  assert.equal(f.host.previews.length, 1);
+  const [captured] = f.host.previews;
+  assert.equal(captured.reads.grants, 1);
+  assert.equal(captured.reads.observations, 1);
+  const [member] = captured.body.effects;
+  const [row] = member.changes;
   assert.equal(member.effect_kind, 'delete'); assert.equal(member.preview_strength, 'full_diff');
   assert.equal(member.approval, 'required');
   assert.equal(row.target_row_identity, 'original-id');
@@ -137,14 +149,26 @@ test('actual Common captures the original DELETE full-diff without an UPDATE or 
   assert.deepEqual(row.before, {state: 'present', value: {id: 'original-id', value: 'original before'}});
   assert.deepEqual(row.after, {state: 'absent'});
   assert.deepEqual(row.intended_changes, {state: 'not_applicable'});
-  assert.equal(f.state.grants, 1); assert.equal(f.state.observations, 1); assert.equal(f.state.sends, 0);
+  // Capture reads once. The public approval gate also rechecks the captured target before waiting.
+  assert.equal(f.state.grants, 2);
+  assert.equal(f.state.observations, 2);
+  assert.equal(f.state.sends, 0);
 });
 
 test('a substituted proposed value or target cannot author the DELETE Preview', async t => {
-  for (const fault of [{valueSubstitution: true}, {targetSubstitution: true}]) {
-    const f = await fixture(t, fault);
-    await assert.rejects(f.host.run(program(f.mapping), 'original-delete-refusal'),
-      {code: fault.valueSubstitution ? 'InvalidInstalledRowEffectRequest' : 'ForeignInstalledRowEffectObservation'});
-    assert.equal(f.state.sends, 0); assert.equal(f.host.outcomes.length, 0);
+  for (const [name, fault, code] of [
+    ['proposed value', {valueSubstitution: true}, 'InvalidInstalledRowEffectRequest'],
+    ['target', {targetSubstitution: true}, 'ForeignInstalledRowEffectObservation'],
+  ]) {
+    await t.test(name, async t => {
+      const f = await fixture(t, fault);
+      const state = await f.host.run(program(f.mapping), 'original-delete-refusal');
+      assert.equal(state.status, 'needs_reconciliation');
+      assert.equal(state.control.physical_stop, 'confirmed');
+      assert.deepEqual(f.host.refusals, [code]);
+      assert.deepEqual((await f.host.reviewer.checkpoints()).items, []);
+      assert.equal(f.state.sends, 0);
+      assert.equal(f.host.previews.length, 0);
+    });
   }
 });

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {execFileSync} from 'node:child_process';
 import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -8,7 +7,8 @@ import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {prepareHostJournalInstallation} from './node-host-journal-installation.mjs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody} from './client-request-journal.mjs';
+import {openClientRequestJournal} from './client-request-journal.mjs';
+import {assertStoreOwnerHeld} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {createHostObservationConnection, installHostObservation} from '../host-common/observation.mjs';
 
 function initializationSyncs(directory, action, beforeDirectorySync = () => {}) {
@@ -262,261 +262,116 @@ test('Journal selected-row observations retain the native get receiver and do no
   assert.equal(f.records.filter(record => record.event === 'selected_rows_observed').length, 0);
 });
 
-test('owned native admission requires the same live Store original and preserves default limits', async () => {
-  const a = await fixture(), b = await fixture();
-  const original = a.view.privateEvidenceInitializationOwnership();
-  const directory = join(a.root, 'requests');
-  for (const foreign of [true, {}, {...original}, b.view.privateEvidenceInitializationOwnership()]) {
-    assert.throws(() => openClientRequestJournal(directory, {}, foreign));
+test('standalone Journal keeps directory admission separate from accepted row projection', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-strict-journal-row-'));
+    const journal = openClientRequestJournal(directory);
+    t.after(() => journal.close());
+  // Explicit request-control protocol fixture only. SQLite transactions,
+  // Store exclusion and row projection are real; no Common authority or
+  // whole Host execution is supplied by these synthetic identity fields.
+  const keys = ['authorityScopeCid', 'requestId', 'programDefinitionCid',
+    'parameterValuesCid', 'callerInputIntentCid', 'logicalRequestScopeCid',
+    'intentFingerprintCid'];
+  const cid = digit => 'sha256:' + digit.repeat(64);
+  const identity = Object.freeze(Object.fromEntries(keys.map((key, index) =>
+    [key, index === 1 ? 'ordinary-row-request' : cid(String(index))])));
+  const control = {clientRequestAdmitRecord(...fields) {
+    return Object.freeze(Object.fromEntries(keys.map((key, index) => [key, fields[index]])));
+  }, clientRequestRelation(a, b) {
+    return keys.every(key => a[key] === b[key]) ? 1 : 2;
+  }};
+  for (const [method, key] of Object.entries({clientRequestAuthorityScopeCid: 'authorityScopeCid',
+    clientRequestCallerId: 'requestId', clientRequestScopeCid: 'logicalRequestScopeCid',
+    clientRequestIntentCid: 'intentFingerprintCid', clientRequestProgramCid: 'programDefinitionCid',
+    clientRequestParametersCid: 'parameterValuesCid', clientRequestInputCid: 'callerInputIntentCid'})) {
+    control[method] = value => value[key];
   }
-  assert.throws(() => openClientRequestJournal(join(a.root, 'other'), {}, original));
-  const journal = openClientRequestJournal(directory, {}, original);
+  const input = {namespaceId: 'ordinary-row', runDefinitionCid: cid('a'),
+    lookupExpiresAt: '2099-01-01T00:00:00.000Z'};
+  const first = journal.accept(identity, input, control);
+  const key = {namespaceId: input.namespaceId, authorityScopeCid: identity.authorityScopeCid,
+    requestId: identity.requestId};
+  assert.deepEqual(journal.lookup(key, control).ref, first.ref);
+  assert.deepEqual(journal.accept(identity, input, control).ref, first.ref);
+  assert.equal(journal.lookup(key, control).revision, first.revision);
   journal.close();
-  const reopened = openClientRequestJournal(directory, {}, original);
-  reopened.close();
-  assert.equal((await a.view.close()).pending, false);
-  assert.throws(() => openClientRequestJournal(directory, {}, original));
-  assert.equal((await b.view.close()).pending, false);
+  const reopened = openClientRequestJournal(directory);
+  try {assert.deepEqual(reopened.lookup(key, control).ref, first.ref);}
+  finally {reopened.close();}
 });
 
-test('owned native admission refuses adopted metadata loss without recreating it', async () => {
-  const a = await fixture();
-  await a.view.openRequestJournal(join(a.root, 'requests'), {});
-  assert.equal((await a.view.close()).pending, false);
-  const path = join(a.root, 'requests', 'client-requests.sqlite3');
-  const database = new DatabaseSync(path);
-  try {database.exec('DROP TABLE client_submitted_intent_usage');} finally {database.close();}
-  const reopened = await prepareHostJournalInstallation({...a.originals, host: {}, generation: {}});
-  await assert.rejects(reopened.openRequestJournal(join(a.root, 'requests'), {}));
-  assert.equal((await reopened.close()).pending, false);
-  const observed = new DatabaseSync(path, {readOnly: true});
-  try {
-    assert.equal(observed.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='client_submitted_intent_usage'").get().n, 0);
-  } finally {observed.close();}
-});
-
-test('owned native format refusal retains the captured close and Store exclusion until its real ACK', () => {
-  const script = `
-    import assert from 'node:assert/strict';
-    import fs from 'node:fs';
-    import {tmpdir} from 'node:os';
-    import {join} from 'node:path';
-    import {DatabaseSync} from 'node:sqlite';
-    const {prepareOrdinaryHostJournal}=await import(${JSON.stringify(new URL('./ordinary-host-journal.mjs', import.meta.url).href)});
-    const {mock}=await import('node:test');
-    const {assertStoreOwnerHeld,observeStoreOwnerAcquisitions}=await import(${JSON.stringify(new URL('../store-local/fixtures/publication-owner-lock.fixture.mjs', import.meta.url).href)});
-    const {openStoreOwnerLease}=await import(${JSON.stringify(new URL('../store-local/publication-store-ownership.mjs', import.meta.url).href)});
-    const root=fs.mkdtempSync(join(tmpdir(),'actql-owned-journal-fault-'));
-    const publication=join(root,'publication');
-    const originals=()=>({host:{},installation:{root},generation:{},supplier(){},moduleLifetime:import.meta});
-    const first=prepareOrdinaryHostJournal(originals());
-    await first.admitRootFormat(root);
-    await first.openRequestJournal(join(root,'requests'),{});
-    assert.equal((await first.close()).pending,false);
-    const db=new DatabaseSync(join(root,'requests','client-requests.sqlite3'));
-    // The current marker and valid DDL reach the captured native reader. Its
-    // original singleton refusal must retain that reader until real close.
-    db.exec('DELETE FROM client_submission_custody');db.close();
-    const nativeClose=DatabaseSync.prototype.close,nativeOpen=DatabaseSync.prototype.open;
-    let journal,allow=false,closes=0,replacements=0,opens=0;
-    const failure=new Error('OriginalNativeClosePending');
-    const acquired=observeStoreOwnerAcquisitions(mock);
-    DatabaseSync.prototype.close=function(){
-      if(this===journal){closes++;if(!allow)throw failure;}
-      return Reflect.apply(nativeClose,this,[]);
-    };
-    DatabaseSync.prototype.open=function(){
-      const result=Reflect.apply(nativeOpen,this,[]);
-      opens++;journal=this;this.close=()=>{replacements++;};return result;
-    };
-    const current=prepareOrdinaryHostJournal(originals());
-    await current.admitRootFormat(root);
-    await assert.rejects(current.openRequestJournal(join(root,'requests'),{}));
-    assert.equal(closes,1);assert.equal(opens,1);
-    assert.equal(acquired.length,1);
-    const owner=acquired[0];
-    assert.equal(owner.isOpen,true);
-    assertStoreOwnerHeld(publication);
-    assert.equal((await current.close()).pending,true);
-    assert.equal(owner.isOpen,true);
-    assertStoreOwnerHeld(publication);
-    // The first owner observation captures the opening failure's cleanup
-    // handle. The next retry operates on that same captured native child.
-    assert.equal(closes,1);
-    assert.equal((await current.close()).pending,true);
-    assert.equal(owner.isOpen,true);
-    assertStoreOwnerHeld(publication);
-    assert.equal(acquired.length,1);
-    assert.equal(closes,2);assert.equal(opens,1);assert.equal(replacements,0);
-    allow=true;
-    assert.equal((await current.close()).pending,false);
-    assert.equal(closes,3);assert.equal(opens,1);assert.equal(replacements,0);
-    assert.equal(owner.isOpen,false);
-    assert.equal(openStoreOwnerLease(publication).close(),true);
-    DatabaseSync.prototype.close=nativeClose;DatabaseSync.prototype.open=nativeOpen;mock.restoreAll();
-  `;
-  execFileSync(process.execPath, ['--input-type=module', '-e', script],
-    {encoding: 'utf8', maxBuffer: 1024 * 1024});
-});
-
-test('ordinary owned Journal reopens with native admission without copying retired history', () => {
-  const script = `
-    import assert from 'node:assert/strict';
-    import fs from 'node:fs';
-    import {syncBuiltinESMExports} from 'node:module';
-    import {tmpdir} from 'node:os';
-    import {join} from 'node:path';
-    import {DatabaseSync} from 'node:sqlite';
-    let copiedBytes=0,copies=0;
-    const read=fs.readSync,temporary=fs.mkdtempSync;
-    fs.readSync=function(fd,buffer,...args){const count=Reflect.apply(read,this,[fd,buffer,...args]);if(buffer.byteLength===65536)copiedBytes+=count;return count;};
-    fs.mkdtempSync=function(prefix,...args){if(prefix.includes('actql-journal-format-'))copies++;return Reflect.apply(temporary,this,[prefix,...args]);};
-    syncBuiltinESMExports();
-    const {prepareOrdinaryHostJournal}=await import(${JSON.stringify(new URL('./ordinary-host-journal.mjs', import.meta.url).href)});
-    const root=fs.mkdtempSync(join(tmpdir(),'actql-owned-journal-native-'));
-    const originals=()=>({host:{},installation:{root},generation:{},supplier(){},moduleLifetime:import.meta});
-    const first=prepareOrdinaryHostJournal(originals());
-    await first.admitRootFormat(root);
-    await first.openRequestJournal(join(root,'requests'),{});
-    assert.equal((await first.close()).pending,false);
-    const path=join(root,'requests','client-requests.sqlite3');
-    const database=new DatabaseSync(path);
-    database.exec('BEGIN IMMEDIATE');
-    const insert=database.prepare("INSERT INTO client_submitted_intents(submission_id,authority_scope_cid,nonce,epoch_wire,intent_cid,intent_wire,accepted_at,phase)VALUES(?,?,?,?,?,?,0,'preparing')");
-    for(let index=0;index<128;index++)insert.run('retired-'+index,'scope','nonce','{}','intent','x'.repeat(8192));
-    database.exec('DELETE FROM client_submitted_intents; COMMIT');
-    database.close();
-    assert(fs.statSync(path).size>1048576);
-    copiedBytes=copies=0;
-    const reopened=prepareOrdinaryHostJournal(originals());
-    await reopened.admitRootFormat(root);
-    await reopened.openRequestJournal(join(root,'requests'),{});
-    assert.equal((await reopened.close()).pending,false);
-    assert.equal(copiedBytes,0,'owned ordinary open must not copy DB/WAL history through JS');
-    assert.equal(copies,0,'owned ordinary open must not create an isolated SQLite inspection copy');
-    console.log(JSON.stringify({copies,copiedBytes,databaseBytes:fs.statSync(path).size}));
-  `;
-  execFileSync(process.execPath, ['--input-type=module', '-e', script],
-    {encoding: 'utf8', maxBuffer: 1024 * 1024});
-});
-
-async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'actql-ordinary-journal-'));
-  const originals = Object.freeze({host: {}, installation: {root}, generation: {},
-    supplier() {}, moduleLifetime: import.meta});
-  const view = await prepareHostJournalInstallation(originals);
-  await view.admitRootFormat(root);
-  return {root, originals, view};
+async function rootFixture() {
+  const root = await mkdtemp(join(tmpdir(), 'actql-installed-journal-'));
+  const open = () => prepareHostJournalInstallation(Object.freeze({
+    host: {}, installation: {root}, generation: {}, supplier() {}, moduleLifetime: import.meta,
+  }));
+  return {root, open};
 }
 
-for (const owned of [true, false]) {
-  test(`ordinary Journal keeps native directory admission separate from accepted row projection (${owned ? 'owned' : 'strict'})`, async t => {
-    const owner = owned ? await fixture() : undefined;
-    const directory = owned ? join(owner.root, 'requests') :
-      await mkdtemp(join(tmpdir(), 'actql-strict-journal-row-'));
-    const journal = owned ? await owner.view.openRequestJournal(directory, {}) :
-      openClientRequestJournal(directory);
-    t.after(async () => {
-      journal.close();
-      if (owner !== undefined) assert.equal((await owner.view.close()).pending, false);
-    });
-    // Explicit request-control protocol fixture only. SQLite transactions,
-    // Store exclusion and row projection are real; no Common authority or
-    // whole Host execution is supplied by these synthetic identity fields.
-    const keys = ['authorityScopeCid', 'requestId', 'programDefinitionCid',
-      'parameterValuesCid', 'callerInputIntentCid', 'logicalRequestScopeCid',
-      'intentFingerprintCid'];
-    const cid = digit => 'sha256:' + digit.repeat(64);
-    const identity = Object.freeze(Object.fromEntries(keys.map((key, index) =>
-      [key, index === 1 ? 'ordinary-row-request' : cid(String(index))])));
-    const control = {clientRequestAdmitRecord(...fields) {
-      return Object.freeze(Object.fromEntries(keys.map((key, index) => [key, fields[index]])));
-    }, clientRequestRelation(a, b) {
-      return keys.every(key => a[key] === b[key]) ? 1 : 2;
-    }};
-    for (const [method, key] of Object.entries({clientRequestAuthorityScopeCid: 'authorityScopeCid',
-      clientRequestCallerId: 'requestId', clientRequestScopeCid: 'logicalRequestScopeCid',
-      clientRequestIntentCid: 'intentFingerprintCid', clientRequestProgramCid: 'programDefinitionCid',
-      clientRequestParametersCid: 'parameterValuesCid', clientRequestInputCid: 'callerInputIntentCid'})) {
-      control[method] = value => value[key];
-    }
-    const input = {namespaceId: 'ordinary-row', runDefinitionCid: cid('a'),
-      lookupExpiresAt: '2099-01-01T00:00:00.000Z'};
-    const first = journal.accept(identity, input, control);
-    const key = {namespaceId: input.namespaceId, authorityScopeCid: identity.authorityScopeCid,
-      requestId: identity.requestId};
-    assert.deepEqual(journal.lookup(key, control).ref, first.ref);
-    assert.deepEqual(journal.accept(identity, input, control).ref, first.ref);
-    assert.equal(journal.lookup(key, control).revision, first.revision);
-    journal.close();
-    const reopened = openClientRequestJournal(directory, {},
-      owner?.view.privateEvidenceInitializationOwnership());
-    try {assert.deepEqual(reopened.lookup(key, control).ref, first.ref);}
-    finally {reopened.close();}
-  });
-}
-
-test('ordinary actual Journal opens independent Hosts and reopens the same saved state in one process', async () => {
-  const a = await fixture(), b = await fixture();
-  assert.equal(await a.view.admitRootFormat(a.root), 'new');
-  assert.equal(await b.view.admitRootFormat(b.root), 'new');
-  const ja = await a.view.openRequestJournal(join(a.root, 'requests'), {});
-  const jb = await b.view.openRequestJournal(join(b.root, 'requests'), {});
-  assert.equal(observeOriginalClientRequestJournalCustody(ja).databaseClosed, false);
-  assert.equal(observeOriginalClientRequestJournalCustody(jb).databaseClosed, false);
-  ja.observationStorage();
-  assert.equal(observeOriginalClientRequestJournalCustody(ja).observationDatabaseClosed, false);
-  assert.equal((await a.view.close()).pending, false);
-  assert.equal(observeOriginalClientRequestJournalCustody(ja).databaseClosed, true);
-  assert.equal(observeOriginalClientRequestJournalCustody(ja).observationDatabaseClosed, true);
-  b.view.assertCurrent();
-  const reopened = await prepareHostJournalInstallation(a.originals);
-  assert.equal(await reopened.admitRootFormat(a.root), 'current');
-  const ja2 = await reopened.openRequestJournal(join(a.root, 'requests'), {});
-  assert.notStrictEqual(ja2, ja);
-  assert.equal((await reopened.close()).pending, false);
-  assert.equal((await b.view.close()).pending, false);
-  // New test state remains at its original path; no old Run/key is replayed.
-});
-
-test('ordinary Journal serializes the same-root writer before SQLite and keeps one acquisition', async () => {
-  const a = await fixture();
-  const original = a.view.openRequestJournal(join(a.root, 'requests'), {});
-  await assert.rejects(a.view.openRequestJournal(join(a.root, 'requests'), {}),
-    {name: 'TypeError', message: 'ForeignInstalledHostJournal'});
-  const journal = await original;
-  const other = await prepareHostJournalInstallation({...a.originals, host: {}, generation: {}});
-  await assert.rejects(other.openRequestJournal(join(a.root, 'requests'), {}));
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed, false);
+test('installed Journal serializes a shared root and releases ownership on close', async t => {
+  const {root, open} = await rootFixture();
+  const first = await open();
+  const other = await open();
+  t.after(async () => {await other.close(); await first.close();});
+  const opening = first.prepareCanonicalRoot();
+  assert.strictEqual(first.prepareCanonicalRoot(), opening);
+  assert.equal(await opening, 'fresh');
+  assertStoreOwnerHeld(join(root, 'publication'));
+  await assert.rejects(other.prepareCanonicalRoot(), {code: 'PublicationStoreBusy'});
   assert.equal((await other.close()).pending, false);
-  assert.equal((await a.view.close()).pending, false);
+  assert.equal((await first.close()).pending, false);
+  const reopened = await open();
+  try {assert.equal(await reopened.prepareCanonicalRoot(), 'fresh');}
+  finally {assert.equal((await reopened.close()).pending, false);}
 });
 
-test('ordinary Journal forwards only its prepared Store exclusion once and closes after its own native ACK', async () => {
-  const a = await fixture();
-  const unadmitted = await prepareHostJournalInstallation({...a.originals, host: {}, generation: {}});
-  assert.throws(() => unadmitted.publicationOwnership());
-  assert.equal((await unadmitted.close()).pending, false);
-  await assert.rejects(a.view.openRequestJournal(join(a.root, 'foreign'), {}));
-  const journal = await a.view.openRequestJournal(join(a.root, 'requests'), {});
-  const ownership = a.view.publicationOwnership();
-  assert.equal(typeof ownership, 'object');
-  assert.throws(() => a.view.publicationOwnership());
-  journal.close();
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed, true);
-  assert.equal((await a.view.close()).pending, false);
-  assert.throws(() => a.view.assertCurrent());
+test('installed Journal forwards the same prepared Store ownership exactly once', async () => {
+  const {root, open} = await rootFixture();
+  const view = await open();
+  try {
+    assert.throws(() => view.publicationOwnership(), /ForeignInstalledHostPublicationOwnership/u);
+    assert.equal(await view.prepareCanonicalRoot(), 'fresh');
+    const prepared = view.privateEvidenceInitializationOwnership();
+    assert.strictEqual(view.publicationOwnership(), prepared);
+    assert.throws(() => view.publicationOwnership(), /ForeignInstalledHostPublicationOwnership/u);
+    assertStoreOwnerHeld(join(root, 'publication'));
+  } finally {assert.equal((await view.close()).pending, false);}
+  assert.throws(() => view.assertCurrent());
 });
 
-test('ordinary Journal close retains an ownership acquisition already in flight', async () => {
-  const a = await fixture();
-  const opening = a.view.openRequestJournal(join(a.root, 'requests'), {});
-  const rejected = assert.rejects(opening, {code: 'InstalledHostJournalCleanupPending'});
-  assert.equal((await a.view.close()).pending, false);
-  await rejected;
-  // A new Host can acquire this new test directory only after the original
-  // opening/close has actually released its exclusion, not merely its Promise.
-  const b = await prepareHostJournalInstallation({...a.originals, host: {}, generation: {}});
-  await b.openRequestJournal(join(a.root, 'requests'), {});
-  assert.equal((await b.close()).pending, false);
+test('installed Journal close retains a pending Store acquisition until it is released', async () => {
+  const {root, open} = await rootFixture();
+  const first = await open();
+  const publication = join(root, 'publication');
+  const entered = Promise.withResolvers();
+  const allow = Promise.withResolvers();
+  const mkdir = fs.promises.mkdir;
+  fs.promises.mkdir = async function(path, ...args) {
+    if (path === publication) {
+      entered.resolve();
+      await allow.promise;
+    }
+    return Reflect.apply(mkdir, this, [path, ...args]);
+  };
+  syncBuiltinESMExports();
+  try {
+    const acquisition = first.prepareCanonicalRoot();
+    await Promise.race([entered.promise, acquisition]);
+    const refused = assert.rejects(acquisition);
+    let finished = false;
+    const closing = first.close().then(result => {finished = true; return result;});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(finished, false);
+    allow.resolve();
+    await refused;
+    assert.equal((await closing).pending, false);
+    const successor = await open();
+    try {assert.equal(await successor.prepareCanonicalRoot(), 'fresh');}
+    finally {assert.equal((await successor.close()).pending, false);}
+  } finally {
+    allow.resolve();
+    fs.promises.mkdir = mkdir;
+    syncBuiltinESMExports();
+    await first.close();
+  }
 });

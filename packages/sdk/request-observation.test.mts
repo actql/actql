@@ -95,7 +95,7 @@ for (const [label, reply, observation] of [
     assert.deepEqual(explanation.next, label === 'found' ? {operation: 'status', ref} : next);
     if ('state' in reply) {
       assert.ok(explanation.observation === 'request_held');
-      assert.equal(explanation.preparationState, reply.state);
+      assert.equal(explanation.preparationState, reply.state, '[check-mutation:request-ended-state]');
       assert.equal(explanation.prepareAttemptId, 'preparation');
       assert.equal(explanation.durability, 'durable');
     }

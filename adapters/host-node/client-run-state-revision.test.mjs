@@ -4,16 +4,12 @@ import {mkdtemp, rm, readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
-import {compileFunction} from 'node:vm';
-import {parse} from 'acorn';
 const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {issueInstalledUnpublishedRunState, issueInstalledRunControlObservation} from '../host-common/run-state-observation.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
-import {configureInferEvidence} from './infer-evaluation-evidence.mjs';
 
 const control = runtimeCore(moon).publicationControl;
 const cid = digit => `sha256:${digit.repeat(64)}`;
@@ -110,114 +106,6 @@ test('accepted original Run definition is returned without a second raw admissio
   assert.throws(() => journal.acceptDefinition(identity, options, moon, counted),
     {code: 'ClientRequestJournalClosed'});
   assert.equal(admitted.length, beforeClosed, 'A closed Journal does no raw admission work');
-});
-
-test('Effect cancellation callers share one actual Journal admission for unchanged rows', async t => {
-  let selectedReads = 0, admissions = 0;
-  const prepare = DatabaseSync.prototype.prepare;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
-    const statement = prepare.call(this, sql);
-    if (/SELECT[\s\S]*FROM client_requests\s+WHERE namespace_id = \? AND authority_scope_cid = \? AND\s+run_definition_cid = \?/u.test(sql)) {
-      const get = statement.get;
-      t.mock.method(statement, 'get', function(...args) {
-        selectedReads++;
-        return get.apply(this, args);
-      });
-    }
-    return statement;
-  });
-  const {path, journal, ref} = await fixture(t);
-  const counted = Object.freeze({...control, admit(...args) {
-    admissions++;
-    return control.admit(...args);
-  }});
-  const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const declarations = new Map();
-  function visit(node) {
-    if (node === null || typeof node !== 'object') return;
-    const name = node.type === 'FunctionDeclaration' ? node.id?.name
-      : node.type === 'VariableDeclaration' && node.declarations.length === 1 ? node.declarations[0].id.name : undefined;
-    if (['prepareMockModelInputs', 'openEffectTargetReads', 'executeEffectComputation'].includes(name)) {
-      declarations.set(name, source.slice(node.start, node.end));
-    }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(visit);
-      else if (child !== null && typeof child === 'object') visit(child);
-    }
-  }
-  visit(ast);
-  assert.equal(declarations.size, 3);
-  const prepared = Object.freeze({}), requestIdentity = Object.freeze({});
-  const managed = Object.freeze({value: Object.freeze({})}), plan = Object.freeze({});
-  const evidenceConfiguration = configureInferEvidence(undefined);
-  // Journal storage and contract admission are real; execution/compilation
-  // ports isolate the actual Host cancellation consumers from provider work.
-  const ports = {
-    journal, control: counted, checked, moon: {...moon,
-      clientProgramEffectCompilationResultNames: () => [],
-      clientProgramEffectCompilationUnitId: () => 'explicit-unit',
-      clientProgramInstalledEffectManagedOperationPlan(owner, actualPrepared, actualRequest) {
-        assert.strictEqual(owner, managed.value); assert.strictEqual(actualPrepared, prepared);
-        assert.strictEqual(actualRequest, requestIdentity); return {$tag:1,_0:plan};
-      }},
-    preparation: {effectManagedPlanRun(actualMoon, actualPrepared, actualRequest) {
-      assert.strictEqual(actualMoon, ports.moon);
-      assert.strictEqual(actualPrepared, prepared);
-      assert.strictEqual(actualRequest, requestIdentity);
-      return managed;
-    }},
-    mockModels: {prepareAnswersForRuntime() {assert.fail('This cancellation fixture has no physical Mock Model input');}},
-    checkpoints: {}, installedEffect: undefined,
-    dispatchOwner: {track(actual, options) {
-      assert.strictEqual(actual, ref);
-      return options.run({observePreEffectFailure() {}});
-    }},
-    effectInstallation: {execute: options => options.openComputation()},
-    observation: undefined, store: {}, storeAuthorityCid: cid('b'), authorityScopeCid: ref.authorityScopeCid,
-    principalId: 'fixture', sourceProfile: undefined, registry: undefined, values: undefined,
-    fragment: undefined, ordered: undefined,
-    inferSelections: new WeakMap([[prepared, Object.freeze({graph: {}})]]),
-    selectAcquiredEffectSources(options) {assert.strictEqual(options.managedPlan,plan);return [];},
-    acquiredEffectContinuation: options => options,
-    openAcquiredEffectComputation: async options => options,
-    earlyMockEffectPlans: new WeakMap(), localSnapshotConfiguration: undefined,
-    runContent: undefined, authorization: undefined, diagnostic() {}, now: () => at,
-    effectSubmissions: new WeakMap(), modelController: undefined, evidenceConfiguration,
-    clientOperationError: code => Object.assign(new Error(code), {code}),
-  };
-  const execute = compileFunction(`${declarations.get('prepareMockModelInputs')}\n` +
-    `${declarations.get('openEffectTargetReads')}\n` +
-    `${declarations.get('executeEffectComputation')}\nreturn executeEffectComputation;`,
-  Object.keys(ports))(...Object.values(ports));
-  const facts = Object.freeze({ref, prepared, identity: requestIdentity, compilation: {}, preparedExecution: {},
-    updateTargetSelections: Object.freeze([]), assertUpdateSelectionCurrent() {}});
-  selectedReads = 0;
-  const first = await execute(facts);
-  assert.ok(Object.hasOwn(first, 'inferEvidence'));
-  assert.strictEqual(first.inferEvidence, evidenceConfiguration);
-  for (let index = 0; index < 4; index++) {
-    first.assertUpdateSelectionCurrent();
-    assert.equal(first.sourceContinuation.currentRun(), true);
-  }
-  assert.equal(admissions, 1, 'Unchanged target and Source probes share full Run admission');
-  assert.ok(selectedReads > 1, 'Repeated probes still select current physical rows');
-  const second = await execute(facts);
-  second.assertUpdateSelectionCurrent();
-  assert.equal(admissions, 2, 'A distinct execution lifetime acquires its own observation');
-
-  journal.requestCancellation(ref, {currentAuthorization: true,
-    publicationCommitted: false}, moon, control);
-  assert.equal(first.sourceContinuation.currentRun(), false);
-  assert.throws(first.assertUpdateSelectionCurrent, {code: 'ClientRunCancellationRequested'});
-  assert.equal(second.sourceContinuation.currentRun(), false);
-
-  const writer = new DatabaseSync(join(path, 'client-requests.sqlite3'));
-  t.after(() => writer.close());
-  writer.prepare('UPDATE client_requests SET run_definition_wire = ?').run('{}');
-  assert.throws(first.sourceContinuation.currentRun, {code: 'ClientRequestJournalCorrupt'});
-  journal.close();
-  assert.throws(second.sourceContinuation.currentRun, {code: 'ClientRequestJournalClosed'});
 });
 
 test('same original Run observation seeds the complete-row probe without another admission', async t => {

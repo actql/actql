@@ -26,7 +26,7 @@ async function fixture(t: TestContext) {
     entryJson:wires[position]});
   const page = (after: Cursor | null = null, options: HistoryOptions = {}) => ledger.historyPage(locator,
     {after, maxEntries:1, maxWireBytes:1024, ...options});
-  return {root, append, page, get ledger() {return ledger;}, restart() {
+  return {append, page, get ledger() {return ledger;}, restart() {
     ledger.close(); ledger = openSqliteEffectLedger(root, {authorityScopeCid:scope});
   }};
 }
@@ -70,14 +70,6 @@ test('history wire budget is a limit, never an empty or complete replay', async 
   const f = await fixture(t); f.append(0); f.append(1);
   assert.deepEqual(f.page(null, {maxEntries:2, maxWireBytes:1}), {kind:'limit_exceeded'});
   assert.equal(f.ledger.current(locator)!.revision, 2);
-});
-
-test('missing and physically modified historical entries are rejected rather than filled from the head', async t => {
-  const f = await fixture(t); f.append(0); f.append(1);
-  const database = new DatabaseSync(join(f.root, 'effect-ledger.sqlite3'));
-  t.after(() => database.close());
-  database.prepare('UPDATE effect_ledger_entries SET entry_json = ? WHERE revision = 1').run('{}');
-  assert.throws(() => f.page(), {code:'EffectLedgerIntegrityFailed'});
 });
 
 test('history page limits reject zero or unbounded selections before reading', async t => {

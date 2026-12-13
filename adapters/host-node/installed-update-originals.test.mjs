@@ -15,7 +15,7 @@ const dataOwner = await import(process.env.ACTQL_TEST_UPDATE_ORIGINAL_RUNTIME ==
   : pathToFileURL(process.env.ACTQL_TEST_UPDATE_ORIGINAL_RUNTIME).href);
 
 import {recoverAdmittedEffectRun} from './effect-run-recovery.mjs';
-import {installNodeClientEffectRun} from './client-effect-run.mjs';
+import {installNodeClientEffectRun} from './fixtures/retired-client-effect-run.fixture.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const ok = value => ({$tag: 1, _0: value});
@@ -394,6 +394,7 @@ test('selected recovery refuses an omitted or asynchronous live fence before Led
     effect_kind: 'update', target: selection.target_ref, mapping: selection.mapping_ref,
     resolved_mapping_contract_cid: selection.mapping_cid}]};
   const facts = {moon: f.moon, recovered: {computation: {preview: {}}},
+    journalRecovery: {prepare: () => assert.fail('No Journal claim read without a current installation')},
     continuation: provider, updateTargetSelections: f.selections,
     control: {effectComputationPreviewWire: () => JSON.stringify(body)}};
   for (const assertion of [undefined, null, async () => {},

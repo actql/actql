@@ -691,13 +691,35 @@ test('saved response issues one exact terminal row Receipt before Ledger head',
     });
     assert.equal((issuedMember as MemberReceipt).identity, memberReceipt.identity);
     assert.equal(issuedMember.wire, memberReceipt.wire);
-    const issuedSet = await issueAuthorizedEffectSetReceipt({
+    const setReceipt = {
       ledger: restarted, preview: admitted, commonMoon: moon,
-      authorizeEvidenceRead: async () => true,
       members: claims.map(rows => ({
         rowOwners: rows.map(item => ({claim: item})), replayed: false,
       })),
       limits: {maxWireBytes: 4096, maxNodes: 512, maxDepth: 16},
+    };
+    const unavailable = new Error('Injected receipt evidence I/O');
+    let attempts = 0;
+    for (const expectedAttempts of [1, 2]) {
+      await assert.rejects(issueAuthorizedEffectSetReceipt({
+        ...setReceipt,
+        async authorizeEvidenceRead(binding) {
+          attempts++;
+          assert.equal(binding.logicalItemLocatorCid, locatorCid);
+          throw unavailable;
+        },
+      }), error => error === unavailable);
+      assert.equal(attempts, expectedAttempts);
+      assert.equal(effect.ledgerEntryCid(restarted.currentAdmitted(locatorCid)),
+        effect.ledgerEntryCid(terminal));
+      const response = restarted.readClaimedResponse(claim);
+      const outcome = restarted.readClaimedOutcome(claim);
+      assert.ok(response && outcome);
+      assert.deepEqual(response.responseBytes, saved.responseBytes);
+      assert.equal(outcome.outcomeJson, recorded.receipt.wire);
+    }
+    const issuedSet = await issueAuthorizedEffectSetReceipt({
+      ...setReceipt, authorizeEvidenceRead: async () => true,
     });
     assert.equal(issuedSet.members[0].identity, memberReceipt.identity);
     assert.equal(issuedSet.members.length, 2);

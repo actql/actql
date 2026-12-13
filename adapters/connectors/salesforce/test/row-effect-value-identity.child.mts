@@ -8,26 +8,26 @@
 // - `target`: the request's target is reported composed; the Program's
 //   selector is decomposed.
 // - `outcome`: the provider's failure outcome carries decomposed text and
-//   CRLF, which the Ledger must keep exactly.
+//   CRLF, which the combined Journal must keep exactly. The key cases
+//   also recover the saved HTTP response across a Host restart.
 import assert from 'node:assert/strict';
+import {sign} from 'node:crypto';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test, {mock} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
+import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import type * as DriverModule from '../host/salesforce-write-driver.mjs';
-import type * as LedgerModule from '../../../host-node/effect-ledger.mjs';
 
 const scenario = process.env.ACTQL_ROW_VALUE_SCENARIO;
 const decomposed = 'é';
 const composed = 'é';
 const driverUrl = new URL('../host/salesforce-write-driver.mjs',
   import.meta.url).href;
-const ledgerUrl = new URL('../../../host-node/effect-ledger.mjs',
-  import.meta.url).href;
 const realDriver = await import(`${driverUrl}?unwrapped`) as typeof DriverModule;
-const realLedger = await import(`${ledgerUrl}?unwrapped`) as typeof LedgerModule;
 type Driver = ReturnType<typeof realDriver.salesforceWriteDriver>;
-type Ledger = ReturnType<typeof realLedger.openEffectLedger>;
 type ProjectionError = {outcome: {error: Record<string, unknown>}};
-const outcomeWires: string[] = [];
+const projectedOutcomes: ProjectionError['outcome'][] = [];
 const keyScenario = scenario === 'outcome-keys' ||
   scenario === 'outcome-single-key';
 const exactDetails = scenario === 'outcome-single-key'
@@ -36,7 +36,7 @@ const exactDetails = scenario === 'outcome-single-key'
     '\r': 'CR', '\n': 'LF', '\r\n': 'CRLF',
     nested: [{$json: {[composed]: `${composed}\n`,
       [decomposed]: `${decomposed}\r\n`}}]};
-let interruptAfterOutcome = keyScenario;
+let interruptAfterResponse = keyScenario;
 const prefixed = <T,>(prefix: string, value: T) => typeof value === 'string'
   ? `${prefix}${value}` : value;
 const unprefixed = (value: string) => typeof value === 'string' &&
@@ -73,46 +73,45 @@ mock.module(driverUrl, {namedExports: {...realDriver,
       return Object.freeze({...driver, project(facts: Parameters<Driver['project']>[0]) {
         const projected = driver.project(facts);
         if (projected?.kind !== 'typed-failure-response') return projected;
-        return {...projected, outcome: {...(projected as ProjectionError).outcome, error: {
+        const outcome = {...(projected as ProjectionError).outcome, error: {
           ...(projected as ProjectionError).outcome.error,
           message: `${decomposed}\r\nrejected`,
-          ...(keyScenario ? {details: exactDetails} : {})}}};
+          ...(keyScenario ? {details: exactDetails} : {})}};
+        projectedOutcomes.push(outcome);
+        if (interruptAfterResponse) {
+          interruptAfterResponse = false;
+          throw Object.assign(new Error('InterruptedAfterResponse'), {code: 'InterruptedAfterResponse'});
+        }
+        return {...projected, outcome};
       }});
     }
     throw new Error(`Unknown scenario ${scenario}`);
   }}});
-mock.module(ledgerUrl, {namedExports: {...realLedger,
-  openEffectLedger(options: Parameters<typeof realLedger.openEffectLedger>[0]) {
-    const ledger = realLedger.openEffectLedger(options);
-    return Object.freeze({...ledger, recordAdmittedRowOutcome(facts: Parameters<Ledger['recordAdmittedRowOutcome']>[0]) {
-      outcomeWires.push(facts.outcomeWire);
-      const recorded = ledger.recordAdmittedRowOutcome(facts);
-      if (interruptAfterOutcome) {
-        interruptAfterOutcome = false;
-        throw Object.assign(new Error('InterruptedAfterOutcome'),
-          {code: 'InterruptedAfterOutcome'});
-      }
-      return recorded;
-    }});
-  }}});
-
-const {effectHost, effectProgram, installedEffect} = await import(
+const {effectProgram, installedSalesforceValues, openSalesforceValuesHost, recordEntry} = await import(
   './installed-salesforce-effect.fixture.mjs');
-type Host = Awaited<ReturnType<typeof effectHost>>;
-type Accepted = Awaited<ReturnType<Host['run']>>['accepted'];
-type RunError = Error & {code?: string; accepted: Accepted};
-type Captured = Extract<Host['outcomes'][number]['stage'], {continuationWire: string}>;
-const writesOf = (org: Awaited<ReturnType<typeof installedEffect>>['org']) => org.seen.filter(item => item.method === 'PATCH' ||
+type Installation = Awaited<ReturnType<typeof installedSalesforceValues>>;
+const writesOf = (org: Installation['org']) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');
 const schema = {id: {type: 'string', nullable: false},
   name: {type: 'string', nullable: false}};
 
+function journalRows(installation: Installation, namespace: string) {
+  const db = new DatabaseSync(join(installation.root, 'host', 'state', 'client.sqlite3'),
+    {readOnly: true});
+  try {
+    return db.prepare('SELECT body FROM actql_records WHERE namespace = ?')
+      .all(namespace).map(row => Buffer.from(row.body as Uint8Array));
+  } finally {db.close();}
+}
+
 test(`row Effect value identity: ${scenario}`, async t => {
-  const installation = await installedEffect(t, {writes: [
+  const orgId = '00D000000000001EAA';
+  const leaseMs = 2_000;
+  const installation = await installedSalesforceValues(t, {writes: [
     {resource: 'Test_Record__c', kind: 'update', fields: ['Name']}],
+  ...(keyScenario ? {entries: [recordEntry(orgId, 'read'), recordEntry(orgId, 'effect', 'delegate')]} : {}),
   ...((scenario === 'outcome' || keyScenario) ? {org: {rejectWrites: [1]}} : {})});
-  const host = await effectHost(t, installation,
-    join(installation.root, 'host'));
+  const host = await openSalesforceValuesHost(installation, undefined, keyScenario ? {leaseMs} : undefined);
   const [mapping] = host.installed.mappings;
   const id = scenario === 'target' ? `${decomposed}a00000000000001`
     : 'a00000000000001';
@@ -120,48 +119,95 @@ test(`row Effect value identity: ${scenario}`, async t => {
     mapping: mapping!.mappingRef, from: {result: 'rows'}, id: 'id',
     set: {Name: {field: 'name'}}}}}, [{id, name: `${decomposed}\r\nx`}],
   schema);
-  const run: Partial<Awaited<ReturnType<Host['run']>>> & {error?: RunError} = await host.run(program, `value-identity-${scenario}`).then(
-    value => value, error => ({error}));
+  const run = await host.start(program, `value-identity-${scenario}`);
+  if (keyScenario) {
+    const deadline = performance.now() + 8_000;
+    let checkpoint: Awaited<ReturnType<typeof host.client.checkpoints>>['items'][number] | undefined;
+    do {
+      [checkpoint] = (await host.client.checkpoints()).items;
+      if (checkpoint !== undefined) break;
+      await delay(25);
+    } while (performance.now() < deadline);
+    assert.equal(checkpoint?.kind, 'effect_set', JSON.stringify(host.dispatchFailures));
+    const reply = await host.client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+      signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: run.ref.authorityScopeCid,
+        sign: bytes => sign(null, bytes, host.keys.reviewer.privateKey)},
+    });
+    assert.equal(reply.results[0]?.status, 'committed');
+    const original = await run.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(original.status, 'needs_reconciliation');
+    assert.equal(interruptAfterResponse, false);
+    assert.equal(projectedOutcomes.length, 1);
+    const [response] = journalRows(installation, 'client_effect_response_bytes');
+    assert.ok(response?.length);
+    assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
+    await host.close();
+    await delay(leaseMs + 100);
+    const interruptObservation = scenario === 'outcome-single-key';
+    const root = join(installation.root, 'host');
+    const custody = interruptObservation ? observeEffectInput(root) : undefined;
+    let observations = 0;
+    const second = await openSalesforceValuesHost(installation, host.keys, {leaseMs,
+      ...(interruptObservation ? {beforeRecoveredObservation() {
+        if (++observations <= 2) throw new Error('Injected response observation I/O');
+      }} : {})});
+    const settled = await second.client.attach(run.ref);
+    assert.deepEqual(settled.ref, run.ref);
+    assert.equal((await settled.status()).status, 'needs_reconciliation');
+    if (interruptObservation) {
+      assert.ok(custody?.reservation && custody.generationPresent);
+      const providerRequests = installation.org.seen.length;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        await assert.rejects(settled.reconcile({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
+        assert.equal(observations, attempt);
+        const pending = await settled.status();
+        assert.equal(pending.run_id, original.run_id);
+        assert.equal(pending.status, 'needs_reconciliation');
+        assert.equal(installation.org.seen.length, providerRequests);
+        assert.equal(projectedOutcomes.length, 1);
+        assert.deepEqual(observeEffectInput(root), custody);
+        assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
+        assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
+      }
+    }
+    const recovered = await settled.reconcile({signal: AbortSignal.timeout(12_000)});
+    if (interruptObservation) assert.equal(observations, 3);
+    assert.equal(recovered.run_id, original.run_id);
+    assert.equal(recovered.status, 'failed');
+    assert.equal(projectedOutcomes.length, 2);
+    assert.deepEqual(projectedOutcomes[1], projectedOutcomes[0]);
+    assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
+    await second.close();
+  }
   if (scenario === 'outcome' || keyScenario) {
-    // The rejected write settles with exactly the provider's outcome text.
-    assert.equal(writesOf(installation.org).length, 1, String(run.error?.stack));
-    assert.equal(outcomeWires.length, 1, String(run.error?.stack));
-    assert.equal(JSON.parse(outcomeWires[0]!).error.message,
-      `${decomposed}\r\nrejected`);
-    assert.ok(outcomeWires[0]!.includes(JSON.stringify(
-      `${decomposed}\r\nrejected`)), outcomeWires[0]!);
+    if (!keyScenario) {
+      assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'failed');
+      assert.equal(projectedOutcomes.length, 1);
+    }
+    assert.equal(writesOf(installation.org).length, 1);
+    const receipts = journalRows(installation, 'client_effect_row_receipt');
+    assert.equal(receipts.length, 1);
+    const receipt = receipts[0]!.toString('utf8');
+    const {typed_outcome: outcome} = JSON.parse(receipt);
+    assert.deepEqual(outcome, projectedOutcomes[0]);
+    assert.equal(outcome.error.message, `${decomposed}\r\nrejected`);
+    assert.ok(receipt.includes(JSON.stringify(`${decomposed}\r\nrejected`)));
     if (keyScenario) {
-      assert.deepEqual(JSON.parse(outcomeWires[0]!).error.details, exactDetails);
-      assert.equal(run.error?.code, 'InterruptedAfterOutcome',
-        String(run.error?.stack));
-      const {stage} = host.outcomes[0]! as {stage: Captured};
-      const capturedLedger = stage.apply.ledger;
-      assert.ok('readClaimedOutcome' in capturedLedger);
-      const stored = capturedLedger.readClaimedOutcome(stage.receipt.members[0]!.rowOwners[0]!.claim);
-      assert.deepEqual(JSON.parse(stored!.outcomeJson).typed_outcome.error.details,
-        exactDetails);
-      const continuation = JSON.parse(stage.continuationWire);
-      const accepted = run.error!.accepted;
-      await host.close();
-      const second = await effectHost(t, installation,
-        join(installation.root, 'host'));
-      const resumed = await second.resume(`value-identity-${scenario}`,
-        accepted.ref.runDefinitionCid, continuation);
-      assert.equal(resumed.result.status, 'failed');
-      const ledger = resumed.stage.apply.ledger;
-      assert.ok('readClaimedOutcome' in ledger);
-      const recovered = ledger.readClaimedOutcome(
-        resumed.stage.receipt.members[0]!.rowOwners[0]!.claim);
-      assert.equal(recovered!.outcomeJson, stored!.outcomeJson);
-      assert.deepEqual(JSON.parse(recovered!.outcomeJson).typed_outcome.error.details,
-        exactDetails);
+      assert.deepEqual(outcome.error.details, exactDetails);
+      const reopened = await openSalesforceValuesHost(installation, host.keys, {leaseMs});
+      const saved = await reopened.client.attach(run.ref);
+      assert.equal((await saved.status()).status, 'failed');
+      assert.deepEqual(journalRows(installation, 'client_effect_row_receipt'), receipts);
+      assert.equal(projectedOutcomes.length, 2);
       assert.equal(writesOf(installation.org).length, 1);
+      await reopened.close();
     }
     return;
   }
   // The request differs from the Program only by normalization: the common
   // owner refuses it as another request, before any later check or send.
-  assert.equal(run.error?.code, 'ForeignInstalledRowEffectRequest',
-    String(run.error?.stack));
+  await assert.rejects(run.wait({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
+  assert.deepEqual(host.captureFailures.map(failure => (failure as {code: string}).code),
+    ['ForeignInstalledRowEffectRequest']);
   assert.equal(writesOf(installation.org).length, 0);
 });

@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
-import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 
 import type {TestContext} from 'node:test';
 import type {readContinuationLedgerBounded} from './bounded-continuation-metadata.mjs';

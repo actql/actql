@@ -28,7 +28,9 @@ function effectJournal(root: string) {
 }
 
 async function stopAfterFirstReceipt(t: TestContext, leaseMs: number, checkpointTtlMs: number) {
+  const orgId = '00D000000000001EAA';
   const installed = await installedSalesforceValues(t, {org: {statefulRecords: true},
+    entries: [recordEntry(orgId, 'effect', 'delegate'), recordEntry(orgId, 'read')],
     writes: [{resource: 'Test_Record__c', kind: 'update', fields: ['Name']}]});
   const {root, profile, ledgerRoot, options: {principalId, runtimeBundleCid, baseEnvironmentWire}} = installed;
   const {target, mappingRef} = (await installed.load()).mappings[0]!;
@@ -68,17 +70,16 @@ test('HTTPS Effect lease lost during cold Stage preparation returns ResumeClaimS
     const originalReceipts = effectJournal(root).receipts;
     assert.equal(originalReceipts.length, 1);
 
-    let clock = Date.now() + checkpointTtlMs + 1;
-    t.mock.method(Date, 'now', () => clock);
+    t.mock.timers.enable({apis: ['Date'], now: Date.now() + checkpointTtlMs + 1});
     let returnedStage: (() => boolean) | undefined;
     const events: unknown[] = [];
     const reopened = await openSalesforceValuesHost(installed, keys, {
-      leaseMs, checkpointTtlMs, afterRecoveredPreparation(stage) {
+      https: true, leaseMs, checkpointTtlMs, afterRecoveredPreparation(stage) {
         assert.equal(returnedStage, undefined);
         const owner = stage.cleanupOwner!;
         assert.equal(owner.cleanupPending(), true);
         returnedStage = () => owner.cleanupPending();
-        clock += leaseMs + 1;
+        t.mock.timers.tick(leaseMs + 1);
       }, observe(event, detail) {
         if (event === 'dispatch_failed') events.push((detail as {code?: string}).code);
       },
@@ -116,10 +117,9 @@ for (const boundary of ['read', 'commit'] as const) {
       const revoked = {...installed,
         profile: {...installed.profile, accountConfigurationWire},
         load: () => installed.load({accountConfigurationWire})};
-      const now = Date.now() + leaseMs + 1;
-      t.mock.method(Date, 'now', () => now);
+      t.mock.timers.enable({apis: ['Date'], now: Date.now() + leaseMs + 1});
       const open = async () => {
-        const host = await openSalesforceValuesHost(revoked, keys, {leaseMs, checkpointTtlMs});
+        const host = await openSalesforceValuesHost(revoked, keys, {https: true, leaseMs, checkpointTtlMs});
         installed.onClose(host.close);
         return host;
       };

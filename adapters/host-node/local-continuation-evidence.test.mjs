@@ -8,7 +8,8 @@ import test from 'node:test';
 import {promisify} from 'node:util';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {ensureAuthorizationRuntime, ensureCheckpointRuntime} from './authorization-fixture.mjs';
-import {openContinuationEvidence, openSourceCaptureFiles} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
+import {openSourceCaptureFiles} from './local-continuation-evidence.mjs';
 import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 
 import {openSqliteCheckpointJournal} from

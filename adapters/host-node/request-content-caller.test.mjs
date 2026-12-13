@@ -342,28 +342,6 @@ test('Request Content runtime retains original prefix start and cleanup without 
   assert.deepEqual(calls, ['start', 'start', 'cleanup', 'cleanup']);
 });
 
-test('Request Content custody selects terminal source-free or managed source Serialization and keeps mixed purposes separate',()=>{
-  const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
-  const values=new WeakMap(),moon={clientProgramPreparationBorrowSibling(){},
-    clientProgramSerializationOccurrences:p=>values.get(p).serializations,
-    clientProgramComposedInferOccurrences:p=>({$tag:1,_0:values.get(p).infers}),
-    clientProgramAcquisitionCount:p=>values.get(p).acquisitions};
-  const select = configuredPreparationOwner(source, {
-    preparation: {canRetireManagedPreparation:()=>true,managesInstalledSources:()=>true,retainUndispatchedRetirement(){}},
-    prepareSubmit: {kindOf:p=>values.get(p).kind},
-    moon, runtimeIsOk: v=>v.$tag===1, runtimeField:(v,i)=>v['_'+i],
-  });
-  const base={kind:'effect_free',serializations:[{}],infers:[],acquisitions:0};
-  const prepared={};values.set(prepared,base);assert.equal(select(prepared),true);
-  const keyed={};values.set(keyed,{...base,acquisitions:2});assert.equal(select(keyed),true);
-  const ordinary={};values.set(ordinary,{...base,acquisitions:1});assert.equal(select(ordinary),true);
-  for(const change of [{acquisitions:3},{infers:[{}]},{serializations:[{},{}]},{kind:'effectful'}]){
-    const p={};values.set(p,{...base,...change});assert.equal(select(p),false);
-  }
-  moon.clientProgramPreparationBorrowSibling=undefined;assert.equal(select(prepared),false);
-});
-
-
 test('Request Content manager cuts its selected Plan alias before a consumed borrow return fails',()=>{
   const prepared={},original={},holder={},runs=new WeakMap(),primary=new Error('same consumed return');let returns=0;
   const state={prepared,holder,adopting:true,contentPreparation:{retired:true},context:{runtime:{
@@ -621,20 +599,17 @@ test('Request acquired Model Ledger projection cannot resurrect retired Content 
   assert.equal(acquiredLedgers.has(ledger), false); assert.equal(calls, 1);
 });
 
-test('installed Local and HTTP Content caller always forwards its selected preparation owner',()=>{
+test('installed Content runner forwards the selected preparation and keyed Source owners',()=>{
   const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
-  let selected, install;
+  let install;
   const walk=node=>{if(!node||typeof node!=='object')return;
-    if(node.type==='VariableDeclarator'&&node.id?.name==='runContent'){
-      assert.equal(selected,undefined);selected=node.init;
-    }
     if(node.type==='FunctionDeclaration'&&node.id?.name==='installContentRunner'){
       assert.equal(install,undefined);install=node;
     }
     for(const value of Object.values(node)){
       if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);
     }};
-  walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(selected);assert(install);
+  walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(install);
   const calls=[],moon={},core={},originals=[{},{},{},{},{},{}];let options,constructed=0;
   const preparation=Object.fromEntries(['assertContentRunCurrent','retainManagedContentPreparation',
     'prepareManagedModelRun','prepareManagedSerializationRun','prepareManagedSerializationOutputDemand'].map(name=>[name,function(...args){
@@ -644,15 +619,18 @@ test('installed Local and HTTP Content caller always forwards its selected prepa
     calls.push(['keyed',...args]);return 'keyed';},managedContentLedger(...args){
     assert.strictEqual(this,sourceProfile);calls.push(['ledger',...args]);return 'ledger';}};
   const sentinel={},ports={moon,runtimeCore:value=>{assert.strictEqual(value,moon);return core;},
-    registry:{},values:{},fragment:{},ordered:{},namespaceId:'component',authorityScopeCid:'component',
-    storeAuthorityCid:'component',principalId:'component',now:()=>{},hostConnection:()=>true,
+    principalId:'component',now:()=>{},
     preparation,sourceProfile,authorization:undefined,
     clientOperationError:code=>Object.assign(new Error(code),{code}),
     installNodeContentRun(value){constructed++;options=value;return sentinel;}};
-  const construct=Function(...Object.keys(ports),
-    source.slice(install.start,install.end)+'\nreturn ('+source.slice(selected.start,selected.end)+');');
-  assert.strictEqual(construct(...Object.values(ports)),sentinel);assert.equal(constructed,1);
-  assert.equal(options.preparedRunRequired,true);assert.equal(options.assertRunCurrent(),'assertContentRunCurrent');
+  const scope={registry:{},values:{},fragment:{},ordered:{},namespaceId:'component',authorityScopeCid:'component',
+    storeAuthorityCid:'component',authorize:()=>true,assertRunCurrent:preparation.assertContentRunCurrent.bind(preparation)};
+  const construct=Function(...Object.keys(ports), 'scope',
+    source.slice(install.start,install.end)+'\nreturn installContentRunner(scope);');
+  assert.strictEqual(construct(...Object.values(ports),scope),sentinel);assert.equal(constructed,1);
+  assert.equal(options.preparedRunRequired,true);
+  assert.equal(options.assertRunCurrent,scope.assertRunCurrent);
+  assert.equal(options.assertRunCurrent(),'assertContentRunCurrent');
   assert.equal(options.retainPreparation(...originals.slice(0,2)),'retainManagedContentPreparation');
   assert.equal(options.prepareModelManagedRun(...originals.slice(0,3)),'prepareManagedModelRun');
   assert.equal(options.prepareSerializationManagedRun(...originals),'prepareManagedSerializationRun');
@@ -661,8 +639,10 @@ test('installed Local and HTTP Content caller always forwards its selected prepa
   assert.deepEqual(calls,[['assertContentRunCurrent'],['retainManagedContentPreparation',moon,...originals.slice(0,2)],
     ['prepareManagedModelRun',moon,...originals.slice(0,3)],['prepareManagedSerializationRun',moon,...originals],
     ['keyed',originals[0],originals[1],originals[3],originals[2],originals[4]],['ledger',...originals]]);
-  assert.throws(()=>construct(...Object.entries(ports).map(([key,value])=>key==='preparation'?undefined:value)),TypeError);
-  assert.equal(constructed,1,'an absent owner must not install the legacy Content route');
+  const missingSource={...ports,sourceProfile:undefined};
+  construct(...Object.values(missingSource),scope);
+  assert.throws(()=>options.prepareKeyedManagedRun(...originals),
+    {code:'InstalledContentRunPreparationUnavailable'});
 });
 
 

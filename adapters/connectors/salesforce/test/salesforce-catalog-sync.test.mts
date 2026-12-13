@@ -17,9 +17,6 @@ import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from
   '../../../host-common/publication-contract-control.fixture.mjs';
-import {openEffectLedger} from '../../../host-node/effect-ledger.mjs';
-
-import {captureClaimedEffectResponse} from '../../../host-node/effect-physical-dispatch.mjs';
 import {openSqliteCredentialJournal} from
   '../../../site-node/sqlite-credential-journal.mjs';
 import {callHttpsCredentialResource} from
@@ -823,52 +820,16 @@ test('Salesforce request CID binds the exact HTTPS upsert request-target',
           version: 'actql-salesforce-rest-request/0.1'});
         assert.equal(requestCid, `sha256:${createHash('sha256')
           .update(independentPreimage).digest('hex')}`);
-        const effect = runtimeCore(commonMoon).effectApplicationControl;
-        const authorityScopeCid = cid('8');
-        const scope = effect.logicalRequestScope(authorityScopeCid,
-          `exact-target-${name}`, 128);
-        const key = effect.dispatchKey(scope, cid('7'), '"row-1"', 32, 8, 3);
-        const locator = effect.logicalItemLocator(scope, 'program-1',
-          'node-1', 'UpsertOne', JSON.stringify({target}), 64, 128, 8, 3);
-        const basis = effect.ledgerBasis(scope, locator, key,
-          cid('6'), cid('5'), cid('4'), requestCid, cid('3'),
-          'unavailable', cid('2'), cid('1'));
-        const claim = {scope, locator, key, basis,
-          intentFingerprintCid: cid('4'), canonicalRequestCid: requestCid};
-        const ledgerRoot = await mkdtemp(join(tmpdir(),
-          'actql-salesforce-exact-target-'));
-        child.after(() => {
-          if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
-            child.diagnostic(`Retained Salesforce target Ledger: ${ledgerRoot}`);
-            return;
-          }
-          return rm(ledgerRoot, {recursive: true, force: true});
+        const {observation, limits} = await sendRawSalesforceSingleRecord({
+          moon: salesforceMoon, request: outbound,
+          currentObservation: catalog.observation,
+          authorization: {...setup.writeUpsert, useId: 'exact-target-use'},
+          credential: setup.credential,
+          limits: {maxRequestBytes: 1024, maxResponseBytes: 1024, maxNodes: 32, maxDepth: 5},
         });
-        const ledger = openEffectLedger({moon: commonMoon, root: ledgerRoot,
-          authorityScopeCid, callerRequestId: `exact-target-${name}`,
-          maxEntryBytes: 4096});
-        child.after(() => ledger.close());
-        // The shared physical owner first retains the raw response; the
-        // existing vendor codec then interprets those stored bytes.
-        const result = await captureClaimedEffectResponse({ledger, claim, requestCid,
-          execute: () => sendRawSalesforceSingleRecord({
-            moon: salesforceMoon, request: outbound,
-            currentObservation: catalog.observation,
-            authorization: {...setup.writeUpsert, useId: 'exact-target-use'},
-            credential: setup.credential,
-            limits: {maxRequestBytes: 1024, maxResponseBytes: 1024,
-              maxNodes: 32, maxDepth: 5},
-          }),
-          projectStored: stored => projectSalesforceSingleObservation({
-            moon: salesforceMoon, request: outbound,
-            observation: Object.freeze({useCid: stored!.credentialUseCid,
-              statusCode: stored!.statusCode, body: stored!.responseBytes}),
-            limits: {maxResponseBytes: 1024, maxNodes: 32, maxDepth: 5} as Parameters<typeof projectSalesforceSingleObservation>[0]['limits'],
-          }),
-        });
-        assert.equal(result.claimed, true);
-        assert.equal((result.physical as {kind: string}).kind, 'provider-response');
-        assert.ok(ledger.current(effect.logicalItemLocatorCid(locator)));
+        assert.equal(projectSalesforceSingleObservation({
+          moon: salesforceMoon, request: outbound, observation, limits,
+        }).kind, 'provider-response');
         assert.deepEqual(setup.seen.filter(item => item.method === 'PATCH')
           .map(item => ({method: item.method, path: item.path,
             body: item.body})), [

@@ -1,7 +1,7 @@
 import {fail} from './effect-ledger-frames.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
+import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {openSqliteEffectLedger} from './sqlite-effect-ledger.mjs';
 
 type Control = ReturnType<typeof effectApplicationControl>;

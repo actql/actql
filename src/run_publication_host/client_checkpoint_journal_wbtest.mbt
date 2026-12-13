@@ -303,6 +303,7 @@ async test "Effect send requires the exact prepared request and an acknowledged 
             trace.push("claim acknowledged")
             Ok(@effect.Acquired(dispatching))
           }
+          Ok(RetainEffectDispatchBatch(_)) => Ok(@effect.Retained(()))
           Err(InvalidEffectDispatch) => Err("request mismatch")
           Err(EffectDispatchNeedsReconciliation) => Err("possibly already sent")
           _ => Err("unexpected dispatch decision")
@@ -312,8 +313,17 @@ async test "Effect send requires the exact prepared request and an acknowledged 
         trace.push("send:" + entry.canonical_request_cid)
         Ok(204)
       },
-      (_, status) => {
+      (dispatching, status) => {
         trace.push("record:" + status.to_string())
+        let applied = @effect.issue_next_effect_ledger_entry(
+          dispatching,
+          "applied",
+          Some("sha256:" + "7".repeat(64)),
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        ).unwrap()
+        saved.effect_ledger.push(applied)
         Ok(())
       },
       (_, _ : String) => Err("unexpected unsent"),
@@ -334,6 +344,9 @@ async test "Effect send requires the exact prepared request and an acknowledged 
     "send:" + original.basis.canonical_request_cid,
     "record:204",
   ])
+  assert_true(claim_and_send(changed, true) is Err("request mismatch"))
+  assert_true(claim_and_send(original, true) is Ok(@effect.Retained(_)))
+  assert_eq(trace.length(), 4)
 }
 
 ///|
@@ -724,4 +737,156 @@ test "portable checkpoint row refuses changed original authority state and absen
       is Err(InvalidMaterial),
     )
   }
+}
+
+///|
+test "one saved Effect batch response binds each original dispatch without a second write" {
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let run = journal_encoding_original()
+  let key = client_request_scope_cid(run.request)
+  let claims = FixedArray::makei(3, index => {
+    checkpoint_journal_dispatch_claim(run.request, checkpoint, index, "f")
+  })
+  let limits = client_effect_ledger_wire_limits()
+  let prepared = claims
+    .iter()
+    .map(claim => {
+      @effect.issue_prepared_effect_ledger_entry(
+        claim.basis,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ).unwrap()
+    })
+    .collect()
+  let checkpoint = { ..checkpoint, effect_ledger: prepared, }
+  guard plan_prepared_effect_dispatch_batch(run.request, checkpoint, claims)
+    is Ok(AppendEffectDispatchBatch(entries, dispatches, _)) else {
+    fail("the three original dispatches must be prepared")
+  }
+  let checkpoint = {
+    ..checkpoint,
+    effect_ledger: prepared.iter().concat(entries.iter()).collect(),
+  }
+  let run_row = inventory_row(key, b"original run", revision=7L)
+  let original : ClientEffectClosedOriginal = {
+    request: run.request,
+    current: Some((run_row, (run, None, None))),
+    checkpoint,
+    companion: true,
+    approval: None,
+  }
+  let witness_key = { namespace_name: "client_effect_custody", key, }
+  let witness = client_effect_ledger_base_witness(
+    run.request,
+    run.definition,
+    checkpoint,
+  ).unwrap()
+  let records : Map[ClientJournalPhysicalKey, ClientJournalPhysicalRow] = Map([])
+  records[{ namespace_name: "client_runs", key, }] = run_row
+  records[witness_key] = inventory_row(key, witness, revision=3L)
+  let body_reads : Array[String] = []
+  fn read(namespace_name, key, _) {
+    if namespace_name == "client_effect_response_bytes" {
+      body_reads.push(key)
+    }
+    Ok(records.get({ namespace_name, key, }))
+  }
+  fn save(
+    selected,
+    body,
+    fund : Bool,
+  ) -> Result[_, ClientEffectDispatchWriteIssue[String]] {
+    original.prepare_dispatch_batch_response(
+      selected,
+      "sha256:" + "b".repeat(64),
+      200,
+      body,
+      read,
+      (_, _, _) => if fund { Ok(()) } else { Err(CapacityExceeded) },
+    )
+  }
+  let first_batch : FixedArray[@effect.EffectLedgerEntry] = [
+    dispatches[0],
+    dispatches[1],
+  ]
+  let body = b"[{},{}]"
+  assert_true(
+    save(first_batch, body, false)
+    is Err(DispatchPlanRefused(EffectDispatchCapacity)),
+  )
+  assert_eq(records.length(), 2)
+  let plan = save(first_batch, body, true).unwrap().unwrap()
+  assert_eq(plan.mutations.length(), 4)
+  assert_eq(plan.mutations[0].expected_revision, Some(run_row.revision))
+  assert_eq(
+    plan.mutations[1].target.namespace_name,
+    "client_effect_response_bytes",
+  )
+  assert_eq(plan.mutations[1].body, body)
+  for index in 0..<2 {
+    let metadata = plan.mutations[index + 2]
+    assert_eq(metadata.target.namespace_name, "client_effect_response_meta")
+    assert_eq(metadata.target.key, dispatches[index].cid)
+    assert_eq(metadata.expected_revision, None)
+  }
+  for mutation in plan.mutations {
+    records[mutation.target] = inventory_row(
+      mutation.target.key,
+      mutation.body,
+      revision=mutation.successor_revision(),
+    )
+  }
+  let successor = plan.exact_replacement.unwrap()
+  assert_eq(successor.original.row.revision, 3L)
+  assert_eq(successor.revision, 5L)
+  records[witness_key] = inventory_row(
+    key,
+    successor.body,
+    revision=successor.revision,
+  )
+  assert_true(save(first_batch, body, true) is Ok(None))
+  assert_true(
+    save(first_batch, b"[[],[]]", true) is Err(DispatchOriginalChanged),
+  )
+  assert_true(
+    save([dispatches[0]], b"[[]]", true) is Err(DispatchOriginalChanged),
+  )
+  assert_true(
+    plan_prepared_effect_dispatch_batch(run.request, checkpoint, [claims[0]])
+    is Err(EffectDispatchNeedsReconciliation),
+  )
+  assert_true(
+    save([dispatches[0], dispatches[2]], body, true)
+    is Err(DispatchOriginalChanged),
+  )
+  let authorized : FixedArray[ClientEffectSavedResponseRead] = original
+    .select_saved_response_reads([claims], read)
+    .unwrap()
+  body_reads.clear()
+  let restored : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+    [claims],
+    read,
+    authorized~,
+  )
+  let rows = restored.unwrap()
+  assert_eq(rows.length(), 3)
+  assert_eq(body_reads, [plan.mutations[1].target.key, dispatches[2].cid])
+  for index in 0..<2 {
+    assert_eq(rows[index].dispatch.cid, dispatches[index].cid)
+    assert_eq(rows[index].row_index, index)
+    assert_eq(rows[index].response.unwrap().body, body)
+  }
+  assert_true(rows[2].response is None)
+  let second_metadata = plan.mutations[3].target
+  records[second_metadata] = {
+    ..records[second_metadata],
+    key: dispatches[2].cid,
+  }
+  let mismatched : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_dispatches(
+    [claims],
+    read,
+    authorized~,
+  )
+  assert_true(mismatched is Err(DispatchOriginalChanged))
 }

@@ -1772,7 +1772,13 @@ pub fn client_begin_node_source_capture_retirement(
       return Err(unavailable)
     }
     let publication = if needs_publication {
-      guard source_capture_terminal_publication(rows, namespace_id, run, fund)
+      guard source_capture_terminal_publication(
+          rows,
+          namespace_id,
+          run,
+          fund,
+          saved.published_effect_preview() is Some(_),
+        )
         is Some(point) else {
         return Err(unavailable)
       }
@@ -1841,6 +1847,7 @@ fn source_capture_terminal_publication(
   namespace_id : String,
   run : @publication_host.ClientRunJournalEncoding,
   fund : (Int64) -> Bool,
+  effect_audit : Bool,
 ) -> @publication_host.ClientJournalPhysicalRow? {
   let limits = node_committed_result_limits()
   let scope = @publication_host.client_request_authority_scope_cid(run.request)
@@ -1865,7 +1872,11 @@ fn source_capture_terminal_publication(
       limits.wire_bytes.to_int64(),
     )
     is Ok(Some(point)) &&
-    @publication.decode_committed_publication_head(point.body, limits)
+    @publication.decode_committed_publication_head(
+      point.body,
+      limits,
+      effect_audit~,
+    )
     is Ok(head) &&
     @publication.read_committed_publication_request(
       head,

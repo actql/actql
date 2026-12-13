@@ -409,6 +409,10 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
     }
     const record = writable.find(name => request.url?.startsWith(
       `${prefix}sobjects/${name}/`));
+    const storedTarget = (target: string) => request.url?.startsWith(
+      `${prefix}sobjects/${record}/External_Key__c/`)
+      ? [...(state?.values() ?? [])].find(row => row.External_Key__c === target)
+      : state?.get(target);
     // The write this request makes, applied to the stateful org.
     let apply = () => {};
     const rejected = () => {
@@ -432,7 +436,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
       const target = decodeURIComponent(request.url!.slice(
         `${prefix}sobjects/${record}/`.length).split('/').at(-1)!);
       if (state !== undefined && record === 'Test_Record__c') {
-        const current = state.get(target);
+        const current = storedTarget(target);
         if (current === undefined) {
           response.writeHead(404, {'content-type': 'application/json'});
           response.end(JSON.stringify([{message: 'Not found',
@@ -505,7 +509,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
         const target = decodeURIComponent(request.url!.split('/').at(-1)!);
         if (state !== undefined && record === 'Test_Record__c') {
           apply = () => {
-            const current = state.get(target);
+            const current = storedTarget(target);
             if (current !== undefined) {
               Object.assign(current, JSON.parse(observed.body!));
             }
@@ -539,7 +543,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
         if (writeOperation === 'upsert') {
           const sequence = seen.filter(item => item.method === 'PATCH').length;
           response.writeHead(200, {'content-type': 'application/json'});
-          response.end(JSON.stringify({id: `a0012345678901${sequence}`,
+          response.end(JSON.stringify({id: storedTarget(target)?.Id ?? `a0012345678901${sequence}`,
             success: true, errors: [], created: false}));
         } else {
           response.writeHead(204).end();

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
-import {openContinuationEvidence} from '../local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './retired-continuation-evidence.fixture.mjs';
 import {loadPrivateEvidenceKey} from './raw-private-evidence-key.fixture.mjs';
 import {createPublicationContractControlFixture} from '../../host-common/publication-contract-control.fixture.mjs';
 import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';

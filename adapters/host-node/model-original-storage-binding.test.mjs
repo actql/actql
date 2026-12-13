@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 
 const cid = n => `sha256:${n.repeat(64)}`;

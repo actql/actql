@@ -1,24 +1,25 @@
 // Actual installed driver/route/recovery source with real GitHub provider
-// codecs. Authorization, physical child and Ledger ports are explicit protocol
+// codecs. Authorization, physical child and Journal ports are explicit protocol
 // fixtures; none is Core issuance, a durable claim or physical backing proof.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {userInfo} from 'node:os';
+import {createLocalAuthorizationGate} from './local-account-config.mjs';
+import {combinedRowFixtureAccount} from './fixtures/combined-row-effect.fixture.mjs';
 import {readFile} from 'node:fs/promises';
 import {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {clientCredentialHttpObserveResponseHeaders, clientStartEffectResponseConfirmation,
-  clientRecoverEffectResponseProjection, clientContinueEffectResponseRecovery, clientReadEffectTargetMembers,
-  clientNodeEffectProjectionIsTerminal}
+  clientNodeEffectProjectionIsTerminal, clientReadEffectTargetMembers}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {deriveInstalledRowWrite} from './installed-row-effect-standard-write.mjs';
 import {fixtureHttpCredential, fixtureHttpRuntime, fixtureHttpValidation} from '../host-common/fixtures/credential-http.fixture.mjs';
-import {bindRunJournalRecordedEffect, bindRunJournalEffectRecovery, createInstalledRowEffectPhysicalRoute}
-  from './installed-row-effect-physical-route.mjs';
+import {bindDirectJournalEffectRowDispatch, bindRunJournalRecordedEffect, bindRunJournalEffectRecovery, createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 
 function parsed(source) {
@@ -263,30 +264,55 @@ test('actual invalid asynchronous pure projector remains joined and cannot produ
   assert.equal(h.route.retire(), true);
 });
 
-function cold(h, {outcome, commitError, callSignal} = {}) {
-  const claim = {}, preview = {}, events = [], ownedClaim = Object.freeze({});
+function cold(t, h, {outcomeRecorded = false, commitError, callSignal} = {}) {
+  const gate = createLocalAuthorizationGate({
+    principal: userInfo().username,
+    accountConfiguration: combinedRowFixtureAccount('original connection', 'issue_comments'),
+  });
+  t.after(async () => {(await gate).close();});
+  const claim = {locator: {}, key: {}}, preview = {}, events = [], dispatch = Object.freeze({});
+  const journal = {}, resume = {}, dispatchAccess = {}, recordAccess = {};
+  const opened = Object.freeze({input: resume});
   const response = Buffer.from(JSON.stringify({data: {addComment: {
     commentEdge: {node: {id: 'IC_original', fullDatabaseId: '7'}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
-  const stored = {credentialUseCid: tag, statusCode: 200, responseBytes: response};
+  const stored = {credential_use_cid: tag, status_code: 200, body: response};
   const entry = {request: h.originalRequest, requestCid: h.originalRequest.requestCid};
-  const moon = {clientStartEffectResponseConfirmation, clientRecoverEffectResponseProjection,
-    clientContinueEffectResponseRecovery};
   const scope = {}, keys = [[{}]], admitted = {}, members = [member];
+  const ok = value => ({$tag: 1, _0: value});
+  const moon = {clientStartEffectResponseConfirmation, clientNodeEffectProjectionIsTerminal,
+    clientRecoverNodeEffectProgress(original, originalPreview, program, stage, originalKeys) {
+      assert.strictEqual(original, opened); assert.strictEqual(originalPreview, admitted);
+      assert.deepEqual([program, stage], ['program', 'stage']); assert.strictEqual(originalKeys, keys);
+      return ok({members: [{claims: [claim]}], has_saved_dispatches: true,
+        recorded(entries) {assert.deepEqual(entries, [dispatch]); events.push('recorded');}});
+    },
+    clientSelectNodeUnsettledEffectResponseReads(original, input, claims, access, includeUnanswered) {
+      assert.strictEqual(original, journal); assert.strictEqual(input, resume);
+      assert.strictEqual(claims[0][0], claim); assert.strictEqual(access, dispatchAccess);
+      assert.equal(includeUnanswered, false);
+      return ok(outcomeRecorded ? [] : [{member_index: 0, canonical_request_cid: tag}]);
+    },
+    clientReadNodeUnsettledEffectResponses(original, input, claims, access, includeUnanswered, authorized) {
+      assert.equal(authorized.length, outcomeRecorded ? 0 : 1);
+      assert.strictEqual(original, journal); assert.strictEqual(input, resume);
+      assert.strictEqual(claims[0][0], claim); assert.strictEqual(access, dispatchAccess);
+      assert.equal(includeUnanswered, false); events.push('read unsettled');
+      return ok(outcomeRecorded ? [] : [{member_index: 0, row_index: 0, dispatch, response: stored}]);
+    },
+    clientRecordNodeEffectDispatchBatchOutcomes(original, input, main, rows, use, status, bytes, access) {
+      assert.strictEqual(original, journal); assert.strictEqual(input, resume); assert.strictEqual(main, preview);
+      assert.strictEqual(access, recordAccess);
+      const {outcome_wire: wire, ...row} = rows[0];
+      assert.deepEqual(row, {dispatch, locator: claim.locator, key: claim.key, member_index: 0, row_index: 0});
+      assert.deepEqual([use, status], [tag, 200]); assert.strictEqual(bytes, response);
+      applied({kind: 'typed-success-response', outcome: JSON.parse(wire)}); events.push('settle');
+      if (commitError) throw commitError;
+      return ok([dispatch]);
+    }};
   const body = {invocation_cid: 'original invocation', run_identity_cid: 'original run',
     authoring_context: {authoring_context_cid: 'original authoring'},
     effects: [{changes: [{}], capability_evidence_cid: 'original capability'}]};
   const previewWire = JSON.stringify(body);
-  const ledger = {recoverClaimFacts(facts, originalKeys) {
-    assert.strictEqual(facts.preview, admitted); assert.strictEqual(facts.scope, scope);
-    assert.strictEqual(originalKeys, keys); return {members: [{claims: [claim]}]};
-  }, readClaimedResponse(original) {assert.strictEqual(original, claim); return stored;},
-    readClaimedOutcome(original) {assert.strictEqual(original, ownedClaim); events.push('outcome'); return outcome;},
-    commitAdmittedRowOutcome(facts) {
-      assert.strictEqual(facts.claim, ownedClaim); assert.strictEqual(facts.preview, preview);
-      assert.equal(facts.memberIndex, 0); assert.equal(facts.previewRowIndex, 0); events.push('commit');
-      if (commitError) throw commitError;
-      return {receipt: {}, transition: {created: false}};
-    }};
   const prepare = createInstalledRowEffectRecovery({
     moon, fail, text, localContractLimits: {}, ROUTING_VERSION: 'original version',
     owners: [h.owner], ownerOf: () => h.owner, recoveredMembers: () => members,
@@ -295,22 +321,22 @@ function cold(h, {outcome, commitError, callSignal} = {}) {
     runLimits: () => ({maxMembers: 1, maxRows: 1, maxRowsPerMember: 1, maxWork: 1,
       maxFrontierWork: 1, key: {}, preview: {}}),
     effect: {recoveredPreviewKeys: () => keys, admitPreviewIdentity: () => preview, dispatchKeyCid: () => tag},
-    openLedger: () => ledger, prepareRecoveredEntries: () => ({entries: [[entry]], currents: [{}]}),
+    prepareRecoveredEntries: () => ({entries: [[entry]], currents: [{}]}),
     admitCapability: () => ({identity: 'original capability'}), orderedSourceIndexes: () => [0],
     physicalRoute: () => h.route,
+    async readDecision(selected, resource, subjectCid, signal) {
+      assert.strictEqual(selected, member);
+      assert.equal(subjectCid, tag);
+      return (await gate).authorize('acquisition',
+        {connection: 'original connection', resource, operation: 'read'}, {subjectCid, signal});
+    },
     projectOwnedResponse(selected, facts) {
       return h.projectOwnedResponse(selected, facts, (receiver, method, args) => Reflect.apply(method, receiver, args));
     },
-    admitRow(facts) {assert.strictEqual(facts.claim, claim); assert.strictEqual(facts.entry, entry); return ownedClaim;},
-    async recoverProjectedEffectResponse(options) {
-      assert.strictEqual(options.claims, ownedClaim); assert.equal(options.expectedRequestCid, entry.requestCid);
-      assert.strictEqual(await options.authorizeEvidenceRead(), true); events.push('evidence access');
-      return {recovered: options.projectStored(stored)};
-    },
-    settle(facts) {assert.strictEqual(facts.claim, ownedClaim); assert.strictEqual(facts.applyPreview, preview);
-      applied(facts.projected); events.push('settle');},
   });
-  const stage = prepare({moon, control: {
+  const journalRecovery = bindRunJournalEffectRecovery(moon, journal, opened, dispatchAccess,
+    recordAccess, () => 0n, false, () => assert.fail('No Sources in this fixture'));
+  const stage = prepare({moon, journalRecovery, control: {
     effectComputationPreviewWire(actual) {assert.strictEqual(actual, preview); return previewWire;},
     effectComputationPreviewLedgerIdentity: () => admitted,
     effectComputationPreviewSemanticCid: () => 'original preview',
@@ -320,29 +346,30 @@ function cold(h, {outcome, commitError, callSignal} = {}) {
   return {events, run: stage.apply.reconcileStoredResponses({members: [{claims: [claim]}], preview, signal: callSignal})};
 }
 
-test('actual cold caller confirms the stored original response before typed settlement without another mutation', async () => {
-  const h = fixture({phase: 'resume'}), c = cold(h); await c.run;
-  assert.deepEqual(c.events, ['evidence access', 'outcome', 'settle']);
+test('actual cold caller confirms the stored original response before typed settlement without another mutation', async t => {
+  const h = fixture({phase: 'resume'}), c = cold(t, h); await c.run;
+  assert.deepEqual(c.events, ['read unsettled', 'settle', 'recorded']);
   assert.equal(h.grantCount(), 1); assert.equal(h.readCalls.length, 1);
 });
 
-test('actual cold caller re-admits existing receipt/CAS continuation instead of repeating a confirming read', async () => {
-  const h = fixture({phase: 'resume'}), c = cold(h, {outcome: {original: 'retained receipt custody'}}); await c.run;
-  assert.deepEqual(c.events, ['evidence access', 'outcome', 'commit']);
+test('actual cold caller skips recorded responses and preserves the original Journal settlement failure', async t => {
+  const h = fixture({phase: 'resume'}), c = cold(t, h, {outcomeRecorded: true}); await c.run;
+  assert.deepEqual(c.events, ['read unsettled']);
   assert.equal(h.grantCount(), 0); assert.equal(h.readCalls.length, 0);
   const original = new Error('original ambiguous COMMIT observation');
-  const failed = fixture({phase: 'resume'}), ambiguous = cold(failed, {outcome: {}, commitError: original});
+  const failed = fixture({phase: 'resume'}), ambiguous = cold(t, failed, {commitError: original});
   await assert.rejects(ambiguous.run, error => error === original);
-  assert.equal(failed.grantCount(), 0); assert.equal(failed.readCalls.length, 0);
+  assert.deepEqual(ambiguous.events, ['read unsettled', 'settle']);
+  assert.equal(failed.grantCount(), 1); assert.equal(failed.readCalls.length, 1);
 });
 
-test('actual cold confirmation uses the current apply caller AbortSignal instead of its older captured signal', async () => {
+test('actual cold confirmation uses the current apply caller AbortSignal instead of its older captured signal', async t => {
   const controller = new AbortController(), reason = new Error('original caller cancellation');
   controller.abort(reason);
-  const h = fixture({phase: 'resume'}), c = cold(h, {callSignal: controller.signal});
+  const h = fixture({phase: 'resume'}), c = cold(t, h, {callSignal: controller.signal});
   await assert.rejects(c.run, error => error === reason);
   assert.equal(h.grantCount(), 0); assert.equal(h.readCalls.length, 0);
-  assert.deepEqual(c.events, ['evidence access', 'outcome']);
+  assert.deepEqual(c.events, []);
 });
 
 test('actual fresh dispatch stores the original mutation response before independently confirming and settling the same claim', async () => {
@@ -353,16 +380,42 @@ test('actual fresh dispatch stores the original mutation response before indepen
     intentFingerprintCid: tag, canonicalRequestCid: h.originalRequest.requestCid});
   const preview = {}, decision = {}, current = {};
   const entry = {request: h.originalRequest, requestCid: claim.canonicalRequestCid, value};
-  const ledger = {claimDispatch(original) {
-    assert.strictEqual(original.key, claim.key); assert.strictEqual(original.basis, claim.basis);
-    h.events.push('claim'); return {claimed: true, dispatching: {}};
-  }, beginPhysicalFlight(_dispatching, original) {
-    assert.strictEqual(original.key, claim.key); return () => h.events.push('flight end');
-  }, recordResponse(original) {
-    assert.strictEqual(original.responseBytes, originalResponse); assert.strictEqual(original.key, claim.key);
-    assert.equal(original.canonicalRequestCid, claim.canonicalRequestCid); h.events.push('stored original response');
-    return {response: {original: true}};
-  }};
+  const prepared = {}, owner = {}, writeAccess = {}, receiptAccess = {};
+  const ok = value => ({$tag: 1, _0: value});
+  const journalDispatch = bindDirectJournalEffectRowDispatch({
+    clientNodeEffectProjectionIsTerminal,
+    async clientDriveNodeDirectEffectBatch(original, claims, dispatchAccess, recordAccess, mockSource,
+        cancelled, observeUncertainCancellation, send) {
+      assert.equal(cancelled(), false);
+      assert.equal(typeof observeUncertainCancellation, 'function');
+      assert.strictEqual(original, prepared);
+      assert.strictEqual(claims[0], claim);
+      assert.strictEqual(dispatchAccess, writeAccess);
+      assert.strictEqual(recordAccess, receiptAccess);
+      assert.equal(mockSource, false);
+      h.events.push('claim');
+      const physical = await send();
+      assert.strictEqual(physical.observation.body, originalResponse);
+      h.events.push('stored original response');
+      return ok(physical);
+    },
+    clientUseNodeEffectBatchResponse(physical, recorded) {return recorded([owner], physical);},
+    clientRecordNodeDirectEffectOutcomes(original, main, rows, use, status, bytes, access) {
+      assert.strictEqual(original, prepared);
+      assert.strictEqual(main, preview);
+      assert.strictEqual(access, receiptAccess);
+      assert.deepEqual([use, status], [tag, 200]);
+      assert.strictEqual(bytes, originalResponse);
+      const {outcome_wire, ...row} = rows[0];
+      assert.deepEqual(row, {dispatch: owner, locator: claim.locator, key: claim.key, member_index: 0, row_index: 0});
+      applied({kind: 'typed-success-response', outcome: JSON.parse(outcome_wire)});
+      h.events.push('settle');
+      return ok([owner]);
+    },
+  }, prepared, writeAccess, receiptAccess, false, () => false, () => assert.fail('No cancellation'), entries => {
+    assert.deepEqual(entries, [owner]);
+    h.events.push('recorded');
+  });
   h.owner.site.issueEffectGrant = function(facts) {
     assert.strictEqual(this, h.owner.site); assert.strictEqual(facts.decision, decision); return h.writeAuthorization;
   };
@@ -389,10 +442,6 @@ test('actual fresh dispatch stores the original mutation response before indepen
       return driver.writeOperation(original);
     },
     projectOwnedResponse: h.projectOwnedResponse,
-    settle(facts) {
-      assert.strictEqual(facts.claim, claim); assert.strictEqual(facts.applyPreview, preview);
-      applied(facts.projected); h.events.push('settle'); return {};
-    },
   })({
     ...h.routeInput, entries: [[entry]], applyPreview: preview,
     async physicalOperations(facts) {
@@ -403,13 +452,11 @@ test('actual fresh dispatch stores the original mutation response before indepen
     },
   });
   const currentPreflight = await route.current({preflight: {observedRows: []}});
-  const dispatch = route.bindDispatch(ledger)({members: [{claims: [claim]}], subjectCid: 'original subject', decisions: []});
+  const dispatch = route.bindDispatchThrough(journalDispatch)({members: [{claims: [claim]}], subjectCid: 'original subject', decisions: []});
   const result = await dispatch({memberIndex: 0, rowIndex: 0, claim, currentPreflight});
-  applied(result.physical); assert.equal(result.claimed, true);
-  assert.equal(h.events.filter(event => event === 'write').length, 1);
-  assert(h.events.indexOf('claim') < h.events.indexOf('write'));
-  assert(h.events.indexOf('stored original response') < h.events.indexOf('read'));
-  assert(h.events.indexOf('read') < h.events.indexOf('settle'));
+  assert.deepEqual(result, {claimed: true});
+  const dispatchEvents = ['claim', 'write', 'stored original response', 'read', 'settle', 'recorded'];
+  assert.deepEqual(h.events.filter(event => dispatchEvents.includes(event)), dispatchEvents);
 });
 
 test('actual installer rejects an unpriced confirmation even without marker finalization before any provider work', async () => {

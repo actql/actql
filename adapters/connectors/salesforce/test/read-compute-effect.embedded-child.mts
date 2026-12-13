@@ -3,7 +3,7 @@
 // begin after the original child exits. Arguments: step, then installation path.
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
-import {appendFileSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {appendFileSync, readFileSync, realpathSync, writeFileSync, writeSync} from 'node:fs';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
@@ -14,11 +14,12 @@ import {mock} from 'node:test';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import * as sdk from '../../../../packages/sdk/index.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import {installEffectComputationProbe} from '../../../../scripts/fixtures/effect-computation-probe.mjs';
 import {effectBoundaryFailureData, effectCheckpointTerminalData} from
   '../../../../scripts/fixtures/packed-infer-preparation-diagnostic.mjs';
 
-type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
+type HostModule = typeof import('../../../host-node/embedded-local.mjs');
+type Host = Awaited<ReturnType<HostModule['openInstalledRemoteHttpHost']>>;
 type HostClose = Awaited<ReturnType<Host['close']>>;
 type ErrorCode = Error & {code?: string; errcode?: number};
 type CleanupHandle = {status(): {pending: readonly string[]}; retry(): Promise<HostClose>};
@@ -35,6 +36,32 @@ type CursorView = {history?: CursorHistory};
 
 const [step, installationPath] = process.argv.slice(2);
 const installation: EmbeddedInput = JSON.parse(readFileSync(installationPath, 'utf8'));
+const stopsAtCaptureCommit = step === 'before-capture-commit' || step === 'after-capture-commit';
+if (stopsAtCaptureCommit || step === 'recover-interrupted-capture') {
+  await installEffectComputationProbe(new URL('../../../host-node/entry.mjs', import.meta.url).href,
+    () => appendFileSync(`${installationPath}.capture-compute.jsonl`, JSON.stringify(step) + '\n'));
+}
+if (stopsAtCaptureCommit) {
+  const publicationUrl = new URL('../../../host-common/completed-run-publication.mjs', import.meta.url).href;
+  const publication = await import(publicationUrl) as typeof import('../../../host-common/completed-run-publication.mjs');
+  mock.module(publicationUrl, {namedExports: {...publication,
+    prepareEffectCaptureRecordHolding(...args: Parameters<typeof publication.prepareEffectCaptureRecordHolding>) {
+      const [store, ...originals] = args;
+      return publication.prepareEffectCaptureRecordHolding({...store,
+        async commitPhysicalHolding(...holding: Parameters<typeof store.commitPhysicalHolding>) {
+          assert.equal(holding[0].namespace, 'publication-private');
+          const stop = () => {
+            writeSync(2, `Stopped at ${step}\n`);
+            process.exit(77);
+          };
+          if (step === 'before-capture-commit') stop();
+          await store.commitPhysicalHolding(...holding);
+          stop();
+        }}, ...originals);
+    },
+  }});
+}
+const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('../../../host-node/embedded-local.mjs');
 // The Journal can cache its statements when opening. Arm the fault only
 // after attach, for one acquisition of the Effect owner's saved entries.
 let inventoryArmed = false, injected = false;
@@ -197,7 +224,7 @@ function faultOriginalApproval() {
 let closeFencedApproval: typeof approvalFault;
 
 try {
-  if (step === 'submit') {
+  if (step === 'submit' || stopsAtCaptureCommit) {
     const submissionRef = client.newSubmission({nonce: installation.requestId});
     writeFileSync(submissionPath, JSON.stringify(submissionRef) + '\n',
       {flag: 'wx', mode: 0o600});
@@ -212,6 +239,10 @@ try {
       }
       throw error;
     }
+    if (stopsAtCaptureCommit) {
+      await execution.wait({signal: AbortSignal.timeout(15_000)});
+      assert.fail(`Did not stop at ${step}`);
+    }
     await waitFor(async () => {
       const state = await execution.status();
       const terminal = effectCheckpointTerminalData(state);
@@ -225,6 +256,23 @@ try {
     });
     writeFileSync(refPath, JSON.stringify(execution.ref), {flag: 'wx', mode: 0o600});
     console.log(JSON.stringify({held: true}));
+  } else if (step === 'recover-interrupted-capture') {
+    const submissionRef = JSON.parse(readFileSync(submissionPath, 'utf8'));
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.submissionRef, submissionRef);
+    const {ref} = lookup.admission;
+    const run = await client.attach(ref);
+    const state = await waitFor(async () => {
+      const current = await run.status();
+      return current.status === 'needs_reconciliation' ? current : undefined;
+    });
+    assert.deepEqual(state.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
+    assert.deepEqual((await client.checkpoints()).items, []);
+    const duplicate = await client.startSource(installation.program, {format: 'json', submissionRef});
+    assert.deepEqual(duplicate.ref, ref);
+    assert.equal((await duplicate.status()).status, 'needs_reconciliation');
+    console.log(JSON.stringify({ref, status: state.status}));
   } else if (step === 'answer' || fenceApproval) {
     const ref = JSON.parse(readFileSync(refPath, 'utf8'));
     const [checkpoint] = (await client.checkpoints()).items;

@@ -58,6 +58,8 @@ await writeFile(join(root, 'embedded-client.mjs'), await readFile(join(
   repository, 'scripts/fixtures/packed-embedded-checkpoint.mjs')));
 await writeFile(join(root, 'checkpoint-observation.mjs'), await readFile(join(
   repository, 'scripts/fixtures/checkpoint-observation.mjs')));
+await writeFile(join(root, 'packed-query-journal.mjs'), await readFile(join(
+  repository, 'scripts/fixtures/packed-query-journal.mjs')));
 
 const reviewer = generateKeyPairSync('ed25519');
 const host = generateKeyPairSync('ed25519');

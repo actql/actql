@@ -25,13 +25,7 @@ const readAdmissions = observeHostSqlite({mock}, path => path === legacyIndex ||
 // exposes an unexpected extra admission. No SDK lookup establishes these facts.
 function savedAdmissions() {
   return readAdmissions((prepare, path) => {
-    if (path === legacyIndex) {
-      return prepare(`SELECT a.attempt_cid, a.run_cid, a.grant_cid,
-        a.attempt_wire, a.grant_wire, a.ready, i.initial_cid, u.uses
-        FROM attempts AS a LEFT JOIN initial_records AS i USING(attempt_cid)
-        LEFT JOIN grant_uses AS u USING(grant_cid)
-        ORDER BY a.attempt_cid LIMIT 3`).all();
-    }
+    assert.equal(path, combinedJournal);
     assert.equal(prepare('PRAGMA application_id').get().application_id, localSqliteCombinedFormat.applicationId);
     // The combined write group stores the immutable streaming record as a
     // contract. The head can advance, but the original START and use remain.

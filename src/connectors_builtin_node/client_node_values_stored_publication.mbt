@@ -526,7 +526,11 @@ fn with_node_values_stored_publication_original(
     Ok(None) => return Ok(0)
     Err(issue) => return Err(Storage(issue))
   }
-  guard @publication.decode_committed_publication_head(head_body, limits)
+  guard @publication.decode_committed_publication_head(
+      head_body,
+      limits,
+      effect_audit=true,
+    )
     is Ok(head) else {
     return Err(OriginalChanged)
   }
@@ -726,7 +730,11 @@ fn consume_node_values_stored_publication(
         stored_definition,
       ) ==
       @publication.publication_contract_json(definition) &&
-      @publication.project_public_index_read(index) is Ok(projected) &&
+      @publication.project_publication_index_audit(index) is Ok(projected) &&
+      (
+        !projected.durable_result_binding_cids.is_empty() ||
+        owner.effect_without_results(view)
+      ) &&
       client_node_local_publication_store_matches_run(
         store,
         installation,

@@ -9,7 +9,7 @@ import {capturedValueCid, fail, occurrenceIdentity, occurrenceKey, pluralCapture
 
 import type {CapturedOccurrence, SourceCapture} from './client-checkpoint-admission-inputs.mjs';
 import type {CapturedRequest, createHeldCheckpointDeferrals} from './client-checkpoint-held-deferral.mjs';
-import type {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 
 type Journal = ReturnType<typeof openSqliteCheckpointJournal>;

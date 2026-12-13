@@ -5,8 +5,15 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {checkpointObservationSchedule, checkpointObservationRecord, createCheckpointDispatchObserver,
   createCheckpointFaultObserver, closeCheckpointClient, checkpointFailureData} from './checkpoint-observation.mjs';
-import {connect} from '@actql/node';
-import {getSubmissionOutcome, type SubmissionOutcome} from '@actql/sdk';
+import {observePackedQueryJournal} from './packed-query-journal.mjs';
+import type {SubmissionOutcome} from '@actql/sdk';
+
+const journal = observePackedQueryJournal();
+const {connect} = await import('@actql/node');
+const {getSubmissionOutcome} = await import('@actql/sdk');
+const {localSqliteCombinedFormat} = await import(new URL(
+  './adapters/store-local/local-sqlite-format.generated.mjs',
+  import.meta.resolve('@actql/local-node')).href) as typeof import('../../adapters/store-local/local-sqlite-format.generated.mjs');
 
 const authorization = JSON.parse(readFileSync('authorization.json', 'utf8'));
 authorization.resumeAfterAnswer = false;
@@ -21,7 +28,12 @@ const record = (kind: string, data: object) => {
   if (item !== undefined) appendFileSync(observationPath, JSON.stringify(item) + '\n');
 };
 record('schedule', schedule);
-authorization.observe = createCheckpointDispatchObserver(record);
+const dispatchObserver = createCheckpointDispatchObserver(record);
+let computes = 0;
+authorization.observe = (name: string, detail: unknown) => {
+  if (name === 'computed') computes++;
+  dispatchObserver(name, detail);
+};
 authorization.faultInjection = createCheckpointFaultObserver(observations, record,
   name=>appendFileSync('embedded-events.log',`${name}\n`));
 const directory = join(process.cwd(), 'epoch-state');
@@ -43,19 +55,24 @@ try {
     assert.deepEqual(outcome!.submissionRef, submissionRef);
     return true;
   });
-  const database = new DatabaseSync(join(directory, 'checkpoints/journal/checkpoint-journal.sqlite3'), {readOnly: true});
-  const requests = new DatabaseSync(join(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
+  assert.deepEqual(journal.databaseFiles(directory), {combined: 1, legacy: []});
+  assert.deepEqual(journal.counts(directory, true), {runs: 0, dispatchReservations: 0, physicalReservations: 0});
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
-    for (const table of ['preparations', 'checkpoints', 'runs']) {
-      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0);
-    }
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n, 0);
-    assert.deepEqual(requests.prepare('SELECT phase FROM client_submitted_intents').all().map(row => row.phase), ['preparation_failed']);
-  } finally {database.close(); requests.close();}
+    assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM actql_records
+      WHERE namespace = 'client_checkpoint_id_index'`).get()!.n, 0);
+    assert.deepEqual(database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.phase') AS phase
+      FROM actql_records WHERE namespace = 'client_submitted_intents'`).all().map(row => row.phase),
+    ['preparation_failed']);
+  } finally { database.close(); }
   assert.deepEqual((await client.checkpoints()).items, []);
   await closeClient('before-submission-reopen');
   client = await open();
   assert.deepEqual(await client.lookupSubmission(submissionRef), outcome);
+  assert.deepEqual(journal.databaseFiles(directory), {combined: 1, legacy: []});
+  assert.equal(computes, 0);
+  assert.equal(observations.some(item => item.kind === 'first-physical_start_reserved'), false);
   console.log('unsupported');
 } catch (error) {
   primaryFailure = error; operationFailed = true;
@@ -68,6 +85,7 @@ try {
       'PackedCheckpointOperationAndCleanupFailed', {cause: primaryFailure});
     throw cleanup;
   } finally {
+    journal.restore();
     console.error('CHECKPOINT_OBSERVATIONS', JSON.stringify(observations));
   }
 }

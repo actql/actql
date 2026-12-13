@@ -1,5 +1,5 @@
 // Typed JSON values through the real installed row Effect, checked Program,
-// Preview, durable Ledger and restart. Only the provider transport and its
+// Preview, the combined Journal and restart. Only the provider transport and its
 // credential Site are test doubles; neither performs network I/O. A neutral
 // Mapping is intentional: Salesforce fields and the row-source declaration
 // generator do not currently support JSON write fields.
@@ -8,16 +8,15 @@
 // retain exact data keys. The fixture uses the existing inline literal form.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {inspect} from 'node:util';
 import {withFixtureConnector} from
   '../host-common/connector-manifest.fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {effectHost} from './fixtures/installed-row-effect.fixture.mjs';
 import {combinedRowFixtureKeys, fixtureRowWriteRecipe, openCombinedRowEffectFixture}
   from './fixtures/combined-row-effect.fixture.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
@@ -97,8 +96,7 @@ async function mappingEnvironment(payloadContract = {nullable: false, type: 'jso
 
 async function installationFor(t, {changeRequestValue, payloadContract, beforePayload,
   stopBeforeProjection = false, responsePayload = {ok: true},
-  requestChildMode, targetReadOutcome = 'allow', kind = 'update', loseReply = false, combined = false,
-  beforeProject} = {}) {
+  requestChildMode, targetReadOutcome = 'allow', kind = 'update', loseReply = false, beforeProject} = {}) {
   const {environmentWire, mapping} = await mappingEnvironment(payloadContract, kind);
   const root = await mkdtemp(join(tmpdir(), 'actql-installed-row-json-'));
   const closers = [];
@@ -181,7 +179,7 @@ async function installationFor(t, {changeRequestValue, payloadContract, beforePa
     };
     try {
       const effect = await createInstalledRowEffect({moon,
-        managedPlanRecipe: combined ? fixtureRowWriteRecipe(moon, `fixture:${kind}`) : undefined,
+        managedPlanRecipe: fixtureRowWriteRecipe(moon, `fixture:${kind}`),
         mappings: [{resource: 'records', mappingRef,
           mappingCid: mapping.mapping_contract_cid, body: dataJson(mapping)}],
         environmentWire, connectorId: 'fixture',
@@ -291,7 +289,8 @@ async function installationFor(t, {changeRequestValue, payloadContract, beforePa
             assert.equal(observation.statusCode, 201);
             assert.ok(observation.body.byteLength <= transportLimit);
             projections.push(Buffer.from(observation.body).toString('utf8'));
-            // Interrupt projection after the Journal owns the original reply.
+            // The common owner records the physical response before this
+            // hook, so a stop here must recover without another send.
             if (stopPending) {
               stopPending = false;
               throw new Error('FixtureStoppedBeforeJsonProjection');
@@ -320,33 +319,39 @@ async function installationFor(t, {changeRequestValue, payloadContract, beforePa
 
 test('guarded request child binds the authorized before read before request Preview and apply', async t => {
   const installation = await installationFor(t, {requestChildMode: 'normal'});
-  const host = await effectHost(t, installation, join(installation.root, 'host'),
-    {effect: await installation.load()});
+  const {host, diagnostics} = await openCombinedJsonFixture(installation, {
+    inspectCapture() {
+      const [child] = installation.requestChildren;
+      assert.equal(installation.requestChildren.length, 1);
+      assert.equal(child.prepares, 1);
+      assert.equal(child.pending, true);
+      assert.deepEqual(installation.sends, []);
+    },
+  });
   const run = await host.run(programFor({next: true}), 'guarded-child');
-  assert.equal(run.started.value.status, 'published');
-  assert.equal(installation.requestChildren.length, 1,
-    'guarded capture must use its installed original child rather than the pure fallback');
-  const child = installation.requestChildren[0];
-  assert.equal(child.prepares, 1);
-  assert.equal(child.pending, true, 'request/GET backing remains held until original capture cleanup');
+  assert.equal(run.status, 'succeeded', JSON.stringify(diagnostics));
   assert.equal(installation.sends.length, 1);
   assert.equal(installation.writeGrants(), 1);
-  const {stage} = host.outcomes[0];
-  const change = JSON.parse(host.control.effectComputationPreviewWire(stage.preview)).effects[0].changes[0];
+  assert.equal(host.previews.length, 1);
+  const [change] = host.previews[0].body.effects[0].changes;
   assert.equal(change.target_guard.version_cid, cid({payload: {$json: {previous: true}}}));
   assert.deepEqual(change.before.value, {payload: {$json: {previous: true}}});
-  await stage.releaseInputs();
+  await host.close();
+  const [child] = installation.requestChildren;
+  assert.equal(installation.requestChildren.length, 1);
+  assert.equal(child.prepares, 1);
   assert.equal(child.pending, false);
   assert.equal(child.releases, 1);
 });
 
 test('guarded request child preparation failure retains its original cleanup and sends nothing', async t => {
   const installation = await installationFor(t, {requestChildMode: 'failure'});
-  const host = await effectHost(t, installation, join(installation.root, 'host'),
-    {effect: await installation.load()});
-  const failed = await host.run(programFor({next: true}), 'guarded-child-failure')
-    .then(() => undefined, error => error);
-  assert.equal(failed?.code, 'FixtureGuardedPrepareFailed', diagnostic(failed));
+  const {host} = await openCombinedJsonFixture(installation);
+  const failed = await host.run(programFor({next: true}), 'guarded-child-failure');
+  assert.equal(failed.status, 'needs_reconciliation');
+  assert.equal(failed.control.physical_stop, 'confirmed');
+  assert.deepEqual(host.refusals, ['FixtureGuardedPrepareFailed']);
+  assert.equal(host.previews.length, 0);
   assert.equal(installation.requestChildren.length, 1);
   assert.equal(installation.requestChildren[0].prepares, 1);
   assert.equal(installation.requestChildren[0].pending, false);
@@ -357,46 +362,16 @@ test('guarded request child preparation failure retains its original cleanup and
 
 test('guarded request child is not created when the original target read is denied', async t => {
   const installation = await installationFor(t, {requestChildMode: 'normal', targetReadOutcome: 'deny'});
-  const host = await effectHost(t, installation, join(installation.root, 'host'),
-    {effect: await installation.load()});
-  const failed = await host.run(programFor({next: true}), 'guarded-child-denied')
-    .then(() => undefined, error => error);
-  assert.equal(failed?.code, 'InstalledRowEffectCheckNotAuthorized', diagnostic(failed));
+  const {host} = await openCombinedJsonFixture(installation);
+  const failed = await host.run(programFor({next: true}), 'guarded-child-denied');
+  assert.equal(failed.status, 'needs_reconciliation');
+  assert.equal(failed.control.physical_stop, 'confirmed');
+  assert.deepEqual(host.refusals, ['InstalledRowEffectCheckNotAuthorized']);
+  assert.equal(host.previews.length, 0);
   assert.deepEqual(installation.requestChildren, []);
   assert.equal(installation.readGrants(), 0);
   assert.equal(installation.writeGrants(), 0);
   assert.deepEqual(installation.sends, []);
-});
-
-test('guarded child cleanup pending retains the same failure and original cleanup handle', async t => {
-  const installation = await installationFor(t, {requestChildMode: 'pending-failure'});
-  const host = await effectHost(t, installation, join(installation.root, 'host'),
-    {effect: await installation.load()});
-  const failed = await host.run(programFor({next: true}), 'guarded-child-pending')
-    .then(() => undefined, error => error);
-  assert.equal(failed?.cleanupPending, true, diagnostic(failed));
-  assert.equal(failed.primaryFailure?.code, 'FixtureGuardedPrepareFailed');
-  assert.equal(installation.requestChildren.length, 1);
-  const child = installation.requestChildren[0];
-  assert.equal(child.pending, true);
-  const handle = failed.cleanupHandle;
-  assert.ok(handle);
-  try {
-    const held = await handle.retry();
-    assert.equal(held.pending, true);
-    assert.equal(failed.cleanupHandle, handle);
-    assert.equal(child.pending, true);
-    assert.equal(child.prepares, 1);
-    assert.equal(installation.readGrants(), 1);
-    assert.equal(installation.writeGrants(), 0);
-    assert.deepEqual(installation.sends, []);
-  } finally {
-    child.allowRetire = true;
-    const closed = await handle.retry();
-    assert.equal(closed.pending, false);
-    assert.equal(child.pending, false);
-    assert.equal(child.prepares, 1);
-  }
 });
 
 function responseRecords(root) {
@@ -414,7 +389,7 @@ function responseRecords(root) {
 }
 
 async function approvedJsonUpdate(t, {payload, entrance = 'json', responsePayload = {ok: true}, loseReply = false}) {
-  const installation = await installationFor(t, {stopBeforeProjection: !loseReply, responsePayload, loseReply, combined: true});
+  const installation = await installationFor(t, {stopBeforeProjection: !loseReply, responsePayload, loseReply});
   const keys = combinedRowFixtureKeys();
   const recoveredPreviews = [];
   const recoveredParents = [];
@@ -465,6 +440,13 @@ async function assertRecoveredJsonReply(t, {payload, entrance, responsePayload =
   const reads = installation.readGrants();
 
   const host = await open();
+  await assert.rejects(host.reviewer.attach(ref), {code: 'ClientConnectionDenied'});
+  assert.deepEqual(responseRecords(installation.root), {responses: [reply], outcomes: []});
+  assert.deepEqual(installation.projections, [reply]);
+  assert.equal(installation.recoveryCalls(), 1);
+  assert.equal(installation.readGrants(), reads);
+  assert.deepEqual(installation.sends, [dataJson(value)]);
+
   const execution = await host.submitter.attach(ref);
   assert.deepEqual(execution.ref, ref);
   assert.equal((await execution.status()).status, 'needs_reconciliation');
@@ -498,7 +480,7 @@ async function assertRecoveredJsonReply(t, {payload, entrance, responsePayload =
 test('direct JSON Effect settles a saved response after reopen without redispatch', async t => {
   let projection = 0;
   const installation = await installationFor(t, {
-    combined: true, stopBeforeProjection: true,
+    stopBeforeProjection: true,
     beforeProject() {
       projection++;
       if (projection === 1) throw new Error('FixtureProjectionInterruptedAgain');
@@ -551,7 +533,7 @@ test('direct JSON Effect settles a saved response after reopen without redispatc
 
 test('direct JSON Effect records terminal failure from the saved observation after reopen', async t => {
   const installation = await installationFor(t, {
-    combined: true, stopBeforeProjection: true,
+    stopBeforeProjection: true,
     beforeProject: () => ({kind: 'typed-failure-response',
       outcome: {state: 'failed', error: {code: 'fixture_refused', message: 'Provider rejected the write'}}}),
   });
@@ -577,8 +559,52 @@ test('direct JSON Effect records terminal failure from the saved observation aft
   await host.close();
 });
 
+test('direct JSON Effect enforces saved response authorization after reopen', async t => {
+  const installation = await installationFor(t, {stopBeforeProjection: true});
+  const keys = combinedRowFixtureKeys();
+  const originalRequests = [];
+  const authorizations = [];
+  const open = async authorizeEvidenceRead => openCombinedRowEffectFixture({
+    directory: join(installation.root, 'host'), effect: await installation.load(),
+    resource: 'records', resultNames: ['answer'], keys, effectOutcome: 'allow',
+    countReads: installation.readGrants, onClose: installation.onClose, authorizeEvidenceRead,
+    observeRecovery(_preview, requests) {originalRequests.push(...requests);},
+  });
+  const first = await open();
+  const waiting = await first.run(programFor({state: 'deny-saved-evidence'}), 'json-direct-evidence-denied');
+  assert.equal(waiting.status, 'needs_reconciliation');
+  const ref = first.ref;
+  assert.deepEqual((await first.reviewer.checkpoints()).items, []);
+  await first.close();
+
+  const saved = responseRecords(installation.root);
+  assert.equal(saved.responses.length, 1);
+  assert.deepEqual(saved.outcomes, []);
+  const projections = [...installation.projections];
+  const readGrants = installation.readGrants();
+  const writeGrants = installation.writeGrants();
+  assert.equal(installation.sends.length, 1);
+
+  const reopened = await open(({canonicalRequestCid}) => {
+    authorizations.push(canonicalRequestCid);
+    return false;
+  });
+  const execution = await reopened.submitter.attach(ref);
+  assert.deepEqual(execution.ref, ref);
+  await assert.rejects(execution.reconcile(), {code: 'EffectEvidenceAccessDenied'});
+  assert.equal((await execution.status()).status, 'needs_reconciliation');
+  assert.equal(originalRequests.length, 1);
+  assert.deepEqual(authorizations, originalRequests);
+  assert.deepEqual(responseRecords(installation.root), saved);
+  assert.deepEqual(installation.projections, projections);
+  assert.equal(installation.readGrants(), readGrants);
+  assert.equal(installation.writeGrants(), writeGrants);
+  assert.equal(installation.sends.length, 1);
+  await reopened.close();
+});
+
 test('direct JSON Effect stays in reconciliation when the provider reply is lost', async t => {
-  const installation = await installationFor(t, {combined: true, loseReply: true});
+  const installation = await installationFor(t, {loseReply: true});
   const keys = combinedRowFixtureKeys();
   const open = async () => openCombinedRowEffectFixture({
     directory: join(installation.root, 'host'), effect: await installation.load(),
@@ -611,6 +637,49 @@ test('installed JSON update preserves approved value and exact recovered outcome
   await assertRecoveredJsonReply(t, {payload, responsePayload});
 });
 
+for (const [field, namespace, replace] of [
+  ['status', 'client_effect_response_meta', original => {
+    const [credential, status, digest] = original.split('\n');
+    assert.equal(status, '201');
+    return `${credential}\n200\n${digest}`;
+  }],
+  ['body', 'client_effect_response_bytes', original => {
+    const changed = original.replace('"ok":true', '"ok":null');
+    assert.notEqual(changed, original);
+    return changed;
+  }],
+]) {
+  test(`installed JSON update refuses a changed saved response ${field}`, async t => {
+    const {installation, open, ref, value} = await approvedJsonUpdate(t, {payload: {next: true}});
+    const database = new DatabaseSync(join(installation.root, 'host', 'state', 'client.sqlite3'));
+    try {
+      const [stored, ...others] = database.prepare('SELECT body FROM actql_records WHERE namespace = ?').all(namespace);
+      assert.ok(stored);
+      assert.equal(others.length, 0);
+      const original = Buffer.from(stored.body).toString('utf8');
+      const changed = Buffer.from(replace(original));
+      assert.equal(changed.length, stored.body.length);
+      assert.equal(database.prepare('UPDATE actql_records SET body = ? WHERE namespace = ?')
+        .run(changed, namespace).changes, 1);
+    } finally {
+      database.close();
+    }
+    const projected = [...installation.projections];
+    const reads = installation.readGrants();
+
+    const host = await open();
+    const execution = await host.submitter.attach(ref);
+    await assert.rejects(execution.reconcile({signal: AbortSignal.timeout(10_000)}),
+      {code: 'ClientHostFailure'});
+    assert.equal((await execution.status()).status, 'needs_reconciliation');
+    assert.deepEqual(responseRecords(installation.root).outcomes, []);
+    assert.deepEqual(installation.projections, projected);
+    assert.equal(installation.readGrants(), reads);
+    assert.deepEqual(installation.sends, [dataJson(value)]);
+    assert.equal(installation.writeGrants(), 1);
+  });
+}
+
 test('installed JSON update with no saved reply remains uncertain without another send', async t => {
   const {installation, open, ref, value} = await approvedJsonUpdate(t, {payload: {next: true}, loseReply: true});
   const host = await open();
@@ -641,20 +710,19 @@ for (const [label, authoredKey, changedKey] of [
           return changed;
         },
       });
-      const host = await effectHost(t, installation,
-        join(installation.root, 'host'), {effect: await installation.load()});
-      const refused = await host.run(programFor(payload), `json-mismatch-${label}`)
-        .then(() => undefined, error => error);
-      assert.equal(refused?.code, 'ForeignInstalledRowEffectRequest',
-        diagnostic(refused));
-      assert.deepEqual(installation.preparedValues,
-        [{payload: {$json: payload}}]);
+      const {host} = await openCombinedJsonFixture(installation);
+      const refused = await host.run(programFor(payload), `json-mismatch-${label}`);
+      assert.equal(refused.status, 'needs_reconciliation');
+      assert.equal(refused.control.physical_stop, 'confirmed');
+      assert.deepEqual(host.refusals, ['ForeignInstalledRowEffectRequest']);
+      assert.equal(host.previews.length, 0);
+      assert.deepEqual((await host.reviewer.checkpoints()).items, []);
+      assert.deepEqual(installation.preparedValues, [{payload: {$json: payload}}]);
       assert.deepEqual(installation.sends, []);
       assert.equal(installation.writeGrants(), 0);
       assert.deepEqual(installation.projections, []);
     });
 }
-
 
 for (const entrance of ['program', 'json', 'yaml']) {
   test(`raw Effect JSON keys survive ${entrance} Preview, Journal and restart`, async t => {
@@ -701,6 +769,18 @@ test('raw Effect literal source identities match independent Stage and Program v
   }
 });
 
+async function openCombinedJsonFixture(installation, options = {}) {
+  const diagnostics = [];
+  const host = await openCombinedRowEffectFixture({directory: join(installation.root, 'host'),
+    effect: await installation.load(), resource: 'records', effectOutcome: 'allow',
+    countReads: installation.readGrants, onClose: installation.onClose, ...options,
+    observe(event, detail) {
+      if (event === 'dispatch_failed' || event === 'effect_preflight_failed') diagnostics.push({event, detail});
+      options.observe?.(event, detail);
+    }});
+  return {host, diagnostics};
+}
+
 test('Object field normalization does not make Program identity depend on the Mapping', async t => {
   const payloadContract = {type: 'object', nullable: false, additional_properties: false,
     fields: {é: {type: 'number', nullable: false}}};
@@ -717,10 +797,9 @@ test('Object field normalization does not make Program identity depend on the Ma
   }
   assert.notEqual(...identities);
   const installation = await installationFor(t, {payloadContract, beforePayload: {é: 0}});
-  const host = await effectHost(t, installation, join(installation.root, 'host'),
-    {effect: await installation.load()});
+  const {host, diagnostics} = await openCombinedJsonFixture(installation);
   const run = await host.run(programFor({'e\u0301': 1}), 'typed-object-normalization');
-  assert.equal(run.started.value.status, 'published');
+  assert.equal(run.status, 'succeeded', JSON.stringify(diagnostics));
   assert.deepEqual(installation.preparedValues, [{payload: {é: 1}}]);
   assert.equal(installation.sends[0], '{"payload":{"é":1}}');
 });
@@ -732,16 +811,15 @@ for (const [label, payload, nullable, expected] of [
   test(`Effect literal preserves ${label} through Preview and outcome`, async t => {
     const installation = await installationFor(t,
       {payloadContract: {type: 'json', nullable}});
-    const host = await effectHost(t, installation, join(installation.root, 'host'),
-      {effect: await installation.load()});
+    const {host, diagnostics} = await openCombinedJsonFixture(installation);
     const run = await host.run(programFor(payload), `literal-${nullable ? 'null' : 'envelope'}`);
-    assert.equal(run.started.value.status, 'published');
+    assert.equal(run.status, 'succeeded', JSON.stringify(diagnostics));
     assert.deepEqual(installation.preparedValues, [{payload: expected}]);
-    const {stage} = host.outcomes[0];
-    assert.deepEqual(JSON.parse(host.control.effectComputationPreviewWire(stage.preview))
-      .effects[0].changes[0].after.value, {payload: expected});
-    const saved = stage.receipt.ledger.readClaimedOutcome(stage.receipt.members[0].rowOwners[0].claim);
-    assert.deepEqual(JSON.parse(saved.outcomeJson).typed_outcome.result.echoed, expected);
+    assert.equal(host.previews.length, 1);
+    assert.deepEqual(host.previews[0].body.effects[0].changes[0].after.value, {payload: expected});
+    const {outcomes} = responseRecords(installation.root);
+    assert.equal(outcomes.length, 1);
+    assert.deepEqual(outcomes[0].result.echoed, expected);
   });
 }
 
@@ -758,50 +836,82 @@ function createChildProgram() {
 test('CREATE uses its original request child and retains it through capture release', async t => {
   const installation = await installationFor(t, {kind: 'create',
     payloadContract: {type: 'string', nullable: false}, requestChildMode: 'normal'});
-  const host = await effectHost(t, installation, join(installation.root, 'host'),
-    {effect: await installation.load()});
+  const {host, diagnostics} = await openCombinedJsonFixture(installation, {
+    inspectCapture() {
+      const [child] = installation.requestChildren;
+      assert.equal(installation.requestChildren.length, 1,
+        'CREATE must consume the installed original child rather than use the pure fallback');
+      assert.equal(child.prepares, 1);
+      assert.equal(child.pending, true);
+      assert.deepEqual(installation.sends, []);
+    },
+  });
   const run = await host.run(createChildProgram(), 'create-original-child');
-  assert.equal(run.started.value.status, 'published');
-  assert.equal(installation.requestChildren.length, 1,
-    'CREATE must consume the installed original child rather than silently use the pure fallback');
-  const child = installation.requestChildren[0];
-  assert.equal(child.prepares, 1); assert.equal(child.pending, true);
-  assert.equal(installation.sends.length, 1); assert.equal(installation.writeGrants(), 1);
-  await host.outcomes[0].stage.releaseInputs();
-  assert.equal(child.pending, false); assert.equal(child.releases, 1);
+  assert.equal(run.status, 'succeeded', JSON.stringify(diagnostics));
+  assert.equal(installation.sends.length, 1);
+  assert.equal(installation.writeGrants(), 1);
+  await host.close();
+  const [child] = installation.requestChildren;
+  assert.equal(installation.requestChildren.length, 1);
+  assert.equal(child.prepares, 1);
+  assert.equal(child.pending, false);
+  assert.equal(child.releases, 1);
 });
 
 test('CREATE child preparation failure retires that original child without a write', async t => {
   const installation = await installationFor(t, {kind: 'create',
     payloadContract: {type: 'string', nullable: false}, requestChildMode: 'failure'});
-  const host = await effectHost(t, installation, join(installation.root, 'host'),
-    {effect: await installation.load()});
-  const failure = await host.run(createChildProgram(), 'create-child-failure').catch(error => error);
-  assert.equal(failure?.code, 'FixtureGuardedPrepareFailed', diagnostic(failure));
+  const {host} = await openCombinedJsonFixture(installation);
+  const failure = await host.run(createChildProgram(), 'create-child-failure');
+  assert.equal(failure.status, 'needs_reconciliation');
+  assert.equal(failure.control.physical_stop, 'confirmed');
+  assert.deepEqual(host.refusals, ['FixtureGuardedPrepareFailed']);
+  assert.equal(host.previews.length, 0);
   assert.equal(installation.requestChildren.length, 1);
   assert.equal(installation.requestChildren[0].prepares, 1);
   assert.equal(installation.requestChildren[0].pending, false);
   assert.equal(installation.requestChildren[0].releases, 1);
-  assert.equal(installation.writeGrants(), 0); assert.deepEqual(installation.sends, []);
+  assert.equal(installation.writeGrants(), 0);
+  assert.deepEqual(installation.sends, []);
 });
 
-test('CREATE child pending cleanup retains the original failure and parent duty until ACK', async t => {
-  const installation = await installationFor(t, {kind: 'create',
-    payloadContract: {type: 'string', nullable: false}, requestChildMode: 'pending-failure'});
-  const host = await effectHost(t, installation, join(installation.root, 'host'),
-    {effect: await installation.load()});
-  const failure = await host.run(createChildProgram(), 'create-child-pending').catch(error => error);
-  assert.equal(failure?.cleanupPending, true, diagnostic(failure));
-  assert.equal(failure.primaryFailure?.code, 'FixtureGuardedPrepareFailed');
-  const child = installation.requestChildren[0], handle = failure.cleanupHandle;
-  assert.equal(child.pending, true); assert.ok(handle);
-  try {
-    assert.equal((await handle.retry()).pending, true);
-    assert.equal(failure.cleanupHandle, handle); assert.equal(child.prepares, 1);
-    assert.equal(installation.writeGrants(), 0); assert.deepEqual(installation.sends, []);
-  } finally {
-    child.allowRetire = true;
-    assert.equal((await handle.retry()).pending, false);
-    assert.equal(child.pending, false);
-  }
-});
+for (const kind of ['update', 'create']) {
+  test(`${kind} child pending cleanup retains the original failure and child until ACK`, async t => {
+    const creating = kind === 'create';
+    const installation = await installationFor(t, {kind, requestChildMode: 'pending-failure',
+      ...(creating ? {payloadContract: {type: 'string', nullable: false}} : {})});
+    let refusal;
+    const {host} = await openCombinedJsonFixture(installation, {
+      observe(event, detail) {
+        if (event === 'capture_refused') refusal = detail;
+      },
+    });
+    const program = creating ? createChildProgram() : programFor({next: true});
+    try {
+      const failed = await host.run(program, `${kind}-child-pending`);
+      assert.equal(failed.status, 'needs_reconciliation');
+      assert.equal(refusal?.cleanupPending, true, diagnostic(refusal));
+      assert.equal(refusal.primaryFailure?.code, 'FixtureGuardedPrepareFailed');
+      assert.equal(installation.requestChildren.length, 1);
+      const [child] = installation.requestChildren;
+      const handle = refusal.cleanupHandle;
+      assert.ok(handle);
+      assert.equal(child.pending, true);
+      assert.equal((await handle.retry()).pending, true);
+      assert.equal(refusal.cleanupHandle, handle);
+      assert.equal(child.pending, true);
+      assert.equal(child.prepares, 1);
+      assert.equal(installation.readGrants(), creating ? 0 : 1);
+      assert.equal(installation.writeGrants(), 0);
+      assert.deepEqual(installation.sends, []);
+    } finally {
+      for (const child of installation.requestChildren) child.allowRetire = true;
+      if (refusal?.cleanupHandle) {
+        assert.equal((await refusal.cleanupHandle.retry()).pending, false);
+        const [child] = installation.requestChildren;
+        assert.equal(child.pending, false);
+        assert.equal(child.prepares, 1);
+      }
+    }
+  });
+}

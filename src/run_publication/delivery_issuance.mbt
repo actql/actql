@@ -1086,6 +1086,22 @@ fn delivery_optional_count(value : @json.CanonicalValue?) -> Int64? {
 pub fn project_public_index_read(
   index : PublicationContract,
 ) -> Result[PublicIndexRead, DeliveryIssuanceIssue] {
+  project_publication_index_audit(index).bind(read => {
+    if read.durable_result_binding_cids.is_empty() {
+      Err(DeliveryIssuanceReferenceMismatch("public_index.references"))
+    } else {
+      Ok(read)
+    }
+  })
+}
+
+///|
+/// Project index coordinates for the original commit or Run audit. Only
+/// the checked Effect chain may use an empty inventory. Result reads use
+/// project_public_index_read, which requires a durable binding.
+pub fn project_publication_index_audit(
+  index : PublicationContract,
+) -> Result[PublicIndexRead, DeliveryIssuanceIssue] {
   if index.name != "public_index_entry" {
     return Err(DeliveryIssuanceWrongContract("public_index_entry"))
   }
@@ -1099,8 +1115,7 @@ pub fn project_public_index_read(
     contract_string(index, "publication_attempt_cid")
     is Some(publication_attempt_cid) &&
     contract_string_array(index, "durable_result_binding_cids")
-    is Some(durable_result_binding_cids) &&
-    !durable_result_binding_cids.is_empty() else {
+    is Some(durable_result_binding_cids) else {
     return Err(DeliveryIssuanceReferenceMismatch("public_index.references"))
   }
   Ok({

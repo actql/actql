@@ -802,9 +802,16 @@ pub fn ClientLocalSavedRunOriginal::supports_cancellation(self : Self) -> Bool {
 }
 
 ///|
+/// A physical claim lets an authorized reader observe an interrupted Effect
+/// before its first Checkpoint. Attachment does not grant execution authority.
 pub fn ClientLocalSavedRunOriginal::can_attach(self : Self) -> Bool {
   self.check_projection() is Ok(_) ||
   self.checkpoint_status_original is Some(_) ||
+  (
+    self.claimed_effect_without_checkpoint() &&
+    !(self.snapshot.state_original is Some(state) &&
+    state.requires_model_proof())
+  ) ||
   self.observes_saved_effect_state()
 }
 

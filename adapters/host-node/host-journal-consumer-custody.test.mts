@@ -14,7 +14,6 @@ type FixtureInput = {
   retire?: () => void;
   controlClose?: () => CloseStatus;
   closeSelectedValuesJournal?: () => Promise<CloseStatus>;
-  resultPublication?: {close(): Promise<CloseStatus>};
 };
 
 const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
@@ -35,13 +34,12 @@ const controls=nodes.filter((node): node is VariableDeclarator & {init: CallExpr
   source.slice(node.start,node.end).includes('hostJournal'));
 assert.equal(methods.length,1);assert.equal(controls.length,1);
 const make=compileFunction(`
-  let hostJournal,hostJournalClose,hostJournalOpen,hostJournalOwnership,hostJournalFlight,observedClose;
-  let hostJournalOpenValuesPublisher,valuesPublisherFlight,valuesPublisher;
-  let hostJournalAdmitRootFormat,hostJournalOpenValues,hostJournalOpenValuesState,hostJournalCloseValues;
+  let hostJournal,hostJournalClose,hostJournalOwnership,hostJournalFlight,observedClose;
+  let hostJournalOpenValues,hostJournalCloseValues,valuesInstallationFlight,valuesPublication;
   let closeSelectedValuesJournal=input.closeSelectedValuesJournal;
   let sourceManaged=input.source,sourceManagedClose=input.source?.close;
   let computeManaged,computeManagedClose,computeManagedFlight,sourceInitializationServices;
-  let resultReadWorkspace,resultPublication=input.resultPublication,resultPublicationClose,resultPublicationFlight;
+  let resultReadWorkspace;
   let hostInitialization,sourceInitializationSelection;
   let control={},controlClose=input.controlClose,originals=input.originals;
   let originalInstallation={},duty;
@@ -64,8 +62,8 @@ const make=compileFunction(`
 // Exact actual Host consumer/lifecycle statements, with explicit stopping
 // supplier/child ports. These tests issue no SQLite facility or resource grant.
 function fixture({view,source:child,prepare,retire=()=>{},controlClose=()=>({pending:false}),
-    closeSelectedValuesJournal,resultPublication}: FixtureInput){
-  const originals=Object.freeze({}),input={source:child,originals,retire,controlClose,closeSelectedValuesJournal,resultPublication};
+    closeSelectedValuesJournal}: FixtureInput){
+  const originals=Object.freeze({}),input={source:child,originals,retire,controlClose,closeSelectedValuesJournal};
   let prepares=0;
   const f=make(input,held=>{assert.strictEqual(held,originals);prepares++;
     return prepare===undefined?view:prepare();},held=>assert.strictEqual(held,originals),
@@ -73,7 +71,7 @@ function fixture({view,source:child,prepare,retire=()=>{},controlClose=()=>({pen
   return {...f,prepares:()=>prepares};
 }
 
-test('initial shutdown waits for the same canonical Journal before closing Publisher',async()=>{
+test('initial shutdown waits for the same combined Journal before releasing its parent',async()=>{
   const called: string[]=[];
   let first=true;
   const f=fixture({view:{assertCurrent(){},close(){called.push('journal-parent');return {pending:false};}},
@@ -83,13 +81,12 @@ test('initial shutdown waits for the same canonical Journal before closing Publi
       first=false;
       return {pending};
     },
-    resultPublication:{async close(){called.push('publisher');return {pending:false};}},
     controlClose(){called.push('control');return {pending:false};}});
   await f.preparation.prepareHostJournal();
   await assert.rejects(f.initialControl.close(),{code:'InstalledHostJournalCleanupPending'});
   assert.deepEqual(called,['journal-child']);
   assert.deepEqual(await f.initialControl.close(),{pending:false});
-  assert.deepEqual(called,['journal-child','journal-child','publisher','journal-parent','control']);
+  assert.deepEqual(called,['journal-child','journal-child','journal-parent','control']);
 });
 
 test('actual Host awaits the Journal facility after subject retention and before first root-format I/O',()=>{
@@ -98,14 +95,10 @@ test('actual Host awaits the Journal facility after subject retention and before
   const statements=host!.body.body.find(node=>node.type==='TryStatement')!.block.body;
   const held=statements.findIndex(node=>source.slice(node.start,node.end)
     .includes('preparation?.retainHostJournalPreparation('));
-  const prepared=statements.findIndex(node=>node.type==='IfStatement'&&
+  const prepared=statements.findIndex(node=>node.type==='VariableDeclaration'&&
     source.slice(node.start,node.end).includes('await preparation.prepareHostJournal()'));
-  const written=statements.findIndex(node=>node.type==='VariableDeclaration'&&
-    node.declarations.some(declaration=>(declaration.id as Identifier).name==='rootCreation'&&
-      declaration.init?.type==='ConditionalExpression'&&
-      declaration.init.alternate.type==='AwaitExpression'&&
-      source.slice(declaration.init.alternate.start,declaration.init.alternate.end)===
-        'await preparation.admitRootFormat(root)'));
+  const written=statements.findIndex(node=>
+    source.slice(node.start,node.end).includes('.prepareCanonicalRoot('));
   assert.ok(held>=0&&prepared>held&&written>prepared);
 });
 
@@ -125,14 +118,17 @@ test('Host retains the same Journal facility before final current refusal and do
 
 test('Host captures the original Journal close before preceding Source child awaits',async()=>{
   const order: string[]=[];let release: () => void,replaced=0;
+  let ready: () => void;
+  const sourceClosing = new Promise<void>(resolve => {ready = resolve;});
   const view={assertCurrent(){assert.strictEqual(this,view);},close(){
     assert.strictEqual(this,view);order.push('journal');return {pending:false};}};
-  const child={async close(){order.push('source');await new Promise<void>(resolve=>{release=resolve;});
+  const child={async close(){order.push('source');await new Promise<void>(resolve=>{release=resolve; ready!();});
     order.push('source-closed');return {pending:false};}};
   const f=fixture({view,source:child,retire:()=>order.push('retire'),
     controlClose:()=>{order.push('control');return {pending:false};}});
   await f.preparation.prepareHostJournal();
   const closing=f.initialControl.close();
+  await sourceClosing;
   view.close=()=>{replaced++;return {pending:false};};release!();
   assert.equal((await closing).pending,false);
   assert.equal(replaced,0);

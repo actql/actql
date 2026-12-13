@@ -943,6 +943,15 @@ pub(all) enum ClientNodeEffectResolutionIssue {
   InvalidProof
   Changed
   Capacity
+  ResumeAuthorizationChanged
+}
+
+///|
+#export_name("clientNodeEffectResumeAuthorizationDenied")
+pub fn client_node_effect_resume_authorization_denied(
+  issue : ClientNodeEffectResolutionIssue,
+) -> Bool {
+  issue is ResumeAuthorizationChanged
 }
 
 ///|
@@ -2336,6 +2345,13 @@ pub fn client_bind_node_effect_signing_records(
 }
 
 ///|
+pub(all) struct ClientNodeEffectTargetReadFailure {
+  decision_action : String
+  refusal_code : String
+  assert_current : () -> Unit
+}
+
+///|
 /// Complete a refused preparation on the original Journal before dispatch.
 #export_name("clientRefuseUnsentNodeEffectResume")
 pub fn client_refuse_unsent_node_effect_resume(
@@ -2344,7 +2360,15 @@ pub fn client_refuse_unsent_node_effect_resume(
   definition_cid : String,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
+  target_read_failure : ClientNodeEffectTargetReadFailure?,
 ) -> Result[String?, ClientNodeEffectResolutionIssue] {
+  if target_read_failure is Some(failure) {
+    guard failure.decision_action == "deny" ||
+      failure.refusal_code == "EffectTargetReadRepeatDeferralUnsupported" else {
+      return Ok(None)
+    }
+    (failure.assert_current)()
+  }
   refuse_node_unsent_effect_resume(
     journal,
     input,
@@ -2388,18 +2412,30 @@ fn refuse_node_unsent_effect_resume(
               revoked_binding=current_binding,
               stop_binding=current_binding,
             )
+            .map(value => {
+              let saved = original.checkpoint.binding
+              // The refusal already checked the current claim. Report a
+              // changed Account binding without granting a terminal Write.
+              let denied = value.0 is @publication_host.EffectAlreadyEntered &&
+                original.checkpoint.settlement_only &&
+                current_binding is Some(binding) &&
+                binding.environment_binding_cid == saved.environment_binding_cid &&
+                binding.authorization_context_cid !=
+                saved.authorization_context_cid
+              (value.0, value.1, denied)
+            })
             .map_err(issue => Resolution(issue))
           @publication_host.PendingEffect(original) if original.checkpoint.artifact.checkpoint_cid ==
             checkpoint_cid &&
             @publication.publication_contract_identity(original.run.definition) ==
             definition_cid =>
-            Ok((@publication_host.EffectNoLongerResuming, None))
+            Ok((@publication_host.EffectNoLongerResuming, None, false))
           _ => Err(Changed)
         }
       })
       proposal = Some(candidate)
       match candidate {
-        Ok((_, plan)) => plan
+        Ok((_, plan, _)) => plan
         Err(_) => {
           @node_journal.abort_write(
             node_effect_journal_error("CheckpointResumeOriginalUnavailable"),
@@ -2420,7 +2456,10 @@ fn refuse_node_unsent_effect_resume(
   })
   .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
   .bind(_ => {
-    guard proposal is Some(Ok((reply, _))) else { return Err(Changed) }
+    guard proposal is Some(Ok((reply, _, denied))) else { return Err(Changed) }
+    if denied {
+      return Err(ResumeAuthorizationChanged)
+    }
     match reply {
       @publication_host.ClosedUnsentEffect(state) =>
         Ok(
@@ -2714,17 +2753,17 @@ pub(all) struct ClientNodeCheckpointResumeTarget {
 }
 
 ///|
-pub(all) struct ClientNodeModelResumeCandidate {
+pub(all) struct ClientNodeCheckpointResumeCandidate {
   target : ClientNodeCheckpointResumeTarget
   ready_at_ms : Int64
 }
 
 ///|
 pub(all) struct ClientNodeCheckpointResumePage {
-  effects : FixedArray[ClientNodeCheckpointResumeTarget]
+  effects : FixedArray[ClientNodeCheckpointResumeCandidate]
   targets : FixedArray[ClientNodeCheckpointResumeTarget]
-  models : FixedArray[ClientNodeModelResumeCandidate]
-  waiting_reviews : FixedArray[ClientNodeModelResumeCandidate]
+  models : FixedArray[ClientNodeCheckpointResumeCandidate]
+  waiting_reviews : FixedArray[ClientNodeCheckpointResumeCandidate]
   next : String
 }
 
@@ -2828,12 +2867,16 @@ pub fn client_read_node_checkpoint_resume_page(
         ) {
         Ok(Some(@publication_host.EffectReview(ClosedEffect(closed)))) =>
           if closed.pending_approved_run()
-            is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) {
+            is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) &&
+            closed.checkpoint.resume_intent is Some(intent) {
             effects.push({
-              scope,
-              checkpoint_id,
-              checkpoint_cid,
-              run_definition_cid,
+              target: {
+                scope,
+                checkpoint_id,
+                checkpoint_cid,
+                run_definition_cid,
+              },
+              ready_at_ms: intent.lease_expires_ms,
             })
           }
         Ok(Some(@publication_host.TargetReadReview(ClosedEffect(closed))))

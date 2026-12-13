@@ -619,22 +619,6 @@ pub fn client_require_node_published_result(
 }
 
 ///|
-/// Select the original pre-Run service only for an installation that can
-/// delegate preparation and has no combined decider.
-#export_name("clientNodeAccountRequiresOriginalPreparation")
-pub fn client_node_account_requires_original_preparation(
-  account : AuthorizationAccount,
-  principal : String?,
-  connection : String,
-  resource : String,
-  combined_decider : Bool,
-) -> Bool {
-  guard account.state is Admitted(configuration) else { return true }
-  !combined_decider &&
-  configuration.may_delegate_preparation(principal, connection, resource)
-}
-
-///|
 #export_name("clientNodeDeciderRequest")
 pub fn client_node_decider_request(
   prepared : @publication_host.PreparedClientProgram,

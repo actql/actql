@@ -13,7 +13,7 @@ import {coded, fail} from './client-checkpoint-admission-inputs.mjs';
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
-import type {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import type {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 import type {WireCheckpointPage, WireCheckpointReview, WireClientBodyByOperation} from '../../packages/client-wire/index.d.ts';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
