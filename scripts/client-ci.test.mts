@@ -789,7 +789,7 @@ test('packed Effect target reads keep distinct approval phases and independent p
 
 test('normal distribution executes all original Explanation consumers once after preparation', t => {
   const files = ['client-run-explanation-https.test.mjs', 'client-run-explanation-sdk.test.mjs',
-    'client-original-explanation-journal.test.mjs', 'client-run-explanation.test.mjs']
+    'client-run-explanation.test.mjs']
     .map(file => `adapters/host-node/${file}`);
   const recipe = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
     .scripts['check:distribution-client'].split(' && ');
@@ -808,6 +808,17 @@ test('normal distribution executes all original Explanation consumers once after
   assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
   assert.equal(consumer!['continue-on-error'], undefined);
   assert.deepEqual(consumer!.env!, {...prerequisite.env, ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'});
+  const custody = 'adapters/host-node/client-preparation-custody-public.test.mjs';
+  const callerJob = jobs['client-distribution-callers'];
+  const custodyPreparation = callerJob.steps.find(step => step.id === 'distribution-preparation');
+  const custodySteps = callerJob.steps.filter(step => step.run?.split(/\s+/u).includes(custody));
+  assert.equal(recipe.filter((command: string) => command.split(/\s+/u).includes(custody)).length, 1);
+  assert.equal(custodySteps.length, 1);
+  assert(custodyPreparation && callerJob.steps.indexOf(custodyPreparation) < callerJob.steps.indexOf(custodySteps[0]));
+  assert.equal(custodySteps[0].if, consumer!.if);
+  assert.equal(custodySteps[0]['continue-on-error'], undefined);
+  assert.match(readFileSync(new URL('../' + custody.replace(/\.mjs$/u, '.mts'), import.meta.url), 'utf8'),
+    /test\('cold Explanation refuses foreign Facts and bounds the physical read before copying'/u);
   const directory = mkdtempSync(join(tmpdir(), 'actql-explanation-ci-command-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   writeFileSync(join(directory, 'node'),
