@@ -587,3 +587,65 @@ test "ordered file insert requires complete absence and uses the exact tuple" {
   )
   assert_true(discard_relation_document_original(original))
 }
+
+///|
+test "File target indexes 1000 ordered keys with exact Int64 equality" {
+  let limits = { ..relation_document_test_limits(), max_rows: 1001, }
+  let declaration = ordered_file_target_fixture()
+  let prepared = prepare_relation_document_key_contract(
+    declaration,
+    "records",
+    ["site", "serial"],
+    limits,
+  ).unwrap()
+  let items_path = ["records"]
+  let input = (count, duplicate) => {
+    let rows = Array::makei(count, index => {
+      let serial = 9007199254740992L + index.to_int64()
+      "{\"site\":\"west\",\"serial\":\{serial},\"label\":null}"
+    })
+    if duplicate {
+      rows.push(
+        "{\"site\":\"west\",\"serial\":\"9007199254740992\",\"label\":null}",
+      )
+    }
+    @utf8.encode("{\"records\":[" + rows.join(",") + "]}")
+  }
+  let original = admit_relation_document(input(1000, false), limits, 240000).unwrap()
+  let document = project_relation_target_document_with_key(
+    original,
+    declaration,
+    "records",
+    items_path,
+    None,
+    [],
+    prepared,
+  ).unwrap()
+  assert_eq(
+    relation_target_row_count(relation_ordered_target_document(document)),
+    Some(1000),
+  )
+  let key = admit_relation_target_key_wire(
+    document, "[\"west\",\"9007199254741991\"]",
+  ).unwrap()
+  let row = find_relation_target_with_key(document, declaration, key)
+    .unwrap()
+    .unwrap()
+  assert_eq(
+    relation_target_before(row),
+    Some("{\"label\":null,\"serial\":\"9007199254741991\",\"site\":\"west\"}"),
+  )
+  let duplicate = admit_relation_document(input(1000, true), limits, 10000000).unwrap()
+  assert_true(
+    project_relation_target_document_with_key(
+      duplicate,
+      declaration,
+      "records",
+      items_path,
+      None,
+      [],
+      prepared,
+    )
+    is Err(InvalidPage),
+  )
+}

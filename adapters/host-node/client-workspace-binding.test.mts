@@ -15,11 +15,11 @@ const submissionRef = {epoch: {version: 'actql-submission-epoch/0.1',
   authorityScopeCid: ref.authorityScopeCid, epochNonce: 'd'.repeat(64),
   authenticator: 'e'.repeat(64), notBefore: 1_800_000_000_000,
   expiresAt: 1_800_000_001_000}, nonce: 'saved-submission'};
-// Independent legitimate requests for every public operation. The fixture
+const nodeOperations = clientHostOperations.filter(operation => operation !== 'submit');
+// Independent legitimate requests for every public Node operation. The fixture
 // validates them before proving the assertion guard precedes their handlers.
 const bodies = {
   connect: {},
-  submit: {requestId: 'saved-request', kind: 'program', input: {}, parameters: null},
   'submit-intent': {submissionRef,
     attemptRef: {operation: 'submit', attemptId: 'workspace-submit-invocation'},
     intentCid: `sha256:${'f'.repeat(64)}`,
@@ -77,6 +77,14 @@ const bodies = {
     maxRows: 2, maxBytes: 4096},
 };
 
+test('in-process refuses the removed submit operation before business access', async () => {
+  const forbidden = () => assert.fail('The removed operation must not enter the Host');
+  const host = createNodeInProcessClientHost({authenticate: forbidden,
+    authorizeConnection: forbidden, negotiate: forbidden, maxRowBytes: 1024});
+  await assert.rejects(host.perform('submit', {connection, requestId: 'removed',
+    kind: 'program', input: {}, parameters: null}), {code: 'UnknownClientOperation'});
+});
+
 for (const transport of ['http', 'in-process']) {
   for (const mapping of ['absent', 'mismatched', 'failed']) {
     test(`${transport}: ${mapping} Workspace mapping rejects every operation before business access`, async t => {
@@ -89,8 +97,8 @@ for (const transport of ['http', 'in-process']) {
           if (mapping === 'failed') throw new Error('private-binding-cause');
           return 'workspace-B';
         }}),
-        maxRowBytes: 1024, negotiate: forbidden, prepareSubmit: forbidden, prepareRequest: forbidden,
-        submit: forbidden, submitIntent: forbidden, submitNamedIntent: forbidden, lookupSubmission: forbidden,
+        maxRowBytes: 1024, negotiate: forbidden, prepareRequest: forbidden,
+        submitIntent: forbidden, submitNamedIntent: forbidden, lookupSubmission: forbidden,
         check: forbidden, plan: forbidden, staticEffectExplanation: forbidden,
         inspectRun: forbidden, runPlan: forbidden, runExplanation: forbidden, runExplanationContext: forbidden, runSample: forbidden,
         attach: forbidden,
@@ -119,8 +127,8 @@ for (const transport of ['http', 'in-process']) {
           throw Object.assign(new Error(error.code), error);
         };
       }
-      assert.deepEqual(Object.keys(bodies).sort(), [...clientHostOperations].sort());
-      for (const operation of clientHostOperations) {
+      assert.deepEqual(Object.keys(bodies).sort(), [...nodeOperations].sort());
+      for (const operation of nodeOperations) {
         const body = {connection, ...bodies[operation]};
         assert.equal(validClientBody(operation, body), true, operation);
         await assert.rejects(perform(operation, body), {code: 'ClientConnectionDenied'});

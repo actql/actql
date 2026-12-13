@@ -508,6 +508,8 @@ pub fn durable_result_binding_capture_payload(PublicationContract, PublicationCo
 
 pub fn durable_result_row_frame_growth(DurableResultRowFrames, Int32) -> Result[Int32, DurableResultRowFrameIssue]
 
+pub fn effect_apply_receipt_ordered_row(PublicationContract, Int32, String) -> (String, String?, String?, String?, Int64?)?
+
 pub fn effect_apply_receipt_row_attempt_sequence(PublicationContract, String) -> Int64?
 
 pub fn effect_apply_receipt_row_field(PublicationContract, String, String) -> String?

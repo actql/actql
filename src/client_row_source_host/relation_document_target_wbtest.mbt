@@ -1219,3 +1219,74 @@ test "relation target indexes the original at the existing page row limit" {
     is Err(InvalidPage),
   )
 }
+
+///|
+test "File target projects 1000 distinct identities with linear work" {
+  let declaration = relation_mapping_declaration()
+  let limits = { ..relation_document_test_limits(), max_rows: 1001, }
+  let prepared = prepare_relation_document_contract(
+    declaration, "records", "id", limits,
+  ).unwrap()
+  let items_path = ["records"]
+  let input = count => {
+    let rows = Array::makei(count, index => {
+      "{\"amount\":null,\"choices\":[],\"id\":\"row-\{1000 + index}\",\"label\":null}"
+    })
+    @utf8.encode("{\"records\":[" + rows.join(",") + "]}")
+  }
+  let project_work = count => {
+    let backing = admit_relation_document(input(count), limits, 10000000).unwrap()
+    let before = relation_document_usage(backing).unwrap().remaining_work
+    let document = project_relation_target_document(
+      backing,
+      declaration,
+      "records",
+      items_path,
+      None,
+      "id",
+      [],
+      prepared_contract=Some(prepared),
+    ).unwrap()
+    assert_eq(relation_target_row_count(document), Some(count))
+    if count > 0 {
+      let last = observe_relation_target(
+        document,
+        declaration,
+        "row-\{999 + count}",
+      ).unwrap()
+      assert_true(relation_target_before(last) is Some(_))
+    }
+    before - relation_document_usage(backing).unwrap().remaining_work
+  }
+  let fixed_work = project_work(0)
+  assert_eq(
+    project_work(1000) - fixed_work,
+    10 * (project_work(100) - fixed_work),
+  )
+
+  let backing = admit_relation_document(input(1000), limits, 10000000).unwrap()
+  let mapped = "{\"amount\":null,\"choices\":[],\"label\":null}"
+  let replacement = prepare_relation_target_insert(
+    backing,
+    prepared,
+    items_path,
+    None,
+    "row-2000",
+    mapped,
+  ).unwrap()
+  assert_eq(replacement, input(1001))
+  let usage = relation_document_usage(backing).unwrap()
+  assert_eq(usage.projections, 1)
+  assert_eq(usage.projected_rows, 1000L)
+  assert_true(
+    prepare_relation_target_insert(
+      backing,
+      prepared,
+      items_path,
+      None,
+      "row-1999",
+      mapped,
+    )
+    is Err(InvalidPage),
+  )
+}

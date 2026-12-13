@@ -584,12 +584,14 @@ pub fn relation_document_projection_construction_inventory(
     @shape.collection_construction_extent({
       // Target/self Option; row/field cursors and checked wrappers; nested
       // object pairs, Value wrappers, builder/recheck/refusal controls.
-      records: 12L + 16L * n + 2L * r,
-      record_references: 24L + 32L * n + 4L * r,
-      record_words: 16L + 32L * n + r,
+      // Identity atoms borrow their admitted text. Ordered keys also retain a
+      // tuple tag and one array per row, with at most one atom per input node.
+      records: 12L + 17L * n + 3L * r,
+      record_references: 25L + 33L * n + 5L * r,
+      record_words: 16L + 35L * n + 2L * r,
       // Names concat, columns, writable, key cursors, row cursors, identity
       // keys, rows/row arrays; nested declared names, values/copies/sort work.
-      reference_arrays: 8L + r + 6L * n,
+      reference_arrays: 8L + 2L * r + 6L * n,
       reference_items: 2L +
       projection.items_path_depth.to_int64() +
       projection.key_path_depth.unwrap_or(0).to_int64() +
@@ -597,11 +599,11 @@ pub fn relation_document_projection_construction_inventory(
       2L * f +
       3L * r +
       Int64::min(r * f, n) +
-      8L * n,
+      9L * n,
       scalar_arrays: 0L,
       scalar_items: 0L,
-      maps: 2L * n,
-      map_entries: 2L * n,
+      maps: 2L * n + 1L,
+      map_entries: 2L * n + r,
     })
     is Some(controls) &&
     // Signed64 conversion copies original numeric spelling BEFORE overflow

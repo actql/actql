@@ -871,6 +871,78 @@ test "Effect member receipt rejects success and rollback in one batch in every r
 }
 
 ///|
+test "Effect receipt validates unique rows and reads ordered rows with linear work" {
+  let cid = effect_receipt_test_cid("a")
+  for
+    (count, old_duplicates, old_lookups) in [
+      (10, 45, 220),
+      (100, 4950, 20200),
+      (1000, 499500, 2002000),
+    ] {
+    let cids = Array::makei(count, index => {
+      let suffix = index.to_string()
+      "sha256:" + "0".repeat(64 - suffix.length()) + suffix
+    })
+    let rows = cids
+      .mapi((index, row_cid) => {
+        let row =
+          $|{"row_index":\{index},"row_preview_cid":"\{row_cid}","state":"applied","dispatch_entry_cid":"\{cid}","attempt_sequence":1,"outcome_receipt_cid":"\{cid}"}
+        row
+      })
+      .join(",")
+    let body =
+      $|{"version":"actql-effect-apply-receipt/0.1","run_identity_cid":"\{cid}","effect_preview_cid":"\{cid}","effect_member_preview_cid":"\{cid}","rows":[\{rows}],"status":"applied"}
+    let receipt = seal_publication_contract(
+      "effect_apply_receipt", body, 524288, 16384, 16,
+    ).unwrap()
+    // The original array membership check compared all preceding distinct CIDs.
+    let mut duplicate_comparisons = 0
+    let mut set_insertions = 0
+    assert_true(
+      effect_apply_receipt_consistent(receipt.value, insert_cid=(seen, key) => {
+        duplicate_comparisons += seen.length()
+        set_insertions += 1
+        seen.insert_and_check(key)
+      }),
+    )
+    assert_eq(duplicate_comparisons, old_duplicates)
+    assert_eq(set_insertions, count)
+    let original_rows = effect_receipt_rows(receipt.value).unwrap()
+    let mut linear_row_reads = 0
+    let mut searched_row_reads = 0
+    for index, row_cid in cids {
+      assert_true(
+        effect_apply_receipt_find_row(receipt, row_cid, read=(rows, index) => {
+          searched_row_reads += 1
+          @json.array_at(rows, index)
+        })
+        is Some(_),
+      )
+      assert_true(
+        effect_receipt_row_at(original_rows, index, row_cid, read=(rows, index) => {
+          linear_row_reads += 1
+          @json.array_at(rows, index)
+        })
+        is Some(_),
+      )
+    }
+    // State and the three terminal fields each used the same CID search.
+    assert_eq(searched_row_reads * 4, old_lookups)
+    assert_eq(linear_row_reads, count)
+    assert_eq(
+      effect_apply_receipt_ordered_row(receipt, count - 1, cids[count - 1]),
+      Some(("applied", Some(cid), None, Some(cid), Some(1L))),
+    )
+    assert_true(
+      effect_apply_receipt_ordered_row(receipt, 0, cids[count - 1]) is None,
+    )
+    assert_true(
+      effect_apply_receipt_ordered_row(receipt, count, cids[0]) is None,
+    )
+  }
+}
+
+///|
 test "Effect apply receipt partitions exactly one admitted member inventory" {
   let preview = effect_receipt_test_preview()
   let preview_cid = effect_preview_semantic_identity(preview)

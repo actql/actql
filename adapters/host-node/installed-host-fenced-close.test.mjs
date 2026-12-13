@@ -67,3 +67,15 @@ for (const lostCloseReply of [false, true]) {
     assert.equal(observations.filter(event => event.name === 'effect_computation_completed').length, 1);
   });
 }
+
+test('a later HTTPS fixture can start after the test that imported it has ended', async t => {
+  let install;
+  await t.test('import the shared fixture', async () => {
+    const fixture = await import('../connectors/salesforce/test/read-compute-effect.fixture.mjs?tls-lifetime');
+    install = fixture.readComputeEffectInstallation;
+  });
+  assert.equal(typeof install, 'function');
+  const setup = await install(t);
+  const steps = await setup.embedded('tls-lifetime', setup.program(), {transport: 'https'});
+  assert.deepEqual(await steps('submit'), {held: true});
+});

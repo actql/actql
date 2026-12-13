@@ -19,7 +19,8 @@
 // key id of every holding and a different installation key is refused before
 // any decryption.
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdir, open as openFile, readFile, rename, lstat, link, unlink} from
+import {lstatSync} from 'node:fs';
+import {mkdir, opendir, open as openFile, readFile, rename, lstat, link, unlink} from
   'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -123,8 +124,8 @@ export async function durableOriginalWrite(path: string, bytes: Uint8Array, curr
 }
 
 type KeyRootAdmission = 'new' | 'current' | undefined;
-type KeyMode = 'fresh' | 'retained' | 'publication' | 'checkpoint';
-type KeyDirectoryPlan = 'create' | 'reopen' | 'observe-store' | 'skip';
+type KeyMode = 'fresh' | 'retained' | 'recovering' | 'publication' | 'checkpoint';
+type KeyDirectoryPlan = 'create' | 'create-files' | 'reopen' | 'observe-store' | 'skip';
 type KeyStoreAdmission = 'unopened' | 'occupied';
 type KeyStartup = Readonly<{mode: KeyMode; rootAdmission?: KeyRootAdmission;
   hasSuppliedResultKey?: boolean; publicationBound?: boolean; publicationContract?: Buffer;
@@ -174,9 +175,9 @@ async function observePrivateEvidenceDirectory(directory: string) {
   try {
     const original = await lstat(directory);
     if (!original.isDirectory() || (original.mode & 0o077) !== 0) fail('PrivateEvidenceKeyExposed');
-    return true;
+    return original;
   } catch (cause) {
-    if ((cause as PhysicalFailure | undefined)?.code === 'ENOENT') return false;
+    if ((cause as PhysicalFailure | undefined)?.code === 'ENOENT') return undefined;
     throw cause;
   }
 }
@@ -194,18 +195,31 @@ function sameBindingFile(observed: BigIntStats, original: MetadataOriginal) {
 }
 
 async function prepareNodeEvidenceKey(stateDirectory: string, authority: string,
-  startup: KeyStartup, current: Current, runtime?: unknown, installation?: object) {
+  startup: KeyStartup, assertCurrent: Current, runtime?: unknown, installation?: object) {
   const moon = await contentKeyRuntime(runtime);
-  current();
-  const exists = await observePrivateEvidenceDirectory(stateDirectory);
+  assertCurrent();
+  const directory = await observePrivateEvidenceDirectory(stateDirectory);
   const planFor = (storeAdmission = '') => checkedKeyResult(moon.clientPlanNodeContentEvidenceDirectory(
-    startup.mode, startup.rootAdmission ?? '', startup.hasSuppliedResultKey ?? false, exists, storeAdmission)) as KeyDirectoryPlan;
+    startup.mode, startup.rootAdmission ?? '', startup.hasSuppliedResultKey ?? false,
+    directory !== undefined, storeAdmission)) as KeyDirectoryPlan;
   let plan = planFor();
-  if (plan === 'observe-store') plan = planFor(await startup.observeStore!());
+  if (plan === 'observe-store') {
+    const observed = startup.mode === 'recovering'
+      ? await withOriginalFile(stateDirectory, name => opendir(name), async original =>
+          (await original.read()) === null ? 'unopened' : 'occupied')
+      : await startup.observeStore!();
+    plan = planFor(observed);
+  }
   if (plan === 'skip') return undefined;
   if (plan === 'observe-store') return fail('InvalidPrivateEvidenceInstallation');
-  const createDirectory = plan === 'create';
-  if (createDirectory) {
+  const current = plan === 'create-files' ? () => {
+    assertCurrent();
+    const observed = lstatSync(stateDirectory, {throwIfNoEntry: false});
+    if (directory === undefined || observed?.isDirectory() !== true || observed.dev !== directory.dev ||
+        observed.ino !== directory.ino || (observed.mode & 0o077) !== 0) fail('PrivateEvidenceKeyUnavailable');
+  } : assertCurrent;
+  const createFiles = plan === 'create' || plan === 'create-files';
+  if (plan === 'create') {
     current();
     try {await mkdir(stateDirectory, {mode: 0o700});}
     catch (cause) {
@@ -236,8 +250,14 @@ async function prepareNodeEvidenceKey(stateDirectory: string, authority: string,
     return Buffer.alloc(0);
   };
   const key = checkedKeyResult(await moon.clientSelectNodeEvidenceKey(installation, authority,
-    createDirectory, read, create, startup.publicationContract, startup.mode === 'checkpoint')) as KeySelection;
-  return {...key, binding, reopened: !createDirectory};
+    createFiles, read, create, startup.publicationContract, startup.mode === 'checkpoint')) as KeySelection;
+  if (startup.mode === 'recovering' && !createFiles) {
+    try {
+      await syncPrivateEvidenceInitializationPath(join(stateDirectory, PRIVATE_EVIDENCE_BINDING_FILE), current);
+      await syncPrivateEvidenceInitializationPath(join(stateDirectory, PRIVATE_EVIDENCE_KEY_FILE), current);
+    } catch (cause) {key.key.fill(0); throw cause;}
+  }
+  return {...key, binding, reopened: !createFiles};
 }
 
 export async function openNodeEvidenceKey(
@@ -541,6 +561,7 @@ export function openSourceCaptureFiles(stateDirectory: string,
   async function readRetirement(runId: string, keyId: string, definitionCid: string, current: Current) {
     const ledger = await readLedger(runId, keyId, definitionCid, current);
     if (ledger === undefined) return undefined;
+    if (ledger.holdings.length === 0) fail('SourceCaptureCustodyUnavailable');
     const logical: SourceCaptureLogicalHolding[] = [];
     const held: SourceCaptureFileHolding[] = [];
     for (const entry of ledger.holdings) {
@@ -635,15 +656,20 @@ export function openSourceCaptureFiles(stateDirectory: string,
     return removed;
   }
 
-  async function finishRetirement(ledger: Ledger, current: Current) {
-    for (const entry of ledger.holdings) {
+  async function finishRetirement(runId: string, ledger: Ledger | undefined, current: Current) {
+    for (const directory of [attempts, privateStore, deletions]) {
+      current();
+      if (!(await lstat(directory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+    }
+    for (const entry of ledger?.holdings ?? []) {
       current();
       try { await unlink(deletionPath(entry.holding_cid)); }
       catch (error) { if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error; }
     }
     await syncDirectoryPath(deletions);
     current();
-    await unlink(join(attempts, `${ledger.prepare_attempt_id}.json`));
+    try { await unlink(attempt(runId).path); }
+    catch (error) { if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error; }
     await syncDirectoryPath(attempts);
     current();
   }
