@@ -32,11 +32,12 @@ owners. After an attempted row, its catch path issues the common Set receipt
 instead of reporting a pre-send refusal. A genuinely unattempted refusal
 continues to stop without creating evidence of a send.
 
-This decision does not change public 0.1 wire bodies, CID preimages, or signed
-approval artifacts. It changes the Node Checkpoint journal's private layout
-from `actql-checkpoint-journal/0.1;model-call-provenance=1` to
-`actql-checkpoint-journal/0.1;model-call-provenance=1;effect-settlement=1`.
-Historical saved-Run layouts are unsupported and are refused before schema
-writes. Use a fresh journal for the current implementation; no historical
-upgrade path is retained. See [Development](../development.md#checkpoint-journal-layout).
-Startup never migrates a journal or erases old evidence automatically.
+This decision left public 0.1 wire bodies, CID preimages, and signed approval
+artifacts unchanged. At the time, the standalone Node Checkpoint journal's
+private layout changed from `actql-checkpoint-journal/0.1;model-call-provenance=1`
+to `actql-checkpoint-journal/0.1;model-call-provenance=1;effect-settlement=1`.
+
+The installed Node Host now keeps Checkpoints in the combined Run journal.
+Startup rejects unsupported roots before schema writes and preserves the old
+evidence. Use a fresh root for the current implementation. See
+[Installed Checkpoint storage](../development.md#installed-checkpoint-storage).

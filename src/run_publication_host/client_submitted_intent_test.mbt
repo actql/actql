@@ -427,16 +427,22 @@ test "submitted intent codec uses the selected UTF8 byte and value limits" {
   assert_eq(@run_publication_host.client_submitted_intent_wire(exact), text)
   assert_true(
     @run_publication_host.prepare_client_submitted_intent(
-      text, bytes - 1, 32, 16,
-    ) is Err(Limit),
+      text,
+      bytes - 1,
+      32,
+      16,
+    )
+    is Err(Limit),
   )
-  let flat = "{\"input\":{\"values\":[" + "0,".repeat(65536) +
+  let flat = "{\"input\":{\"values\":[" +
+    "0,".repeat(65536) +
     "0]},\"kind\":\"program\",\"parameters\":null}"
   let extent = @utf8.encode(flat).length()
   assert_true(
     @run_publication_host.prepare_client_submitted_intent(
       flat, extent, 65536, 16,
-    ) is Err(Limit),
+    )
+    is Err(Limit),
   )
   let expanded = @run_publication_host.prepare_client_submitted_intent(
     flat, extent, 66000, 16,

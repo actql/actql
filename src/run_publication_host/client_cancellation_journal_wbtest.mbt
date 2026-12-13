@@ -358,29 +358,30 @@ test "cancellation census reuses exact nested Run identities after observing the
 
 ///|
 test "a correct cancellation witness cannot replace the original receipt or Run" {
-  for wire in [
-    cancellation_journal_fixture + "\n",
-    cancellation_journal_fixture.replace(
-      old="\"observed_revision\":\"20\"",
-      new="\"observed_revision\":\"19\"",
-    ),
-    cancellation_journal_fixture.replace(
-      old="\"observed_revision\":\"20\"",
-      new="\"observed_revision\":\"21\"",
-    ),
-    cancellation_journal_fixture.replace(
-      old="\"cancel_id\":\"cancel-é\"",
-      new="\"cancel_id\":\"another-operation\"",
-    ),
-    cancellation_journal_fixture.replace(
-      old="7a12ebea352eee2a7d88bf6df5c5b6d7b56d6383f7e6e5fc9231fef79412fafc",
-      new="7a12ebea352eee2a7d88bf6df5c5b6d7b56d6383f7e6e5fc9231fef79412fafe",
-    ),
-    cancellation_journal_fixture.replace(
-      old="\"action\":\"accepted\"",
-      new="\"action\":\"already_terminal\"",
-    ),
-  ] {
+  for
+    wire in [
+      cancellation_journal_fixture + "\n",
+      cancellation_journal_fixture.replace(
+        old="\"observed_revision\":\"20\"",
+        new="\"observed_revision\":\"19\"",
+      ),
+      cancellation_journal_fixture.replace(
+        old="\"observed_revision\":\"20\"",
+        new="\"observed_revision\":\"21\"",
+      ),
+      cancellation_journal_fixture.replace(
+        old="\"cancel_id\":\"cancel-é\"",
+        new="\"cancel_id\":\"another-operation\"",
+      ),
+      cancellation_journal_fixture.replace(
+        old="7a12ebea352eee2a7d88bf6df5c5b6d7b56d6383f7e6e5fc9231fef79412fafc",
+        new="7a12ebea352eee2a7d88bf6df5c5b6d7b56d6383f7e6e5fc9231fef79412fafe",
+      ),
+      cancellation_journal_fixture.replace(
+        old="\"action\":\"accepted\"",
+        new="\"action\":\"already_terminal\"",
+      ),
+    ] {
     let body = @utf8.encode(wire)
     let rows = cancellation_journal_rows().map(pair => {
       let (table, row) = pair
