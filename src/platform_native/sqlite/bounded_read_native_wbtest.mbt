@@ -50,6 +50,39 @@ test "bounded scan refuses first row without copying key body or skipping it" {
 }
 
 ///|
+extern "C" fn scan_sql_prepares(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
+
+///|
+test "ordered scan keeps one cached statement and revalidates one exact non-ASCII key" {
+  let (library, _, root) = existing_database_fixture()
+  let database = library
+    .open_database(root + "/ordered-scan-statements.sqlite3", 64L)
+    .unwrap()
+  database.insert("rows", "é", b"two").unwrap() |> ignore
+  database.insert("rows", "Z", b"one").unwrap() |> ignore
+  let measured = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  let before = scan_sql_prepares(1)
+  for (after, expected) in [("", "Z"), ("Z", "é")] {
+    assert_eq(database.scan_after("rows", after).unwrap().key, expected)
+  }
+  assert_true(database.scan_after("rows", "é") is Err(NotFound))
+  if measured {
+    assert_eq(scan_sql_prepares(1) - before, 1L)
+  }
+  let before = scan_sql_prepares(1)
+  let (key, original) = database.observe_scan_body_extent("rows", "Z").unwrap()
+  assert_eq(key, "é")
+  assert_eq(
+    database.scan_exact_body_extent("rows", "Z", key, original).unwrap().body,
+    b"two",
+  )
+  if measured {
+    assert_eq(scan_sql_prepares(1) - before, 2L)
+  }
+  database.close_checked().unwrap()
+}
+
+///|
 test "bounded zero permits empty bodies but never a nonempty one" {
   let (library, _, path) = existing_database_fixture()
   let database = library

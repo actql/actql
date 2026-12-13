@@ -508,27 +508,6 @@ extern "C" fn database_read_with_body_limit_ffi(
 ) -> Int32 = "actql_native_sqlite_database_read_with_body_limit"
 
 ///|
-#borrow(database, scope, after_key)
-extern "C" fn database_scan_after_ffi(
-  database : Database,
-  scope : Bytes,
-  scope_length : Int32,
-  after_key : Bytes,
-  after_key_length : Int32,
-) -> Int32 = "actql_native_sqlite_database_scan_after"
-
-///|
-#borrow(database, scope, after_key)
-extern "C" fn database_scan_after_with_body_limit_ffi(
-  database : Database,
-  scope : Bytes,
-  scope_length : Int32,
-  after_key : Bytes,
-  after_key_length : Int32,
-  max_body_bytes : Int64,
-) -> Int32 = "actql_native_sqlite_database_scan_after_with_body_limit"
-
-///|
 #borrow(database, scope, key, body)
 extern "C" fn database_insert_ffi(
   database : Database,
@@ -1509,83 +1488,6 @@ pub fn Database::close_checked(
     } else {
       Err(Physical(decode_diagnostic(database_error_ffi(self))))
     }
-  })
-}
-
-///|
-/// Returns the next record in binary key order without materializing the
-/// remaining namespace. An empty cursor starts at the first record.
-pub fn Database::scan_after(
-  self : Database,
-  scope : String,
-  after_key : String,
-) -> Result[NativeJournalEntry, NativeSqliteIssue] {
-  self.with_original_store_sql(true, fn() {
-    let scope_bytes = @utf8.encode(scope)
-    let after_key_bytes = @utf8.encode(after_key)
-    if !valid_name(scope_bytes) || after_key_bytes.length() > 512 {
-      return Err(InvalidName)
-    }
-    let code = database_scan_after_ffi(
-      self,
-      scope_bytes,
-      scope_bytes.length(),
-      after_key_bytes,
-      after_key_bytes.length(),
-    )
-    if code != 0 {
-      return Err(operation_issue(self, code))
-    }
-    let key = @utf8.decode(database_result_key_ffi(self)) catch {
-      _ => return Err(Physical("invalid stored journal key"))
-    }
-    Ok({
-      key,
-      revision: database_result_revision_ffi(self),
-      body: database_result_body_ffi(self),
-    })
-  })
-}
-
-///|
-/// Apply an additional body ceiling before the C readback and MoonBytes copies.
-/// The database's original body bound and validation still apply. This neither
-/// reserves backing nor authorizes access; SQLite row/statement/cache backing
-/// must be accounted for independently by the caller's existing resource Owner.
-pub fn Database::scan_after_with_body_limit(
-  self : Database,
-  scope : String,
-  after_key : String,
-  max_body_bytes : Int64,
-) -> Result[NativeJournalEntry, NativeSqliteIssue] {
-  self.with_original_store_sql(true, fn() {
-    if max_body_bytes < 0L {
-      return Err(InvalidLimit)
-    }
-    let scope_bytes = @utf8.encode(scope)
-    let after_key_bytes = @utf8.encode(after_key)
-    if !valid_name(scope_bytes) || after_key_bytes.length() > 512 {
-      return Err(InvalidName)
-    }
-    let code = database_scan_after_with_body_limit_ffi(
-      self,
-      scope_bytes,
-      scope_bytes.length(),
-      after_key_bytes,
-      after_key_bytes.length(),
-      max_body_bytes,
-    )
-    if code != 0 {
-      return Err(operation_issue(self, code))
-    }
-    let key = @utf8.decode(database_result_key_ffi(self)) catch {
-      _ => return Err(Physical("invalid stored journal key"))
-    }
-    Ok({
-      key,
-      revision: database_result_revision_ffi(self),
-      body: database_result_body_ffi(self),
-    })
   })
 }
 
