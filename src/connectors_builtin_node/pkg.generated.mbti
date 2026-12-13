@@ -6596,6 +6596,10 @@ pub fn client_save_node_recorded_effect_outcome(@journal.Journal, ClientNodeReco
 
 pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_host.ClientSubmissionEpochCustody, String, String, Double, Double, @run_publication_host.ClientNodeSubmissionEpochClock?, (String, Bytes) -> Bool) -> Result[(@run_publication_host.ClientNodeSubmissionEpochClock, Double, Double, Double, Double, String), String]
 
+pub fn client_select_installed_effect_credential_operation(FixedArray[JsInstalledEffectCredentialOperation], String, String?) -> JsInstalledEffectCredentialOperation
+
+pub fn client_select_installed_effect_write_branch(FixedArray[JsInstalledEffectCredentialOperation], String, JsInstalledEffectWritePreview, () -> JsInstalledEffectCredentialOperation) -> JsInstalledEffectCredentialOperation
+
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
@@ -9740,6 +9744,12 @@ pub type JsEffectTargetDecision
 
 #external
 pub type JsEffectTargetMember
+
+#external
+pub type JsInstalledEffectCredentialOperation
+
+#external
+pub type JsInstalledEffectWritePreview
 
 type JsInstalledSourceResponse
 

@@ -503,7 +503,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   const prepareCredentialOperation = createInstalledRowEffectPhysicalOperation<RowMember>({
     moon, recipeOf, fail, installedRowCredentialOperationSite, prepareInstalledRowCaptureChild, prepareInstalledEffectCredentialChild,
   });
-  const managedReadChild = createInstalledRowEffectReadChild<RowMember>({ownerOf, recipeOf, requireSynchronousEffectResource, fail});
+  const managedReadChild = createInstalledRowEffectReadChild<RowMember>({moon, ownerOf, recipeOf, requireSynchronousEffectResource, fail});
   const {describeMember, checkRows, observeRows} = createInstalledRowEffectReadOperations<RowMember>({
     moon, ownerOf, requestValidation: ownRuntimeRequestValidation(moon), recipeOf, managedReadChild,
     resourceFields, readDecision, sameValue, cidPattern, fail,
