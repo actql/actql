@@ -354,41 +354,51 @@ if (process.argv[2] === 'worker') {
 
   test('Salesforce dispatch requires the original Catalog when two Catalogs exist', {timeout: 70_000}, async t => {
     for (const copy of [true, false]) {
-      await t.test(copy ? 'an equal copy fails the Run before any recheck or POST'
+      await t.test(copy ? 'an equal copy is refused before any recheck or POST'
         : 'the original supplies the same Catalog to both dispatches', async t => {
         const {input, writes, reopen} = await fixture(t, {orgCount: 1,
           rows: [{left: 'first', right: 'unused'}, {left: 'second', right: 'unused'}]});
         const observations = [];
-        let candidateCatalog, capturedCatalog, dispatchCatalog;
+        let candidateCatalog, capturedCatalog, dispatchCatalog, dispatchFailure;
         observers.recheck = (_request, observation) => observations.push(observation);
         observers.project = observation => {candidateCatalog = observation;};
         observers.captured = () => {capturedCatalog = candidateCatalog;};
         observers.recover = async (facts, prepare) => {
           const stage = await prepare(facts);
           assert.equal(typeof stage.apply.refreshPreflight, 'function');
-          return {...stage, apply: {...stage.apply, async refreshPreflight(input) {
-            observations.length = 0;
-            const refreshed = await stage.apply.refreshPreflight(input);
-            dispatchCatalog = observations.at(-1);
-            assert(capturedCatalog);
-            assert(dispatchCatalog);
-            assert.notStrictEqual(capturedCatalog, dispatchCatalog);
-            assert.deepEqual(writes(), [[]]);
-            observations.length = 0;
-            return copy ? {...refreshed} : refreshed;
-          }}};
+          return {...stage, apply: {...stage.apply,
+            async refreshPreflight(input) {
+              observations.length = 0;
+              const refreshed = await stage.apply.refreshPreflight(input);
+              dispatchCatalog = observations.at(-1);
+              assert(capturedCatalog);
+              assert(dispatchCatalog);
+              assert.notStrictEqual(capturedCatalog, dispatchCatalog);
+              assert.deepEqual(writes(), [[]]);
+              observations.length = 0;
+              return copy ? {...refreshed} : refreshed;
+            },
+            bindDispatch(binding) {
+              const dispatch = stage.apply.bindDispatch(binding);
+              return async row => {
+                try { return await dispatch(row); }
+                catch (error) {
+                  // Observe the refusal before HTTPS projects it to a public error.
+                  dispatchFailure = error;
+                  throw error;
+                }
+              };
+            },
+          }};
         };
         const host = await reopen();
         const run = await startAndApprove(host, input.document);
         if (copy) {
-          // A failed wait must still have terminalized the same saved Run.
-          try { await wait(run); }
-          catch (error) { assert.equal(error.code, 'ClientHostFailure'); }
+          await assert.rejects(wait(run), {code: 'ClientHostFailure'});
+          assert.equal(dispatchFailure?.code, 'InvalidInstalledRowEffectRoute');
           assert(dispatchCatalog);
           assert.equal(observations.length, 0);
           assert.deepEqual(writes(), [[]]);
-          const state = await run.status();
-          assert.equal(state.status, 'failed', JSON.stringify(state));
         } else {
           assert.equal((await wait(run)).status, 'succeeded');
           assert(dispatchCatalog);
