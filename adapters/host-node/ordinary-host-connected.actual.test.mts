@@ -22,6 +22,7 @@ import {selectInstalledSerializationGraph} from './local-model-content-publicati
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
 import {createAccountConstruction} from './account-construction.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
@@ -708,6 +709,16 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
     subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
   const publisher = await openPublisher();
   const authority = publisher.authorityInScope();
+  const usage = () => publisher.database.store.read(rows => rows.storeUsage(1n));
+  const before = usage();
+  const observed = observeOriginalLocalPublisherDatabase(publisher.view, publisher.owner);
+  const journalFile = await stat(join(root, 'state', 'client.sqlite3'), {bigint: true});
+  assert.deepEqual([observed.authorityCid, observed.device, observed.inode], [authority, journalFile.dev, journalFile.ino]);
+  assert.throws(() => observeOriginalLocalPublisherDatabase({...publisher.view}, publisher.owner),
+    {code: 'PublicationStoreOwnershipLost'});
+  assert.throws(() => observeOriginalLocalPublisherDatabase(publisher.view, {...publisher.owner}),
+    {code: 'PublicationStoreOwnershipLost'});
+  assert.deepEqual(usage(), before);
   for (let index = 0; index <= 5000; index++) {
     assert.equal(publisher.authorityInScope(), authority);
   }
