@@ -29,6 +29,8 @@ pub fn[E] prepare_client_request_cancellation_journal_write(
   policy : ClientLocalNodeValuesInstalledPolicy,
   fund_nested : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_tasks : (Int64) -> Result[Unit, E],
+  at : String,
+  model_stop_confirmed : (String) -> Bool,
 ) -> Result[
   ClientRequestCancellationJournalWrite,
   ClientRequestCancellationTransferIssue[E],
@@ -92,6 +94,8 @@ pub fn[E] prepare_client_request_cancellation_journal_write(
           policy,
           fund_nested,
           fund_tasks,
+          at,
+          model_stop_confirmed,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -127,6 +131,19 @@ pub fn client_request_cancellation_journal_write_outcome(
   plan : ClientRequestCancellationJournalWrite,
 ) -> (ClientRunCancellationAction, (String, Int64)?) {
   (plan.action, plan.run)
+}
+
+///|
+pub fn client_request_cancellation_journal_write_completion(
+  plan : ClientRequestCancellationJournalWrite,
+) -> (ClientJournalPhysicalExactRow?, Bool, (String, String, String, String)?) {
+  plan.transfer.map_or((None, false, None), transfer => {
+    (
+      transfer.retire,
+      transfer.closed_waiting_checkpoint,
+      transfer.pending_effect,
+    )
+  })
 }
 
 ///|

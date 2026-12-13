@@ -14,6 +14,9 @@ pub struct ClientRequestCancellationRunTransfer {
   request_receipt : Bytes
   run : ClientJournalPhysicalMutation
   receipt : ClientJournalPhysicalMutation
+  retire : ClientJournalPhysicalExactRow?
+  closed_waiting_checkpoint : Bool
+  pending_effect : (String, String, String, String)?
 }
 
 ///|
@@ -80,6 +83,8 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
   policy : ClientLocalNodeValuesInstalledPolicy,
   fund_nested : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_tasks : (Int64) -> Result[Unit, E],
+  at : String,
+  model_stop_confirmed : (String) -> Bool,
 ) -> Result[
   (ClientRunCancellationAction, ClientRequestCancellationRunTransfer?),
   ClientRequestCancellationTransferIssue[E],
@@ -123,7 +128,8 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
   let (original, _) = selected
   let run = original.original.run
   guard original.owner_required is (None | Some(SavedSourceOwnerRequired)) ||
-    saved_effect_start_without_checkpoint(original.owner_required, run) else {
+    original.supports_cancellation() ||
+    original.claimed_effect_without_checkpoint() else {
     return Err(CustodyLost)
   }
   if !current() {
@@ -152,7 +158,9 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
       run.definition,
       definition_cid,
       true,
-      terminal_observed || was_unpublished_terminal,
+      terminal_observed ||
+      was_unpublished_terminal ||
+      original.checkpoint_is_terminal(),
       run.cancellation_requested(),
     ) {
     Ok(AlreadyRequested) => Ok((AlreadyRequested, None))
@@ -178,15 +186,28 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
       }
       let record_key = @sha.hex(receipt_body)
       let cancellation_head = { record_key, observed_revision, }
+      let paused = match
+        client_cancel_paused_checkpoint(
+          original,
+          AcceptCancellation,
+          () => "sha256:" + record_key,
+          at,
+          () => model_stop_confirmed(definition_cid),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Encoding(issue))
+      }
       let run_body = match
         client_run_journal_row_body(
           {
             ..run,
             cancellation_head: Some(cancellation_head),
+            checkpoint: paused.map_or(run.checkpoint, value => Some(value.0)),
             debug_park: None,
           },
           local_run_policy_originals=Some(original.run_policy_wire),
           run_observation_originals=Some(original.run_observation_wire),
+          checkpoint_companion=original.checkpoint_companion,
           before_construction=Some(fund_encode),
         ) {
         Ok(body) if body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => body
@@ -215,6 +236,12 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
               expected_revision: None,
               body: receipt_body,
             },
+            retire: paused.bind(value => value.1),
+            closed_waiting_checkpoint: paused.map_or(false, value => value.2),
+            pending_effect: client_cancellation_pending_effect_target(
+              original,
+              AcceptCancellation,
+            ),
           }),
         ),
       )
@@ -234,8 +261,8 @@ pub fn client_request_cancellation_run_transfer_rows(
 }
 
 ///|
-/// A same-Write successor is proved by all three originals. If confirmation
-/// is incomplete the Host must keep the uncertain outcome with its owner.
+/// Confirm the same receipts, Run successor, and pending index removal.
+/// If confirmation is incomplete the Host keeps the uncertain outcome.
 pub fn[E] confirm_client_request_cancellation_run_transfer(
   target : ClientRequestCancellationTarget,
   transfer : ClientRequestCancellationRunTransfer,
@@ -270,6 +297,13 @@ pub fn[E] confirm_client_request_cancellation_run_transfer(
         row.body == body => ()
       Err(issue) => return Err(issue)
       _ => return Err(custody_lost)
+    }
+  }
+  if transfer.retire is Some(original) {
+    match read(original.namespace_name, original.row.key, 0L) {
+      Ok(None) => ()
+      Ok(Some(_)) => return Err(custody_lost)
+      Err(issue) => return Err(issue)
     }
   }
   Ok(())
