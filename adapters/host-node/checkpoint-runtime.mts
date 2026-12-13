@@ -7,9 +7,7 @@ import type {WireCheckpointSummary} from '../../packages/client-wire/index.d.ts'
 export type CheckpointRuntime = Readonly<{
   effectSourceReadCheckpointId(runId: string, scopeCid: string): string | undefined;
   effectTargetReadCheckpointId(runId: string, index: number): string;
-  effectTargetReadRetainRefusal(originalRefused: boolean, remember: () => void): void;
-  effectTargetReadRequireDispatch(originalRefused: boolean, action: () => string,
-    raiseOriginal: () => never, raiseDenied: () => never): void;
+  openEffectTargetReadContinuation(options: object, ports: object): Promise<unknown>;
   resumeRevalidationFailedCode(): string;
   approvalVerificationInput(approvalEvidenceWire: string): string;
   waitingExitState(

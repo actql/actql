@@ -3,6 +3,7 @@ package "actql/actql/checkpoint_runtime_node"
 
 import {
   "actql/actql/run_publication",
+  "moonbitlang/core/async/js_async",
 }
 
 // Values
@@ -25,10 +26,6 @@ pub fn effect_settlement_completion_allowed(String) -> Bool
 pub fn effect_source_read_checkpoint_id(String, String) -> String?
 
 pub fn effect_target_read_checkpoint_id(String, Int32) -> String
-
-pub fn effect_target_read_require_dispatch(Bool, () -> String, () -> Unit, () -> Unit) -> Unit
-
-pub fn effect_target_read_retain_refusal(Bool, () -> Unit) -> Unit
 
 pub fn model_call_attempt_admit(String, Int32, String, String, Double) -> String
 
@@ -59,6 +56,8 @@ pub fn model_resolution_seal_immediate(String, String, String, String, String, S
 pub fn model_saved_call_admit(String, Int32, String, String, String, String, String, String?, String?) -> String
 
 pub fn model_stopped_call_admit(String, Int32, String, String, String, String) -> String
+
+pub fn open_effect_target_read_continuation(TargetReadHostValue, TargetReadHostPorts) -> @js_async.Promise[TargetReadHostValue]
 
 pub fn resolution_admit(String, String, String, String, String, String) -> String
 
@@ -105,6 +104,20 @@ pub fn waiting_exit_state(String, String, String, String) -> String
 // Errors
 
 // Types and methods
+pub(all) struct TargetReadHostPorts {
+  encode : (TargetReadHostValue) -> String
+  bindInventory : (TargetReadHostValue) -> TargetReadHostValue
+  continuationVersion : String
+  refusal : (String) -> TargetReadHostValue
+  isRefusal : (TargetReadHostValue) -> Bool
+  rememberRefusal : (TargetReadHostValue) -> Unit
+  denied : (TargetReadHostValue) -> TargetReadHostValue
+  recordApproval : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
+  resumeJournal : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
+}
+
+#external
+pub type TargetReadHostValue
 
 // Type aliases
 
