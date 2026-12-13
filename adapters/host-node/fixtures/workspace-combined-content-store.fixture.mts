@@ -65,6 +65,9 @@ export async function openCombinedWorkspaceContent(configuration: Configuration,
       : publisher.bindPrivateEvidence(undefined);
     return {...await raw.capturedContent(), storeAuthorityCid: raw.storeAuthorityCid,
       prepareModelRawEvidence: raw.prepareModelRawEvidence,
+      prepareLookupRawEvidence: raw.prepareLookupRawEvidence,
+      confirmLookupRawEvidence: raw.confirmLookupRawEvidence,
+      confirmModelRawEvidence: raw.confirmModelRawEvidence,
       status: () => {
         const {bytes, objects} = raw.usage();
         return {closed, storedBytes: Number(bytes), objectCount: Number(objects)};

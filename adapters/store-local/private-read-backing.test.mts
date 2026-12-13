@@ -1,5 +1,4 @@
-// Actual encrypted Store and Node crypto; portable contract control is a
-// double. Exact backing extent is not a complete Model funding declaration.
+// Exact backing extent through the combined encrypted Store and Node crypto.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import crypto from 'node:crypto';
@@ -8,9 +7,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (value: string | Uint8Array) => `sha256:${crypto.createHash('sha256').update(value).digest('hex')}`;
 const name = 'model_invocation_evidence';
@@ -18,10 +15,9 @@ const name = 'model_invocation_evidence';
 async function fixture(t: test.TestContext,
   selected: {capacityBytes?: number; maxObjectBytes?: number} = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-read-backing-'));
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('private read backing authority'), privateEvidenceKey: Buffer.alloc(32, 7),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 32,
-    maxContractNodes: 4096, maxContractDepth: 64, ...selected}, createPublicationContractControlFixture());
+    maxContractNodes: 4096, maxContractDepth: 64, ...selected}, {privateEvidence: true});
   let passed = false;
   t.after(async () => {
     assert.equal(await store.close(), true);
@@ -31,7 +27,7 @@ async function fixture(t: test.TestContext,
   return {store, pass() { passed = true; }};
 }
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 type Sealed = Awaited<ReturnType<ReturnType<Store['createPreparedObjectWriter']>['seal']>>;
 type PrivateSealed = Awaited<ReturnType<Store['preparePrivateEvidence']>>;
 async function commit(store: Store, object: Sealed | PrivateSealed, semanticCid: string, holdingCid: string) {
