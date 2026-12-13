@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import {syncBuiltinESMExports} from 'node:module';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
+import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 
 // Real source-checkout Host/Common/SQLite/Store/Reviewer. Each case owns a new
@@ -208,6 +209,21 @@ for (const {retainedState, title} of [
           assert.rejects(f.current().reject(f.summary.checkpointId), {code: 'LocalSigningOriginalConflict'}));
         await f.close();
         assert.equal(f.replaceSigningBody(body).length, 32769);
+        assert.deepEqual(f.signingRecords(), saved);
+        const forged = structuredClone(saved[0]);
+        const proof = forged.signatures.resolution;
+        const use = {...JSON.parse(proof.useWire), use_id: 'another-valid-but-unclaimed-use'};
+        proof.useWire = canonicalJson(use);
+        proof.useCid = 'sha256:' + crypto.createHash('sha256').update(proof.useWire).digest('hex');
+        const forgedWire = Buffer.from(canonicalJson(forged));
+        assert.deepEqual(Buffer.from(f.replaceSigningBody(forgedWire)), Buffer.from(body));
+        await f.connect();
+        await signing(() =>
+          assert.rejects(f.current().reject(f.summary.checkpointId), {code: 'LocalSigningOriginalConflict'}));
+        assert.equal(signatures, 1);
+        assert.deepEqual(await f.target(), f.before);
+        await f.close();
+        assert.deepEqual(Buffer.from(f.replaceSigningBody(body)), forgedWire);
         assert.deepEqual(f.signingRecords(), saved);
         await f.connect();
       }

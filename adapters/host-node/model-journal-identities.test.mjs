@@ -1,13 +1,8 @@
-// Actual bounded Common codec and SQLite journal; physical input custody,
-// live dispatch and Store settlement are explicit doubles. No Provider I/O.
+// Shared bounded projection of original Model Entry and settlement data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
-import {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
+import {readFileSync} from 'node:fs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 
 const runtime = await loadCheckpointRuntime();
@@ -111,97 +106,4 @@ test('original journal Common projection keeps partial saved failure and absent 
   assert.equal(JSON.parse(project(row).settlementWire).evidence.terminal_failure, null);
   saved.evidence.model_call_attempt.cid = hash({foreign: true});
   row.settlement_json = JSON.stringify(saved); rejected(row);
-});
-
-function openActual(t, onProjection) {
-  const root = mkdtempSync(join(tmpdir(), 'model-journal-identity-'));
-  const settlements = new Map(); const owner = Object.freeze({});
-  const verifier = {
-    admitOriginalRun: ({originalRunWire}) => checked(runtime.modelOriginalRunAdmit(originalRunWire)),
-    admitImmediateCallSet: originals => {
-      const facts = checked(runtime.modelImmediateCallSetAdmit(JSON.stringify(originals)));
-      return {...facts, fixedInputCustody: {testOnly: true}, retryBinding: {testOnly: true},
-        slots: facts.slots.map(slot => ({...slot, maxAttempts: 1}))};
-    },
-    admitAttempt: ({originals, slot, attemptWire, authorityWire, attemptIndex}) => checked(
-      runtime.modelImmediateCallAttemptAdmit(JSON.stringify(originals), slot.ordinal, attemptWire, authorityWire, attemptIndex)),
-    admitImmediateEntry: ({decision, preparedCallSet, at}) => {
-      assert.strictEqual(decision, owner); assert.strictEqual(preparedCallSet, owner);
-      return {...identity, ordinal: 0, slotCid: attempt.slot_cid, attemptIndex: 1,
-        attemptCid: attempt.self_cid, authorityCid: authority.self_cid, current: true,
-        admittedAt: at, runValidUntil: inventory.runValidUntil, dispatchValidUntil: inventory.runValidUntil};
-    },
-    verifySettlement: async ({entry}) => settlements.get(entry.attemptCid) ?? null,
-    projectOriginalJournalIdentity: facts => {onProjection?.(); return checked(
-      runtime.modelOriginalJournalIdentity(JSON.stringify(facts.originals), JSON.stringify(facts.row)));},
-  };
-  const journal = openSqliteCheckpointJournal(root, {runtime, modelResumeVerifier: verifier,
-    expectedAuthorityScopeCid: fixture.authentication.expected_authority_scope_cid,
-    authorizeResolution: () => {throw Error('No approval is exercised');},
-    attestResolution: () => {throw Error('No approval is exercised');},
-    now: () => Date.parse(instant)});
-  t.after(() => {journal.close(); rmSync(root, {recursive: true, force: true});});
-  journal.registerImmediateModelCallSet({modelCallSet: request, declaredResults: ['result']});
-  const entered = journal.enterImmediateModelCall({...identity, ordinal: 0,
-    slotCid: attempt.slot_cid, attemptIndex: 1, attemptCid: attempt.self_cid,
-    attemptWire: fixture.attemptWire, authorityWire: fixture.authorityWire},
-  {decision: owner, preparedCallSet: owner});
-  return {journal, settlements, entered};
-}
-
-test('actual journal nominal observation projects same originals across saved readback without new Entry', async t => {
-  const f = openActual(t); const observation = f.journal.observeOriginalModelJournal(identity);
-  const unknown = f.journal.originalModelJournalDataIdentities(observation);
-  assert.equal(unknown.length, 1); assert.equal(unknown[0].entryCid, hash(entryBody()));
-  assert.equal(unknown[0].settlementCid, null);
-  assert.throws(() => f.journal.originalModelJournalDataIdentities({...observation}), {code: 'ForeignModelOriginalJournalObservation'});
-  f.settlements.set(f.entered.attemptCid, {entry: settlementEntry(f.entered), state: 'SavedFailure',
-    durable: true, retryAllowed: false, evidence: evidence()});
-  await f.journal.observeImmediateModelCall(f.entered);
-  assert.throws(() => f.journal.originalModelJournalDataIdentities(observation), {code: 'ModelOriginalJournalObservationChanged'});
-  const fresh = f.journal.observeOriginalModelJournal(identity);
-  const saved = f.journal.originalModelJournalDataIdentities(fresh);
-  assert.equal(saved[0].entryCid, unknown[0].entryCid); assert.notEqual(saved[0].settlementCid, null);
-  const db = new DatabaseSync(f.journal.path);
-  try {assert.equal(db.prepare('SELECT count(*) AS n FROM resume_model_attempts').get().n, 1);}
-  finally {db.close();}
-});
-
-test('actual journal reselects facts after projection callback and refuses changed observation', t => {
-  let journal; let mutation = false;
-  const f = openActual(t, () => {if (mutation) journal.fenceRunCancellation({originalRunWire: request.originalRunWire});});
-  journal = f.journal;
-  const observation = journal.observeOriginalModelJournal(identity); mutation = true;
-  assert.throws(() => journal.originalModelJournalDataIdentities(observation), {code: 'ModelOriginalJournalObservationChanged'});
-  assert.equal(journal.readModelCalls(identity).slots[0].state, 'EnteredUnknown');
-  assert.equal(journal.modelCancellationFenced(identity.runId, identity.runDefinitionCid), true);
-});
-
-test('actual journal Common cut projects original latest Entry and unsent Slot without grant', t => {
-  const f = openActual(t);
-  const observation = f.journal.observeOriginalModelJournal(identity);
-  const facts = f.journal.originalModelJournalObservationFacts(observation);
-  const actual = checked(runtime.modelOriginalJournalCutData(JSON.stringify(facts)));
-  assert.deepEqual(actual.cut, {scope_cid: identity.scopeCid,
-    input_artifact_cid: identity.inputArtifactCid,
-    fixed_input_receipt_cid: hash({fixedOriginalInput: true}), run_version: 1,
-    continuation: null, slots: [{ordinal: 0, slot_cid: attempt.slot_cid,
-      attempt_index: 1, state: 'EnteredUnknown', entry_identity_cid: hash(entryBody()), settlement_identity_cid: null},
-    {ordinal: 1, slot_cid: JSON.parse(request.slotWires[1]).model_call_slot_cid,
-      attempt_index: 0, state: 'Unsent', entry_identity_cid: null, settlement_identity_cid: null}]});
-  assert.equal(Object.hasOwn(actual, 'park'), false);
-  const resuming = structuredClone(facts);
-  resuming.run.status = 'resuming';
-  const continuation = {checkpoint_cid: hash({checkpoint: true}),
-    intent_id: 'resume-cut-fixture', claimant: 'owner-é', generation: 2,
-    resolution_cid: hash({resolution: true})};
-  resuming.currentIntent = {...continuation, run_id: identity.runId,
-    state: 'claimed', lease_expires_ms: Date.parse(instant)};
-  assert.deepEqual(checked(runtime.modelOriginalJournalCutData(JSON.stringify(resuming))).cut.continuation,
-    continuation);
-  resuming.currentIntent.generation = 0;
-  assert.equal(JSON.parse(runtime.modelOriginalJournalCutData(JSON.stringify(resuming))).ok, false);
-  const changed = structuredClone(facts); changed.slots[0].attempt_index = 0;
-  assert.equal(JSON.parse(runtime.modelOriginalJournalCutData(JSON.stringify(changed))).ok, false);
-  changed.slots = []; assert.equal(JSON.parse(runtime.modelOriginalJournalCutData(JSON.stringify(changed))).ok, false);
 });

@@ -17,60 +17,76 @@ before(async()=>{
  ({getSubmissionInput}=await import('../../packages/sdk/index.mjs'));
 });
 
-test('ordinary Local confirms the original physical stop after a lost COMMIT reply', async t => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-physical-stop-reply-'));
-  const prepare = DatabaseSync.prototype.prepare;
-  const exec = DatabaseSync.prototype.exec;
-  const runStatement = StatementSync.prototype.run;
-  const updates = new WeakMap();
-  const stopped = new WeakSet();
-  let stopWrites = 0, lost = 0, client;
-  t.after(async () => {
-    await client?.close();
-    await rm(root, {recursive: true, force: true});
-  });
-  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
-    const statement = Reflect.apply(prepare, this, [sql]);
-    if (sql === localSqliteFormat.replaceRecord) updates.set(statement, this);
-    return statement;
-  });
-  t.mock.method(StatementSync.prototype, 'run', function (...args) {
-    const bindings = args[0];
-    const database = bindings?.['?1'] === 'client_runs' ? updates.get(this) : undefined;
-    const previous = database && Reflect.apply(prepare, database,
-      ['SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?']).get('client_runs', bindings['?2']);
-    const result = Reflect.apply(runStatement, this, args);
-    // Only physical stop advances the Run revision without replacing its body.
-    if (previous && Number(result.changes) === 1 && Buffer.from(previous.body).equals(bindings['?4'])) {
-      stopWrites++;
-      stopped.add(database);
+for (const [name, source, terminal] of [
+  ['ordinary Local confirms the original physical stop after a lost COMMIT reply',
+    'SELECT 9 AS answer', 'succeeded'],
+  ['ordinary Local retains a real scalar failure and confirms physical stop after a lost COMMIT reply',
+    'SELECT TRY_TIMESTAMP(CAST(1 / 0 AS STRING)) AS value', 'failed'],
+]) {
+  test(name, async t => {
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-physical-stop-reply-'));
+    const prepare = DatabaseSync.prototype.prepare;
+    const exec = DatabaseSync.prototype.exec;
+    const runStatement = StatementSync.prototype.run;
+    const updates = new WeakMap();
+    const stopped = new WeakSet();
+    let stopWrites = 0, lost = 0, client;
+    t.after(async () => {
+      await client?.close();
+      await rm(root, {recursive: true, force: true});
+    });
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+      const statement = Reflect.apply(prepare, this, [sql]);
+      if (sql === localSqliteFormat.replaceRecord) updates.set(statement, this);
+      return statement;
+    });
+    t.mock.method(StatementSync.prototype, 'run', function (...args) {
+      const bindings = args[0];
+      const database = bindings?.['?1'] === 'client_runs' ? updates.get(this) : undefined;
+      const previous = database && Reflect.apply(prepare, database,
+        ['SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?']).get('client_runs', bindings['?2']);
+      const result = Reflect.apply(runStatement, this, args);
+      // Only physical stop advances the Run revision without replacing its body.
+      if (previous && Number(result.changes) === 1 && Buffer.from(previous.body).equals(bindings['?4'])) {
+        stopWrites++;
+        stopped.add(database);
+      }
+      return result;
+    });
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      const result = Reflect.apply(exec, this, [sql]);
+      if (sql === 'COMMIT' && stopped.delete(this) && lost === 0) {
+        lost++;
+        throw new Error('test lost the original stop COMMIT reply');
+      }
+      return result;
+    });
+    client = await open({stateDir: root});
+    const original = await client.startSource(source, {
+      format: 'sql', submissionRef: client.newSubmission({nonce: 'shared-status-stop'}),
+    });
+    const completed = await original.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(completed.status, terminal);
+    if (terminal === 'failed') {
+      assert.equal(completed.control.physical_stop, 'confirmed');
+      assert.equal(completed.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
+      assert.match(completed.terminal_error.message, /evaluation\.arithmetic_failure/);
+      assert.equal(completed.result_available, false);
+      await assert.rejects(original.result('main').all(), {code: 'ResultUnavailable'});
     }
-    return result;
+    await client.close();
+    client = await open({stateDir: root});
+    const retained = await client.attach(original.ref);
+    const state = await retained.status();
+    assert.equal(state.run_id, completed.run_id);
+    assert.equal(state.status, terminal);
+    assert.equal(state.result_available, terminal === 'succeeded');
+    assert.equal(state.control.physical_stop, 'confirmed');
+    assert.equal((await retained.status()).revision, state.revision);
+    assert.deepEqual({stopWrites, lost}, {stopWrites: 1, lost: 1});
+    assertSourceRuntimeReceiptCurrent(coherence);
   });
-  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-    const result = Reflect.apply(exec, this, [sql]);
-    if (sql === 'COMMIT' && stopped.delete(this) && lost === 0) {
-      lost++;
-      throw new Error('test lost the original stop COMMIT reply');
-    }
-    return result;
-  });
-  client = await open({stateDir: root});
-  const original = await client.startSource('SELECT 9 AS answer', {
-    format: 'sql', submissionRef: client.newSubmission({nonce: 'shared-status-stop'}),
-  });
-  const completed = await original.wait({signal: AbortSignal.timeout(15000)});
-  assert.equal(completed.status, 'succeeded');
-  await client.close();
-  client = await open({stateDir: root});
-  const retained = await client.attach(original.ref);
-  const state = await retained.status();
-  assert.equal(state.run_id, completed.run_id);
-  assert.equal(state.control.physical_stop, 'confirmed');
-  assert.equal((await retained.status()).revision, state.revision);
-  assert.deepEqual({stopWrites, lost}, {stopWrites: 1, lost: 1});
-  assertSourceRuntimeReceiptCurrent(coherence);
-});
+}
 
 for (const applied of [false, true]) {
   test(`ordinary Local observes its publication when a COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
