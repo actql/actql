@@ -191,6 +191,8 @@ async function verifyNamedSubmission(request, profile, intentCid) {
     const value = await (await post('status', {ref})).json();
     return value.status === 'succeeded' ? value : undefined;
   });
+  const plan = await (await post('run-plan', {ref, maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64})).json();
+  assert.deepEqual(plan.run_ref, ref);
   // Consume the existing SDK reader, including the payload-end marker and
   // confirmed EOF. A successful JSONL payload is not the whole HTTP body.
   const activeReaders = new Set(), readerCleanups = new Set();
@@ -203,5 +205,5 @@ async function verifyNamedSubmission(request, profile, intentCid) {
   assert.equal(activeReaders.size, 0);
   assert.equal(readerCleanups.size, 0);
   await writeFile(join(root, phase + '.json'), JSON.stringify({pid: process.pid, request,
-    answer, outcome, state, rows, computes, unknown, lost}, null, 2) + '\n', {flag: 'wx'});
+    answer, outcome, state, plan, rows, computes, unknown, lost}, null, 2) + '\n', {flag: 'wx'});
 }

@@ -75,6 +75,7 @@ for (const loseReply of [false, true]) {
     assert.deepEqual(second.outcome.submissionRef, first.outcome.submissionRef);
     assert.deepEqual(second.outcome.admission.ref, first.outcome.admission.ref);
     assert.deepEqual(second.rows, first.rows);
+    assert.deepEqual(second.plan, first.plan);
     assert.equal(first.computes, 1);
     assert.equal(second.computes, 0);
     assert.equal(first.unknown, loseReply);

@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
+import {realpathSync} from 'node:fs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {open} from '../../packages/node/index.mjs';
 const program = (n: number) => ({version:'actql/0.1',id:'custody-public',stages:[{id:'main',inputs:{},
   steps:[{as:'v',values:{schema:{x:{type:'number',nullable:false}},rows:[{x:n}]}}],
@@ -86,4 +90,85 @@ test('source-free incremental preparation preserves original submissions across 
     if(success) await rm(stateDir,{recursive:true,force:true});
     else console.error('preserved incremental preparation state',stateDir);
   }
+});
+
+test('the selected Run Plan refuses replaced compiler bytes without rebuilding the saved original', async t => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'actql-retained-plan-original-'));
+  const host = await open({stateDir});
+  t.after(async () => {await host.close(); await rm(stateDir, {recursive: true, force: true});});
+  const original = await host.start(program(7));
+  assert.equal((await original.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
+  const first = await original.plan();
+  const sqlite = new DatabaseSync(join(stateDir, 'state/client.sqlite3'));
+  try {
+    const rows = sqlite.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS body
+      FROM actql_records WHERE namespace = 'client_runs'`).all();
+    assert.equal(rows.length, 1);
+    const {key, body, revision} = rows[0]!;
+    assert(typeof key === 'string' && typeof body === 'string' && typeof revision === 'number');
+    const retained = JSON.parse(body);
+    const representation = retained.run_observation_originals;
+    const evidence = typeof representation === 'string' ? JSON.parse(representation) : representation;
+    const plan = JSON.parse(evidence.plan);
+    const view = JSON.parse(plan.plan_view);
+    assert.deepEqual(view, first.plan_view);
+    const exact = sqlite.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'client_runs' AND record_key = ?");
+    const selected = sqlite.prepare("SELECT revision, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?");
+    for (const wire of [canonicalJson({...view, provider_io: 1}, {dataKeys: true}), 'x'.repeat(65537)]) {
+      const replacedEvidence = {...evidence, plan: canonicalJson({...plan, plan_view: wire}, {dataKeys: true})};
+      const replaced = canonicalJson({...retained, run_observation_originals: typeof representation === 'string'
+        ? canonicalJson(replacedEvidence, {dataKeys: true}) : replacedEvidence}, {dataKeys: true});
+      assert.equal(exact.run(Buffer.from(replaced), key).changes, 1);
+      await assert.rejects(original.plan(), {code: 'ClientHostFailure'});
+      assert.deepEqual({...selected.get(key)}, {revision, body: replaced});
+    }
+    assert.equal(exact.run(Buffer.from(body), key).changes, 1);
+    assert.deepEqual(await original.plan(), first);
+    assert.equal((await original.status()).status, 'succeeded');
+  } finally {sqlite.close();}
+});
+
+test('a refused combined Run Write rolls back its original plan and admission together', async t => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'actql-retained-plan-write-'));
+  const path = join(realpathSync(stateDir), 'state/client.sqlite3');
+  const prepare = DatabaseSync.prototype.prepare;
+  const run = StatementSync.prototype.run;
+  const statements = new WeakSet<StatementSync>();
+  let refused = 0, allow = false;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    const statement = prepare.call(this, sql);
+    if ((sql === localSqliteFormat.insertRecord || sql === localSqliteFormat.insertRecordIfAbsent) && this.location('main') === path) {
+      statements.add(statement);
+    }
+    return statement;
+  });
+  t.mock.method(StatementSync.prototype, 'run', function(this: StatementSync, ...args: Parameters<StatementSync['run']>) {
+    const first = args[0];
+    const namespace = typeof first === 'object' && first !== null && '?1' in first ? first['?1'] : first;
+    if (!allow && statements.has(this) && namespace === 'client_run_explanation_originals') {
+      refused++;
+      throw Object.assign(new Error('FixtureRunPlanWriteRefused'), {code: 'EIO'});
+    }
+    return Reflect.apply(run, this, args);
+  });
+  const host = await open({stateDir});
+  t.after(async () => {await host.close(); await rm(stateDir, {recursive: true, force: true});});
+  const submissionRef = host.newSubmission({nonce: 'original-plan-rollback'});
+  await assert.rejects(host.start(program(3), {submissionRef}), {code: 'SubmissionUnknown'});
+  assert.equal(refused, 1);
+  const sqlite = new DatabaseSync(join(stateDir, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    const count = sqlite.prepare('SELECT COUNT(*) as n FROM actql_records WHERE namespace = ?');
+    for (const namespace of ['client_runs', 'client_run_explanation_originals', 'client_run_reference_index']) {
+      assert.equal(count.get(namespace)?.n, 0, namespace);
+    }
+    const preserved = await host.lookupSubmission(submissionRef);
+    assert.equal(preserved.kind, 'preparing');
+    allow = true;
+    const successor = await host.start(program(3));
+    assert.equal((await successor.wait()).status, 'succeeded');
+    assert.deepEqual((await successor.plan()).run_ref, successor.ref);
+    assert.equal(count.get('client_runs')?.n, 1);
+    assert.equal(count.get('client_run_explanation_originals')?.n, 1);
+  } finally {sqlite.close();}
 });
