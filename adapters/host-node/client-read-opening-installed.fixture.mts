@@ -7,7 +7,7 @@ import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {inspect} from 'node:util';
+import {inspect, isDeepStrictEqual} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, explainRequestLookup, explainRunObservationFailure, formatRunObservationFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
@@ -37,6 +37,8 @@ const idHash = (id: string) => createHash('sha256').update(id).digest('hex');
 const keys = generateKeyPairSync('ed25519');
 const originalExec = DatabaseSync.prototype.exec;
 let armed: string | undefined;
+let openingTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readDeliveryRecords>>;
+  writes: ReturnType<typeof readDeliveryRecords>[]} | undefined;
 let terminalReplyLoss: {id: string; state: 'failed' | 'succeeded'} | undefined;
 let refusePayloadRead = false;
 let allow = true, physicalStarts = 0, lost = 0, readers = 0;
@@ -64,6 +66,17 @@ function terminalDeliveryRecordStaged(database: DatabaseSync, id: string, state:
 
 // Each fault selects an original delivery and its exact durable boundary.
 DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
+  if (openingTransactions !== undefined && this.location('main') === journalPath) {
+    if (sql === 'BEGIN' || sql === 'BEGIN IMMEDIATE') {
+      openingTransactions.before.set(this, readDeliveryRecords(this));
+    } else if (sql === 'COMMIT') {
+      const before = openingTransactions.before.get(this);
+      assert(before);
+      const staged = readDeliveryRecords(this);
+      if (!isDeepStrictEqual(staged, before)) openingTransactions.writes.push(staged);
+      openingTransactions.before.delete(this);
+    }
+  }
   if (armed !== undefined && sql === 'COMMIT' && this.location('main') === journalPath &&
       this.prepare("SELECT 1 FROM actql_records WHERE namespace='delivery_attempt' AND record_key=?")
         .get(idHash(armed)) !== undefined) {
@@ -262,6 +275,22 @@ function admissions() {
   } finally {database.close();}
 }
 
+function readDeliveryRecords(database: DatabaseSync) {
+  const rows = database.prepare(`SELECT namespace, record_key, revision, hex(body) AS body
+    FROM actql_records
+    WHERE namespace IN ('client_local_read_evidence', 'publication_contract',
+      'delivery_attempt', 'result_read_grant_usage', 'delivery_record_head')
+    ORDER BY namespace, record_key`).all();
+  return new Map(rows.map(row => [JSON.stringify([row.namespace, row.record_key]), row]));
+}
+
+function deliveryRecords() {
+  const database = new DatabaseSync(journalPath, {readOnly: true, allowExtension: false});
+  try {
+    return readDeliveryRecords(database);
+  } finally {database.close();}
+}
+
 function admissionOriginal(runRef: WireRunRef) {
   const database = new DatabaseSync(journalPath, {readOnly: true, allowExtension: false});
   try {
@@ -292,6 +321,7 @@ function admissionOriginal(runRef: WireRunRef) {
 }
 
 let client, host, server, endpoint: string | undefined;
+const retainedDeliveryRecords = damagedAttemptId === undefined ? undefined : deliveryRecords();
 const counts = () => ({readers, physicalStarts, interruptions, admissions: admissions().rows.length});
 try {
   if (entrance === 'local') client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
@@ -675,8 +705,10 @@ try {
       });
     }
     const second = await result.deliveryAttempt(attemptId);
+    const status = (await run.status()).status;
     assert.deepEqual(admissions(), before);
-    await writeFile(output, JSON.stringify({ref: run.ref, status: (await run.status()).status,
+    if (retainedDeliveryRecords !== undefined) assert.deepEqual(deliveryRecords(), retainedDeliveryRecords);
+    await writeFile(output, JSON.stringify({ref: run.ref, status,
       first, second, refused, admissions: before, counters: {lost, readers, physicalStarts}}));
   } else {
     assert(phase !== undefined || completion !== undefined || failedReadCommitLoss ||
@@ -921,12 +953,16 @@ try {
       assert.equal(complete.record?.state, 'succeeded');
       assert.notEqual(complete.hostReleaseReceipt, null);
       assert.equal(admissions().rows.length, 1, '[check-mutation:read-opening-no-retry]');
+      const beforeOpening = deliveryRecords();
       const reader = result.rows();
       armed = reader.attemptId;
       const rows: unknown[] = [];
       let failure: unknown;
+      const transactions: NonNullable<typeof openingTransactions> = {before: new WeakMap(), writes: []};
+      openingTransactions = transactions;
       try {for await (const row of reader) rows.push(row);}
       catch (cause) {failure = cause;}
+      finally {openingTransactions = undefined;}
       const original = failure as {attemptId?: string; rowsYielded?: number} | undefined;
       assert.equal(original?.attemptId, reader.attemptId);
       assert.equal(original?.rowsYielded, 0);
@@ -936,6 +972,12 @@ try {
       await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
       const saved = admissions();
       const committed = phase === 'after-commit';
+      const afterOpening = deliveryRecords();
+      assert.equal(transactions.writes.length, 1, 'one COMMIT attempt changes delivery records');
+      const staged = transactions.writes[0];
+      assert(staged);
+      assert.equal(staged.size - beforeOpening.size, 7);
+      for (const [key, row] of beforeOpening) assert.deepEqual(staged.get(key), row);
       assert.equal(saved.definitions, 1);
       const observed = await result.deliveryAttempt(reader.attemptId);
       if (committed) {
@@ -952,13 +994,31 @@ try {
         assert.equal(record.grant.max_uses, 1);
         assert.equal(record.usage.use_count, 1);
         assert.deepEqual(record.usage.delivery_attempt_cids, [observed.attempt.delivery_attempt_cid]);
-      } else assert.deepEqual(observed, {kind: 'not_found'});
+        const attemptKey = idHash(reader.attemptId);
+        const attemptCid = observed.attempt.delivery_attempt_cid;
+        const grantCid = observed.attempt.result_read_grant_cid;
+        const expected = [
+          ['client_local_read_evidence', attemptKey],
+          ['publication_contract', attemptCid],
+          ['publication_contract', grantCid],
+          ['publication_contract', observed.record.delivery_record_cid],
+          ['delivery_attempt', attemptKey],
+          ['result_read_grant_usage', grantCid],
+          ['delivery_record_head', attemptCid],
+        ].map(key => JSON.stringify(key)).sort();
+        assert.deepEqual([...afterOpening.keys()].filter(key => !beforeOpening.has(key)).sort(), expected);
+        assert.deepEqual(afterOpening, staged);
+      } else {
+        assert.deepEqual(observed, {kind: 'not_found'});
+        assert.deepEqual(afterOpening, beforeOpening);
+      }
       assert.deepEqual(await result.deliveryAttempt('different-original-attempt'), {kind: 'not_found'});
       allow = false;
       try {await assert.rejects(result.deliveryAttempt(reader.attemptId));}
       finally {allow = true;}
       assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
       assert.deepEqual(admissions(), saved);
+      assert.deepEqual(deliveryRecords(), afterOpening);
       assert.equal((await run.status()).status, 'succeeded');
       await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed, baseline: complete, admissions: saved,
         counters: {lost, readers, physicalStarts}}));

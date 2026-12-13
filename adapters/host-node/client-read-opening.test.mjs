@@ -88,25 +88,27 @@ for (const entrance of ['local', 'https']) {
 }
 
 for (const entrance of ['local', 'https']) {
-  for (const part of ['record', 'receipt', 'initial record']) {
+  for (const part of ['record', 'receipt', 'initial record', 'unrelated record']) {
     test(`${entrance}: a foreign saved delivery ${part} does not affect a sibling attempt`,
       {timeout: 20000}, async () => {
         const scratch = await createInstalledReadScratch('actql-delivery-originals-', `${entrance} foreign ${part}`);
         const initial = part === 'initial record';
+        const retainStreaming = part === 'unrelated record';
+        const faultAtOpening = initial || retainStreaming;
         const seeded = await observeInstalledRead(scratch.path,
-          initial ? {entrance, phase: 'after-commit'} : {entrance, terminator: 'rows'}, 'original.json');
+          faultAtOpening ? {entrance, phase: 'after-commit'} : {entrance, terminator: 'rows'}, 'original.json');
         const {ref, admissions} = seeded;
-        const original = initial ? seeded.observed : seeded.original;
-        const sibling = initial ? seeded.baseline : seeded.freshAttempt;
+        const deliveries = faultAtOpening ? [seeded.observed, seeded.baseline] : [seeded.original, seeded.freshAttempt];
+        const [original, sibling] = retainStreaming ? deliveries.toReversed() : deliveries;
         assert.equal(original.record.state, initial ? 'streaming' : 'succeeded');
-        if (initial) assert.deepEqual(seeded.counters, {lost: 1, readers: 1, physicalStarts: 1});
-        assert.equal(sibling.record.state, 'succeeded');
+        if (faultAtOpening) assert.deepEqual(seeded.counters, {lost: 1, readers: 1, physicalStarts: 1});
+        assert.equal(sibling.record.state, retainStreaming ? 'streaming' : 'succeeded');
         assert.equal(admissions.rows.length, 2);
         assert.notEqual(original.attempt.attempt_id, sibling.attempt.attempt_id);
         assert.equal(original.attempt.run_definition_cid, sibling.attempt.run_definition_cid);
-        const namespace = part === 'record' ? 'delivery_record_head' : 'publication_contract';
+        const namespace = part === 'record' || retainStreaming ? 'delivery_record_head' : 'publication_contract';
         const key = attempt => {
-          if (part === 'record') return attempt.attempt.delivery_attempt_cid;
+          if (namespace === 'delivery_record_head') return attempt.attempt.delivery_attempt_cid;
           if (part === 'receipt') return attempt.hostReleaseReceipt.result_delivery_receipt_cid;
           return attempt.record.delivery_record_cid;
         };

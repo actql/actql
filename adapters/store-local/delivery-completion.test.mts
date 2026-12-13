@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {mkdtemp, open, readdir, rm, type FileHandle} from 'node:fs/promises';
-import {basename, join} from 'node:path';
+import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
 import {deliverPublishedResult} from '../host-common/result-delivery-store.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 
@@ -523,48 +522,6 @@ test('denial at admission prevents joint START and protected row exposure', asyn
   await assert.rejects(deliverPublishedResult(options), {code: 'ResultDeliveryDenied'});
   assert.equal(writes, 0);
   assert.equal(await lookupDelivery(f.store, options), undefined);
-});
-
-test('actual joint START uses one native claim COMMIT and restores only its selected original', async t => {
-  const originalExec = DatabaseSync.prototype.exec;
-  let armed = false, commits = 0, ownerCommits = 0;
-  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
-    if (armed && sql === 'COMMIT') {
-      if (isNodeStoreOwnerArtifact(basename(this.location() ?? ''))) ownerCommits++;
-      else commits++;
-    }
-    return Reflect.apply(originalExec,this,[sql]);
-  });
-  const f = await fixture(t,undefined,false);
-  const original = f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,
-    f.root.manifest,f.root.grant,limits);
-  armed = true;
-  await f.store.beginDeliveryAttempt(original,f.root.streaming);
-  console.info('ACTQL_DELIVERY_START_COMMITS',commits);
-  assert.equal(commits,1,'file readiness does not need a second progress-only COMMIT');
-  assert.equal(ownerCommits,0,'START uses the existing Store lock');
-  await f.store.close();
-  // An unrelated historical original must not be admitted by ordinary open or
-  // a lookup of this target. Its malformed wire makes accidental admission fail.
-  const database = new DatabaseSync(join(f.directory,'delivery-attempts.sqlite3'));
-  try {
-    database.prepare('INSERT INTO attempts VALUES(?,?,?,?,?,?,1)').run('unrelated',cid('5'),
-      cid('6'),cid('7'),'not an admitted attempt','not an admitted grant');
-    database.prepare('INSERT INTO initial_records(attempt_cid,initial_wire) VALUES(?,?)').run(cid('5'),'not an admitted record');
-    database.exec('UPDATE coverage SET entries=entries+1 WHERE id=1');
-  } finally {database.close();}
-  commits = 0;
-  const reopened = await f.reopen();
-  assert.equal(commits,0,'ordinary open does not recover complete joint-START history');
-  assert.equal(ownerCommits,1,'ordinary open takes the dedicated Store lock once');
-  const selected = await reopened.lookupDeliveryAttempt({indexKey: {
-    namespaceId:'namespace',authorityScopeCid:cid('a'),runDefinitionCid:cid('9')},
-    principalId:'principal',purpose:'download',resultName:'answer',attemptId:'completion'});
-  assert.equal(selected?.record?.state,'streaming');
-  assert.equal(commits,0,'target recovery has real file ACKs but no progress-only native COMMIT');
-  assert.equal(ownerCommits,1,'target recovery keeps the same Store lock');
-  await reopened.appendDeliveryCompletion(f.root.attempt,f.root.receipt,f.root.succeeded);
-  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
 });
 
 test('legacy joint START cold recovery owns one file preparation through reentry', async t => {
