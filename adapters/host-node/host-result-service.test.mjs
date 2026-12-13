@@ -70,8 +70,8 @@ test('actual Store refuses lost service currentness but closes through its same 
   // The new physical test state stays at its original path after close.
 });
 
-const submissionSource = readFileSync(new URL('./client-submission.mjs', import.meta.url), 'utf8');
-const submissionAst = parse(submissionSource, {ecmaVersion: 'latest', sourceType: 'module'});
+const submissionSources = ['./client-submission.mjs', './fixtures/retired-client-submission.fixture.mjs']
+  .map(path => readFileSync(new URL(path, import.meta.url), 'utf8'));
 function visit(node, fn) {
   if (!node || typeof node !== 'object') return;
   if (node.type) fn(node);
@@ -83,12 +83,12 @@ function visit(node, fn) {
 function beforeBusinessRecord() {
   const matches = [];
   const preparationDeclarations = new Map();
-  visit(submissionAst, node => {
+  for (const submissionSource of submissionSources) visit(parse(submissionSource, {ecmaVersion: 'latest', sourceType: 'module'}), node => {
     if (node.type === 'VariableDeclaration' && node.declarations.length === 1) {
       const name = node.declarations[0].id.name;
       if (['copyRequest', 'preparedSubmission', 'refusalProperty', 'originalPreparationRefusal'].includes(name)) {
         assert.equal(preparationDeclarations.has(name), false);
-        preparationDeclarations.set(name, node);
+        preparationDeclarations.set(name, submissionSource.slice(node.start, node.end));
       }
     }
     if (node.type !== 'BlockStatement') return;
@@ -102,7 +102,7 @@ function beforeBusinessRecord() {
         assert.equal(candidate.type, 'VariableDeclaration');
         assert.equal(candidate.declarations.length, 1);
         assert.equal(candidate.declarations[0].id.name, 'admissionCandidate');
-        matches.push([candidate, previous, current]);
+        matches.push([candidate, previous, current].map(node => submissionSource.slice(node.start, node.end)));
       }
     }
   });
@@ -114,8 +114,8 @@ function beforeBusinessRecord() {
     const own=(parent,derived)=>derived,restartFields=value=>value;
     const retainPreparationRefusal=async error=>{throw error;};
     const fail=code=>{throw Object.assign(new Error(code),{code});};let retained;
-    ${[...preparationDeclarations.values()].map(node => submissionSource.slice(node.start, node.end)).join('\n')}
-    ${matches[0].map(node => submissionSource.slice(node.start, node.end)).join('\n')}
+    ${[...preparationDeclarations.values()].join('\n')}
+    ${matches[0].join('\n')}
     return retained;`);
 }
 

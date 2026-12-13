@@ -25,7 +25,7 @@ import {openClientRequestJournal} from './client-request-journal.mjs';
 import {installNodeClientRunStart} from './client-run-start.mjs';
 import {installNodeClientRunAttach} from './client-run-attach.mjs';
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
+import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
 import {runPublishedCapturedStrategy} from './entry.mjs';
 import {localContractLimits, localOutputLimits, sourceFreeValuesPlan,
   sourceFreeValuesAdmissionEvidence, sourceFreePlanOriginal} from './local-values-plan.mjs';

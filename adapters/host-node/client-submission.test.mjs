@@ -11,7 +11,8 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {boundedPrimarySql} from './client-request-journal-sql.mjs';
 import {rejectModelPlanReplay} from './installed-model-originals.mjs';
-import {installNodeClientSubmission, issueNodeClientSubmissionEpoch} from './client-submission.mjs';
+import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
+import {issueNodeClientSubmissionEpoch} from './client-submission.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {validSubmissionLookup, validCheckOutcome, snapshotClientRequest} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';

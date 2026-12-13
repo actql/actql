@@ -20,7 +20,8 @@ import {inspect} from 'node:util';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {openClientRequestJournal} from './client-request-journal.mjs';
-import {installNodeClientSubmission, issueNodeClientSubmissionEpoch} from './client-submission.mjs';
+import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
+import {issueNodeClientSubmissionEpoch} from './client-submission.mjs';
 import {composeInstalledCheckEnvironment} from
   './installed-check-environment.mjs';
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';

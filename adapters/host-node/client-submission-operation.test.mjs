@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import test from 'node:test';
 import {openClientRequestJournal} from './client-request-journal.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
+import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {createHostObservationConnection, installHostObservation} from '../host-common/observation.mjs';

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {issueNodeClientSubmissionEpoch,installNodeClientSubmission} from './client-submission.mjs';
+import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
+import {issueNodeClientSubmissionEpoch} from './client-submission.mjs';
 import {submissionEpoch} from '../../packages/sdk/submission-fixture.mjs';
 type EpochOptions = Parameters<typeof issueNodeClientSubmissionEpoch>[0];
 type EpochRequest = Parameters<typeof issueNodeClientSubmissionEpoch>[1];

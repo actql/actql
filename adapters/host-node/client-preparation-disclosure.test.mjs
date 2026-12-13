@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {installNodeClientProgramPreparation, checkedRequestProgramPreparation,
   checkedRequestSnapshotPreparation, requestProgramCapacityRefusal, retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
 import {createDiagnosticObserver} from '../host-common/diagnostic-observer.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
+import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
 
 const common = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(

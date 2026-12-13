@@ -21,7 +21,7 @@ import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {openFundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
+import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
 import {sourceFreeValuesPlan} from './local-values-plan.mjs';
 import {createNodeAuthorizationGate} from './authorization.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';

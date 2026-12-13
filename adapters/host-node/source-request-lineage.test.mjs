@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
+import {installNodeClientSubmission} from './fixtures/retired-client-submission.fixture.mjs';
 import {sourcePreparationPort} from '../../packages/sdk/internal/private-source-preparation.mjs';
 import {submissionEpoch, originalSubmission} from '../../packages/sdk/submission-fixture.mjs';
 
