@@ -966,16 +966,6 @@ extern "C" fn inspect_directory_ffi(
 
 ///|
 #borrow(root, name)
-extern "C" fn remove_directory_ffi(
-  root : Root,
-  name : Bytes,
-  length : Int32,
-  device : UInt64,
-  inode : UInt64,
-) -> Int32 = "actql_native_filesystem_remove_directory"
-
-///|
-#borrow(root, name)
 extern "C" fn open_child_root_ffi(
   root : Root,
   name : Bytes,
@@ -1025,34 +1015,6 @@ pub fn Root::inspect_directory(
     1 => Ok(None)
     2 => Err(GenerationMismatch)
     _ => Err(Read(decode_diagnostic_message(root_error_ffi(self))))
-  }
-}
-
-///|
-/// Durably remove one exact empty directory. A missing name is idempotent
-/// success; a directory that is not empty is left, with `Ok(false)`; another
-/// directory or a file at the name is never removed.
-pub fn Root::remove_directory(
-  self : Root,
-  name : String,
-  identity : NativeFileOwnership,
-) -> Result[Bool, NativeFilesystemIssue] {
-  if !valid_object_name(name) {
-    return Err(InvalidName)
-  }
-  let encoded = @utf8.encode(name)
-  match
-    remove_directory_ffi(
-      self,
-      encoded,
-      encoded.length(),
-      identity.device,
-      identity.inode,
-    ) {
-    0 => Ok(true)
-    1 => Err(GenerationMismatch)
-    3 => Ok(false)
-    _ => Err(Cleanup(decode_diagnostic_message(root_error_ffi(self))))
   }
 }
 
