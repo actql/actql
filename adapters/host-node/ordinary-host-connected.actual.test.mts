@@ -905,7 +905,7 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
   }
 });
 
-test('retained standard Source adoption preserves its Account and refuses a foreign or concurrent owner', async t => {
+test('ordinary configured Account adoption preserves the retained standard Source inventory and refuses foreign or concurrent owners', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-standard-source-account-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const newJournal = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
