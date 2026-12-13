@@ -915,8 +915,11 @@ test('retained standard Source adoption preserves its Account and refuses a fore
   const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
     maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
   const current = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'effect-owner', entries: []});
+  const configuredConnections = Array.from({length: 129}, (_, index) => `source-${index}`);
+  const modelTasks = Array.from({length: 65}, (_, index) =>
+    ['provider', 'sha256:' + createHash('sha256').update(`registered Task ${index}`).digest('hex')] as const);
   const standard = {...common, profile: 'standard' as const, localSource: {scope, sourceSubmission: true},
-    subjects: {controlConnection: connection, configuredConnections: [], modelTasks: [],
+    subjects: {controlConnection: connection, configuredConnections, modelTasks,
       requestTarget: [connection, 'salesforce-acquired'] as const}};
   const configured = {...common, profile: 'configured' as const,
     currentAuthorization: {accountConfiguration: current, siteKey: connection},
@@ -928,6 +931,14 @@ test('retained standard Source adoption preserves its Account and refuses a fore
     assert.equal(opened.authorityScopeCid, scope);
     assert.ok(opened.adoptedAuthorization.accountConfig);
     saved = await readFile(opened.adoptedAuthorization.accountConfig, 'utf8');
+    assert.equal(JSON.parse(saved).entries.length, 198);
+    const account = moon.executionAuthorizationAdmit(saved);
+    const outcome = (subject: string, resource: string, operation: string) => JSON.parse(
+      moon.executionAuthorizationEvaluationJson(
+        moon.executionAuthorizationEvaluate(account, principal, subject, resource, operation))).outcome;
+    for (const source of configuredConnections) assert.equal(outcome(source, 'records', 'read'), 'allow');
+    for (const [provider, projectedTask] of modelTasks) assert.equal(outcome(provider, projectedTask, 'infer'), 'allow');
+    assert.equal(outcome('unregistered', 'records', 'read'), 'deny');
   } finally {assert.equal((await original.close()).pending, false);}
 
   const retained = newJournal();
@@ -936,6 +947,9 @@ test('retained standard Source adoption preserves its Account and refuses a fore
     assert.equal(opened.retainedStandardSourceAdopted, true);
     assert.equal(opened.authorityScopeCid, scope);
     assert.equal(opened.currentAuthorization.accountConfiguration, current);
+    const currentAccount = moon.executionAuthorizationAdmit(current);
+    assert.equal(JSON.parse(moon.executionAuthorizationEvaluationJson(
+      moon.executionAuthorizationEvaluate(currentAccount, principal, configuredConnections[0]!, 'records', 'read'))).outcome, 'deny');
     assert.ok(opened.adoptedAuthorization.accountConfig);
     assert.equal(await readFile(opened.adoptedAuthorization.accountConfig, 'utf8'), saved);
     assert.notEqual(JSON.parse(saved).account_id, 'effect-owner');

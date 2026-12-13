@@ -135,44 +135,6 @@ test('ordinary Local prepares one immutable installation Account before Publishe
   assert.equal(await readFile(f.config, 'utf8'), restricted);
 });
 
-test('ordinary Local adopts the complete Source and Model inventory beyond former independent counts', async t => {
-  const f = await fixture(t);
-  const selected: Subjects = {...subjects,
-    configuredConnections: Array.from({length: 129}, (_, index) => `source-${index}`),
-    modelTasks: Array.from({length: 65}, (_, index) => ['provider', cid(`registered Task ${index}`)])};
-  const authorization = await f.start(undefined, selected);
-  const original = await readFile(f.config, 'utf8');
-  const account = moon.executionAuthorizationAdmit(original);
-  const document = JSON.parse(original) as AccountDocument;
-  assert.equal(document.entries.length, 198);
-  const outcome = (connection: string, resource: string, operation: string) => JSON.parse(
-    moon.executionAuthorizationEvaluationJson(moon.executionAuthorizationEvaluate(
-      account, 'person', connection, resource, operation))).outcome;
-  for (const connection of selected.configuredConnections) {
-    assert.equal(outcome(connection, 'records', 'read'), 'allow');
-  }
-  for (const [connection, task] of selected.modelTasks) {
-    assert.equal(outcome(connection, task, 'infer'), 'allow');
-  }
-  assert.equal(outcome('unregistered', 'records', 'read'), 'deny');
-  const authorize = createLocalResultAuthorization({moon, authorization,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope});
-  assert.equal(await authorize(facts), true);
-  for (const entry of document.entries) {
-    if (entry.operation.any_of.includes('read')) entry.outcome = 'deny';
-  }
-  const restricted = JSON.stringify(document);
-  await writeFile(f.config, restricted);
-  assert.equal(await authorize(facts), false);
-  await f.close();
-  const reopened = await f.start(undefined, selected);
-  assert.equal(reopened!.accountConfig, authorization!.accountConfig);
-  assert.equal(await readFile(f.config, 'utf8'), restricted,
-    'Reopening the same inventory preserves actual operator restrictions');
-  assert.equal(await createLocalResultAuthorization({moon, authorization: reopened,
-    principalId: 'person', namespaceId: 'local', authorityScopeCid: scope})(facts), false);
-});
-
 test('ordinary Local invalid Account subject preserves intent without publishing a partial configuration', async t => {
   const f = await fixture(t);
   const selected: Subjects = {controlConnection: 'local-host', modelTasks: [],
