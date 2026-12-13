@@ -8787,7 +8787,7 @@ pub(all) struct ClientNodeCheckpointResumeCandidate {
 
 pub(all) struct ClientNodeCheckpointResumePage {
   effects : FixedArray[ClientNodeCheckpointResumeCandidate]
-  targets : FixedArray[ClientNodeCheckpointResumeTarget]
+  targets : FixedArray[ClientNodeCheckpointResumeCandidate]
   models : FixedArray[ClientNodeCheckpointResumeCandidate]
   waiting_reviews : FixedArray[ClientNodeCheckpointResumeCandidate]
   next : String
