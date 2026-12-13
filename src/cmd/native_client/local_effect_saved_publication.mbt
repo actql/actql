@@ -7,23 +7,6 @@ priv enum LocalSavedEffectCompletionIssue {
 }
 
 ///|
-// Actual publication children of this SAME saved application. This carrier
-// owns no issuer or cleanup authority. Failed payload/cancellation/commit
-// originals remain here until their existing Store owners acknowledge them.
-priv struct LocalNativeSavedEffectPublication {
-  members : Array[@publication.PublicationContract]
-  bindings : Array[@publication.PublicationContract]
-  schemas : Array[String]
-  generations : Array[String]
-  mut failed_generation : String?
-  mut output_failure : @local_publication.NativePublicationOutputIssue?
-  mut pending : @local_publication.NativePreparedEffectfulRunPublication?
-  mut _retained_cleanup_failure : @local_publication.NativeEffectfulPublicationCancellationIssue?
-  mut commit_attempted : Bool
-  mut committed : @local_publication.NativeRunPublicationResult?
-}
-
-///|
 fn LocalCommandPreparationOriginal::publish_saved_effect_files(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
@@ -51,12 +34,79 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     capture.original_host() is Some(host) else {
     stop("LocalSavedEffectPublicationUnavailable")
   }
-  // Borrow the SAME physical Store's original routing. The existing publisher
-  // below still checks the exact Host, Request, definition and current Account.
+  let saved : @local_host.NativeFileEffectPublication = {
+    members: [],
+    bindings: [],
+    schemas: [],
+    generations: [],
+    failed_generation: None,
+    output_failure: None,
+    pending: None,
+    retained_cleanup_failure: None,
+    commit_attempted: false,
+    committed: None,
+  }
+  let completed = continuation.publish_completed_file_effect_in_original_read(
+    saved,
+    original => {
+      work.publication = Some(saved)
+      () => {
+        self.commit_private_file_effect_save(
+          configuration, run, continuation, host, observation, store, business, work,
+          saved, original,
+        )
+      }
+    },
+    issue => self.retain_primary(CommandSavedEffectPublication(Service(issue))),
+    local_utc_now,
+    observed => business.run_receipt_original = Some(FreshRunReceipt(observed)),
+  ) catch {
+    @publication.ClientEffectCaptureUnavailable
+    | @publication.ClientEffectCaptureRecordUnavailable =>
+      stop("LocalCheckpointOriginalUnavailable")
+    @local_host.FileEffectSaveCancelled(publisher) => {
+      let cancelled = continuation
+        .retain_cancelled_file_save_in_original_read(publisher, local_utc_now())
+        .map_err(issue => CommandSavedEffectPublication(issue))
+        |> command_preparation_result
+      return cancelled.wire()
+    }
+    @local_host.FileEffectCommitFailed(issue) =>
+      command_preparation_result(
+        Err(CommandSavedEffectPublication(Service(issue))),
+      )
+    @local_host.FileEffectCleanupPending =>
+      stop("LocalPublicationCleanupPending")
+    @local_host.FileEffectObservationFailed =>
+      stop("LocalRunStateNeedsReconciliation")
+    @local_host.FileEffectSettlementFailed(issue) => {
+      self.retain_primary(CommandSavedEffectPublication(issue))
+      stop("LocalPublicationNeedsReconciliation")
+    }
+    @local_host.FileEffectNeedsReconciliation =>
+      stop("LocalPublicationNeedsReconciliation")
+    ClientStop(message) => stop(message)
+    _ => stop("LocalSavedEffectPublicationUnavailable")
+  }
+  completed.wire()
+}
+
+///|
+fn LocalCommandPreparationOriginal::commit_private_file_effect_save(
+  self : Self,
+  configuration : LocalCommandConfiguration,
+  run : LocalRunInstallation,
+  continuation : @local_host.NativeLocalEffectResumeOriginal,
+  host : @local_host.NativeLocalHostConnection,
+  observation : LocalCommandRunObservationOriginal,
+  store : @local_store.Store,
+  business : LocalCommandBusinessOriginal,
+  work : LocalNativeSavedEffectFileWork,
+  saved : @local_host.NativeFileEffectPublication,
+  original : @local_host.NativeLocalSavedEffectApprovalOriginal,
+) -> @local_host.NativeFileEffectPreparedPublication raise {
+  // Borrow the same original Store route for the checked publisher.
   let operation = observation.operation
-  let original = continuation
-    .application_original_in_original_read()
-    .unwrap_or_else(() => stop("LocalCheckpointOriginalUnavailable"))
   let materials = original.run_materials()
   let request = materials.request.unwrap_or_else(() => {
     stop("LocalCheckpointOriginalUnavailable")
@@ -73,19 +123,6 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     schema_wires,
     codec_cids,
   ) = original.result_publication_originals()
-  let saved : LocalNativeSavedEffectPublication = {
-    members: [],
-    bindings: [],
-    schemas: [],
-    generations: [],
-    failed_generation: None,
-    output_failure: None,
-    pending: None,
-    _retained_cleanup_failure: None,
-    commit_attempted: false,
-    committed: None,
-  }
-  work.publication = Some(saved)
   for member_index in 0..<@publication.effect_preview_member_count(preview) {
     let scopes = []
     let locators = []
@@ -198,13 +235,6 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     }
   }
   business.publication_publisher = Some(publisher)
-  let settle_cancelled = () => {
-    let saved = continuation
-      .retain_cancelled_file_save_in_original_read(publisher, local_utc_now())
-      .map_err(issue => CommandSavedEffectPublication(issue))
-      |> command_preparation_result
-    saved.wire()
-  }
   let now = local_utc_now()
   let intent : @local_publication.NativeRunPublicationIntent = {
     namespace_id: run.namespace_id,
@@ -259,10 +289,13 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
       .unwrap_or_else(() => stop("LocalGenerationUnavailable")),
     )
   }
-  let preparation = @local_publication.prepare_effectful_run_publication_native(
+  let preparation = match
+    @local_publication.prepare_effectful_run_publication_native(
       service, evidence, intent, occurrence, material_generations,
-    ).map_err(issue => CommandSavedEffectPublication(Service(issue)))
-    |> command_preparation_result
+    ) {
+    Ok(value) => value
+    Err(issue) => raise @local_host.FileEffectCommitFailed(issue)
+  }
   for index in 0..<count {
     let snapshot = @publication.retained_effectful_computation_result_at(
       computation, index,
@@ -300,7 +333,7 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
       Ok(value) => value
       Err(SaveCancelled) => {
         saved.failed_generation = None
-        return settle_cancelled()
+        raise @local_host.FileEffectSaveCancelled(publisher)
       }
       Err(issue) => {
         saved.output_failure = Some(issue)
@@ -313,54 +346,14 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     saved.bindings.push(result.binding)
     saved.schemas.push(result.binding_schema_wire)
   }
-  let pending = @local_publication.prepare_retained_effectful_run_publication_native(
+  let pending = match
+    @local_publication.prepare_retained_effectful_run_publication_native(
       service, evidence, intent, occurrence, preparation,
-    ).map_err(issue => CommandSavedEffectPublication(Service(issue)))
-    |> command_preparation_result
-  saved.pending = Some(pending)
-  saved.commit_attempted = true
-  let committed = match pending.commit() {
+    ) {
     Ok(value) => value
-    Err(SaveCancelled) => {
-      saved.commit_attempted = false
-      if !(pending.cancel() is Ok(true)) {
-        stop("LocalPublicationCleanupPending")
-      }
-      saved.pending = None
-      return settle_cancelled()
-    }
-    Err(issue) =>
-      command_preparation_result(
-        Err(CommandSavedEffectPublication(Service(issue))),
-      )
+    Err(issue) => raise @local_host.FileEffectCommitFailed(issue)
   }
-  saved.committed = Some(committed)
-  if !committed.committed && !committed.idempotent {
-    stop("LocalPublicationNeedsReconciliation")
-  }
-  let observed = host
-    .observe_effectful_publication_run_state(
-      publisher,
-      pending,
-      local_utc_now(),
-      limits.max_nodes,
-      16,
-      1000,
-    )
-    .unwrap_or_else(() => stop("LocalRunStateNeedsReconciliation"))
-  business.run_receipt_original = Some(FreshRunReceipt(observed))
-  let retained = continuation.settle_saved_publication_in_original_read(
-    observed,
-    saved.members,
-    @env.now().to_double(),
-  )
-  match retained {
-    Ok(state) => state.wire()
-    Err(issue) => {
-      self.retain_primary(CommandSavedEffectPublication(issue))
-      stop("LocalPublicationNeedsReconciliation")
-    }
-  }
+  { publisher, pending, limits, }
 }
 
 ///|
@@ -394,7 +387,7 @@ fn LocalCommandPreparationOriginal::close_saved_effect_publication(
         Ok(true) => ()
         Ok(false) => return Err(CommandBusinessPublication)
         Err(issue) => {
-          saved._retained_cleanup_failure = Some(issue)
+          saved.retained_cleanup_failure = Some(issue)
           return Err(CommandBusinessPublication)
         }
       }
@@ -428,7 +421,7 @@ fn LocalCommandPreparationOriginal::close_saved_effect_publication(
   saved.members.clear()
   saved.failed_generation = None
   saved.output_failure = None
-  saved._retained_cleanup_failure = None
+  saved.retained_cleanup_failure = None
   work.publication = None
   Ok(())
 }

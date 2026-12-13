@@ -98,26 +98,59 @@ pub fn publish_completed_effect_js(
     release_payloads,
   ) => {
     effect_publication_promise(() => {
-      @publication.client_publish_completed_effect({
-        confirm_capture: () => delivery_await(confirm_capture),
-        confirm_record: () => delivery_await(confirm_record),
-        open_private: () => {
-          let commit = delivery_sync(open_private)
-          () => delivery_await(commit)
+      let complete : async () -> JsEffectPublicationOutcome = @publication.client_publish_completed_effect({
+          confirm_capture: next => {
+            () => {
+              let captured = if delivery_await(confirm_capture) {
+                Some(())
+              } else {
+                None
+              }
+              next(captured)()
+            }
+          },
+          confirm_record: (_, next) => {
+            () => next(delivery_await(confirm_record))()
+          },
+          open_private: _ => {
+            let commit = delivery_sync(open_private)
+            next => {
+              () => {
+                let prepared = Ok(delivery_await(commit)) catch {
+                  error => Err(error)
+                }
+                next(prepared)()
+              }
+            }
+          },
+          publish: (_, next) => {
+            () => {
+              let published = Ok(delivery_await(publish)) catch {
+                error => Err(error)
+              }
+              next(published)()
+            }
+          },
+          remember_failure: error => {
+            delivery_sync(() => {
+              remember_failure(effect_publication_failure(error))
+            })
+          },
+          succeeded: publication => {
+            effect_publication_state(publication) == "succeeded"
+          },
+          mark_published: _ => delivery_sync(mark_published),
+          idempotent: effect_publication_idempotent,
+          release_payloads: (_, finish) => {
+            () => {
+              delivery_await(release_payloads)
+              finish()()
+            }
+          },
+          finish: result => () => result,
         },
-        publish: () => delivery_await(publish),
-        remember_failure: error => {
-          delivery_sync(() => {
-            remember_failure(effect_publication_failure(error))
-          })
-        },
-        succeeded: publication => {
-          effect_publication_state(publication) == "succeeded"
-        },
-        mark_published: () => delivery_sync(mark_published),
-        idempotent: effect_publication_idempotent,
-        release_payloads: () => delivery_await(release_payloads),
-      })
+      )
+      complete()
     })
   })
 }
