@@ -7,14 +7,15 @@ import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {connect} from '../../packages/sdk/index.mjs';
-import type {WireRunRef} from '../../packages/client-wire/index.js';
+import {connect, explainReadFailure, formatReadFailure} from '../../packages/sdk/index.mjs';
+import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 
-const {directory, entrance, phase, completion, output, ref, attemptId} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, capacity, output, ref, attemptId, submissionRef} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
-  completion?: 'commit' | 'fail'; output: string; ref?: WireRunRef; attemptId?: string;
+  completion?: 'commit' | 'fail'; capacity?: 'rows' | 'all';
+  output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
 const journalPath = join(hostDirectory, 'state/client.sqlite3');
@@ -28,6 +29,11 @@ const returningReader = Promise.withResolvers<void>();
 const releaseReader = Promise.withResolvers<void>();
 let payloadReturned = false, completionRefusals = 0, refuseCompletion = completion === 'fail';
 let completionReadStarted = false;
+const expected = capacity === undefined ? undefined :
+  JSON.parse(await readFile(new URL('./fixtures/read-121.expected.json', import.meta.url), 'utf8')) as Array<{id: number}>;
+const interruptionPrefix = expected === undefined ? undefined :
+  Buffer.from(JSON.stringify(expected.slice(0, 120)).slice(0, -1));
+let interruptionArmed = false, interruptions = 0;
 
 // The pending transaction must contain this SDK attempt's original START.
 // A cold open, an unrelated read, or a later completion cannot trip the cut.
@@ -62,7 +68,21 @@ fixture[fixtureKey] = {
       return Object.freeze({...reader, start(...input: Parameters<typeof reader.start>) {
         readers++;
         selected = completionReadStarted;
-        return reader.start(...input);
+        const [file, limits, offer, signal] = input;
+        if (!interruptionArmed || interruptionPrefix === undefined || offer === undefined) return reader.start(...input);
+        interruptionArmed = false;
+        let offered = 0;
+        return reader.start(file, limits, async chunk => {
+          const remaining = interruptionPrefix.length - offered;
+          const prefix = chunk.subarray(0, remaining);
+          assert.deepEqual(prefix, interruptionPrefix.subarray(offered, offered + prefix.length));
+          offered += prefix.length;
+          if (prefix.length !== 0) await offer(prefix);
+          if (offered === interruptionPrefix.length) {
+            interruptions++;
+            throw new Error('InjectedPhysicalRowInterruption');
+          }
+        }, signal);
       }, async close() {
         if (selected) {
           returningReader.resolve();
@@ -111,7 +131,8 @@ const authorization = {
   hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8' as const, format: 'pem' as const})},
   faultInjection(stage: string) { if (stage === 'physical_start_reserved') physicalStarts++; },
 };
-const installation = {directory: hostDirectory, authorization};
+const installation = {directory: hostDirectory, authorization,
+  ...(capacity !== undefined && ref === undefined ? {valuesMaxRows: 121} : {})};
 const trust = getCACertificates('default');
 
 function admissions() {
@@ -134,7 +155,37 @@ function admissions() {
   } finally {database.close();}
 }
 
-let client, host, server;
+function admissionOriginal(runRef: WireRunRef) {
+  const database = new DatabaseSync(journalPath, {readOnly: true, allowExtension: false});
+  try {
+    const stored = database.prepare(`SELECT
+        json_extract(CAST(body AS TEXT), '$.run_observation_originals') AS originals
+      FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(runRef.runDefinitionCid);
+    const originals = stored?.originals;
+    assert(typeof originals === 'string');
+    const original = JSON.parse(originals);
+    for (const wire of [original.authorization, original.prepared, original.plan]) {
+      assert.equal(typeof wire, 'string');
+      assert.notEqual(wire, '');
+    }
+    const {host_policy_cid: policy} = JSON.parse(original.prepared);
+    const expectedPolicy = 'sha256:' + idHash(
+      '{"version":"actql-installed-local-policy/0.1","name":"source-free-values"}');
+    assert.equal(policy, expectedPolicy);
+    assert.equal(JSON.parse(original.authorization).host_policy_cid, expectedPolicy);
+    const plan = JSON.parse(original.plan);
+    for (const wire of [plan.compiled_plan, plan.plan_view]) {
+      assert.equal(typeof wire, 'string');
+      assert.notEqual(wire, '');
+    }
+    return originals;
+  } finally {database.close();}
+}
+
+let client, host, server, endpoint: string | undefined;
+const counts = () => ({readers, physicalStarts, interruptions, admissions: admissions().rows.length});
 try {
   if (entrance === 'local') client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
   else {
@@ -145,9 +196,89 @@ try {
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     assert(address !== null && typeof address === 'object');
-    client = await connect({mode: 'remote', token: 'fixture-token', endpoint: `https://127.0.0.1:${address.port}/`});
+    endpoint = `https://127.0.0.1:${address.port}/`;
+    client = await connect({mode: 'remote', token: 'fixture-token', endpoint});
   }
-  if (ref !== undefined) {
+  if (capacity !== undefined) {
+    const request = submissionRef ?? client.newSubmission({nonce: 'read-121-run'});
+    const run = ref === undefined
+      ? await client.start(JSON.parse(await readFile(new URL('./fixtures/read-121.program.json', import.meta.url), 'utf8')),
+        {submissionRef: request})
+      : await client.attach(ref);
+    const status = (await run.wait()).status;
+    assert.equal(status, 'succeeded');
+    const observedRequest = await client.lookupSubmission(request);
+    assert.equal(observedRequest.kind, 'ready');
+    assert.deepEqual(observedRequest.admission.ref, run.ref);
+    const originalAdmission = admissionOriginal(run.ref);
+    const result = run.result('answer');
+    const description = await result.describe();
+    assert.deepEqual(description.columns, [{name: 'id', contract: {type: 'number', nullable: false}}]);
+    if (ref !== undefined) {
+      assert(attemptId);
+      const first = await result.deliveryAttempt(attemptId);
+      const second = await result.deliveryAttempt(attemptId);
+      const lookupCounts = counts();
+      const reader = result.rows();
+      const rows = await Array.fromAsync(reader);
+      const readAttempt = await result.deliveryAttempt(reader.attemptId);
+      const originalAfterRead = await result.deliveryAttempt(attemptId);
+      await writeFile(output, JSON.stringify({pid: process.pid, ref: run.ref, status, request: observedRequest,
+        first, second, originalAdmission, lookupCounts, rows, readAttempt, description,
+        readState: reader.state(), rowsYielded: reader.rowsYielded(), originalAfterRead, counts: counts(),
+        admissions: admissions()}));
+    } else {
+      assert(expected);
+      const reader = capacity === 'rows' ? result.rows() : undefined;
+      let failure: unknown, id = reader?.attemptId;
+      const seen: unknown[] = [];
+      interruptionArmed = true;
+      try {
+        if (reader === undefined) seen.push(...await result.all());
+        else for await (const row of reader) seen.push(row);
+      } catch (cause) {
+        failure = cause;
+        const facts = cause as {attemptId?: string; rowsYielded?: number};
+        id ??= facts.attemptId;
+        assert.equal(facts.attemptId, id);
+        assert.equal(facts.rowsYielded, capacity === 'rows' ? 120 : 0);
+      }
+      assert(id);
+      assert(failure instanceof Error);
+      assert.deepEqual(seen, capacity === 'rows' ? expected.slice(0, 120) : []);
+      if (reader !== undefined) {
+        assert.equal(reader.rowsYielded(), 120);
+        assert.equal(reader.state(), 'prefix');
+      }
+      const observed = await result.deliveryAttempt(id);
+      assert.equal(observed.kind, 'found');
+      assert.equal(observed.record?.state, 'failed');
+      assert.equal(observed.hostReleaseReceipt, null);
+      const before = admissions();
+      assert.equal(before.rows[0]?.grant.max_uses, 1);
+      assert.equal(before.rows[0]?.usage.use_count, 1);
+      const beforeExplanation = counts();
+      const explanation = explainReadFailure(failure);
+      const copiedExplanationAbsent = explainReadFailure({...failure}) === undefined;
+      const formats = (['text', 'html', 'json'] as const).map(format =>
+        ({format, output: formatReadFailure(failure, {format})}));
+      Object.assign(failure, {code: 'Succeeded', rowsYielded: 999, attemptId: 'foreign-read'});
+      const editedExplanation = explainReadFailure(failure);
+      assert.deepEqual(counts(), beforeExplanation, '[check-mutation:read-121-passive]');
+      if (reader !== undefined) await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
+      allow = false;
+      try { await assert.rejects(Array.fromAsync(result.rows())); }
+      finally { allow = true; }
+      assert.deepEqual(counts(), beforeExplanation);
+      assert.deepEqual(admissions(), before);
+      assert.deepEqual(await result.deliveryAttempt(id), observed);
+      assert.equal((await run.status()).status, 'succeeded');
+      const diagnostics = {explanation, copiedExplanationAbsent, formats, editedExplanation,
+        finalExplanation: explainReadFailure(failure)};
+      await writeFile(output, JSON.stringify({pid: process.pid, ref: run.ref, submissionRef: request, attemptId: id,
+        observed, originalAdmission, endpoint: endpoint ?? 'actql:embedded', diagnostics, counts: counts(), admissions: before}));
+    }
+  } else if (ref !== undefined) {
     assert(attemptId);
     const run = await client.attach(ref);
     const result = run.result('answer');
