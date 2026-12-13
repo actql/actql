@@ -14,7 +14,7 @@ import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {after, type TestContext} from 'node:test';
+import type {TestContext} from 'node:test';
 import type {AddressInfo} from 'node:net';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -57,28 +57,34 @@ type ChildProcessFacts = {step: string; pid?: number; exitCode: number | null; s
 type Progress = Partial<ChildProcessFacts> & {step: string; stage: string; code?: unknown};
 type HostInstallation = Readonly<{directory: string; sourceProfilePath: string; effectProfilePath: string;
   authorization: Authorization & Readonly<{hostKey: {keyId: string; privateKey: string | Buffer}}>}>;
+type HostTls = Readonly<{key: string; certificate: string}>;
 export type EmbeddedInput = HostInstallation & Readonly<{program: ProgramInput; requestId: string;
   resultName?: string; transport?: EmbeddedOptions['transport'];
-  hostTls: {keyPath: string; certificatePath: string}; reviewerPrivateKey: string | Buffer}>;
+  hostTls: HostTls; reviewerPrivateKey: string | Buffer}>;
 const salesforceMoon = generatedSalesforce as typeof generatedSalesforce &
   SiteFixtureOptions['salesforceMoon'] & SourcePublish['providerMoon'];
 
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'salesforce-read-compute-effect');
 await mkdir(scratch, {recursive: true});
-const tlsRoot = await mkdtemp(join(scratch, 'tls-'));
-execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-  '-keyout', 'host.key', '-out', 'host.crt', '-days', '1',
-  '-subj', '/CN=localhost',
-  '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
-{cwd: tlsRoot, stdio: 'ignore'});
-const tlsKey = await readFile(join(tlsRoot, 'host.key'));
-const tlsCertificate = await readFile(join(tlsRoot, 'host.crt'));
-setDefaultCACertificates([...getCACertificates('default'),
-  tlsCertificate.toString('utf8')]);
-after(() => process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1'
-  ? console.error(`Read/Compute/Effect TLS custody retained: ${tlsRoot}`)
-  : rm(tlsRoot, {recursive: true, force: true}));
+// Retain the PEM bytes. OpenSSL's files are only needed during generation,
+// and each HTTPS child gets its copy from its test's installation.
+async function createHostTls(): Promise<HostTls> {
+  const directory = await mkdtemp(join(scratch, 'tls-'));
+  try {
+    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+      '-keyout', 'host.key', '-out', 'host.crt', '-days', '1',
+      '-subj', '/CN=localhost',
+      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
+    {cwd: directory, stdio: 'ignore'});
+    return {key: await readFile(join(directory, 'host.key'), 'utf8'),
+      certificate: await readFile(join(directory, 'host.crt'), 'utf8')};
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+}
+const hostTls = await createHostTls();
+setDefaultCACertificates([...getCACertificates('default'), hostTls.certificate]);
 
 const owner = userInfo().username;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
@@ -333,8 +339,7 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
           }
         },
         ...extra})});
-    const server = createServer({key: tlsKey, cert: tlsCertificate},
-      host.handler);
+    const server = createServer({key: hostTls.key, cert: hostTls.certificate}, host.handler);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     let closed = false;
     const close = async () => {
@@ -365,12 +370,12 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
     const path = join(root, `embedded-${requestId}.json`);
     await writeFile(path, JSON.stringify({directory: hostRoot,
       sourceProfilePath, effectProfilePath, program, requestId, resultName, transport,
-      hostTls: {keyPath: join(tlsRoot, 'host.key'), certificatePath: join(tlsRoot, 'host.crt')},
+      hostTls,
       reviewerPrivateKey: pem(reviewerKeys.privateKey),
       authorization: {...checkpointAuthorization(accountConfiguration), sweepPage,
         reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
           principalId: owner, publicKey: pem(reviewerKeys.publicKey)}],
-        reviewReaders: [owner]}} satisfies EmbeddedInput));
+        reviewReaders: [owner]}} satisfies EmbeddedInput), {mode: 0o600});
     const processes: ChildProcessFacts[] = [];
     // Fixture progress is not an Owner receipt. Keep completed-process facts
     // even when a later test step loses its reply or its guard stops the parent.
