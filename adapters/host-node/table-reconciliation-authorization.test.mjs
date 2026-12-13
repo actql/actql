@@ -132,8 +132,13 @@ async function recordedTable(options = {}) {
       }
     }
   };
+  const waitForReconciliation = async run => {
+    await waitForState(run, 'needs_reconciliation').catch(cause => {
+      throw new Error(`${cause.message}; diagnostics ${JSON.stringify(diagnostics)}`, {cause});
+    });
+  };
   await withHost({install: false}, as => as('owner-token'));
-  const ref = await withHost({resumeAfterAnswer: true}, async as => {
+  const ref = await withHost({resumeAfterAnswer: !options.coldApproval}, async as => {
     const client = await as('owner-token');
     const run = await client.startSource(fixture.document, {format: 'json', signal: timeout(),
       submissionRef: client.newSubmission({nonce: 'table-reconciliation'})});
@@ -147,9 +152,8 @@ async function recordedTable(options = {}) {
     const answer = await review.resolveCheckpoints([{checkpoint, decision: 'approved'}],
       {signer: {...signer, authorityScopeCid: run.ref.authorityScopeCid}});
     assert.deepEqual(answer.results.map(result => result.status), ['committed']);
-    await waitForState(run, 'needs_reconciliation').catch(cause => {
-      throw new Error(`${cause.message}; diagnostics ${JSON.stringify(diagnostics)}`, {cause});
-    });
+    if (options.coldApproval) await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+    else await waitForReconciliation(run);
     return run.ref;
   });
   const withRun = action => withHost({}, async as => {
@@ -157,6 +161,7 @@ async function recordedTable(options = {}) {
     assert.deepEqual(run.ref, ref);
     return action(run);
   });
+  if (options.coldApproval) await withRun(waitForReconciliation);
   const sent = await fixture.catalogReceipt();
   assert.deepEqual(await fixture.sentRequests(), [sent.result.request_cid]);
   await assertNoLegacyModelDatabases(root);
@@ -226,7 +231,7 @@ test('Table reconciliation preserves a corrupt saved reply without another Catal
 });
 
 test('Table reconciliation recovers an empty Table without another write', async () => {
-  const table = await recordedTable({empty: true});
+  const table = await recordedTable({empty: true, coldApproval: true});
   await table.withRun(async run => {
     assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), []);
@@ -243,6 +248,20 @@ test('Table reconciliation recovers an empty Table without another write', async
     assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), []);
   });
+  assert.deepEqual(table.lookups, [table.sent.result.request_cid]);
+  await table.assertOriginalSend();
+});
+
+test('Table restores a sparse private input after reopening an approved Run', async () => {
+  const table = await recordedTable({sparse: true, coldApproval: true});
+  const expected = [{k: 1}, {k: 2}, {k: 3}];
+  assert.equal(table.sent.result.row_count, expected.length);
+  for (let reopen = 0; reopen < 2; reopen++) {
+    await table.withRun(async run => {
+      assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), expected);
+    });
+  }
   assert.deepEqual(table.lookups, [table.sent.result.request_cid]);
   await table.assertOriginalSend();
 });
