@@ -92,7 +92,7 @@ pub fn client_begin_journal_fact_write(@run_publication_host.ClientJournalFactGe
 
 pub fn client_begin_node_effect_capture_retirement(@journal.Journal, ClientNodeEffectCaptureRetirement, FixedArray[@run_publication.CapturedEffectSourceArtifact], ClientNodeEffectPublicationCapture?, FixedArray[ClientNodeEffectDependencyPayload], ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals, ((NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Unit) -> Unit) -> ClientNodeEffectCaptureRetirement
 
-pub fn client_begin_node_source_capture_retirement(ClientNodeSourceCaptureCleanup, String, Bool, Bool, FixedArray[SourceCaptureLogicalHolding], FixedArray[SourceCaptureHolding], (Int64) -> Bool) -> Result[ClientNodeSourceCaptureRetirement?, @journal.HostError]
+pub fn client_begin_node_source_capture_retirement(ClientNodeSourceCaptureCleanup, String, Bool, Bool, FixedArray[SourceCaptureLogicalHolding], FixedArray[SourceCaptureHolding], (Int64) -> Bool) -> Result[(ClientNodeSourceCaptureRetirement, Bool)?, @journal.HostError]
 
 pub fn client_bind_journal_fact_generation(@run_publication_host.ClientJournalPhysicalConnection) -> @run_publication_host.ClientJournalFactGeneration
 
@@ -240,6 +240,8 @@ pub fn client_commit_node_resumed_effect_publication(ClientNodeRetainedEffectPub
 
 pub fn client_commit_recovered_node_direct_model_stop(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, ClientNodeStoppedModelSettlement?, @run_publication_host.ClientLocalNodeModelJournalOriginal, FixedArray[ClientNodeRecoveredModelScope], String, (Int64) -> Bool, () -> Unit, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[Bool, @journal.HostError]
 
+pub fn client_complete_node_source_capture_retirement(ClientNodeSourceCaptureRetirement) -> Result[Unit, @journal.HostError]
+
 pub fn client_confirm_node_content_evidence_store(Bool, Bytes, Bytes?, Bool) -> Result[Unit, @journal.HostError]
 
 pub fn client_confirm_node_effect_source_payload(ClientNodeValuesResultPayload, Bytes, Int32, FixedArray[Double], Int32, String) -> Result[Unit, ClientNodeValuesResultPayloadIssue]
@@ -322,7 +324,7 @@ pub fn client_finish_node_model_resource_cut(ClientNodeModelCutMatch, ClientNode
 
 pub fn client_finish_node_model_resume_stop(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, @checkpoint_runtime.ModelInvocationGrant, String, ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
 
-pub fn client_finish_node_source_capture_retirement(ClientNodeSourceCaptureRetirement, FixedArray[SourceCaptureLogicalHolding]) -> Result[Unit, @journal.HostError]
+pub fn client_finish_node_source_capture_retirement(ClientNodeSourceCaptureRetirement, FixedArray[SourceCaptureLogicalHolding]) -> Result[ClientNodeSourceCaptureRetirement, @journal.HostError]
 
 pub fn client_fund_node_effect_capture_construction(Int32, Int32, (Int64) -> Bool) -> Bool
 

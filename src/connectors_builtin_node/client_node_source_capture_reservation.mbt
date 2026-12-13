@@ -3,6 +3,7 @@ priv enum SourceCaptureReservationState {
   SourceCapturePreparing
   SourceCaptureRetained
   SourceCaptureRetiring
+  SourceCaptureCapacityReturned
 }
 
 ///|
@@ -130,6 +131,7 @@ fn SourceCaptureReservation::encode(self : Self) -> Bytes {
     SourceCapturePreparing => b'\x00'
     SourceCaptureRetained => b'\x01'
     SourceCaptureRetiring => b'\x02'
+    SourceCaptureCapacityReturned => b'\x03'
   }
   Bytes::from_array([
     self.objects.to_byte(),
@@ -169,6 +171,7 @@ fn SourceCaptureReservation::decode(body : Bytes) -> Self? {
     b'\x00' => SourceCapturePreparing
     b'\x01' => SourceCaptureRetained
     b'\x02' => SourceCaptureRetiring
+    b'\x03' => SourceCaptureCapacityReturned
     _ => return None
   }
   Some({ objects, bytes, state, holdings_digest: body[9:].to_owned(), })
@@ -1621,6 +1624,28 @@ fn source_capture_uncommitted_suffix(
 }
 
 ///|
+fn source_capture_cleanup_roster_matches(
+  reservation : SourceCaptureReservation,
+  run_id : String,
+  ledger : FixedArray[SourceCaptureLogicalHolding],
+  held : FixedArray[SourceCaptureHolding],
+) -> Bool {
+  if reservation.state is SourceCaptureCapacityReturned {
+    // The final ledger is the last file to go. Its absence can only be
+    // accepted after the Write that returned capacity.
+    held.is_empty() &&
+    (
+      ledger.is_empty() ||
+      source_capture_logical_digest(run_id, ledger) ==
+      Some(reservation.holdings_digest)
+    )
+  } else {
+    source_capture_logical_digest(run_id, ledger) ==
+    Some(reservation.holdings_digest)
+  }
+}
+
+///|
 #export_name("clientInspectNodeSourceCaptureCleanup")
 pub fn client_inspect_node_source_capture_cleanup(
   cleanup : ClientNodeSourceCaptureCleanup,
@@ -1646,6 +1671,17 @@ pub fn client_inspect_node_source_capture_cleanup(
         selected.point.body,
       ) else {
       return Err(unavailable)
+    }
+    if selected.reservation.state is SourceCaptureCapacityReturned {
+      guard source_capture_cleanup_roster_matches(
+        selected.reservation,
+        selected.target.key,
+        ledger,
+        held,
+      ) else {
+        return Err(unavailable)
+      }
+      return Ok((None, false))
     }
     let empty = selected.reservation.state is SourceCapturePreparing &&
       selected.reservation.holdings_digest == empty_source_capture_roster_digest
@@ -1697,7 +1733,7 @@ pub fn client_begin_node_source_capture_retirement(
   ledger : FixedArray[SourceCaptureLogicalHolding],
   held : FixedArray[SourceCaptureHolding],
   fund : (Int64) -> Bool,
-) -> Result[ClientNodeSourceCaptureRetirement?, @node_journal.HostError] {
+) -> Result[(ClientNodeSourceCaptureRetirement, Bool)?, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
   )
@@ -1757,12 +1793,13 @@ pub fn client_begin_node_source_capture_retirement(
   .bind(result => result)
   .bind(candidate => {
     guard candidate is Some(original) else { return Ok(None) }
-    guard source_capture_logical_digest(run_id, ledger) ==
-      Some(reservation.holdings_digest) else {
+    guard source_capture_cleanup_roster_matches(
+      reservation, run_id, ledger, held,
+    ) else {
       return Err(unavailable)
     }
     let selected = match reservation.state {
-      SourceCaptureRetiring => Ok(before)
+      SourceCaptureRetiring | SourceCaptureCapacityReturned => Ok(before)
       SourceCaptureRetained | SourceCapturePreparing => {
         guard source_capture_inventory(run_id, held, fund) is Some(inventory) &&
           reservation.same_inventory(inventory) &&
@@ -1788,7 +1825,12 @@ pub fn client_begin_node_source_capture_retirement(
       }
     }
     selected.map(point => {
-      Some({ journal, target, original, point, reservation, ledger, current, })
+      Some(
+        (
+          { journal, target, original, point, reservation, ledger, current, },
+          reservation.state is SourceCaptureCapacityReturned,
+        ),
+      )
     })
   })
 }
@@ -1856,7 +1898,9 @@ pub fn client_check_node_source_capture_retirement_object(
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
   )
-  guard @publication.valid_contract_cid(holding.object_cid) &&
+  guard SourceCaptureReservation::decode(selected.point.body) is Some(point) &&
+    point.state is SourceCaptureRetiring &&
+    @publication.valid_contract_cid(holding.object_cid) &&
     selected.ledger.any(original => {
       original.source_holding_cid == holding.holding_cid &&
       original.source_semantic_cid == holding.semantic_cid
@@ -1905,13 +1949,13 @@ pub fn client_check_node_source_capture_retirement_object(
 
 ///|
 /// The physical owner supplies the exact logical holdings whose unlink and
-/// directory sync completed. Remove the corresponding reservation and return
-/// its usage in one Write. An uncertain ACK never authorizes a second debit.
+/// directory sync completed. In one Write return its usage and advance the
+/// existing record so recovery can finish the auxiliary files.
 #export_name("clientFinishNodeSourceCaptureRetirement")
 pub fn client_finish_node_source_capture_retirement(
   selected : ClientNodeSourceCaptureRetirement,
   removed : FixedArray[SourceCaptureLogicalHolding],
-) -> Result[Unit, @node_journal.HostError] {
+) -> Result[ClientNodeSourceCaptureRetirement, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
   )
@@ -1927,6 +1971,46 @@ pub fn client_finish_node_source_capture_retirement(
     is Some(digest) &&
     digest == selected.reservation.holdings_digest else {
     return Err(unavailable)
+  }
+  let reservation = { ..point, state: SourceCaptureCapacityReturned, }
+  guard replace_source_capture_state(
+      selected.target,
+      selected.point,
+      reservation,
+    )
+    is Some(plan) &&
+    plan.exact_replacement is Some(next) else {
+    return Err(unavailable)
+  }
+  commit_source_capture_plan(selected.journal, selected.current, rows => {
+    guard source_capture_retirement_is_current(
+        delivery_read_loan(rows),
+        selected.original,
+        selected.current,
+      ) &&
+      release_original_model_state_capacity(
+        rows,
+        @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
+        reservation.bytes.to_int64(),
+        reservation.objects.to_int64(),
+      ) else {
+      return Err(@model.ForeignOriginal)
+    }
+    Ok(plan)
+  }).map(_ => {
+    ..selected,
+    point: { revision: next.revision, body: next.body, },
+    reservation,
+  })
+}
+
+///|
+#export_name("clientCompleteNodeSourceCaptureRetirement")
+pub fn client_complete_node_source_capture_retirement(
+  selected : ClientNodeSourceCaptureRetirement,
+) -> Result[Unit, @node_journal.HostError] {
+  guard selected.reservation.state is SourceCaptureCapacityReturned else {
+    return Err(node_publication_coded_error("SourceCaptureCustodyUnavailable"))
   }
   remove_source_capture_reservation(selected)
 }
@@ -1952,11 +2036,14 @@ fn remove_source_capture_reservation(
           selected.target.key,
           selected.point,
         ) &&
-        release_original_model_state_capacity(
-          rows,
-          @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
-          selected.reservation.bytes.to_int64(),
-          selected.reservation.objects.to_int64(),
+        (
+          selected.reservation.state is SourceCaptureCapacityReturned ||
+          release_original_model_state_capacity(
+            rows,
+            @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
+            selected.reservation.bytes.to_int64(),
+            selected.reservation.objects.to_int64(),
+          )
         ) else {
         @node_journal.abort_write(unavailable)
         return
