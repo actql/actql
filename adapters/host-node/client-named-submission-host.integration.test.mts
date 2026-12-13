@@ -38,10 +38,11 @@ for (const loseReply of [false, true]) {
     assert.equal(second.computes, 0);
     assert.equal(first.unknown, loseReply);
     assert.equal(second.unknown, false);
-    const db = new DatabaseSync(join(scratch.path, 'host/requests/client-requests.sqlite3'), {readOnly: true});
+    const db = new DatabaseSync(join(scratch.path, 'host/state/client.sqlite3'), {readOnly: true});
     try {
-      for (const table of ['client_requests', 'client_submitted_intents', 'client_submission_names']) {
-        assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 1);
+      const count = db.prepare('SELECT COUNT(*) AS n FROM actql_records WHERE namespace = ?');
+      for (const namespace of ['client_runs', 'client_submitted_intents', 'client_submission_names']) {
+        assert.equal(count.get(namespace)!.n, 1);
       }
     } finally {db.close();}
     scratch.passed();
