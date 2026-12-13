@@ -598,6 +598,8 @@ pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @
 
 pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[@journal.HostOperationOutcome]
 
+pub fn client_node_read_static_explanation(Double, Double, Double, () -> @js_async.Promise[StaticExplanationJsValue], () -> Unit, StaticExplanationJsValue, () -> Bool, (StaticExplanationJsValue) -> @js_async.Promise[StaticExplanationJsValue], (String) -> @js_async.Promise[StaticExplanationJsValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
+
 pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> @journal.HostOperationOutcome
 
 pub fn client_node_recorded_effect_can_publish(ClientNodeRecordedEffectReceipts) -> Bool
@@ -9875,6 +9877,8 @@ pub(all) struct SourceCaptureLogicalHolding {
   source_holding_cid : String
   source_semantic_cid : String
 }
+
+type StaticExplanationJsValue
 
 type StrategyHostManagedResultImport
 

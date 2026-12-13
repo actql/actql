@@ -11,7 +11,8 @@ import {connect} from '../../packages/sdk/index.mjs';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
-import {installClientStaticEffectExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
+import {installClientStaticEffectExplanation as installExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
+import {clientNodeReadStaticExplanation} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 import {installNodeClientProgramPreparation} from './client-program-preparation.mjs';
 import {validClientBody, prepareClientHostRequest} from '../../packages/client-wire/index.mjs';
@@ -36,6 +37,8 @@ const profile = mode => ({version: 'actql-client-host/0.1', mode, owner: mode,
 const connection = {mode: 'local', owner: 'local', consentRefs: [], runners: []};
 const request = {connection, kind: 'program', input: {stages: []}, parameters: null,
   maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64};
+const installClientStaticEffectExplanation = ports =>
+  installExplanation({...ports, read: clientNodeReadStaticExplanation});
 
 async function staticExplanationFixture() {
   const {effectfulStaticPlan: plan} = await import('../../scripts/fixtures/effectful-static-plan-vectors.mjs');
