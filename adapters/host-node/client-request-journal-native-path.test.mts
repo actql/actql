@@ -22,27 +22,25 @@ function fileURLToPathForBuild() {
 }
 
 test('selected native paths retain the real ancestor-link Journal and cold-copy meaning', async () => {
-  const {openClientRequestJournal,observeOriginalClientRequestJournalCustody} =
-    await import('./client-request-journal.mjs');
+  const {connectEmbeddedLocal} = await import('./embedded-local.mjs');
   const {inspectSqliteSnapshot} = await import('../host-common/sqlite-format-inspection.mjs');
   const scratch=await createOwnedScratch({parent:fileURLToPathForBuild(),
     prefix:'journal-native-link-',label:'same original linked Journal path diagnostic'});
   const target=join(scratch.path,'target'),alias=join(scratch.path,'alias');
   mkdirSync(target);
   symlinkSync(target,alias,'dir');
-  const directory=join(alias,'requests');
-  let journal=openClientRequestJournal(directory,{primaryCurrent(){}});
-  journal.close();
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed,true);
-  const path=join(directory,'client-requests.sqlite3');
-  assert.equal(realpathSync(path),join(realpathSync(target),'requests','client-requests.sqlite3'));
+  const directory=join(alias,'host');
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  await (await open()).close();
+  const path=join(directory,'state','client.sqlite3');
+  assert.equal(realpathSync(path),join(realpathSync(target),'host','state','client.sqlite3'));
   const before=readFileSync(path);
   const count = inspectSqliteSnapshot(path, db =>
     db.prepare('SELECT count(*) AS n FROM sqlite_master').get()?.n, {assertCurrent() {}});
   assert(typeof count === 'number' && count > 0);
   assert.deepEqual(readFileSync(path),before);
-  journal=openClientRequestJournal(directory,{primaryCurrent(){}});
-  journal.close();
-  assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed,true);
+  const reopened = await open();
+  await reopened.close();
+  assert.equal(realpathSync(path),join(realpathSync(target),'host','state','client.sqlite3'));
   scratch.passed();
 });

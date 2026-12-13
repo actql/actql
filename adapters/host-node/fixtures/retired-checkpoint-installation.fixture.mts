@@ -11,7 +11,7 @@ import {openContinuationEvidence} from './retired-continuation-evidence.fixture.
 import {openSqliteCheckpointJournal} from '../sqlite-checkpoint-journal.mjs';
 import {loadCheckpointRuntime} from '../checkpoint-runtime.mjs';
 import {createCheckpointModelCustody} from '../client-checkpoint-model-custody.mjs';
-import {bindInstalledModelAuthorization} from '../client-checkpoint-model-authorization.mjs';
+import {installedModelCheckpointDeferral, openInstalledModelAuthorization} from '../client-checkpoint-model-authorization.mjs';
 import {createHeldCheckpointDeferrals} from '../client-checkpoint-held-deferral.mjs';
 import {createCheckpointHeldIndex, createCheckpointHeldRecovery} from '../client-checkpoint-held-recovery.mjs';
 import {retainInstalledHostInitializationFailure} from '../installed-host-cleanup.mjs';
@@ -1585,5 +1585,67 @@ export function createCheckpointAcquisitionAccess({admittedReads, journal}: Acqu
         }});
     },
 
+  };
+}
+
+type StandaloneModelJournal = Pick<Journal, 'persistCheckpoint' | 'submitResolution'>;
+type ModelCheckpointPort = StandaloneModelJournal & Readonly<{
+  modelParentResume?: Readonly<{claim: Readonly<{runId: string}>; checkpointCid: string}>;
+  attachModelCallSetCheckpoint?: Journal['attachModelCallSetCheckpoint'];
+}>;
+type GateOptions = NonNullable<Parameters<typeof createLocalAuthorizationGate>[0]>;
+type ModelApproval = Parameters<typeof installedModelCheckpointDeferral>[1];
+type ModelAuthorization = ModelApproval & Readonly<{
+  journalPort?: ModelCheckpointPort; attachImmediate?: boolean;
+}>;
+type StandaloneModelInstallation = Readonly<{
+  account: Pick<GateOptions, 'accountConfig' | 'accountConstruction' | 'accountConfiguration' |
+    'decisionBudget' | 'decisionTimeoutMs' | 'decide' | 'answeringAuthorities'>;
+  gate: Pick<Gate, 'configurationCid' | 'contextCid'>;
+  principal: string;
+  contractControl: Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'admitRunEvidence'>;
+  evidence: Pick<Evidence, 'reference' | 'hold'>;
+  journal: ModelCheckpointPort;
+  authorities: NonNullable<Deferral['authorities']>;
+  binding: Deferral['binding'];
+  maxReviewBytes: number;
+  checkpointTtlMs: number;
+  now(): number;
+}>;
+
+// Model activation owns its fixed approval subject independently of the
+// installed Journal and the physical custody of its review and continuation.
+function bindInstalledModelAuthorization({account, gate, principal, contractControl, evidence,
+  journal, authorities, binding, maxReviewBytes, checkpointTtlMs, now}: StandaloneModelInstallation) {
+  return async function modelAuthorization(inputs: ModelAuthorization) {
+    const {runId, runDefinitionCid, unitId, scopeCid, tuple,
+    declaredResults, modelCallSet, reviewWire, continuationWire, beforeDefer,
+      journalPort = journal, attachImmediate = false} = inputs;
+    if (!IDENTIFIER.test(runId ?? '') || typeof unitId !== 'string' || unitId.length === 0 ||
+        typeof runDefinitionCid !== 'string' || typeof scopeCid !== 'string' ||
+        tuple?.operation !== 'infer' || typeof tuple.connection !== 'string' ||
+        typeof tuple.resource !== 'string' || !Array.isArray(declaredResults) ||
+        typeof reviewWire !== 'string' || typeof continuationWire !== 'string' ||
+        typeof beforeDefer !== 'function' || typeof attachImmediate !== 'boolean' ||
+        modelCallSet === null || typeof modelCallSet !== 'object') {
+      fail('InvalidInstalledModelContinuation');
+    }
+    if (attachImmediate && journalPort !== journal &&
+        (!Object.hasOwn(journalPort, 'modelParentResume') ||
+         journalPort.modelParentResume?.claim?.runId !== runId ||
+         typeof journalPort.modelParentResume?.checkpointCid !== 'string' ||
+         !Object.hasOwn(journalPort, 'attachModelCallSetCheckpoint') ||
+         typeof journalPort.attachModelCallSetCheckpoint !== 'function' ||
+         journalPort.attachModelCallSetCheckpoint === journal.attachModelCallSetCheckpoint)) {
+      fail('ModelImmediateCheckpointChainingUnsupported');
+    }
+    const port = !attachImmediate ? journalPort : {...journalPort,
+      persistCheckpoint: (checkpoint: Parameters<Journal['attachModelCallSetCheckpoint']>[0]) => journalPort.attachModelCallSetCheckpoint!(checkpoint)};
+    const deferral = installedModelCheckpointDeferral({contractControl, evidence, authorities,
+      binding, maxReviewBytes, checkpointTtlMs, now}, {...inputs, declaredResults: Object.freeze([...declaredResults])},
+      port as StandaloneModelJournal & Deferral['journal']);
+    return openInstalledModelAuthorization({gate, principal,
+      account: {...account, answeringAuthorities: account.answeringAuthorities ?? authorities.map(item => item.reviewerId)}},
+      {scopeCid, tuple: {connection: tuple.connection, resource: tuple.resource, operation: 'infer'}}, deferral);
   };
 }
