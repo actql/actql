@@ -593,7 +593,8 @@ fn persist_native_result_rows(
     match next {
       Ok(Some(_)) =>
         if staging is Some(staged) &&
-          append_mirrored_result_batch(output, staged, cancellation) is Err(issue) {
+          append_mirrored_result_batch(output, staged, cancellation)
+          is Err(issue) {
           output.cancel()
           return Err(issue)
         }

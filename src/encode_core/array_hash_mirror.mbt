@@ -60,7 +60,9 @@ pub fn check_array_hash_mirror(
   let bytes = physical.max_bytes - physical.remaining_bytes
   let nodes = physical.max_nodes - physical.remaining_nodes
   if bytes > logical.max_bytes - mirror.prefix_bytes {
-    let admitted = logical.max_bytes - mirror.prefix_bytes - logical.remaining_bytes
+    let admitted = logical.max_bytes -
+      mirror.prefix_bytes -
+      logical.remaining_bytes
     fail_output_bytes(logical, bytes - admitted)
   }
   if nodes > logical.max_nodes - mirror.prefix_nodes ||
