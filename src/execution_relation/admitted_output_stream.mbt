@@ -273,7 +273,9 @@ fn emit_output_stream_row(
     stream.capture_value_measurement
   try {
     @encode.begin_object(stream.writer)
-    for (name, column) in stream.order.columns {
+    for key in stream.order.columns {
+      let name = key.name()
+      let column = key.column()
       guard read(column) is Some(cell) else { continue }
       @encode.key(stream.writer, name)
       let before = if measured {

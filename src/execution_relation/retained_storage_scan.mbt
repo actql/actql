@@ -173,7 +173,9 @@ pub fn append_retained_storage_scan_values(
       try {
         if scan.logical_writer is Some(writer) {
           @encode.begin_object(writer)
-          for (name, column) in scan.stream.order.columns {
+          for key in scan.stream.order.columns {
+            let name = key.name()
+            let column = key.column()
             @encode.key(writer, name)
             @admitted.emit_checked_wire_value(values[column], writer)
           }

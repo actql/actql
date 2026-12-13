@@ -32,12 +32,18 @@ test "row wire preparation preserves independent work and shift steps across qua
     // then the completion frame. Logical work remains 2 + 1 + 1 + 1.
     assert_eq(steps, 16)
     let order = finish_row_wire_order(cursor).unwrap()
-    assert_eq(order.columns, [("a", 1), ("b", 0)])
+    assert_eq(order.columns.map(key => (key.name(), key.column())), [
+      ("a", 1),
+      ("b", 0),
+    ])
     assert_eq(order.work, 5)
     assert_true(finish_row_wire_order(cursor) is Err(InvalidLayout))
     assert_true(cursor.names is None && cursor.columns.is_empty())
     names[0] = "changed"
-    assert_eq(order.columns, [("a", 1), ("b", 0)])
+    assert_eq(order.columns.map(key => (key.name(), key.column())), [
+      ("a", 1),
+      ("b", 0),
+    ])
   }
 }
 
@@ -59,7 +65,10 @@ test "row wire preparation yields within Unicode charging and common-prefix comp
     assert_true(steps > 3000)
     // 2 entries + 1 comparison + twice (1024 ASCII + 4 emoji + 1 suffix).
     assert_eq(order.work, 2061)
-    assert_eq(order.columns, [(prefix + "a", 1), (prefix + "b", 0)])
+    assert_eq(order.columns.map(key => (key.name(), key.column())), [
+      (prefix + "a", 1),
+      (prefix + "b", 0),
+    ])
   }
   let short = start_row_wire_order([prefix + "b", prefix + "a"], 2, 2060).unwrap()
   let mut refused = false

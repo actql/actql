@@ -81,7 +81,7 @@ fn completed_export_progress_cell(
   IndexedRows::read_cell(
     stream.rows,
     stream.row,
-    stream.order.columns[cursor.column].1,
+    stream.order.columns[cursor.column].column(),
   )
 }
 
@@ -161,7 +161,7 @@ fn advance_completed_export_row_frame(
             return Err(Admission(CaptureLimit))
           }
           cursor.phase = MeasureName({
-            frames: [SteppedTextNext(stream.order.columns[cursor.column].0, 0)],
+            frames: [SteppedTextNext(stream.order.columns[cursor.column].name(), 0)],
             workspace: cursor.workspace,
             workspace_failed: false,
           })
@@ -174,7 +174,7 @@ fn advance_completed_export_row_frame(
           SteppedMeasureComplete => {
             clear_stepped_measure(measure)
             if cursor.phase is MeasureName(_) {
-              let column = stream.order.columns[cursor.column].1
+              let column = stream.order.columns[cursor.column].column()
               if !IndexedRows::cell_present(stream.rows, stream.row, column) {
                 if !charge_node(stream.budget, 2) {
                   return Err(Admission(CaptureLimit))
@@ -219,7 +219,7 @@ fn advance_completed_export_row_frame(
             !reserve_slots(references.workspace, 1) {
             return Err(Admission(InvalidCheckedRow))
           }
-          let column = stream.order.columns[cursor.column].1
+          let column = stream.order.columns[cursor.column].column()
           references.rows[stream.row][column].push(Some(reference))
         }
         match advance_stepped_runtime_wire(wire) {
@@ -239,7 +239,7 @@ fn advance_completed_export_row_frame(
               cursor.full_wire_bound.to_int64() +
               bytes.to_int64() +
               4L +
-              6L * stream.order.columns[column].0.length().to_int64(),
+              6L * stream.order.columns[column].name().length().to_int64(),
             ).to_int()
             if bytes > 2147483647 - stream.column_bytes[column] ||
               nodes > 2147483647 - stream.column_nodes[column] {
@@ -292,7 +292,9 @@ fn advance_completed_export_row_frame(
             Complete
           }
         } else {
-          let (name, column) = stream.order.columns[cursor.column]
+          let key = stream.order.columns[cursor.column]
+          let name = key.name()
+          let column = key.column()
           if !IndexedRows::cell_present(stream.rows, stream.row, column) {
             cursor.column += 1
           } else if name.length() > 64 {
@@ -304,7 +306,7 @@ fn advance_completed_export_row_frame(
               logical,
             )
           } else {
-            @encode.ordered_key(writer, name)
+            @encode.ordered_prepared_key(writer, key)
             let wire = match
               begin_completed_export_cell_wire(stream, cursor, writer) {
               Ok(wire) => wire
@@ -373,7 +375,7 @@ fn completed_export_row_writer_capacity(
   for index, field in stream.order.columns {
     earlier += stream.column_max_value_bytes[index].to_int64() +
       4L +
-      6L * field.0.length().to_int64()
+      6L * field.name().length().to_int64()
     if earlier >= max_buffer {
       break
     }
@@ -479,7 +481,7 @@ fn completed_export_payload_fragment_bound(
       if cursor.column == stream.order.columns.length() {
         1 // closing object
       } else {
-        let name = stream.order.columns[cursor.column].0
+        let name = stream.order.columns[cursor.column].name()
         // A short ordered key plus the possible opening Text quote. Long
         // keys retain their existing incremental cursor instead.
         6 * Int32::min(64, name.length()) + 5

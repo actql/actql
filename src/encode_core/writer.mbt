@@ -729,6 +729,85 @@ pub fn bool_value(w : Writer, value : Bool) -> Unit raise EncodeFailure {
 }
 
 ///|
+fn hash_ascii_word(
+  w : Writer,
+  h : @sha256.Hasher,
+  word : UInt64,
+  size : Int32,
+) -> Unit raise EncodeFailure {
+  @sha256.update_ascii_word(h, word, size) catch {
+    @sha256.ClosedHasher => fail(w, ClosedWriter)
+    @sha256.MessageTooLong => fail(w, OutputLimit)
+    @sha256.InvalidAsciiRange => fail(w, InvalidUnicode)
+  }
+}
+
+///|
+// Small signed integers use the same plain decimal spelling in every sink.
+// The low byte holds the first character. No temporary string is retained.
+fn short_integer(w : Writer, integer : Int32) -> Unit raise EncodeFailure {
+  let magnitude = Int32::abs(integer)
+  let digits = if magnitude < 10 {
+    1
+  } else if magnitude < 100 {
+    2
+  } else if magnitude < 1000 {
+    3
+  } else if magnitude < 10000 {
+    4
+  } else if magnitude < 100000 {
+    5
+  } else {
+    6
+  }
+  let size = digits + (if integer < 0 { 1 } else { 0 })
+  if size > w.remaining_bytes {
+    fail_output_bytes(w, size)
+  }
+  if w.output is MeasureOutput {
+    w.remaining_bytes -= size
+    return
+  }
+  let mut left = magnitude
+  let mut word = 0UL
+  for _ in 0..<digits {
+    word = (word << 8) | (48 + left % 10).to_uint64()
+    left = left / 10
+  }
+  if integer < 0 {
+    word = (word << 8) | 45UL
+  }
+  emit_ascii_word(w, word, size)
+}
+
+///|
+fn emit_ascii_word(
+  w : Writer,
+  word : UInt64,
+  size : Int32,
+) -> Unit raise EncodeFailure {
+  if size > w.remaining_bytes {
+    fail_output_bytes(w, size)
+  }
+  reserve_buffer(w, size)
+  w.remaining_bytes -= size
+  match w.output {
+    HashOutput(hash) => hash_ascii_word(w, hash, word, size)
+    BufferedHashOutput(buffer) => {
+      hash_ascii_word(w, buffer.hash, word, size)
+      if buffer.text is Some(text) {
+        let mut word = word
+        for _ in 0..<size {
+          text.write_char((word & 0xffUL).to_int().unsafe_to_char())
+          word = word >> 8
+        }
+      }
+    }
+    _ => fail(w, InvalidStructure)
+  }
+}
+
+///|
 /// Finite binary64 spelling only; NaN, infinities and negative zero are rejected.
 pub fn number_value(w : Writer, value : Double) -> Unit raise EncodeFailure {
   active(w)
@@ -741,30 +820,16 @@ pub fn number_value(w : Writer, value : Double) -> Unit raise EncodeFailure {
     fail(w, InvalidNumber)
   }
   value_start(w)
-  if w.output is MeasureOutput && value >= -999999.0 && value <= 999999.0 {
+  if (
+      w.output is MeasureOutput ||
+      w.output is HashOutput(_) ||
+      w.output is BufferedHashOutput(_)
+    ) &&
+    value >= -999999.0 &&
+    value <= 999999.0 {
     let integer = value.to_int()
     if integer.to_double() == value {
-      // In this range the canonical spelling is plain signed decimal.
-      // Measuring needs its length without allocating the spelling.
-      let magnitude = Int32::abs(integer)
-      let digits = if magnitude < 10 {
-        1
-      } else if magnitude < 100 {
-        2
-      } else if magnitude < 1000 {
-        3
-      } else if magnitude < 10000 {
-        4
-      } else if magnitude < 100000 {
-        5
-      } else {
-        6
-      }
-      let bytes = digits + (if integer < 0 { 1 } else { 0 })
-      if bytes > w.remaining_bytes {
-        fail_output_bytes(w, bytes)
-      }
-      w.remaining_bytes -= bytes
+      short_integer(w, integer)
       return
     }
   }
@@ -1010,6 +1075,11 @@ pub fn start_ordered_key(
 ///|
 fn finish_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
   ascii(w, "\":")
+  complete_ordered_key(w, name)
+}
+
+///|
+fn complete_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
   let index = w.frames.length() - 1
   guard index >= 0 && w.frames[index] is OrderedObjectKey(_, fields) else {
     fail(w, InvalidStructure)

@@ -38,7 +38,9 @@ pub fn supplied_relation_read_row_wire(
       limits.max_depth,
     )
     @encode.begin_object(writer)
-    for (name, column) in order.columns {
+    for key in order.columns {
+      let name = key.name()
+      let column = key.column()
       if !IndexedRows::cell_present(table, row, column) {
         continue
       }

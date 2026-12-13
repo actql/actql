@@ -147,6 +147,39 @@ test "node depth and numeric validity apply before successful finish" {
 }
 
 ///|
+test "small integer hashing and buffering preserve the canonical spelling and limits" {
+  for
+    value in [
+      -1000000.0, -999999.0, -100001.0, -1000.0, -9.0, 0.0, 1.0, 9.0, 10.0, 100.0,
+      1001.0, 100000.0, 999999.0, 1000000.0, 999999.5, 0.125,
+    ] {
+    let expected = value.to_string()
+    let size = expected.length()
+    let hash = "sha256:" + @sha256.text_hex(expected).unwrap()
+    let stream = buffered_hashing_writer(size, 1, 1, size)
+    number_value(stream, value)
+    assert_eq(drain_hash_output(stream), expected)
+    assert_eq("sha256:" + finish_hash(stream), hash)
+    let identity = hashing_writer(size, 1, 1)
+    number_value(identity, value)
+    assert_eq("sha256:" + finish_hash(identity), hash)
+    let measure = measuring_writer(size, 1, 1)
+    number_value(measure, value)
+    assert_eq(finish_measurement_usage(measure).0, size)
+    if size > 1 {
+      let narrow = buffered_hashing_writer(size, 1, 1, size - 1)
+      let refused = try number_value(narrow, value) catch {
+        OutputLimit => true
+        _ => false
+      } noraise {
+        _ => false
+      }
+      assert_true(refused)
+    }
+  }
+}
+
+///|
 test "decimal text is written as the same JSON number" {
   for
     text in [

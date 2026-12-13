@@ -230,7 +230,7 @@ pub fn start_completed_relation_identity_scan(
 ///|
 fn identity_scan_cell(value : CompletedRelationIdentityScan) -> Value {
   let stream = value.stream.unwrap()
-  let column = stream.order.columns[value.column].1
+  let column = stream.order.columns[value.column].column()
   IndexedRows::read_cell(stream.rows, stream.row, column)
 }
 
@@ -391,7 +391,7 @@ fn advance_identity_scan_frame(
           value.phase = BeginRow
           return Ok(())
         }
-        let name = stream.order.columns[value.column].0
+        let name = stream.order.columns[value.column].name()
         if !reserve_slots(value.workspace, 1) {
           return Err(Admission(CaptureLimit))
         }
@@ -409,7 +409,7 @@ fn advance_identity_scan_frame(
           SteppedMeasureComplete => {
             clear_stepped_measure(cursor)
             if value.phase is MeasureName(_) {
-              let column = stream.order.columns[value.column].1
+              let column = stream.order.columns[value.column].column()
               if !IndexedRows::cell_present(stream.rows, stream.row, column) {
                 if !charge_node(stream.budget, 2) {
                   return Err(Admission(CaptureLimit))
@@ -449,7 +449,7 @@ fn advance_identity_scan_frame(
             !reserve_slots(references.workspace, 1) {
             return Err(Admission(InvalidCheckedRow))
           }
-          let column = stream.order.columns[value.column].1
+          let column = stream.order.columns[value.column].column()
           references.rows[stream.row][column].push(Some(reference))
         }
         if advance_identity_wire(cursor) {
@@ -476,7 +476,7 @@ fn advance_identity_scan_frame(
           if cell is Null || cell is Captured(@admitted.Null) {
             stream.column_null_rows[column] += 1
           }
-          let name = stream.order.columns[column].0
+          let name = stream.order.columns[column].name()
           if name.length() > 64 {
             if !reserve_slots(value.workspace, 1) {
               return Err(Admission(CaptureLimit))
@@ -500,7 +500,7 @@ fn advance_identity_scan_frame(
       EmitPayload(cursor) =>
         if advance_identity_wire(cursor) {
           if stream.logical_writer is Some(writer) {
-            let name = stream.order.columns[value.column].0
+            let name = stream.order.columns[value.column].name()
             if name.length() > 64 {
               if !reserve_slots(value.workspace, 1) {
                 return Err(Admission(CaptureLimit))

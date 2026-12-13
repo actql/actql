@@ -180,6 +180,33 @@ pub fn update_byte(h : Hasher, byte : Byte) -> Unit raise HashFailure {
 }
 
 ///|
+/// Absorb up to eight ASCII bytes, starting at the low byte of the word.
+pub fn update_ascii_word(
+  h : Hasher,
+  word : UInt64,
+  count : Int32,
+) -> Unit raise HashFailure {
+  if h.closed {
+    raise ClosedHasher
+  }
+  if count < 0 || count > 8 {
+    h.closed = true
+    raise InvalidAsciiRange
+  }
+  admit_length(h, count.to_uint64())
+  let mut remaining = word
+  for _ in 0..<count {
+    let byte = (remaining & 0xffUL).to_byte()
+    if byte >= 0x80 {
+      h.closed = true
+      raise InvalidAsciiRange
+    }
+    append(h, byte)
+    remaining = remaining >> 8
+  }
+}
+
+///|
 /// Adds a checked ASCII span with one length admission. The UTF-16 code units
 /// are the UTF-8 bytes only when every unit is ASCII. A malformed span closes
 /// the hasher so a partially absorbed input cannot be finalized as valid.

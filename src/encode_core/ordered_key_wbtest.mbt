@@ -230,3 +230,38 @@ test "ordered key keeps malformed Unicode and output failure priority" {
     assert_true(w.is_closed())
   }
 }
+
+///|
+test "prepared result keys preserve canonical text and ordering checks" {
+  let keys = ["a", "bcde", "q\\x", "日本語"]
+  let expected = writer(200, 10, 3)
+  let prepared = buffered_hashing_writer(200, 10, 3, 200)
+  begin_ordered_object(expected)
+  begin_ordered_object(prepared)
+  for column, name in keys {
+    ordered_key(expected, name)
+    ordered_prepared_key(prepared, prepare_object_key(name, column))
+    null_value(expected)
+    null_value(prepared)
+  }
+  end_object(expected)
+  end_object(prepared)
+  let expected = finish(expected)
+  assert_eq(drain_hash_output(prepared), expected)
+  assert_eq(finish_hash(prepared), @sha256.text_hex(expected).unwrap())
+  for next in ["a", "b"] {
+    let duplicate_or_reversed = buffered_hashing_writer(200, 10, 3, 200)
+    begin_ordered_object(duplicate_or_reversed)
+    ordered_prepared_key(duplicate_or_reversed, prepare_object_key("b", 0))
+    null_value(duplicate_or_reversed)
+    let refused = try
+      ordered_prepared_key(duplicate_or_reversed, prepare_object_key(next, 1))
+    catch {
+      InvalidStructure => true
+      _ => false
+    } noraise {
+      _ => false
+    }
+    assert_true(refused)
+  }
+}

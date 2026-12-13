@@ -804,7 +804,9 @@ pub fn completed_relation_export_snapshot(
     @encode.begin_array(writer)
     for row = 0; row < IndexedRows::row_count(value.rows); row = row + 1 {
       @encode.begin_object(writer)
-      for (name, column) in value.order.columns {
+      for key in value.order.columns {
+        let name = key.name()
+        let column = key.column()
         if !IndexedRows::cell_present(value.rows, row, column) {
           continue
         }
@@ -983,7 +985,9 @@ fn emit_completed_relation_export_row(
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_ordered_object(writer)
-  for (name, column) in value.order.columns {
+  for key in value.order.columns {
+    let name = key.name()
+    let column = key.column()
     if !IndexedRows::cell_present(value.rows, row, column) {
       continue
     }

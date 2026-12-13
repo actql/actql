@@ -144,7 +144,9 @@ fn CompletedRelationSnapshotPreparation::step(
         if self.column == order.columns.length() {
           self.phase = EndRow
         } else {
-          let (name, column) = order.columns[self.column]
+          let key = order.columns[self.column]
+          let name = key.name()
+          let column = key.column()
           if !IndexedRows::cell_present(rows, self.row, column) {
             self.column += 1
           } else {
@@ -167,7 +169,7 @@ fn CompletedRelationSnapshotPreparation::step(
           // Retire the key before a fallible cell lookup/reservation; cleanup
           // cannot release the same cursor twice if that next boundary fails.
           self.phase = Column
-          let (_, column) = order.columns[self.column]
+          let column = order.columns[self.column].column()
           let value = IndexedRows::read_cell(rows, self.row, column)
           let wire = match
             start_stepped_runtime_wire(value, writer, self.workspace) {

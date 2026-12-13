@@ -2,7 +2,7 @@
 /// Immutable column spelling and source position for canonical row emission.
 /// This is serialization metadata, never ownership or execution evidence.
 struct RowWireOrder {
-  columns : Array[(String, Int32)]
+  columns : Array[@encode.PreparedObjectKey]
   work : Int32
 }
 
@@ -43,8 +43,8 @@ struct RowWireOrderPreparation {
   control : ControlBudget
   maximum_work : Int32
   comparison : BoundedCompleteValueComparison
-  mut columns : Array[(String, Int32)]
-  mut item : (String, Int32)?
+  mut columns : Array[@encode.PreparedObjectKey]
+  mut item : @encode.PreparedObjectKey?
   mut index : Int32
   mut position : Int32
   mut shift : Int32
@@ -109,7 +109,9 @@ fn advance_row_wire_order_frame(
       if value.index == value.width {
         value.done = true
       } else {
-        value.item = Some((names[value.index], value.index))
+        value.item = Some(
+          @encode.prepare_object_key(names[value.index], value.index),
+        )
         value.position = value.columns.length()
         value.phase = 1
       }
@@ -120,8 +122,8 @@ fn advance_row_wire_order_frame(
         let comparison = match
           bounded_complete_value_comparison_step(
             value.comparison,
-            Text(value.item.unwrap().0),
-            Text(value.columns[value.position - 1].0),
+            Text(value.item.unwrap().name()),
+            Text(value.columns[value.position - 1].name()),
             value.control,
           ) {
           Ok(value) => value
@@ -218,7 +220,7 @@ pub fn row_wire_order_column(
   order : RowWireOrder,
   index : Int32,
 ) -> (String, Int32)? {
-  order.columns.get(index)
+  order.columns.get(index).map(column => (column.name(), column.column()))
 }
 
 ///|

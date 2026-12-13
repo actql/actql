@@ -165,7 +165,9 @@ fn[T : IndexedRows] hash_row_wire(
         return Err(InvalidLayout)
       }
       @encode.begin_object(writer)
-      for (name, column) in order.columns {
+      for key in order.columns {
+        let name = key.name()
+        let column = key.column()
         if !table.cell_present(row, column) {
           continue
         }
