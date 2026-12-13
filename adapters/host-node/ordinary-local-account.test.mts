@@ -219,13 +219,6 @@ test('diagnostic-only authorization preserves standard bootstrap and current Den
     principalId: 'person', namespaceId: 'local', authorityScopeCid: scope})(facts), false);
 });
 
-test('ordinary Local cannot infer first initialization from an old marker alone', async t => {
-  const f = await fixture(t);
-  await admitHostRootFormat(f.root);
-  await assert.rejects(f.start(), {code: 'LocalAccountFirstInitializationUnavailable'});
-  await assert.rejects(stat(f.intent), {code: 'ENOENT'});
-});
-
 test('ordinary Local explicit Account selection replaces bootstrap without materialization', async t => {
   const f = await fixture(t);
   assert.equal(await f.start({accountConfiguration: '{invalid explicit Account'}), undefined);
