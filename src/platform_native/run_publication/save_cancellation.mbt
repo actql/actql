@@ -53,12 +53,23 @@ fn cancel_writer_after_save_cancellation(
 }
 
 ///|
-fn append_staged_result_text(
+fn append_mirrored_result_batch(
+  output : @publication_host.PublicationOutputExport,
   writer : @store.NativeStagedResult,
   cancellation : NativeSaveCancellation,
-  text : String,
 ) -> Result[Unit, NativePublicationOutputIssue] {
-  let bytes = @utf8.encode(text)
+  guard output.take_mirrored_payload() is Some(bytes) else {
+    return Err(InvalidOutputConfiguration)
+  }
+  append_staged_result_bytes(writer, cancellation, bytes)
+}
+
+///|
+fn append_staged_result_bytes(
+  writer : @store.NativeStagedResult,
+  cancellation : NativeSaveCancellation,
+  bytes : Bytes,
+) -> Result[Unit, NativePublicationOutputIssue] {
   if cancellation.observe is None {
     return writer.append(bytes).map_err(issue => Store(issue))
   }

@@ -9,6 +9,7 @@ struct CompletedOutputExport {
   schema : RelationSchemaIdentity?
   writer : @encode.Writer
   logical_writer : @encode.Writer?
+  mut logical_mirror : @encode.ArrayHashMirror?
   budget : ValueBudget
   mut column_rows : Array[Int32]
   mut column_bytes : Array[Int32]
@@ -1134,7 +1135,7 @@ fn finish_completed_export_stream(
   let owner = @lower.sequence_owner(source.completion.sequence)
   try {
     @encode.end_array(value.writer)
-    let tail = @encode.drain_hash_output(value.writer)
+    let tail = drain_completed_export_output(value)
     let (hash, bytes, nodes, depth) = @encode.finish_hash_metrics(value.writer)
     let logical = value.logical_writer.map(writer => {
       @encode.end_array(writer)

@@ -370,14 +370,24 @@ test "independent Result encodings preserve canonical bytes and logical CID" {
     #|[{"values":{"schema":{"flag":{"type":"boolean","nullable":true},"n":{"type":"number","nullable":true},"text":{"type":"string","nullable":true},"wide":{"type":"int64","nullable":true},"fixed":{"type":"decimal","precision":20,"scale":2,"nullable":true}},"rows":[{"flag":true,"n":-1.25e100,"text":"\u65e5\u672c\u8a9e\n\ud83d\ude00","wide":"9223372036854775807","fixed":"9007199254740993.01"},{"flag":false,"n":0,"text":"","wide":"-9223372036854775808","fixed":"-9007199254740993.01"},{"flag":null,"n":null,"text":null,"wide":null,"fixed":null}]},"as":"v"},{"select":["flag","n","text","wide","fixed"]}]
   let owner = bound_pipeline(wire)
   let source = export_fixture(owner)
-  let encode = (work, rows) => {
-    let stream = save_identity_stream(source, 4096)
+  let encode = (work, rows, mirrored) => {
+    let stream = save_identity_stream(source, 192)
+    if mirrored {
+      start_completed_output_logical_mirror(stream).unwrap()
+    }
     let text = StringBuilder()
     while true {
       let (progress, _) = advance_completed_output_export_whole_rows(
         stream, work, 80, rows,
       ).unwrap()
       if progress.batch is Some(part) {
+        if mirrored {
+          assert_eq(
+            take_completed_output_mirrored_payload(stream),
+            Some(@utf8.encode(part)),
+          )
+          assert_eq(take_completed_output_mirrored_payload(stream), None)
+        }
         text.write_string(part)
       }
       if progress.complete {
@@ -385,6 +395,12 @@ test "independent Result encodings preserve canonical bytes and logical CID" {
       }
     }
     let (receipt, tail) = finish_completed_relation_export(stream).unwrap()
+    if mirrored {
+      assert_eq(
+        take_completed_output_mirrored_payload(stream),
+        Some(@utf8.encode(tail)),
+      )
+    }
     text.write_string(tail)
     let cid = completed_relation_export_identity(receipt).cid
     let physical = output_stream_identity(
@@ -393,8 +409,8 @@ test "independent Result encodings preserve canonical bytes and logical CID" {
     cancel_completed_export_receipt(receipt.rows)
     (text.to_string(), cid, physical)
   }
-  let (text, cid, digest) = encode(7, 1)
-  let (second, second_cid, second_digest) = encode(64, 3)
+  let (text, cid, digest) = encode(7, 1, false)
+  let (second, second_cid, second_digest) = encode(64, 3, true)
   assert_eq(@utf8.encode(text), @utf8.encode(second))
   assert_eq(cid, second_cid)
   assert_eq(digest, second_digest)
@@ -404,6 +420,57 @@ test "independent Result encodings preserve canonical bytes and logical CID" {
     "sha256:" +
     @sha.text_hex("{\"sort\":\"relation\",\"value\":" + text + "}").unwrap(),
   )
+}
+
+///|
+test "mirroring preserves independent logical byte and depth limits" {
+  let source = save_identity_fixture(
+    "{\"n\":{\"type\":\"number\",\"nullable\":false}}", "[{\"n\":15}]",
+  )
+  let wire = row_wire_limits()
+  for logical in [{ ..wire, max_bytes: 28, }, { ..wire, max_depth: 2, }] {
+    for mirrored in [false, true] {
+      let stream = prepare_completed_relation_export(
+        source,
+        3,
+        stream_value_limits(),
+        wire,
+        logical,
+        publication_schema_limits(),
+        64,
+      ).unwrap()
+      if mirrored {
+        start_completed_output_logical_mirror(stream).unwrap()
+      }
+      assert_true(
+        advance_completed_output_export_whole_rows(stream, 512, 80, 3)
+        is Err(Wire(Encoding(@encode.OutputLimit))),
+      )
+    }
+  }
+}
+
+///|
+test "a mirrored empty payload transfers its two array delimiters once" {
+  let source = save_identity_fixture(
+    "{\"n\":{\"type\":\"number\",\"nullable\":true}}", "[]",
+  )
+  let stream = save_identity_stream(source, 8)
+  start_completed_output_logical_mirror(stream).unwrap()
+  let (progress, rows) = advance_completed_output_export_whole_rows(
+    stream, 8, 80, 3,
+  ).unwrap()
+  assert_true(progress.complete)
+  assert_eq(rows, 0)
+  let (receipt, tail) = finish_completed_relation_export(stream).unwrap()
+  assert_eq(tail, "[]")
+  assert_eq(take_completed_output_mirrored_payload(stream), Some(b"[]"))
+  assert_eq(take_completed_output_mirrored_payload(stream), None)
+  assert_eq(
+    completed_relation_export_identity(receipt).cid,
+    "sha256:" + @sha.text_hex("{\"sort\":\"relation\",\"value\":[]}").unwrap(),
+  )
+  cancel_completed_export_receipt(receipt.rows)
 }
 
 ///|

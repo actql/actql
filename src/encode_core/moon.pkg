@@ -3,10 +3,7 @@ supported_targets = "+js+wasm+native"
 import {
   "actql/actql/sha256",
   "actql/actql/decode_shape" @shape,
-}
-
-import {
   "moonbitlang/core/encoding/utf8",
-} for "wbtest"
+}
 
 formatter(ignore: [ "scalar_vectors.generated_wbtest.mbt" ])

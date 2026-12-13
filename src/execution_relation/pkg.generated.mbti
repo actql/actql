@@ -1665,6 +1665,8 @@ pub fn start_completed_output_export(CompletedOutput, Int32, ValueLimits, RowWir
 
 pub fn start_completed_output_hash_only(CompletedOutputExport) -> Result[Unit, CompletedExportIssue]
 
+pub fn start_completed_output_logical_mirror(CompletedOutputExport) -> Result[Unit, CompletedExportIssue]
+
 pub fn start_completed_record_guard(@bounded_execution.Control, CompletedOutput, Int32, FixedInputGuardMeasureLimits, Int32) -> Result[FixedRecordGuardScan, FixedInputGuardIssue]
 
 pub fn start_completed_relation_export_snapshot(CompletedOutputExport, CompletedRelationExportReceipt, Int32, Int32, Int32, Int32, logical_body? : Bool) -> Result[CompletedRelationSnapshotPreparation, CompletedExportIssue]
@@ -1736,6 +1738,8 @@ pub fn supplied_relation_read_value_usage(SuppliedRelationRead) -> ValueUsage?
 pub fn supplied_source_input_capture_capacity(CapturedRows) -> ExecutionCapacity?
 
 pub fn take_admitted_output_preparation_rows(AdmittedOutputPreparation) -> AdmittedOutputRows?
+
+pub fn take_completed_output_mirrored_payload(CompletedOutputExport) -> Bytes?
 
 pub fn take_completed_relation_content_references(CompletedRelationExportReceipt, retain_replay? : Bool) -> Result[CompletedContentReferences, CompletedExportIssue]
 
