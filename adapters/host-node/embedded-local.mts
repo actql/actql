@@ -7740,6 +7740,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       workspace.begin(work);
       let failure: unknown, owned = false;
       let renewal: ReturnType<typeof setInterval> | undefined;
+      let preparationLeaseEnd: (() => number) | undefined;
       const leaseMs = installedEffectResumeLeaseMs(effectInstallation);
       const release = () => workspace.close(work, failure);
       try {
@@ -7815,11 +7816,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               finally {workspace.close(renewalWork, cause);}
             } catch (cause) {
               clearInterval(renewal);
+              preparationLeaseEnd = undefined;
               diagnostic('effect_resume_renewal_failed', {ref, cause});
             }
           }
           renewal = setInterval(renew, Math.max(1, Math.floor(leaseMs / 3)));
           renewal.unref();
+          // Only preparation may schedule another attempt. The next attempt
+          // must claim the original again after the current lease expires.
+          preparationLeaseEnd = () => leaseExpiresMs;
           const restored = await restoreApprovedEffect(opened.material.original, assertResumeCurrent, signal);
           retainProjectEffectJournalRun(restored, assertResumeCurrent);
           const identity = opened.material.original.request;
@@ -7955,6 +7960,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 ? await (provider as Pick<EffectRoute, 'prepareRecovered'>)
                   .prepareRecovered(recoveryFacts)
                 : await injected.prepare(recoveryFacts);
+              preparationLeaseEnd = undefined;
               return {targetReads, stage: {...stage, apply: {...stage.apply,
                 authorization: {scopes: stage.scopes, gate: stage.apply.authorization?.gate!,
                   resume: {claim: {action: 'claimed', claim, checkpointCid: view.checkpointCid}}}}}};
@@ -8025,7 +8031,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             },
           });
         });
-      } catch (cause) {failure = cause; throw cause;}
+      } catch (cause) {
+        failure = cause;
+        if (preparationLeaseEnd !== undefined && !signal.aborted && !isEffectPreSendRefusal(cause)) {
+          scheduleCheckpointRecovery(ref.runDefinitionCid,
+            checkpointRecoveryRetryAt(Date.parse(now()), preparationLeaseEnd()),
+            () => launchApprovedEffect(target, connection));
+        }
+        throw cause;
+      }
       finally {
         clearInterval(renewal);
         if (!owned) release();
@@ -8326,7 +8340,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const ref = Object.freeze({...scope, runDefinitionCid: target.run_definition_cid});
       retainModelResume(ref, () => resumeApprovedModel(target, ref, connection).catch(cause => {
         diagnostic('model_resume_failed', {ref, cause});
-        scheduleModelRecovery(Date.parse(now()) + checkpointLimits!.leaseMs + 100);
+        scheduleModelRecovery(checkpointRecoveryRetryAt(Date.parse(now())));
       }));
     }
     function launchApprovedEffect(target: EffectResumeTarget, connection: WireConnection,
@@ -8903,8 +8917,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         (definition: string | undefined, cause: unknown) => diagnostic('model_original_retirement_failed',
           definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}));
     }
-    let modelRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
-    let modelRecoveryAt = Infinity;
+    let checkpointRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduledCheckpointRecovery = new Map<string | symbol, {at: number; resume(observedAt: number): void}>();
+    const modelRecovery = Symbol('Model recovery');
     let modelRetirementAt = Infinity;
     let modelRecoveryStopped = false;
     let effectRetirementTimer: ReturnType<typeof setTimeout> | undefined;
@@ -8926,35 +8941,46 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }, 1);
       effectRetirementTimer.unref();
     }
-    function armModelRecoveryTimer() {
-      clearTimeout(modelRecoveryTimer);
-      const delay = Math.min(modelRecoveryAt - Date.parse(now()), modelRetirementAt - performance.now());
+    function armCheckpointRecoveryTimer() {
+      clearTimeout(checkpointRecoveryTimer);
+      const nowMs = Date.parse(now());
+      let delay = modelRetirementAt - performance.now();
+      for (const {at} of scheduledCheckpointRecovery.values()) delay = Math.min(delay, at - nowMs);
       if (modelRecoveryStopped || !Number.isFinite(delay)) return;
-      modelRecoveryTimer = setTimeout(() => {
-        modelRecoveryTimer = undefined;
+      checkpointRecoveryTimer = setTimeout(() => {
+        checkpointRecoveryTimer = undefined;
         const clock = now();
         const observedAt = Date.parse(clock);
-        if (modelRecoveryAt <= observedAt) {
-          modelRecoveryAt = Infinity;
-          try {recoverApprovedContinuations(false);}
-          catch (cause) {
-            diagnostic('model_recovery_failed', {cause});
-            modelRecoveryAt = observedAt + checkpointLimits!.leaseMs + 100;
-          }
+        for (const [key, recovery] of [...scheduledCheckpointRecovery]) {
+          if (recovery.at > observedAt) continue;
+          scheduledCheckpointRecovery.delete(key);
+          recovery.resume(observedAt);
         }
         const maintenanceAt = performance.now();
         if (modelRetirementAt <= maintenanceAt) {
           modelRetirementAt = maintenanceAt + retireModelOriginalsPage(clock);
           recoverSourceCapturePage();
         }
-        armModelRecoveryTimer();
+        armCheckpointRecoveryTimer();
       }, Math.max(1, Math.min(0x7fff_ffff, delay)));
-      modelRecoveryTimer.unref();
+      checkpointRecoveryTimer.unref();
+    }
+    function scheduleCheckpointRecovery(key: string | symbol, at: number, resume: (observedAt: number) => void) {
+      if (modelRecoveryStopped || at >= (scheduledCheckpointRecovery.get(key)?.at ?? Infinity)) return;
+      scheduledCheckpointRecovery.set(key, {at, resume});
+      armCheckpointRecoveryTimer();
+    }
+    function checkpointRecoveryRetryAt(at: number, leaseExpiresAt = at) {
+      return Math.max(at + checkpointLimits!.leaseMs, leaseExpiresAt) + 100;
     }
     function scheduleModelRecovery(at: number) {
-      if (modelRecoveryStopped || at >= modelRecoveryAt) return;
-      modelRecoveryAt = at;
-      armModelRecoveryTimer();
+      scheduleCheckpointRecovery(modelRecovery, at, observedAt => {
+        try {recoverApprovedContinuations(false);}
+        catch (cause) {
+          diagnostic('model_recovery_failed', {cause});
+          scheduleModelRecovery(checkpointRecoveryRetryAt(observedAt));
+        }
+      });
     }
     function recoverApprovedContinuations(recoverEffects: boolean) {
       if (authorization == null || checkpointSigning === undefined) return;
@@ -9305,7 +9331,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       async prepareShutdown() {
         installedDecider?.decisionBudget.close();
         modelRecoveryStopped = true;
-        clearTimeout(modelRecoveryTimer);
+        clearTimeout(checkpointRecoveryTimer);
+        scheduledCheckpointRecovery.clear();
         clearTimeout(effectRetirementTimer);
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
@@ -9350,7 +9377,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       recoverApprovedContinuations(true);
       recoverDirectModels();
       modelRetirementAt = performance.now();
-      armModelRecoveryTimer();
+      armCheckpointRecoveryTimer();
     }
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
       ingress: {...localConnectionPorts, ...hostOperations, ...resultObservation}};
