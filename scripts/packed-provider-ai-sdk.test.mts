@@ -669,7 +669,8 @@ test('required Node Model consumers share one producer and retain the original a
   assert.deepEqual(registeredProviderAcceptanceCases, [
     'registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed',
     'registered-mistral', 'registered-openai-responses',
-    'registered-length', 'registered-refusal', 'registered-too-late', 'registered-invalid',
+    'registered-length', 'registered-refusal', 'registered-malformed-complete', 'registered-type-invalid',
+    'registered-too-late', 'registered-invalid',
     'registered-credential-reference', 'registered-credential-header', 'registered-foreign-model', 'registered-missing-routes',
   ]);
   assert.deepEqual(registeredAuthorityAcceptanceCases, [

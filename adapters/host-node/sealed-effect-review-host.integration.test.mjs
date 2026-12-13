@@ -2,6 +2,8 @@
 // stateful loopback Salesforce fixture. No live service or packed cohort.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {createHash, generateKeyPairSync, sign} from 'node:crypto';
+import {reviewBytesMatchCid, signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {approveHeldSet,expectedUpdates,readComputeEffectInstallation,waitFor} from
@@ -64,6 +66,31 @@ test('public Effect review keeps sealed original row evidence through approval a
   const reopenedReviewer=await host.as('reviewer-token');
   const recovered=await reopenedReviewer.reviewCheckpoint(checkpoint,{maxBytes:65536});
   assert.deepEqual(recovered.bytes,response.bytes);
+  assert.notEqual('sha256:' + createHash('sha256').update(recovered.bytes).digest('hex'), recovered.artifactCid);
+  assert.equal(await reviewBytesMatchCid(recovered.bytes, recovered.artifactCid), true);
+  await assert.rejects(reopenedReviewer.reviewCheckpoint(checkpoint, {maxBytes: response.bytes.length - 1}),
+    {code: 'CheckpointReviewTooLarge'});
+  const signing = {...setup.signer, authorityScopeCid: ref.authorityScopeCid};
+  const privateKey = generateKeyPairSync('ed25519').privateKey;
+  const at = new Date().toISOString();
+  const foreign = await signedAnswer(checkpoint, 'approved', {...signing,
+    keyId: 'foreign-key', sign: bytes => sign(null, bytes, privateKey)}, at);
+  let signatures = 0;
+  const badProof = await signedAnswer(checkpoint, 'approved', {...signing,
+    sign(bytes) { return signatures++ === 0 ? sign(null, bytes, privateKey) : signing.sign(bytes); }}, at);
+  assert.equal(signatures, 2);
+  const refused = [];
+  for (const answer of [foreign, badProof]) {
+    const {results: [{status, reason}]} = await reopenedReviewer.resolveCheckpoints([answer]);
+    refused.push({status, reason});
+  }
+  assert.deepEqual(refused, [
+    {status: 'invalid', reason: 'AnswerPrincipalMismatch'},
+    {status: 'invalid', reason: 'ResolutionAuthenticationFailed'},
+  ]);
+  assert.equal((await reopenedReviewer.checkpoints()).items[0]?.checkpointCid, checkpoint.checkpointCid);
+  assert.equal(setup.writes().length, 0);
+
   const reopenedOwner=await host.as('owner-token'),same=await reopenedOwner.attach(ref);
   assert.equal((await same.status()).run_id,waiting.run_id);
   assert.equal((await approveHeldSet(host,same)).checkpointCid,checkpoint.checkpointCid);

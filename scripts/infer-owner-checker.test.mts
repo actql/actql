@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {mkdtemp, open, rm} from 'node:fs/promises';
@@ -19,8 +19,6 @@ import {createInferIoNotification} from '../adapters/host-node/infer-io-notifica
 import {installModelProviders, admitInstalledModelProviderBinding}
   from '../adapters/host-node/installed-model.mjs';
 import {providerBindingOriginals} from './fixtures/model-provider-binding-fixture.mjs';
-import {installNodeModelContinuation} from '../adapters/host-node/installed-model-continuation.mjs';
-import {installRemoteCheckpoints} from '../adapters/host-node/fixtures/checkpoint-evidence.fixture.mjs';
 import {openNodeInferCaptureCustody} from '../adapters/host-node/infer-capture-custody.mjs';
 
 import * as originalMoon from
@@ -42,6 +40,7 @@ import {inferPublicationExecution} from
 import {publishCompletedEffectFreeRun} from
   '../adapters/host-common/completed-run-publication.mjs';
 
+import type {installNodeModelContinuation} from '../adapters/host-node/installed-model-continuation.mjs';
 import type {TestContext} from 'node:test';
 import type {AddressInfo} from 'node:net';
 
@@ -213,7 +212,6 @@ type CheckerFailure = Error & {code?: string; cause?: MoonIssue; terminal?: unkn
   phase?: string; retryable?: boolean; cleanup?: unknown; cleanupHandle?: {status(): {pending: boolean}; retry(): Promise<boolean>}};
 type StructuredPreparation = Parameters<typeof createAdmittedRegisteredSdkPreflight>[0];
 type RawBinding = Parameters<NonNullable<StructuredPreparation['rawCaptureBinder']>>[0];
-type Continuation = Awaited<ReturnType<Awaited<ReturnType<typeof installNodeModelContinuation>>['open']>>;
 type OwnedIssuedObservation = {binding: object; observation?: {wire: string; identity: string};
   invocation?: {wire: string; identity: string}};
 type DispatchOwner = ReturnType<typeof installNodeClientDispatchOwner>;
@@ -305,13 +303,11 @@ const checked = <Value,>(value: MoonResult<Value>): Value => {
 const registry = checked(moon.clientPrepareInstalledSequenceContracts(
   registryWire, values, fragment, ordered));
 
-async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, loseCommitResponse = false,
-  rawFailure?: 'binder' | 'registration') {
+async function originalSdkStoreConnection(t: TestContext) {
   // Private connection evidence: actual Common preparation/binding/codec and
   // actual SDK/HTTP/Store. Installation applicability, funding coefficients
-  // remain explicit fixture assumptions. The synchronous case uses a Bool
-  // fixture; the journal case uses the installed controller and real SQLite.
-  // Neither case establishes standard Host admission or full-phase funding.
+  // remain explicit fixture assumptions. Journal behavior is covered by the
+  // installed Model and provider acceptance tests.
   const now = () => '2026-10-02T00:00:00.000Z';
   const directory = await mkdtemp(join(tmpdir(), 'actql-common-sdk-raw-'));
   const root = cid({fixture: 'original SDK connection'});
@@ -324,8 +320,7 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
   const wire = '{"id":"original-sdk-response","model":"reported-model","choices":' +
     '[{"index":0,"message":{"role":"assistant","content":"{\\"reason\\":null,\\"risk\\":\\"high\\"}"},' +
     '"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2},"opaque":"é\\r\\n"}\r\n';
-  let fetches = 0, requests = 0, entrySaves = 0, commitResponsesLost = 0;
-  let savedBundleReads = 0;
+  let fetches = 0, requests = 0, entrySaves = 0;
   const server = createServer((request, response) => {
     requests++;
     const chunks: Buffer[] = [];
@@ -436,13 +431,10 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
     deleteBy: '2026-10-02T02:00:00.000Z',
     extensionCeilingAt: '2026-10-02T02:00:00.000Z',
     metadataDeleteBy: '2026-10-02T03:00:00.000Z',
-    selectionAvailable: () => rawFailure !== 'registration'};
+    selectionAvailable: () => true};
   const io = createInferIoNotification();
-  let sdk: ReturnType<typeof createAdmittedRegisteredSdkPreflight> | undefined,
-    checkpoints: Awaited<ReturnType<typeof installRemoteCheckpoints>> | undefined,
-    continuation: Continuation | undefined,
-    captureOwner: ReturnType<typeof openNodeInferCaptureCustody> | undefined,
-    admission: StructuredPreparation['admission'];
+  let sdk: ReturnType<typeof createAdmittedRegisteredSdkPreflight> | undefined;
+  let admission: StructuredPreparation['admission'];
   let rawBindings = 0;
   const retained: CapturedHolding[] = [];
   const route={selector:installedTask.authored_model_selector,modelId:'gpt-4.1-nano',apiMode:'chat_completions',endpoint};
@@ -476,13 +468,6 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
         maxRequestBytes:1000,maxHeaderBytes:4096,maxHeaders:16,
         quantities: {tokens: 33n, costUnits: 0n, durationMs: 500n},
         fetch(...args) {
-          if (journalAck) {
-            const entry = continuation!.entry(0);
-            assert.ok(entry, 'a physical send has an issued Entry');
-            const slot = checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0];
-            assert.equal(slot.state, 'EnteredUnknown', 'durable Entry precedes transport');
-            assert.equal(slot.attempts[0]?.attemptCid, entry.attemptCid);
-          }
           fetches++;
           return fetch(...args);
         },
@@ -491,7 +476,6 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
         rawCaptureBinder(bind) {
           return retainRawBinder(registration => {
             rawBindings++;
-            if (rawFailure === 'binder') throw new Error('FixtureRawBinderRefused');
             bind(registration,createModelRawTransportPersistence({store, moon, registration,
               retainHolding: original => retained.push(original), notify: originalIo.notify}) as Parameters<RawBinding>[1]);
           });
@@ -551,135 +535,33 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
       principal: 'fixture-principal', connection: facts.providerId, resource: facts.modelTaskCid,
       operation: 'infer', boundary: 'activation', context_cid: root}}),
   {maxWireBytes: 16384, maxNodes: 1024, maxDepth: 20});
-  let bound, dispatch;
-  if (journalAck) {
-    const controller = await installNodeModelContinuation({moon, control, store,
-      storeAuthorityCid: root, namespaceId: 'original-sdk', authorityScopeCid: root,
-      now, getCheckpoints: () => checkpoints!});
-    const keys = generateKeyPairSync('ed25519');
-    checkpoints = await installRemoteCheckpoints({root: join(directory, 'checkpoints'),
-      namespaceId: 'original-sdk', authorityScopeCid: root,
-      ownerPrincipal: 'fixture-principal', siteKey: 'local', realizationKey: 'original-sdk',
-      environmentCid: root, contractControl: control, modelResumeVerifier: controller.verifier,
-      now: () => Date.parse(now()), authorization: {accountConfiguration,
-        resumeAfterAnswer: false,
-        reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: 'fixture-principal',
-          publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-        hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}}});
-    t.after(() => checkpoints!.close());
-    continuation = await controller.open({operation,
-      preparedCallSet: waiting!.preparedCallSet!, plan, principalId: 'fixture-principal',
-      selected: {graph, step: 2, providerBinding, observeAccount: () => account,
-        currentProvider: () => true, egressAdmission, entryPersistence: 'async',
-        rawCaptureSelection: physical!.rawCaptureSelection} as unknown as Parameters<Awaited<ReturnType<typeof installNodeModelContinuation>>['open']>[0]['selected'],
-      declaredResults: ['answer'], submission: {fixture: 'original-sdk-journal'}});
-    if (rawFailure !== undefined) {
-      let refusal: CheckerFailure | undefined;
-      await assert.rejects(continuation.authorize(), error => {
-        refusal = error as CheckerFailure;
-        return rawFailure === 'binder' ? (error as CheckerFailure).message === 'FixtureRawBinderRefused'
-          : (error as CheckerFailure).code === 'InstalledModelRawOriginalsUnavailable';
-      });
-      // Availability is a fresh pre-attempt current check, not an attempted
-      // registration's cached construction failure. The binder remains sticky.
-      await assert.rejects(continuation.authorize(), error => rawFailure === 'binder'
-        ? error === refusal : (error as CheckerFailure).code === 'InstalledModelRawOriginalsUnavailable');
-      assert.equal(rawBindings, rawFailure === 'binder' ? 1 : 0);
-      assert.equal(fetches, 0);
-      assert.equal(requests, 0);
-      assert.equal(continuation.entry(0), undefined);
-      if (rawFailure === 'binder') {
-        assert.equal(checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0].state, 'Unsent');
-      } else {
-        // Current refusal precedes Approval and scope registration entirely.
-        // Keep the actual Common call prepared; do not invent an Unsent row.
-        assert.equal(moon.clientProgramInferPreparedCallCount(waiting!.preparedCallSet), 1);
-        assert.deepEqual(checkpoints!.journal.discoverModelCallSets({
-          runId: continuation.inventory.runId, limit: 1}), []);
-      }
-      assert.equal(continuation.close(), false, 'original operation still owes cleanup');
-      await assert.rejects(operation.close(), {code: 'ClientDispatchCleanupPending'});
-      assert.equal(operation.cleanupPending(), true, 'SDK preparation still owes retirement');
-      // Retry only the original cleanup after SDK cancellation settles. This
-      // bounded fixture observes retirement; it never reauthorizes or sends.
-      for (let turn = 0; turn < 16 && operation.cleanupPending(); turn++) {
-        await yieldEventLoop();
-        operation.cleanup();
-      }
-      assert.equal(continuation.cleanup(), true);
-      assert.equal(continuation.cleanupPending(), false);
-      assert.equal(operation.cleanupPending(), false);
-      assert.equal(fetches, 0);
-      return;
-    }
-    assert.deepEqual(await continuation.authorize(), {status: 'dispatch'});
-    assert.deepEqual(await continuation.authorize(), {status: 'dispatch'});
-    assert.equal(rawBindings, 1, 'same continuation binds raw physical custody once');
-    assert.equal(fetches, 0);
-    assert.equal(checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0].state, 'Unsent');
-    captureOwner = openNodeInferCaptureCustody({moon, control, operation, plan,
-      store, storeAuthorityCid: root, durableCalls: true, captureOnly: true,
-      faultInjection(boundary) {
-        if (loseCommitResponse && boundary === 'infer_model_settlement_committed' &&
-            commitResponsesLost === 0) {
-          commitResponsesLost++;
-          throw new Error('FixtureSettlementCommitResponseLost');
-        }
-      }});
-    captureOwner.configureModelJournal({observe: continuation.observe, entry: continuation.entry});
-  } else {
-    const scopedProvider=control.admitRunEvidence('model_provider_binding',providerBinding.wire,
-      {maxWireBytes:16384,maxNodes:1024,maxDepth:20});
-    assert.equal(scopedProvider.identity,providerBinding.identity);
-    bound = operation.bindModelScope(control, plan, waiting!.preparedCallSet,
-      {scope, provider:scopedProvider, expectedBoundary});
-    dispatch = operation.bindModelDispatch(control, plan, waiting!.preparedCallSet, bound,
-      {account, principalId: 'fixture-principal', at: now(), observeAccount: () => account,
-        observeAt: now, enterCall() { entrySaves++; return true; }});
-    // Historical synchronous Bool fixture remains separate from the actual
-    // installed continuation and its durable SQLite Entry path above.
-    const rawPolicy = control.issueCheckedClientInferRawCapturePolicy(compiled, runDefinition, dispatch, bound,
-      {...rawCaptureSelection, storeAuthorityCid: root});
-    const registration = control.registerCheckedClientInferRawCapture(compiled, runDefinition, dispatch, bound,
-      {policy: rawPolicy, profile, installation, account, at: now(), storeAuthorityCid: root,
-        selectionAvailable: () => true, observeAccount: () => account, observeAt: now} as
-          Parameters<PublicationControl['registerCheckedClientInferRawCapture']>[4]);
-    (operation.bindModelRawCapture as (registration: unknown) => unknown)(registration);
-  }
+  const scopedProvider=control.admitRunEvidence('model_provider_binding',providerBinding.wire,
+    {maxWireBytes:16384,maxNodes:1024,maxDepth:20});
+  assert.equal(scopedProvider.identity,providerBinding.identity);
+  const bound = operation.bindModelScope(control, plan, waiting!.preparedCallSet,
+    {scope, provider:scopedProvider, expectedBoundary});
+  const dispatch = operation.bindModelDispatch(control, plan, waiting!.preparedCallSet, bound,
+    {account, principalId: 'fixture-principal', at: now(), observeAccount: () => account,
+      observeAt: now, enterCall() { entrySaves++; return true; }});
+  const rawPolicy = control.issueCheckedClientInferRawCapturePolicy(compiled, runDefinition, dispatch, bound,
+    {...rawCaptureSelection, storeAuthorityCid: root});
+  const registration = control.registerCheckedClientInferRawCapture(compiled, runDefinition, dispatch, bound,
+    {policy: rawPolicy, profile, installation, account, at: now(), storeAuthorityCid: root,
+      selectionAvailable: () => true, observeAccount: () => account, observeAt: now} as
+        Parameters<PublicationControl['registerCheckedClientInferRawCapture']>[4]);
+  (operation.bindModelRawCapture as (registration: unknown) => unknown)(registration);
   const settled = await runOriginal('dispatch and save original raw');
   assert.equal(settled!.status, 'settling');
   assert.equal(fetches, 1);
   assert.equal(requests, 1);
-  assert.equal(entrySaves, journalAck ? 0 : 1);
+  assert.equal(entrySaves, 1);
+  assert.equal(rawBindings, 1);
   assert.equal(retained.length, 1);
   const {semanticCid, holdingCid, wire: rawWire, contentCid, byteCount} = retained[0].holding.binding;
   const saved = await store.confirmModelRawEvidence({semanticCid, holdingCid,
     wire: rawWire, contentCid, byteCount});
   assert.deepEqual(saved!.bytes, Buffer.from(wire));
-  if (journalAck) {
-    const entry = continuation!.entry(0);
-    assert.ok(entry);
-    if (loseCommitResponse) {
-      await assert.rejects(captureOwner!.persistSettlement(settled!.settlement, entry),
-        /FixtureSettlementCommitResponseLost/u);
-      assert.equal(checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0].state,
-        'SavedSuccess', 'lost reply does not erase the durable settlement');
-      assert.equal(fetches, 1);
-    }
-    await captureOwner!.persistSettlement(settled!.settlement, entry);
-    const slot = checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0];
-    assert.equal(slot.state, 'SavedSuccess');
-    assert.equal(slot.attempts.length, 1);
-    assert.equal(slot.attempts[0].attemptCid, entry.attemptCid);
-    for (let read = 0; read < 2; read++) {
-      assert.equal((await continuation!.observe(entry)).state, 'SavedSuccess');
-      const original = (await continuation!.evaluationInventory().readBundle(0))!;
-      assert.equal(original.cid, slot.attempts[0].settlement.evidence.model_capture_bundle.cid);
-      assert.equal(JSON.parse(original.wire).version, 'actql-model-capture-bundle/0.2');
-      savedBundleReads++;
-      assert.equal(fetches, 1, 'Store re-verification does not dispatch');
-    }
-  } else operation.acknowledgeSettlement(settled!.settlement);
+  operation.acknowledgeSettlement(settled!.settlement);
   const completed = await runOriginal('complete original output');
   assert.deepEqual(await inferExportRows(prepared, completed),
     [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
@@ -690,12 +572,7 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
   assert.equal(evidence.input_tokens, 3);
   assert.equal(evidence.output_tokens, 2);
   assert.equal(evidence.raw_response_artifact_cid, retained[0].holding.binding.semanticCid);
-  if (journalAck) {
-    captureOwner!.retainCompleted();
-    await captureOwner!.custody.close();
-    assert.equal(continuation!.close(), true);
-    assert.equal(continuation!.cleanupPending(), false);
-  } else await operation.close();
+  await operation.close();
   assert.equal(operation.cleanupPending(), false);
   assert.equal(fetches, 1);
   await store.retirePhysicalHolding(retained[0].holding.binding.holdingCid);
@@ -703,20 +580,11 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
     actualFetchStarts: fetches, loopbackRequests: requests,
     confirmedRawBytes: saved!.bytes.byteLength, inputTokens: evidence.input_tokens,
     outputTokens: evidence.output_tokens, originalCleanupPending: operation.cleanupPending(),
-    entryPersistence: journalAck ? 'actual-sqlite' : 'sync-bool-fixture',
-    commitResponsesLost, savedBundleReads}));
+    entryPersistence: 'sync-bool-fixture'}));
 }
 
 test('ordinary Program joins original Common Entry and raw receipt to pinned SDK and Store',
-  {timeout: 10000}, t => originalSdkStoreConnection(t, false));
-test('ordinary Program joins actual journal ACK and capture to pinned SDK and Store',
-  {timeout: 10000}, t => originalSdkStoreConnection(t, true));
-test('ordinary Program joins durable capture after a lost settlement commit response without resend',
-  {timeout: 10000}, t => originalSdkStoreConnection(t, true, true));
-test('installed raw registration refusal retains original cleanup and never enters or sends',
-  {timeout: 10000}, t => originalSdkStoreConnection(t, true, false, 'registration'));
-test('installed raw physical binder refusal is fixed once with original cleanup and zero send',
-  {timeout: 10000}, t => originalSdkStoreConnection(t, true, false, 'binder'));
+  {timeout: 10000}, originalSdkStoreConnection);
 
 test('original Node layout control preserves nominal compiled and definition domains before claim', () => {
   const claims: Parameters<InferCheckerMoon['clientProgramClaimInferNodePreparationLayout']>[] = [];

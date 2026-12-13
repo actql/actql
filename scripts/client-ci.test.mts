@@ -144,16 +144,17 @@ test('catalogue compiled projection cannot hide a preceding or selected consumer
   }
 });
 
-test('the original Model HTTP Common suite keeps whole-file coverage after the sole prepared Host and SDK', t => {
+test('the Model HTTP and encrypted response suites run after their shared Host and SDK preparation', t => {
   const steps = jobs.host.steps;
-  const common = 'adapters/host-node/infer-original-http-common.test.mjs';
-  const selected = steps.filter(step => step.run?.split(/\s+/u).includes(common));
+  const suites = ['adapters/host-node/infer-sdk-raw-store.test.mjs',
+    'packages/provider-http/model-port.test.mjs', 'packages/provider-ai-sdk/model-port.test.mjs'];
+  const selected = steps.filter(step => suites.every(suite => step.run?.split(/\s+/u).includes(suite)));
   const [gate] = selected;
   const preparation = steps.find(step => step.id === 'host-runtime-preparation');
   const commands = [
     'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps',
     'node scripts/build-local-node-adapters.mjs --stage-host-model-http-test',
-    'node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- ' + common,
+    'node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- ' + suites.join(' '),
   ];
   const directory = mkdtempSync(join(tmpdir(), 'actql-normal-model-ci-')), bin = join(directory, 'bin');
   t.after(() => rmSync(directory, {recursive: true, force: true})); mkdirSync(bin);

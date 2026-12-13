@@ -16,8 +16,8 @@ and Unit Option are not generalized to diagnostic enum tags.
 | --- | --- |
 | Responsibility | `src/model_execution/physical_call_request.mbt`; Provider `_internal/model-port.mjs`: `start`, `poll`, `cleanup` |
 | Inputs/outputs | `adapters/host-common/model-original-materials.mts.in`: `admitHTTPOriginalMaterials`; HTTP `original-chat-request.mjs`: `prepareOriginalHttpChatRequest`; registered SDK `model-port.mts`: `createAdmittedRegisteredSdkPreflight` |
-| Identity | `packages/provider-http/original-materials.test.mjs`: `actual HTTP Common readers`; `adapters/host-node/infer-original-http-common.test.mjs`: separate equal profile refusal |
-| Ownership | `src/model_execution/raw_capture_save.mbt`; `adapters/host-node/infer-original-multi-call-store.test.mjs`; Provider `_internal/model-port.mjs`: `rawCaptureBinder`, `cleanupRaw` |
+| Identity | `packages/provider-http/original-materials.test.mjs`: `actual HTTP Common readers`; `packages/provider-ai-sdk/projection-preflight.test.mjs`: nominal profile checks |
+| Ownership | `src/model_execution/raw_capture_save.mbt`; `adapters/host-node/infer-evaluation-public.test.mjs`: two fixed calls and cold settlement; Provider `_internal/model-port.mjs`: `rawCaptureBinder`, `cleanupRaw` |
 | Synchronization | `packages/provider-http/model-port.test.mjs`; `packages/provider-ai-sdk/model-port.test.mjs`; SDK `_internal/native-decision-preflight.mjs`: `advance` |
 | Failure | Provider `_internal/model-port.mjs`: `failure`, `reconcileRaw`; `packages/provider-ai-sdk/model-port-retirement.test.mjs`: `failed save` |
 | Cancellation | Provider `_internal/model-port.mjs`: `abort`, `cleanup`; `packages/provider-http/model-port.test.mjs`: `cancellation` |
