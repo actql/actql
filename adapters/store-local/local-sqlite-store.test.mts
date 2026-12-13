@@ -312,6 +312,55 @@ test('losing the original scope before COMMIT leaves the original durable rows u
   assert(store.read(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
 });
 
+test('a failed second publication write rolls back the first record and its capacity', t => {
+  const {database, path} = fixture(t);
+  const first = {namespace: 'publication_contract', key: 'first'};
+  const second = {namespace: first.namespace, key: 'second'};
+  const body = Buffer.from('{}');
+  const initial = {reservations: 0n, records: 0n, payloadBytes: 0n};
+  const charged = {...initial, records: 2n, payloadBytes: 4n};
+  const retainedProfile = {...profile, retained: {maxRecords: 2n, maxPayloadBytes: 4n}};
+  const failure = Object.assign(new Error('Second publication record write failed'), {code: 'EIO'});
+  const prepare = database.prepare;
+  let writes = 0;
+  database.prepare = function (sql) {
+    const statement = prepare.call(this, sql);
+    if (sql !== format.insertRecord) return statement;
+    const run = statement.run;
+    statement.run = function (...args) {
+      if (args[0] === first.namespace) {
+        writes++;
+        if (args[1] === second.key) throw failure;
+      }
+      return Reflect.apply(run, this, args);
+    };
+    return statement;
+  };
+  const store = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', role: 'combined', profile: retainedProfile,
+    seed(rows) {rows.insertStoreUsage(1n, initial);}});
+  const write = () => store.write(rows => {
+    rows.insert(first, body);
+    rows.replaceStoreUsage(1n, initial, charged);
+    assert(rows.matchExact([{key: first, revision: 0n, body}]));
+    assert.deepEqual(rows.storeUsage(1n), charged);
+    rows.insert(second, body);
+  });
+  assert.throws(write, cause => cause === failure);
+  assert.equal(writes, 2);
+  assert.equal(database.isTransaction, false);
+  database.close();
+
+  const reopened = new DatabaseSync(path);
+  try {
+    const same = bindLocalSqliteStore(reopened, () => undefined, {kind: 'existing', role: 'combined', profile: retainedProfile});
+    same.read(rows => {
+      assert.equal(rows.observe({kind: 'key', key: first}), undefined);
+      assert.equal(rows.observe({kind: 'key', key: second}), undefined);
+      assert.deepEqual(rows.storeUsage(1n), initial);
+    });
+  } finally {reopened.close();}
+});
+
 test('the combined Store checks persisted Model cut originals before every COMMIT', async t => {
   const {path, database, sameFile} = fixture(t);
   const {dev, ino} = lstatSync(path, {bigint: true});

@@ -325,35 +325,6 @@ test('native publication block preserves total bounds across multiple native han
   for (const row of rows) assert.deepEqual(index.publicationContract(row.semantic_cid), row);
 });
 
-test('native publication block rolls back earlier inserts if a later handoff fails', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-publication-block-rollback-'));
-  let index!: Index, armed = false, inserts = 0;
-  t.after(async () => {armed = false; index?.close(); await rm(directory, {recursive: true});});
-  const prepare = DatabaseSync.prototype.prepare;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-    const statement = Reflect.apply(prepare, this, [sql]), run = statement.run;
-    if (/^INSERT INTO publication_contracts /u.test(sql)) t.mock.method(statement, 'run', function(this: StatementSync, ...args: SQLInputValue[]) {
-      if (armed && ++inserts === 2) throw Object.assign(new Error('second metadata insert failed'), {code: 'EIO'});
-      return Reflect.apply(run, this, args);
-    });
-    return statement;
-  });
-  const path = join(directory, 'index.sqlite3'), options = {create: false, maxEntries: 66, maxWireBytes: 4096};
-  index = await openDeliveryAttemptIndex(path, {...options, create: true}); index.migrate([]);
-  const rows = Array.from({length: 65}, (_, n) => ({semantic_cid: 'sha256:' + (n + 1).toString(16).padStart(64, '0'),
-    name: 'invocation', wire: '{}', byte_count: 2}));
-  armed = true;
-  assert.throws(() => index.putPublicationContracts(rows, {objects: 65, bytes: 130}), {code: 'EIO'});
-  armed = false;
-  assert.equal(inserts, 2, 'first block actually inserted before the later failure');
-  assert.equal(index.publicationUsage().objects, 0);
-  assert.equal(index.publicationUsage().bytes, 0);
-  for (const row of rows) assert.equal(index.publicationContract(row.semantic_cid), undefined);
-  index.close(); index = await openDeliveryAttemptIndex(path, options);
-  assert.equal(index.publicationUsage().objects, 0);
-  for (const row of rows) assert.equal(index.publicationContract(row.semantic_cid), undefined);
-});
-
 for (const afterCommit of [false, true]) {
 test(`native publication block retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-block-unknown-'));
