@@ -825,6 +825,52 @@ test "Effect member receipt retains partial unknown and atomic rollback rows" {
 }
 
 ///|
+test "Effect member receipt rejects success and rollback in one batch in every row order" {
+  let cid = effect_receipt_test_cid("a")
+  let row_cids = ["b", "c", "d"].map(effect_receipt_test_cid)
+  let orders = [
+    (0, 1, 2),
+    (0, 2, 1),
+    (1, 0, 2),
+    (1, 2, 0),
+    (2, 0, 1),
+    (2, 1, 0),
+  ]
+  for successful in ["applied", "accepted"] {
+    let states = [successful, "failed", "rolled_back"]
+    for order in orders {
+      let (first, second, third) = order
+      let ordered = [states[first], states[second], states[third]]
+      for separate_batches in [false, true] {
+        let rows = ordered
+          .mapi((index, state) => {
+            let row_cid = row_cids[index]
+            let batch_cid = if separate_batches && state == "rolled_back" {
+              effect_receipt_test_cid("e")
+            } else {
+              cid
+            }
+            let row =
+              $|{"row_index":\{index},"row_preview_cid":"\{row_cid}","state":"\{state}","dispatch_entry_cid":"\{cid}","attempt_sequence":1,"outcome_receipt_cid":"\{cid}","batch_result_cid":"\{batch_cid}"}
+            row
+          })
+          .join(",")
+        let body =
+          $|{"version":"actql-effect-apply-receipt/0.1","run_identity_cid":"\{cid}","effect_preview_cid":"\{cid}","effect_member_preview_cid":"\{cid}","rows":[\{rows}],"status":"partial_failure"}
+        let result = seal_publication_contract(
+          "effect_apply_receipt", body, 8192, 256, 16,
+        )
+        if separate_batches {
+          assert_true(result is Ok(_))
+        } else {
+          assert_true(result is Err(ConditionalField("status")))
+        }
+      }
+    }
+  }
+}
+
+///|
 test "Effect apply receipt partitions exactly one admitted member inventory" {
   let preview = effect_receipt_test_preview()
   let preview_cid = effect_preview_semantic_identity(preview)

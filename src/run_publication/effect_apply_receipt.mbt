@@ -74,7 +74,7 @@ pub fn effect_apply_receipt_row_attempt_sequence(
 fn effect_apply_receipt_consistent(value : @json.CanonicalValue) -> Bool {
   guard effect_receipt_rows(value) is Some(rows) else { return false }
   let seen : Array[String] = []
-  let batch_states : Map[String, String] = Map([])
+  let batch_states : Map[String, (Bool, Bool)] = Map([])
   let mut success = false
   let mut accepted = false
   let mut unknown = false
@@ -91,18 +91,15 @@ fn effect_apply_receipt_consistent(value : @json.CanonicalValue) -> Bool {
     seen.push(cid)
     if @json.object_field(row, "batch_result_cid")
       is Some(@json.String(batch_cid)) {
-      match batch_states.get(batch_cid) {
-        Some(prior) if (
-            prior == "rolled_back" &&
-            (state == "applied" || state == "accepted")
-          ) ||
-          (
-            state == "rolled_back" &&
-            (prior == "applied" || prior == "accepted")
-          ) => return false
-        _ => ()
+      let (had_success, had_rollback) = batch_states
+        .get(batch_cid)
+        .unwrap_or((false, false))
+      let has_success = had_success || state == "applied" || state == "accepted"
+      let has_rollback = had_rollback || state == "rolled_back"
+      if has_success && has_rollback {
+        return false
       }
-      batch_states[batch_cid] = state
+      batch_states[batch_cid] = (has_success, has_rollback)
     }
     match state {
       "applied" => {

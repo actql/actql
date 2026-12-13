@@ -41,6 +41,27 @@ test('compiled Preview refuses foreign original tuples and malformed bytes witho
   assert.throws(() => effectPreviewIdentityCid(vector.preview.effect_preview_cid as unknown as Parameters<typeof effectPreviewIdentityCid>[0]), /ForeignRunHostHandle/u);
 });
 
+test('public receipt admission rejects success and rollback in one batch across a failed row', () => {
+  const batch = C('a');
+  const admit = (rollbackBatch: string) => {
+    const body = {version: 'actql-effect-apply-receipt/0.1',
+      run_identity_cid: originalRun, effect_preview_cid: vector.preview.effect_preview_cid,
+      effect_member_preview_cid: C('b'), status: 'partial_failure',
+      rows: ['applied', 'failed', 'rolled_back'].map((state, index) => ({
+        row_index: index, row_preview_cid: C(['c', 'd', 'e'][index]), state,
+        dispatch_entry_cid: C('f'), attempt_sequence: 1, outcome_receipt_cid: C('f'),
+        batch_result_cid: state === 'rolled_back' ? rollbackBatch : batch,
+      }))};
+    const cid = hash(body);
+    const contract = admitPublicationContract('effect_apply_receipt',
+      canonicalText({...body, receipt_cid: cid}), limits);
+    return {contract, cid};
+  };
+  assert.throws(() => admit(batch), {code: 'RunHostPublicationContractRejected'});
+  const {contract, cid} = admit(C('9'));
+  assert.equal(contract.cid, cid);
+});
+
 test('compiled receipt and commit ports refuse a real admitted contract of the wrong kind', () => {
   const body = {version: 'actql-result-definition/0.1',
     program_definition_cid: C('6'), result_name: 'answer'};
