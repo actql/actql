@@ -43,7 +43,7 @@ function fixture(runBounds: Record<string, number> = {}, countLimits: Partial<In
   const retainedLimits={...LOCAL_STORE_LIMITS,maxFileBytes:1024,...runBounds};
   let live=true,nativeCalls=0;
   const nativeFilesystem=Object.freeze(Object.fromEntries(['openFileRoot','openFileDirectory',
-    'openRootFileWriter','fileRootCurrent','fileRootWrite','fileRootPublish','fileRootClose']
+    'openRootFileWriter','fileRootCurrent','withFileRootWriter','withFileRootPublication','fileRootClose','withFileRootCleanup']
     .map(name=>[name,()=>{nativeCalls++;assert.fail('No native use before approved send');}])));
   const borrowed=Object.freeze({binding,current:()=>live,wire:()=>wire(content)});
   const contentOwner=Object.freeze({consumeContent(){assert.fail('No byte read before approved send');}}) as unknown as Prepare['contentOwner'];

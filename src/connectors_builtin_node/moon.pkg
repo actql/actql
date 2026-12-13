@@ -93,6 +93,10 @@ import {
   "actql/actql/run_publication_js" @publication_js,
   "actql/actql/connector_io" @credential_io,
   "actql/actql/physical_operations" @physical,
+  "actql/actql/physical_operations/file_reclamation",
+  "actql/actql/physical_operations/directory_removal",
+  "actql/actql/physical_operations/file_replacement",
+  "actql/actql/physical_operations/file_seal",
   "moonbitlang/core/async/js_async",
 }
 

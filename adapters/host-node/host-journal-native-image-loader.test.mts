@@ -11,6 +11,7 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
+import {publishRootFile, writeRootFileBytes} from '../connectors/local/site/root-filesystem-write.mjs';
 import {openLocalSqliteStateDirectory} from '../store-local/local-sqlite-state-directory.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
@@ -27,8 +28,8 @@ type NativeFixtureOperations = {
   openLockedFileDirectory(parent: object, name: string, device: bigint, inode: bigint): object;
   openRootFileWriter(parent: object, temporary: string, destination: string, maximum: number): object;
   fileRootCurrent(handle: object): unknown;
-  fileRootWrite(handle: object, data: Buffer): unknown;
-  fileRootPublish(handle: object, overwrite: boolean): unknown;
+  withFileRootWriter(handle: object, data: Buffer, write: (loan: unknown) => void): unknown;
+  withFileRootPublication(handle: object, publish: (loan: unknown) => void): unknown;
   fileRootClose(handle: object): unknown;
 };
 
@@ -41,12 +42,11 @@ const directoryImageExports = Object.freeze([
   'open', 'next', 'current', 'close',
   'openFileRoot', 'openLockedFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
   'fileRootStat', 'fileRootNext', 'fileRootRead', 'fileRootClose',
-  'fileRootEntryKind', 'openRootFileWriter', 'fileRootWrite', 'fileRootPublish',
+  'fileRootEntryKind', 'openRootFileWriter', 'withFileRootWriter', 'withFileRootPublication',
   'localFileWriteConstructionProfile',
   'openLockedFileDirectory', 'createPayloadArea', 'syncPayloadArea', 'openPayloadAreaFile',
-  'syncPayloadAreaFile', 'stagePayloadAreaFile', 'preparePayloadFileStop', 'publishStoppedPayloadFile',
-  'openStateSourceFileWriter', 'reclaimFileGeneration', 'removeEmptyDirectory',
-  'inspectFileGeneration', 'inspectFileDirectory', 'syncFileRoot',
+  'syncPayloadAreaFile', 'withPayloadFileStaging', 'withPayloadFileStop', 'withPayloadFilePublication',
+  'openStateSourceFileWriter', 'withFileRootDirectory', 'withFileRootCleanup',
 ].sort());
 
 test('private native image entry exposes frozen selectors without loading a native image', () => {
@@ -132,8 +132,9 @@ test('selected Darwin Node initializes a private named image before unlinking it
       assert.equal(native.fileRootCurrent(ancestorWriter), undefined);
       const stateWriter = native.openRootFileWriter(stateLock, '.state-item', 'state-item', 16);
       try {
-        assert.equal(native.fileRootWrite(stateWriter, Buffer.from('original')), undefined);
-        assert.equal(native.fileRootPublish(stateWriter, false), undefined);
+        assert.equal(writeRootFileBytes(Buffer.from('original'), 65536, () => {}, (chunk, write) =>
+          native.withFileRootWriter(stateWriter, chunk, write)), undefined);
+        assert.equal(publishRootFile(false, publish => native.withFileRootPublication(stateWriter, publish)), undefined);
       } finally {
         assert.deepEqual(native.fileRootClose(stateWriter), closed);
       }

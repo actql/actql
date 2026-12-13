@@ -62,11 +62,10 @@ test('Linux ambiguous rename error remains pending without replay or destination
 test('Linux create refuses dangling symlink and namespace contains only shared Files and Store-owner primitives',()=>isolated('symlink',`
   assert.deepEqual(Object.keys(native).sort(),['openFileRoot','openLockedFileRoot','openFileDirectory','openRootFile',
     'fileRootCurrent','fileRootStat','fileRootNext','fileRootRead','fileRootClose','fileRootEntryKind',
-    'openRootFileWriter','fileRootWrite','fileRootPublish',
+    'openRootFileWriter','withFileRootWriter','withFileRootPublication',
     'localFileWriteConstructionProfile','openLockedFileDirectory','createPayloadArea','syncPayloadArea',
-    'openPayloadAreaFile','syncPayloadAreaFile','stagePayloadAreaFile','preparePayloadFileStop',
-    'publishStoppedPayloadFile','openStateSourceFileWriter','reclaimFileGeneration','removeEmptyDirectory',
-    'inspectFileGeneration','inspectFileDirectory','syncFileRoot'].sort());
+    'openPayloadAreaFile','syncPayloadAreaFile','withPayloadFileStaging','withPayloadFileStop',
+    'withPayloadFilePublication','openStateSourceFileWriter','withFileRootDirectory','withFileRootCleanup'].sort());
   symlinkSync(directory+'/absent',directory+'/result');
   const writer=make();writer.start();writer.write(Buffer.from('exact'));
   assert.throws(()=>writer.publish(),{code:'LocalFileDestinationExists'});
@@ -77,13 +76,16 @@ test('Linux same-root lock excludes another process and releases after original 
   const {spawnSync}=await import('node:child_process');
   const other=(blocked)=>{
     // The actual module path is passed as DATA, never a replacement provider.
-    const code="const assert=require('node:assert/strict'),fs=require('node:fs');"+
+    const code="import assert from 'node:assert/strict';import fs from 'node:fs';"+
+      "import {createRequire} from 'node:module';const require=createRequire(import.meta.url);"+
+      "import {writeRootFileBytes,publishRootFile} from "+JSON.stringify(${JSON.stringify(new URL('./root-filesystem-write.mjs',import.meta.url).href)})+";"+
       "const native=require(process.argv[1]).operations,root=native.openFileRoot(process.argv[2]);"+
       "const writer=native.openRootFileWriter(root,'.other','other',8);"+
       (blocked?"assert.throws(()=>native.fileRootCurrent(writer));assert.equal(fs.existsSync(process.argv[2]+'/.other'),false);":
-        "native.fileRootCurrent(writer);native.fileRootWrite(writer,Buffer.from('other'));native.fileRootPublish(writer,false);")+
+        "native.fileRootCurrent(writer);writeRootFileBytes(Buffer.from('other'),65536,()=>{},(chunk,write)=>native.withFileRootWriter(writer,chunk,write));"+
+        "publishRootFile(false,publish=>native.withFileRootPublication(writer,publish));")+
       "assert.equal(native.fileRootClose(writer).outcome,'closed');assert.equal(native.fileRootClose(root).outcome,'closed');";
-    const result=spawnSync(process.execPath,['-e',code,${JSON.stringify(module ?? '')},directory],{encoding:'utf8',timeout:5000});
+    const result=spawnSync(process.execPath,['--input-type=module','-e',code,${JSON.stringify(module ?? '')},directory],{encoding:'utf8',timeout:5000});
     assert.ifError(result.error);assert.equal(result.status,0,result.stderr);
   };
   const writer=make();writer.start();other(true);assert.equal(writer.close().pending,false);other(false);

@@ -510,6 +510,12 @@ if (credentialHttp) dependencies.set('actql/actql/connector_io', 'credential_io'
 if (existsSync(join(sourceRoot, bridgePackage, 'client_node_generated_content_store.mbt'))) {
   dependencies.set('actql/actql/physical_operations', 'physical');
 }
+if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_source_retirement_files.mbt'))) {
+  dependencies.set('actql/actql/physical_operations/file_reclamation', 'file_reclamation');
+  dependencies.set('actql/actql/physical_operations/directory_removal', 'directory_removal');
+  dependencies.set('actql/actql/physical_operations/file_replacement', 'file_replacement');
+  dependencies.set('actql/actql/physical_operations/file_seal', 'file_seal');
+}
 if (hasClientProgramBridge) {
   dependencies.set('moonbitlang/core/async/js_async', 'js_async');
 }

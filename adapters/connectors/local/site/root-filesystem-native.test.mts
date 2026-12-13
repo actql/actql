@@ -11,6 +11,9 @@ import {createHash} from 'node:crypto';
 import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {openLocalFileRoot} from './root-filesystem.mjs';
 import {prepareLocalPayloadArea} from './root-payload-area.mjs';
+import {closeRootFile, publishRootFile, writeRootFileBytes} from './root-filesystem-write.mjs';
+import {clientReclaimNodeRootFile, clientRemoveNodeRootDirectory}
+  from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
 import {openLocalPublicationStore} from '../../../store-local/publication-store.mjs';
@@ -28,8 +31,12 @@ type StoredWrite = ReturnType<typeof prepareLocalStoredContentWrite>;
 type ChunkHooks = {beforeChunk?(input: {chunk: Uint8Array; index: number; path: string}): unknown;
   afterRead?(input: {path: string}): unknown};
 type CloseOutcome = {outcome: 'closed' | 'pending' | 'unknown'; errno: number};
-type ReclaimReceipt = {status: number; errno: number};
-type InspectReceipt = ReclaimReceipt & {device: bigint; inode: bigint; size: bigint};
+type DirectoryLoan = {
+  stat(name: string): number | {mode: number; device: bigint; inode: bigint; size: bigint};
+  unlink(name: string): number;
+  rmdir(name: string): number;
+  sync(): number;
+};
 type CleanupFailure = Error & {code: string; cause: {code: string}; cleanupHandle: {
   status(): {pending: boolean}; retry(): {pending: boolean}}};
 type NativeFilesystem = {
@@ -42,15 +49,12 @@ type NativeFilesystem = {
   fileRootRead(original: unknown, offset: number, length: number): Buffer;
   fileRootClose(original: unknown): CloseOutcome;
   openRootFileWriter(parent: unknown, temporary: string, name: string, maximum: number): object;
-  fileRootPublish(original: unknown, replace: boolean): unknown;
-  fileRootWrite(original: unknown, bytes: Buffer): unknown;
-  reclaimFileGeneration(original: unknown, name: string, device: bigint, inode: bigint, size: bigint): ReclaimReceipt;
-  removeEmptyDirectory(original: unknown, name: string, device: bigint, inode: bigint): ReclaimReceipt;
-  inspectFileGeneration(original: unknown, name: string): InspectReceipt;
-  inspectFileDirectory(original: unknown, name: string): InspectReceipt;
-  syncFileRoot(original: unknown): ReclaimReceipt;
+  withFileRootPublication(original: unknown, publish: (loan: unknown) => void): unknown;
+  withFileRootWriter(original: unknown, bytes: Buffer, write: (loan: unknown) => void): unknown;
+  withFileRootCleanup(original: unknown, cleanup: (loan: unknown) => number): unknown;
+  withFileRootDirectory<T>(original: unknown, use: (loan: DirectoryLoan) => T): T;
   syncPayloadArea(original: unknown): unknown;
-  publishStoppedPayloadFile(file: unknown, root: unknown, name: string): unknown;
+  withPayloadFilePublication(file: unknown, root: unknown, name: string, use: (loan: unknown) => string): unknown;
 };
 type FaultFilesystem = {operations: NativeFilesystem; attempts(): number; physicallyClosed(): number};
 
@@ -83,6 +87,27 @@ test.before(async()=>{
 });
 test.after(()=>{scratch?.passed();});
 const directory=(name: string)=>{const path=join(scratch!.path,name);mkdirSync(path);return path;};
+
+const writeRoot = (original: unknown, bytes: Buffer) =>
+  writeRootFileBytes(bytes, 65536, () => {}, (chunk, write) => native.withFileRootWriter(original, chunk, write));
+const publishRoot = (original: unknown, replace: boolean) =>
+  publishRootFile(replace, publish => native.withFileRootPublication(original, publish));
+const closeWriter = (original: unknown) =>
+  closeRootFile(cleanup => native.withFileRootCleanup(original, cleanup), () => native.fileRootClose(original));
+const reclaimRoot = (root: unknown, name: string, device: bigint, inode: bigint, size: bigint) =>
+  native.withFileRootDirectory(root, loan =>
+    clientReclaimNodeRootFile(loan as Parameters<typeof clientReclaimNodeRootFile>[0], name, device, inode, size));
+const removeRootDirectory = (root: unknown, name: string, device: bigint, inode: bigint) =>
+  native.withFileRootDirectory(root, loan => {
+    let errno = 0;
+    const physical = {
+      stat: loan.stat.bind(loan),
+      rmdir(component: string) { return errno = loan.rmdir(component); },
+      sync: loan.sync.bind(loan),
+    };
+    const status = clientRemoveNodeRootDirectory(physical as Parameters<typeof clientRemoveNodeRootDirectory>[0], name, device, inode);
+    return {status, errno};
+  });
 
 // Actual Store/FD/native writer, with an explicit Run/Content selection fixture.
 // These cases do not issue a Common Reference, Account decision or Effect claim.
@@ -196,7 +221,7 @@ test('actual Local write child keeps acquired cleanup before current refusal and
   assert.throws(()=>child.start(),error=>error===stopped);
   assert.equal(child.close().pending,false);assert.equal(existsSync(join(path,'.stage')),false);
   let publishes=0;
-  const observedNative={...native,fileRootPublish(...args: Parameters<NativeFilesystem['fileRootPublish']>){publishes++;return native.fileRootPublish(...args);}};
+  const observedNative={...native,withFileRootPublication(...args: Parameters<NativeFilesystem['withFileRootPublication']>){publishes++;return native.withFileRootPublication(...args);}};
   const pending=prepareLocalFileWrite({native:observedNative,rootPath:path,path:'result',temporaryName:'.again',
     maxBytes:8,assertCurrent(){}});
   pending.start();pending.write(Buffer.from('one'));writeFileSync(join(path,'result'),'keep');
@@ -225,16 +250,16 @@ test('actual Local file write stages exact bounded bytes and atomically publishe
   const writer=native.openRootFileWriter(parent,'.original-stage','result.txt',8);
   assert.equal(native.fileRootCurrent(writer),undefined);
   assert.equal(existsSync(join(sub,'result.txt')),false,'staging does not publish a target');
-  native.fileRootWrite(writer,Buffer.from('exact'));
-  native.fileRootWrite(writer,Buffer.from('\n'));
-  assert.throws(()=>native.fileRootWrite(writer,Buffer.from('more')),{code:'LocalFileWriteUnavailable'});
+  writeRoot(writer,Buffer.from('exact'));
+  writeRoot(writer,Buffer.from('\n'));
+  assert.throws(()=>writeRoot(writer,Buffer.from('more')),{code:'LocalFileWriteUnavailable'});
   assert.equal(native.fileRootStat(writer).size,6n);
-  native.fileRootPublish(writer,false);
+  publishRoot(writer,false);
   assert.equal(existsSync(join(sub,'.original-stage')),false);
   assert.deepEqual(readFileSync(join(sub,'result.txt')),Buffer.from('exact\n'));
-  assert.throws(()=>native.fileRootPublish(writer,false),{code:'LocalFileWriteUnavailable'});
-  assert.throws(()=>native.fileRootWrite(writer,Buffer.from('!')),{code:'LocalFileWriteUnavailable'});
-  assert.deepEqual(native.fileRootClose(writer),closed);
+  assert.throws(()=>publishRoot(writer,false),{code:'LocalFileWriteUnavailable'});
+  assert.throws(()=>writeRoot(writer,Buffer.from('!')),{code:'LocalFileWriteUnavailable'});
+  assert.deepEqual(closeWriter(writer),closed);
   assert.deepEqual(native.fileRootClose(parent),closed);
   assert.deepEqual(native.fileRootClose(root),closed);
 });
@@ -242,12 +267,12 @@ test('actual Local file write stages exact bounded bytes and atomically publishe
 test('actual Local create refuses an existing destination, abort removes only its original staging file',()=>{
   const path=directory('create-only');writeFileSync(join(path,'result'),'old');
   const root=native.openFileRoot(path),writer=native.openRootFileWriter(root,'.stage','result',4);
-  native.fileRootWrite(writer,Buffer.from('new'));
-  assert.throws(()=>native.fileRootPublish(writer,false),{code:'LocalFileDestinationExists'});
+  writeRoot(writer,Buffer.from('new'));
+  assert.throws(()=>publishRoot(writer,false),{code:'LocalFileDestinationExists'});
   assert.equal(readFileSync(join(path,'result'),'utf8'),'old');
   assert.deepEqual(native.fileRootClose(root),{outcome:'pending',errno:0});
   // Parent stopping blocks more work, not cleanup of its same acquired child.
-  assert.deepEqual(native.fileRootClose(writer),closed);
+  assert.deepEqual(closeWriter(writer),closed);
   assert.equal(existsSync(join(path,'.stage')),false);
   assert.deepEqual(native.fileRootClose(root),closed);
 });
@@ -257,12 +282,12 @@ test('actual Local abort and explicit replacement preserve original directory an
   writeFileSync(join(outside,'keep'),'outside');symlinkSync(join(outside,'keep'),join(path,'result'));
   const root=native.openFileRoot(path);
   const abort=native.openRootFileWriter(root,'.aborted','unused',4);
-  native.fileRootWrite(abort,Buffer.from('temp'));
-  assert.deepEqual(native.fileRootClose(abort),closed);
+  writeRoot(abort,Buffer.from('temp'));
+  assert.deepEqual(closeWriter(abort),closed);
   assert.equal(existsSync(join(path,'.aborted')),false);assert.equal(existsSync(join(path,'unused')),false);
   const writer=native.openRootFileWriter(root,'.stage','result',4);
-  native.fileRootWrite(writer,Buffer.from('new'));native.fileRootPublish(writer,true);
-  assert.deepEqual(native.fileRootClose(writer),closed);
+  writeRoot(writer,Buffer.from('new'));publishRoot(writer,true);
+  assert.deepEqual(closeWriter(writer),closed);
   assert.equal(readFileSync(join(path,'result'),'utf8'),'new');
   assert.equal(readFileSync(join(outside,'keep'),'utf8'),'outside','rename replaces an entry, never follows it');
   assert.deepEqual(native.fileRootClose(root),closed);
@@ -275,21 +300,21 @@ test('actual Local writer retains failed-open cleanup and serializes same-root w
   const foreignLock=native.openRootFileWriter(independent,'.other-host','other',4);
   assert.throws(()=>native.fileRootCurrent(foreignLock),{code:'LocalFileOriginalChanged'});
   assert.equal(existsSync(join(path,'.other-host')),false);
-  assert.deepEqual(native.fileRootClose(foreignLock),closed);
+  assert.deepEqual(closeWriter(foreignLock),closed);
   assert.deepEqual(native.fileRootClose(independent),closed);
   const blocked=native.openRootFileWriter(root,'.second','two',4);
   assert.throws(()=>native.fileRootCurrent(blocked),{code:'LocalFileOriginalChanged'});
   assert.equal(existsSync(join(path,'.second')),false);
-  assert.deepEqual(native.fileRootClose(blocked),closed);
-  assert.deepEqual(native.fileRootClose(first),closed);
+  assert.deepEqual(closeWriter(blocked),closed);
+  assert.deepEqual(closeWriter(first),closed);
   writeFileSync(join(path,'.collision'),'keep');
   const collision=native.openRootFileWriter(root,'.collision','three',4);
   assert.throws(()=>native.fileRootCurrent(collision),{code:'LocalFileOriginalChanged'});
-  assert.deepEqual(native.fileRootClose(collision),closed);
+  assert.deepEqual(closeWriter(collision),closed);
   assert.equal(readFileSync(join(path,'.collision'),'utf8'),'keep');
   const empty=native.openRootFileWriter(root,'.empty','empty',1);
-  native.fileRootPublish(empty,false);assert.equal(readFileSync(join(path,'empty')).length,0);
-  assert.deepEqual(native.fileRootClose(empty),closed);
+  publishRoot(empty,false);assert.equal(readFileSync(join(path,'empty')).length,0);
+  assert.deepEqual(closeWriter(empty),closed);
   for(const candidate of [{...root},Object.create(root)])
     assert.throws(()=>native.openRootFileWriter(candidate,'.copy','copy',1),{code:'ForeignLocalFileRoot'});
   for(const name of ['../escape','/escape','..','.','bad\0name'])
@@ -332,16 +357,14 @@ test('sealed payload reclamation refuses a substituted file with the same size',
   try {
     renameSync(object, join(path, 'retained-original'));
     writeFileSync(object, 'replaced');
-    assert.equal(native.reclaimFileGeneration(root, 'sealed', saved.dev, saved.ino, saved.size).status, 1);
+    assert.equal(reclaimRoot(root, 'sealed', saved.dev, saved.ino, saved.size), 1);
     assert.equal(readFileSync(object, 'utf8'), 'replaced');
     assert.equal(readFileSync(join(path, 'retained-original'), 'utf8'), 'original');
 
     const current = lstatSync(object, {bigint: true});
-    assert.deepEqual(native.reclaimFileGeneration(root, 'sealed', current.dev, current.ino, current.size),
-      {status: 0, errno: 0});
+    assert.equal(reclaimRoot(root, 'sealed', current.dev, current.ino, current.size), 0);
     assert.equal(existsSync(object), false);
-    assert.deepEqual(native.reclaimFileGeneration(root, 'sealed', current.dev, current.ino, current.size),
-      {status: 0, errno: 0});
+    assert.equal(reclaimRoot(root, 'sealed', current.dev, current.ino, current.size), 0);
   } finally {
     assert.deepEqual(native.fileRootClose(root), closed);
   }
@@ -357,18 +380,18 @@ test('allocation reclamation refuses substituted and nonempty directories', () =
     const moved = join(path, 'retained-original');
     renameSync(allocation, moved);
     mkdirSync(allocation);
-    assert.equal(native.removeEmptyDirectory(root, 'allocation', saved.dev, saved.ino).status, 1);
+    assert.equal(removeRootDirectory(root, 'allocation', saved.dev, saved.ino).status, 1);
     assert.equal(existsSync(allocation), true);
     assert.equal(existsSync(moved), true);
 
     const current = lstatSync(allocation, {bigint: true});
     const file = join(allocation, 'kept');
     writeFileSync(file, 'keep');
-    const refused = native.removeEmptyDirectory(root, 'allocation', current.dev, current.ino);
+    const refused = removeRootDirectory(root, 'allocation', current.dev, current.ino);
     assert.equal(refused.status, 3);
     assert.ok([osConstants.errno.ENOTEMPTY, osConstants.errno.EEXIST].includes(refused.errno));
     assert.equal(readFileSync(file, 'utf8'), 'keep');
-    assert.deepEqual(native.removeEmptyDirectory(root, 'retained-original', saved.dev, saved.ino),
+    assert.deepEqual(removeRootDirectory(root, 'retained-original', saved.dev, saved.ino),
       {status: 0, errno: 0});
     assert.equal(existsSync(moved), false);
     assert.equal(existsSync(allocation), true);
@@ -377,30 +400,83 @@ test('allocation reclamation refuses substituted and nonempty directories', () =
   }
 });
 
-test('reclamation distinguishes absent names, changed kinds, and the acquired generation', () => {
+test('directory operations distinguish absence, kinds, and exact generations under the borrowed root', () => {
   const path = directory('inspect-reclamation-generation');
   const root = native.openFileRoot(path);
+  const area = join(path, 'area');
+  const file = join(path, 'file');
+  mkdirSync(area);
+  writeFileSync(file, 'kept');
+  const directoryStat = lstatSync(area, {bigint: true});
+  const fileStat = lstatSync(file, {bigint: true});
+  let escaped!: DirectoryLoan;
   try {
-    assert.equal(native.inspectFileGeneration(root, 'absent').status, 1);
-    assert.equal(native.inspectFileDirectory(root, 'absent').status, 1);
-    const area = join(path, 'area');
-    const file = join(path, 'file');
-    mkdirSync(area);
-    writeFileSync(file, 'kept');
-    assert.equal(native.inspectFileGeneration(root, 'area').status, 2);
-    assert.equal(native.inspectFileDirectory(root, 'file').status, 2);
-    const directoryStat = lstatSync(area, {bigint: true});
-    const fileStat = lstatSync(file, {bigint: true});
-    assert.deepEqual(native.inspectFileDirectory(root, 'area'),
-      {status: 0, errno: 0, device: directoryStat.dev, inode: directoryStat.ino, size: 0n});
-    assert.deepEqual(native.inspectFileGeneration(root, 'file'),
-      {status: 0, errno: 0, device: fileStat.dev, inode: fileStat.ino, size: fileStat.size});
-    assert.deepEqual(native.syncFileRoot(root), {status: 0, errno: 0});
+    native.withFileRootDirectory(root, loan => {
+      escaped = loan;
+      assert.equal(loan.stat('absent'), osConstants.errno.ENOENT);
+      assert.equal((loan.stat('area') as {mode: number}).mode, 0x4000);
+      assert.equal((loan.stat('file') as {mode: number}).mode, 0x8000);
+      const directory = loan.stat('area') as {device: bigint; inode: bigint};
+      const entry = loan.stat('file') as {device: bigint; inode: bigint; size: bigint};
+      assert.deepEqual([directory.device, directory.inode], [directoryStat.dev, directoryStat.ino]);
+      assert.deepEqual([entry.device, entry.inode, entry.size], [fileStat.dev, fileStat.ino, fileStat.size]);
+      assert.equal(loan.sync(), 0);
+    });
+    assert.throws(() => escaped.stat('file'), {code: 'LocalFileOriginalChanged'});
+    const failure = new Error('abort directory loan');
+    assert.throws(() => native.withFileRootDirectory(root, loan => {
+      escaped = loan;
+      throw failure;
+    }), error => error === failure);
+    assert.throws(() => escaped.unlink('file'), {code: 'LocalFileOriginalChanged'});
+    assert.equal(readFileSync(file, 'utf8'), 'kept');
   } finally {
     assert.deepEqual(native.fileRootClose(root), closed);
   }
-  assert.throws(() => native.inspectFileGeneration(root, 'absent'), {code: 'LocalFileOriginalChanged'});
-  assert.throws(() => native.syncFileRoot(root), {code: 'LocalFileOriginalChanged'});
+  assert.throws(() => native.withFileRootDirectory(root, () => {}), {code: 'LocalFileOriginalChanged'});
+});
+
+test('a short write resumes at the reported byte and cleanup retries only parent sync after unlink', () => {
+  const path = directory('writer-short-write-retry');
+  const root = native.openFileRoot(path);
+  const writer = native.openRootFileWriter(root, '.stage', 'result', 8);
+  const offsets: number[] = [];
+  try {
+    writeRootFileBytes(Buffer.from('abcdef'), 65536, () => {}, (chunk, apply) =>
+      native.withFileRootWriter(writer, chunk, original => {
+        const loan = original as {writeOnce(offset: number, count: number): number; recordWrite(count: number, errno: number): void};
+        apply({
+          writeOnce(offset: number, count: number) {
+            offsets.push(offset);
+            if (offsets.length === 1) return -osConstants.errno.EINTR;
+            return loan.writeOnce(offset, Math.min(count, 2));
+          },
+          recordWrite: loan.recordWrite.bind(loan),
+        });
+      }));
+    assert.deepEqual(offsets, [0, 0, 2, 4]);
+    assert.equal(readFileSync(join(path, '.stage'), 'utf8'), 'abcdef');
+    let unlinkCalls = 0, syncCalls = 0;
+    const close = () => closeRootFile(use => native.withFileRootCleanup(writer, value => {
+      const loan = value as {descriptorStat(): unknown; nameStat(): unknown;
+        unlinkOnce(): number; syncOnce(): number; unlinked: boolean};
+      return use({
+        descriptorStat: loan.descriptorStat.bind(loan),
+        nameStat: loan.nameStat.bind(loan), unlinked: loan.unlinked,
+        unlinkOnce() { unlinkCalls++; return loan.unlinkOnce(); },
+        syncOnce() { return ++syncCalls === 1 ? osConstants.errno.EIO : loan.syncOnce(); },
+      });
+    }), () => native.fileRootClose(writer));
+    assert.deepEqual(close(), {outcome: 'pending', errno: osConstants.errno.EIO});
+    assert.equal(existsSync(join(path, '.stage')), false);
+    assert.deepEqual(close(), closed);
+    assert.equal(unlinkCalls, 1);
+    assert.equal(syncCalls, 2);
+    assert.equal(existsSync(join(path, 'result')), false);
+  } finally {
+    closeWriter(writer);
+    assert.deepEqual(native.fileRootClose(root), closed);
+  }
 });
 
 test('original Native file reader preserves the offset above 2 GiB', () => {
@@ -630,7 +706,8 @@ test('actual Local consumer refuses bounds and wrong versions without losing ori
 test('the SQLite Store lock has no other open through the product Files path', async () => {
   const path = directory('dedicated-store-lock');
   const name = ['.actql-publication-owner', 'sqlite3'].join('.');
-  const sources = execFileSync('git', ['grep', '-l', '-F', name, '--', 'src', 'adapters', 'scripts'],
+  const sources = execFileSync('git', ['grep', '-l', '-F', name, '--', 'src', 'adapters', 'scripts',
+    ':(exclude,glob)**/*.test.mjs', ':(exclude,glob)**/*.test.mts'],
     {cwd: root, encoding: 'utf8'}).trim().split('\n');
   assert.deepEqual(sources, ['src/platform_node/sqlite_scope/store_owner_lease_js.mbt']);
   const store = await openLocalPublicationStore({directory: path,
@@ -902,10 +979,10 @@ test('losing the final-name reply keeps the same physical carrier without linkin
   const root = lstatSync(path, {bigint: true});
   const lost = new Error('original final name reply lost');
   let links = 0;
-  const selected = {...native, publishStoppedPayloadFile(...args: Parameters<NativeFilesystem['publishStoppedPayloadFile']>) {
-    const returned = native.publishStoppedPayloadFile(...args);
+  const selected = {...native, withPayloadFilePublication(...args: Parameters<NativeFilesystem['withPayloadFilePublication']>) {
+    const returned = native.withPayloadFilePublication(...args);
     links++;
-    assert.equal(returned, undefined);
+    assert.equal(returned, '');
     throw lost;
   }};
   const area = prepareLocalPayloadArea(selected, path, {device: root.dev, inode: root.ino},

@@ -27,7 +27,7 @@ type PayloadGeneration = Readonly<{
   directory: Readonly<{name: string; device: bigint; inode: bigint}>;
   file: Readonly<{name: string; device: bigint; inode: bigint; bytes: bigint}>;
 }>;
-type ReclamationPort = Readonly<Record<typeof reclamationMethods[number], (...args: unknown[]) => unknown> & {
+type ReclamationPort = Readonly<{
   withArea(original: unknown, name: string, device: bigint, inode: bigint,
     action: (child: unknown) => void): void;
 }>;
@@ -35,8 +35,6 @@ const fail: (code: string, cause?: unknown) => never = (code, cause) => {throw O
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 const methods = ['openFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
   'fileRootStat', 'fileRootNext', 'fileRootRead', 'fileRootClose', 'fileRootEntryKind'] as const;
-const reclamationMethods = ['inspectFileGeneration', 'inspectFileDirectory',
-  'reclaimFileGeneration', 'removeEmptyDirectory', 'syncFileRoot'] as const;
 const metadataKeys = ['dev', 'ino', 'size', 'links', 'modifiedSeconds', 'modifiedNanos',
   'changedSeconds', 'changedNanos'] as const;
 type Metadata = Readonly<Record<typeof metadataKeys[number], bigint>>;
@@ -226,28 +224,24 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         status: () => Object.freeze({pending: !released}),
         withPayloadReclamation(action: (port: ReclamationPort, original: unknown) => void) {
           check();
-          function bindOperation(name: typeof reclamationMethods[number]) {
-            const method = Object.getOwnPropertyDescriptor(native ?? {}, name)?.value;
-            if (typeof method !== 'function') return fail('LocalFilesystemUnavailable');
-            return (...args: unknown[]) => {
-              check();
-              return Reflect.apply(method, native, args);
-            };
-          }
-          action(Object.freeze({
-            inspectFileGeneration: bindOperation('inspectFileGeneration'),
-            inspectFileDirectory: bindOperation('inspectFileDirectory'),
-            reclaimFileGeneration: bindOperation('reclaimFileGeneration'),
-            removeEmptyDirectory: bindOperation('removeEmptyDirectory'),
-            syncFileRoot: bindOperation('syncFileRoot'),
-            withArea(parent: unknown, name: string, device: bigint, inode: bigint, apply: (child: unknown) => void) {
-              const slot = acquire('openFileDirectory', parent, name, 1);
-              try {
-                const actual = readMetadata(call('fileRootStat', slot.original));
-                if (actual.dev !== device || actual.ino !== inode) return fail('LocalPublicationPayloadChanged');
-                apply(slot.original);
-              } finally {finishSlot(slot);}
-            }}), root);
+          const borrow = Object.getOwnPropertyDescriptor(native ?? {}, 'withFileRootDirectory')?.value;
+          if (typeof borrow !== 'function') return fail('LocalFilesystemUnavailable');
+          const withDirectory = (original: unknown, use: (loan: unknown) => void) =>
+            Reflect.apply(borrow, native, [original, use]);
+          withDirectory(root, rootLoan => {
+            action(Object.freeze({
+              withArea(parent: unknown, name: string, device: bigint, inode: bigint,
+                apply: (child: unknown) => void) {
+                if (parent !== rootLoan) return fail('LocalFileOriginalChanged');
+                const slot = acquire('openFileDirectory', root, name, 1);
+                try {
+                  const actual = readMetadata(call('fileRootStat', slot.original));
+                  if (actual.dev !== device || actual.ino !== inode) return fail('LocalPublicationPayloadChanged');
+                  withDirectory(slot.original, areaLoan => apply(areaLoan));
+                } finally {finishSlot(slot);}
+              },
+            }), rootLoan);
+          });
         },
         list({contentVersion = false, maxExaminedBytes, maxDurationMs, onFile}: ListingInput) {
           if (typeof onFile !== 'function' || typeof contentVersion !== 'boolean' ||
