@@ -948,6 +948,7 @@ type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection'
   'assertInstalledModelPreflight'> &
   Readonly<{store: object; runInfer?: RunInfer<object>;
     runKeyedContent?: Pick<NonNullable<Options['runContent']>, 'captureKeyed'>;
+    capturedContentStore(): object | PromiseLike<object>;
     prepareOrdinaryAcquiredContentLedger?: PrepareLedger;
     prepareModelContentLedger?: PrepareLedger;
     combinedDebug?: {
@@ -1086,7 +1087,9 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     retainedRelationOutput, authorityScopeCid, control,
   });
   const acquireKeyedSources = createClientDispatchKeyedAcquisition({
-    moon, control, runContent: runKeyedContent, store, registry, values, fragment, ordered,
+    moon, control, runContent: runKeyedContent,
+    capturedContentStore: 'capturedContentStore' in options ? options.capturedContentStore : () => store,
+    registry, values, fragment, ordered,
     step, resourceUsage, now, authorityScopeCid, namespaceId, storeAuthorityCid, retainedRelationOutput,
   });
 

@@ -4712,6 +4712,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let effectPrivateEvidence = publicationEvidence === undefined ? undefined : Promise.resolve(publicationEvidence);
     const prepareEffectPrivateEvidence = () => effectPrivateEvidence ??= withCheckpointEvidenceKey(
       ({key}) => local.publisher.bindPrivateEvidence(key));
+    const borrowCapturedContentStore = async () => {
+      const raw = await prepareEffectPrivateEvidence();
+      return {...local.publisher.view, ...await raw.capturedContent()};
+    };
     type EffectCaptureHolding = Awaited<ReturnType<ReturnType<typeof prepareEffectCaptureRecordHolding>['commit']>>;
     function effectCaptureLocator(holding: EffectCaptureHolding): EffectCaptureLocator {
       const [object] = holding.objects;
@@ -4959,10 +4963,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         selections: inferSelections, ...scope, storeAuthorityCid: originalStoreAuthorityCid,
         now, modelController: models, inferEvidence: evidenceConfiguration, prepareOriginalMockRun,
         runContent: installedContent(),
-        async borrowModelContentStore() {
-          const raw = await prepareEffectPrivateEvidence();
-          return {...local.publisher.view, ...await raw.capturedContent()};
-        },
+        borrowModelContentStore: borrowCapturedContentStore,
         prepareRetainedAcquisition, prepareRetainedCaptureAcquisition,
         sourceAccessFor: prepared => installedSourceFor(sourceProfile, (prepared as PreparedAcquisition).checkedSource.sourceRef).sourceAccess,
         sourceAdapterFor: prepared => installedSourceFor(sourceProfile, (prepared as PreparedAcquisition).checkedSource.sourceRef),
@@ -4990,6 +4991,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       preparationCustody: localPreparationCustody, retainedRelationOutput,
       assertInstalledModelPreflight: prepared => assertInstalledModelPreflight(inferSelections.get(prepared as object)),
       runInfer: runValuesInfer,
+      capturedContentStore: borrowCapturedContentStore,
       runKeyedContent: {
         captureKeyed: input => installedContent().captureKeyed(
           input as Parameters<ReturnType<typeof installNodeContentRun>['captureKeyed']>[0]),
