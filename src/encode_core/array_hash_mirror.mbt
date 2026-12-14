@@ -4,6 +4,7 @@
 struct ArrayHashMirror {
   physical : Writer
   logical : Writer
+  physical_hash : @sha256.Hasher
   prefix_bytes : Int32
   prefix_nodes : Int32
   prefix_depth : Int32
@@ -23,6 +24,7 @@ pub fn start_array_hash_mirror(
     physical.frames.length() == 1 &&
     physical.frames[0] is ArrayItems(true) &&
     physical.output is BufferedHashOutput(buffer) &&
+    buffer.hash is Some(physical_hash) &&
     buffer.text is Some(_) &&
     buffer.bytes == 1 &&
     physical.max_bytes - physical.remaining_bytes == 1 &&
@@ -31,9 +33,11 @@ pub fn start_array_hash_mirror(
     logical.frames.last() is Some(ArrayItems(true)) else {
     fail(logical, InvalidStructure)
   }
+  buffer.hash = None
   {
     physical,
     logical,
+    physical_hash,
     prefix_bytes: logical.max_bytes - logical.remaining_bytes - 1,
     prefix_nodes: logical.max_nodes - logical.remaining_nodes - 1,
     prefix_depth: logical.frames.length() - 1,
@@ -81,7 +85,10 @@ pub fn drain_array_hash_mirror(
   let physical = mirror.physical
   let logical = mirror.logical
   let ended = physical.frames.is_empty()
-  let part = drain_hash_output(physical)
+  guard physical.output is BufferedHashOutput(buffer) && buffer.hash is None else {
+    fail(physical, InvalidStructure)
+  }
+  let part = drain_buffered_hash_fragment(buffer)
   let start = if mirror.started { 0 } else { 1 }
   let limit = part.length() - (if ended { 1 } else { 0 })
   guard limit >= start &&
@@ -105,10 +112,15 @@ pub fn drain_array_hash_mirror(
   guard logical.remaining_bytes - remaining == bytes.length() else {
     fail(logical, InvalidStructure)
   }
-  @sha256.update(hash, bytes) catch {
-    @sha256.ClosedHasher => fail(logical, ClosedWriter)
-    @sha256.MessageTooLong => fail(logical, OutputLimit)
-    @sha256.InvalidAsciiRange => fail(logical, InvalidUnicode)
+  // The opening bracket reached the physical hash before it was borrowed.
+  // Both hashes absorb the same UTF-8 body, then close their own framing.
+  hash_mirrored_bytes(physical, mirror.physical_hash, bytes)
+  if ended {
+    hash_byte(physical, mirror.physical_hash, ']'.to_int())
+  }
+  hash_mirrored_bytes(logical, hash, bytes)
+  if ended {
+    buffer.hash = Some(mirror.physical_hash)
   }
   logical.remaining_bytes = remaining
   logical.remaining_nodes = logical.max_nodes -
@@ -121,6 +133,19 @@ pub fn drain_array_hash_mirror(
   mirror.ended = ended
   mirror.payload = Some(payload)
   part
+}
+
+///|
+fn hash_mirrored_bytes(
+  writer : Writer,
+  hash : @sha256.Hasher,
+  bytes : Bytes,
+) -> Unit raise EncodeFailure {
+  @sha256.update(hash, bytes) catch {
+    @sha256.ClosedHasher => fail(writer, ClosedWriter)
+    @sha256.MessageTooLong => fail(writer, OutputLimit)
+    @sha256.InvalidAsciiRange => fail(writer, InvalidUnicode)
+  }
 }
 
 ///|
