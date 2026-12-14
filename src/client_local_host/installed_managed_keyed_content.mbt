@@ -32,6 +32,15 @@ priv struct ClientInstalledKeyedPrefixPreparation {
   capacity : @execution.ExecutionCapacity
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
+  output_demand : ClientSerializationOutputDemand?
+}
+
+///|
+/// Project the same output limits used in this Plan's workspace quote.
+pub fn installed_managed_keyed_content_output_demand(
+  value : ClientInstalledManagedKeyedPreparation,
+) -> ClientSerializationOutputDemand? {
+  value.prefix.bind(prefix => prefix.output_demand)
 }
 
 ///|

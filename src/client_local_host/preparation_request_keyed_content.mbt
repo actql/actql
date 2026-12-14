@@ -167,6 +167,7 @@ pub fn[I] prepare_request_keyed_content_plan(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   workspace : @execution.ExecutionCapacity?,
+  installed_captured_references~ : Bool = false,
 ) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ContentPlanReserved &&
     owner.input is Some(original) &&
@@ -216,6 +217,18 @@ pub fn[I] prepare_request_keyed_content_plan(
         })
         is Some(protocols) &&
         @execution.checked_preparation_add_product(query, protocols, 1L)
+        is Some(bytes) else {
+        return Err(Preparation(Policy))
+      }
+      let output_controls = if installed_captured_references {
+        request_serialization_output_execution_controls +
+        terminal_result_construction
+      } else {
+        0L
+      }
+      guard @execution.checked_preparation_add_product(
+          bytes, output_controls, 1L,
+        )
         is Some(bytes) else {
         return Err(Preparation(Policy))
       }
@@ -275,7 +288,26 @@ pub fn[I] prepare_request_keyed_content_plan(
         is Some((sequence, provider, prefix_capacity)) else {
         return Err(Installed(Unsupported))
       }
-      let capacity = match workspace {
+      // This constructor is entered by the installed Run's original
+      // bounded capture owner. A foreign graph or unsupported shape continues
+      // with the original workspace through the same resource admission.
+      let output_demand = if installed_captured_references {
+        client_keyed_serialization_output_demand(
+          component,
+          keyed,
+          direct,
+          client_terminal_serialization_workspace_limits(),
+          @publication_host.client_captured_content_reference_node_limit(),
+        )
+      } else {
+        None
+      }
+      let selected_workspace = if output_demand is Some(value) {
+        Some(value.capacity)
+      } else {
+        workspace
+      }
+      let capacity = match selected_workspace {
         None => prefix_capacity
         Some(workspace) =>
           match @execution.add_execution_capacity(prefix_capacity, workspace) {
@@ -283,7 +315,14 @@ pub fn[I] prepare_request_keyed_content_plan(
             Some(value) => value
           }
       }
-      let prefix = { sequence, provider, capacity, execution, measurement, }
+      let prefix = {
+        sequence,
+        provider,
+        capacity,
+        execution,
+        measurement,
+        output_demand,
+      }
       let selected = match
         prepare_installed_managed_keyed_content_owned(
           prepared,

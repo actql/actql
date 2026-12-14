@@ -584,6 +584,7 @@ pub fn client_program_prepare_request_keyed_content_plan(
     execution,
     measurement,
     workspace,
+    installed_captured_references=true,
   ) catch {
     issue =>
       return ClientNodeReply(
@@ -1739,21 +1740,55 @@ pub fn client_program_prepare_request_serialization_output_demand(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  Ok(client_program_serialization_output_demand_fields(demand))
+}
+
+///|
+fn client_program_serialization_output_demand_fields(
+  demand : @client_local_host.ClientSerializationOutputDemand,
+) -> (
+  @execution.ExecutionCapacity,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+) {
   let selected = demand.limits
-  let capacity = demand.capacity
   let output = selected.export_limits
-  Ok(
-    (
-      capacity,
-      demand.generation_rows,
-      selected.generation_bytes,
-      output.max_rows,
-      output.values.max_nodes,
-      output.payload_wire.max_nodes,
-      output.logical_wire.max_nodes,
-      output.payload_wire.max_columns,
-      selected.identity_slots,
-    ),
+  (
+    demand.capacity,
+    demand.generation_rows,
+    selected.generation_bytes,
+    output.max_rows,
+    output.values.max_nodes,
+    output.payload_wire.max_nodes,
+    output.logical_wire.max_nodes,
+    output.payload_wire.max_columns,
+    selected.identity_slots,
+  )
+}
+
+///|
+#export_name("clientProgramInstalledKeyedSerializationOutputDemand")
+pub fn client_program_installed_keyed_serialization_output_demand(
+  selected : @client_local_host.ClientInstalledManagedKeyedPreparation,
+) -> (
+  @execution.ExecutionCapacity,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+)? {
+  @client_local_host.installed_managed_keyed_content_output_demand(selected).map(
+    client_program_serialization_output_demand_fields,
   )
 }
 

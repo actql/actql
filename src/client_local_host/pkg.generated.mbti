@@ -851,6 +851,8 @@ pub fn installed_managed_capture_run_requirements(@run_publication_host.Prepared
 
 pub fn installed_managed_duckdb_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 
+pub fn installed_managed_keyed_content_output_demand(ClientInstalledManagedKeyedPreparation) -> ClientSerializationOutputDemand?
+
 pub fn installed_managed_keyed_content_requirements(ClientInstalledManagedKeyedPreparation) -> Array[Int64]
 
 pub fn installed_managed_keyed_content_requirements_fixed(ClientInstalledManagedKeyedPreparation) -> FixedArray[Int64]
@@ -1403,7 +1405,7 @@ pub fn[I] prepare_request_http_json(ClientRequestPreparation[I], I, String) -> R
 
 pub fn[I] prepare_request_installed_capture_module(ClientRequestPreparation[I], I, ClientInstalledSequenceContracts, ((@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue], manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], module_limits? : @run_publication_host.ClientPureCompilationLimits?, construct_invocation? : ((@run_publication_host.ClientRunCompilation) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?)?, current? : () -> Unit) -> Unit raise ClientRequestCapturePlanIssue
 
-pub fn[I] prepare_request_keyed_content_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowDeclaration, @client_row_source_host.RowDeclaration, @client_row_source_host.RowKeyedLimits, String, String, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, Int32, Int32, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.ExecutionCapacity?) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue
+pub fn[I] prepare_request_keyed_content_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowDeclaration, @client_row_source_host.RowDeclaration, @client_row_source_host.RowKeyedLimits, String, String, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, Int32, Int32, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.ExecutionCapacity?, installed_captured_references? : Bool) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_keyed_serialization_compilation(ClientRequestPreparation[I], I, ClientInstalledManagedKeyedPreparation, @run_publication_host.ClientSerializationPlanGraph, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue
 

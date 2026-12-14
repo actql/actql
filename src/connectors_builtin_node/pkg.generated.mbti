@@ -2884,6 +2884,8 @@ pub fn client_program_installed_json_source_reader_profile(Int32, Int32) -> Arra
 
 pub fn client_program_installed_json_source_reader_profile__js(Int32, Int32) -> FixedArray[Int32]?
 
+pub fn client_program_installed_keyed_serialization_output_demand(@client_local_host.ClientInstalledManagedKeyedPreparation) -> (@execution_relation.ExecutionCapacity, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32)?
+
 pub fn client_program_installed_keyed_source_read_acquisition(@client_local_host.ClientInstalledKeyedSourceRead) -> Result[@client_row_source_host.RowKeyedAcquisition, @client_local_host.ClientInstalledSourceReadIssue]
 
 pub fn client_program_installed_keyed_source_read_check_current(@client_local_host.ClientInstalledKeyedSourceRead) -> Result[Unit, @client_local_host.ClientInstalledSourceReadIssue]

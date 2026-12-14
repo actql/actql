@@ -424,6 +424,12 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
       original.attempted = true;
       assertRunCurrent!();
       managed = original.managed; selectedKeyed = managed.selectedKeyed;
+      const demand = control.installedKeyedOutputDemand?.(selectedKeyed, generationLimits, localOutputLimits);
+      if (demand !== undefined) {
+        selectedGenerationLimits = demand.generationLimits;
+        selectedOutputLimits = demand.outputLimits;
+        selectedIdentitySlots = demand.identitySlots;
+      }
       capacity = control.requestKeyedPrefixCapacity(selectedKeyed);
       ledger = acquiredContent.ledger;
     } else {

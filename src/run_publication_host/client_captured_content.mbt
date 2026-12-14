@@ -235,6 +235,12 @@ pub fn client_captured_content_holding_cid(
 }
 
 ///|
+/// Canonical node ceiling of one installed Run-owned captured reference.
+pub fn client_captured_content_reference_node_limit() -> Int32 {
+  256
+}
+
+///|
 /// One sequential capture frame overlaps canonical candidate/issued/row wire,
 /// bounded JSON trees and the original Store handles. Completed rows retain
 /// their own charged values; this frame also retains the bounded original
@@ -249,7 +255,7 @@ pub fn client_captured_content_workspace_capacity(
     return None
   }
   let wires = max_bytes.to_int64() * 8L
-  let trees = 256L * 64L
+  let trees = client_captured_content_reference_node_limit().to_int64() * 64L
   // Two returned-object reference slots forward the SAME keyed frame through
   // the prefix and completed-computation projections. They coexist with the
   // frame until its original cleanup; no wrapper, capability or bytes copy.

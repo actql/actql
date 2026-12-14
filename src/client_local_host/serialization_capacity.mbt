@@ -241,6 +241,23 @@ fn client_serialization_output_limits(
   generation_rows : Int32,
   limits : ClientSerializationWorkspaceLimits,
 ) -> ClientSerializationWorkspaceLimits? {
+  client_serialization_output_limits_for_fields(
+    component,
+    generation_rows,
+    limits,
+    client_serialization_json_leaf_field_count(component),
+    0L,
+  )
+}
+
+///|
+fn client_serialization_output_limits_for_fields(
+  component : @publication_host.ClientSerializationPlanGraph,
+  generation_rows : Int32,
+  limits : ClientSerializationWorkspaceLimits,
+  fields : Int32,
+  nested_nodes_per_row : Int64,
+) -> ClientSerializationWorkspaceLimits? {
   if generation_rows < 0 ||
     limits.generation_bytes < 0 ||
     limits.identity_slots < 0 {
@@ -255,17 +272,24 @@ fn client_serialization_output_limits(
   if rows < 0 || bytes < 0 {
     return None
   }
-  let fields = client_serialization_json_leaf_field_count(component)
   if fields < 0 {
     return Some({ ..limits, generation_bytes: bytes, })
   }
   let n = rows.to_int64()
   let f = fields.to_int64()
-  guard @execution.checked_preparation_add_product(1L, f, 2L)
+  guard @execution.checked_preparation_add_product(
+      1L + nested_nodes_per_row,
+      f,
+      2L,
+    )
     is Some(value_fields) &&
     @execution.checked_preparation_add_product(1L, value_fields, n)
     is Some(value_nodes) &&
-    @execution.checked_preparation_add_product(1L, f + 1L, n)
+    @execution.checked_preparation_add_product(
+      1L,
+      f + 1L + nested_nodes_per_row,
+      n,
+    )
     is Some(wire_nodes) &&
     @execution.checked_preparation_add_product(wire_nodes, 3L, 1L)
     is Some(logical_nodes) &&
@@ -326,6 +350,89 @@ fn client_serialization_output_limits(
         max_columns: Int32::min(output.logical_wire.max_columns, fields),
       },
     },
+  })
+}
+
+///|
+/// Price a serialized Relation that can only forward captured ContentRefs.
+/// The product caller must use the Run's bounded reference issuer for the
+/// right side. A direct Source with its own ContentRef proves no such bound.
+fn client_keyed_serialization_output_demand(
+  component : @publication_host.ClientSerializationPlanGraph,
+  keyed : @publication_host.ClientKeyedAcquisition,
+  direct : ClientInstalledCaptureCapacity,
+  limits : ClientSerializationWorkspaceLimits,
+  captured_reference_nodes : Int32,
+) -> ClientSerializationOutputDemand? {
+  guard captured_reference_nodes > 0 &&
+    direct.original_input &&
+    direct.provider is None &&
+    direct.acquisition is Some(acquisition) &&
+    @publication_host.client_keyed_direct_acquisition_coordinates(keyed)
+    is Some((_, source_index, _)) &&
+    @lower.preparation_input_schema(
+      @lower.bound_preparation(
+        @publication_host.client_keyed_acquisition_owner(keyed),
+      ),
+      source_index,
+    )
+    is Some(input_schema) &&
+    @schema.field_count(input_schema) <= client_local_schema_proof_work() &&
+    @publication_host.client_keyed_serialization_input_row_bound(
+      component,
+      keyed,
+      @row_source_host.row_acquisition_max_rows(acquisition),
+      client_local_schema_proof_work(),
+    )
+    is Some(rows) else {
+    return None
+  }
+  for index in 0..<@schema.field_count(input_schema) {
+    guard @schema.field_at(input_schema, index) is Some(field) &&
+      !(@schema.field_contract(field).shape is @contract.ContentRef(..)) else {
+      return None
+    }
+  }
+  let schema = @pipeline.serialization_input_schema(
+    @lower.serialization_checked(component.barrier),
+  )
+  let fields = @schema.field_count(schema)
+  guard fields <= client_local_schema_proof_work() else { return None }
+  let mut references = 0L
+  for index in 0..<fields {
+    guard @schema.field_at(schema, index) is Some(field) else { return None }
+    let contract = @schema.field_contract(field)
+    if contract.shape is @contract.ContentRef(..) {
+      references += 1L
+    } else if !@execution.json_leaf_representation_contract(contract) {
+      return None
+    }
+  }
+  guard @execution.checked_preparation_add_product(
+      0L,
+      references,
+      captured_reference_nodes.to_int64() - 1L,
+    )
+    is Some(nested_nodes) &&
+    client_serialization_output_limits_for_fields(
+      component, rows, limits, fields, nested_nodes,
+    )
+    is Some(selected) &&
+    client_serialization_workspace_capacity(selected) is Some(workspace) &&
+    client_terminal_content_result_workspace(
+      limits,
+      @publication_host.prepared_client_result_count(component.owner),
+    )
+    is Some((result_limits, result_capacity)) &&
+    @execution.add_execution_capacity(workspace, result_capacity)
+    is Some(capacity) else {
+    return None
+  }
+  Some({
+    limits: selected,
+    capacity,
+    generation_rows: rows,
+    result_limits: Some(result_limits),
   })
 }
 
