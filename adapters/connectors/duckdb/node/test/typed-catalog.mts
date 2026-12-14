@@ -5,12 +5,16 @@ import assert from 'node:assert/strict';
 
 type FieldContract = Readonly<{type: string; nullable?: boolean; precision?: number; scale?: number}>;
 type Contract = {cid: string; kind?: string; body?: unknown};
-type Catalog = {contracts: Contract[]; catalog_cid: string};
+type Catalog = {contracts: Contract[]; catalog_cid: string; source_views: object[]};
 type Environment = {
   evidence_bundle_cid: string;
   contract_registry: Contract[];
   connector_catalogs: Catalog[];
-  source_views: {contract_cid: string}[];
+  source_views: {
+    contract_cid: string;
+    output: {facts: {cid: string}};
+    pushdown: {contract: {cid: string}; operations: string[]};
+  }[];
 };
 
 export const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
@@ -31,7 +35,8 @@ function replace(value: unknown, oldCid: string, newCid: string): unknown {
   return value === oldCid ? newCid : value;
 }
 
-export function typedCatalog(seed: Environment, fieldContract: FieldContract) {
+export function typedCatalog(seed: Environment, fieldContract: FieldContract,
+  sourceOrder?: {key: boolean; limit: boolean}) {
   let environment = structuredClone(seed);
   const expected = environment.evidence_bundle_cid;
   seal(environment, 'evidence_bundle_cid');
@@ -45,9 +50,31 @@ export function typedCatalog(seed: Environment, fieldContract: FieldContract) {
   }
   environment = replace(environment, previousContract, contract.cid) as Environment;
   const view = environment.source_views[0];
-  const previousView = view.contract_cid;
-  seal(view, 'contract_cid');
-  environment = replace(environment, previousView, view.contract_cid) as Environment;
+  if (sourceOrder !== undefined) {
+    const operations = sourceOrder.limit ? ['order_by', 'limit'] : ['order_by'];
+    const contracts = [[view.output.facts.cid,
+      sourceOrder.key ? {relation_keys: {candidate_keys: [['id']]}} : {}],
+    [view.pushdown.contract.cid, {version: 'actql-source-view-pushdown/0.1',
+      carrier: 'relation', operations}]] as const;
+    for (const [previous, body] of contracts) {
+      const entry = environment.contract_registry.find(item => item.cid === previous)!;
+      entry.body = body;
+      seal(entry, 'cid');
+      for (const catalog of environment.connector_catalogs) {
+        catalog.contracts = catalog.contracts.map(item => item.cid === previous ? structuredClone(entry) : item);
+      }
+      environment = replace(environment, previous, entry.cid) as Environment;
+    }
+    environment.source_views[0].pushdown.operations = operations;
+    // Keep the same changed member inside the catalog before resealing it.
+    for (const catalog of environment.connector_catalogs) {
+      Object.assign(catalog.source_views[0], environment.source_views[0]);
+    }
+  }
+  const updatedView = environment.source_views[0];
+  const previousView = updatedView.contract_cid;
+  seal(updatedView, 'contract_cid');
+  environment = replace(environment, previousView, updatedView.contract_cid) as Environment;
   for (const catalog of environment.connector_catalogs) {
     catalog.contracts.sort((a, b) => a.cid < b.cid ? -1 : a.cid > b.cid ? 1 : 0);
     seal(catalog, 'catalog_cid');

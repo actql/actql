@@ -192,7 +192,7 @@ type Occurrence = Keyed['directOccurrence'] & Readonly<{computeTask?: number}>;
 type Capture = NonNullable<Parameters<Acquisition>[0]['sourceCapture']> & Direct['captured'] &
   Readonly<{capture: Direct['captured']['capture'] & Readonly<{
     retainTask(dag: unknown, task: number): unknown;
-  }>; occurrence: Occurrence; composedInfer?: boolean; setup?: object;
+  }>; occurrence: Occurrence; composedInfer?: boolean; setup?: object; orderedSource?: unknown;
     checkedSource: Readonly<{sourceDataPolicyCid: string}>;
   }>;
 type Capacity = Readonly<{capacity: unknown; transferBytes: bigint; executionBytes: bigint;
@@ -369,6 +369,8 @@ type Moon = PhysicalStartControl & CleanupPorts['moon'] & RunStateControl &
     clientProgramOpenInstalledManagedSourceFreeHost?(run: unknown, prepared: unknown, request: unknown,
       registry: unknown, values: Values, fragment: Part, ordered: Part, retained: boolean): unknown;
     clientProgramOpenInstalledManagedCaptureHost?(run: unknown, prepared: unknown, request: unknown, sources: readonly unknown[]): unknown;
+    clientProgramOpenInstalledOrderedSourceCaptureHost?(run: unknown, prepared: unknown, request: unknown,
+      input: unknown, orderedSource: unknown): unknown;
     clientProgramOpenMultiCapturedLocalHost(prepared: unknown, sources: readonly unknown[], ledger: unknown,
       registry: unknown, values: Values, fragment: Part, ordered: Part): Setup | undefined;
     clientProgramOpenMultiCapturedLocalRetainedHost: Moon['clientProgramOpenMultiCapturedLocalHost'];
@@ -2120,14 +2122,22 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           // Reuse the existing borrowed-input cleanup order: stop Compute,
           // close its original physical input, then reclaim DAG outputs.
           entry.borrowedSources = true;
-          const capture = (entry.sourceCapture as Capture).capture;
+          const {capture, orderedSource} = entry.sourceCapture as Capture;
           if (held!.managedRun !== undefined) {
             retainDispatchPreparationHost(entry, moon, held!.managedRun, preparedProgram, requested, preparationLease !== undefined);
             if (typeof moon.clientProgramOpenInstalledManagedCaptureHost !== 'function') {
               throw new Error('InstalledManagedComputeHostUnavailable');
             }
-            setup = checked(moon.clientProgramOpenInstalledManagedCaptureHost(
-              held!.managedRun, preparedProgram, requested, [capture.source()])) as Setup | undefined;
+            if (orderedSource !== undefined) {
+              if (typeof moon.clientProgramOpenInstalledOrderedSourceCaptureHost !== 'function') {
+                throw new Error('InstalledManagedComputeHostUnavailable');
+              }
+              setup = checked(moon.clientProgramOpenInstalledOrderedSourceCaptureHost(
+                held!.managedRun, preparedProgram, requested, capture.source(), orderedSource)) as Setup | undefined;
+            } else {
+              setup = checked(moon.clientProgramOpenInstalledManagedCaptureHost(
+                held!.managedRun, preparedProgram, requested, [capture.source()])) as Setup | undefined;
+            }
           } else {
             setup = moon.clientProgramOpenSingleCapturedLocalHost(preparedProgram,
               capture.source(), ledger, registry, values, fragment, ordered, retainedRelationOutput);
