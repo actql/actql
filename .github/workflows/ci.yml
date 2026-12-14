@@ -1491,7 +1491,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           npm run test:installed-cancellation-restart
-          node --test adapters/host-node/client-combined-control-public.test.mjs
+          node --test adapters/host-node/client-combined-control-public.test.mjs adapters/host-node/client-run-wait-since.test.mjs
       - name: Test source-backed distribution contracts
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
