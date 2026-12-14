@@ -466,7 +466,7 @@ export async function loadInstalledGitHubSource(profile: unknown, {root, princip
       limits: rowLimits,
       providerReader,
       prepareRead: async ({resource,nonce,runInvocationCid,dispatchRequestCid,signal}) => {
-        if (!['issues','pull_requests','issue_comments'].includes(resource)) fail('UndeclaredGitHubResource');
+        if (!providerMoon.githubDeclaresReadResource(resource)) fail('UndeclaredGitHubResource');
         return Object.freeze({resource,nonce,runInvocationCid,dispatchRequestCid,signal});
       }});
   }

@@ -48,8 +48,13 @@ test('Gmail complete message projection preserves original subject labels exact 
 test('Gmail awaited observation consumers cannot construct a next Common request after revocation or stop', async t => {
   for(const mode of ['current','stop']){
     const f=await threadReadFixture(t), moon={...f.options.moon};let constructed=0,reader: ReturnType<typeof createGmailThreadReader>;
-    const next=moon.gmailNextThreadRequest;
-    moon.gmailNextThreadRequest=function(this: typeof moon,...args: Parameters<typeof next>){assert.equal(this,moon);constructed++;return next(...args);};
+    const drive = moon.gmailDriveThreadSequence;
+    moon.gmailDriveThreadSequence = function(this: typeof moon, ...args: Parameters<typeof drive>) {
+      assert.equal(this, moon);
+      const ports = args[9];
+      args[9] = {...ports, projectNext: next => ports.projectNext(() => {constructed++; return next();})};
+      return drive(...args);
+    };
     const reason=new Error('OriginalGmailObservationStop');
     reader=createGmailThreadReader({...f.options,moon,consumeObservation:async charge=>{
       await f.options.consumeObservation(charge);
@@ -115,7 +120,7 @@ test('Gmail receiver captures compiler methods callbacks receiver limits and sel
   };}});
   const current=options.current;options.current=function(this: typeof options,...args: Parameters<typeof current>){assert.equal(this,options);return current(...args);};
   f.state.resolved=()=>{limits.maxThreads=0;options.names[0]='foreign';
-    options.current=()=>{throw Error('replacement current');};moon.gmailNextThreadRequest=()=>{throw Error('replacement compiler');};};
+    options.current=()=>{throw Error('replacement current');};moon.gmailDriveThreadSequence=()=>{throw Error('replacement compiler');};};
   const result=await createGmailThreadReader(options).read();assert.equal(result.rowCount,1);assert.equal(reads,1);
   assert.deepEqual(f.state.rows,[expected]);
   f.row!.finish();assert.equal(f.row!.captureCount(),1);

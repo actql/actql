@@ -457,6 +457,8 @@ pub fn client_query_residual_execution(ClientQueryResidual) -> @local.ManagedPro
 
 pub fn client_query_residual_output(ClientQueryResidual, @execution_query.QuerySequence, @execution_query.QueryReceipt, Int32, Int32) -> @execution_relation.CompletedOutput?
 
+pub fn client_request_explanation_decisions(Array[@run_publication_host.ClientRunExecutionDecision]) -> ClientRequestExplanationDecisions
+
 pub fn client_request_preparation_control_capacity(ClientLocalResourcePolicy) -> (Int64, Int64)?
 
 pub fn[I] client_request_whole_file_source(ClientRequestWholeFileInput[I]) -> @sourceview_resolution.SourceAcquisition
@@ -1575,6 +1577,8 @@ pub fn[I] project_request_check_outcome(ClientRequestPreparation[I], I, ClientRe
 
 pub fn[I] project_request_completed_check_outcome(ClientRequestPreparation[I], I, String, String, String, String, Int32, String?, Int32, String?, Int32, String, @client_local_preparation.ClientCheckSourceSelectorNamespace?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format) -> Result[String?, ClientRequestPreparationIssue]
 
+pub fn publication_capacity_failure(@physical_resources.PublicationByteRefusal) -> (String, String)?
+
 pub fn quiesce_installed_managed_run(ClientInstalledManagedRun) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn read_client_infer_retained_input_descriptor(String) -> Result[@execution_relation.RetainedCompletionDescriptor, ClientInferRetainedInputIssue]
@@ -1585,7 +1589,7 @@ pub fn read_installed_logical_observation(ClientLogicalObservation, @physical_st
 
 pub fn[I] read_request_explanation_context(ClientRequestPreparation[I], I, String, String?, String?, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, ClientRequestExplanationReadIssue]
 
-pub fn[I] read_request_explanation_view(ClientRequestPreparation[I], I, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, ClientRequestExplanationReadIssue]
+pub fn[I] read_request_explanation_view(ClientRequestPreparation[I], I, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32, execution_decisions? : ClientRequestExplanationDecisions?) -> Result[String, ClientRequestExplanationReadIssue]
 
 pub fn readmit_installed_relation_sample_profile_wires(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, ClientLogicalObservation, String, String, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[ClientCheckedRelationSampleProfile, InstalledRelationSampleProfileIssue]
 
@@ -2665,6 +2669,8 @@ pub struct ClientRequestEffectRunExplanationFacets {
   facts : String
   context : String
 }
+
+type ClientRequestExplanationDecisions
 
 #derive(@debug.Debug)
 pub(all) enum ClientRequestExplanationReadIssue {

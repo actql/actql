@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {constants, closeSync, fstatSync, lstatSync, openSync, readSync} from 'node:fs';
 import {join} from 'node:path';
+import {firstUnsupportedNativeLibraryAbi, nativeLibraryAbiKey, validNativeAbiVersion,
+  nativeRuntimeHttpLibraryName, nativeRuntimeSystemDependency} from './startup-platform.generated.mjs';
 
 import type {BinaryLike} from 'node:crypto';
 
@@ -22,33 +24,20 @@ const DATA_MAX_BYTES = 65536;
 const LICENSE_MAX_BYTES = 1024 * 1024;
 const roles = ['environment', 'registry', 'values', 'fragment', 'ordered', 'result-policy',
   'query', 'query-evidence'];
-const systems: Record<string, ReadonlySet<string>> = {
-  'darwin-arm64': new Set(['/usr/lib/libSystem.B.dylib', '/usr/lib/libz.1.dylib']),
-  'linux-x64-gnu': new Set(['libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux-x86-64.so.2']),
-};
-// The two private HTTP images admit only exact OS dependencies.
-const httpSystems: Record<string, ReadonlySet<string>> = {
-  'darwin-arm64': new Set([
-    ...systems['darwin-arm64'],
-    '/System/Library/Frameworks/LDAP.framework/Versions/A/LDAP',
-    '/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation',
-    '/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices',
-    '/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration',
-  ]),
-  'linux-x64-gnu': new Set([...systems['linux-x64-gnu'], 'libz.so.1', 'libgcc_s.so.1']),
-};
 export function nativeRemoteHttpLibraryName(platform: string) {
-  assert(httpSystems[platform]);
-  return platform === 'darwin-arm64' ? 'libcurl.4.dylib' : 'libcurl.so.4';
+  const name = nativeRuntimeHttpLibraryName(platform, false);
+  assert(name);
+  return name;
 }
 
 export function nativeRemoteHttpSystemDependency(platform: string, name: string) {
-  return httpSystems[platform]?.has(name) === true;
+  return nativeRuntimeSystemDependency(platform, name, true);
 }
 
 export function nativeModelHttpLibraryName(platform: string) {
-  assert(httpSystems[platform]);
-  return platform === 'darwin-arm64' ? 'libcurl-model.4.dylib' : 'libcurl-model.so.4';
+  const name = nativeRuntimeHttpLibraryName(platform, true);
+  assert(name);
+  return name;
 }
 
 export const localRuntimeHash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
@@ -90,7 +79,7 @@ export function validateLocalRuntimeManifest(value: LocalManifest, {sourceSha, p
   exact(value, ['sourceSha', 'platform', 'libraries', 'assets', 'licenses']);
   assert.match(sourceSha, /^[a-f0-9]{40}$/u);
   assert.equal(value.sourceSha, sourceSha);
-  assert(systems[platform]); assert.equal(value.platform, platform);
+  assert(nativeRuntimeHttpLibraryName(platform, false)); assert.equal(value.platform, platform);
   assert(Array.isArray(value.libraries) && value.libraries.length >= 2 && value.libraries.length <= 8);
   assert(Array.isArray(value.assets) && value.assets.length >= 5 && value.assets.length <= 8);
   assert(Array.isArray(value.licenses) && value.licenses.length >= 1 && value.licenses.length <= 8);
@@ -111,10 +100,9 @@ export function validateLocalRuntimeManifest(value: LocalManifest, {sourceSha, p
   const licenses = new Set(value.licenses.map(item => item.path));
   for (const item of value.libraries) {
     exact(item, ['role', 'path', 'bytes', 'sha256', 'license', 'dependencies', 'abi']);
-    const minimum = platform === 'darwin-arm64' ? 'minimumMacOS' : 'minimumGlibc';
+    const minimum = nativeLibraryAbiKey(platform);
     exact(item.abi, [minimum]);
-    assert.equal(typeof item.abi[minimum], 'string');
-    assert.match(item.abi[minimum], /^\d+\.\d+(?:\.\d+)?$/u);
+    assert(validNativeAbiVersion(item.abi[minimum]));
     assert(['sqlite', 'crypto', 'dependency', 'remote-http', 'model-http'].includes(item.role));
     if (item.role === 'remote-http') {
       assert.equal(item.path, remotePath);
@@ -139,7 +127,7 @@ export function validateLocalRuntimeManifest(value: LocalManifest, {sourceSha, p
     if (item.role === 'remote-http' || item.role === 'model-http') {
       assert(nativeRemoteHttpSystemDependency(platform, dependency));
     } else {
-      assert(libraryNames.has(dependency) || systems[platform].has(dependency));
+      assert(libraryNames.has(dependency) || nativeRuntimeSystemDependency(platform, dependency, false));
     }
   }
   for (const item of value.assets) {
@@ -183,16 +171,14 @@ export function readLocalRuntimeMember(root: string, item: Member, maxBytes: num
 }
 
 export function admitLocalRuntimePlatform(manifest: LocalManifest, {macOS, glibc}: PlatformFacts) {
-  const key = manifest.platform === 'darwin-arm64' ? 'minimumMacOS' : 'minimumGlibc';
-  const actual = manifest.platform === 'darwin-arm64' ? macOS : glibc;
-  const parse = (text: unknown) => typeof text === 'string' && /^\d+\.\d+(?:\.\d+)?$/u.test(text)
-    ? [...text.split('.').map(Number), 0].slice(0, 3) : null;
-  const current = parse(actual);
-  for (const item of manifest.libraries) {
-    const required = parse(item.abi[key]);
-    const difference = current && required && current.map((v, i) => v - required[i]).find(v => v !== 0);
-    if (!current || !required || difference! < 0) throw Object.assign(
-      Error(`Unsupported Local runtime platform; bundled ${item.role} requires ${key} ${item.abi[key]}.`), {exitCode: 64});
+  const key = nativeLibraryAbiKey(manifest.platform);
+  const actual = key === 'minimumMacOS' ? macOS : glibc;
+  const index = firstUnsupportedNativeLibraryAbi(actual, manifest.libraries.length,
+    item => manifest.libraries[item].abi[key]);
+  if (index >= 0) {
+    const library = manifest.libraries[index];
+    throw Object.assign(
+      Error(`Unsupported Local runtime platform; bundled ${library.role} requires ${key} ${library.abi[key]}.`), {exitCode: 64});
   }
 }
 

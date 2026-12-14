@@ -11,6 +11,19 @@ pub type NodeRootReaderObservation
 pub type NodeRootReaderGeneration
 
 ///|
+/// Retain the original metadata wire order and decimal strings used for a
+/// Local File version, without incorporating the device or inode.
+#export_name("clientNodeRootFileMetadataVersion")
+pub fn client_node_root_file_metadata_version(
+  size : Int64,
+  modified_seconds : Int64,
+  modified_nanos : Int64,
+) -> String {
+  let wire = "{\"size\":\"\{size}\",\"modifiedSeconds\":\"\{modified_seconds}\",\"modifiedNanos\":\"\{modified_nanos}\"}"
+  "sha256:" + @sha.hex_bytes(@node_crypto.sha256(@utf8.encode(wire)))
+}
+
+///|
 extern "js" fn NodeRootReaderGeneration::device(self : Self) -> String =
   #| self => typeof self.device === 'bigint' ? '' + self.device : ''
 

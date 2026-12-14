@@ -219,6 +219,16 @@ pub fn[T] managed_producer_read_row_count(
 }
 
 ///|
+/// Original capture statistics for planning, with no representation access.
+/// The full capture also covers an importing bridge that decodes columns the
+/// receiver will later discard. Task admission still checks current use.
+pub fn[T] managed_producer_read_capture_usage(
+  input : ManagedProducerRead[T],
+) -> ValueUsage {
+  input.output.material.receipt.usage
+}
+
+///|
 pub fn[T] managed_producer_read_column(
   input : ManagedProducerRead[T],
   column : Int32,

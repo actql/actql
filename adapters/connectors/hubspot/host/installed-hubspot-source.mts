@@ -30,6 +30,8 @@ type Metadata = Readonly<{version: string; connectorId: string; portalId: string
   accountBody: string; objects: readonly MetadataObject[]}>;
 type Managed = Parameters<typeof prepareHubSpotManagedSequence>[0];
 type Provider = Managed['moon'] & Readonly<{
+  hubspotProjectProperties(bytes: Uint8Array, objectType: string, maxBytes: number, maxNodes: number,
+    maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
   hubspotPropertyCatalogNames(catalog: unknown): readonly string[];
   hubspotObjectSchemaWire(catalog: unknown, names: readonly string[], maxColumns: number, maxNameUnits: number,
     maxBytes: number, maxNodes: number, maxDepth: number): unknown;

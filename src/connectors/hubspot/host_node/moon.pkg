@@ -4,4 +4,7 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/connectors/hubspot/catalog",
+  "actql/actql/connector_io" @http,
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/hashset",
 }

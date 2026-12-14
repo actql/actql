@@ -1,5 +1,8 @@
+import {httpsListenerProgress} from '@actql/client-wire';
+import {matchesRequest, mayReply, readBoundedRequest, replyJsonBytes} from '../host-common/http-server-operations.mjs';
+import {openHttpsListener} from './https-listener.mjs';
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import {createServer, type ServerOptions} from 'node:https';
+import {type ServerOptions} from 'node:https';
 import type {TLSSocket} from 'node:tls';
 import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 import type {openSqliteDispatchJournal} from './sqlite-dispatch-journal.mjs';
@@ -50,42 +53,17 @@ const fail: (code: string, cause?: unknown) => never = (code, cause) => {
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 
 async function readBounded(request: IncomingMessage, maxBytes: number, strictUtf8 = false) {
-  const announced = request.headers['content-length'];
-  if (announced !== undefined &&
-      (!/^(0|[1-9][0-9]*)$/.test(announced) ||
-      Number(announced) > maxBytes)) {
-    fail('RemoteControlBodyTooLarge');
-  }
-  const chunks: Buffer[] = [];
-  let length = 0;
-  for await (const chunk of request as AsyncIterable<Buffer>) {
-    length += chunk.byteLength;
-    if (length > maxBytes) fail('RemoteControlBodyTooLarge');
-    chunks.push(chunk);
-  }
-  const bytes = Buffer.concat(chunks, length);
+  const bytes = await readBoundedRequest(request, maxBytes, () => fail('RemoteControlBodyTooLarge'), true);
   return strictUtf8 ? new TextDecoder('utf-8', {fatal: true}).decode(bytes)
     : bytes.toString('utf8');
 }
 
 function reply(response: ServerResponse, status: number, body: unknown) {
-  const bytes = Buffer.from(JSON.stringify(body), 'utf8');
-  response.writeHead(status, {
-    'content-type': 'application/json',
-    'content-length': String(bytes.byteLength),
-    'cache-control': 'no-store',
-  });
-  response.end(bytes);
+  replyJsonBytes(response, status, Buffer.from(JSON.stringify(body), 'utf8'));
 }
 
 function replyCanonical(response: ServerResponse, body: string) {
-  const bytes = Buffer.from(body, 'utf8');
-  response.writeHead(200, {
-    'content-type': 'application/json',
-    'content-length': String(bytes.byteLength),
-    'cache-control': 'no-store',
-  });
-  response.end(bytes);
+  replyJsonBytes(response, 200, Buffer.from(body, 'utf8'));
 }
 
 export async function startHttpsRemoteSiteAgent({
@@ -139,18 +117,9 @@ export async function startHttpsRemoteSiteAgent({
   const releaseEndpoint = `${endpoint}/release`;
   const retentionEndpoint = `/v1/sites/${encodeURIComponent(siteKey)}/generations/` +
     `${siteGeneration}/bundle-retention`;
-  let admissionClosed = false;
-  let listenerClosed = false;
-  let runtimeClosed = false;
+  const progress = httpsListenerProgress();
   let closeInFlight: Promise<boolean> | undefined;
-  const server = createServer({
-    key,
-    cert,
-    ca,
-    requestCert: true,
-    rejectUnauthorized: true,
-    minVersion: 'TLSv1.3',
-  }, async (request, response) => {
+  const listener = await openHttpsListener({key, cert, ca}, host, port, progress, async (request, response) => {
     try {
       const peer = (request.socket as TLSSocket).getPeerCertificate();
       const authority = coordinatorAuthorities.get(peer.fingerprint256);
@@ -158,27 +127,23 @@ export async function startHttpsRemoteSiteAgent({
         reply(response, 404, {error: 'not_found'});
         return;
       }
-      if (request.method === 'POST' && request.url === retentionEndpoint &&
+      if (matchesRequest(request, 'POST', retentionEndpoint) &&
           bundleRetention !== undefined && request.headers['content-type'] === 'application/json') {
         const claimed = request.headers['actql-bundle-custody-cid'];
         if (!text(claimed)) { reply(response, 400, {error: 'invalid_request'}); return; }
         const ownedRequest = bundleRetention.admitRequest(
           await readBounded(request, maxRequestBytes, true), claimed);
         const observed = await bundleRetention.handle(authority, ownedRequest,
-          {admissionOpen: !admissionClosed});
+          {admissionOpen: progress.accepting()});
         response.setHeader('actql-bundle-custody-response-cid',
           bundleRetention.responseIdentity(observed));
         replyCanonical(response, bundleRetention.responseJson(observed));
         return;
       }
-      const admissionRequest = request.method === 'POST' &&
-        request.url === endpoint;
-      const queryRequest = request.method === 'POST' &&
-        request.url === queryEndpoint;
-      const cancelRequest = request.method === 'POST' &&
-        request.url === cancelEndpoint;
-      const releaseRequest = request.method === 'POST' &&
-        request.url === releaseEndpoint;
+      const admissionRequest = matchesRequest(request, 'POST', endpoint);
+      const queryRequest = matchesRequest(request, 'POST', queryEndpoint);
+      const cancelRequest = matchesRequest(request, 'POST', cancelEndpoint);
+      const releaseRequest = matchesRequest(request, 'POST', releaseEndpoint);
       if ((!admissionRequest && !queryRequest && !cancelRequest &&
           !releaseRequest) ||
           request.headers['content-type'] !== 'application/json') {
@@ -275,7 +240,7 @@ export async function startHttpsRemoteSiteAgent({
         replyCanonical(response, control.replyJson(record));
         return;
       }
-      if (admissionClosed) {
+      if (!progress.accepting()) {
         reply(response, 503, {error: 'site_unavailable'});
         return;
       }
@@ -290,7 +255,7 @@ export async function startHttpsRemoteSiteAgent({
       }
       replyCanonical(response, control.replyJson(record));
     } catch (error) {
-      if (!response.headersSent) {
+      if (mayReply(response)) {
         const conflict = (error as {code?: string} | null | undefined)?.code === 'RemoteDispatchCollision' ||
           (error as {code?: string} | null | undefined)?.code === 'RemoteAttemptAlreadyDispatched';
         reply(response, conflict ? 409 : 400, {
@@ -300,45 +265,21 @@ export async function startHttpsRemoteSiteAgent({
         response.destroy(error as Error);
       }
     }
-  });
-  server.on('clientError', (_error, socket) => socket.destroy());
-  server.once('close', () => { listenerClosed = true; });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    server.close();
-    fail('RemoteSiteAgentAddressUnavailable');
-  }
+  }, () => fail('RemoteSiteAgentAddressUnavailable'));
   return Object.freeze({
-    origin: `https://${host}:${address.port}`,
-    port: address.port,
+    origin: listener.origin,
+    port: listener.port,
     stopAdmission() {
-      if (admissionClosed) return false;
-      admissionClosed = true;
-      return true;
+      return progress.stopAdmission();
     },
     async close() {
-      if (listenerClosed && runtimeClosed) return false;
-      admissionClosed = true;
+      if (progress.finished()) return false;
+      progress.stopAdmission();
       if (closeInFlight !== undefined) return await closeInFlight;
       const attempt = (async () => {
-        if (!listenerClosed) {
-          await new Promise<void>((resolve, reject) => server.close(error => {
-            if (error) reject(error);
-            else resolve();
-          }));
-          listenerClosed = true;
-        }
-        if (!runtimeClosed) {
-          await dispatchRuntime.close();
-          runtimeClosed = true;
-        }
+        await listener.closeListener();
+        await dispatchRuntime.close();
+        progress.finish();
         return true;
       })();
       closeInFlight = attempt;

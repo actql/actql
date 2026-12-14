@@ -54,15 +54,19 @@ assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-repor
   'registered-openai-responses-over-limit', 'registered-external', 'registered-external-double', 'registered-length', 'registered-refusal', 'registered-malformed-complete', 'registered-type-invalid',
   'registered-response-loss', 'registered-entered-cancel', 'registered-http-401', 'registered-http-503',
   'registered-openai-filter', 'registered-google-recitation', 'registered-google-blocklist', 'registered-capabilities',
-  'changed-route', 'retained-unbound', 'direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal'].includes(phase));
+  'changed-route', 'retained-unbound', 'direct-project', 'direct-response-loss', 'direct-partial-raw',
+  'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+  'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
+  'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal'].includes(phase));
 const changedRoute = phase === 'changed-route';
 const retainedUnbound = phase === 'retained-unbound';
 const fresh = phase !== 'cold' && !changedRoute && !retainedUnbound;
 const savedSelection = fresh ? undefined : JSON.parse(await readFile('case-profile.fixture.json', 'utf8'));
 const directHttp = fresh ? phase.startsWith('direct-') : savedSelection.directHttp === true;
-const directResponseLoss = fresh ? phase === 'direct-response-loss' : savedSelection.directResponseLoss === true;
+const directResponseLoss = fresh ? phase.startsWith('direct-') && phase.endsWith('-response-loss') : savedSelection.directResponseLoss === true;
 const directPartialRaw = fresh ? phase === 'direct-partial-raw' : savedSelection.directPartialRaw === true;
-const directCompleteRefusal = fresh ? phase === 'direct-complete-refusal' : savedSelection.directCompleteRefusal === true;
+const directCompleteRefusal = fresh ? phase.startsWith('direct-') &&
+  (phase.endsWith('-complete-refusal') || phase.endsWith('-rate-limit')) : savedSelection.directCompleteRefusal === true;
 const directUnknown = directResponseLoss || directPartialRaw;
 assert(!directUnknown || directHttp);
 assert(!directResponseLoss || !directPartialRaw);
@@ -153,14 +157,16 @@ const alternative = {'registered-anthropic': 'anthropic', 'registered-google': '
   'registered-mixed': 'mixed', 'registered-mistral': 'mistral', 'registered-external': 'external', 'registered-external-double': 'external',
   'registered-openai-responses': 'responses',
   'registered-openai-responses-over-limit': 'responses',
-  'registered-google-recitation': 'google', 'registered-google-blocklist': 'google'}[phase];
+  'registered-google-recitation': 'google', 'registered-google-blocklist': 'google'}[phase] ??
+  (/^direct-anthropic(?:-|$)/u.test(phase) ? 'anthropic' : /^direct-gemini(?:-|$)/u.test(phase) ? 'google' : undefined);
 const safetyFinish = {'registered-openai-filter': 'content_filter', 'registered-google-recitation': 'RECITATION',
   'registered-google-blocklist': 'BLOCKLIST'}[phase];
 const answerFault = {'registered-malformed-complete': 'malformed',
   'registered-type-invalid': 'type-invalid'}[phase];
 const terminalFailure = answerFault !== undefined ? 'schema_invalid' : safetyFinish === undefined
   ? {'registered-length': 'truncated', 'registered-refusal': 'refusal'}[phase] : 'safety_rejected';
-const httpResponse = {'rate-limit': 429, 'registered-http-401': 401, 'registered-http-503': 503, 'direct-complete-refusal': 503}[phase];
+const httpResponse = directCompleteRefusal && fresh ? (phase.endsWith('-rate-limit') ? 429 : 503)
+  : {'rate-limit': 429, 'registered-http-401': 401, 'registered-http-503': 503}[phase];
 const selection = fresh ? {
   usage: ['registered-mixed', 'registered-response-loss', 'registered-entered-cancel'].includes(phase) ||
       terminalFailure !== undefined || httpResponse !== undefined || directUnknown
@@ -226,9 +232,11 @@ const unknown = directUnknown || timeoutMode !== undefined || interruption !== u
 if (interruption !== undefined) assert.equal(usageMode, undefined);
 const enteredCancel = interruption === 'entered-cancel';
 if (failedAnswer !== undefined) assert(selectedSafetyFinish !== undefined || selection.provider === undefined);
+if (directCompleteRefusal) assert([429, 503].includes(httpStatus));
 if (directHttp) assert.deepEqual(selection, {directHttp: true, directResponseLoss, directPartialRaw,
+  ...(selection.provider === undefined ? {} : {provider: selection.provider}),
   ...(directCompleteRefusal ? {directCompleteRefusal} : {}),
-  httpStatus: directCompleteRefusal ? 503 : 200, timeout: null,
+  httpStatus: directCompleteRefusal ? httpStatus : 200, timeout: null,
   usage: directUnknown || directCompleteRefusal ? null : 'reported'});
 const providerName = mixed || external ? 'openai' : selection.provider ?? 'openai';
 const routeFixtures = {
@@ -451,6 +459,8 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     assert.equal(request.method, 'POST');
     assert.equal(request.headers.host, directPeerHost + ':' + (server.address() as AddressInfo).port);
     assert.equal((request.socket as tls.TLSSocket & {servername?: string}).servername || null, directResponseLoss ? null : directPeerHost);
+    if (anthropic) assert.equal(request.headers['anthropic-version'], '2023-06-01');
+    if (anthropic || google) assert.equal(request.headers.authorization, undefined);
   } else {
     assert.equal(request.headers.host, officialHost);
     assert.equal((request.socket as tls.TLSSocket & {servername?: string}).servername, officialHost);
@@ -464,7 +474,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
   if (!google) assert.equal(body.model, resolvedModelId);
   assert.notEqual(body.stream, true);
   let schema, promptText;
-  if (directHttp) {
+  if (directHttp && !anthropic && !google) {
     const expectedSchema = {additionalProperties: false, properties: {answer: {type: 'boolean'}},
       required: ['answer'], type: 'object'};
     assert.equal(wire, JSON.stringify({max_tokens: 100, messages: [
@@ -588,9 +598,12 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     return;
   }
   if (google) {
-    response.end(JSON.stringify({modelVersion: resolvedModelId, candidates: [{index: 0, finishReason: 'STOP',
+    const responseWire = JSON.stringify({modelVersion: resolvedModelId, responseId: 'installed-' + calls,
+      candidates: [{index: 0, finishReason: 'STOP',
       content: {role: 'model', parts: [{text: JSON.stringify(value)}]}}],
-    usageMetadata: {promptTokenCount: 2, candidatesTokenCount: 2, thoughtsTokenCount: 1, totalTokenCount: 5}}));
+    usageMetadata: {promptTokenCount: 2, candidatesTokenCount: 2, thoughtsTokenCount: 1, totalTokenCount: 5}});
+    if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
+    response.end(responseWire);
     return;
   }
   if (selection.answerFault === 'malformed') {
@@ -667,8 +680,10 @@ function configureDirectProvider({createHttpChatProvider}: Pick<typeof import('.
   const rawPolicies = Object.fromEntries(['retention', 'metadata', 'clock'].map(role =>
     [role, original(JSON.stringify({name: 'direct-http-fixture-' + role, version: 'actql-installed-local-policy/0.1'}))])) as
     Record<'retention' | 'metadata' | 'clock', ReturnType<typeof original>>;
-  return createHttpChatProvider({...providerOptions, providerId: 'models/http',
-    modelId: 'fixture-chat', modelSelector: 'fixture-chat', credentialEnvironment: credentialReference,
+  const apiMode = providerName === 'anthropic' ? 'anthropic-messages'
+    : providerName === 'google' ? 'gemini-generate-content' : 'chat-completions';
+  return createHttpChatProvider({...providerOptions, providerId: 'models/http', apiMode,
+    modelId: selectedRoute.resolvedModelId, modelSelector: selectedRoute.selector, credentialEnvironment: credentialReference,
     endpoint: 'https://' + directPeerHost + ':' + (server.address() as AddressInfo).port + selectedRoute.requestPath,
     dataHandlingContractWire: JSON.stringify(fixtureHandling), rawPolicies: {...rawPolicies, data: original(data)}});
 }
@@ -1260,7 +1275,7 @@ if (directJournal !== undefined) {
     directRawAbsent = true;
   } else {
     assert.equal(directRaw!.transportEof, !directPartialRaw);
-    assert.equal(directRaw!.httpStatus, directPartialRaw || directCompleteRefusal ? 503 : 200);
+    assert.equal(directRaw!.httpStatus, directPartialRaw ? 503 : httpStatus);
     if (directPartialRaw) {
       assert.equal(directRaw!.byteCount, Buffer.byteLength(partialProviderBody));
       assert.equal(directRaw!.contentCid, 'sha256:' + createHash('sha256').update(partialProviderBody).digest('hex'));

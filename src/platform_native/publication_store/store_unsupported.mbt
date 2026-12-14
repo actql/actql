@@ -505,6 +505,13 @@ pub fn Store::read_result_schema(
 }
 
 ///|
+pub fn Store::publication_clocks(
+  _self : Store,
+) -> @run_host.ClientPublicationClockConfirmation {
+  @run_host.ClientPublicationClockConfirmation::new()
+}
+
+///|
 pub fn Store::observe_trusted_clock(
   _self : Store,
   _clock_contract_cid : String,

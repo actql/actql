@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // CI consumes the installed Gmail provider built by the normal Source inventory. A focused component can
-// select an explicitly qualified build of the unchanged Gmail provider only.
+// select an explicitly qualified build of that provider.
 const originalProvider = await import(process.env.ACTQL_TEST_GMAIL_PROVIDER_MODULE ??
   new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js', import.meta.url).href) as Provider;
 import {prepareGmailThreadReadSequence} from '../site/gmail-thread-read.mjs';
@@ -21,7 +21,7 @@ type CredentialBinding = Parameters<typeof openHttpsCredentialBinding>[0];
 type Credential = Readonly<{binding: ReturnType<typeof openHttpsCredentialBinding>; control: unknown;
   journal: unknown; resolveSecret: () => Promise<string>; ca: string | Buffer;
   currentBeforeSend: () => unknown}>;
-// Actual unchanged compiled Gmail parser/nominal control and changed protocol;
+// Actual compiled Gmail parser and sequence driver;
 // current, IO and accounting are explicit ports, not an ordinary Host/Run.
 const limits=Object.freeze({maxResponseBytes:16384,maxTotalResponseBytes:131072,maxNodes:2048,maxDepth:16,
   pageSize:100,maxPages:3,maxThreads:10,maxMailboxBytes:256,maxTargetBytes:2048,maxIdBytes:128,maxTokenBytes:128,
@@ -32,8 +32,14 @@ const responses=()=>[{nextPageToken:'opaque/+ ='},{threads:[{id:'t/+'}],nextPage
   {id:'t/+',messages:[{id:'m',threadId:'t/+',internalDate:'-1',payload:{}}]},{}];
 function fixture({afterObservation,malformed=false}: SequenceFixture={}) {
   const events: string[]=[],requests: SequenceRequest[]=[],rows: unknown[]=[];let pendingCharge=false,current=true,nextCalls=0,closeCalls=0;
+  let control: unknown;
   const provider={...originalProvider,
-    gmailNextThreadRequest(...args: Parameters<Provider['gmailNextThreadRequest']>){nextCalls++;return Reflect.apply(originalProvider.gmailNextThreadRequest,originalProvider,args);},
+    gmailDriveThreadSequence(...args: Parameters<Provider['gmailDriveThreadSequence']>){
+      control = args[0];
+      const ports = args[9];
+      args[9] = {...ports, projectNext: next => ports.projectNext(() => {nextCalls++; return next();})};
+      return Reflect.apply(originalProvider.gmailDriveThreadSequence, originalProvider, args);
+    },
     gmailCloseThreadRead(...args: Parameters<Provider['gmailCloseThreadRead']>){closeCalls++;return Reflect.apply(originalProvider.gmailCloseThreadRead,originalProvider,args);}};
   const values=responses();if(malformed)values[2]={id:'foreign',messages:[]};
   const sequence=prepareGmailThreadReadSequence({moon:provider,mailbox:'support+box@example.test',names:['id'],limits},
@@ -43,9 +49,9 @@ function fixture({afterObservation,malformed=false}: SequenceFixture={}) {
       const value=Reflect.apply(method,receiver,args) as T;verify();return value;},
     async readChild(input){verify();assert.equal(pendingCharge,false);const prepared=input.prepare();
       assert.equal(typeof prepared.original,'object');
-      const selected=JSON.parse(originalProvider.gmailThreadRequestJson(prepared.original));
-      assert.equal(selected.ordinal,requests.length);assert.equal(selected.mailbox,'support+box@example.test');
-      assert.equal(input.operation,selected.isList?'gmail:threads:list':'gmail:threads:get');
+      assert.equal(input.index, requests.length);
+      assert.equal(originalProvider.gmailThreadRequestMatches(control, prepared.original), true);
+      assert.equal(input.operation, ['gmail:threads:list', 'gmail:threads:list', 'gmail:threads:get', 'gmail:threads:list'][input.index]);
       requests.push(prepared.request);events.push(input.operation);pendingCharge=true;
       return prepared.project({accepted:true,statusCode:200,body:Buffer.from(JSON.stringify(values[requests.length-1]))} as Parameters<typeof prepared.project>[0]);
     },async consumeObservation(){verify();assert.equal(pendingCharge,true);events.push('consume-observation');

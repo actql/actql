@@ -27,8 +27,11 @@ fn begin_chat_model_response(
     adopt_model_outcome(state, UnresolvedUnknown)
     return @bounded.Failed(UnknownCalls, 1, 1)
   }
+  guard portable_generation_http_profile_mode(profile) is Some(mode) else {
+    return @bounded.Failed(OutputIdentity, 1, 1)
+  }
   let limits = @environment.model_response_profile_limits(profile)
-  let chat = match start_chat_envelope_decode(raw.body, limits) {
+  let chat = match start_chat_envelope_decode(raw.body, limits, mode~) {
     Ok(chat) => chat
     Err(issue) => return @bounded.Failed(issue, 1, 1)
   }
@@ -130,7 +133,7 @@ fn advance_chat_model_response(
       let observation : @publication.ModelCaptureObservation = {
         origin: @publication.Reported,
         provider_model: facts.provider_model,
-        provider_revision: None,
+        provider_revision: facts.provider_revision,
         provider_request_id: facts.provider_request_id,
         gateway_request_id: None,
         input_tokens: facts.input_tokens,
@@ -152,7 +155,9 @@ fn advance_chat_model_response(
         retain_chat_failure_observation(raw, observation, profile)
         return accept_structured_model_failure(
           state,
-          if facts.refused && !facts.malformed {
+          if facts.portable_outcome is Some(Err(failure)) {
+            failure
+          } else if facts.refused && !facts.malformed {
             Refusal
           } else if facts.finish_reason == Some("length") && !facts.malformed {
             Truncated

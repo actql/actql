@@ -15,19 +15,37 @@ type Runtime = Readonly<{
   githubPrepareRead(...args: unknown[]): Preparation;
   githubRunRead(read: unknown, ports: Ports): Promise<ReadOutput>;
   githubRetireRead(read: unknown): boolean;
+  githubDeclaresReadResource(resource: string): boolean;
+  githubOpenSourceReader(prepared: ReadSetup, original: Authorization, maxBytes: number,
+    maxResponses: number, validPorts: boolean): ReaderPreparation;
 }>;
-type Managed = {prefix: Prefix | undefined; escaped: Set<object>; context: unknown; project: Method | undefined};
 type ReadSetup = Readonly<{resource: string; nonce: string; runInvocationCid: string;
   dispatchRequestCid: string; signal?: AbortSignal}>;
 type ReadFilters = Readonly<{state: string; labels?: readonly string[]; since?: string}>;
+type QuoteResponse = (largestBodyBytes: number, occurrences: number, retainedBodyBytes: bigint,
+  previousBodyBytes: bigint, currentBodyBytes: number) => unknown;
+type Reader = Readonly<{
+  resource: string;
+  begin(sameReceiver: boolean): void;
+  requireAuthorization(initial: Authorization): void;
+  useId(index: number): string;
+  capacity(sameReceiver: boolean, bytes: number, retainedBodyBytes: bigint, occurrences: number,
+    quote: QuoteResponse): unknown;
+  finish(): void;
+  retire(sameReceiver: boolean, release: () => void): boolean;
+}>;
+type ReaderPreparation = Readonly<{kind: 'ready'; read: Reader} | {kind: 'refused'; code: string}>;
 type SequenceOptions = Readonly<{
   moon: Runtime; site: Readonly<{credential: Credential}>; repository: Repository; preparedRead: ReadSetup;
   originalAuthorization: Authorization; limits: Limits;
-  responseCapacity(largestBodyBytes: number, occurrences: number, retainedBodyBytes: bigint,
-    previousBodyBytes: bigint, currentBodyBytes: number): unknown;
+  responseCapacity: QuoteResponse;
   retireProjection: (operation: Method, receiver: Runtime, args: readonly unknown[]) => unknown;
 }>;
-type RetirableSequenceOptions = {[Key in keyof SequenceOptions]: SequenceOptions[Key] | undefined};
+type Borrow = Omit<SequenceOptions, 'site'> & Readonly<{
+  credential: Credential;
+  prefix: Prefix;
+  escaped: Set<object>;
+}>;
 type Sequence = Readonly<{
   responseCapacity(bytes: number, body: unknown, target: unknown, retainedBodyBytes: bigint, occurrences: number): unknown;
   read(context: unknown, initialAuthorization: Authorization): Promise<void>;
@@ -51,89 +69,72 @@ const fail: (code: string, details?: object) => never = (code, details = {}) => 
 // The normal Source keeps its existing native protocol inside the SAME bound
 // Reader. This constructor prepares original facts only; no credential call,
 // parser, request issuer or replacement resource owner runs here.
-export function prepareGitHubSourceReadSequence(options: SequenceOptions): Sequence;
-export function prepareGitHubSourceReadSequence(options: SequenceOptions | undefined): Sequence {
-  let {moon,site,repository,preparedRead,originalAuthorization,limits,responseCapacity,retireProjection}=options as RetirableSequenceOptions;
-  options=undefined;
-  let resource=preparedRead?.resource,nonce=preparedRead?.nonce;
-  if (!['issues','pull_requests','issue_comments'].includes(resource as string) ||
-      typeof nonce!=='string'||!nonce||typeof responseCapacity!=='function'||
-      typeof retireProjection!=='function'||types.isProxy(retireProjection)) fail('InvalidGitHubSourceRead');
-  let grant=originalAuthorization?.grant,scope=originalAuthorization?.scope;
-  if (grant===undefined||scope?.operation!==GITHUB_GRAPHQL_READ_OPERATION ||
-      scope.runInvocationCid!==preparedRead!.runInvocationCid ||
-      scope.dispatchRequestCid!==preparedRead!.dispatchRequestCid) fail('ForeignGitHubSourceRead');
-  let credential: Credential | undefined=site!.credential,
-    managed: Managed | undefined={prefix:undefined,escaped:new Set(),context:undefined,project:undefined};
-  let phase: 'prepared' | 'running' | 'finished' | 'retired' = 'prepared';
-  let largest=0,responses=0,previousBodyBytes=0n,capacity: unknown;
-  const sequence=Object.freeze({
+export function prepareGitHubSourceReadSequence({moon, site, repository, preparedRead,
+  originalAuthorization, limits, responseCapacity, retireProjection}: SequenceOptions): Sequence {
+  const prepared = moon.githubOpenSourceReader(preparedRead, originalAuthorization, limits.maxBytes,
+    limits.maxPages, typeof responseCapacity === 'function' && typeof retireProjection === 'function' &&
+      !types.isProxy(retireProjection));
+  if (prepared.kind === 'refused') fail(prepared.code);
+  const reader = prepared.read;
+  let borrowed: Borrow | undefined = {
+    moon, repository, preparedRead, originalAuthorization, limits, responseCapacity, retireProjection,
+    credential: site.credential, prefix: {read: undefined}, escaped: new Set(),
+  };
+  const quote: QuoteResponse = (...measurements) => {
+    const {responseCapacity} = borrowed!;
+    return responseCapacity(...measurements);
+  };
+  const sequence = Object.freeze({
     responseCapacity(bytes: number, _body: unknown, _target: unknown, retainedBodyBytes: bigint, occurrences: number) {
-      if(this!==sequence||phase!=='running'||!Number.isSafeInteger(bytes)||bytes<0||bytes>limits!.maxBytes||
-          responses>=limits!.maxPages||occurrences!==responses+1||typeof retainedBodyBytes!=='bigint')
-        fail('InvalidGitHubSourceResponseExtent');
-      // The Host's original Reader owns the retained prefix. The largest
-      // body still bounds the workspace for one physical response.
-      largest=Math.max(largest,bytes);responses=occurrences;
-      capacity=responseCapacity!(largest,responses,retainedBodyBytes,previousBodyBytes,bytes);
-      previousBodyBytes=retainedBodyBytes;
-      return capacity;
+      return reader.capacity(this === sequence, bytes, retainedBodyBytes, occurrences, quote);
     },
-    async read(context: unknown,initialAuthorization: Authorization) {
-      if(this!==sequence||phase!=='prepared')fail('GitHubSourceReadAlreadyStarted');
-      phase='running';
+    async read(context: unknown, initialAuthorization: Authorization) {
+      reader.begin(this === sequence);
       try {
-        if(initialAuthorization?.grant!==grant||initialAuthorization.scope!==scope ||
-            initialAuthorization.useId!==`${nonce}-read-0`)fail('ForeignGitHubSourceRead');
-        managed!.context=context;managed!.project=githubReadMethod(context,'project');
-        const consumePage=githubReadMethod(context,'consumePage');
-        const consumeObservation=githubReadMethod(context,'consumeObservation');
-        if (!moon || typeof moon.githubPrepareRead !== 'function' ||
+        reader.requireAuthorization(initialAuthorization);
+        const {moon, preparedRead, repository, limits, originalAuthorization, credential, prefix, escaped} = borrowed!;
+        const project = githubReadMethod(context, 'project');
+        const consumePage = githubReadMethod(context, 'consumePage');
+        const consumeObservation = githubReadMethod(context, 'consumeObservation');
+        if (typeof moon.githubPrepareRead !== 'function' ||
             typeof moon.githubRunRead !== 'function' || typeof moon.githubRetireRead !== 'function' ||
             !credential) fail('InvalidGitHubRead');
-        const prefix: Prefix = {read: undefined};
-        managed!.prefix = prefix;
         const invoke = (method: Method, args: unknown[]) =>
-          Reflect.apply(managed!.project!, context, [method, moon, args]);
+          Reflect.apply(project, context, [method, moon, args]);
         await runNodeConnectorRead({credential,
-          signal:preparedRead!.signal,
-          authorizationFor:index=>Object.freeze({...initialAuthorization,useId:`${nonce}-read-${index}`}),
-          callResource:(input: unknown)=>readGitHubSourceChild(context,originalAuthorization!,input),
+          signal: preparedRead.signal,
+          authorizationFor: index => Object.freeze({...initialAuthorization, useId: reader.useId(index)}),
+          callResource: (input: unknown) => readGitHubSourceChild(context, originalAuthorization, input),
           // The bound Reader already charges the actual response exactly once.
           // The existing codec still decides whether it is an observation or
           // a complete row page; no original ticket is synthesized here.
           consumeObservation:()=>Reflect.apply(consumeObservation,context,[]),
           consumePage:rows=>Reflect.apply(consumePage,context,[rows]),
         }, {
-          prefix, escaped: managed!.escaped, originalChanged: 'GitHubResponseOriginalChanged',
-          prepare: () => prepareGitHubRead(moon!, resource!, repository!, limits!, {state: 'all'}, false, invoke),
-          run: (read, ports) => moon!.githubRunRead(read, ports),
+          prefix, escaped, originalChanged: 'GitHubResponseOriginalChanged',
+          prepare: () => prepareGitHubRead(moon, reader.resource, repository, limits, {state: 'all'}, false, invoke),
+          run: (read, ports) => moon.githubRunRead(read, ports),
           current: () => { invoke(() => undefined, []); },
         });
-      } finally {phase='finished';}
+      } finally {
+        reader.finish();
+      }
     },
     retire() {
-      if(this!==sequence)fail('ForeignGitHubSourceRead');
-      if(phase==='running')return false;
-      if(phase==='retired')return true;
-      const prefix=managed!.prefix;
-      if(prefix!==undefined){
+      return reader.retire(this === sequence, () => {
+        const {moon, retireProjection, prefix, escaped} = borrowed!;
         // This is the original constructor-supplied synchronous projector,
         // not context.project's read-current fence. Its existing borrower
         // retains invalid async results; a failure leaves this SAME page for
         // cleanup retry. No new registry, issuer or physical ACK is created.
         if (prefix.read !== undefined) {
-          const result = Reflect.apply(retireProjection!, undefined, [moon!.githubRetireRead, moon, [prefix.read]]);
+          const result = retireProjection(moon.githubRetireRead, moon, [prefix.read]);
           if (result !== true) fail('InvalidGitHubDecoderRetirement');
           prefix.read = undefined;
         }
-        releaseConnectorReadPrefix(prefix, managed!.escaped);
-      }
-      managed!.context=managed!.project=managed!.prefix=undefined;
-      moon=site=repository=preparedRead=originalAuthorization=limits=responseCapacity=retireProjection=credential=capacity=undefined;
-      grant=scope=resource=nonce=undefined;
-      managed=undefined;phase='retired';
-      return true;
+        releaseConnectorReadPrefix(prefix, escaped);
+        borrowed = undefined;
+      });
     },
   });
   return sequence;

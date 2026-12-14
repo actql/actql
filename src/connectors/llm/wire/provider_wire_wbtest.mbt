@@ -1,0 +1,317 @@
+///|
+fn response_fixture(wire : String) -> @decode.Cursor {
+  let source = @source.parse_json(wire, {
+    max_input_bytes: 4096,
+    max_nodes: 128,
+    max_depth: 12,
+  }).unwrap()
+  @decode.admit(source, {
+    max_nodes: 128,
+    max_depth: 12,
+    max_string_bytes: 4096,
+    max_total_string_bytes: 4096,
+  }).unwrap()
+}
+
+///|
+test "Messages preserves refusal, cutoff and actual usage separately from text" {
+  let complete = project_anthropic_messages_response(
+    response_fixture(
+      (
+        #| {"type":"message","role":"assistant","model":"observed","stop_reason":"end_turn","content":[{"type":"thinking","thinking":"ignored"},{"type":"text","text":"{}"}],"usage":{"output_tokens":0}}
+      ),
+    ),
+  )
+  assert_true(complete.result is Generated("{}"))
+  assert_eq(complete.usage.input_tokens, None)
+  assert_eq(complete.usage.output_tokens, Some(0L))
+  assert_true(complete.usage.valid)
+  let refused = project_anthropic_messages_response(
+    response_fixture(
+      (
+        #| {"type":"message","stop_reason":"refusal","usage":{"input_tokens":2}}
+      ),
+    ),
+  )
+  assert_true(refused.result is Refused)
+  assert_eq(refused.usage.input_tokens, Some(2L))
+  assert_eq(refused.usage.output_tokens, None)
+  assert_true(refused.usage.valid)
+  let incomplete = project_anthropic_messages_response(
+    response_fixture(
+      (
+        #| {"type":"message","stop_reason":"max_tokens"}
+      ),
+    ),
+  )
+  assert_true(incomplete.result is Incomplete)
+  let failure = project_anthropic_messages_response(
+    response_fixture(
+      (
+        #| {"type":"error","error":{"type":"overloaded_error"}}
+      ),
+    ),
+  )
+  assert_true(failure.result is GenerationFailed(Some("overloaded_error")))
+}
+
+///|
+test "GenerateContent separates no candidate and block and keeps zero usage" {
+  let empty = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"candidates":[],"usageMetadata":{"promptTokenCount":0}}
+      ),
+    ),
+  )
+  assert_true(empty.result is NoCandidate)
+  assert_eq(empty.usage.input_tokens, Some(0L))
+  assert_eq(empty.usage.output_tokens, None)
+  assert_true(empty.usage.valid)
+  let refused = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"promptFeedback":{"blockReason":"SAFETY"}}
+      ),
+    ),
+  )
+  assert_true(refused.result is SafetyRejected)
+  assert_eq(refused.reason, Some("SAFETY"))
+  let complete = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"modelVersion":"gemini-actual","responseId":"g1","candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"ignored","thought":true},{"text":"{}"}]}}]}
+      ),
+    ),
+  )
+  assert_true(complete.result is Generated("{}"))
+  assert_eq(complete.reported_model, Some("gemini-actual"))
+  assert_eq(complete.reported_revision, None)
+  assert_eq(complete.request_id, Some("g1"))
+}
+
+///|
+test "invalid token counts retain the real count but cannot complete generation" {
+  let response = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"{}"}]}}],"usageMetadata":{"promptTokenCount":7,"candidatesTokenCount":-1}}
+      ),
+    ),
+  )
+  assert_true(response.result is InvalidResponse)
+  assert_eq(response.usage.input_tokens, Some(7L))
+  assert_eq(response.usage.output_tokens, None)
+  assert_false(response.usage.valid)
+}
+
+///|
+test "structured requests match the pinned SDK wire and existing request verifiers" {
+  let schema : Json = {
+    "type": "object",
+    "properties": { "x": { "type": "string" } },
+    "required": ["x"],
+    "additionalProperties": false,
+  }
+  // Captured from the actual SDK methods by replacing fetch with a recorder.
+  let messages_wire =
+    #| {"model":"claude-sonnet-4-6","max_tokens":64,"temperature":0.2,"output_config":{"format":{"type":"json_schema","schema":{"type":"object","properties":{"x":{"type":"string"}},"additionalProperties":false,"required":["x"]}}},"system":[{"type":"text","text":"system"}],"messages":[{"role":"user","content":[{"type":"text","text":"input"}]}]}
+  let messages = @encode.writer(4096, 128, 12)
+  emit_anthropic_messages_request_with_schema(
+    messages,
+    "claude-sonnet-4-6",
+    "system",
+    "input",
+    64,
+    out => @encode.emit_json(schema, out),
+    0.2,
+  )
+  assert_eq(@json.parse(@encode.finish(messages)), @json.parse(messages_wire))
+
+  let gemini_wire =
+    #| {"generationConfig":{"maxOutputTokens":64,"temperature":0.2,"topP":0.9,"responseMimeType":"application/json","responseJsonSchema":{"type":"object","required":["x"],"properties":{"x":{"type":"string"}},"additionalProperties":false}},"contents":[{"role":"user","parts":[{"text":"input"}]}],"systemInstruction":{"parts":[{"text":"system"}]}}
+  let gemini = @encode.writer(4096, 128, 12)
+  emit_gemini_generate_content_request_with_schema(
+    gemini,
+    "system",
+    "input",
+    64,
+    out => @encode.emit_json(schema, out),
+    0.2,
+    0.9,
+  )
+  assert_eq(@json.parse(@encode.finish(gemini)), @json.parse(gemini_wire))
+}
+
+///|
+test "Gemini adds reported supplementary counts without fabricating missing base usage" {
+  let result = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"usageMetadata":{"promptTokenCount":3,"toolUsePromptTokenCount":2,"candidatesTokenCount":7,"thoughtsTokenCount":4}}
+      ),
+    ),
+  )
+  assert_eq(result.usage.input_tokens, Some(5L))
+  assert_eq(result.usage.output_tokens, Some(11L))
+  assert_true(result.usage.valid)
+  let absent = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"usageMetadata":{"thoughtsTokenCount":4}}
+      ),
+    ),
+  )
+  assert_eq(absent.usage.output_tokens, None)
+  assert_true(absent.usage.valid)
+}
+
+///|
+test "Malformed provider identifiers cannot be hidden as missing facts" {
+  let messages = project_anthropic_messages_response(
+    response_fixture(
+      (
+        #| {"type":"message","role":"assistant","id":"m1","model":"","stop_reason":"end_turn","content":[{"type":"text","text":"{}"}]}
+      ),
+    ),
+  )
+  assert_true(messages.result is InvalidResponse)
+  assert_eq(messages.request_id, Some("m1"))
+  let gemini = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"responseId":[],"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"{}"}]}}]}
+      ),
+    ),
+  )
+  assert_true(gemini.result is InvalidResponse)
+}
+
+///|
+test "GenerateContent does not use text or thought to mask a function call" {
+  let answer = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"{}","functionCall":{"name":"foreign","args":{}}}]}}]}
+      ),
+    ),
+  )
+  assert_true(answer.result is InvalidResponse)
+  let thought = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"thought":true,"functionCall":{"name":"foreign","args":{}}},{"text":"{}"}]}}]}
+      ),
+    ),
+  )
+  assert_true(thought.result is InvalidResponse)
+}
+
+///|
+test "Provider request writers refuse a byte or node limit before finalization" {
+  let schema : Json = { "type": "object", "properties": {} }
+  let codecs : Array[(@encode.Writer) -> Unit raise @encode.EncodeFailure] = [
+    writer => {
+      emit_anthropic_messages_request_with_schema(
+        writer,
+        "model",
+        "sys",
+        "input",
+        16,
+        out => @encode.emit_json(schema, out),
+        0.2,
+      )
+    },
+    writer => {
+      emit_gemini_generate_content_request_with_schema(
+        writer,
+        "sys",
+        "input",
+        16,
+        out => @encode.emit_json(schema, out),
+        0.2,
+        1.0,
+      )
+    },
+  ]
+  for emit in codecs {
+    let full = @encode.writer(4096, 128, 12)
+    emit(full)
+    let expected = @encode.finish(full)
+    let exact = @encode.writer(expected.length(), 128, 12)
+    emit(exact)
+    assert_eq(@encode.finish(exact), expected)
+    for
+      writer in [
+        @encode.writer(expected.length() - 1, 128, 12),
+        @encode.writer(4096, 1, 12),
+        @encode.writer(4096, 128, 1),
+      ] {
+      let result = Ok(emit(writer)) catch { issue => Err(issue) }
+      assert_true(result is Err(@encode.OutputLimit))
+      let finishing = Ok(@encode.finish(writer)) catch { issue => Err(issue) }
+      assert_true(finishing is Err(_))
+    }
+  }
+}
+
+///|
+test "Structured provider codecs preserve checked Int64 token options" {
+  let schema : Json = { "type": "object", "properties": {} }
+  let codecs : Array[
+    ((@encode.Writer, Int64) -> Unit raise @encode.EncodeFailure, String),
+  ] = [
+    (
+      (writer, limit) => {
+        emit_anthropic_messages_request_with_schema(
+          writer,
+          "model",
+          "sys",
+          "input",
+          limit,
+          out => @encode.emit_json(schema, out),
+          0.2,
+        )
+      },
+      "max_tokens",
+    ),
+    (
+      (writer, limit) => {
+        emit_gemini_generate_content_request_with_schema(
+          writer,
+          "sys",
+          "input",
+          limit,
+          out => @encode.emit_json(schema, out),
+          0.2,
+          1.0,
+        )
+      },
+      "maxOutputTokens",
+    ),
+  ]
+  for codec in codecs {
+    let (emit, field) = codec
+    let admitted = @encode.writer(4096, 128, 12)
+    emit(admitted, 9007199254740991L)
+    let json = @json.parse(@encode.finish(admitted))
+    let body = if field == "maxOutputTokens" {
+      match json {
+        Object(values) => values["generationConfig"]
+        _ => fail("configuration missing")
+      }
+    } else {
+      json
+    }
+    match body {
+      Object(values) =>
+        assert_eq(values[field], Json::number(9007199254740991.0))
+      _ => fail("provider body missing")
+    }
+    let refused = @encode.writer(4096, 128, 12)
+    let result = Ok(emit(refused, 9007199254740992L)) catch {
+      issue => Err(issue)
+    }
+    assert_true(result is Err(@encode.InvalidNumber))
+  }
+}

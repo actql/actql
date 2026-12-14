@@ -43,7 +43,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
-import {isClientSubmitRejection, validClientConnection} from '../../packages/client-wire/index.mjs';
+import {httpsListenerProgress, isClientSubmitRejection, nodeStartupStateRoot, validClientConnection} from '../../packages/client-wire/index.mjs';
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
@@ -956,6 +956,7 @@ import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceE
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
 import {createClientHttpHandler, EffectResumeAuthorizationDenied} from './client-http.mjs';
+import {finishResponse, startResponse} from '../host-common/http-server-operations.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation, observationTraceParent,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
@@ -2169,10 +2170,10 @@ function sameEmbeddedInstallation(left: unknown, right: unknown) {
 
 function localStateRoot() {
   const supplied = process.env.ACTQL_LOCAL_STATE_DIR;
-  if (supplied !== undefined && !supplied) {
-    throw new TypeError('InvalidLocalStateDirectory');
-  }
-  return resolve(supplied ?? join(homedir(), '.local', 'share', 'actql'));
+  const root = nodeStartupStateRoot(supplied !== undefined, supplied ?? '',
+    path => resolve(path), relative => resolve(join(homedir(), relative)));
+  if (root === null) throw new TypeError('InvalidLocalStateDirectory');
+  return root;
 }
 
 // The realization this installed Host runs: source-free values Programs on
@@ -4988,6 +4989,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         : bindInstalledLogicalObservationAuthorization(hostConnection, readAuthorization.runImmediate),
       sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
       preparationCustody: localPreparationCustody, retainedRelationOutput,
+      bindExecutionDecisions(run, ref, owner, assertCurrent) {
+        const runtime = moon as typeof moon & Readonly<{
+          clientInstallNodeExecutionDecisionRecorder(run: object, journal: typeof local.journal.scopedFacts,
+            namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, policy: unknown,
+            body: ReturnType<typeof owner.debugFunding>['body'], submission: ReturnType<typeof owner.debugFunding>['submission'],
+            runBody: ReturnType<typeof owner.debugFunding>['run'], construction: ReturnType<typeof owner.debugFunding>['construction'],
+            nested: ReturnType<typeof owner.debugFunding>['nested'], current: () => void,
+            maxBytes: number, maxNodes: number, maxDepth: number): boolean;
+        }>;
+        const fund = owner.debugFunding();
+        local.journal.withPublisherInstallation(moon, (_, policy) => {
+          if (policy === undefined || runtime.clientInstallNodeExecutionDecisionRecorder(
+            run, local.journal.scopedFacts, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
+            policy.original, fund.body, fund.submission, fund.run, fund.construction, fund.nested, assertCurrent,
+            localContractLimits.maxWireBytes, localContractLimits.maxNodes, localContractLimits.maxDepth) !== true) {
+            throw clientOperationError('RunExecutionDecisionUnavailable');
+          }
+        });
+      },
       assertInstalledModelPreflight: prepared => assertInstalledModelPreflight(inferSelections.get(prepared as object)),
       runInfer: runValuesInfer,
       prepareModelContentLedger: facts => installedContent().prepareAcquiredLedger(
@@ -6395,8 +6415,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }
             const at = settled === undefined ? new Date(Number(sample)).toISOString() : now();
             const observation = publication.withStoredPublicationObservation(ref, authorized, fund,
-              (owner, view, _index, read, current, saved) => {
-                const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, owner, view,
+              (owner, view, _index, read, current, saved, store) => {
+                const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, store, owner, view,
                   at, maxResults, read,
                   (words: readonly number[]) => constructionWords(words[2], words[3]),
                   (directory: string, name: string, words: readonly number[]) => {
@@ -6449,7 +6469,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
                 dispatch.live(ref) || dispatch.credentialRefusalPending(ref), stopped, stop,
                 stopped === undefined ? undefined : dispatch.failureMessage(ref),
-                dispatch.acceptedForObservation(ref)));
+                dispatch.acceptedForObservation(ref),
+                stopped === undefined ? undefined : dispatch.publicationCapacityFailure(ref)));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
             }
@@ -6663,7 +6684,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (policy === undefined) throw clientOperationError('RunObservationAccessDenied');
           const evidence = moon.clientNewNodeJournalPointSelection();
           const original = readExplanation(ref, rows, () => true,
-            bindNodeJournalReadFunding(workspace, request), policy, evidence, context);
+            bindNodeJournalReadFunding(workspace, request), policy, evidence, context,
+            request.maxWireBytes, request.maxNodes, request.maxDepth);
           return original === undefined ? undefined : {original, evidence};
         }));
       return installClientRunExplanation({context, readWorkspace: workspace, authorize: readConnection,
@@ -6673,11 +6695,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const selected = select(ref, request);
           if (selected === undefined) return undefined;
           const {definitionWire, compiledPlanWire = '', planViewWire = '', factsWire = '', contextWire = '',
-            invocationTemplateWire = ''} = selected.original;
+            invocationTemplateWire = '', executionAttemptsWire = ''} = selected.original;
           const contextBytes = Buffer.byteLength(contextWire), invocationTemplateBytes = Buffer.byteLength(invocationTemplateWire);
           return {...selected, storedBytes: (contextBytes > 0 ? 206 : 142) + Buffer.byteLength(definitionWire) +
             Buffer.byteLength(compiledPlanWire) + Buffer.byteLength(planViewWire) + Buffer.byteLength(factsWire) +
-            contextBytes + invocationTemplateBytes, contextBytes, invocationTemplateBytes};
+            contextBytes + invocationTemplateBytes + Buffer.byteLength(executionAttemptsWire), contextBytes, invocationTemplateBytes};
         },
         lookupOriginal: (_ref, {original}) => original,
         recheckOriginal(ref, extent, request) {
@@ -9283,12 +9305,12 @@ function installedRemoteHttpTransport(host: HttpHost, {authenticate, loopbackHtt
   // every request still being handled; once closing, new requests are
   // refused before they touch the Store.
   const handling = new Set<Promise<unknown>>();
-  let closing = false;
+  const progress = httpsListenerProgress();
   return Object.freeze({
     handler(request: Parameters<HttpRequestHandler>[0], response: Parameters<HttpRequestHandler>[1]) {
-      if (closing) {
-        response.writeHead(503, {'content-type': 'application/json'});
-        response.end(JSON.stringify({code: 'ClientHostClosing'}));
+      if (!progress.accepting()) {
+        startResponse(response, 503, {'content-type': 'application/json'});
+        finishResponse(response, JSON.stringify({code: 'ClientHostClosing'}));
         return Promise.resolve();
       }
       const handled = Promise.resolve(host.observation === undefined
@@ -9306,8 +9328,8 @@ function installedRemoteHttpTransport(host: HttpHost, {authenticate, loopbackHtt
     // ends, settle retention, then release the journals and the Store
     // owner. Returns what remains for the next owner instead of hiding it.
     async close() {
-      closing = true;
-      while (handling.size > 0) {
+      progress.stopAdmission();
+      while (progress.draining(handling.size)) {
         await Promise.allSettled([...handling]);
       }
       const result = await shutdown.close();

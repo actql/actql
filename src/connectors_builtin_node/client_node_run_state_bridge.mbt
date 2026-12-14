@@ -187,6 +187,7 @@ pub fn client_observe_node_unpublished_run_state(
   stop : ClientNodeUnpublishedStopFacts?,
   failure_message : String?,
   running : @publication_host.ClientLocalNodeValuesFirstWrite?,
+  publication_refusal : @resources.PublicationByteRefusal?,
 ) -> Result[String, Int32] {
   let (_, record) = saved.run()
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
@@ -207,6 +208,7 @@ pub fn client_observe_node_unpublished_run_state(
     stop,
     failure_message,
     running.map(value => () => value.declared_result_names(record.definition)),
+    publication_refusal~,
   )
 }
 
@@ -243,6 +245,7 @@ fn issue_node_unpublished_run_state(
   stop : ClientNodeUnpublishedStopFacts?,
   failure_message : String?,
   running_results : (() -> Array[String])?,
+  publication_refusal~ : @resources.PublicationByteRefusal? = None,
 ) -> Result[String, Int32] {
   guard (claim_results is Some(_)) == (stop is Some(_)) else { return Err(2) }
   let {
@@ -252,6 +255,9 @@ fn issue_node_unpublished_run_state(
     physical_start_claimed,
     effect_owner_required,
   } = original
+  let publication_failure = publication_refusal.bind(
+    @client_local_host.publication_capacity_failure,
+  )
   if stop is Some(facts) &&
     facts.prework_cancellation &&
     (
@@ -295,6 +301,7 @@ fn issue_node_unpublished_run_state(
       cancelled_before_start~,
       observed_terminal_outcome=outcome,
       execution_unknown~,
+      publication_failure~,
     ).map_err(_ => 2)
   }
   @publication.issue_effect_free_unpublished_run_state_wire(
@@ -309,7 +316,11 @@ fn issue_node_unpublished_run_state(
     cancelled_before_start~,
     observed_terminal_outcome=outcome,
     execution_unknown~,
-    failure_message~,
+    failure_code=publication_failure.map(failure => failure.0),
+    failure_message=match publication_failure {
+      Some((_, message)) => Some(message)
+      None => failure_message
+    },
   ).map_err(_ => 2)
 }
 
@@ -335,6 +346,7 @@ pub fn client_observe_node_published_run_state(
 #export_name("clientObserveNodeValuesRunAvailability")
 pub fn client_observe_node_values_run_availability(
   saved : @publication_host.ClientLocalSavedRunOriginal,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   at : String,
@@ -403,10 +415,9 @@ pub fn client_observe_node_values_run_availability(
     key => {
       match read.point("trusted_clock", key, 64L) {
         Ok(row) =>
-          @publication_host.client_publication_clock_not_before(
-            row.map(value => value.body),
-            at,
-          )
+          store
+          .publication_clocks()
+          .permits_observation(key, row.map(value => value.body), at)
         Err(_) => false
       }
     },

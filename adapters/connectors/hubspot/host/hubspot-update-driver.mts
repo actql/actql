@@ -10,7 +10,6 @@ import {assertInstalledRowUpdateClaim, installedRowUpdateRequestWires, packInsta
   restoreInstalledRowUpdateMembers, unpackInstalledRowUpdateRecovery} from '../../../host-common/installed-row-update-recovery.mjs';
 import {createHubSpotUpdateRequestAdapter} from './hubspot-update-request.mjs';
 import {createHubSpotUpdateObservationAdapter} from './hubspot-update-observations.mjs';
-import {projectHubSpotRecordWriteObservation} from '../site/hubspot-record-write.mjs';
 import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
 import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs';
 import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
@@ -28,8 +27,11 @@ type Native = Readonly<{
   hubspotRecheckRecordBatch(request: unknown, catalog: unknown, maxProperties: number): unknown;
   hubspotRecordBatchBody(request: unknown): string;
   hubspotPropertyCatalogObjectType(catalog: unknown): string;
-  hubspotProjectRecordWriteSuccess: Parameters<typeof projectHubSpotRecordWriteObservation>[0]['moon']['hubspotProjectRecordWriteSuccess'];
-  hubspotRecordWriteResponseRows(response: unknown): unknown;
+  hubspotRequireHttpUpdateOrigin(current: unknown, expected: string): void;
+  hubspotHttpUpdateRequest(objectType: string, pathPrefix: string, pathSuffix: string, body: string,
+    maxBytes: number, checkCurrent: () => void): UpdateRequest;
+  hubspotProjectHttpUpdate(request: unknown, status: number, body: Uint8Array,
+    maxBytes: number, maxNodes: number, maxDepth: number, maxRows: number, target: () => unknown): UpdateProjection;
 }>;
 type Physical = Readonly<{
   issueReadGrant(facts: Readonly<{operation: string; decision: unknown; resource: string;
@@ -45,7 +47,13 @@ type DriverOptions = Readonly<{moon: unknown; site: unknown; authorization: unkn
   installedFor(member: Member): Installed | undefined; metadataResources: object; requestLimits: object; readLimits: object;
   writeLimits: object; maxRows: number; maxMembers: number; maxRecoveryBytes: number; requestRecheckCapacity: unknown;
   requestValidation?: Parameters<typeof createHubSpotUpdateObservationAdapter>[0]['requestValidation']}>;
-type WritePolicy = Parameters<typeof projectHubSpotRecordWriteObservation>[0]['limits'] & Readonly<{maxRequestBytes: number}>;
+type WritePolicy = Readonly<{maxResponseBytes: number; maxNodes: number; maxDepth: number;
+  maxRows: number; maxRequestBytes: number}>;
+type UpdateRequest = Readonly<{method: string; path: string; query: readonly (readonly string[])[];
+  headers: readonly (readonly string[])[]; body: string; responseHeaders: readonly string[]}>;
+type UpdateProjection = Readonly<{kind: 'unclassified-response'} |
+  {kind: 'typed-success-response'; outcome: Readonly<{state: 'applied'; action: 'updated'; result: Readonly<{id: string}>}>}>;
+type UpdateObservation = Readonly<{body: Uint8Array; statusCode: number}>;
 type CurrentFrame = Readonly<{original: Installed; member: Member; runInvocationCid: string; dispatchRequestCid: string;
   controlConstruction?: ControlConstruction}>;
 type ScopedMember = Omit<CurrentFrame, 'original'> & Readonly<{
@@ -80,8 +88,6 @@ const wireCid = (wire: string) => 'sha256:' + createHash('sha256').update(wire).
 const cid = (value: unknown) => wireCid(encode(value));
 const isCid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value);
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0 && (value as number) <= 2147483647;
-const segment = (value: string) => encodeURIComponent(value).replace(/[!'()*]/gu,
-  unit => '%' + unit.charCodeAt(0).toString(16).toUpperCase());
 const memberFacts = (member: Member) => Object.freeze({effectId: member.effectId, memberIndex: member.memberIndex,
   kind: member.kind, resource: member.resource, mappingRef: member.mapping?.mappingRef,
   mappingCid: member.mapping?.mappingCid});
@@ -121,7 +127,7 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
       nodeTypes.isProxy(gate.value)) fail('InvalidHubSpotUpdateDriver');
   const authorize = (...args: Parameters<Authorize>): ReturnType<Authorize> => Reflect.apply(gate.value, authorization, args);
   const native = capture(moon, ['hubspotRecheckRecordBatch', 'hubspotRecordBatchBody',
-    'hubspotPropertyCatalogObjectType', 'hubspotProjectRecordWriteSuccess', 'hubspotRecordWriteResponseRows']) as Native;
+    'hubspotPropertyCatalogObjectType', 'hubspotRequireHttpUpdateOrigin', 'hubspotHttpUpdateRequest', 'hubspotProjectHttpUpdate']) as Native;
   const responsePolicy = Object.freeze(Object.fromEntries(['maxResponseBytes', 'maxNodes', 'maxDepth', 'maxRows', 'maxRequestBytes']
     .map(name => [name, Object.getOwnPropertyDescriptor(writeLimits ?? {}, name)?.value]))) as WritePolicy;
   if (!Object.values(responsePolicy).every(positive) || responsePolicy.maxRows !== 1) fail('InvalidHubSpotUpdateDriver');
@@ -274,27 +280,22 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
     prepareUpdateWrite(member: Member, request: unknown, current: HubSpotUpdateCurrent, resourceOrigin: unknown,
       _registration: unknown, signal?: AbortSignal) {
       frame(member, current);
-      if (resourceOrigin !== origin) {
-        fail('ForeignHubSpotUpdateOrigin');
-      }
-      checked(native.hubspotRecheckRecordBatch(requests.nativeRequest(request), current.catalog, maxProperties));
-      const body = native.hubspotRecordBatchBody(requests.nativeRequest(request));
-      if (Buffer.byteLength(body) > responsePolicy.maxRequestBytes) fail('HubSpotUpdateRequestLimit');
-      signal?.throwIfAborted();
-      return {method: 'POST',
-        path: updatePathPrefix + segment(requests.objectType(request)) + updatePathSuffix,
-        query: [], headers: [['accept', 'application/json']], body, responseHeaders: []};
+      native.hubspotRequireHttpUpdateOrigin(resourceOrigin, origin);
+      const original = requests.nativeRequest(request);
+      checked(native.hubspotRecheckRecordBatch(original, current.catalog, maxProperties));
+      const body = native.hubspotRecordBatchBody(original);
+      return native.hubspotHttpUpdateRequest(requests.objectType(request), updatePathPrefix, updatePathSuffix,
+        body, responsePolicy.maxRequestBytes,
+        () => signal?.throwIfAborted());
     },
-    project({request, observation}: Pick<Parameters<typeof projectHubSpotRecordWriteObservation>[0], 'request' | 'observation'>) {
-      const result = projectHubSpotRecordWriteObservation({moon: native,
-        request: requests.nativeRequest(request), observation, limits: responsePolicy});
-      if (result.kind !== 'typed-success-response') return Object.freeze({kind: result.kind});
-      const rows = native.hubspotRecordWriteResponseRows(result.response), target = requests.requestFacts(request).target;
-      if (!Array.isArray(rows) || rows.length !== 1 || rows[0][0] !== target || rows[0][1] !== 'updated') {
-        fail('ForeignHubSpotUpdateResponse');
+    project({request, observation}: Readonly<{request: unknown; observation: UpdateObservation}>) {
+      const original = requests.nativeRequest(request);
+      if (!(observation?.body instanceof Uint8Array) || typeof observation.statusCode !== 'number') {
+        fail('InvalidHubSpotWriteObservation');
       }
-      return Object.freeze({kind: 'typed-success-response', outcome: Object.freeze({state: 'applied',
-        action: 'updated', result: Object.freeze({id: target})})});
+      return native.hubspotProjectHttpUpdate(original, observation.statusCode, observation.body,
+        responsePolicy.maxResponseBytes, responsePolicy.maxNodes, responsePolicy.maxDepth, responsePolicy.maxRows,
+        () => requests.requestFacts(request).target);
     },
   });
 }

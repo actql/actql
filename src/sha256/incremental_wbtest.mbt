@@ -189,3 +189,48 @@ test "ASCII word absorption preserves every byte and rejects every invalid slot"
     )
   }
 }
+
+///|
+test "short ASCII spans admit exactly the prefix before each invalid unit" {
+  let mut verified_units = 0
+  for prefix in 0..<64 {
+    let length = 63 - prefix
+    let initial = Bytes::make(prefix, 0x70)
+    let valid = hasher()
+    update(valid, initial)
+    update_ascii_range(valid, "é" + "x".repeat(length) + "é", 1, length + 1)
+    assert_eq(valid.length, 63UL)
+    assert_eq(valid.used, 63)
+    assert_eq(valid.state, initial_state)
+    update_ascii_range(valid, "x", 0, 1)
+    assert_eq(valid.used, 0)
+    assert_eq(
+      finish_digest(valid),
+      digest(initial + Bytes::make(length + 1, 0x78)),
+    )
+    for offset in 0..<length {
+      let invalid = hasher()
+      update(invalid, initial)
+      let input = "é" +
+        "x".repeat(offset) +
+        "é" +
+        "x".repeat(length - offset - 1)
+      assert_true(
+        try {
+          update_ascii_range(invalid, input, 1, length + 1)
+          false
+        } catch {
+          InvalidAsciiRange => true
+          _ => false
+        },
+      )
+      assert_true(invalid.closed)
+      assert_eq(invalid.length, 63UL)
+      assert_eq(invalid.used, prefix + offset)
+      assert_eq(invalid.block[prefix + offset], 0x00)
+      assert_eq(invalid.state, initial_state)
+      verified_units += 1
+    }
+  }
+  assert_eq(verified_units, 2016)
+}

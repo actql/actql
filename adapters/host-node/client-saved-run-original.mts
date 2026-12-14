@@ -35,7 +35,8 @@ type Runtime = Readonly<{
   clientReadJournalSavedRunOriginal: ReadOriginal;
   clientNodeSavedRunReadError(issue: unknown): unknown;
   clientProjectNodeSavedRunAttachment(result: unknown): unknown;
-  clientProjectJournalSavedRunExplanation(result: unknown, records: PublicationRead, context: boolean): unknown;
+  clientProjectJournalSavedRunExplanation(result: unknown, records: PublicationRead, context: boolean,
+    maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientNodeSavedRunLookupUnknown(cause: unknown): unknown;
   clientJournalSavedRunSupported(saved: object): boolean;
 }> & JournalPointRuntime;
@@ -86,16 +87,23 @@ export function bindJournalSavedRunRead(moon: unknown, failure?: Runtime['client
 export function bindJournalSavedRunExplanation(moon: unknown) {
   const runtime = journalRuntime(moon);
   return (ref: Reference, rows: ReadRows, current: () => boolean, fund: Funding,
-      policy: NodeValuesInstalledPolicy, evidence: SavedReadSelection, context: boolean) => {
+      policy: NodeValuesInstalledPolicy, evidence: SavedReadSelection, context: boolean,
+      maxBytes: number, maxNodes: number, maxDepth: number) => {
     const saved = readOriginal(runtime, ref, rows, current, fund, policy, evidence);
     const records = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, evidence);
-    const projected = runtimeUnboxedReferenceOption(checked(runtime.clientProjectJournalSavedRunExplanation(saved, records, context)));
+    const projected = runtimeUnboxedReferenceOption(checked(runtime.clientProjectJournalSavedRunExplanation(
+      saved, records, context, maxBytes, maxNodes, maxDepth)));
     if (projected === undefined) return undefined;
     const plan = runtimeUnboxedReferenceOption(runtimeField(projected, 3));
+    const attempts = runtimeUnboxedReferenceOption(runtimeField(projected, 4));
     return Object.freeze({
       definitionWire: runtimeField(projected, 0) as string,
       programDefinitionCid: runtimeField(projected, 1) as string,
       parameterValuesCid: runtimeField(projected, 2) as string,
+      ...(attempts === undefined ? {} : {
+        executionDecisions: runtimeField(attempts, 0) as object,
+        executionAttemptsWire: runtimeField(attempts, 1) as string,
+      }),
       ...(plan === undefined ? {} : {
         compiledPlanWire: runtimeField(plan, 0) as string,
         planViewWire: runtimeField(plan, 1) as string,
