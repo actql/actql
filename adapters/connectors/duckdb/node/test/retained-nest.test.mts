@@ -11,20 +11,15 @@ import {authorizeLocalDatabase} from '../session.mjs';
 import {runNativeHostQuery} from '../host.mjs';
 import {pinnedEngineContracts} from './pinned-engine-contracts.mjs';
 import {hash} from './typed-catalog.mjs';
-import {publicationResultExportLimits, standardPublicationPlan} from
-  './publication-plan-fixture.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
-import {createNodeHostEntry, runPublishedCapturedStrategy} from
+import {createNodeHostEntry, runCapturedStrategy} from
   '../../../../host-node/entry.mjs';
+import {connectEmbeddedLocal} from '../../../../host-node/embedded-local.mjs';
 import {installStrategyContributions} from
   '../../../../connectors-builtin/strategy.generated.mjs';
-import {runtimeCore} from '../../../../host-common/runtime-core.mjs';
 import {checked} from '../../../../host-common/runtime-result.mjs';
 import {installLocalRetainedStore} from '../../../../local-node/retained-store.mjs';
 import {createLocalRetainedStore} from '../../../../store-local/files.mjs';
-import {openLocalPublicationStore} from '../../../../store-local/publication-store.mjs';
-import {deliverAuthorizedResult, installNodeResultAccessService,
-  installResultAccessAuthority} from '../../../../host-node/result-access.mjs';
 
 type FixtureRuntime = Readonly<{
   strategyFixtureCreate(...inputs: string[]): object;
@@ -42,8 +37,7 @@ type LocalOperations = Readonly<{
   advance(quantum: number): unknown;
 }>;
 type Progress = Readonly<{complete: boolean; progress: bigint}>;
-type PublicationOwner = Awaited<ReturnType<typeof runPublishedCapturedStrategy>>;
-type Execution = PublicationOwner['execution'];
+type Execution = Awaited<ReturnType<typeof runCapturedStrategy>>;
 type Failure = Readonly<{name?: string; code?: string; cause?: unknown}>;
 type Store = Awaited<ReturnType<typeof createLocalRetainedStore>>;
 type FinalUsage = Readonly<{heldBytes: bigint; reservedExecutionBytes: bigint}>;
@@ -58,7 +52,7 @@ const queryLimits = {
 // Independent ordinary-Nest fixture: duplicate parents stay distinct, NULL
 // keys do not match, and children keep their authored order. Both consumers
 // independently read the retained producer; publication checks all three views.
-function nestProgram() {
+function nestProgram(maxItems = 2) {
   return {
     version: 'actql/0.1', id: 'retained-nest',
     params: {minimum: {type: 'number', nullable: false}},
@@ -93,7 +87,7 @@ function nestProgram() {
         children: {result: {stage: 'nest_children', result: 'r'}},
       }, from: 'parents',
       steps: [{nest: {with: 'children', on: [{left: 'key', right: 'key'}],
-        into: 'items', fields: [{amount: 'value'}], max_items: 2}, as: 'out'}],
+        into: 'items', fields: [{amount: 'value'}], max_items: maxItems}, as: 'out'}],
       results: {r: {from: 'out', fields: ['id', 'items', 'key']}},
     }, ...['a', 'b'].map(id => ({
       id: `nest_consumer_${id}`,
@@ -118,7 +112,7 @@ const expectedRows = [
   {id: 4, items: [], key: 2},
 ];
 
-test('retained Nest uses the real Host, Store, and publication owners', async t => {
+test('retained Nest keeps local task order, bounds, and cleanup', async t => {
   await promisify(execFile)('moon', [
     'build', '--target', 'js', '--release',
     'src/connectors/duckdb/conformance', 'src/connectors/duckdb/host_node',
@@ -152,12 +146,9 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
     db.closeSync();
   }
   const grant = await authorizeLocalDatabase(database, fixtureSourceAccess);
-  for (const mode of ['published', 'cancelled', 'item-limit']) {
+  for (const mode of ['completed', 'cancelled', 'item-limit']) {
     await t.test(mode, async () => {
-      const program = nestProgram();
-      if (mode === 'item-limit') {
-        (program.stages.find(stage => stage.id === 'nested')!.steps[0] as {nest: {max_items: number}}).nest.max_items = 1;
-      }
+      const program = nestProgram(mode === 'item-limit' ? 1 : 2);
       const prepared = fixture.strategyFixtureCreate(...args, JSON.stringify(program));
       assert.equal(fixture.strategyFixtureTaskStepCount(prepared, 3), 1,
         'Nest remains one selected physical task');
@@ -215,104 +206,38 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
           };
         },
       });
-      // Publication tokens are owned by the exact runtime identity used by
-      // the Host, including the cancellation observer's runtime wrapper.
-      const runtime = runtimeCore(mode === 'cancelled' ? observedRuntime : hostRuntime);
-      let owner: PublicationOwner | undefined, execution: Execution | undefined,
-        publication: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined;
+      let execution: Execution | undefined;
       try {
         assert.equal(fixture.strategyFixtureOpen(prepared, capture.source()), true);
         const setup = fixture.strategyFixtureRetainedLocalSubset(prepared);
-        publication = await openLocalPublicationStore({
-          directory: join(directory, `publication-${mode}`),
-          storeAuthorityCid: hash(`retained-nest-${mode}-store`),
-          capacityBytes: 4 * 1024 * 1024,
-          maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-          maxObjects: 100, maxContractNodes: 10000, maxContractDepth: 64,
-        }, runtime.publicationControl);
-        const plan = standardPublicationPlan(runtime,
-          runtime.programDefinitionCid(setup), runtime.resultInventory(setup).length,
-          `retained-nest-${mode}`);
-        const indexKey = {
-          namespaceId: plan.request.namespaceId,
-          authorityScopeCid: plan.request.authorityScopeCid,
-          runDefinitionCid: plan.runDefinition.identity,
-        };
         const execute = mode === 'cancelled'
           ? createNodeHostEntry(() => observedRuntime, installStrategyContributions)
-            .runPublishedCapturedStrategy : runPublishedCapturedStrategy;
-        const run = async () => {
-          try {
-            return await execute(setup, {store: publication!, plan},
-              {local: configuration}, cancellation.signal);
-          } catch (error) {
-            execution = (error as {execution?: Execution}).execution;
-            throw error;
-          }
-        };
-        if (mode === 'published') {
-          owner = await run();
-          execution = owner.execution;
-          assert.equal(owner.status, 'published');
+            .runCapturedStrategy : runCapturedStrategy;
+        execution = await execute(setup, {local: configuration}, cancellation.signal);
+        if (mode === 'completed') {
           assert.equal(execution.status, 'host-tasks-completed');
           assert.deepEqual(execution.completed.map(item => item.task), [1, 2, 3, 4, 5]);
           assert(execution.completed.every(item => item.realization === 'local' &&
             item.outputRepresentation === 'retained-file'));
           assert.equal(leases.length, 5);
-          const authority = installResultAccessAuthority({
-            authorizeResultReadRequest: () => true,
-            admitResultRead: () => ({
-              authorizationContextCid: hash('retained-nest-context'),
-              dataCeilingCid: hash('retained-nest-ceiling'),
-              egressAdmissionCid: hash('retained-nest-egress'),
-              expiresAt: '2026-09-18T01:00:00.000Z', maxBytes: 100000, maxUses: 1,
-            }),
-            authorizeResultRead: () => true,
-          });
-          const access = installNodeResultAccessService({store: publication,
-            control: runtime.publicationControl, authority,
-            now: () => '2026-09-18T00:30:00.000Z',
-            limits: {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 64},
-            frameLimits: {maxRowBytes: 4096, maxDepth: 32, maxFrameBytes: 4096}});
-          for (const resultName of ['producer', 'first', 'second']) {
-            const delivered: Buffer[] = [];
-            await deliverAuthorizedResult(access, {indexKey, principalId: 'principal-a',
-              purpose: 'download', resultName, format: 'json',
-              attemptId: `retained-nest-${resultName}`}, {
-              async write(bytes) {
-                delivered.push(Buffer.from(bytes));
-                return {confirmedBytes: bytes.byteLength};
-              },
-              async finish() { return {confirmed: true}; },
-            }, cancellation.signal);
-            assert.deepEqual(JSON.parse(Buffer.concat(delivered).toString('utf8')),
-              expectedRows, resultName);
-          }
           for (const [task, name] of [[3, 'producer'], [4, 'first consumer'],
             [5, 'second consumer']] as const) {
             assert.equal(fixture.strategyFixtureCid(prepared, task), hash(expectedRows),
               `${name} identity uses the independent expected rows`);
           }
         } else {
-          await assert.rejects(run, error => {
-            execution = (error as {execution?: Execution}).execution;
-            return (error as Failure).code === 'CapturedRunExecutionFailed';
-          });
-          assert.equal((execution as Execution | undefined)!.status, 'host-tasks-failed');
-          assert.deepEqual((execution as Execution | undefined)!.completed.map(item => item.task), [1, 2]);
+          assert.equal(execution.status, 'host-tasks-failed');
+          assert.deepEqual(execution.completed.map(item => item.task), [1, 2]);
           assert.equal(leases.length, 2, 'no partial Nest output is retained');
           if (mode === 'cancelled') {
             assert.equal(sawWork, true);
             assert.equal(sawStop, true);
             assert.equal(dispatches, 3, 'cancelled Nest never dispatches either consumer');
-            assert.equal(((execution as Execution | undefined)!.failure as Failure | undefined)?.name, 'AbortError');
+            assert.equal((execution.failure as Failure | undefined)?.name, 'AbortError');
           } else {
-            assert.equal(((execution as Execution | undefined)!.failure as Failure | undefined)?.code, 'MoonBitHostFailure');
-            assert.equal(fixture.strategyFixtureRetainedNestItemLimit(
-              ((execution as Execution | undefined)!.failure as Failure).cause), true);
+            assert.equal((execution.failure as Failure | undefined)?.code, 'MoonBitHostFailure');
+            assert.equal(fixture.strategyFixtureRetainedNestItemLimit((execution.failure as Failure).cause), true);
           }
-          await assert.rejects(publication.lookupCommittedIndex(indexKey, () => true),
-            /PublicationLookupDenied/);
         }
       } finally {
         const dispatchesBeforeCleanup = dispatches;
@@ -328,7 +253,6 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
           assert.equal(dispatches, dispatchesBeforeCleanup,
             'cancelled Nest cleanup never reruns Compute');
         }
-        await publication?.close();
         store.close();
         assert.equal(await store.cleanup(), true);
         assert.equal(store.status().reservedBytes, 0);
@@ -337,4 +261,40 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
       }
     });
   }
+});
+
+test('Local Host publishes retained Nest results and preserves them after restart', {timeout: 30000}, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-retained-nest-publication-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  const program = (maxItems: number) => {
+    const {params: _parameters, stages: [_acquisition, ...stages], ...rest} = nestProgram(maxItems);
+    return {...rest, stages};
+  };
+  const resultNames = ['producer', 'first', 'second'];
+  let client = await open();
+  try {
+    const run = await client.start(program(2), {submissionRef: client.newSubmission()});
+    assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)})).status, 'succeeded');
+    for (const name of resultNames) assert.deepEqual(await run.result(name).all(), expectedRows, name);
+
+    const limited = await client.start({...program(1), id: 'retained-nest-limit'}, {submissionRef: client.newSubmission()});
+    const failure = await limited.wait({until: 'terminal', signal: AbortSignal.timeout(10000)});
+    assert.equal(failure.status, 'failed');
+    assert.equal(failure.result_available, false);
+    assert.match(failure.terminal_error?.message ?? '', /cause=nest\.item_limit/u);
+    for (const name of resultNames) await assert.rejects(limited.result(name).all(), {code: 'ResultUnavailable'});
+
+    await client.close();
+    client = await open();
+    const restored = await client.attach(run.ref);
+    assert.deepEqual(restored.ref, run.ref);
+    for (const name of resultNames) assert.deepEqual(await restored.result(name).all(), expectedRows, name);
+    const refused = await client.attach(limited.ref);
+    const savedFailure = await refused.status();
+    assert.equal(savedFailure.run_id, failure.run_id);
+    assert.equal(savedFailure.status, 'failed');
+    assert.deepEqual(savedFailure.terminal_error, failure.terminal_error);
+    for (const name of resultNames) await assert.rejects(refused.result(name).all(), {code: 'ResultUnavailable'});
+  } finally {await client.close();}
 });

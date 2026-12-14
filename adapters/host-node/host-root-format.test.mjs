@@ -121,6 +121,19 @@ test('public Local and HTTPS Hosts refuse old roots before opening any SQLite fi
       await mkdir(join(root, 'publication'));
       seedJournal(root, 'publication/delivery-attempts.sqlite3');
     }],
+    ...[5, 7, 10, 14].map(version => [`publication-only root with delivery index format ${version}`, async root => {
+      const publication = join(root, 'publication');
+      const inventories = join(publication, 'metadata-inventories');
+      await mkdir(inventories, {recursive: true});
+      const database = new DatabaseSync(join(publication, 'delivery-attempts.sqlite3'));
+      try {
+        database.exec('CREATE TABLE coverage (version INTEGER NOT NULL, entries INTEGER NOT NULL) STRICT');
+        database.prepare('INSERT INTO coverage VALUES (?, 1)').run(version);
+      } finally {
+        database.close();
+      }
+      await writeFile(join(inventories, 'original.json'), JSON.stringify({format: version, original: true}));
+    }]),
     ['combined root with the retired Checkpoint key directory', async root => {
       const client = await openLocal(root);
       await client.close();

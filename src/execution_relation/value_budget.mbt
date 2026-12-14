@@ -365,23 +365,31 @@ fn step_bounded_text_measure(
 }
 
 ///|
+fn charge_stepped_measure_text(
+  text : String,
+  position : Int32,
+  budget : ValueBudget,
+) -> Int32? {
+  step_bounded_text_measure(text, position, width => {
+    if width > budget.limits.max_text_bytes - budget.text ||
+      width > remaining_value_work(budget) {
+      false
+    } else {
+      budget.text += width
+      budget.work += width
+      true
+    }
+  })
+}
+
+///|
 fn step_stepped_measure_text(
   cursor : SteppedValueMeasure,
   text : String,
   position : Int32,
   budget : ValueBudget,
 ) -> Bool {
-  guard step_bounded_text_measure(text, position, width => {
-      if width > budget.limits.max_text_bytes - budget.text ||
-        width > remaining_value_work(budget) {
-        false
-      } else {
-        budget.text += width
-        budget.work += width
-        true
-      }
-    })
-    is Some(index) else {
+  guard charge_stepped_measure_text(text, position, budget) is Some(index) else {
     return false
   }
   index == text.length() ||

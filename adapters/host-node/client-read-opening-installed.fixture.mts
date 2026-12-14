@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
 import {realpath, readdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {registerHooks} from 'node:module';
@@ -18,8 +19,9 @@ import type {createLocalReadAuthorizations} from './local-result-authorization.m
 import type {createClientHttpHandler} from './client-http.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, exitAfterStartCommit, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
+  exitAfterStartCommit?: true;
   completion?: 'commit' | 'fail' | 'lost-reply'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
   intentConflictPhase?: 'ready' | 'not_accepted';
@@ -38,6 +40,7 @@ const idHash = (id: string) => createHash('sha256').update(id).digest('hex');
 const keys = generateKeyPairSync('ed25519');
 const originalExec = DatabaseSync.prototype.exec;
 let armed: string | undefined;
+let beforeStartExit: Readonly<{ref: WireRunRef; attemptId: string}> | undefined;
 let deliveryTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readDeliveryRecords>>;
   writes: ReturnType<typeof readDeliveryRecords>[]} | undefined;
 let terminalReplyLoss: {id: string; state: 'failed' | 'succeeded'} | undefined;
@@ -84,6 +87,21 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
     armed = undefined;
     lost++;
     if (phase === 'after-commit' || deliveryObservation === 'after-commit') Reflect.apply(originalExec, this, [sql]);
+    const exiting = beforeStartExit;
+    if (exiting !== undefined) {
+      assert.equal(phase, 'after-commit');
+      const entries = admissions();
+      const selected = entries.rows.find(entry => entry.attempt.attempt_id === exiting.attemptId);
+      assert(selected);
+      const records = deliveryRecords();
+      const record = records.get(JSON.stringify(['delivery_record_head', selected.attempt.delivery_attempt_cid]));
+      assert(typeof record?.body === 'string');
+      assert.equal(record.revision, 0);
+      writeFileSync(output, JSON.stringify({...exiting, admissions: entries, records: [...records.values()],
+        originalRecord: JSON.parse(Buffer.from(record.body, 'hex').toString('utf8')),
+        counters: {lost, readers, physicalStarts}}));
+      process.exit(19);
+    }
     throw new Error('InjectedDeliveryStartReply');
   }
   if (terminalReplyLoss !== undefined && sql === 'COMMIT' && this.location('main') === journalPath &&
@@ -341,7 +359,7 @@ function admissionOriginal(runRef: WireRunRef) {
 }
 
 let client, host, server, endpoint: string | undefined;
-const retainedDeliveryRecords = damagedAttemptId === undefined && !replayFormats ? undefined : deliveryRecords();
+const retainedDeliveryRecords = ref === undefined ? undefined : deliveryRecords();
 const counts = () => ({readers, physicalStarts, interruptions, admissions: admissions().rows.length});
 try {
   if (entrance === 'local') client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
@@ -743,10 +761,11 @@ try {
     const second = await result.deliveryAttempt(attemptId);
     const status = (await run.status()).status;
     assert.deepEqual(admissions(), before);
-    if (retainedDeliveryRecords !== undefined) assert.deepEqual(deliveryRecords(), retainedDeliveryRecords);
+    const records = deliveryRecords();
+    assert.deepEqual(records, retainedDeliveryRecords);
     await writeFile(output, JSON.stringify({ref: run.ref, status,
       first, second, refused, ...(replayFormats ? {replays} : {}),
-      admissions: before, counters: {lost, readers, physicalStarts}}));
+      admissions: before, records: [...records.values()], counters: {lost, readers, physicalStarts}}));
   } else {
     assert(phase !== undefined || completion !== undefined || failedReadCommitLoss ||
       terminator !== undefined || lookupFailures || deliveryObservation);
@@ -1015,7 +1034,10 @@ try {
       assert.notEqual(complete.hostReleaseReceipt, null);
       assert.equal(admissions().rows.length, 1, '[check-mutation:read-opening-no-retry]');
       const beforeOpening = deliveryRecords();
+      const publicationDirectory = join(hostDirectory, 'publication');
+      const filesBeforeOpening = (await readdir(publicationDirectory, {recursive: true})).sort();
       const reader = result.rows();
+      if (exitAfterStartCommit) beforeStartExit = {ref: run.ref, attemptId: reader.attemptId};
       armed = reader.attemptId;
       const rows: unknown[] = [];
       let failure: unknown;
@@ -1080,6 +1102,8 @@ try {
       assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
       assert.deepEqual(admissions(), saved);
       assert.deepEqual(deliveryRecords(), afterOpening);
+      assert.deepEqual((await readdir(publicationDirectory, {recursive: true})).sort(), filesBeforeOpening,
+        'Opening and observing the delivery must not leave duplicate contract files');
       assert.equal((await run.status()).status, 'succeeded');
       await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed, baseline: complete, admissions: saved,
         counters: {lost, readers, physicalStarts}}));

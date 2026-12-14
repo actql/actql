@@ -1,4 +1,4 @@
-// Actual Common review projection, installed authorization, and encrypted Evidence.
+// Actual Common review projection and installed authorization.
 // The Preview preimage is independently authored test DATA, not a physical
 // captured Program or an installed-package qualification.
 import assert from 'node:assert/strict';
@@ -37,18 +37,11 @@ function projector(vector){
 }
 
 async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'actql-sealed-review-gate-'));
-  const key = await createPrivateEvidenceKey(root).then(() => loadPrivateEvidenceKey(root));
-  const openEvidence = () => openContinuationEvidence({stateDirectory: root, ...key,
-    contractControl: control, preparation: () => ({status: 'waiting_checkpoint'}),
-    isTerminalRunOutcome: () => false});
-  const evidence = openEvidence();
   const gates = new Set();
   const rows = [];
-  t.after(async () => {
+  const held = [];
+  t.after(() => {
     for (const gate of gates) gate.close();
-    await evidence.close();
-    await rm(root, {recursive: true, force: true});
   });
   const authorityScopeCid = C('7');
   const accountConfiguration = canonicalText({
@@ -77,11 +70,8 @@ async function fixture(t) {
         },
       },
       async holdEffectEvidence(attemptId, definitionCid, review, continuationWire) {
-        const [continuationCid] = await evidence.hold(attemptId, definitionCid, [
-          {name: 'continuation_record', wire: continuationWire},
-          {name: 'review_projection', wire: review.wire, artifactCid: review.identity},
-        ]);
-        return continuationCid;
+        held.push({attemptId, definitionCid, review, continuationWire});
+        return 'sha256:' + createHash('sha256').update(continuationWire).digest('hex');
       },
       binding, authorities: [{keyId: 'reviewer-key', reviewerId: 'reviewer'}], effectClaims: [],
       checkpointTtlMs: 60_000, maxReviewBytes: limits.maxWireBytes, now: () => clock,
@@ -91,18 +81,10 @@ async function fixture(t) {
     gates.add(gate);
     return gate;
   };
-  const savedReview = async artifactCid => {
-    await evidence.close();
-    const reopened = openEvidence();
-    try {
-      const stored = await reopened.open('effect-review-run');
-      return await stored.artifactBytes('review_projection', artifactCid, {maxBytes: limits.maxWireBytes});
-    } finally { await reopened.close(); }
-  };
-  return {open, rows, savedReview};
+  return {open, rows, held};
 }
 
-test('same original sealed Effect review survives encrypted storage and reopen', async t => {
+test('Effect authorization hands the original sealed Review to its Checkpoint owner', async t => {
   const f = await fixture(t), vector = vectors.at(-1);
   const gate = await f.open(vector);
   const waiting = await gate.authorize('effect_commit', tuple, {subjectCid: vector.preview.effect_preview_cid});
@@ -112,7 +94,13 @@ test('same original sealed Effect review survives encrypted storage and reopen',
   const expectedBody = {...vector.body, redaction_policy_cid: policy};
   const expected = {...expectedBody, review_projection_cid: hash(expectedBody)};
   assert.equal(body.review_projection_cid, expected.review_projection_cid);
-  const bytes = await f.savedReview(body.review_projection_cid);
+  assert.equal(f.held.length, 1);
+  const [{attemptId, definitionCid, review, continuationWire}] = f.held;
+  assert.equal(attemptId, 'effect-review-run');
+  assert.equal(definitionCid, originalRun);
+  assert.equal(review.identity, body.review_projection_cid);
+  assert.equal(continuationWire, '{"request":"original"}');
+  const bytes = Buffer.from(review.wire, 'utf8');
   assert.equal(bytes.toString('utf8'), canonicalText(expected));
   assert.notEqual('sha256:' + createHash('sha256').update(bytes).digest('hex'), body.review_projection_cid);
   assert.equal(await reviewBytesMatchCid(bytes, body.review_projection_cid), true);
@@ -174,6 +162,7 @@ test('missing or foreign original projection refuses before a sealed Effect wait
     assert.notEqual(result.action,'dispatch',JSON.stringify(result));
     gate.close();
     assert.equal(f.rows.length, 0);
+    assert.equal(f.held.length, 0);
   }
 });
 
@@ -202,6 +191,7 @@ test('a sealed review bound to another authority or redaction policy cannot crea
     gate.close();
   }
   assert.deepEqual(f.rows, []);
+  assert.deepEqual(f.held, []);
 });
 
 
@@ -256,8 +246,8 @@ test('review output limits do not reselect the admitted private Preview policy',
   assert.throws(()=>control.admitEffectComputationPreview(wire.replace('private','changed'),run,context,inputLimits),{code:'MoonBitHostFailure'});
   assert.throws(()=>control.projectEffectComputationReview(original,selectedPolicy,outputLimits,
     {...inputLimits,maxWireBytes:-1}),/Invalid Effect review Preview/);
-  // Saved/read/retirement admission uses the original Run policy, independently
-  // of the smaller output policy. No projection upgrades execution authority.
+  // The original Run policy admits the Preview independently of the smaller
+  // output policy. The Review handed to the Checkpoint retains its identity.
   const restored=control.admitEffectComputationPreview(wire,run,context,inputLimits);
   assert.equal(control.effectComputationPreviewSemanticCid(restored),preview.effect_preview_cid);
   const f=await fixture(t);
@@ -269,5 +259,7 @@ test('review output limits do not reselect the admitted private Preview policy',
   assert.equal(waiting.action,'waiting',JSON.stringify(waiting));
   const [body] = f.rows;
   assert.equal(body.review_projection_cid, expected.review_projection_cid);
-  assert.equal((await f.savedReview(body.review_projection_cid)).toString('utf8'), review.wire);
+  assert.equal(f.held.length, 1);
+  assert.equal(f.held[0].review.identity, body.review_projection_cid);
+  assert.equal(f.held[0].review.wire, review.wire);
 });
