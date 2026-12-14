@@ -2,7 +2,7 @@ import {checked, type SynchronousRuntimeData} from './runtime-result.mjs';
 import {runtimeIsError, runtimeOptionalField} from './compiler-binding.generated.mjs';
 import type {ObserveSqliteCommitLoss} from './sqlite-transaction.mjs';
 import type {bindLocalSqliteRecordRows} from '../store-local/local-sqlite-record-rows.mjs';
-import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
+import type {PublicationContract} from '../store-local/publication-semantic-reader.mjs';
 
 import type {WireResultDescription} from '../../packages/client-wire/index.js';
 

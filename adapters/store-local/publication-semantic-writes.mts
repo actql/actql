@@ -6,7 +6,6 @@ import type {FileHandle} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import type {ActivePhysicalRecordWriter} from './physical-holding-record-writer.mjs';
 import type {createPublicationCustodyRecords} from './publication-custody-records.mjs';
-import type {createPublicationMetadataInventory, InventoryOriginal} from './publication-metadata-inventory.mjs';
 import type {createPublicationObjectVerifier} from './publication-object-verifier.mjs';
 import type {createPublicationObjectWrites} from './publication-object-writes.mjs';
 import {fail, PublicationStoreError, quantity, readBounded} from './publication-store-io.mjs';
@@ -14,6 +13,10 @@ import {fail, PublicationStoreError, quantity, readBounded} from './publication-
 type CodedCause = Readonly<{code?: unknown}> | null | undefined;
 type SemanticBody = Readonly<{wire: string; semanticCid: string}>;
 type FileOriginal = Readonly<{bytes: Buffer; physicalCid: string}>;
+type InventoryOriginal = Readonly<{public_index_cid: unknown; inventory_wire: string}>;
+type RecoveryInventory = Readonly<{contract_objects: readonly Readonly<{
+  semantic_cid: unknown; physical_cid?: unknown; byte_count: number;
+}>[]}>;
 type RetainedOriginals = Readonly<{set(semanticCid: string, original: FileOriginal): unknown}>;
 type PhysicalOriginal = Readonly<{cid: string; device: string; inode: string; byte_count: number}>;
 type NativePreparation = PhysicalOriginal & Readonly<{semantic_cid: string}>;
@@ -54,8 +57,7 @@ type SemanticWriteDirectories = Readonly<{
 }>;
 type SemanticWritePorts =
   Pick<ReturnType<typeof createPublicationCustodyRecords>, 'reclaimNativePreparation'> & Readonly<{
-    admitRecoveryInventory?(inventory: InventoryOriginal):
-      ReturnType<ReturnType<typeof createPublicationMetadataInventory>['publicationRecoveryValue']>;
+    admitRecoveryInventory?(inventory: InventoryOriginal): RecoveryInventory;
     active(): unknown;
     cidHex(value: unknown): string;
     currentDeliveryIndex(): NativeSemanticIndex | undefined;
