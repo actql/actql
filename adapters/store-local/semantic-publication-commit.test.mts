@@ -321,6 +321,101 @@ test('current Store retires equal-byte holdings only after their own active read
   }
 });
 
+for (const interruption of ['failed ACK', 'replacement during ACK']) {
+  test(`current Store keeps absent prior-lifetime capacity through ${interruption}`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-absent-prior-holding-'));
+    let store: Store | undefined;
+    let passed = false;
+    t.after(async () => {
+      await store?.close();
+      if (passed) await rm(directory, {recursive: true});
+      else t.diagnostic(`Original retirement evidence retained at ${directory}`);
+    });
+    const selected = configuration(directory);
+    store = await openCombinedWorkspaceContent(selected);
+    const missing = await retainContentHolding(store, 'absent', Buffer.from('missing'));
+    const target = objectPath(directory, 'missing');
+    assert.equal(await store.close(), true);
+    store = undefined;
+    await fsPromises.unlink(target);
+
+    store = await openCombinedWorkspaceContent(selected);
+    await assert.rejects(store.inspectPhysicalHolding(missing.holding_cid), {code: 'PublicationObjectMissing'});
+    const healthy = Buffer.from('current healthy object');
+    const sibling = await retainContentHolding(store, 'healthy', healthy);
+    const siblingPath = objectPath(directory, healthy.toString('utf8'));
+    const siblingOriginal = await fsPromises.lstat(siblingPath);
+    const before = store.status();
+    assert.deepEqual(before, {closed: false, storedBytes: healthy.length + 7, objectCount: 2});
+
+    const objects = join(directory, 'publication', 'objects');
+    const failure = Object.assign(new Error('Original directory ACK refused'), {code: 'EIO'});
+    let attempts = 0;
+    interceptPublicationDirectorySync(t, directory, async (path, sync) => {
+      if (path === objects && ++attempts === 1) {
+        if (interruption === 'failed ACK') throw failure;
+        await fsPromises.writeFile(target, 'foreign replacement');
+      }
+      await sync();
+    });
+    const retirement = await store.retirePhysicalHolding(missing.holding_cid);
+    assert.equal(retirement.deleted, false);
+    assert.equal(retirement.cleanup!.status().pending, true);
+    assert.equal(attempts, 1);
+    assert.deepEqual(store.status(), before);
+    assert.deepEqual(await store.inspectPhysicalHolding(sibling.holding_cid), sibling);
+    const error = retirement.cleanup!.status().errors.at(-1);
+    if (interruption === 'failed ACK') {
+      assert.equal(error, failure);
+    } else {
+      assert.equal((error as NodeJS.ErrnoException).code, 'PublicationObjectAccountingMismatch');
+      assert.equal(await readFile(target, 'utf8'), 'foreign replacement');
+      await fsPromises.unlink(target);
+    }
+    assert.equal((await retirement.cleanup!.retry()).pending, false);
+    assert.equal(attempts, 2);
+    assert.deepEqual(store.status(), {closed: false, storedBytes: healthy.length, objectCount: 1});
+    assert.equal((await retirement.cleanup!.retry()).pending, false);
+    assert.equal(attempts, 2);
+    assert.equal(await store.close(), true);
+    store = undefined;
+    assert.deepEqual(await readFile(siblingPath), healthy);
+    const retained = await fsPromises.lstat(siblingPath);
+    assert.deepEqual([retained.dev, retained.ino], [siblingOriginal.dev, siblingOriginal.ino]);
+    passed = true;
+  });
+}
+
+test('current Store keeps an absent live allocation charged until its original inode returns', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-absent-current-holding-'));
+  const store = await openCombinedWorkspaceContent(configuration(directory));
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original allocation evidence retained at ${directory}`);
+  });
+  const holding = await retainContentHolding(store, 'current', Buffer.from('current'));
+  const path = objectPath(directory, 'current');
+  const original = await fsPromises.lstat(path);
+  const detached = join(directory, 'original-allocation');
+  await fsPromises.rename(path, detached);
+  const before = store.status();
+  const retirement = await store.retirePhysicalHolding(holding.holding_cid);
+  assert.equal(retirement.deleted, false);
+  assert.equal(retirement.cleanup!.status().pending, true);
+  assert.equal((retirement.cleanup!.status().errors.at(-1) as NodeJS.ErrnoException).code,
+    'PublicationObjectAccountingMismatch');
+  assert.deepEqual(store.status(), before);
+  await fsPromises.rename(detached, path);
+  const restored = await fsPromises.lstat(path);
+  assert.deepEqual([restored.dev, restored.ino], [original.dev, original.ino]);
+  assert.equal((await retirement.cleanup!.retry()).pending, false);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  await assert.rejects(readFile(path), {code: 'ENOENT'});
+  passed = true;
+});
+
 test('semantic metadata shares one acknowledged dirty and sealed quota lifetime across durable preparations', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-lifetime-'));
   let store: Store | undefined, header: string | undefined;
