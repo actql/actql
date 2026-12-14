@@ -79,6 +79,25 @@ extern "js" fn advance_original_model_state_test_revision(
   #|(db, namespace, key) => { db.prepare('UPDATE actql_records SET revision=revision+1 WHERE namespace=? AND record_key=?').run(namespace, key); }
 
 ///|
+extern "js" fn observe_original_model_state_test_reads(
+  database : OriginalModelStateTestDatabase,
+  key : String,
+) -> () -> Int32 =
+  #|(db, key) => {
+  #|  const prepare = db.prepare.bind(db);
+  #|  let observed = 0;
+  #|  db.prepare = sql => {
+  #|    const statement = prepare(sql);
+  #|    if (sql.includes('FROM actql_records') || sql.includes('FROM main.actql_records')) {
+  #|      const get = statement.get.bind(statement);
+  #|      statement.get = (...args) => { if (args[1] === key) observed++; return get(...args); };
+  #|    }
+  #|    return statement;
+  #|  };
+  #|  return () => observed;
+  #|}
+
+///|
 test "Model cut Write checks that an unentered slot or unsettled Entry is still absent" {
   let ordinal : @publication_host.ClientJournalPhysicalKey = {
     namespace_name: "client_model_call_ordinals",
@@ -238,8 +257,13 @@ test "original Model state commits and recovers one file reference and one reser
     ":sha256:" +
     "c".repeat(64),
   }
-  let body = b"original Model state"
-  let cid = "sha256:" + @sha.hex(body)
+  let body = @utf8.encode(
+    (
+      #|{"text":"é\r\n","value":null}
+    ),
+  )
+  let cid = "sha256:3ada88f800a49f9e0dacfc25b806ef89a46b4ce30f22c8d00ab64c0a6970a74d"
+  assert_eq("sha256:" + @sha.hex(body), cid)
   let aad = @publication.original_model_state_evidence_aad(cid).unwrap()
   let key = Bytes::make(32, b'\x31')
   let quoted = @publication.private_evidence_record_bytes(
@@ -363,6 +387,13 @@ test "original Model state refuses substituted evidence and recovers its exact e
     ..target,
     key: sibling.key + ":sha256:" + "b".repeat(64) + ":sha256:" + "c".repeat(64),
   }
+  let unrelated_key = "sha256:" +
+    "e".repeat(64) +
+    ":sha256:" +
+    "b".repeat(64) +
+    ":sha256:" +
+    "c".repeat(64)
+  let malformed = b"not a reference"
   let wire =
     #|["actql-original-ledger-state/0.1",["17","2","3","11","7003","3002"],["17","0","0","0","0","0","0","7003","3002","7003"],["0","0","0"],null,[["0","0","0"],["0","0","0"],["0","0","0"]],"-3",["1","0","0",true,true,false,"reading",true],["-1","0","3","2",true,false,null,null,[false,false,false],null],[["-2","0","7000","3000",true,false,null,null,[false,false,false],null]],[],[]]
   let body = @utf8.encode(wire)
@@ -387,6 +418,15 @@ test "original Model state refuses substituted evidence and recovers its exact e
       sibling.key,
       sibling.body,
     )
+    add_original_model_state_test_row(
+      database,
+      target.namespace_name,
+      unrelated_key,
+      malformed,
+    )
+    let unrelated_reads = observe_original_model_state_test_reads(
+      database, unrelated_key,
+    )
     let journal = original_model_state_test_journal(
       database,
       bind_original_model_state_test_points(database),
@@ -409,7 +449,12 @@ test "original Model state refuses substituted evidence and recovers its exact e
       )
       is DefinitelyNotCommitted(_),
     )
-    assert_eq(original_model_state_test_footprint(database), [0, 0, 0, 0])
+    assert_eq(original_model_state_test_footprint(database), [
+      malformed.length(),
+      0,
+      0,
+      0,
+    ])
     for (owner, selection) in [(run, target), (sibling, sibling_target)] {
       assert_true(
         retain_node_original_model_state_at(
@@ -426,9 +471,13 @@ test "original Model state refuses substituted evidence and recovers its exact e
         is Committed(_),
       )
     }
+    assert_eq(unrelated_reads(), 0)
   }
   let database = reopen_original_model_state_test_database(root)
   defer close_original_model_state_test_database(database)
+  let unrelated_reads = observe_original_model_state_test_reads(
+    database, unrelated_key,
+  )
   let journal = original_model_state_test_journal(
     database,
     bind_original_model_state_test_points(database),
@@ -457,7 +506,7 @@ test "original Model state refuses substituted evidence and recovers its exact e
   assert_false(encrypted == sibling_envelope)
   assert_false(@utf8.decode(encrypted).contains(wire))
   let footprint = original_model_state_test_footprint(database)
-  assert_eq(footprint, [136, 2, 1, 2 * encrypted.length()])
+  assert_eq(footprint, [136 + malformed.length(), 2, 1, 2 * encrypted.length()])
   fn read(aad : Bytes, cid : String, fund : (Int64) -> Bool) {
     journal.read((rows, _) => {
       read_node_original_model_state(
@@ -486,6 +535,7 @@ test "original Model state refuses substituted evidence and recovers its exact e
   assert_eq(recovered.body, body)
   assert_eq(recovered.reference.row.key, target.key)
   assert_eq(envelope(sibling_path), sibling_envelope)
+  assert_eq(unrelated_reads(), 0)
   assert_eq(original_model_state_test_footprint(database), footprint)
 }
 
