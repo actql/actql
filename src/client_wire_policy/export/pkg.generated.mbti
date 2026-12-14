@@ -16,6 +16,22 @@ pub fn default_owner_wire_request(WireValue, WireValue, WireValue) -> WireValue
 
 pub fn fit_owner_projection(WireValue, WireValue, Int32, (Int32, Bool, Bool, (String) -> Double) -> Bool, () -> Double, () -> Unit, () -> Unit) -> Bool
 
+pub fn https_declared_body_fits(String, Double) -> Bool
+
+pub fn https_exact_request_body(String, String) -> WireValue
+
+pub fn https_exact_route(String, String, String, String) -> Bool
+
+pub fn https_listener_port(Int32) -> Bool
+
+pub fn https_listener_progress() -> WireValue
+
+pub fn https_request_body_budget(Double) -> WireValue
+
+pub fn https_response_progress() -> WireValue
+
+pub fn https_route_prefix(String, String, String, String) -> Bool
+
 pub fn inspect_has_park(WireValue) -> Bool
 
 pub fn own_credential_response_header_names(WireValue, WireValue, () -> FixedArray[String]) -> FixedArray[String]
