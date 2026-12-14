@@ -1622,10 +1622,31 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
   const checkpoints = join(root, 'checkpoints');
   const keyPath = join(checkpoints, 'private-evidence.key');
   const bindingPath = join(checkpoints, 'private-evidence-binding');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const databasePath = join(root, stateDirectory, journalDatabaseFile);
+  function publicationRecords() {
+    const database = new DatabaseSync(databasePath, {readOnly: true});
+    try {
+      return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('captured_content', 'public_index') ORDER BY namespace, record_key`).all();
+    } finally {database.close();}
+  }
   let client, primary, savedKey;
   process.chdir(directory);
   try {
     const options = {mode: 'local', owner: 'local', installation: {directory: root}};
+    const exec = DatabaseSync.prototype.exec;
+    let publishing = false, lostPublicationReplies = 0;
+    const publicationReply = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (publishing && sql === 'COMMIT' && lostPublicationReplies === 0 && this.prepare(
+        "SELECT 1 AS present FROM actql_records WHERE namespace = 'public_index' LIMIT 1",
+      ).get()?.present === 1) {
+        exec.call(this, sql);
+        lostPublicationReplies++;
+        throw new Error('Lost generated Content publication COMMIT acknowledgement');
+      }
+      return exec.call(this, sql);
+    });
     client = await connectEmbeddedLocal(options);
     savedKey = await readFile(keyPath);
     assert.equal(savedKey.length, 32, 'ordinary initialization selects the real key before any query');
@@ -1637,10 +1658,15 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     await client.close(); client = undefined;
     client = await connectEmbeddedLocal(options);
     assert.deepEqual(await readFile(keyPath), savedKey, 'an unused Host reopen retains the same initial generation');
+    publishing = true;
     const execution = await client.startSource("SELECT 2 AS id\n" +
       "|> SERIALIZE FORMAT CSV PRESERVE ORDER OPTIONS (name = 'saved.csv', " +
       "header = TRUE, null_marker = r'\\N', max_rows = 3, max_bytes = 128)\n|> RESULT file;", {format: 'aql'});
     const before = await execution.wait(); assert.equal(before.status, 'succeeded');
+    publicationReply.mock.restore();
+    assert.equal(lostPublicationReplies, 1);
+    const originalRecords = publicationRecords();
+    assert.deepEqual(originalRecords.map(row => row.namespace), ['captured_content', 'public_index']);
     const rows = await execution.result('file').all(), ref = structuredClone(execution.ref);
     assert.deepEqual(await readFile(keyPath), savedKey);
     await client.close(); client = undefined;
@@ -1648,6 +1674,7 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     const same = await client.attach(ref), after = await same.status();
     assert.equal(after.status, 'succeeded'); assert.equal(after.run_id, before.run_id);
     assert.deepEqual(await same.result('file').all(), rows);
+    assert.deepEqual(publicationRecords(), originalRecords);
     assert.deepEqual(await readFile(keyPath), savedKey);
     assert.equal(await readFile(bindingPath, 'utf8'), binding);
     await client.close(); client = undefined;
