@@ -10,6 +10,10 @@ pub fn native_launcher_platform(String, String, JsValue) -> String
 
 pub fn native_library_abi_key(String) -> String
 
+pub fn native_runtime_http_library_name(String, Bool) -> String
+
+pub fn native_runtime_system_dependency(String, String, Bool) -> Bool
+
 pub fn valid_native_abi_version(JsValue) -> Bool
 
 // Errors

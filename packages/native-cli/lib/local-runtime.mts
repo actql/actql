@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {constants, closeSync, fstatSync, lstatSync, openSync, readSync} from 'node:fs';
 import {join} from 'node:path';
-import {firstUnsupportedNativeLibraryAbi, nativeLibraryAbiKey, validNativeAbiVersion} from './startup-platform.generated.mjs';
+import {firstUnsupportedNativeLibraryAbi, nativeLibraryAbiKey, validNativeAbiVersion,
+  nativeRuntimeHttpLibraryName, nativeRuntimeSystemDependency} from './startup-platform.generated.mjs';
 
 import type {BinaryLike} from 'node:crypto';
 
@@ -23,33 +24,20 @@ const DATA_MAX_BYTES = 65536;
 const LICENSE_MAX_BYTES = 1024 * 1024;
 const roles = ['environment', 'registry', 'values', 'fragment', 'ordered', 'result-policy',
   'query', 'query-evidence'];
-const systems: Record<string, ReadonlySet<string>> = {
-  'darwin-arm64': new Set(['/usr/lib/libSystem.B.dylib', '/usr/lib/libz.1.dylib']),
-  'linux-x64-gnu': new Set(['libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux-x86-64.so.2']),
-};
-// The two private HTTP images admit only exact OS dependencies.
-const httpSystems: Record<string, ReadonlySet<string>> = {
-  'darwin-arm64': new Set([
-    ...systems['darwin-arm64'],
-    '/System/Library/Frameworks/LDAP.framework/Versions/A/LDAP',
-    '/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation',
-    '/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices',
-    '/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration',
-  ]),
-  'linux-x64-gnu': new Set([...systems['linux-x64-gnu'], 'libz.so.1', 'libgcc_s.so.1']),
-};
 export function nativeRemoteHttpLibraryName(platform: string) {
-  assert(httpSystems[platform]);
-  return platform === 'darwin-arm64' ? 'libcurl.4.dylib' : 'libcurl.so.4';
+  const name = nativeRuntimeHttpLibraryName(platform, false);
+  assert(name);
+  return name;
 }
 
 export function nativeRemoteHttpSystemDependency(platform: string, name: string) {
-  return httpSystems[platform]?.has(name) === true;
+  return nativeRuntimeSystemDependency(platform, name, true);
 }
 
 export function nativeModelHttpLibraryName(platform: string) {
-  assert(httpSystems[platform]);
-  return platform === 'darwin-arm64' ? 'libcurl-model.4.dylib' : 'libcurl-model.so.4';
+  const name = nativeRuntimeHttpLibraryName(platform, true);
+  assert(name);
+  return name;
 }
 
 export const localRuntimeHash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
@@ -91,7 +79,7 @@ export function validateLocalRuntimeManifest(value: LocalManifest, {sourceSha, p
   exact(value, ['sourceSha', 'platform', 'libraries', 'assets', 'licenses']);
   assert.match(sourceSha, /^[a-f0-9]{40}$/u);
   assert.equal(value.sourceSha, sourceSha);
-  assert(systems[platform]); assert.equal(value.platform, platform);
+  assert(nativeRuntimeHttpLibraryName(platform, false)); assert.equal(value.platform, platform);
   assert(Array.isArray(value.libraries) && value.libraries.length >= 2 && value.libraries.length <= 8);
   assert(Array.isArray(value.assets) && value.assets.length >= 5 && value.assets.length <= 8);
   assert(Array.isArray(value.licenses) && value.licenses.length >= 1 && value.licenses.length <= 8);
@@ -139,7 +127,7 @@ export function validateLocalRuntimeManifest(value: LocalManifest, {sourceSha, p
     if (item.role === 'remote-http' || item.role === 'model-http') {
       assert(nativeRemoteHttpSystemDependency(platform, dependency));
     } else {
-      assert(libraryNames.has(dependency) || systems[platform].has(dependency));
+      assert(libraryNames.has(dependency) || nativeRuntimeSystemDependency(platform, dependency, false));
     }
   }
   for (const item of value.assets) {

@@ -20,6 +20,10 @@ pub fn node_files_platform_name(String, String) -> String?
 
 pub fn node_state_location(String?, (String) -> String, (String) -> String) -> String?
 
+pub fn runtime_http_library_name(String, Bool) -> String
+
+pub fn runtime_system_dependency(String, String, Bool) -> Bool
+
 pub fn valid_abi_version(String) -> Bool
 
 // Errors

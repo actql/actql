@@ -13,7 +13,11 @@ extern "js" fn observed_decimal(digits : String) -> Double =
 
 ///|
 #export_name("nativeLauncherPlatform")
-pub fn native_launcher_platform(os : String, arch : String, glibc : JsValue) -> String {
+pub fn native_launcher_platform(
+  os : String,
+  arch : String,
+  glibc : JsValue,
+) -> String {
   @startup.launcher_platform_name(os, arch, observed_text(glibc))
 }
 
@@ -57,4 +61,23 @@ pub fn native_executable_abi_available(
     observed_text(required),
     observed_decimal,
   )
+}
+
+///|
+#export_name("nativeRuntimeHttpLibraryName")
+pub fn native_runtime_http_library_name(
+  platform : String,
+  model : Bool,
+) -> String {
+  @startup.runtime_http_library_name(platform, model)
+}
+
+///|
+#export_name("nativeRuntimeSystemDependency")
+pub fn native_runtime_system_dependency(
+  platform : String,
+  name : String,
+  http : Bool,
+) -> Bool {
+  @startup.runtime_system_dependency(platform, name, http)
 }

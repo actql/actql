@@ -58,11 +58,11 @@ var _M0MPB4Iter4nextN6constrS25GcE = 0;
 var _M0MPB4Iter4nextN6constrS26GcE = 0;
 var _M0MPB4Iter4IterN6constrS33GRPC16string10StringViewE = 0;
 var _M0MPB4Iter4IterN6constrS39GcE = 0;
-var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS204 = "darwin-arm64";
-var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS205 = "linux-x64-gnu";
-var _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS207 = "darwin-x64";
+var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS211 = "darwin-arm64";
+var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS212 = "linux-x64-gnu";
+var _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS214 = "darwin-x64";
 var _M0MPC16string10StringView4findN6constrS159 = 0;
-var _M0FP45actql5actql20physical__operations7startup12abi__versionN6recordS213 = new _M0TPC16string10StringView(".", 0, 1);
+var _M0FP45actql5actql20physical__operations7startup12abi__versionN6recordS220 = new _M0TPC16string10StringView(".", 0, 1);
 function _M0MPC16string10StringView12unsafe__view(self, start, end) {
   return new _M0TPC16string10StringView(self.str, self.start + start | 0, self.start + end | 0);
 }
@@ -409,13 +409,103 @@ function _M0MPC16option6Option3mapGRPC16string10StringViewdE(self, f) {
     return new _M0DTPC16option6OptionGdE4Some(f(_t));
   }
 }
+function _M0FP45actql5actql20physical__operations7startup28runtime__http__library__name(platform, model) {
+  switch (platform) {
+    case "darwin-arm64": {
+      if (model === false) {
+        return "libcurl.4.dylib";
+      } else {
+        return "libcurl-model.4.dylib";
+      }
+    }
+    case "linux-x64-gnu": {
+      if (model === false) {
+        return "libcurl.so.4";
+      } else {
+        return "libcurl-model.so.4";
+      }
+    }
+    default: {
+      return "";
+    }
+  }
+}
+function _M0FP45actql5actql20physical__operations7startup27runtime__system__dependency(platform, name, http) {
+  switch (platform) {
+    case "darwin-arm64": {
+      _L: {
+        switch (name) {
+          case "/usr/lib/libSystem.B.dylib": {
+            return true;
+          }
+          case "/usr/lib/libz.1.dylib": {
+            return true;
+          }
+          case "/System/Library/Frameworks/LDAP.framework/Versions/A/LDAP": {
+            break _L;
+          }
+          case "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation": {
+            break _L;
+          }
+          case "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices": {
+            break _L;
+          }
+          case "/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration": {
+            break _L;
+          }
+          default: {
+            return false;
+          }
+        }
+      }
+      return http;
+    }
+    case "linux-x64-gnu": {
+      _L$2: {
+        switch (name) {
+          case "libc.so.6": {
+            return true;
+          }
+          case "libm.so.6": {
+            return true;
+          }
+          case "libdl.so.2": {
+            return true;
+          }
+          case "libpthread.so.0": {
+            return true;
+          }
+          case "librt.so.1": {
+            return true;
+          }
+          case "ld-linux-x86-64.so.2": {
+            return true;
+          }
+          case "libz.so.1": {
+            break _L$2;
+          }
+          case "libgcc_s.so.1": {
+            break _L$2;
+          }
+          default: {
+            return false;
+          }
+        }
+      }
+      return http;
+    }
+    default: {
+      return false;
+    }
+  }
+}
 function _M0FP45actql5actql20physical__operations7startup24compiled__platform__name(observed) {
   switch (observed) {
     case 1: {
-      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS204;
+      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS211;
     }
     case 2: {
-      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS205;
+      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS212;
     }
     default: {
       return undefined;
@@ -431,7 +521,7 @@ function _M0FP45actql5actql20physical__operations7startup27node__files__platform
             return _M0FP45actql5actql20physical__operations7startup24compiled__platform__name(1);
           }
           case "x64": {
-            return _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS207;
+            return _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS214;
           }
           default: {
             break _L;
@@ -478,7 +568,7 @@ function _M0FP45actql5actql20physical__operations7startup20abi__version__digits(
   }
 }
 function _M0FP45actql5actql20physical__operations7startup12abi__version(text, ignore_patch) {
-  const parts = _M0MPC16string6String5split(text, _M0FP45actql5actql20physical__operations7startup12abi__versionN6recordS213);
+  const parts = _M0MPC16string6String5split(text, _M0FP45actql5actql20physical__operations7startup12abi__versionN6recordS220);
   _L: {
     const _bind = _M0MPB4Iter4nextGRPC16string10StringViewE(parts);
     if (_bind === undefined) {
@@ -640,4 +730,10 @@ function _M0FP55actql5actql20physical__operations7startup16launcher__export40fir
 function _M0FP55actql5actql20physical__operations7startup16launcher__export34native__executable__abi__available(platform, actual, required) {
   return _M0FP45actql5actql20physical__operations7startup37installed__executable__abi__available(platform, _M0FP55actql5actql20physical__operations7startup16launcher__export14observed__text(actual), _M0FP55actql5actql20physical__operations7startup16launcher__export14observed__text(required), _M0FP55actql5actql20physical__operations7startup16launcher__export17observed__decimal);
 }
-export { _M0FP55actql5actql20physical__operations7startup16launcher__export26native__launcher__platform as nativeLauncherPlatform, _M0FP55actql5actql20physical__operations7startup16launcher__export25native__library__abi__key as nativeLibraryAbiKey, _M0FP55actql5actql20physical__operations7startup16launcher__export27valid__native__abi__version as validNativeAbiVersion, _M0FP55actql5actql20physical__operations7startup16launcher__export40first__unsupported__native__library__abi as firstUnsupportedNativeLibraryAbi, _M0FP55actql5actql20physical__operations7startup16launcher__export34native__executable__abi__available as nativeExecutableAbiAvailable }
+function _M0FP55actql5actql20physical__operations7startup16launcher__export36native__runtime__http__library__name(platform, model) {
+  return _M0FP45actql5actql20physical__operations7startup28runtime__http__library__name(platform, model);
+}
+function _M0FP55actql5actql20physical__operations7startup16launcher__export35native__runtime__system__dependency(platform, name, http) {
+  return _M0FP45actql5actql20physical__operations7startup27runtime__system__dependency(platform, name, http);
+}
+export { _M0FP55actql5actql20physical__operations7startup16launcher__export26native__launcher__platform as nativeLauncherPlatform, _M0FP55actql5actql20physical__operations7startup16launcher__export25native__library__abi__key as nativeLibraryAbiKey, _M0FP55actql5actql20physical__operations7startup16launcher__export27valid__native__abi__version as validNativeAbiVersion, _M0FP55actql5actql20physical__operations7startup16launcher__export40first__unsupported__native__library__abi as firstUnsupportedNativeLibraryAbi, _M0FP55actql5actql20physical__operations7startup16launcher__export34native__executable__abi__available as nativeExecutableAbiAvailable, _M0FP55actql5actql20physical__operations7startup16launcher__export36native__runtime__http__library__name as nativeRuntimeHttpLibraryName, _M0FP55actql5actql20physical__operations7startup16launcher__export35native__runtime__system__dependency as nativeRuntimeSystemDependency }
