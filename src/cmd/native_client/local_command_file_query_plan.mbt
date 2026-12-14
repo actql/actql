@@ -215,6 +215,92 @@ fn[I] prepare_local_native_file_request_module(
     @local_values.MissingQueryContracts =>
       stop("LocalQueryContractsNotInstalled")
   }
+  let (sources, capacities, transport, executing) = native_capture_inputs_result(
+    @local_values.collect_request_native_capture_inputs(
+      parent,
+      input,
+      prepared,
+      () => {
+        Ok(
+          collect_native_query_capture_inputs(
+            control, prepared, declarations, direct, protocols, contracts, assets,
+          ),
+        ) catch {
+          issue => Err(issue)
+        }
+      },
+    ),
+  )
+  let plan = local_command_query_preparation_result(
+    control,
+    @local_values.prepare_installed_managed_capture_plan(
+      prepared,
+      request,
+      capacities,
+      transport,
+      executing,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      retained_output=false,
+      provider_factory=native_request_provider_factory,
+      runtime_admission=true,
+    ).map_err(issue => CommandBusinessQueryCapture(issue)),
+    "LocalSourcePlanUnavailable",
+  )
+  let selection = Ok(
+    @local_values.request_program_compilation_limits(parent, input),
+  ) catch {
+    issue => Err(CommandBusinessQueryPlan(issue))
+  }
+  let limits = local_command_query_preparation_result(
+    control, selection, "LocalCompilerLimitsUnavailable",
+  )
+  let module_result = Ok(
+    @local_values.prepare_request_capture_module_body(
+      parent,
+      input,
+      plan,
+      manifests=native_request_manifests,
+      compilation_limits=limits,
+      provider_factory=native_request_provider_factory,
+    ),
+  ) catch {
+    issue => Err(CommandBusinessQueryPlan(issue))
+  }
+  local_command_query_preparation_result(
+    control, module_result, "LocalModulePreparationUnavailable",
+  )
+  (None, Query(sources))
+}
+
+///|
+fn[T] native_capture_inputs_result(
+  result : Result[T, @local_values.ClientCaptureInputIssue[ClientStop]],
+) -> T raise ClientStop {
+  match result {
+    Ok(value) => value
+    Err(@local_values.CaptureInputRead(issue)) => raise issue
+    Err(_) => stop("LocalBusinessOriginalUnavailable")
+  }
+}
+
+///|
+fn collect_native_query_capture_inputs(
+  control : LocalCommandPreparationOriginal,
+  prepared : @run_host.PreparedClientProgram,
+  declarations : Array[LocalProjectMockSourceDeclaration],
+  direct : @run_host.ClientDirectAcquisitionOccurrences,
+  protocols : @planning.QueryEvidenceContracts,
+  contracts : @local_values.ClientInstalledSequenceContracts,
+  assets : @run_host.ClientLocalProductAssets,
+) -> (
+  Array[@local_host.NativeRelationFileQuerySource],
+  Array[@local_values.ClientInstalledCaptureCapacity],
+  Array[Int64],
+  Array[Int64],
+) raise ClientStop {
   let count = @run_host.client_direct_acquisition_occurrence_count(direct)
   let sources : Array[@local_host.NativeRelationFileQuerySource] = []
   let capacities : Array[@local_values.ClientInstalledCaptureCapacity] = []
@@ -269,46 +355,5 @@ fn[I] prepare_local_native_file_request_module(
     transport.push(row.limits.page.max_bytes.to_int64())
     executing.push(row.limits.page.max_bytes.to_int64())
   }
-  let plan = local_command_query_preparation_result(
-    control,
-    @local_values.prepare_installed_managed_capture_plan(
-      prepared,
-      request,
-      capacities,
-      transport,
-      executing,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      retained_output=false,
-      provider_factory=native_request_provider_factory,
-      runtime_admission=true,
-    ).map_err(issue => CommandBusinessQueryCapture(issue)),
-    "LocalSourcePlanUnavailable",
-  )
-  let selection = Ok(
-    @local_values.request_program_compilation_limits(parent, input),
-  ) catch {
-    issue => Err(CommandBusinessQueryPlan(issue))
-  }
-  let limits = local_command_query_preparation_result(
-    control, selection, "LocalCompilerLimitsUnavailable",
-  )
-  let module_result = Ok(
-    @local_values.prepare_request_capture_module_body(
-      parent,
-      input,
-      plan,
-      manifests=native_request_manifests,
-      compilation_limits=limits,
-      provider_factory=native_request_provider_factory,
-    ),
-  ) catch {
-    issue => Err(CommandBusinessQueryPlan(issue))
-  }
-  local_command_query_preparation_result(
-    control, module_result, "LocalModulePreparationUnavailable",
-  )
-  (None, Query(sources))
+  (sources, capacities, transport, executing)
 }
