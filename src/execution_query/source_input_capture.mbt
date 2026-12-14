@@ -139,6 +139,7 @@ pub fn[P] capture_verified_source_input(
     output,
     live,
     wire_bytes,
+    ordered_result: None,
   })
 }
 

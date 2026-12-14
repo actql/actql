@@ -64,6 +64,8 @@ pub fn captured_source_matches_result(CapturedInputSource, @execution_relation.M
 
 pub fn captured_source_matches_segment_input(CapturedInputSource, @execution_relation.ProducerRead) -> Bool
 
+pub fn captured_source_ordered_result(CapturedInputSource) -> CapturedInputSource?
+
 pub fn captured_source_original_input_read(CapturedInputSource) -> @execution_relation.SuppliedRelationRead?
 
 pub fn captured_source_relation_dependency_bodies(CapturedSourceRelationIdentity, CapturedInputSource) -> (String, String)?
@@ -137,6 +139,8 @@ pub fn query_sequence_owner(QuerySequence) -> @lowering_relation.BoundPrepared
 pub fn query_sequence_requirement(QuerySequence) -> @sourceview_resolution.QueryAcquisition
 
 pub fn restrict_captured_source(CapturedInputSource, () -> Bool) -> CapturedInputSource
+
+pub fn retain_captured_ordered_source_result(CapturedInputSource, CapturedInputSource) -> Result[Unit, CapturedSourceIssue]
 
 pub fn source_input_capture_preparation_matches(@lowering_relation.PreparedSequence, @sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity) -> Bool
 

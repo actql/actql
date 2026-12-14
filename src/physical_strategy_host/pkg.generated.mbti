@@ -804,7 +804,7 @@ pub fn open_source_free_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @
 
 pub fn open_source_input_dag(@physical_strategy.CheckedDAG, @execution_query.CapturedInputSource, @physical_resources.Ledger) -> Result[CapturedDAG, RunIssue]
 
-pub fn open_source_inputs_dag(@physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger, ordered_result? : @execution_query.CapturedInputSource?) -> Result[CapturedDAG, RunIssue]
+pub fn open_source_inputs_dag(@physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger) -> Result[CapturedDAG, RunIssue]
 
 pub fn open_source_inputs_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger, keyed? : (Int32, Int32, @execution_relation.SuppliedRelationRead)?, models? : Array[(Int32, Int32, @execution_relation.CompletedOutput)], deferred_keyed? : (Int32, Int32)?, source_results? : Array[(Int32, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedSegmentInputs)]) -> Result[CapturedEffectRunDAG, RunIssue]
 
