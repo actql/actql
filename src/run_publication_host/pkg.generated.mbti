@@ -7214,6 +7214,7 @@ pub(all) enum ClientLocalPublicationStoreIssue {
 
 type ClientLocalPublicationStoreOriginal
 pub fn ClientLocalPublicationStoreOriginal::authority(Self) -> String
+pub fn ClientLocalPublicationStoreOriginal::publication_clocks(Self) -> ClientPublicationClockConfirmation
 
 #derive(Eq)
 pub(all) struct ClientLocalPublicationStorePhysical {
@@ -8030,8 +8031,13 @@ pub(all) enum ClientPublicationClockChange {
   WriteClock(ClientJournalPhysicalMutation)
 }
 
+type ClientPublicationClockConfirmation
+pub fn ClientPublicationClockConfirmation::confirm(Self, String) -> Unit
+pub fn ClientPublicationClockConfirmation::new() -> Self
+pub fn ClientPublicationClockConfirmation::requires_existing(Self, String) -> Bool
+
 type ClientPublicationClockSample
-pub fn ClientPublicationClockSample::change(Self, String, (Int64, Bytes)?) -> ClientPublicationClockChange
+pub fn ClientPublicationClockSample::change(Self, String, (Int64, Bytes)?, require_existing? : Bool) -> ClientPublicationClockChange
 
 pub(all) enum ClientPublicationDeliveryRecordIssue[E] {
   Read(E)

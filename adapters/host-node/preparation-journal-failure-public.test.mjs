@@ -909,6 +909,56 @@ for (const [condition, refusedBody] of [
   });
 }
 
+for (const entrance of ['Local', 'HTTPS']) {
+  test(`ordinary ${entrance} refuses a second Result description after losing the confirmed clock`, async t => {
+    const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-lost-'));
+    const stateDir = join(scratch, 'host');
+    const trust = getCACertificates('default');
+    let session, database, certificates;
+    t.after(async () => {
+      database?.close();
+      try { await session?.close(); }
+      finally {
+        setDefaultCACertificates(trust);
+        await rm(scratch, {recursive: true, force: true});
+      }
+    });
+    if (entrance === 'HTTPS') {
+      const tls = join(scratch, 'tls');
+      await mkdir(tls);
+      certificates = await fixtureCertificates(tls);
+      setDefaultCACertificates([...trust, certificates.ca.toString('utf8')]);
+    }
+
+    session = await openPublicationFaultHost(stateDir, certificates);
+    const run = await session.client.start(program(9));
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    database = new DatabaseSync(storePath(stateDir));
+    const clocks = database.prepare("SELECT record_key FROM actql_records WHERE namespace = 'trusted_clock'");
+    const usage = database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'manifest_read_grant_use'");
+    assert.deepEqual(clocks.all(), []);
+    const result = run.result('answer');
+    assert.equal((await result.describe()).resultName, 'answer');
+    const [original] = clocks.all();
+    assert.ok(original);
+    assert.equal(usage.get().count, 1);
+
+    assert.equal(database.prepare("DELETE FROM actql_records WHERE namespace = 'trusted_clock' AND record_key = ?")
+      .run(original.record_key).changes, 1);
+    await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+    assert.deepEqual(clocks.all(), []);
+    assert.equal(usage.get().count, 1);
+
+    await session.close();
+    session = await openPublicationFaultHost(stateDir, certificates);
+    const retained = await session.client.attach(run.ref);
+    assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+    assert.deepEqual(clocks.all(), [original]);
+    assert.equal(usage.get().count, 2);
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
+
 function loseOriginalRecordCommit(t, stateDir, namespace, applied, armed = () => true) {
   const {prepare, exec} = DatabaseSync.prototype;
   const runStatement = StatementSync.prototype.run;

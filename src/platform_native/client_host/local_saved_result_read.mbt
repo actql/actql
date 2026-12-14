@@ -327,8 +327,14 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
       }
       let clock = match selected.retention_clock_contract_cid() {
         Ok(cid) =>
-          match prepare_native_saved_result_clock(cid, at, read) {
-            Ok(value) => value
+          match
+            prepare_native_saved_result_clock(
+              cid,
+              at,
+              read,
+              require_existing=store.publication_clocks().requires_existing(cid),
+            ) {
+            Ok(value) => (cid, value)
             Err(issue) => return Err(storage(issue))
           }
         Err(issue) => return Err(SavedResultIssuanceFailure(issue))
@@ -439,6 +445,7 @@ fn prepare_native_saved_result_clock(
     @host.ClientJournalPhysicalRow?,
     @publication_store.NativePublicationStoreIssue,
   ],
+  require_existing~ : Bool = false,
 ) -> Result[
   @host.ClientJournalPhysicalWritePlan,
   @publication_store.NativePublicationStoreIssue,
@@ -454,7 +461,11 @@ fn prepare_native_saved_result_clock(
         None => []
       }
       match
-        sample.change(clock_cid, prior.map(row => (row.revision, row.body))) {
+        sample.change(
+          clock_cid,
+          prior.map(row => (row.revision, row.body)),
+          require_existing~,
+        ) {
         @host.MalformedClock => Err(StateCollision)
         @host.ClockRegression => Err(ClockRegression)
         @host.RetainClock =>

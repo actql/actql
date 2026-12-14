@@ -4,6 +4,34 @@ struct ClientPublicationClockSample {
 }
 
 ///|
+/// Remember a confirmed clock for the lifetime of its original Store owner.
+/// A newly opened owner can still observe a clock for the first time.
+struct ClientPublicationClockConfirmation {
+  confirmed : Map[String, Unit]
+}
+
+///|
+pub fn ClientPublicationClockConfirmation::new() -> Self {
+  { confirmed: Map([]), }
+}
+
+///|
+pub fn ClientPublicationClockConfirmation::requires_existing(
+  self : Self,
+  key : String,
+) -> Bool {
+  self.confirmed.contains(key)
+}
+
+///|
+pub fn ClientPublicationClockConfirmation::confirm(
+  self : Self,
+  key : String,
+) -> Unit {
+  self.confirmed[key] = ()
+}
+
+///|
 pub(all) enum ClientPublicationClockChange {
   MalformedClock
   ClockRegression
@@ -59,7 +87,11 @@ pub fn ClientPublicationClockSample::change(
   self : Self,
   key : String,
   prior : (Int64, Bytes)?,
+  require_existing~ : Bool = false,
 ) -> ClientPublicationClockChange {
+  if require_existing && prior is None {
+    return ClockRegression
+  }
   if prior is Some((_, body)) {
     match observe_client_publication_clock(Some(body), self.observed_at) {
       ClockBodyMalformed => return MalformedClock
