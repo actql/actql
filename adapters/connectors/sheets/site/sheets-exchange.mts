@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Physical Sheets I/O only. The provider MoonBit projects typed cells and
 // acknowledgements; the common Effect owner decides approval and settlement.
 import {prepareSheetsTargetRequest} from './sheets-grid-pages.mjs';
@@ -93,7 +94,7 @@ async function exchange({authorization, credential, callResource, operation,
 
 export function projectSheetsTarget({moon, spreadsheetId, columns, range,
   appendSheetId, response}: TargetProject & Readonly<{response: ReadResponse}>) {
-  if (!response.accepted || response.statusCode !== 200) {
+  if (!acceptedCredentialResponse(response)) {
     fail('SheetsTargetUnverified');
   }
   try {
@@ -123,7 +124,7 @@ export async function readSheetsGrid({moon, spreadsheetId, columns, range,
     path: `${basePath(spreadsheetId)}:getByDataFilter?fields=${encodeURIComponent(fields)}`,
     body, signal});
   const charge = await chargePage(response.body);
-  if (!response.accepted || response.statusCode !== 200) fail('SheetsReadRejected');
+  if (!acceptedCredentialResponse(response)) fail('SheetsReadRejected');
   const {page} = decoded<{page: Page}>(moon.sheetsGridPageJson(response.body, spreadsheetId,
     JSON.stringify(columns), ...rangeArgs(range),
     ...codecLimits(SHEETS_LIMITS.maxResponseBytes)));
@@ -190,7 +191,7 @@ export async function readSheetsRangeTarget({moon, spreadsheetId, columns, range
   const response = await exchange({authorization, credential, callResource,
     operation: SHEETS_READ_OPERATION, ...prepareSheetsTargetRequest(spreadsheetId), signal});
   const charge = await chargePage(response.body);
-  if (!response.accepted || response.statusCode !== 200) fail('SheetsTargetUnverified');
+  if (!acceptedCredentialResponse(response)) fail('SheetsTargetUnverified');
   decoded(moon.sheetsTargetJson(response.body, spreadsheetId, JSON.stringify(columns),
     ...rangeArgs(range), range.sheetId, ...codecLimits(SHEETS_LIMITS.maxResponseBytes)));
   signal?.throwIfAborted();

@@ -27,3 +27,15 @@ type RunObservation = Record<'status' | 'reconcile', (signal?: AbortSignal) => P
 
 export function createRunObservation(ref: RunReference, transport: RunObservationTransport,
   projection: Projection): RunObservation;
+
+
+export function controlResponseWireLimit(): number;
+export function resourceResponseWireLimit(payloadBytes: number): number;
+export function reviewResponseWireLimit(payloadBytes: number): number;
+export function countControlResponseBytes(limit: number, previous: number, incoming: number): number;
+
+export function hostOperationIsSubmission(operation: string): boolean;
+export function hostHttpResponseSucceeded(status: number): boolean;
+export function classifyHostHttpFailure(operation: string, status: number, candidate: unknown):
+  Readonly<{kind: 'submissionUnknown' | 'ownedReadRefusal' | 'refused'; code: string}>;
+export function projectHostTraceHeaders(parent: unknown): Readonly<{traceparent: string}> | null;

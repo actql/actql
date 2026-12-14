@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "../../../../../src/platform_native/sqlite/sqlite_stub.c"
+#include "point_read_probe.h"
+#include "record_seed.h"
 #include "../../../../../src/platform_native/host_bootstrap/bootstrap_stub.c"
 
 _Noreturn void moonbit_panic(void) { abort(); }
@@ -126,35 +128,37 @@ int main(int argc, char **argv) {
     }
 
     actql_native_sqlite_database *db = actql_native_sqlite_open_database(
-        library, (moonbit_bytes_t)":memory:", 8, 65536);
+        library, (moonbit_bytes_t)":memory:", 8, 65536, 5000);
     assert(db && actql_native_sqlite_database_ready(db));
-    assert(actql_native_sqlite_database_insert(db, (moonbit_bytes_t)"first", 5,
-        (moonbit_bytes_t)"one", 3, (moonbit_bytes_t)"original", 8) == 0);
-    assert(actql_native_sqlite_database_insert(db, (moonbit_bytes_t)"second", 6,
-        (moonbit_bytes_t)"two", 3, (moonbit_bytes_t)"different", 9) == 0);
+    seed_record(db, (moonbit_bytes_t)"first", 5,
+        (moonbit_bytes_t)"one", 3, (moonbit_bytes_t)"original", 8);
+    seed_record(db, (moonbit_bytes_t)"second", 6,
+        (moonbit_bytes_t)"two", 3, (moonbit_bytes_t)"different", 9);
     original_prepare = library->prepare_v2;
     library->prepare_v2 = observed_prepare; /* Count only; invoke SAME original port. */
-    assert(actql_native_sqlite_database_read(db, (moonbit_bytes_t)"first", 5,
-        (moonbit_bytes_t)"one", 3) == 0);
+    point_read_observation row = observe_point_read(db, (moonbit_bytes_t)"first", 5,
+        (moonbit_bytes_t)"one", 3, 65536);
+    assert(row.status == 0 && row.finished == 0);
     assert(db->result_body_length == 8 && !memcmp(db->result_body, "original", 8));
-    assert(actql_native_sqlite_database_read(db, (moonbit_bytes_t)"second", 6,
-        (moonbit_bytes_t)"two", 3) == 0);
+    row = observe_point_read(db, (moonbit_bytes_t)"second", 6,
+        (moonbit_bytes_t)"two", 3, 65536);
+    assert(row.status == 0 && row.finished == 0);
     assert(db->result_body_length == 9 && !memcmp(db->result_body, "different", 9));
     assert(ordinary_prepares == 1 && db->record_read_statement && !db->record_read_in_use);
     leave(value);
-    assert(actql_native_sqlite_database_read(db, (moonbit_bytes_t)"first", 5,
-        (moonbit_bytes_t)"one", 3) == 5);
+    row = observe_point_read(db, (moonbit_bytes_t)"first", 5, (moonbit_bytes_t)"one", 3, 65536);
+    assert(row.status == 5);
     assert(actql_native_sqlite_close_checked(db) == 0);
     original other = fresh();
     enter(other);
-    assert(actql_native_sqlite_database_read(db, (moonbit_bytes_t)"first", 5,
-        (moonbit_bytes_t)"one", 3) == 5);
+    row = observe_point_read(db, (moonbit_bytes_t)"first", 5, (moonbit_bytes_t)"one", 3, 65536);
+    assert(row.status == 5);
     assert(actql_native_sqlite_close_checked(db) == 0 && ordinary_prepares == 1);
     leave(other);
     finish(&other);
     enter(value);
-    assert(actql_native_sqlite_database_read(db, (moonbit_bytes_t)"first", 5,
-        (moonbit_bytes_t)"one", 3) == 0 && ordinary_prepares == 1);
+    row = observe_point_read(db, (moonbit_bytes_t)"first", 5, (moonbit_bytes_t)"one", 3, 65536);
+    assert(row.status == 0 && row.finished == 0 && ordinary_prepares == 1);
     db->test_close_failures = 1;
     assert(actql_native_sqlite_close_checked(db) == 0 && db->record_read_statement);
     assert(actql_native_sqlite_close_checked(db) == 1 && db->record_read_statement == NULL);

@@ -9,7 +9,7 @@ import {checkedSigner, checkpointAnswerMatches, reviewBytesMatchCid, signedAnswe
 import {hasCanonicalReviewContentPadding} from './checkpoint-answer-construction.generated.mjs';
 import {captureResponse, freezeInput, positive} from './data.mjs';
 import {ClientError, fail} from './errors.mjs';
-import {reviewEnvelopeBytes} from './transport-response.mjs';
+import {reviewResponseWireLimit} from './client-observation.generated.mjs';
 import {checkpointLimits, validCheckpointLookup, validCheckpointPage, validCheckpointReview, validResolveItem,
   validResolveResults} from '@actql/client-wire';
 
@@ -155,7 +155,7 @@ export function createCheckpointOperations(connection: WireConnection,
         {checkpointCid, maxBytes}, signal);
       let review;
       try { review = await responseValue(response,
-        4 * Math.ceil(maxBytes / 3) + reviewEnvelopeBytes); }
+        reviewResponseWireLimit(maxBytes)); }
       catch (cause) { throw new ClientError('ReviewReadUnknown', {cause}); }
       if (!validCheckpointReview(review, {checkpointCid, maxBytes})) {
         fail('InvalidHostCheckpointReview');

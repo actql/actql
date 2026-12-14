@@ -100,7 +100,10 @@ for (const path of [
   'host-node/sqlite-checkpoint-journal.mjs', 'host-node/sqlite-checkpoint-journal-storage.mjs',
   'host-node/sqlite-checkpoint-journal-wire.mjs', 'host-node/sqlite-checkpoint-journal-close.mjs',
   'host-node/client-run-start.mjs',
-  'host-node/sqlite-effect-ledger.mjs', 'store-local/publication-store.mjs',
+  'host-node/sqlite-effect-ledger.mjs', 'host-node/sqlite-effect-ledger-reads.mjs',
+  'host-node/sqlite-effect-ledger-storage.mjs', 'host-node/effect-ledger.mjs',
+  'host-node/effect-ledger-evidence.mjs', 'host-node/effect-physical-dispatch.mjs',
+  'store-local/publication-store.mjs',
   'store-local/delivery-attempt-index.mjs',
 ]) {
   assert.equal(existsSync('./node_modules/@actql/local-node/adapters/' + path), false, path);

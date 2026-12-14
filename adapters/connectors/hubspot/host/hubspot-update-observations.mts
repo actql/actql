@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // HubSpot's existing Native Account/Catalog/target decoders inside the SAME
 // installed row Effect's independently authorized physical read slots. This
 // adapter does not grant reads, approve a target, claim or send an update.
@@ -134,7 +135,7 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
         // The original child retains failed response custody. Snapshot and
         // decode before that child's projection-complete/shrink boundary.
         observations.push(response);
-        if (!response.accepted || response.statusCode !== 200) fail('HubSpotUpdateReadRejected');
+        if (!acceptedCredentialResponse(response)) fail('HubSpotUpdateReadRejected');
         return project(response.body);
       };
       if(project.responsePreparation!==undefined)Object.defineProperty(consume,'responsePreparation',

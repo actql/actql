@@ -2,6 +2,7 @@
 // and grant doubles. This is not original Core/credential or TLS acceptance.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {captureInstalledEffectPlanRecipe, selectInstalledEffectCredentialOperation} from './installed-effect-plan.mjs';
 import {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild} from './installed-row-effect-physical-read.mjs';
@@ -45,14 +46,14 @@ const capture = value => captureInstalledEffectPlanRecipe(value, limitOf(value))
 test('named credential read slots retain distinct original operation indexes within unchanged total bound', () => {
   const input = recipeInput(), selected = capture(input);
   assert.equal(selected.credentialOperations.length, 19);
-  const before = selectInstalledEffectCredentialOperation(selected, 'capture-target', 'schema-before');
-  const after = selectInstalledEffectCredentialOperation(selected, 'capture-target', 'schema-after');
+  const before = selectInstalledEffectCredentialOperation(commonMoon, selected, 'capture-target', 'schema-before');
+  const after = selectInstalledEffectCredentialOperation(commonMoon, selected, 'capture-target', 'schema-after');
   assert.notEqual(before.operationIndex, after.operationIndex);
   assert.equal(selected.rowOperations[before.operationIndex].operation, 'properties-read');
   assert.equal(selected.rowOperations[after.operationIndex].operation, 'properties-read');
-  assert.equal(selectInstalledEffectCredentialOperation(selected, 'capture-target'), undefined);
-  assert.equal(selectInstalledEffectCredentialOperation(selected, 'capture-target', 'missing'), undefined);
-  assert.equal(selectInstalledEffectCredentialOperation(selected, 'write').slot, undefined);
+  assert.equal(selectInstalledEffectCredentialOperation(commonMoon, selected, 'capture-target'), undefined);
+  assert.equal(selectInstalledEffectCredentialOperation(commonMoon, selected, 'capture-target', 'missing'), undefined);
+  assert.equal(selectInstalledEffectCredentialOperation(commonMoon, selected, 'write').slot, undefined);
   assert.throws(() => captureInstalledEffectPlanRecipe(input, limitOf(input) - 1), {code: 'InvalidInstalledEffectPlanRecipe'});
 });
 
@@ -76,7 +77,7 @@ test('named credential read slots reject duplicate slots/indexes mixed legacy se
 function readFixture() {
   const recipe = capture(recipeInput()), site = {}, calls = [], consumed = [];
   const member = {resource: 'companies'}, originalTarget = {grant: {}}, targetView = {grant: originalTarget.grant, useId: 'target'};
-  const managedReadChild = createInstalledRowEffectReadChild({recipeOf: () => recipe,
+  const managedReadChild = createInstalledRowEffectReadChild({moon: commonMoon, recipeOf: () => recipe,
     ownerOf: () => ({site}), fail, requireSynchronousEffectResource});
   const read = managedReadChild({member, phase: 'capture-target',
     physicalOperations: options => {calls.push(options); return options;},
@@ -127,7 +128,7 @@ test('a retained target grant cannot substitute another row use before physical 
 test('named credential read caller preserves child binding and immutable request bound over caller input', async () => {
   const recipe = capture(recipeInput()), grant = {}, binding = {}, scope = {}, site = {};
   let received;
-  const managedReadChild = createInstalledRowEffectReadChild({recipeOf: () => recipe,
+  const managedReadChild = createInstalledRowEffectReadChild({moon: commonMoon, recipeOf: () => recipe,
     ownerOf: () => ({site}), fail, requireSynchronousEffectResource});
   const read = managedReadChild({member: {resource: 'companies'}, phase: 'capture-target',
     physicalOperations: options => options.invoke({authorization: {grant, scope, useId: 'actual-use'},
@@ -180,6 +181,7 @@ test('read projection rejects async proxy and non-callable callbacks before auth
 
 test('named physical credential caller selects same-endpoint occurrences by exact slot and refuses resource substitution', async () => {
   const recipe = capture(recipeInput()), calls = [], moon = {
+    clientSelectInstalledEffectCredentialOperation: commonMoon.clientSelectInstalledEffectCredentialOperation,
     clientProgramInstalledEffectManagedPlanCaptureChildren: () => 100,
   };
   const originalSite = {}, member = {resource: 'companies', memberIndex: 0};

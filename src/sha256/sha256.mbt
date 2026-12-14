@@ -24,19 +24,20 @@ fn rotate_right(value : UInt32, bits : Int32) -> UInt32 {
 }
 
 ///|
-fn word_at(input : Array[Byte], offset : Int32) -> UInt32 {
-  (input[offset].to_uint() << 24) |
-  (input[offset + 1].to_uint() << 16) |
-  (input[offset + 2].to_uint() << 8) |
-  input[offset + 3].to_uint()
+fn block_word(input : FixedArray[Byte], offset : Int32) -> UInt32 {
+  // The caller reads one of the 16 words in the 64-byte block.
+  (input.unsafe_get(offset).to_uint() << 24) |
+  (input.unsafe_get(offset + 1).to_uint() << 16) |
+  (input.unsafe_get(offset + 2).to_uint() << 8) |
+  input.unsafe_get(offset + 3).to_uint()
 }
 
 ///|
 /// Incremental SHA-256 state with one 64-byte block and a fixed word schedule.
 struct Hasher {
-  state : Array[UInt32]
-  words : Array[UInt32]
-  block : Array[Byte]
+  state : FixedArray[UInt32]
+  words : FixedArray[UInt32]
+  block : FixedArray[Byte]
   mut used : Int32
   mut length : UInt64
   mut closed : Bool
@@ -54,9 +55,9 @@ pub(all) suberror HashFailure {
 /// Creates a single-use incremental state. Updates retain no input buffers.
 pub fn hasher() -> Hasher {
   {
-    state: initial_state.iter().collect(),
-    words: Array::make(64, 0U),
-    block: Array::make(64, 0x00),
+    state: initial_state.copy(),
+    words: FixedArray::make(64, 0U),
+    block: FixedArray::make(64, 0x00),
     used: 0,
     length: 0UL,
     closed: false,
@@ -66,7 +67,7 @@ pub fn hasher() -> Hasher {
 ///|
 fn compress(h : Hasher) -> Unit {
   for index = 0; index < 16; index = index + 1 {
-    h.words[index] = word_at(h.block, index * 4)
+    h.words.unsafe_set(index, block_word(h.block, index * 4))
   }
   compress_words(h)
 }
@@ -75,15 +76,6 @@ fn compress(h : Hasher) -> Unit {
 fn compress_words(h : Hasher) -> Unit {
   let state = h.state
   let words = h.words
-  for index = 16; index < 64; index = index + 1 {
-    let earlier = words[index - 15]
-    let later = words[index - 2]
-    let s0 = rotate_right(earlier, 7) ^
-      rotate_right(earlier, 18) ^
-      (earlier >> 3)
-    let s1 = rotate_right(later, 17) ^ rotate_right(later, 19) ^ (later >> 10)
-    words[index] = words[index - 16] + s0 + words[index - 7] + s1
-  }
   let mut a = state[0]
   let mut b = state[1]
   let mut c = state[2]
@@ -92,10 +84,28 @@ fn compress_words(h : Hasher) -> Unit {
   let mut f = state[5]
   let mut g = state[6]
   let mut h = state[7]
+  // The block loader fills words 0 through 15. Each later round extends
+  // the schedule by one word using only earlier indices in the same buffer.
   for index = 0; index < 64; index = index + 1 {
+    let word = if index < 16 {
+      words.unsafe_get(index)
+    } else {
+      let earlier = words.unsafe_get(index - 15)
+      let later = words.unsafe_get(index - 2)
+      let s0 = rotate_right(earlier, 7) ^
+        rotate_right(earlier, 18) ^
+        (earlier >> 3)
+      let s1 = rotate_right(later, 17) ^ rotate_right(later, 19) ^ (later >> 10)
+      let next = words.unsafe_get(index - 16) +
+        s0 +
+        words.unsafe_get(index - 7) +
+        s1
+      words.unsafe_set(index, next)
+      next
+    }
     let sigma1 = rotate_right(e, 6) ^ rotate_right(e, 11) ^ rotate_right(e, 25)
     let choose = (e & f) ^ (e.lnot() & g)
-    let temp1 = h + sigma1 + choose + round_constants[index] + words[index]
+    let temp1 = h + sigma1 + choose + round_constants.unsafe_get(index) + word
     let sigma0 = rotate_right(a, 2) ^ rotate_right(a, 13) ^ rotate_right(a, 22)
     let majority = (a & b) ^ (a & c) ^ (b & c)
     let temp2 = sigma0 + majority
@@ -156,13 +166,12 @@ fn absorb(h : Hasher, input : Bytes, end : Int32) -> Unit {
     append(h, input[offset])
     offset += 1
   }
+  // `end` is within the input. The loop admits a full 64-byte block
+  // before addressing its 16 words.
   while end - offset >= 64 {
     for index = 0; index < 16; index = index + 1 {
       let start = offset + index * 4
-      h.words[index] = (input[start].to_uint() << 24) |
-        (input[start + 1].to_uint() << 16) |
-        (input[start + 2].to_uint() << 8) |
-        input[start + 3].to_uint()
+      h.words.unsafe_set(index, input.unsafe_read_uint32_be(start))
     }
     compress_words(h)
     offset += 64
@@ -207,23 +216,27 @@ pub fn update_ascii_range(
     append(h, unit.to_byte())
     index += 1
   }
+  // The range check above and the full-block guard bound each code-unit read.
   while end - index >= 64 {
     for word in 0..<16 {
       let offset = index + word * 4
-      let first = input[offset].to_int()
-      let second = input[offset + 1].to_int()
-      let third = input[offset + 2].to_int()
-      let fourth = input[offset + 3].to_int()
+      let first = input.unsafe_get(offset).to_int()
+      let second = input.unsafe_get(offset + 1).to_int()
+      let third = input.unsafe_get(offset + 2).to_int()
+      let fourth = input.unsafe_get(offset + 3).to_int()
       // UTF-16 units are nonnegative. The combined high bits reject any
       // non-ASCII unit before this word is absorbed; a failed state stays closed.
       if (first | second | third | fourth) >= 128 {
         h.closed = true
         raise InvalidAsciiRange
       }
-      h.words[word] = (first.reinterpret_as_uint() << 24) |
+      h.words.unsafe_set(
+        word,
+        (first.reinterpret_as_uint() << 24) |
         (second.reinterpret_as_uint() << 16) |
         (third.reinterpret_as_uint() << 8) |
-        fourth.reinterpret_as_uint()
+        fourth.reinterpret_as_uint(),
+      )
     }
     compress_words(h)
     index += 64

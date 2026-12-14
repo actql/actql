@@ -203,6 +203,20 @@ function controlEvidenceReads(t, requestCid, allowed) {
   return decisions;
 }
 
+test('Table retains an empty sparse private input after reopening an approved Run', async () => {
+  const table = await recordedTable({empty: true, sparse: true, coldApproval: true});
+  assert.equal(table.sent.result.row_count, 0);
+  assert.equal(table.sent.result.snapshot_id, null);
+  for (let reopen = 0; reopen < 2; reopen++) {
+    await table.withRun(async run => {
+      assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), []);
+    });
+  }
+  assert.deepEqual(table.lookups, [table.sent.result.request_cid]);
+  await table.assertOriginalSend();
+});
+
 test('Table reconciliation refuses access before the Catalog lookup', async t => {
   const table = await recordedTable();
   const decisions = controlEvidenceReads(t, table.sent.result.request_cid, () => false);

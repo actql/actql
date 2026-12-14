@@ -18,6 +18,8 @@ pub fn[E] finish_journal_key_capacity_growth((Int64, Int64), (JournalKeyCapacity
 
 pub fn journal_mutation_failure_confirmed(JournalMutationFailure, Bool, Bool) -> Bool
 
+pub fn journal_namespace_usage_write(Int64, Int64) -> JournalNamespaceUsageWrite
+
 pub fn journal_next_claim_ordinal(Int64, Int64) -> Int64?
 
 pub fn journal_reservation_fits((Int64, Int64), (Int64, Int64), (Int64, Int64)) -> Bool
@@ -27,6 +29,8 @@ pub fn journal_reservation_insert((Int64, Int64)?, (Int64, Int64)) -> JournalRes
 pub fn journal_reservation_remove((Int64, Int64)?, (Int64, Int64)) -> JournalReservationChange
 
 pub fn journal_reservation_totals_after((Int64, Int64, Int64), (Int64, Int64)?, (Int64, Int64)?) -> Result[(Int64, Int64, Int64), JournalReservationTotalsIssue]
+
+pub fn journal_usage_write_confirmed(Int64) -> Bool
 
 pub fn minimum(Value, Value) -> Value
 
@@ -62,6 +66,12 @@ pub(all) enum JournalMutationFailure {
   BodyRefused
   CommitBusy
   CommitUncertain
+}
+
+pub(all) enum JournalNamespaceUsageWrite {
+  InsertNamespaceUsage
+  ReplaceNamespaceUsage
+  RemoveNamespaceUsage
 }
 
 pub(all) enum JournalReservationChange {

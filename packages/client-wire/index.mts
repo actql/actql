@@ -21,6 +21,7 @@ type RequestFields = Fields<Public.WireClientBody>;
 type SubmissionAttemptFields = Fields<Public.WireSubmissionAttempt>;
 type TextInputFields = Extract<Public.WireClientBodyByOperation['submit'], {kind: 'aql'}>['input'];
 type SnapshotObserver = Parameters<typeof Public.snapshotClientRequest>[1];
+export {acceptedCredentialHttpStatus} from './client-host.generated.js';
 export {checkReasonSchemaCid, checkOutcomeSchemaCid, checkOutcomeProtocol, runStateProtocol} from './client-host.generated.js';
 export * from './interactive-control.generated.js';
 // Structural Client–Host wire admission only. The Host's MoonBit owners decide
@@ -43,6 +44,8 @@ import {validOperationAttemptRefShape, validCancellationAttemptShape, validSubmi
 import {validSubmissionNameShape, validNamedSubmissionAttemptShape} from './client-host.generated.js';
 import {validOwnerRefShape, validOwnerCursorShape, validOwnerObservationsShape} from './client-host.generated.js';
 export {clientHostOperations} from './client-host.generated.js';
+export {ownCredentialResponseHeaderNames} from './client-host.generated.js';
+export {waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './client-host.generated.js';
 // Legacy JSON/YAML spellings remain accepted by the transport Client. The
 // named spellings select the corresponding installed source frontend.
 export const clientSourceFormats: typeof Public.clientSourceFormats = Object.freeze([

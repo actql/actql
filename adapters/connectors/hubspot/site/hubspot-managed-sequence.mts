@@ -1,3 +1,4 @@
+import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // HubSpot protocol DATA on the existing generic Reader's original response
 // borrow. Physical sends, charge-before-decode, current and cleanup stay there.
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -97,7 +98,7 @@ export function prepareHubSpotManagedSequence({moon, originalPortalId, originalC
           current();return Object.freeze({original: Object.freeze({}),
             ...(supplied === undefined ? {} : supplied), request: request(path, query),
             project(response) {
-              current();if (!response.accepted || response.statusCode !== 200) fail('HubSpotReadRejected');
+              current();if (!acceptedCredentialResponse(response)) fail('HubSpotReadRejected');
               return project(response.body);
             }});
         }});

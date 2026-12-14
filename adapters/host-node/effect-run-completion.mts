@@ -8,6 +8,7 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {issuedEffectSetReceiptWires} from '../host-common/effect-receipt-custody.mjs';
 import type {retainIssuedEffectSetReceipt} from '../host-common/effect-receipt-custody.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import type {EffectPublicationDisposition, EffectPublicationOutcome} from '../host-common/runtime-run-state-control.mjs';
 
 type Published = Parameters<typeof publishCompletedEffectfulRun>[0];
 type IssuedSet = ReturnType<typeof retainIssuedEffectSetReceipt>;
@@ -16,6 +17,9 @@ type Ledger = ReceiptOptions['ledger'] & Readonly<{currentAdmitted(locator: stri
 type ApplyOptions = Parameters<typeof applyCapturedEffectSet>[0] | Parameters<typeof applyRecoveredEffectSet>[0];
 type ApplyRuntime = ApplyOptions['moon'] & Readonly<{
   strategyEffectPreviewSemanticCid(preview: unknown): unknown;
+  clientCompleteEffectRunPublication: NodeEffectRunPublication;
+  clientReportRefusedEffectPublication(disposition: EffectPublicationDisposition, issuedSet: IssuedSet):
+    Readonly<{status: 'needs_reconciliation' | 'failed'; progress: Readonly<{status: 'refused'; dispatched: 0}>; issuedSet: IssuedSet}>;
 }>;
 type ApplicationControl = Readonly<{
   logicalItemLocatorCid(locator: unknown): string;
@@ -38,8 +42,6 @@ type Receipt = Omit<ReceiptOptions, 'members'> & Readonly<{
 type Publication = Omit<Published, 'ledger' | 'issuedSet' | 'signal' | 'control'> & Readonly<{
   ledger: unknown; control: Published['control'] & Readonly<{
     effectComputationPreviewSemanticCid(preview: unknown): unknown;
-    effectSetReceiptRunDisposition(preview: Published['preview'],
-      wires: ReturnType<typeof issuedEffectSetReceiptWires>, limits: Published['contractLimits']): number;
   }>;
 }>;
 type CompletionOptions = Readonly<{
@@ -47,8 +49,15 @@ type CompletionOptions = Readonly<{
   beforeDispatch?: () => SynchronousRuntimeData;
 }>;
 type Progress = Readonly<{status?: string; dispatched: number}> & Readonly<Record<string, unknown>>;
+export type NodeEffectRunPublication = <InputProgress extends Readonly<{status?: string}>, Receipt, Completed>(
+  progress: InputProgress, issue: () => Promise<Receipt>,
+  publish: (issuedSet: Receipt) => Promise<EffectPublicationOutcome<Completed>>,
+) => Promise<
+  | Readonly<{status: 'waiting'; progress: InputProgress}>
+  | Readonly<{status: 'published'; progress: InputProgress; issuedSet: Receipt; completed: Completed}>
+  | Readonly<{status: 'needs_reconciliation'; progress: InputProgress; issuedSet: Receipt}>
+  | Readonly<{status: 'failed'; progress: InputProgress; issuedSet: Receipt}>>;
 type ThenField = Readonly<{then?: unknown}>;
-type EffectFailure = Readonly<{code?: unknown}>;
 
 const fail: () => never = () => {
   throw Object.assign(new Error('InvalidCapturedEffectRunCompletion'), {
@@ -87,31 +96,14 @@ function validateCompletion({apply, receipt, publication, beforeDispatch}: Compl
 
 async function issueAndPublish({apply, receipt, publication, signal}: CompletionOptions,
   progress: Progress) {
-  if (progress.status === 'waiting') {
-    return Object.freeze({status: 'waiting', progress});
-  }
-  const issuedSet: IssuedSet = await issueAuthorizedEffectSetReceipt({
-    ...receipt,
-    ledger: apply.ledger,
-    commonMoon: apply.moon,
-    publicationPreview: publication.preview,
-  });
-  try {
-    const completed = await publishCompletedEffectfulRun({
+  return apply.moon.clientCompleteEffectRunPublication(progress,
+    () => issueAuthorizedEffectSetReceipt({
+      ...receipt, ledger: apply.ledger, commonMoon: apply.moon,
+      publicationPreview: publication.preview,
+    }),
+    issuedSet => publishCompletedEffectfulRun({
       ...publication, ledger: apply.ledger, issuedSet, signal,
-    });
-    return Object.freeze({status: 'published', progress, issuedSet,
-      completed});
-  } catch (error) {
-    if ((error as EffectFailure | null | undefined)?.code === 'EffectfulRunNeedsReconciliation') {
-      return Object.freeze({status: 'needs_reconciliation', progress,
-        issuedSet});
-    }
-    if ((error as EffectFailure | null | undefined)?.code === 'EffectfulRunFailed') {
-      return Object.freeze({status: 'failed', progress, issuedSet});
-    }
-    throw error;
-  }
+    }));
 }
 
 async function complete(options: CompletionOptions, recovered: boolean) {
@@ -192,11 +184,9 @@ export async function settleRefusedEffectRun(options: CompletionOptions) {
     publication.preview);
   const disposition = publication.control.effectSetReceiptRunDisposition(
     publication.preview, wires, publication.contractLimits);
-  if (![0, 1, 2].includes(disposition)) fail();
   // Even a completely observed historical Set is not a grant to publish
   // under a refused current binding. Its applied/accepted receipt is kept.
-  return Object.freeze({status: disposition === 1 ? 'needs_reconciliation' : 'failed',
-    progress: Object.freeze({status: 'refused', dispatched: 0}), issuedSet});
+  return apply.moon.clientReportRefusedEffectPublication(disposition, issuedSet);
 }
 
 export function completeCapturedEffectRun(options: CompletionOptions) {

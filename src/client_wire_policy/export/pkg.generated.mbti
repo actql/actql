@@ -2,6 +2,8 @@
 package "actql/actql/client_wire_policy/export"
 
 // Values
+pub fn accepted_credential_http_status(Bool, () -> Double, Bool) -> Bool
+
 pub fn admit_attach_reference(WireValue, (WireValue) -> Bool) -> WireValue
 
 pub fn admit_attached_run(WireValue, WireValue, WireValue, (WireValue, WireValue) -> Bool) -> WireValue
@@ -11,6 +13,8 @@ pub fn default_owner_wire_request(WireValue, WireValue, WireValue) -> WireValue
 pub fn fit_owner_projection(WireValue, WireValue, Int32, (Int32, Bool, Bool, (String) -> Double) -> Bool, () -> Double, () -> Unit, () -> Unit) -> Bool
 
 pub fn inspect_has_park(WireValue) -> Bool
+
+pub fn own_credential_response_header_names(WireValue, WireValue, () -> FixedArray[String]) -> FixedArray[String]
 
 pub fn owner_cursor_expiry(Double, Double) -> Double
 
@@ -57,6 +61,10 @@ pub fn valid_owner_wire_request(WireValue, (WireValue) -> Bool) -> Bool
 pub fn valid_run_inspect_view(WireValue, WireValue, (WireValue) -> Bool) -> Bool
 
 pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
+
+pub fn wait_after_http_read_follow_up(Int32, (Int32) -> WireValue) -> WireValue
+
+pub fn wait_after_http_read_response(Double, Int32, (Int32) -> WireValue) -> WireValue
 
 // Errors
 

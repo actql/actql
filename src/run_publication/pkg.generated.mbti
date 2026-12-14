@@ -420,6 +420,10 @@ pub fn checked_publication_inventory_program_cid(CheckedPublicationInventory) ->
 
 pub fn checked_publication_inventory_task(CheckedPublicationInventory, Int32) -> Result[Int32, PublicationInventoryIssue]
 
+pub async fn[Published] client_publish_completed_effect(ClientEffectPublicationPorts[Published]) -> ClientEffectPublication[Published]
+
+pub async fn[Published] client_publish_effect_outcome(EffectRunPublicationDisposition, async () -> Published) -> ClientEffectPublication[Published]
+
 pub fn cold_static_plan_validation_construction(String, Bool, Int32, Int64, Int32, Int32, Int32) -> StaticPlanValidationConstruction?
 
 pub fn committed_result_record_key(String, String, CommittedPublicationLimits) -> Result[String, CommittedPublicationIssue]
@@ -669,6 +673,8 @@ pub fn effect_set_apply_receipt_check_limits(EffectSetApplyReceiptEvidence, Int3
 pub fn effect_set_apply_receipt_disposition(EffectSetApplyReceiptEvidence) -> Int32
 
 pub fn effect_set_apply_receipt_matches_members(EffectSetApplyReceiptEvidence, EffectPreviewIdentity, Array[PublicationContract]) -> Bool
+
+pub fn effect_set_apply_receipt_publication_disposition(EffectSetApplyReceiptEvidence) -> EffectRunPublicationDisposition
 
 pub fn effect_set_apply_receipt_run_status(EffectSetApplyReceiptEvidence) -> String
 
@@ -1755,6 +1761,11 @@ pub fn verify_model_slot_success_observation(BoundModelSlotCapture, RunEvidenceV
 pub fn verify_retained_model_http_success(PublicationContract, String, String, BoundModelSlotCapture, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
 
 // Errors
+pub(all) suberror ClientCompletedEffectPublicationIssue {
+  ClientEffectCaptureUnavailable
+  ClientEffectCaptureRecordUnavailable
+}
+
 pub suberror DeliveryRecordCleanupIssue {
   DeliveryRecordChildPending
 }
@@ -1916,6 +1927,24 @@ pub fn CapturedSnapshotPayload::cancel(Self) -> Unit
 pub fn CapturedSnapshotPayload::next(Self) -> Result[String?, CapturedRunIssuanceIssue]
 
 type CheckedPublicationInventory
+
+pub(all) enum ClientEffectPublication[Published] {
+  Published(Published)
+  NeedsReconciliation
+  Failed
+}
+
+pub(all) struct ClientEffectPublicationPorts[Published] {
+  confirm_capture : async () -> Bool
+  confirm_record : async () -> Bool
+  open_private : () -> (async () -> Unit) raise
+  publish : async () -> ClientEffectPublication[Published]
+  remember_failure : (Error) -> Unit raise
+  succeeded : (Published) -> Bool
+  mark_published : () -> Unit raise
+  idempotent : (Published) -> Bool
+  release_payloads : async () -> Unit
+}
 
 pub(all) enum CommittedPublicationAcknowledgement {
   CommitReported
@@ -2542,6 +2571,13 @@ pub(all) enum EffectRowReconciliationIssue {
   ForeignDispatch
   ForeignOutcome
   Encoding
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EffectRunPublicationDisposition {
+  Publishable
+  NeedsReconciliation
+  Failed
 }
 
 type EffectSavedResponseEvidence

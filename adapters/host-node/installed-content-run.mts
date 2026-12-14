@@ -135,10 +135,13 @@ type Execution = Readonly<{
   resourceUsage(): unknown;
   cumulativeWork(): bigint;
 }>;
-type ContentStore = Complete['store'] & Parameters<typeof retainGeneratedContentEvidence>[0]['store'] &
+type ContentHoldingStore = Parameters<typeof retainGeneratedContentEvidence>[0]['store'] &
   Parameters<typeof issueStoredGeneratedContent>[0]['store'] &
   Pick<PhysicalContentStore, 'createPreparedObjectWriter' | 'retirePhysicalHolding'> &
-  Pick<DeliveryStore, 'confirmCommittedIndex'>;
+  Readonly<{confirmCommittedIndex(key: Readonly<{
+    namespaceId: string; authorityScopeCid: string; runDefinitionCid: string;
+  }>): Promise<unknown>}>;
+type ContentStore = Complete['store'] & ContentHoldingStore & Pick<DeliveryStore, 'confirmCommittedIndex'>;
 type CanonicalContent = Readonly<{
   view: Readonly<{storeAuthorityCid: string; status(): Readonly<{closed: boolean}>}>;
   retention: NonNullable<PublicationPlan['acceptedRetention']>;
@@ -146,11 +149,15 @@ type CanonicalContent = Readonly<{
   complete(plan: Publication, execution: ReturnType<typeof serializationPublicationExecution>, signal?: AbortSignal): Promise<unknown>;
   confirm(key: Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>): string | undefined;
 }>;
-type ExecuteOptions = Readonly<{
+type ContentExecution = Readonly<{
   preparedProgram: CommonObject; plan: RunPlan; principalId: string;
   signal?: AbortSignal; retainExecution(execution: Execution): unknown; acquiredContent?: AcquiredContent;
-}> & (Readonly<{store: ContentStore; canonical?: undefined}> |
+}>;
+type ExecuteOptions = ContentExecution & (Readonly<{store: ContentStore; canonical?: undefined}> |
   Readonly<{store?: undefined; canonical: CanonicalContent}>);
+type IntermediateContent = ContentExecution & Readonly<{
+  intermediate: true; store: ContentHoldingStore; canonical?: undefined;
+}>;
 type CleanupHandle = Readonly<{retry(): Readonly<{pending: boolean}> | PromiseLike<Readonly<{pending: boolean}>>}>;
 type CleanupFailure = Readonly<{cleanupPending?: unknown; cleanupHandle?: CleanupHandle}> | null | undefined;
 type EffectFacts = Readonly<{
@@ -186,7 +193,7 @@ type EffectSelection = Readonly<{
 type ContentRun = ((options: ExecuteOptions) => Promise<Generated | undefined>) & Readonly<{
   prepareRun(options: SerializationPreparationInputs): Managed | undefined;
   prepareModelRun(options: PreparationInputs & Readonly<{model: ModelPreparation}>): void;
-  generate(options: ExecuteOptions): Promise<Generated | undefined>;
+  generate(options: ContentExecution & {store: ContentHoldingStore}): Promise<Generated | undefined>;
   prepareManagedKeyedCompilation(options: KeyedCompilationInputs): unknown;
   prepareManagedKeyedRun(options: KeyedPreparationInputs): void;
   captureKeyed(options: CaptureOptions): CapturedFrame;
@@ -350,8 +357,9 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
       capture_authority_cid: authorityScopeCid,
     }};
   };
-  const execute = async ({preparedProgram, plan, store, canonical, principalId, signal, retainExecution,
-    acquiredContent}: ExecuteOptions, intermediate = false): Promise<Generated | undefined> => {
+  const execute = async (options: ExecuteOptions | IntermediateContent): Promise<Generated | undefined> => {
+    const {preparedProgram, plan, store, canonical, principalId, signal, retainExecution, acquiredContent} = options;
+    const intermediate = 'intermediate' in options;
     const selectedStore = canonical?.view ?? store!;
     publications.checkClientCompiledRunOwner(plan.compiled, preparedProgram);
     if (plan.kind !== (intermediate ? 'infer' : 'serialization') ||
@@ -623,7 +631,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
       const execution = serializationPublicationExecution({moon, core, compiled: plan.compiled,
         preparedProgram, generation, contractLimits: localContractLimits, remainingWork, chargeWork});
       if (canonical === undefined) {
-        await publishCompletedEffectFreeRun({...publication, execution, store: store!, control: publications, signal});
+        await publishCompletedEffectFreeRun({...publication, execution, store: options.store, control: publications, signal});
       } else {
         await canonical.complete(publication, execution, signal);
       }
@@ -735,7 +743,8 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
       assertRunCurrent();
     } catch (error) {if (!original.retired) {original.failed = true; original.failure = error;} throw error;}
   };
-  run.generate = (options: ExecuteOptions) => execute(options, true);
+  run.generate = (options: ContentExecution & {store: ContentHoldingStore}) =>
+    execute({...options, intermediate: true as const});
   // The selected existing Source owner creates the same-Run Content parent
   // before durable admission or I/O. This finite prefix recipe is DATA; the
   // callback must retain its real Resource original and partial cleanup.

@@ -109,18 +109,7 @@ pub fn[File, Failure] write_all(
   bytes : BytesView,
   write : (File, Bytes, Int32, Int32) -> Result[Int32, Failure],
 ) -> Result[Unit, FileWriteFailure[Failure]] {
-  let body = bytes.data()
-  let end = bytes.start_offset() + bytes.length()
-  for offset = bytes.start_offset(); offset < end; {
-    let remaining = end - offset
-    match write(file, body, offset, remaining) {
-      Ok(written) if written > 0 && written <= remaining =>
-        continue offset + written
-      Ok(_) => return Err(NoProgress)
-      Err(error) => return Err(System(error))
-    }
-  }
-  Ok(())
+  write_all_with_progress(file, bytes, write).map_err(failure => failure.1)
 }
 
 ///|
@@ -166,4 +155,34 @@ pub fn[File, Failure] read_exact(
     }
   }
   Ok(())
+}
+
+///|
+/// Confirm durability through the supplied file or directory's original
+/// descriptor. Repeating fsync after EINTR does not repeat the earlier write
+/// or namespace mutation.
+pub fn[Handle, Failure] sync_handle(
+  handle : Handle,
+  sync_once : (Handle) -> Result[Unit, Failure],
+  interrupted : (Failure) -> Bool,
+) -> Result[Unit, Failure] {
+  retry_interrupted(() => sync_once(handle), interrupted)
+}
+
+///|
+/// Admit a non-empty read within the original file size. Callers handle EOF
+/// separately and still confirm the generation when they finish reading.
+pub fn advance_file_read_offset(
+  position : Int64,
+  generation_size : Int64,
+  count : Int32,
+) -> Int64? {
+  if position < 0L ||
+    count <= 0 ||
+    position > generation_size ||
+    count.to_int64() > generation_size - position {
+    None
+  } else {
+    Some(position + count.to_int64())
+  }
 }

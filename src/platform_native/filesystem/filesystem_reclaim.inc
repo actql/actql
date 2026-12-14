@@ -55,6 +55,7 @@ static int actql_sync_root(actql_native_filesystem_root *root) {
   return fsync(root->fd);
 }
 
+#ifndef ACTQL_NATIVE_ROOT_RECLAIM
 ACTQL_FILESYSTEM_RECLAIM_LINKAGE
 int32_t actql_native_filesystem_reclaim_generation(
   actql_native_filesystem_root *root,
@@ -114,9 +115,12 @@ int32_t actql_native_filesystem_reclaim_generation(
   return 0;
 }
 
+#endif
+
 // Removes one exact empty directory below the root: 0 when removed or
 // already absent, 1 when another directory or a file holds the name, 3 when
 // it is not empty, -1 otherwise.
+#ifdef ACTQL_NODE_DIRECTORY_REMOVAL
 ACTQL_FILESYSTEM_RECLAIM_LINKAGE
 int32_t actql_native_filesystem_remove_directory(
   actql_native_filesystem_root *root,
@@ -169,6 +173,8 @@ int32_t actql_native_filesystem_remove_directory(
   return 0;
 }
 
+#endif
+
 // Ordinary output basenames are not internal object identifiers. Preserve
 // their exact bytes and let the selected filesystem enforce its actual limit.
 // Every operation remains relative to the original directory descriptor.
@@ -220,17 +226,6 @@ int32_t actql_native_filesystem_inspect_generation(
   root->result_inode = (uint64_t)status.st_ino;
   root->result_size = (int64_t)status.st_size;
   return 0;
-}
-
-ACTQL_FILESYSTEM_RECLAIM_LINKAGE
-int32_t actql_native_filesystem_sync_root(
-  actql_native_filesystem_root *root
-) {
-  if (root == NULL || root->fd < 0) return -1;
-  actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, NULL);
-  if (actql_sync_root(root) == 0) return 0;
-  actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "sync Store root", errno);
-  return -1;
 }
 
 // Reports the identity of a directory below the root: 0 with the identity,

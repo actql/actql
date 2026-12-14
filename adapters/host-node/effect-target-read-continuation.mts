@@ -4,6 +4,7 @@
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {recordCheckpointApproval} from '../host-common/checkpoint-approval.mjs';
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {EFFECT_TARGET_CONTINUATION, effectTargetReadInventory} from
   './effect-target-read-inventory.mjs';
 
@@ -126,6 +127,7 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
   const bound = effectTargetReadInventory(inventory);
   const states = bound.targets.map((target): State => ({target}));
   assertOriginalCurrent?.();
+  const runtime = await loadCheckpointRuntime();
   const savedRecords = retainedApprovals !== undefined
     ? await retainedApprovals.records(runId, states.map(state => state.target.index))
     : firstTargetAuthorization === undefined
@@ -259,7 +261,7 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
     const failure = (attachable ? error
       : Object.assign(new Error('EffectTargetReadCleanupPending', {cause: error}),
         {code: (error as AttachedFailure | null | undefined)?.code ?? 'EffectTargetReadCleanupPending', primaryFailure: error})) as Error & AttachedFailure;
-    if (isEffectTargetReadRefusal(error)) refusals.add(failure);
+    runtime.effectTargetReadRetainRefusal(isEffectTargetReadRefusal(error), () => {refusals.add(failure);});
     const status = () => Object.freeze({pending: cleanupPending() || !earlierReleased,
       errors: Object.freeze([...errors])});
     const handle = Object.freeze({status, async retry() {
@@ -327,8 +329,8 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
           return {status: 'waiting_checkpoint' as const, checkpoint: decision.checkpoint};
         }
         current();
-        if (isEffectTargetReadRefusal(decision.error)) throw decision.error;
-        if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
+        runtime.effectTargetReadRequireDispatch(isEffectTargetReadRefusal(decision.error), () => decision.action,
+          () => {throw decision.error;}, () => {throw new ExecutionAuthorizationError(decision);});
         state.decision = decision;
       }
       ready = true;

@@ -1817,7 +1817,10 @@ switch (call[0]) {
   } finally {rmSync(root, {recursive: true, force: true});}
 }
 
-test('Noble Crypto jobs keep the same deadline and exact pinned packages with APT retries', () => {
+test('Noble Crypto jobs use Ubuntu-only APT with the same deadline and exact pinned packages', () => {
+  const aptConfig = readFileSync(new URL('./ci-ubuntu-apt.conf', import.meta.url), 'utf8');
+  assert.match(aptConfig, /^Dir::Etc::sourcelist "\/etc\/apt\/sources\.list\.d\/ubuntu\.sources";$/mu);
+  assert.match(aptConfig, /^Dir::Etc::sourceparts "-";$/mu);
   const source = JSON.parse(readFileSync(new URL('../packages/python-local-runtime/native/crypto-component/source.json', import.meta.url), 'utf8'))
     .source_targets['x86_64-unknown-linux-gnu'];
   const pin = ({name, version}: {name: string; version: string}) => `${name}=${version}`;
@@ -1833,6 +1836,9 @@ test('Noble Crypto jobs keep the same deadline and exact pinned packages with AP
     assert.deepEqual(update.slice(-2), ['update', '--error-on=any']);
     assert(Number(update[2].replace(/s$/u, '')) * 2 < 300);
     for (const call of [update, install]) {
+      const configuration = call.indexOf('-c');
+      assert(configuration > 0);
+      assert.equal(call[configuration + 1], 'scripts/ci-ubuntu-apt.conf');
       for (const option of ['Acquire::Retries', 'Acquire::http::Timeout', 'Acquire::https::Timeout']) {
         const value = call.find(argument => argument.startsWith(option + '='));
         assert(value && Number(value.split('=')[1]) > 0, option);

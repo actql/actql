@@ -134,7 +134,6 @@ typedef struct {
   unsigned char *result_key;
   int32_t result_key_length;
   int64_t result_revision;
-  int64_t result_header_body_bytes;
   int64_t journal_write_attempt;
   int64_t result_capacity_bytes;
   int64_t result_capacity_objects;
@@ -152,7 +151,8 @@ typedef struct {
    * reset/clear ends every use and physical close finalizes both first. */
   sqlite3_stmt *record_read_statement;
   sqlite3_stmt *record_scan_statement;
-  sqlite3_stmt *record_scan_active;
+  sqlite3_stmt *record_cursor_active;
+  sqlite3_stmt **record_cursor_cache;
   bool record_read_in_use;
   sqlite3_stmt *journal_batch_statement;
   bool journal_batch_row_ready;
@@ -359,7 +359,6 @@ static void actql_retire_result_storage(actql_native_sqlite_database *database) 
   database->result_body_length = 0;
   database->result_key_length = 0;
   database->result_revision = 0;
-  database->result_header_body_bytes = 0;
   database->result_capacity_bytes = 0;
   database->result_capacity_objects = 0;
   database->result_record_count = 0;
@@ -1303,6 +1302,7 @@ static void *actql_open_database(
   uint64_t expected_device,
   uint64_t expected_inode,
   bool journal_exclusive,
+  int32_t busy_timeout_ms,
   int64_t journal_shared_wal_bytes,
   actql_native_store_operation *store_operation
 ) {
@@ -1429,7 +1429,7 @@ static void *actql_open_database(
     actql_retire_failed_open_database(database);
     return database;
   }
-  code = library->busy_timeout(database->database, 5000);
+  code = library->busy_timeout(database->database, busy_timeout_ms);
   if (code != SQLITE_OK) {
     actql_database_error(database, "configure SQLite busy timeout failed");
     actql_retire_failed_open_database(database);
@@ -1477,18 +1477,20 @@ void *actql_native_sqlite_open_database(
   actql_native_sqlite_library *library,
   moonbit_bytes_t path,
   int32_t length,
-  int64_t max_body_bytes
+  int64_t max_body_bytes,
+  int32_t busy_timeout_ms
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 0, 0, 0, false, 0, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 0, 0, 0, false, busy_timeout_ms, 0, NULL);
 }
 
 void *actql_native_sqlite_open_existing_database(
   actql_native_sqlite_library *library,
   moonbit_bytes_t path,
   int32_t length,
-  int64_t max_body_bytes
+  int64_t max_body_bytes,
+  int32_t busy_timeout_ms
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, false, 0, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, false, busy_timeout_ms, 0, NULL);
 }
 
 // Only the exact exclusively created, still-empty file may receive a schema.
@@ -1499,9 +1501,10 @@ void *actql_native_sqlite_initialize_owned_database(
   int32_t length,
   uint64_t device,
   uint64_t inode,
-  int64_t max_body_bytes
+  int64_t max_body_bytes,
+  int32_t busy_timeout_ms
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 2, device, inode, false, 0, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 2, device, inode, false, busy_timeout_ms, 0, NULL);
 }
 
 /* Selected original Local Result Store only. Its existing Store Owner retains
@@ -1510,30 +1513,34 @@ void *actql_native_sqlite_initialize_owned_database(
  * Select before any schema/WAL access, without changing generic open defaults. */
 void *actql_native_sqlite_open_local_store_database(
   actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
-  int64_t max_body_bytes
+  int64_t max_body_bytes,
+  int32_t busy_timeout_ms
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 0, 0, 0, true, 0, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 0, 0, 0, true, busy_timeout_ms, 0, NULL);
 }
 
 void *actql_native_sqlite_open_existing_local_store_database(
   actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
-  int64_t max_body_bytes
+  int64_t max_body_bytes,
+  int32_t busy_timeout_ms
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, true, 0, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, true, busy_timeout_ms, 0, NULL);
 }
 
 void *actql_native_sqlite_open_existing_journal_database(
   actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
-  int64_t max_body_bytes
+  int64_t max_body_bytes,
+  int32_t busy_timeout_ms
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, true, 0, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, true, busy_timeout_ms, 0, NULL);
 }
 
 void *actql_native_sqlite_initialize_owned_journal_database(
   actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
-  uint64_t device, uint64_t inode, int64_t max_body_bytes
+  uint64_t device, uint64_t inode, int64_t max_body_bytes,
+  int32_t busy_timeout_ms
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 2, device, inode, true, 0, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 2, device, inode, true, busy_timeout_ms, 0, NULL);
 }
 
 /* Physical preparation for the canonical Journal owner. Both the retained and
@@ -1542,11 +1549,11 @@ void *actql_native_sqlite_initialize_owned_journal_database(
 MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_owned_shared_journal(
     actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
     uint64_t device, uint64_t inode, int64_t max_body_bytes, int64_t shared_wal_bytes,
-    int32_t existing) {
+    int32_t existing, int32_t busy_timeout_ms) {
   if (shared_wal_bytes <= 0 || shared_wal_bytes > INT_MAX ||
       (existing != 0 && existing != 1)) return NULL;
   return actql_open_database(library, path, length, max_body_bytes, existing == 1 ? 1 : 2,
-    device, inode, false, shared_wal_bytes, NULL);
+    device, inode, false, busy_timeout_ms, shared_wal_bytes, NULL);
 }
 
 /* Same original one-shot binding before the first Database acquisition. A
@@ -1554,7 +1561,7 @@ MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_owned_shared_journal(
 static void *actql_open_original_database(
   actql_native_sqlite_library *library, actql_native_store_operation *original,
   moonbit_bytes_t path, int32_t length, int64_t max_body_bytes, int32_t existing,
-  bool journal_exclusive,
+  bool journal_exclusive, int32_t busy_timeout_ms,
   uint64_t device, uint64_t inode, int64_t shared_wal_bytes
 ) {
   if (!actql_store_operation_thread(original) || original->library != library ||
@@ -1565,7 +1572,7 @@ static void *actql_open_original_database(
   if (actql_store_operation_enter_sql(original, 0) != 0) return NULL;
   const int mode = !existing && shared_wal_bytes > 0 ? 2 : existing;
   void *database = actql_open_database(library, path, length, max_body_bytes,
-    mode, device, inode, journal_exclusive, shared_wal_bytes, original);
+    mode, device, inode, journal_exclusive, busy_timeout_ms, shared_wal_bytes, original);
   /* Keep SQL entered until the typed caller has captured this exact ready or
    * failed-open reply and diagnostic. Its explicit finish then returns Read. */
   return database;
@@ -1573,10 +1580,11 @@ static void *actql_open_original_database(
 
 MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_original_store_database(
   actql_native_sqlite_library *library, actql_native_store_operation *original,
-  moonbit_bytes_t path, int32_t length, int64_t max_body_bytes, int32_t existing
+  moonbit_bytes_t path, int32_t length, int64_t max_body_bytes, int32_t existing,
+  int32_t busy_timeout_ms
 ) {
   return actql_open_original_database(library, original, path, length,
-    max_body_bytes, existing, true, 0, 0, 0);
+    max_body_bytes, existing, true, busy_timeout_ms, 0, 0, 0);
 }
 
 /* The fixed Remote coordinator retains its own original physical scope. This
@@ -1584,10 +1592,11 @@ MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_original_store_database(
  * Host/business supplier and grants no scope merely from a path or label. */
 MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_original_remote_database(
   actql_native_sqlite_library *library, actql_native_store_operation *original,
-  moonbit_bytes_t path, int32_t length, int64_t max_body_bytes, int32_t existing
+  moonbit_bytes_t path, int32_t length, int64_t max_body_bytes, int32_t existing,
+  int32_t busy_timeout_ms
 ) {
   return actql_open_original_database(library, original, path, length,
-    max_body_bytes, existing, false, 0, 0, 0);
+    max_body_bytes, existing, false, busy_timeout_ms, 0, 0, 0);
 }
 
 MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_database_acquired(
@@ -1682,226 +1691,7 @@ moonbit_bytes_t actql_native_sqlite_database_error(
   return actql_copy_diagnostic(database->error, database->diagnostic_ceiling);
 }
 
-static int32_t actql_database_read(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes,
-  int32_t namespace_length,
-  moonbit_bytes_t key,
-  int32_t key_length,
-  int64_t caller_body_limit,
-  int exact_extent, int64_t expected_revision, int64_t expected_bytes
-) {
-  if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  bool reusable = !exact_extent && database->library->reset != NULL &&
-    database->library->clear_bindings != NULL;
-  if (reusable && database->record_read_in_use) {
-    actql_replace_error_for(database->library, &database->error,
-      database->diagnostic_ceiling, "journal read statement is already in use");
-    return -1;
-  }
-  actql_clear_result(database);
-  sqlite3_stmt *statement = reusable ? database->record_read_statement : NULL;
-  int code = SQLITE_OK;
-  if (statement == NULL) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
-      database->database,
-      exact_extent ?
-        "SELECT revision, body, typeof(body) = 'blob' FROM actql_records WHERE namespace = ?1 AND record_key = ?2" :
-        "SELECT revision, body FROM actql_records WHERE namespace = ?1 AND record_key = ?2",
-      -1,
-      &statement,
-      NULL
-    );
-  }
-  if (code != SQLITE_OK) {
-    actql_database_error(database, "prepare journal read failed");
-    if (statement != NULL) database->library->finalize(statement);
-    return actql_operation_code(code);
-  }
-  if (reusable) {
-    database->record_read_statement = statement;
-    database->record_read_in_use = true;
-  }
-  int32_t result = actql_bind_key(
-    database,
-    statement,
-    1,
-    namespace_bytes,
-    namespace_length,
-    2,
-    key,
-    key_length
-  );
-  if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
-    if (code == SQLITE_DONE) {
-      result = 1;
-    } else if (code != SQLITE_ROW) {
-      actql_database_error(database, "read journal record failed");
-      result = actql_operation_code(code);
-    } else {
-      int length = database->library->column_bytes(statement, 1);
-      sqlite3_int64 revision = database->library->column_int64(statement, 0);
-      if (revision < 0 || length < 0 || (!exact_extent && length > database->max_body_bytes) ||
-          length > INT32_MAX) {
-        actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling, "invalid stored journal record");
-        result = -1;
-      } else if (exact_extent &&
-          (revision != expected_revision || length != expected_bytes ||
-           database->library->column_int64(statement, 2) != 1)) {
-        result = 2;
-      } else if (caller_body_limit >= 0 && length > caller_body_limit) {
-        result = 4;
-      } else {
-        const void *body = database->library->column_blob(statement, 1);
-        unsigned char *copy = length == 0 ? NULL : actql_adapter_allocate(database->library, (size_t)length);
-        if (length > 0 && copy == NULL) {
-          actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling, "journal body allocation failed");
-          result = -1;
-        } else {
-          if (length > 0) memcpy(copy, body, (size_t)length);
-          database->result_body = copy;
-          database->result_body_length = length;
-          database->result_revision = (int64_t)revision;
-        }
-      }
-    }
-  }
-  int finalize_code;
-  if (reusable) {
-    /* reset does not clear bindings; both are checked, even after a missing,
-     * refused or failed row. No prior key/body/snapshot survives this use. */
-    int reset_code = database->library->reset(statement);
-    int clear_code = database->library->clear_bindings(statement);
-    database->record_read_in_use = false;
-    finalize_code = reset_code != SQLITE_OK ? reset_code : clear_code;
-    if (finalize_code != SQLITE_OK) {
-      database->record_read_statement = NULL;
-      database->library->finalize(statement);
-    }
-  } else {
-    finalize_code = database->library->finalize(statement);
-  }
-  if ((result == 0 || (reusable && result == 1)) && finalize_code != SQLITE_OK) {
-    actql_database_error(database, reusable ? "reset journal read failed" : "finalize journal read failed");
-    return actql_operation_code(finalize_code);
-  }
-  return result;
-}
-
-// Header lookup does not call column_blob or allocate an adapter/Moon body
-// copy. The original database's body ceiling and row validation still apply.
-static int32_t actql_database_read_header(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length, int observed_extent
-) {
-  if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  actql_clear_result(database);
-  sqlite3_stmt *statement = NULL;
-  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(database->database,
-    "SELECT revision, length(body), typeof(body) = 'blob' FROM actql_records "
-    "WHERE namespace = ?1 AND record_key = ?2", -1, &statement, NULL);
-  if (code != SQLITE_OK) {
-    actql_database_error(database, "prepare journal header failed");
-    return actql_operation_code(code);
-  }
-  int32_t result = actql_bind_key(database, statement, 1, namespace_bytes,
-    namespace_length, 2, key, key_length);
-  int64_t revision = 0, length = 0;
-  if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
-    if (code == SQLITE_DONE) result = 1;
-    else if (code != SQLITE_ROW) {
-      actql_database_error(database, "read journal header failed");
-      result = actql_operation_code(code);
-    } else {
-      revision = (int64_t)database->library->column_int64(statement, 0);
-      length = (int64_t)database->library->column_int64(statement, 1);
-      int64_t blob = (int64_t)database->library->column_int64(statement, 2);
-      if (revision < 0 || length < 0 || (!observed_extent && length > database->max_body_bytes) ||
-          length > INT32_MAX || blob != 1) {
-        actql_replace_error_for(database->library, &database->error,
-          database->diagnostic_ceiling, "invalid stored journal header");
-        result = -1;
-      }
-    }
-  }
-  int finalized = database->library->finalize(statement);
-  if (finalized != SQLITE_OK) {
-    actql_database_error(database, "finalize journal header failed");
-    return actql_operation_code(finalized);
-  }
-  if (result == 0) {
-    database->result_revision = revision;
-    database->result_header_body_bytes = length;
-  }
-  return result;
-}
-
-int32_t actql_native_sqlite_database_read_header(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length
-) {
-  return actql_database_read_header(database, namespace_bytes, namespace_length, key, key_length, 0);
-}
-
-// Metadata only: no body copy, reservation or read permission.
-int32_t actql_native_sqlite_database_observe_body_extent(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length
-) {
-  return actql_database_read_header(database, namespace_bytes, namespace_length, key, key_length, 1);
-}
-
-int64_t actql_native_sqlite_database_result_header_body_bytes(
-  actql_native_sqlite_database *database
-) {
-  return database == NULL || !actql_library_current(database->library) ? 0 : database->result_header_body_bytes;
-}
-
-int32_t actql_native_sqlite_database_read(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes,
-  int32_t namespace_length,
-  moonbit_bytes_t key,
-  int32_t key_length
-) {
-  return actql_database_read(database, namespace_bytes, namespace_length,
-    key, key_length, -1, 0, 0, 0);
-}
-
-// A caller ceiling is only a physical copy bound, never a reservation or permit.
-int32_t actql_native_sqlite_database_read_with_body_limit(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes,
-  int32_t namespace_length,
-  moonbit_bytes_t key,
-  int32_t key_length,
-  int64_t max_body_bytes
-) {
-  if (max_body_bytes < 0) return 4;
-  return actql_database_read(database, namespace_bytes, namespace_length,
-    key, key_length, max_body_bytes, 0, 0, 0);
-}
-
-
-// Copy only the SAME observed revision/type/extent. The caller must have
-// acquired its actual Read/SQLite backing before entering this operation.
-int32_t actql_native_sqlite_database_read_exact_body_extent(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length,
-  int64_t revision, int64_t body_bytes
-) {
-  if (revision < 0 || body_bytes < 0 || body_bytes > INT32_MAX) return 4;
-  return actql_database_read(database, namespace_bytes, namespace_length,
-    key, key_length, body_bytes, 1, revision, body_bytes);
-}
-
-#include "record_scan.inc"
+#include "record_read_cursor.inc"
 
 /* This physical observation covers DML through routed transactions and
  * direct entry points, including statements whose triggers change rows. Saturation disables reuse.
@@ -1911,277 +1701,7 @@ static int actql_step_journal_write(actql_native_sqlite_database *database, sqli
   return ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
 }
 
-static int32_t actql_database_insert(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes,
-  int32_t namespace_length,
-  moonbit_bytes_t key,
-  int32_t key_length,
-  moonbit_bytes_t body,
-  int32_t body_length,
-  int64_t body_extent
-) {
-  if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  if (database->lookup_generation != 0) return -1;
-  actql_clear_result(database);
-  if (body_length < 0 || (int64_t)body_length >
-      (body_extent < 0 ? database->max_body_bytes : body_extent)) {
-    return 4;
-  }
-  sqlite3_stmt *statement = NULL;
-  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
-    database->database,
-    "INSERT INTO actql_records(namespace, record_key, revision, body) "
-    "VALUES(?1, ?2, 0, ?3)",
-    -1,
-    &statement,
-    NULL
-  );
-  if (code != SQLITE_OK) {
-    actql_database_error(database, "prepare journal insert failed");
-    return actql_operation_code(code);
-  }
-  int32_t result = actql_bind_key(
-    database,
-    statement,
-    1,
-    namespace_bytes,
-    namespace_length,
-    2,
-    key,
-    key_length
-  );
-  if (result == 0) {
-    code = database->library->bind_blob(
-      statement,
-      3,
-      body,
-      body_length,
-      SQLITE_TRANSIENT
-    );
-    if (code != SQLITE_OK) {
-      actql_database_error(database, "bind journal body failed");
-      result = actql_operation_code(code);
-    }
-  }
-  int fault = 0;
-  if (result == 0 && database->test_index_insert_reply != 0 &&
-      namespace_length == sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_PUBLICATION_INDEX) - 1 &&
-      memcmp(namespace_bytes, ACTQL_LOCAL_SQLITE_NAMESPACE_PUBLICATION_INDEX, sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_PUBLICATION_INDEX) - 1) == 0) {
-    fault = database->test_index_insert_reply;
-    database->test_index_insert_reply = 0;
-  }
-  if (result == 0 && fault != ACTQL_INDEX_REPLY_BEFORE) {
-    code = actql_step_journal_write(database, statement);
-    if ((code & 0xff) == SQLITE_CONSTRAINT) {
-      result = 2;
-    } else if (code != SQLITE_DONE) {
-      actql_database_error(database, "insert journal record failed");
-      result = actql_operation_code(code);
-    } else if (database->library->changes64(database->database) != 1) {
-      actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling,
-        "journal insert did not affect exactly one row");
-      result = -1;
-    } else {
-      database->result_revision = 0;
-    }
-  }
-  int finalize_code = database->library->finalize(statement);
-  if (result == 0 && finalize_code != SQLITE_OK) {
-    actql_database_error(database, "finalize journal insert failed");
-    return actql_operation_code(finalize_code);
-  }
-  if (result == 0 && fault != 0) {
-    actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling,
-      "injected lost journal insert reply");
-    return -1;
-  }
-  return result;
-}
-
-int32_t actql_native_sqlite_database_insert(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length,
-  moonbit_bytes_t body, int32_t body_length
-) {
-  return actql_database_insert(database, namespace_bytes, namespace_length, key, key_length, body, body_length, -1);
-}
-
-// The enclosing caller owns/backed these exact bytes. This grants no capacity,
-// mutates no Database ceiling and acknowledges no transaction COMMIT.
-int32_t actql_native_sqlite_database_insert_with_body_extent(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length,
-  moonbit_bytes_t body, int32_t body_length,
-  int64_t body_extent
-) {
-  if (body_extent < 0 || body_extent != body_length) return 4;
-  return actql_database_insert(database, namespace_bytes, namespace_length, key, key_length, body, body_length, body_extent);
-}
-
-static int32_t actql_database_compare_exchange(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes,
-  int32_t namespace_length,
-  moonbit_bytes_t key,
-  int32_t key_length,
-  int64_t expected_revision,
-  moonbit_bytes_t body,
-  int32_t body_length,
-  int64_t body_extent
-) {
-  if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  if (database->lookup_generation != 0) return -1;
-  actql_clear_result(database);
-  if (body_length < 0 || (int64_t)body_length >
-      (body_extent < 0 ? database->max_body_bytes : body_extent)) {
-    return 4;
-  }
-  if (expected_revision < 0 || expected_revision == INT64_MAX) return 2;
-  sqlite3_stmt *statement = NULL;
-  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
-    database->database,
-    "UPDATE actql_records SET revision = revision + 1, body = ?3 "
-    "WHERE namespace = ?1 AND record_key = ?2 AND revision = ?4",
-    -1,
-    &statement,
-    NULL
-  );
-  if (code != SQLITE_OK) {
-    actql_database_error(database, "prepare journal update failed");
-    return actql_operation_code(code);
-  }
-  int32_t result = actql_bind_key(
-    database,
-    statement,
-    1,
-    namespace_bytes,
-    namespace_length,
-    2,
-    key,
-    key_length
-  );
-  if (result == 0) {
-    code = database->library->bind_blob(
-      statement,
-      3,
-      body,
-      body_length,
-      SQLITE_TRANSIENT
-    );
-    if (code == SQLITE_OK) {
-      code = database->library->bind_int64(
-        statement,
-        4,
-        (sqlite3_int64)expected_revision
-      );
-    }
-    if (code != SQLITE_OK) {
-      actql_database_error(database, "bind journal update failed");
-      result = actql_operation_code(code);
-    }
-  }
-  if (result == 0) {
-    code = actql_step_journal_write(database, statement);
-    if ((code & 0xff) == SQLITE_CONSTRAINT) {
-      result = 2;
-    } else if (code != SQLITE_DONE) {
-      actql_database_error(database, "update journal record failed");
-      result = actql_operation_code(code);
-    } else if (database->library->changes64(database->database) != 1) {
-      result = 2;
-    } else {
-      database->result_revision = expected_revision + 1;
-    }
-  }
-  int finalize_code = database->library->finalize(statement);
-  if (result == 0 && finalize_code != SQLITE_OK) {
-    actql_database_error(database, "finalize journal update failed");
-    return actql_operation_code(finalize_code);
-  }
-  return result;
-}
-
-int32_t actql_native_sqlite_database_compare_exchange(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length,
-  int64_t expected_revision,
-  moonbit_bytes_t body, int32_t body_length
-) {
-  return actql_database_compare_exchange(database, namespace_bytes, namespace_length, key, key_length, expected_revision, body, body_length, -1);
-}
-
-// The enclosing caller owns/backed these exact bytes. This grants no capacity,
-// mutates no Database ceiling and acknowledges no transaction COMMIT.
-int32_t actql_native_sqlite_database_compare_exchange_with_body_extent(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length,
-  int64_t expected_revision,
-  moonbit_bytes_t body, int32_t body_length,
-  int64_t body_extent
-) {
-  if (body_extent < 0 || body_extent != body_length) return 4;
-  return actql_database_compare_exchange(database, namespace_bytes, namespace_length, key, key_length, expected_revision, body, body_length, body_extent);
-}
-
-// Exact retirement only: the caller owns an active transaction and must
-// separately confirm commit/readback before settling its original reservation.
-int32_t actql_native_sqlite_database_remove_exact(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length,
-  int64_t expected_revision, moonbit_bytes_t body, int32_t body_length
-) {
-  if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  if (database->lookup_generation != 0) return -1;
-  actql_clear_result(database);
-  if (database->transaction_fenced ||
-      database->library->get_autocommit(database->database)) {
-    actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling, "exact retirement requires an unfenced transaction");
-    return 4;
-  }
-  if (body_length < 0 || (int64_t)body_length > database->max_body_bytes) return 4;
-  if (expected_revision < 0) return 2;
-  sqlite3_stmt *statement = NULL;
-  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(database->database,
-    "DELETE FROM actql_records WHERE namespace = ?1 AND record_key = ?2 "
-    "AND revision = ?3 AND body = ?4", -1, &statement, NULL);
-  if (code != SQLITE_OK) {
-    actql_database_error(database, "prepare exact journal retirement failed");
-    return actql_operation_code(code);
-  }
-  int32_t result = actql_bind_key(database, statement, 1,
-    namespace_bytes, namespace_length, 2, key, key_length);
-  if (result == 0) {
-    code = database->library->bind_int64(statement, 3, expected_revision);
-    if (code == SQLITE_OK) {
-      code = database->library->bind_blob(statement, 4, body, body_length, SQLITE_TRANSIENT);
-    }
-    if (code != SQLITE_OK) {
-      actql_database_error(database, "bind exact journal retirement failed");
-      result = actql_operation_code(code);
-    }
-  }
-  if (result == 0) {
-    code = actql_step_journal_write(database, statement);
-    if (code != SQLITE_DONE) {
-      actql_database_error(database, "exact journal retirement failed");
-      result = actql_operation_code(code);
-    } else if (database->library->changes64(database->database) != 1) {
-      result = 2;
-    }
-  }
-  int finalized = database->library->finalize(statement);
-  if (result == 0 && finalized != SQLITE_OK) {
-    actql_database_error(database, "finalize exact journal retirement failed");
-    result = actql_operation_code(finalized);
-  }
-  return result;
-}
+#include "record_write.inc"
 
 // Test-only physical custody-loss injection. Production exact retirement
 // requires its original transaction/revision/body and cannot repair issuance.

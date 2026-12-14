@@ -176,6 +176,73 @@ test "usage None carrier reserves its structural reference before construction e
 }
 
 ///|
+test "installed Model publication refuses a short parent after the original call settles" {
+  // The installed Run contributes 1,000,000 bytes on each axis. Its existing
+  // optional publication carrier owns one additional 8-byte reference.
+  let payload_bytes = 1000000L
+  let required = payload_bytes + 8L
+  for
+    (retained, execution) in [
+      (required, required),
+      (required - 1L, required),
+      (required, required - 1L),
+      (payload_bytes - 1L, required),
+      (required, payload_bytes - 1L),
+    ] {
+    let completed_calls = Ref(0)
+    let (active, ledger, _) = original_observation_test_start(
+      provider=original_funded_start_provider(completed_calls),
+      spare_publication_slot=true,
+    )
+    assert_true(fixture_finish(active) is Complete(_, ..))
+    assert_eq(completed_calls.val, 1)
+    let limits = @resources.ledger_limits(ledger)
+    let used = @resources.ledger_usage(ledger)
+    let occupied = @resources.reserve_capacity(
+      ledger,
+      limits.retained_bytes -
+      used.held_bytes -
+      used.reserved_retention_bytes -
+      retained,
+      limits.execution_bytes - used.reserved_execution_bytes - execution,
+    ).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let result = reserve_original_infer_publication_capacity(
+      active, payload_bytes, payload_bytes,
+    )
+    if retained < required {
+      assert_true(
+        result is Err(Model(@model.Ledger(@resources.RetentionLimit))),
+      )
+    } else if execution < required {
+      assert_true(
+        result is Err(Model(@model.Ledger(@resources.ExecutionLimit))),
+      )
+    } else {
+      let admitted = result.unwrap()
+      assert_eq(
+        @model.original_model_publication_retained_bytes(admitted),
+        required,
+      )
+      assert_eq(
+        @model.original_model_publication_execution_bytes(admitted),
+        required,
+      )
+      assert_true(
+        release_original_infer_publication_capacity(admitted).unwrap(),
+      )
+    }
+    let after = @resources.ledger_usage(ledger)
+    assert_eq(after.reserved_retention_bytes, before.reserved_retention_bytes)
+    assert_eq(after.reserved_execution_bytes, before.reserved_execution_bytes)
+    assert_eq(after.live_reservations, before.live_reservations)
+    assert_eq(completed_calls.val, 1)
+    @resources.settle_capacity(ledger, occupied).unwrap()
+    assert_true(cleanup(active).unwrap())
+  }
+}
+
+///|
 test "usage continuation admission exact and one short precedes its action construction" {
   // Independent one-call census: original Host window 28H/136R/28W;
   // continuation/action/array/items/selection frames yield 42H/181R/56W.

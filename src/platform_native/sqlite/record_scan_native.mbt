@@ -1,56 +1,6 @@
 ///|
-#borrow(database, sql)
-extern "C" fn scan_open_ffi(
-  database : Database,
-  sql : Bytes,
-  length : Int32,
-  reuse : Bool,
-) -> Int32 = "actql_native_sqlite_record_scan_open"
-
-///|
-#borrow(database, bytes)
-extern "C" fn scan_bind_text_ffi(
-  database : Database,
-  slot : Int32,
-  bytes : Bytes,
-  length : Int32,
-) -> Int32 = "actql_native_sqlite_record_scan_bind_text"
-
-///|
 #borrow(database)
-extern "C" fn scan_step_ffi(database : Database) -> Int32 = "actql_native_sqlite_record_scan_step"
-
-///|
-#borrow(database)
-extern "C" fn scan_integer_ffi(database : Database, column : Int32) -> Int64 = "actql_native_sqlite_record_scan_integer"
-
-///|
-#borrow(database)
-extern "C" fn scan_extent_ffi(database : Database, column : Int32) -> Int32 = "actql_native_sqlite_record_scan_extent"
-
-///|
-#borrow(database)
-extern "C" fn scan_body_limit_ffi(database : Database) -> Int64 = "actql_native_sqlite_record_scan_body_limit"
-
-///|
-#borrow(database)
-extern "C" fn scan_test_refusal_ffi(database : Database) -> Bool = "actql_native_sqlite_record_scan_test_refusal"
-
-///|
-#borrow(database)
-extern "C" fn scan_copy_ffi(
-  database : Database,
-  key_length : Int32,
-  body_length : Int32,
-) -> Int32 = "actql_native_sqlite_record_scan_copy"
-
-///|
-#borrow(database)
-extern "C" fn scan_cached_ffi(database : Database) -> Bool = "actql_native_sqlite_record_scan_cached"
-
-///|
-#borrow(database)
-extern "C" fn scan_finish_ffi(database : Database) -> Int32 = "actql_native_sqlite_record_scan_finish"
+extern "C" fn scan_test_refusal_ffi(database : Database) -> Bool = "actql_native_sqlite_record_cursor_test_refusal"
 
 ///|
 fn Database::scan_row(
@@ -60,59 +10,36 @@ fn Database::scan_row(
   expected_key : Bytes?,
   selection : @batch.Scan,
 ) -> Result[NativeJournalHeader, NativeSqliteIssue] {
-  for slot, bytes in [scope, after_key] {
-    let code = scan_bind_text_ffi(self, slot + 1, bytes, bytes.length())
-    if code != 0 {
-      return Err(operation_issue(self, code))
-    }
+  let binds = match expected_key {
+    Some(key) => [scope, after_key, key]
+    None => [scope, after_key]
   }
-  if expected_key is Some(key) {
-    let code = scan_bind_text_ffi(self, 3, key, key.length())
-    if code != 0 {
-      return Err(operation_issue(self, code))
-    }
-  }
-  let step = scan_step_ffi(self)
-  if step != 0 {
-    return Err(operation_issue(self, step))
+  match self.read_cursor_row(binds) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let observe = selection.observes_only()
-  let key_bytes = scan_extent_ffi(self, 0)
-  let header : NativeJournalHeader = {
-    revision: scan_integer_ffi(self, 1),
-    body_bytes: if observe {
-      scan_integer_ffi(self, 2)
-    } else {
-      scan_extent_ffi(self, 2).to_int64()
-    },
-  }
+  let key_bytes = cursor_extent_ffi(self, 0)
+  let header = self.cursor_header(1, observe)
   match
     selection.validate_row(
-      scan_body_limit_ffi(self),
+      cursor_body_limit_ffi(self),
       key_bytes,
       header.revision,
       header.body_bytes,
-      scan_integer_ffi(self, 3) == 1L,
-      expected_key is None || scan_integer_ffi(self, 4) == 1L,
+      cursor_integer_ffi(self, 3) == 1L,
+      expected_key is None || cursor_integer_ffi(self, 4) == 1L,
     ) {
     Ok(_) => ()
-    Err(@batch.InvalidScanRecord) => {
-      let message = "invalid stored journal record"
-      return Err(
-        Physical(
-          match self.diagnostic_ceiling() {
-            Some(limit) if message.length() > limit => decode_diagnostic(b"")
-            _ => message
-          },
-        ),
-      )
-    }
+    Err(@batch.InvalidScanRecord) =>
+      return Err(self.invalid_cursor_record("invalid stored journal record"))
     Err(@batch.ScanOriginalChanged) => return Err(Collision)
     Err(@batch.ScanBodyTooLarge) => return Err(BodyTooLarge)
   }
-  let code = scan_copy_ffi(
+  let code = cursor_copy_ffi(
     self,
     key_bytes,
+    2,
     if observe {
       -1
     } else {
@@ -148,20 +75,10 @@ fn Database::scan_record(
     scan_test_refusal_ffi(self) {
     return Err(operation_issue(self, -1))
   }
-  let selection = scan.select(scope)
-  let sql = @utf8.encode(selection.sql)
-  let setup = scan_open_ffi(self, sql, sql.length(), selection.reuse)
-  if setup != 0 {
-    return Err(operation_issue(self, setup))
-  }
-  let observed = self.scan_row(namespace_name, after, expected_key, scan)
-  let cached = scan_cached_ffi(self)
-  let finished = scan_finish_ffi(self)
-  if finished != 0 &&
-    (observed is Ok(_) || (cached && observed is Err(NotFound))) {
-    return Err(operation_issue(self, finished))
-  }
-  let header = match observed {
+  let header = match
+    self.with_record_cursor(scan.select(scope), ScanCursor, false, () => {
+      self.scan_row(namespace_name, after, expected_key, scan)
+    }) {
     Ok(header) => header
     Err(issue) => return Err(issue)
   }

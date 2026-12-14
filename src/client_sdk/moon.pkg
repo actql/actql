@@ -3,6 +3,7 @@ supported_targets = "+js+wasm+native"
 import {
   "actql/actql/run_publication" @publication,
   "actql/actql/client_wire_policy" @wire_policy,
+  "actql/actql/connector_io" @http,
 }
 
 import {

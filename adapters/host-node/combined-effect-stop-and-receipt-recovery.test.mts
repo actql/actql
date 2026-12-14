@@ -36,6 +36,32 @@ const {approveHeldSet, readComputeEffectInstallation, waitFor} =
 const {effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-effect.fixture.mjs');
 hooks.deregister();
 
+test('Effect publication keeps Store exceptions and issues no receipt while waiting', async () => {
+  const {clientCompleteEffectRunPublication: complete} =
+    await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+  const waiting = Object.freeze({status: 'waiting', dispatched: 0});
+  const progress = Object.freeze({status: 'interrupted', dispatched: 0});
+  const receipt = Object.freeze({receipt: 'original'});
+  const issue = async () => receipt;
+  assert.deepEqual(await complete(waiting,
+    () => assert.fail('Issued a receipt before the Effect finished'),
+    () => assert.fail('Published before the Effect finished')), {status: 'waiting', progress: waiting});
+  for (const code of ['EffectfulRunNeedsReconciliation', 'EffectfulRunFailed', 'StoreFailure']) {
+    const failure = Object.assign(new Error(code), {code});
+    await assert.rejects(complete(progress, issue, async issued => {
+      assert.equal(issued, receipt);
+      throw failure;
+    }), (cause: unknown) => cause === failure);
+    await assert.rejects(complete(progress, async () => { throw failure; },
+      () => assert.fail('Published after receipt issuance failed')),
+    (cause: unknown) => cause === failure);
+  }
+
+  const otherFailure = new Error('Original publication failure');
+  await assert.rejects(complete(progress, issue, () => { throw otherFailure; }),
+    (cause: unknown) => cause === otherFailure);
+});
+
 type Setup = Awaited<ReturnType<typeof readComputeEffectInstallation>>;
 const firstId = 'a00000000000001';
 const secondId = 'a00000000000002';
@@ -55,6 +81,37 @@ function retainedEffectEvidence(setup: Setup) {
       WHERE namespace IN ('client_effect_ledger_entries', 'client_effect_custody',
         'client_effect_response_meta', 'client_effect_response_bytes', 'client_effect_row_receipt')
       ORDER BY namespace, record_key`).all();
+  } finally {journal.close();}
+}
+
+function effectPublicationIndex(journal: DatabaseSync, ref: RunReference) {
+  return journal.prepare(`SELECT revision, body FROM actql_records WHERE namespace = 'public_index'
+    AND json_extract(CAST(body AS TEXT), '$[1][1]') = ?
+    AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`)
+    .all(ref.authorityScopeCid, ref.runDefinitionCid);
+}
+
+function publishedEffectEvidence(setup: Setup, ref: RunReference) {
+  const journal = new DatabaseSync(journalPath(setup), {readOnly: true});
+  try {
+    const rows = effectPublicationIndex(journal, ref);
+    assert.equal(rows.length, 1);
+    const [, [, , , indexCid], receiptCid] = JSON.parse(Buffer.from(rows[0]!.body as Uint8Array).toString('utf8'));
+    const contract = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?");
+    const load = (cid: string) => {
+      const row = contract.get(cid);
+      assert.ok(row?.body instanceof Uint8Array, `missing published contract ${cid}`);
+      return JSON.parse(Buffer.from(row.body).toString('utf8'));
+    };
+    const index = load(indexCid), receipt = load(receiptCid);
+    assert.equal(index.run_definition_cid, ref.runDefinitionCid);
+    assert.equal(index.run_receipt_cid, receiptCid);
+    assert.match(receipt.effect_set_apply_receipt_cid, /^sha256:[0-9a-f]{64}$/u);
+    const outcomes = journal.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_effect_row_receipt'
+      AND json_extract(CAST(body AS TEXT), '$.effect_preview_cid') = ?`).all(receipt.effect_preview_cid)
+      .map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')));
+    assert.deepEqual(outcomes.map(outcome => outcome.typed_outcome.state), ['applied']);
+    return {rows, receipt, outcomes};
   } finally {journal.close();}
 }
 
@@ -121,6 +178,7 @@ test('a failed Effect stop write retries the original receipt without sending th
   const original = rejected[0];
   assert.ok(proofs.every(proof => proof === original), 'all attempts use the same physical stop receipt');
   assert.equal(setup.org.seen.length, before, 'cleanup does not reacquire or send provider work');
+  const publication = publishedEffectEvidence(setup, ref);
   const reopened = await setup.openHost();
   const run = await (await reopened.as('owner-token')).attach(ref);
   assert.deepEqual(run.ref, ref);
@@ -128,6 +186,8 @@ test('a failed Effect stop write retries the original receipt without sending th
   assert.equal(done.status, 'succeeded');
   assert.equal(done.control?.physical_stop, 'confirmed');
   assert.deepEqual(await run.result('answer').all(), [{id: firstId}]);
+  assert.deepEqual(publishedEffectEvidence(setup, ref), publication,
+    'reopening returns the same committed index and Effect Set receipt');
   assert.equal(setup.writes().length, 1);
   await reopened.close();
 });
@@ -174,6 +234,9 @@ test('two Effect evidence read failures retain the original uncertainty without 
   const assertRetained = async () => {
     assert.deepEqual(await setup.heldObjects(), custody);
     assert.deepEqual(retainedEffectEvidence(setup), evidence);
+    const journal = new DatabaseSync(journalPath(setup), {readOnly: true});
+    try {assert.deepEqual(effectPublicationIndex(journal, ref), []);}
+    finally {journal.close();}
     assert.equal(setup.writes().length, 2);
   };
   for (let attempt = 1; attempt <= 2; attempt++) {

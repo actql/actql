@@ -91,6 +91,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const strategyHostRecordManagedFailureCleanupRefreshed: FailureProgress['strategyHostRecordManagedFailureCleanupRefreshed'];
   export const clientProgramCheckEnvironment: CheckEnvironment['clientProgramCheckEnvironment'];
   export function clientNodeOwnerObservationControl(): import('../../adapters/host-node/client-owner-observations.mjs').OwnerObservationControl;
+  export const clientCompleteEffectRunPublication: import('../../adapters/host-node/effect-run-completion.mjs').NodeEffectRunPublication;
   export const clientNodeInspectRun: import('../../adapters/host-node/client-run-inspect.mjs').NodeInspectRun;
   export const clientNodeReadRunPlan: import('../../adapters/host-common/runtime-run-plan-control.mjs').NodeRunPlan;
   export const clientNodeAttachRun: import('../../adapters/host-node/client-run-attach.mjs').NodeRunAttach;
@@ -305,6 +306,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     text_time: boolean, veca: boolean, rela: boolean, sga: boolean, tea: boolean, calendar: boolean, text_rank:
     boolean, numeric_profile_cid: string, graph_law_cid: string): unknown;
   export function clientProgramSerializationCapacityBytes(capacity: unknown): [bigint, bigint];
+  export function clientProgramInstalledSerializationOutputCeilings(): Readonly<{_0: number; _1: number}>;
   type SerializationOccurrence = Readonly<{_0: number; _1: number}>;
   export function clientProgramSerializationOccurrences(owner: unknown): SerializationOccurrence[];
   export function clientProgramEffectSerializationOccurrences(owner: unknown): SerializationOccurrence[];

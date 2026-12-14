@@ -14,7 +14,7 @@ import {httpsCredentialDefaultRequestBytes, operationFor} from './https-credenti
 
 import type {ClientRequest} from 'node:http';
 import type {RequestOptions} from 'node:https';
-import {credentialHttpAdmission, type remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
+import {credentialHttpAdmission, credentialHttpResponseLimits, type remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
 import type {createInstallationPreparationMetadata} from '../host-common/installation-preparation-metadata.mjs';
 import type {openSqliteCredentialJournal} from './sqlite-credential-journal.mjs';
 import type {CredentialHttpOutcome} from '../host-common/remote-credential-control.mjs';
@@ -679,6 +679,7 @@ export async function exchangeHttpsCredentialAuthentication({binding, material,
       fail('ForeignRemoteCredentialAuthenticationScope');
     }
     const reader = authenticationTokenReader(registration, state.maxSecretBytes);
+    const responseLimits = credentialHttpResponseLimits(credentialHttpAdmission(control));
     const selectedScope = Object.freeze({...authScope});
     if (selectedScope.resourceOrigin !== 'https://oauth2.googleapis.com' ||
         !text(selectedScope.operation) || selectedScope.operation === original.parentScope.operation ||
@@ -729,7 +730,7 @@ export async function exchangeHttpsCredentialAuthentication({binding, material,
     const response = await receive({hostname: 'oauth2.googleapis.com', path: '/token',
       method: 'POST', body, bodyMediaType: 'application/x-www-form-urlencoded',
       requestBytes: body.byteLength, authenticationForm: true, headers: [],
-      ca, cert, key, signal, maxResponseBytes: reader.maxBytes, binding: state}, fail);
+      ca, cert, key, signal, maxResponseBytes: reader.maxBytes, responseLimits, binding: state}, fail);
     // Observe the original current authority after the actual response/socket
     // await and before exposing any use of the private token.
     await currentBeforeSend();
@@ -927,6 +928,7 @@ async function callCredentialResource({
   }
   const selectedScope = metadata ? (control as MetadataControl).scopeFields(scope) : scope as RunScope;
   const admission = credentialHttpAdmission(control);
+  const responseLimits = credentialHttpResponseLimits(admission);
   const operation = operationFor(operations, selectedScope, maxRequestBytes, text, fail, admission);
   if (metadata && (typeof currentBeforeSend !== 'function' ||
       (selectedScope as Readonly<Record<string, unknown>>).requestMethod !== 'GET' || operation.method !== 'GET' ||
@@ -1035,6 +1037,7 @@ async function callCredentialResource({
       key,
       signal,
       maxResponseBytes,
+      responseLimits,
       binding,
       retainRunResponseOriginal,
       observeResponseBytes,

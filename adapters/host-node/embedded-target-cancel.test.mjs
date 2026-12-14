@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {tmpdir, userInfo} from 'node:os';
@@ -11,11 +12,20 @@ import test from 'node:test';
 import {canonicalJson} from './local-account-config.mjs';
 
 const embeddedUrl = new URL('./embedded-local.mjs', import.meta.url).href;
-test('approved unentered target cancellation survives full installed Host restart without provider I/O', {timeout: 60000}, async t => {
+const requestIdUrl = new URL('./fixtures/submitted-request-id.mjs', import.meta.url).href;
+test('approved unentered target cancellation survives full installed Host restart without provider I/O',
+  {timeout: 60000}, t => targetCancellation(t, 'unentered'));
+for (const cancellation of ['run', 'request']) {
+  test(`public ${cancellation} cancellation stops a claimed Target before Effect dispatch`,
+    {timeout: 60000}, t => targetCancellation(t, cancellation));
+}
+
+async function targetCancellation(t, cancellation) {
 const root = await mkdtemp(join(tmpdir(), 'actql-target-cancel-'));
 t.after(() => rm(root, {recursive: true, force: true}));
 const orgId = '00D000000000001EAA';
 const token = 'target-cancel-test-only-token';
+let holdTargetRead = false;
 function runChild(script, env, args = [], expectedExit = 0) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [script, ...args], {cwd: root, env});
@@ -52,6 +62,10 @@ const server = await (async () => {
       response.writeHead(200, {'content-type': 'application/json'});
       response.end(JSON.stringify(value));
     };
+    if (holdTargetRead && request.method === 'GET') {
+      writeFileSync(join(root, 'target-read-entered'), request.url);
+      return; // The Host closes this physical request when it cancels.
+    }
     // Test_Record__c is read and written; Other_Record__c, of the same
     // shape, is the second Resource of an Effect Set.
     const described = ['Test_Record__c', 'Other_Record__c'].find(name =>
@@ -72,7 +86,7 @@ const server = await (async () => {
   });
   await new Promise(resolve => https.listen(0, '127.0.0.1', resolve));
   return {seen, origin: `https://127.0.0.1:${https.address().port}`,
-    close: () => new Promise(resolve => https.close(resolve))};
+    close: () => new Promise(resolve => { https.close(resolve); https.closeAllConnections(); })};
 })();
 
 t.after(() => server.close());
@@ -164,18 +178,20 @@ console.log('published');
         ? {...entry, outcome: 'allow'} : entry)})}));
   assert.equal((await runChild('publish.mjs', environment)).trim(), 'published');
   await writeFile(join(root, 'effect.json'), JSON.stringify(effectProfile));
-  const before = server.seen.length;
   await writeFile(join(root, 'run.mjs'), `
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
-import {readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {join} from 'node:path';
 import {connectEmbeddedLocal} from ${JSON.stringify(embeddedUrl)};
+import {submittedReferenceId} from ${JSON.stringify(requestIdUrl)};
 const authorization = JSON.parse(readFileSync('authorization.json', 'utf8'));
-authorization.resumeAfterAnswer = false;
+const [, , step, cancellation] = process.argv;
+authorization.resumeAfterAnswer = step === 'cancel' && cancellation !== 'unentered';
 const client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
   installation: {directory: process.env.ACTQL_LOCAL_STATE_DIR,
     effectProfilePath: process.env.ACTQL_LOCAL_EFFECT_PROFILE, authorization}});
-const step = process.argv[2];
 const waitFor = async predicate => {
   for (let i = 0; i < 200; i++) {
     const result = await predicate();
@@ -224,17 +240,41 @@ try {
     if (step === 'cancel') {
       const state = await execution.status();
       assert.equal(state.status, 'waiting_checkpoint');
-      const [checkpoint] = (await client.checkpoints()).items;
+      let [checkpoint] = (await client.checkpoints()).items;
       assert.equal(checkpoint.kind, 'read_access');
       assert.ok(checkpoint.checkpointId.endsWith('-target-0'));
       const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
-      const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
-        signer: {keyId: 'reviewer-key', reviewerId: 'reviewer',
-          authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)}});
-      assert.deepEqual(answered.results.map(item => item.status), ['committed']);
-      // Explicit no-auto-resume configuration is the deterministic barrier:
-      // approval is durable, but no physical resume has been dispatched.
-      await execution.cancel();
+      const approve = async checkpoint => {
+        const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+          signer: {keyId: 'reviewer-key', reviewerId: 'reviewer',
+            authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)}});
+        assert.deepEqual(answered.results.map(item => item.status), ['committed']);
+      };
+      await approve(checkpoint);
+      if (cancellation === 'unentered') {
+        // No auto-resume leaves the durable approval without a dispatched read.
+        await execution.cancel();
+      } else {
+        const first = checkpoint;
+        checkpoint = await waitFor(async () => (await client.checkpoints()).items.find(item =>
+          item.kind === 'read_access' && item.checkpointCid !== first.checkpointCid));
+        assert.ok(checkpoint.checkpointId.endsWith('-target-1'));
+        assert.equal(checkpoint.subject.runId, first.subject.runId);
+        await approve(checkpoint);
+        await waitFor(() => existsSync('target-read-entered'));
+        const journal = new DatabaseSync(join(process.env.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'),
+          {readOnly: true});
+        try {
+          const row = journal.prepare("SELECT body FROM actql_records WHERE namespace='client_runs'").get();
+          const saved = JSON.parse(JSON.parse(Buffer.from(row.body)).checkpoint);
+          assert.equal(JSON.parse(saved.checkpoint).checkpoint_cid, checkpoint.checkpointCid);
+          assert.equal(JSON.parse(saved.resume_intent).state, 'claimed');
+        } finally { journal.close(); }
+        const receipt = cancellation === 'run' ? await execution.cancel() :
+          await client.cancelRequest(submittedReferenceId(submissionRef));
+        assert.equal(receipt.kind, 'accepted');
+        assert.deepEqual(cancellation === 'run' ? receipt.cancellation.ref : receipt.ref, ref);
+      }
     } else assert.equal(step, 'recheck');
     const state = await waitFor(async () => {
       const observed = await execution.status();
@@ -242,16 +282,22 @@ try {
       return observed.status === 'cancelled' ? observed : undefined;
     });
     assert.equal(state.status, 'cancelled');
+    if (cancellation !== 'unentered') {
+      assert.equal(state.control.cancellation_requested, true);
+      assert.equal(state.control.physical_stop, 'confirmed');
+    }
     assert.deepEqual(execution.ref, ref);
     console.log('cancelled');
   }
 } finally { await client.close(); }
 `);
   for (const [step, result] of [['submit', 'held'], ['cancel', 'cancelled'], ['recheck', 'cancelled']]) {
-    assert.equal((await runChild('run.mjs', environment, [step])).trim(), result);
-    const calls = server.seen.slice(before);
-    assert.equal(calls.filter(item => item.method === 'GET').length, 0, step + ': target reads');
-    assert.equal(calls.filter(item => item.method === 'PATCH').length, 0, step + ': Effect writes');
-    assert.equal(calls.length, 0, step + ': any provider I/O');
+    holdTargetRead = step === 'cancel' && cancellation !== 'unentered';
+    const start = server.seen.length;
+    assert.equal((await runChild('run.mjs', environment, [step, cancellation])).trim(), result);
+    const calls = server.seen.slice(start);
+    assert.equal(calls.filter(item => item.method === 'GET').length, holdTargetRead ? 1 : 0,
+      step + ': target reads');
+    assert.equal(calls.filter(item => item.method !== 'GET').length, 0, step + ': Effect writes');
   }
-});
+}

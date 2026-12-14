@@ -472,7 +472,9 @@ static void actql_replace_bounded_errno_error(
 }
 
 #define ACTQL_FILESYSTEM_RECLAIM_LINKAGE static
+#define ACTQL_NODE_DIRECTORY_REMOVAL
 #include "../../../../src/platform_native/filesystem/filesystem_reclaim.inc"
+#undef ACTQL_NODE_DIRECTORY_REMOVAL
 
 typedef struct {
   actql_native_filesystem_root root;
@@ -554,7 +556,7 @@ static napi_value local_fs_sync_root(napi_env env, napi_callback_info info) {
   if (!local_fs_reclaim_arguments(env, info, 1, &input))
     return unavailable(env, "LocalFileOriginalChanged");
   errno = 0;
-  int32_t status = actql_native_filesystem_sync_root(&input.root);
+  int32_t status = actql_sync_root(&input.root);
   return local_fs_reclaim_receipt(env, status, errno, NULL);
 }
 /* Inert implementation DATA from this same image, not a Resource or allowance.

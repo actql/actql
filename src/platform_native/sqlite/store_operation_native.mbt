@@ -307,6 +307,7 @@ extern "C" fn open_original_store_database_ffi(
   length : Int32,
   max_body_bytes : Int64,
   existing : Int32,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_open_original_store_database"
 
 ///|
@@ -425,6 +426,7 @@ pub fn Library::open_original_local_store_database_with_custody(
     } else {
       0
     },
+    @batch.NATIVE_BUSY_TIMEOUT_MS,
   )
   capture_original_database_open(original, database)
 }
@@ -470,6 +472,7 @@ extern "C" fn open_original_remote_database_ffi(
   length : Int32,
   max_body_bytes : Int64,
   existing : Int32,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_open_original_remote_database"
 
 ///|
@@ -500,6 +503,7 @@ pub fn Library::open_original_remote_database_with_custody(
       } else {
         0
       },
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
     ),
   )
 }
