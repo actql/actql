@@ -125,16 +125,18 @@ test('private key short, missing and exposed files retain the existing typed ref
 });
 
 test('private key pending original FD close is retained by the actual installed initialization cleanup', async t => {
-  const f = await fixture(t, Buffer.alloc(32, 7));
+  const bytes = Buffer.alloc(32, 7);
+  const f = await fixture(t, bytes);
   let close;
-  let original, closes = 0, reads = 0, allowClose = false, failure;
+  let original, opens = 0, closes = 0, reads = 0, allowClose = false, failure;
   const pending = Object.assign(new Error('OriginalKeyFdClosePending'), {code: 'EIO'});
   t.after(async () => {
     allowClose = true;
     if (failure?.cleanupHandle.status().pending) await failure.cleanupHandle.retry();
     if (original?.fd >= 0) await Reflect.apply(close, original, []);
   });
-  watchKeyOpen(t, f.path, handle => {
+  const restore = watchKeyOpen(t, f.path, handle => {
+    opens++;
     original = handle;
     const read = handle.read;
     close = handle.close;
@@ -157,6 +159,9 @@ test('private key pending original FD close is retained by the actual installed 
   assert.equal(failure.cleanupHandle.status().pending, true);
   assert.equal(closes, 2);
   assert.equal(reads, 2); // 32-byte content and the separate one-byte EOF probe.
+  const saved = join(f.directory, 'original.key');
+  await rename(f.path, saved);
+  await writeFile(f.path, Buffer.alloc(31), {mode: 0o600});
   allowClose = true;
   const retry = failure.cleanupHandle.retry();
   assert.strictEqual(failure.cleanupHandle.retry(), retry);
@@ -165,36 +170,58 @@ test('private key pending original FD close is retained by the actual installed 
   assert.equal(closes, 3);
   await failure.cleanupHandle.retry();
   assert.equal(closes, 3);
+  assert.equal(opens, 1);
   assert.equal(reads, 2); // Cleanup does not reopen or reread the key.
+  restore();
+  await assert.rejects(f.reopen(), {code: 'PrivateEvidenceKeyChanged'});
+  await rename(saved, f.path);
+  const reopened = await f.reopen();
+  assert.deepEqual(reopened, bytes);
+  reopened.fill(0);
 });
 
 test('raced-away key plus frozen read failure never replaces pending FD custody with unavailable', async t => {
   const f = await fixture(t, Buffer.alloc(32, 7));
   let close;
   const primary = Object.freeze(Object.assign(new Error('OriginalKeyReadLost'), {code: 'ENOENT'}));
-  let original, allowClose = false, failure;
+  let original, opens = 0, reads = 0, closes = 0, allowClose = false, failure;
+  const blocked = Object.freeze(new Error('OriginalKeyCloseFailed'));
   t.after(async () => {
     allowClose = true;
     if (failure?.cleanupHandle.status().pending) await failure.cleanupHandle.retry();
     if (original?.fd >= 0) await Reflect.apply(close, original, []);
   });
   watchKeyOpen(t, f.path, handle => {
+    opens++;
     original = handle;
     close = handle.close;
-    handle.read = function() {return Promise.reject(primary);};
+    handle.read = function() {reads++; return Promise.reject(primary);};
     handle.close = function(...args) {
-      if (!allowClose) return Promise.reject(new Error('OriginalKeyCloseFailed'));
+      assert.strictEqual(this, original);
+      closes++;
+      if (!allowClose) return Promise.reject(blocked);
       return Reflect.apply(close, this, args);
     };
   });
   await assert.rejects(f.reopen(), error => {
     failure = error;
     assert.strictEqual(error.cause, primary);
+    assert.strictEqual(error.cleanupError, blocked);
     assert.equal(error.cleanupHandle.status().pending, true);
     assert.notEqual(error.code, 'PrivateEvidenceKeyUnavailable');
     return true;
   });
+  const installed = await retainInstalledHostInitializationFailure(failure, {});
+  assert.strictEqual(installed.primaryFailure, failure);
+  assert.deepEqual(installed.cleanupHandle.status().owners, ['initialization']);
+  assert.equal(closes, 2);
+  await rename(f.path, join(f.directory, 'original.key'));
+  await writeFile(f.path, Buffer.alloc(31), {mode: 0o600});
   allowClose = true;
-  assert.equal((await failure.cleanupHandle.retry()).pending, false);
+  const retry = installed.cleanupHandle.retry();
+  assert.strictEqual(installed.cleanupHandle.retry(), retry);
+  assert.equal((await retry).pending, false);
   assert.equal(original.fd, -1);
+  await installed.cleanupHandle.retry();
+  assert.deepEqual({opens, reads, closes}, {opens: 1, reads: 1, closes: 3});
 });

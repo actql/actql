@@ -3,12 +3,14 @@ import {createServer, request as httpsRequest} from 'node:https';
 import type {ClientRequest, IncomingMessage, OutgoingHttpHeaders, ServerResponse} from 'node:http';
 import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
 import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import type {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
 import type {openSqliteTransferStoreJournal} from './sqlite-transfer-store-journal.mjs';
 
 type Control = ReturnType<typeof remoteTransferControl>;
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type CapturedContent = Awaited<ReturnType<ReturnType<typeof bindCombinedKeyedRawPublication>['capturedContent']>>;
+type Store = Pick<CapturedContent,
+  'createPreparedObjectWriter' | 'inspectPhysicalHolding' | 'commitPhysicalHolding' | 'consumePhysicalHolding'>;
 type Peer = Readonly<{siteKey: string; siteGeneration: number}>;
 type Tls = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>>;
 type ClientOptions = Tls & {

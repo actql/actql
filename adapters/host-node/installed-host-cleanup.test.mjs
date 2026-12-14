@@ -3,7 +3,7 @@ import './embedded-local-lifecycle.test.mjs';
 import './embedded-local-close-public.test.mjs';
 import './installed-host-fenced-close.test.mjs';
 import test from 'node:test';
-import fsPromises, {mkdir, mkdtemp, open, readFile, rm} from 'node:fs/promises';
+import fsPromises, {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {compileFunction} from 'node:vm';
 import {createServer} from 'node:http';
@@ -20,10 +20,8 @@ import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from
 import {createInstalledHostShutdown,
   retainInstalledHostInitializationFailure} from
   './installed-host-cleanup.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from
-  '../store-local/publication-store.mjs';
+import {interceptContentDirectorySync, openCombinedWorkspaceContent} from
+  './fixtures/workspace-combined-content-store.fixture.mjs';
 
 const journalKeys = generateKeyPairSync('ed25519');
 const journalAuthorization = Object.freeze({
@@ -548,17 +546,23 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
       }
       await rm(directory, {recursive: true, force: true});
     });
-    store = await openLocalPublicationStore({directory,
-      storeAuthorityCid: `sha256:${'a'.repeat(64)}`, capacityBytes: 1024 * 1024,
+    store = await openCombinedWorkspaceContent({directory, capacityBytes: 1024 * 1024,
       maxObjectBytes: 65536, maxObjects: 100, maxContractNodes: 4096,
-      maxContractDepth: 64}, createPublicationContractControlFixture());
+      maxContractDepth: 64});
     const wire = '{"answer":{"nullable":false,"type":"string"}}';
     const identity = 'sha256:' + createHash('sha256').update(wire).digest('hex');
-    await store.putSemantic(wire, identity);
-    const selected = join(directory, 'contracts', identity.slice(7) + '.json');
+    const holding = `sha256:${'c'.repeat(64)}`;
+    const bytes = Buffer.from(wire);
+    const writer = store.createPreparedObjectWriter(bytes.byteLength);
+    await writer.append(bytes);
+    const prepared = await writer.seal(identity);
+    await store.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
+      namespace: 'content', holding_cid: holding, manifest_cid: identity,
+      objects: [{cid: prepared.cid, byte_count: prepared.bytes}]}, [prepared.prepared]);
+    const selected = join(directory, 'publication', 'objects', prepared.cid.slice(7));
     fsPromises.open = async function(path, ...args) {
       const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
-      if (path === selected) {
+      if (path === selected && reader === undefined) {
         reader = handle;
         const stat = handle.stat;
         handle.stat = async function(...args) {
@@ -607,8 +611,10 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
           assert.equal(this, lifetime);
           assert.equal(terminal, 'returned');
           finishes++;
-          readFlight = store.readSemanticBytes(identity, false);
-          assert.equal((await readFlight).toString(), wire);
+          const chunks = [];
+          readFlight = store.consumePhysicalHolding(holding, 0, chunk => chunks.push(Buffer.from(chunk)));
+          await readFlight;
+          assert.equal(Buffer.concat(chunks).toString(), wire);
         },
       });
       return lifetime;
@@ -658,29 +664,21 @@ test('real Store deletion owner completes before Host close retry',
       .update(schemaWire).digest('hex')}`;
     const configuration = {
       directory,
-      storeAuthorityCid: `sha256:${'a'.repeat(64)}`,
       capacityBytes: 1024 * 1024,
       maxObjectBytes: 64 * 1024,
       maxObjects: 100,
       maxContractNodes: 4096,
       maxContractDepth: 64,
     };
-    const control = createPublicationContractControlFixture();
     let failDeletionSync = false;
-    const durability = Object.freeze({
-      async syncDirectory(path) {
-        if (failDeletionSync && path === join(directory, 'contracts')) {
-          failDeletionSync = false;
-          throw Object.assign(new Error('injected deletion sync failure'),
-            {code: 'EIO'});
-        }
-        const handle = await open(path, 'r');
-        try { await handle.sync(); }
-        finally { await handle.close(); }
-      },
+    const store = await openCombinedWorkspaceContent(configuration);
+    interceptContentDirectorySync(t, directory, 'objects', async sync => {
+      if (failDeletionSync) {
+        failDeletionSync = false;
+        throw Object.assign(new Error('injected deletion sync failure'), {code: 'EIO'});
+      }
+      await sync();
     });
-    const store = await openLocalPublicationStore(configuration, control,
-      durability);
     let schema;
     let reopened;
     t.after(async () => {
@@ -689,8 +687,10 @@ test('real Store deletion owner completes before Host close retry',
       await store.close().catch(() => {});
       await rm(directory, {recursive: true, force: true});
     });
-    schema = await store.putPreparedResultSchema(schemaWire, schemaCid,
-      `sha256:${'b'.repeat(64)}`);
+    const bytes = Buffer.from(schemaWire);
+    const writer = store.createPreparedObjectWriter(bytes.byteLength);
+    await writer.append(bytes);
+    schema = await writer.seal(schemaCid);
     failDeletionSync = true;
     await assert.rejects(schema.prepared.release(), {code: 'EIO'});
     assert.equal(schema.prepared.status().pending, true);
@@ -725,12 +725,13 @@ test('real Store deletion owner completes before Host close retry',
     });
     assert.equal(store.status().closed, false);
     assert.equal((await schema.prepared.retry()).pending, false);
+    assert.equal(store.status().objectCount, 0);
     assert.equal((await pending.cleanupHandle.retry()).storeCleanupPending,
       false);
     assert.deepEqual(shutdown.status().pending, []);
     assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
       'journal', 'source', 'effect', 'store', 'store', 'store']);
-    reopened = await openLocalPublicationStore(configuration, control);
+    reopened = await openCombinedWorkspaceContent(configuration);
     assert.equal(reopened.status().closed, false);
   });
 

@@ -4,9 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash, createCipheriv, createDecipheriv} from 'node:crypto';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
@@ -17,7 +15,7 @@ const digest = (value: string | Uint8Array) => `sha256:${createHash('sha256').up
 test('raw physical role retains non2xx and rejected projection bytes after lost ACK and reopen', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-credential-raw-role-'));
   let accepted = false;
-  type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+  type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
   let store: Store | undefined, reopened: Store | undefined;
   t.after(async () => {
     await reopened?.close();
@@ -26,13 +24,11 @@ test('raw physical role retains non2xx and rejected projection bytes after lost 
     else console.log(JSON.stringify({retainedFailedRawFixture: directory}));
   });
   const configuration = {
-    directory, storeAuthorityCid: digest('original-raw-store'),
+    directory,
     capacityBytes: 65536, maxObjectBytes: 8192, maxObjects: 8,
     maxContractNodes: 256, maxContractDepth: 16,
-    privateEvidenceKey: Buffer.alloc(32, 7),
   };
-  const control = createPublicationContractControlFixture();
-  store = await openLocalPublicationStore(configuration, control);
+  store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
   let commits = 0;
   const originals = [
     {status: 401, body: Buffer.from('e\u0301\r\n')},
@@ -61,7 +57,7 @@ test('raw physical role retains non2xx and rejected projection bytes after lost 
   }
   assert.equal(commits, 3, 'Saved ACK loss must not repeat physical commit');
   await store.close();
-  reopened = await openLocalPublicationStore(configuration, control);
+  reopened = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
   for (const binding of bindings) {
     assert.equal((await reopened.readPrivateEvidence(binding.name,
       binding.semanticCid, binding.holdingCid)).toString(), binding.wire);
@@ -78,7 +74,7 @@ test('raw physical role retains non2xx and rejected projection bytes after lost 
     assert.equal((await reopened.retirePhysicalHolding(binding.holdingCid)).deleted, true);
   }
   assert.deepEqual(reopened.status(), released);
-  assert.equal(released.reservedBytes, 0);
+  assert.equal(released.objectCount, 0);
   assert.equal(released.storedBytes, 0);
   accepted = true;
 });

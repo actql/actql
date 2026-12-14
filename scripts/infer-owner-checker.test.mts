@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {mkdtemp, open, rm} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -25,9 +25,8 @@ import * as originalMoon from
   '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {canonicalText} from './check-canonical-json.mjs';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
-import {openLocalPublicationStore} from '../adapters/store-local/publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../adapters/host-common/publication-contract-control.fixture.mjs';
+import {interceptContentDirectorySync, openCombinedWorkspaceContent}
+  from '../adapters/host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {openNodeInferOperation} from '../adapters/host-node/infer-operation.mjs';
 import {openFundedClientPreparation, fundedAuthoringContextOriginalFixture} from
   '../adapters/host-node/funded-client-preparation.fixture.mjs';
@@ -37,8 +36,6 @@ import {inferTaskRunAdmission, inferTaskPublicationPlan} from
   '../adapters/host-node/local-values-plan.mjs';
 import {inferPublicationExecution} from
   '../adapters/host-node/infer-result-publication.mjs';
-import {publishCompletedEffectFreeRun} from
-  '../adapters/host-common/completed-run-publication.mjs';
 
 import type {installNodeModelContinuation} from '../adapters/host-node/installed-model-continuation.mjs';
 import type {TestContext} from 'node:test';
@@ -310,12 +307,11 @@ async function originalSdkStoreConnection(t: TestContext) {
   // installed Model and provider acceptance tests.
   const now = () => '2026-10-02T00:00:00.000Z';
   const directory = await mkdtemp(join(tmpdir(), 'actql-common-sdk-raw-'));
-  const root = cid({fixture: 'original SDK connection'});
   const control = runtimeCore(moon).publicationControl;
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: root, capacityBytes: 1024 * 1024, maxObjectBytes: 16384,
-    maxObjects: 40, maxContractNodes: 1024, maxContractDepth: 20,
-    privateEvidenceKey: Buffer.alloc(32, 7)}, createPublicationContractControlFixture());
+  const store = await openCombinedWorkspaceContent({directory,
+    capacityBytes: 1024 * 1024, maxObjectBytes: 16384,
+    maxObjects: 40, maxContractNodes: 1024, maxContractDepth: 20}, {privateEvidence: true});
+  const root = store.storeAuthorityCid;
   t.after(async () => { await store.close(); await rm(directory, {recursive: true}); });
   const wire = '{"id":"original-sdk-response","model":"reported-model","choices":' +
     '[{"index":0,"message":{"role":"assistant","content":"{\\"reason\\":null,\\"risk\\":\\"high\\"}"},' +
@@ -1341,7 +1337,7 @@ async function issueOwnedInferObservation(operation: InferOperation, control: Pu
   }
 }
 
-test('issued INFER output uses the ordinary retained Result exporter', async t => {
+test('issued INFER output supplies its original Result to the retained publisher', async t => {
   // Publication reads the journal and annotations retained by this SAME
   // Request. A standalone checker token cannot supply either original.
   const preparation = await openFundedClientPreparation({moon, environment: environment()});
@@ -1366,8 +1362,7 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
       connection: {all: true}, resource: {all: true},
       operation: {any_of: ['infer']}, exclusions: []}],
   }));
-  const directory = await mkdtemp(join(tmpdir(), 'actql-infer-result-'));
-  let issued, publication, store, stored;
+  let issued, publication;
   try {
     operation.bindRun(control, admitted);
     operation.bindDispatch(control, {...admitted, account,
@@ -1385,46 +1380,29 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
       binding: publication!.binding, compiled: admitted.compiled,
       preparedProgram: prepared});
     assert.deepEqual(execution.resultInventory.map(item => item.name), ['answer']);
-    store = await openLocalPublicationStore({directory, storeAuthorityCid: scope,
-      capacityBytes: 20 * 1024 * 1024, maxObjectBytes: 10000000, maxObjects: 100,
-      maxContractNodes: 100000, maxContractDepth: 100}, control);
     const plan = publication.plan;
-    stored = await execution.storePublicationResult(0, store, {
-      ...plan.results[0], outputLimits: plan.outputLimits as Parameters<typeof execution.storePublicationResult>[2]['outputLimits'],
+    const retain = {...plan.results[0],
+      outputLimits: plan.outputLimits as Parameters<typeof execution.retainPublicationResult>[1]['outputLimits'],
       contractLimits: plan.contractLimits, runDefinition: plan.runDefinition,
-      invocation: plan.invocation});
-    let text = '';
-    await store.consumeObject(stored.physical.cid, chunk => {
-      text += Buffer.from(chunk).toString('utf8');
-    });
-    assert.deepEqual(JSON.parse(text),
-      [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
-    assert.equal(stored.occurrence.name, 'answer');
-    assert.equal((stored.publication.artifact as {name: string}).name, 'result_artifact');
-    await stored.prepared.release();
-    stored = undefined;
-    const published = await publishCompletedEffectFreeRun({
-      ...plan, execution, store, control, signal: undefined} as unknown as Parameters<typeof publishCompletedEffectFreeRun>[0]);
-    assert.equal(published!.results.length, 1);
-    const key = {namespaceId: 'infer-store', authorityScopeCid: scope,
-      runDefinitionCid: admitted.runDefinition.identity};
-    assert.notEqual(await store.confirmCommittedIndex(key), undefined);
-    const definitionCid = published!.evidence.definitions[0].identity;
-    const chunks: Buffer[] = [];
-    const consumed = await store.consumeCommittedResult(key, definitionCid,
-      request => request.runDefinitionCid === key.runDefinitionCid &&
-        request.resultDefinitionCid === definitionCid,
-      chunk => chunks.push(Buffer.from(chunk)));
-    assert.equal(consumed.rowCount, 1);
-    assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')),
-      [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
+      invocation: plan.invocation};
+    const beforeStorage = new Error('Stop after checking the issued Result');
+    const expected = [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}];
+    // The installed INFER test exercises the actual sealing and cold read.
+    // Stop at that boundary here rather than constructing a fake saved Run or binding.
+    await assert.rejects(execution.retainPublicationResult(0, retain, ({infer}, output, rows) => {
+      assert.ok(infer && output);
+      assert.equal(rows.rows, 1);
+      assert.deepEqual(rows.resultFields, ['id', 'outcome', 'value']);
+      assert.equal(rows.bytes, Buffer.byteLength(canonicalText(expected)));
+      assert.equal(rows.orderedRowsCid, cid(expected));
+      throw beforeStorage;
+    }), error => error === beforeStorage);
     assert.equal(fixture.calls(), 1);
   } catch (error) {
     t.diagnostic(inspect(error, {depth: 5}));
     await (error as CheckerFailure).cleanupHandle?.retry();
     throw error;
   } finally {
-    await stored?.prepared.release();
     if (publication) moon.clientProgramReleaseInferInvocationBinding(publication!.binding);
     if (issued) {
       moon.clientProgramReleaseInferInvocationBinding(issued.binding);
@@ -1432,8 +1410,6 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
         issued.active)), true);
     }
     await operation.close();
-    await store?.close();
-    await rm(directory, {recursive: true, force: true});
   }
 });
 
@@ -2116,28 +2092,21 @@ test('failed slot custody survives encrypted Store reopen and replays without di
     observation_set_cid: cid(observationBody)}));
   const directory = await mkdtemp(join(tmpdir(), 'actql-failed-slot-'));
   const configuration = {
-    directory, storeAuthorityCid: cid({fixture: 'failed-slot-store'}),
+    directory,
     capacityBytes: 1024 * 1024, maxObjectBytes: 100000, maxObjects: 100,
     maxContractNodes: 20000, maxContractDepth: 100,
-    privateEvidenceKey: Buffer.alloc(32, 17),
   };
   let rejectConfirmationSync = false;
-  const durability = Object.freeze({
-    async syncDirectory(path: string) {
-      if (path === join(directory, 'physical-holdings') && rejectConfirmationSync) {
-        rejectConfirmationSync = false;
-        throw Object.assign(new Error('injected slot confirmation failure'),
-          {code: 'EIO'});
-      }
-      const handle = await open(path, 'r');
-      try { await handle.sync(); }
-      finally { await handle.close(); }
-    },
+  interceptContentDirectorySync(t, directory, 'physical-holdings', async sync => {
+    if (rejectConfirmationSync) {
+      rejectConfirmationSync = false;
+      throw Object.assign(new Error('injected slot confirmation failure'), {code: 'EIO'});
+    }
+    await sync();
   });
   let store;
   try {
-    store = await openLocalPublicationStore(configuration,
-      createPublicationContractControlFixture(), durability);
+    store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
     const bindings = [];
     for (const [name, wire, semanticCid] of [
       ['model_slot_capture', slotWire, identity],
@@ -2154,7 +2123,7 @@ test('failed slot custody survives encrypted Store reopen and replays without di
         run_definition_cid: runDefinition.identity,
         slot: ['model_capture_bundle', 'observation_set', 'run_invocation']
           .includes(name) ? -1 : 0,
-        store_authority_cid: configuration.storeAuthorityCid,
+        store_authority_cid: store.storeAuthorityCid,
         version: 'actql-model-private-holding/0.1'});
       await store.commitPhysicalHolding({
         version: 'actql-local-physical-holding/0.1', namespace: 'publication-private',
@@ -2203,14 +2172,12 @@ test('failed slot custody survives encrypted Store reopen and replays without di
         import.meta.url).href)};
       import {canonicalText} from ${JSON.stringify(new URL(
         './check-canonical-json.mjs', import.meta.url).href)};
-      import {openLocalPublicationStore} from ${JSON.stringify(new URL(
-        '../adapters/store-local/publication-store.mjs', import.meta.url).href)};
+      import {openCombinedWorkspaceContent} from ${JSON.stringify(new URL(
+        '../adapters/host-node/fixtures/workspace-combined-content-store.fixture.mjs', import.meta.url).href)};
       import {openNodeInferOperation} from ${JSON.stringify(new URL(
         '../adapters/host-node/infer-operation.mjs', import.meta.url).href)};
       import {runtimeCore} from ${JSON.stringify(new URL(
         '../adapters/host-common/runtime-core.mjs', import.meta.url).href)};
-      import {createPublicationContractControlFixture} from ${JSON.stringify(new URL(
-        '../adapters/host-common/publication-contract-control.fixture.mjs', import.meta.url).href)};
       const fixture = JSON.parse(readFileSync(0, 'utf8'));
       const {task, baseEnvironment, registryWire, values, fragment, ordered} = fixture;
       const cid = ${cid.toString()};
@@ -2222,9 +2189,7 @@ test('failed slot custody survives encrypted Store reopen and replays without di
       const program = ${program.toString()};
       const scopedInferGraph = ${scopedInferGraph.toString()};
       const inferExportRows = ${inferExportRows.toString()};
-      const store = await openLocalPublicationStore({...fixture.configuration,
-        privateEvidenceKey: Buffer.alloc(32, 17)},
-        createPublicationContractControlFixture());
+      const store = await openCombinedWorkspaceContent(fixture.configuration, {privateEvidence: true});
       try {
         const records = [];
         const leaves = {};
@@ -2275,7 +2240,7 @@ test('failed slot custody survives encrypted Store reopen and replays without di
           '../adapters/host-node/installed-infer-capture.mjs', import.meta.url).href)});
         const read = await readInstalledInferCapture({moon, control, store,
           compiled, runDefinition: definition,
-          storeAuthorityCid: fixture.configuration.storeAuthorityCid});
+          storeAuthorityCid: store.storeAuthorityCid});
         assert.equal(moon.clientProgramReleaseInferCaptureBundle(bundle), true);
         const replay = openNodeInferOperation({moon, preparedProgram: prepared,
           step: 2, graph, registry, values, fragment, ordered,
@@ -2303,13 +2268,12 @@ test('failed slot custody survives encrypted Store reopen and replays without di
       ['--input-type=module', '-e', childSource], {encoding: 'utf8',
         input: JSON.stringify({task, baseEnvironment, registryWire, values,
           fragment, ordered,
-          configuration: {...configuration, privateEvidenceKey: undefined},
+          configuration,
           bindings, policy, runDefinitionWire: runDefinition.wire})}));
     assert.deepEqual(restarted,
       [{id: 'a', outcome: 'failed:provider_error', value: null}]);
     assert.equal(original.calls(), 1);
-    store = await openLocalPublicationStore(configuration,
-      createPublicationContractControlFixture());
+    store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
     for (const binding of bindings) {
       assert.equal((await store.retirePhysicalHolding(binding.holdingCid)).deleted,
         true);
@@ -2376,29 +2340,21 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
 
   const directory = await mkdtemp(join(tmpdir(), 'actql-model-capture-'));
   const configuration = {
-    directory, storeAuthorityCid: cid({fixture: 'model-capture-store'}),
+    directory,
     capacityBytes: 1024 * 1024, maxObjectBytes: 100000, maxObjects: 100,
     maxContractNodes: 20000, maxContractDepth: 100,
-    privateEvidenceKey: Buffer.alloc(32, 17),
   };
-  const control = createPublicationContractControlFixture();
   let rejectConfirmationSync = false;
-  const durability = Object.freeze({
-    async syncDirectory(path: string) {
-      if (path === join(directory, 'physical-holdings') && rejectConfirmationSync) {
-        rejectConfirmationSync = false;
-        const error = new Error('injected model capture confirmation failure');
-        (error as CheckerFailure).code = 'EIO';
-        throw error;
-      }
-      const handle = await open(path, 'r');
-      try { await handle.sync(); }
-      finally { await handle.close(); }
-    },
+  interceptContentDirectorySync(t, directory, 'physical-holdings', async sync => {
+    if (rejectConfirmationSync) {
+      rejectConfirmationSync = false;
+      throw Object.assign(new Error('injected model capture confirmation failure'), {code: 'EIO'});
+    }
+    await sync();
   });
   let store;
   try {
-    store = await openLocalPublicationStore(configuration, control, durability);
+    store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
     const prepared = await store.preparePrivateEvidence(
       'model_capture_bundle', exported.wire, exported.identity!);
     const holdingCid = cid({fixture: 'capture-holding', bundle: exported.identity});
@@ -2410,13 +2366,13 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
     await store.commitPhysicalHolding(record, [prepared.prepared]);
     assert.equal(prepared.prepared.status().pending, false);
     const ciphertext: Uint8Array[] = [];
-    await store.consumeObject(prepared.physicalCid, chunk => ciphertext.push(Buffer.from(chunk)));
+    await store.consumePhysicalHolding(holdingCid, 0, chunk => ciphertext.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(ciphertext).includes(Buffer.from('fixture-risk-model')), false);
     assert.equal(checked(moon.clientProgramCleanupInferExecution(original.active)), false,
       'serialization and Store I/O retain their checked capture owner');
     await store.close();
     store = undefined;
-    store = await openLocalPublicationStore(configuration, control);
+    store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
     const recovered = await store.readPrivateEvidence(
       'model_capture_bundle', exported.identity, holdingCid);
     assert.equal(recovered.toString('utf8'), expectedWire);
@@ -2424,7 +2380,7 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
       holdingCid, wire: expectedWire};
     await store.close();
     store = undefined;
-    store = await openLocalPublicationStore(configuration, control, durability);
+    store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
     rejectConfirmationSync = true;
     await assert.rejects(store.confirmPrivateEvidence(binding),
       error => (error as CheckerFailure | undefined)?.code === 'EIO');
@@ -2477,12 +2433,10 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
         import.meta.url).href)};
       import {canonicalText} from ${JSON.stringify(new URL(
         './check-canonical-json.mjs', import.meta.url).href)};
-      import {openLocalPublicationStore} from ${JSON.stringify(new URL(
-        '../adapters/store-local/publication-store.mjs', import.meta.url).href)};
+      import {openCombinedWorkspaceContent} from ${JSON.stringify(new URL(
+        '../adapters/host-node/fixtures/workspace-combined-content-store.fixture.mjs', import.meta.url).href)};
       import {openNodeInferOperation} from ${JSON.stringify(new URL(
         '../adapters/host-node/infer-operation.mjs', import.meta.url).href)};
-      import {createPublicationContractControlFixture} from ${JSON.stringify(new URL(
-        '../adapters/host-common/publication-contract-control.fixture.mjs', import.meta.url).href)};
       const fixture = JSON.parse(readFileSync(0, 'utf8'));
       const {task, baseEnvironment, registryWire, values, fragment, ordered} = fixture;
       const cid = ${cid.toString()};
@@ -2494,10 +2448,7 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
       const program = ${program.toString()};
       const scopedInferGraph = ${scopedInferGraph.toString()};
       const inferExportRows = ${inferExportRows.toString()};
-      const configuration = {...fixture.configuration,
-        privateEvidenceKey: Buffer.alloc(32, 17)};
-      const store = await openLocalPublicationStore(configuration,
-        createPublicationContractControlFixture());
+      const store = await openCombinedWorkspaceContent(fixture.configuration, {privateEvidence: true});
       try {
         const bytes = await store.readPrivateEvidence('model_capture_bundle',
           fixture.identity, fixture.holdingCid);
@@ -2526,7 +2477,7 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
       ['--input-type=module', '-e', childSource], {encoding: 'utf8',
         input: JSON.stringify({task, baseEnvironment, registryWire, values,
           fragment, ordered,
-          configuration: {...configuration, privateEvidenceKey: undefined},
+          configuration,
           identity: exported.identity, holdingCid})}));
     assert.deepEqual(restarted.rows, [
       {id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}},

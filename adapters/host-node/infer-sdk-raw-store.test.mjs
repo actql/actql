@@ -19,9 +19,6 @@ import {createModelRawCaptureStorePort, createModelRawTransportPersistence,
   createModelRawTransportPersistenceFactory}
   from './infer-raw-capture.mjs';
 import {rawCaptureStoreFixture} from './infer-raw-capture.fixture.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {createInferIoNotification, claimInferIoNotification} from './infer-io-notification.mjs';
 
@@ -238,9 +235,7 @@ test('joined fixed SDK and original encrypted Store preserve exact raw bytes acr
   assert.equal(f.retained[0].holding.status().committed, true);
   await f.store.close();
   t.diagnostic('joined boundary: original Store closed');
-  reopened = await openLocalPublicationStore({...f.storeOptions,
-    privateEvidenceKey: Buffer.from(f.storeOptions.privateEvidenceKey)},
-    createPublicationContractControlFixture());
+  reopened = await f.openStore();
   const saved = await reopened.confirmModelRawEvidence(f.binding);
   t.diagnostic('joined boundary: reopened Store raw bytes reconfirmed');
   assert.deepEqual(saved.bytes, Buffer.from(wire));
@@ -266,7 +261,7 @@ test('joined actual raw reader close failure blocks SDK cleanup until the same F
       }
     },
   }), beforeStart: async fixture => {
-    const objects = join(fixture.storeOptions.directory, 'objects');
+    const {objects} = fixture;
     const [name] = await readdir(objects);
     const probe = await open(join(objects, name), 'r');
     prototype = Object.getPrototypeOf(probe);
@@ -309,7 +304,7 @@ test('joined actual raw reader close failure blocks SDK cleanup until the same F
     'durable Store commit is not the failed holding confirmation');
   assert.equal(f.state.acknowledgements, 0);
   const stored = f.store.status().storedBytes;
-  await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   assert.equal((await f.store.retirePhysicalHolding(f.binding.holdingCid)).deleted, false);
   assert.equal(f.port.preflight.cleanup(), false);
   await f.wait(() => closeAttempts, attempts => attempts >= 2);

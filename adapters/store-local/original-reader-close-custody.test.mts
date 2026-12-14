@@ -9,10 +9,9 @@ import test from 'node:test';
 import type {TestContext} from 'node:test';
 import type {FileHandle} from 'node:fs/promises';
 import type {FixtureCleanupFailure, FixtureFailureFields, FixtureReadArguments} from './fixtures/store-file-ports.d.mts';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 type PreparedWriter = ReturnType<Store['createPreparedObjectWriter']>;
 const digest = (value: string | Buffer) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
@@ -22,7 +21,7 @@ async function fixture(t: TestContext, {closeFailures = 1, consumerFailure, open
   const holdingCid = digest('original reader holding');
   const bytes = Buffer.from('original');
   const cid = digest(bytes);
-  const path = join(directory, 'objects', cid.slice(7));
+  const path = join(directory, 'publication', 'objects', cid.slice(7));
   const closeFailure = Object.assign(new Error('OriginalFdClosePending'), {code: 'EIO'});
   let store: Store | undefined, writer: PreparedWriter | undefined,
     preparation: Awaited<ReturnType<PreparedWriter['seal']>>['prepared'] | undefined,
@@ -43,11 +42,10 @@ async function fixture(t: TestContext, {closeFailures = 1, consumerFailure, open
     }
     await rm(directory, {recursive: true});
   });
-  store = await openLocalPublicationStore({
-    directory, storeAuthorityCid: digest('original reader authority'),
-    capacityBytes: 1024 * 1024, maxObjectBytes: 4096, maxObjects: 16,
+  store = await openCombinedWorkspaceContent({
+    directory, capacityBytes: 1024 * 1024, maxObjectBytes: 4096, maxObjects: 16,
     maxContractNodes: 4096, maxContractDepth: 64,
-  }, createPublicationContractControlFixture());
+  });
   writer = store.createPreparedObjectWriter(bytes.length);
   await writer.append(bytes);
   preparation = (await writer.seal(cid)).prepared;
@@ -102,7 +100,7 @@ test('original FD close failure retains reader and byte custody through failed r
   const handle = failure!.cleanupHandle;
   assert.equal(handle.status().pending, true);
   assert((f.fd() as number) >= 0);
-  await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   assert.equal(f.published(), 0);
   assert.equal((await f.retire()).pending, true);
   assert.equal(f.store.status().storedBytes, f.bytes.length);
@@ -112,7 +110,7 @@ test('original FD close failure retains reader and byte custody through failed r
   await assert.rejects(one, error => error === f.closeFailure);
   assert.equal(f.attempts(), 2);
   assert.equal(handle.status().pending, true);
-  await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   assert.equal((await f.retire()).pending, true);
   await handle.retry();
   assert.equal(handle.status().pending, false);
@@ -132,7 +130,7 @@ test('consumer failure remains primary while original FD cleanup is pending', as
   assert.equal((primary as FixtureFailureFields).cleanupError, f.closeFailure);
   assert.equal((primary as FixtureFailureFields).cleanupHandle!.status().pending, true);
   assert.equal(f.published(), 0);
-  await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   await (primary as FixtureFailureFields).cleanupHandle!.retry();
   assert.equal(f.fd(), -1);
   assert.equal((await f.retire()).pending, false);
@@ -172,11 +170,10 @@ test('open rejection before allocation releases only its unacquired reader', asy
 test('actual encrypted Store read blocks retirement and close until original FD retry succeeds', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-store-failed-close-'));
   const digest = (value: string | Buffer) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
-  const store = await openLocalPublicationStore({
-    directory, storeAuthorityCid: digest('original failed-close authority'),
-    privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1024 * 1024,
+  const store = await openCombinedWorkspaceContent({
+    directory, capacityBytes: 1024 * 1024,
     maxObjectBytes: 4096, maxObjects: 16, maxContractNodes: 4096, maxContractDepth: 64,
-  }, createPublicationContractControlFixture());
+  }, {privateEvidence: true});
   const semanticCid = digest('original failed-close semantic record');
   const holdingCid = digest('original failed-close physical holding');
   const prepared = await store.preparePrivateEvidence('model_invocation_evidence', 'abc', semanticCid);
@@ -186,7 +183,8 @@ test('actual encrypted Store read blocks retirement and close until original FD 
     holding_cid: holdingCid, manifest_cid: semanticCid,
     objects: [{cid: prepared.physicalCid, byte_count: 132}],
   }, [prepared.prepared]);
-  const probe = await open(join(directory, 'objects', prepared.physicalCid.slice(7)), 'r');
+  const objectPath = join(directory, 'publication', 'objects', prepared.physicalCid.slice(7));
+  const probe = await open(objectPath, 'r');
   const prototype = Object.getPrototypeOf(probe) as Pick<FileHandle, 'read'>;
   const read = prototype.read;
   await probe.close();
@@ -233,12 +231,12 @@ test('actual encrypted Store read blocks retirement and close until original FD 
   assert.equal(closeAttempts, 1);
   assert.equal(closeFailure.cleanupHandle!.status().pending, true);
   assert.equal(store.status().storedBytes, 132);
-  await assert.rejects(store.close(), error => (error as FixtureFailureFields).code === 'PublicationStoreCleanupPending');
+  await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   const retirement = await store!.retirePhysicalHolding(holdingCid);
   assert.equal(retirement.deleted, false, JSON.stringify({retirement, closeAttempts, fd: (original as FileHandle | undefined)!.fd}));
   assert.equal(retirement.cleanup!.status().pending, true);
-  assert.equal((await lstat(join(directory, 'objects', prepared.physicalCid.slice(7)))).size, 132);
-  await assert.rejects(store.close(), error => (error as FixtureFailureFields).code === 'PublicationStoreCleanupPending');
+  assert.equal((await lstat(objectPath)).size, 132);
+  await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   const cleanup = closeFailure.cleanupHandle!;
   await assert.rejects(cleanup.retry(), error => error === closeFailure);
   assert.equal(cleanup.status().pending, true);

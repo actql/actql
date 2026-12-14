@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
 const cid = n => `sha256:${n.repeat(64)}`;
 const digest = wire => `sha256:${createHash('sha256').update(wire).digest('hex')}`;
@@ -18,95 +19,73 @@ const control = runtimeCore(moon).publicationControl;
 const limits = {maxWireBytes: 2048, maxNodes: 32, maxDepth: 2};
 
 async function fixture(t) {
-  const state = await mkdtemp(join(tmpdir(), 'actql-original-storage-binding-'));
-  const key = Buffer.alloc(32, 7);
-  const keyId = digest(key);
-  const open = () => openContinuationEvidence({stateDirectory: state, key, keyId,
-    contractControl: control, preparation: () => undefined,
-    isTerminalRunOutcome: () => false, store: {storeAuthorityCid: authority}});
-  const owners = [];
-  const retain = owner => { owners.push(owner); return owner; };
-  const evidence = () => retain(open());
+  const parent = await mkdtemp(join(tmpdir(), 'actql-original-storage-binding-'));
+  const root = join(parent, 'original');
+  const journals = [];
   t.after(async () => {
-    for (const owner of owners) await owner.close();
-    await rm(state, {recursive: true, force: true});
-    key.fill(0);
+    for (const journal of journals) assert.equal((await journal.close()).pending, false);
+    await rm(parent, {recursive: true, force: true});
   });
-  return {state, key, keyId, evidence, retain};
+  async function open(directory = root) {
+    const journal = prepareOrdinaryHostJournal({host: {}, installation: {root: directory}, generation: {}});
+    journals.push(journal);
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      directory: join(directory, 'publication'), capacityBytes: 4096,
+      maxObjectBytes: 2048, maxObjects: 8, maxContractNodes: 32, maxContractDepth: 4,
+    }, {profile: 'standard', moon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+    return {journal, publisher: await openPublisher()};
+  }
+  return {root, open, foreignRoot: join(parent, 'foreign')};
 }
 
-test('original storage binding observes the actual Store and keeps one nominal installation view', async t => {
-  const f = await fixture(t), owner = f.evidence();
-  await assert.rejects(owner.originalModelStorageBindingEvidence(undefined),
-    {code: 'ForeignOriginalModelStorageBinding'});
-  const handle = await owner.observeOriginalModelStorageBinding();
-  const admitted = await owner.originalModelStorageBindingEvidence(handle);
-  assert.equal(Object.isFrozen(handle), true);
-  assert.equal(await owner.observeOriginalModelStorageBinding(), handle);
-  assert.equal(await owner.originalModelStorageBindingEvidence(handle), admitted);
-  const body = JSON.parse(handle.wire);
-  assert.equal(body.store_contract_wire, selectedStoreWire);
-  assert.equal(body.store_contract_cid, selectedStoreCid);
-  assert.equal(digest(selectedStoreWire), selectedStoreCid);
-  assert.equal(await readFile(join(f.state, 'private-store', 'store.json'), 'utf8'), selectedStoreWire);
-  assert.equal(body.store_authority_cid, authority);
-  assert.equal(body.key_generation_cid, f.keyId);
-  assert.equal(body.private_namespace, 'local-continuation-private');
-  assert.equal('path' in body || 'key' in body || 'holding_cid' in body, false);
-  assert.equal(body.self_cid, admitted.identity);
-  assert.equal('restore' in handle || 'send' in handle || 'read' in handle, false);
-});
-
-test('original storage binding refuses copied foreign and restarted handles before adoption', async t => {
-  const f = await fixture(t), first = f.evidence(), other = f.evidence();
-  const handle = await first.observeOriginalModelStorageBinding();
-  for (const foreign of [undefined, null, handle.identity, {...handle}]) {
-    await assert.rejects(first.originalModelStorageBindingEvidence(foreign),
-      {code: 'ForeignOriginalModelStorageBinding'});
-  }
-  const otherHandle = await other.observeOriginalModelStorageBinding();
-  assert.equal(otherHandle.identity, handle.identity);
-  assert.notEqual(otherHandle, handle);
-  await assert.rejects(other.originalModelStorageBindingEvidence(handle),
-    {code: 'ForeignOriginalModelStorageBinding'});
-  await first.close();
-  const restarted = f.evidence();
-  await assert.rejects(restarted.originalModelStorageBindingEvidence(handle),
-    {code: 'ForeignOriginalModelStorageBinding'});
-  const fresh = await restarted.observeOriginalModelStorageBinding();
-  assert.equal(fresh.identity, handle.identity, 'a fresh observation is not old nominal custody');
-});
-
-test('original storage binding refuses actual Store alteration after issuance', async t => {
-  const f = await fixture(t), owner = f.evidence();
-  const handle = await owner.observeOriginalModelStorageBinding();
-  const path = join(f.state, 'private-store', 'store.json');
-  await writeFile(path, selectedStoreWire.replace(authority, cid('3')));
-  await assert.rejects(owner.originalModelStorageBindingEvidence(handle),
-    {code: 'PublicationStoreAuthorityMismatch'});
-  await writeFile(path, selectedStoreWire);
-  assert.equal((await owner.originalModelStorageBindingEvidence(handle)).identity, handle.identity);
-});
-
-test('original storage binding physical handle is valid only for the same live Store', async t => {
+test('combined Publisher observes its own SQLite original and refuses copied or retired bindings', async t => {
   const f = await fixture(t);
-  const configuration = {directory: join(f.state, 'direct'), storeAuthorityCid: authority,
-    capacityBytes: 4096, maxObjectBytes: 2048, maxObjects: 8,
-    maxContractNodes: 32, maxContractDepth: 4, privateEvidenceKey: f.key};
-  let store = f.retain(await openLocalPublicationStore(configuration, control));
-  assert.throws(() => store.originalModelStorageBindingEvidence(undefined),
-    {code: 'ForeignOriginalModelStorageBinding'});
-  const handle = await store.observeOriginalModelStorageBinding();
-  assert.equal(store.originalModelStorageBindingEvidence(handle).identity, handle.identity);
-  await store.close();
-  assert.throws(() => store.originalModelStorageBindingEvidence(handle),
-    {code: 'PublicationStoreClosed'});
-  store = f.retain(await openLocalPublicationStore(configuration, control));
-  assert.throws(() => store.originalModelStorageBindingEvidence(handle),
-    {code: 'ForeignOriginalModelStorageBinding'});
-  const current = await store.observeOriginalModelStorageBinding();
-  assert.equal(current.identity, handle.identity);
-  assert.notEqual(current, handle);
+  const {journal, publisher} = await f.open();
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = await stat(join(f.root, stateDirectory, journalDatabaseFile), {bigint: true});
+  const {connection, ...observation} = observeOriginalLocalPublisherDatabase(publisher.view, publisher.owner);
+  assert.deepEqual(observation, {
+    authorityCid: publisher.authorityInScope(), device: database.dev, inode: database.ino,
+  });
+  assert.strictEqual(observeOriginalLocalPublisherDatabase(publisher.view, publisher.owner).connection, connection);
+  assert.throws(() => observeOriginalLocalPublisherDatabase({...publisher.view}, publisher.owner),
+    {code: 'PublicationStoreOwnershipLost'});
+  const foreign = await f.open(f.foreignRoot);
+  assert.throws(() => observeOriginalLocalPublisherDatabase(foreign.publisher.view, publisher.owner),
+    {code: 'PublicationStoreOwnershipLost'});
+  assert.equal((await journal.close()).pending, false);
+  assert.throws(() => observeOriginalLocalPublisherDatabase(publisher.view, publisher.owner),
+    {code: 'HostJournalPreparationUnavailable'});
+
+  const reopened = await f.open();
+  const {connection: reopenedConnection, ...reopenedObservation} =
+    observeOriginalLocalPublisherDatabase(reopened.publisher.view, reopened.publisher.owner);
+  assert.deepEqual(reopenedObservation, observation);
+  assert.notStrictEqual(reopenedConnection, connection);
+  assert.throws(() => observeOriginalLocalPublisherDatabase(reopened.publisher.view, publisher.owner),
+    {code: 'PublicationStoreOwnershipLost'});
+});
+
+test('combined Publisher refuses modified Store metadata after original issuance', async t => {
+  const f = await fixture(t);
+  const {journal, publisher} = await f.open();
+  const {connection, ...original} = observeOriginalLocalPublisherDatabase(publisher.view, publisher.owner);
+  const path = join(f.root, 'source', 'store.json');
+  const wire = await readFile(path);
+  try {
+    await writeFile(path, Buffer.concat([wire, Buffer.from(' ')]));
+    assert.throws(() => observeOriginalLocalPublisherDatabase(publisher.view, publisher.owner),
+      {code: 'LocalAccountJournalOriginalChanged'});
+  } finally {
+    await writeFile(path, wire);
+  }
+  assert.equal((await journal.close()).pending, false);
+  const reopened = await f.open();
+  const {connection: reopenedConnection, ...reopenedOriginal} =
+    observeOriginalLocalPublisherDatabase(reopened.publisher.view, reopened.publisher.owner);
+  assert.deepEqual(reopenedOriginal, original);
+  assert.notStrictEqual(reopenedConnection, connection);
 });
 
 test('original storage binding independent canonical vector and contradictions use actual Common validator', () => {

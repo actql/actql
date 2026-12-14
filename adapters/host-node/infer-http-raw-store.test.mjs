@@ -5,8 +5,6 @@ import {createHttpChatPreflight} from '../../packages/provider-http/_internal/mo
 import {rawCaptureStoreFixture} from './infer-raw-capture.fixture.mjs';
 import {createModelRawTransportPersistence} from './infer-raw-capture.mjs';
 import {createInferIoNotification, claimInferIoNotification} from './infer-io-notification.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 
 // Independent raw bytes include unknown fields, decomposed Unicode and CRLF.
@@ -121,8 +119,7 @@ test('independent HTTP joins original encrypted raw Store and exact reopen', {ti
   await f.wait(() => f.port.preflight.cleanup(), Boolean);
   assert.equal(f.holdings[0].holding.status().committed, true);
   await f.store.close();
-  const reopened = await openLocalPublicationStore({...f.storeOptions,
-    privateEvidenceKey: Buffer.from(f.storeOptions.privateEvidenceKey)}, createPublicationContractControlFixture());
+  const reopened = await f.openStore();
   try {
     const saved = await reopened.confirmModelRawEvidence(f.binding);
     assert.deepEqual(saved.bytes, Buffer.from(wire));

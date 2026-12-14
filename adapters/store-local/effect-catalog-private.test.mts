@@ -4,9 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash, createCipheriv, createDecipheriv} from 'node:crypto';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
@@ -14,21 +12,19 @@ const digest = (value: string | Uint8Array) => `sha256:${createHash('sha256').up
 
 test('Catalog physical holding keeps exact role bytes across lost reply and reopen', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-effect-catalog-role-'));
-  let activeStore: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined;
+  let activeStore: Awaited<ReturnType<typeof openCombinedWorkspaceContent>> | undefined;
   t.after(async () => {
     await activeStore?.close();
     await rm(directory, {recursive: true, force: true});
   });
   const configuration = {
-    directory, storeAuthorityCid: digest('original-store'),
+    directory,
     capacityBytes: 65536, maxObjectBytes: 8192, maxObjects: 8,
     maxContractNodes: 256, maxContractDepth: 16,
-    privateEvidenceKey: Buffer.alloc(32, 7),
   };
   // Independent physical adapter fixture; this does not issue semantic Catalog
   // evidence, Provider rights, Reviewer approval or a public Effect.
-  const control = createPublicationContractControlFixture();
-  const store = await openLocalPublicationStore(configuration, control);
+  const store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
   activeStore = store;
   const binding = {
     name: 'effect_catalog' as const, semanticCid: digest('original-catalog-slot'),
@@ -50,7 +46,7 @@ test('Catalog physical holding keeps exact role bytes across lost reply and reop
   assert.equal(commits, 1);
   assert.equal((await store.confirmPrivateEvidence(binding))!.holding_cid, binding.holdingCid);
   await store.close();
-  const reopened = await openLocalPublicationStore(configuration, control);
+  const reopened = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
   activeStore = reopened;
   assert.equal((await reopened.readPrivateEvidence(binding.name,
     binding.semanticCid, binding.holdingCid)).toString(), binding.wire);
@@ -62,7 +58,7 @@ test('Catalog physical holding keeps exact role bytes across lost reply and reop
   // deleted confirms physical absence; it does not count a new deletion.
   assert.equal((await reopened.retirePhysicalHolding(binding.holdingCid)).deleted, true);
   assert.deepEqual(reopened.status(), retiredStatus);
-  assert.equal(reopened.status().reservedBytes, 0);
+  assert.equal(reopened.status().objectCount, 0);
   assert.equal(reopened.status().storedBytes, 0);
 });
 

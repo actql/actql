@@ -4,10 +4,12 @@
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 
 import type {contentCaptureControl} from '../host-common/content-capture-control.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import type {SelectedPhysicalHoldingRecord} from '../store-local/physical-holding-record-reader.mjs';
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type CombinedStore = ReturnType<typeof bindCombinedKeyedRawPublication>;
+type PhysicalContentStore = Awaited<ReturnType<CombinedStore['capturedContent']>>;
+type StoreIdentity = Pick<CombinedStore, 'storeAuthorityCid'>;
 type Control = Pick<ReturnType<typeof contentCaptureControl>, 'inspect' | 'issuer' | 'issue'>;
 type Candidate = Parameters<Control['inspect']>[0];
 type CleanupHandle = Readonly<{
@@ -17,8 +19,8 @@ type CleanupHandle = Readonly<{
 type StoredReader = {pending: boolean; cleanup: CleanupHandle | undefined};
 type CleanupFailure = Readonly<{cleanupHandle?: CleanupHandle}> | null | undefined;
 type ContentProvenance = 'GeneratedContent' | 'CapturedContent';
-type ContentStore = Pick<Store, 'storeAuthorityCid' | 'inspectPhysicalHolding' | 'commitPhysicalHolding'> &
-  Readonly<{status(): Pick<ReturnType<Store['status']>, 'closed'>}>;
+type ContentStore = StoreIdentity & Pick<PhysicalContentStore, 'inspectPhysicalHolding' | 'commitPhysicalHolding'> &
+  Readonly<{status(): Readonly<{closed: boolean}>}>;
 type Holding = Pick<SelectedPhysicalHoldingRecord, 'namespace' | 'holding_cid' | 'objects'>;
 type StoredContentOriginal = Readonly<{
   candidate: Candidate;
@@ -53,7 +55,7 @@ type RetainedEvidence = Readonly<{
   retry(options?: Readonly<{signal?: AbortSignal}>): Promise<RetainedEvidence>;
 }>;
 type EvidenceOptions = Readonly<{
-  store: Parameters<typeof preparePrivatePublicationHolding>[0] & Pick<Store, 'storeAuthorityCid'>;
+  store: Parameters<typeof preparePrivatePublicationHolding>[0] & StoreIdentity;
   publications: Readonly<{
     checkedClientSerializationRecoveryBindings(compiled: unknown, generation: unknown,
       storeAuthorityCid: string): readonly RecoveryBinding[];
@@ -64,7 +66,7 @@ type EvidenceOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 type RestoreOptions = Omit<ContentIssueOptions, 'store' | 'holdingCid' | 'retainOriginal'> & Readonly<{
-  store: ContentStore & Pick<Store, 'confirmPrivateEvidence'>;
+  store: ContentStore & Pick<PhysicalContentStore, 'confirmPrivateEvidence'>;
   publications: Readonly<{
     capturedContentGenerationCount(capturedRun: unknown): number;
     capturedContentGenerationStorage(capturedRun: unknown, runDefinition: unknown,
@@ -82,7 +84,7 @@ type RestoreOptions = Omit<ContentIssueOptions, 'store' | 'holdingCid' | 'retain
   signal?: AbortSignal;
 }>;
 type ConsumeOptions = Readonly<{
-  store: Pick<Store, 'storeAuthorityCid' | 'consumePhysicalHolding'>;
+  store: StoreIdentity & Pick<PhysicalContentStore, 'consumePhysicalHolding'>;
   original: Readonly<{holding: Holding; storeAuthorityCid: string}>;
   readers: Set<StoredReader>;
   assertCurrent(): unknown;
