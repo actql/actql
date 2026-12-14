@@ -906,7 +906,7 @@ pub fn prepare_strategy_choices(CapturedDAG, Array[TaskOffer], @connector_sdk.Ca
 
 pub fn prepare_strategy_policy_request(StrategyChoiceSet, String, String, String, Int64, Int64) -> Result[PolicyRequest, SearchIssue]
 
-pub fn prepare_task_offer(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration, Int32, Array[@physical_cost.SerialEstimateLine], PhysicalEnvelope, Int32) -> Result[TaskOffer, SearchIssue]
+pub fn prepare_task_offer(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration, Int32, Array[@physical_cost.SerialEstimateLine], PhysicalEnvelope, Int32, resource_peaks? : @physical_cost.TaskResourcePeaks) -> Result[TaskOffer, SearchIssue]
 
 pub fn project_captured_effect_checked_proposal_row(CapturedEffectProposalPlan, CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExportOriginalRow, Int32, Int32, @value_admission.Limits) -> Result[CapturedEffectCheckedProposalRow, CapturedEffectCheckedProposalIssue]
 
@@ -1161,6 +1161,8 @@ pub fn strategy_search_diagnostics(StrategyChoiceSet) -> StrategySearchDiagnosti
 pub fn strategy_selection_source(StrategyRevision) -> StrategySelectionSource
 
 pub fn strategy_task_envelope(CapturedDAG, Int32) -> PhysicalEnvelope?
+
+pub fn strategy_task_resource_peaks(StrategyRevision, Int32) -> @physical_cost.TaskResourcePeaks?
 
 pub fn strategy_usage_before(StrategyRevision) -> @physical_resources.LedgerUsage
 

@@ -41,6 +41,7 @@ struct TaskOffer {
   registration : @connector.CapabilityRegistration
   duration : @cost.DurationEstimate
   capacity : PhysicalEnvelope
+  resource_peaks : @cost.TaskResourcePeaks?
   work_slots : Int32
   lines : Array[@cost.SerialEstimateLine]
   resident : ResidentProfile?
@@ -220,6 +221,7 @@ pub fn prepare_task_offer(
   lines : Array[@cost.SerialEstimateLine],
   capacity : PhysicalEnvelope,
   max_work : Int32,
+  resource_peaks? : @cost.TaskResourcePeaks,
 ) -> Result[TaskOffer, SearchIssue] {
   if task < captured_compute_first_task(run) ||
     task >= run.graph.owners_count() ||
@@ -261,6 +263,7 @@ pub fn prepare_task_offer(
         registration,
         duration,
         capacity,
+        resource_peaks,
         work_slots,
         lines: lines.map(line => {
           work_slots: line.work_slots.copy(),
@@ -1218,6 +1221,18 @@ pub fn strategy_registration(
   .get(task)
   .bind(value => value)
   .map(offer => offer.registration)
+}
+
+///|
+/// The estimate belongs to the selected offer and confers no reservation.
+pub fn strategy_task_resource_peaks(
+  revision : StrategyRevision,
+  task : Int32,
+) -> @cost.TaskResourcePeaks? {
+  revision.choices
+  .get(task)
+  .bind(value => value)
+  .bind(offer => offer.resource_peaks)
 }
 
 ///|
