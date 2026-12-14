@@ -6,6 +6,7 @@ import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
+import {reviewBytesMatchCid} from '../../packages/sdk/checkpoints.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -99,6 +100,16 @@ function heldSource(directory: string) {
   } finally {journal.close();}
 }
 
+function heldReview(directory: string, checkpointCid: string) {
+  const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const row = journal.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(checkpointCid);
+    assert.ok(row?.body instanceof Uint8Array, 'the selected Checkpoint owns a stored Review');
+    return Buffer.from(row.body);
+  } finally {journal.close();}
+}
+
 for (const mismatch of [false, true]) {
   test(mismatch ? 'Local STORE refuses a mismatched saved schema on recovery' :
     'Local STORE recovers its saved Preview and source after Host restart', {timeout: 60_000}, async t => {
@@ -156,6 +167,12 @@ for (const mismatch of [false, true]) {
       assert.equal(checkpoint?.kind, 'effect_set');
       const preview = await client.reviewCheckpoint(checkpoint);
       const displayed = JSON.parse(new TextDecoder().decode(preview.bytes));
+      assert.equal(preview.checkpointCid, checkpoint.checkpointCid);
+      assert.equal(preview.artifactCid, displayed.review_projection_cid);
+      assert.equal(await reviewBytesMatchCid(preview.bytes, preview.artifactCid), true);
+      assert.notEqual(preview.artifactCid, 'sha256:' + createHash('sha256').update(preview.bytes).digest('hex'));
+      const encryptedReview = heldReview(hostDirectory, checkpoint.checkpointCid);
+      assert.equal(encryptedReview.includes(preview.bytes), false);
       assert.deepEqual(displayed.displayed_scope.effects, [
         {count: 1, effect_id: 'aql_store_effect', kind: 'command', target: 'file_collection'},
       ]);
@@ -183,7 +200,8 @@ for (const mismatch of [false, true]) {
       assert.deepEqual(same.ref, run.ref);
       assert.equal((await same.status()).run_id, held.run_id);
       assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
-      assert.deepEqual((await client.reviewCheckpoint(checkpoint)).bytes, preview.bytes);
+      assert.deepEqual(await client.reviewCheckpoint(checkpoint), preview);
+      assert.deepEqual(heldReview(hostDirectory, checkpoint.checkpointCid), encryptedReview);
       assert.deepEqual(heldSource(hostDirectory), source);
 
       const refused: unknown[] = [];
