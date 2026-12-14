@@ -985,7 +985,8 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = join(directory, stateDirectory, journalDatabaseFile);
   const {prepare, exec} = DatabaseSync.prototype;
-  const observed = {current: 0, scopes: 0, steps: 0, points: 0};
+  const observed = {current: 0, scopes: 0, physicalSteps: 0};
+  const exactChecks: {scope: number; namespaces: string[]}[] = [];
   let capturing: DatabaseSync | undefined, completed = false, armed = false;
   // Start on the actual ownership COMMIT and stop before the seal transaction.
   // The diagnostic query uses the original prepare, outside the counters.
@@ -1009,13 +1010,24 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
   t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
     const connection = this;
     const statement = prepare.call(connection, sql);
-    const point = /^SELECT .* FROM main\.actql_records WHERE namespace = \?1 AND record_key = \?2/iu.test(sql);
     for (const method of ['get', 'all', 'run'] as const) {
       Object.defineProperty(statement, method, {value: new Proxy(statement[method], {
         apply(target, receiver, parameters) {
           if (capturing === connection) {
-            observed.steps++;
-            if (point) observed.points++;
+            observed.physicalSteps++;
+            if (method === 'get' && parameters[0] === 'publication_payload') {
+              // Count the original rows carried by each custody check.
+              assert.equal(parameters.length, 8);
+              const [payload, key, revision, body, allocation, allocationKey,
+                allocationRevision, allocationBody] = parameters;
+              assert.equal(typeof key, 'string');
+              assert.equal(allocationKey, key);
+              assert.equal(typeof revision, 'bigint');
+              assert.equal(typeof allocationRevision, 'bigint');
+              assert.ok(body instanceof Uint8Array);
+              assert.ok(allocationBody instanceof Uint8Array);
+              exactChecks.push({scope: observed.scopes, namespaces: [payload, allocation]});
+            }
           }
           return Reflect.apply(target, receiver, parameters);
         },
@@ -1036,7 +1048,11 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
     const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
     assert.equal((await run.wait()).status, 'succeeded');
     assert.equal(completed, true);
-    assert.deepEqual(observed, {current: 36, scopes: 2, steps: 5, points: 4});
+    assert.deepEqual(exactChecks, [
+      {scope: 1, namespaces: ['publication_payload', 'publication_payload_allocation']},
+      {scope: 2, namespaces: ['publication_payload', 'publication_payload_allocation']},
+    ]);
+    assert.deepEqual(observed, {current: 36, scopes: 2, physicalSteps: 3});
     const results = join(directory, 'results');
     const names = (await readdir(results)).filter(name => name.startsWith('payload-'));
     assert.equal(names.length, 1);
