@@ -335,6 +335,7 @@ pub fn client_observe_node_published_run_state(
 #export_name("clientObserveNodeValuesRunAvailability")
 pub fn client_observe_node_values_run_availability(
   saved : @publication_host.ClientLocalSavedRunOriginal,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   at : String,
@@ -403,10 +404,9 @@ pub fn client_observe_node_values_run_availability(
     key => {
       match read.point("trusted_clock", key, 64L) {
         Ok(row) =>
-          @publication_host.client_publication_clock_not_before(
-            row.map(value => value.body),
-            at,
-          )
+          store
+          .publication_clocks()
+          .permits_observation(key, row.map(value => value.body), at)
         Err(_) => false
       }
     },

@@ -1934,8 +1934,6 @@ pub fn client_project_profile_matches(ClientProjectProfileSelection, ClientProje
 
 pub fn client_protocol_metadata_construction_bytes(Int32, Int64, extra_controls? : Int64, copies? : Int32) -> (Int64, Int64)?
 
-pub fn client_publication_clock_not_before(Bytes?, String) -> Bool
-
 pub fn client_publication_configured_store_binding(String) -> Result[ClientPublicationLogicalStoreBinding, ClientPublicationStoreBindingIssue]
 
 pub fn client_publication_logical_store_binding(ClientLocalStoreId, String, String) -> Result[ClientPublicationLogicalStoreBinding, ClientPublicationStoreBindingIssue]
@@ -8034,6 +8032,7 @@ pub(all) enum ClientPublicationClockChange {
 type ClientPublicationClockConfirmation
 pub fn ClientPublicationClockConfirmation::confirm(Self, String, String) -> Unit
 pub fn ClientPublicationClockConfirmation::new() -> Self
+pub fn ClientPublicationClockConfirmation::permits_observation(Self, String, Bytes?, String) -> Bool
 
 type ClientPublicationClockSample
 pub fn ClientPublicationClockSample::change(Self, String, (Int64, Bytes)?, clock_owner? : ClientPublicationClockConfirmation?) -> ClientPublicationClockChange

@@ -65,11 +65,18 @@ fn observe_client_publication_clock(
 }
 
 ///|
-pub fn client_publication_clock_not_before(
+pub fn ClientPublicationClockConfirmation::permits_observation(
+  self : Self,
+  key : String,
   prior : Bytes?,
   observed_at : String,
 ) -> Bool {
-  observe_client_publication_clock(prior, observed_at) is ClockPermitted(_)
+  observe_client_publication_clock(
+    prior,
+    observed_at,
+    confirmed_floor=self.confirmed.get(key),
+  )
+  is ClockPermitted(_)
 }
 
 ///|

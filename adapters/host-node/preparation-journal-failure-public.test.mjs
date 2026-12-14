@@ -958,6 +958,10 @@ for (const missing of [true, false]) {
     assert.equal(changedClocks.length, missing ? 0 : 1);
     t.mock.timers.setTime(start + 3);
     await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+    const status = await run.status();
+    assert.equal(status.status, 'succeeded');
+    assert.equal(status.result_availability.answer.state, 'unknown');
+    assert.equal(status.result_availability.answer.reason, 'clock_uncertain');
     assert.deepEqual(clocks.all(), changedClocks);
     assert.deepEqual(usage.all(), originalUsage);
 
