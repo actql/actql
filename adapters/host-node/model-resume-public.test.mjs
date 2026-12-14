@@ -280,6 +280,32 @@ function savedCombinedModelContinuation(f, ref) {
   } finally {key.fill(0); database.close();}
 }
 
+test('public Model https: refuses a replaced Checkpoint key before opening saved Model data', async t => {
+  const f = await fixture(t, {transport: 'https'});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  const original = savedCombinedModelContinuation(f, waiting.ref);
+  const inputCid = original.scope.slice(71);
+  const modelFile = join(f.root, 'host', 'results', '.model-evidence',
+    `input-${waiting.ref.runDefinitionCid.slice(7)}-${inputCid.slice(7)}`);
+  const encrypted = readFileSync(modelFile);
+  const key = join(f.root, 'host', 'checkpoints', 'private-evidence.key');
+  renameSync(key, `${key}.original`);
+  try {
+    writeFileSync(key, Buffer.alloc(32, 7), {flag: 'wx', mode: 0o600});
+    const refusal = f.phase('probe-mismatched-key', {}, 1, 'PrivateEvidenceKeyGenerationMismatch');
+    assert.deepEqual(refusal.ref, waiting.ref);
+    assert.equal(refusal.modelEvidenceFilesOpened, 0);
+    assert.deepEqual(readFileSync(modelFile), encrypted);
+    assertSends(f, []);
+  } finally {renameSync(`${key}.original`, key);}
+  const cold = f.phase('probe');
+  assertSameRun(waiting, cold);
+  assert.equal(cold.status, 'waiting_checkpoint');
+  assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), original);
+  assertSends(f, []);
+});
+
 test('public Model: combined direct Allow publishes from saved responses after restart', async t => {
   const f = await fixture(t, {immediate: true, combined: true, count: 3});
   const saved = f.phase('immediate-crash-saved', {}, 77);

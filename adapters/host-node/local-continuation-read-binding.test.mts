@@ -79,18 +79,6 @@ test('current continuation read rejects a changed original request before Store 
     });
   });
 
-test('current continuation read rechecks the original installation key before Store I/O',
-  async t => {
-    const {directory, evidence, path, original, cid} = await fixture(t);
-    const opened = await evidence.open('first-original');
-    await writeFile(path, JSON.stringify({...original,
-      key_id: `sha256:${'4'.repeat(64)}`}));
-    await withoutStoreRead(directory, async () => {
-      await assert.rejects(opened.bytes('captured_input', cid),
-        {code: 'PrivateEvidenceKeyMismatch'});
-    });
-  });
-
 for (const openBeforeChange of [true, false]) {
   test(`foreign same-payload holding refuses ${openBeforeChange ? 'after' : 'before'} opening the original facade`,
     async t => {

@@ -74,14 +74,19 @@ type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
 let sourceCaptureFilesOpened = 0;
+let modelEvidenceFilesOpened = 0;
 const probeLegacySourceRead = options.phase === 'legacy-source-read';
+const probeMismatchedKey = options.phase === 'probe-mismatched-key';
 const undoCaptureReads: (() => void)[] = [];
-if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined) {
+if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined || probeMismatchedKey) {
   const directory = join(options.root, 'host', 'checkpoints');
+  const modelEvidenceDirectory = join(options.root, 'host', 'results', '.model-evidence');
   const count = (file: unknown) => {
     const name = file instanceof URL ? fileURLToPath(file) : Buffer.isBuffer(file) ? file.toString() : file;
-    if (typeof name === 'string' && (name === directory || name.startsWith(directory + '/')))
-      sourceCaptureFilesOpened++;
+    if (typeof name === 'string') {
+      if (name === directory || name.startsWith(directory + '/')) sourceCaptureFilesOpened++;
+      if (name.startsWith(modelEvidenceDirectory + '/')) modelEvidenceFilesOpened++;
+    }
   };
   for (const key of ['open', 'openSync', 'readFile', 'readFileSync'] as const) {
     const original = fs[key];
@@ -516,6 +521,7 @@ const output = (value: object) => {
       ? {} : {journal: journal.counts(path('host'))}),
     ...(journal !== undefined && (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined)
       ? {sourceCaptureFilesOpened} : {}),
+    ...(probeMismatchedKey ? {modelEvidenceFilesOpened} : {}),
     ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
 };
 const crash = (boundary: string, detail: unknown, runId?: string) => {
@@ -1454,7 +1460,7 @@ const execute = async () => { try {
   }
   journal?.restore();
   sourceObservation?.restore();
-  if (probeLegacySourceRead) {
+  if (undoCaptureReads.length !== 0) {
     for (const undo of undoCaptureReads) undo();
     syncBuiltinESMExports();
   }
