@@ -7,13 +7,20 @@ import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {createInstalledReadScratch, observeInstalledRead} from './fixtures/installed-read-observation.mjs';
 
+async function observeReadOpening(directory, entrance, phase) {
+  const original = await observeInstalledRead(directory, {entrance, phase}, 'original.json');
+  assert.equal(original.openingCommitAttempts, 1,
+    '[check-mutation:read-opening-no-retry] one COMMIT attempt changes delivery records');
+  return original;
+}
+
 for (const entrance of ['local', 'https']) {
   for (const phase of ['before-commit', 'after-commit']) {
     test(`${entrance}: opening reply lost ${phase} is looked up without reopening or consuming another grant`,
       {timeout: 20000}, async () => {
         const scratch = await createInstalledReadScratch('actql-read-opening-', `${entrance} ${phase}`);
         const directory = scratch.path;
-        const original = await observeInstalledRead(directory, {entrance, phase}, 'original.json');
+        const original = await observeReadOpening(directory, entrance, phase);
         const expectedAttempts = phase === 'after-commit' ? 2 : 1;
         assert.equal(original.admissions.rows.length, expectedAttempts, '[check-mutation:read-opening-no-retry]');
         assert.deepEqual(original.counters, {lost: 1, readers: 1, physicalStarts: 1}, '[check-mutation:read-opening-no-retry]');
@@ -202,8 +209,9 @@ for (const entrance of ['local', 'https']) {
         const initial = part === 'initial record';
         const retainStreaming = part === 'unrelated record';
         const faultAtOpening = initial || retainStreaming;
-        const seeded = await observeInstalledRead(scratch.path,
-          faultAtOpening ? {entrance, phase: 'after-commit'} : {entrance, terminator: 'rows'}, 'original.json');
+        const seeded = faultAtOpening
+          ? await observeReadOpening(scratch.path, entrance, 'after-commit')
+          : await observeInstalledRead(scratch.path, {entrance, terminator: 'rows'}, 'original.json');
         const {ref, admissions} = seeded;
         const deliveries = faultAtOpening ? [seeded.observed, seeded.baseline] : [seeded.original, seeded.freshAttempt];
         const [original, sibling] = retainStreaming ? deliveries.toReversed() : deliveries;
