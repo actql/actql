@@ -4,7 +4,7 @@
 // A completed read is not a write claim or an approval.
 priv struct LocalNativeMockEffectTarget {
   operation : @local_values.ClientInstalledEffectOperationBorrow
-  mut child : @row_file.NativeRelationFileTargetIO?
+  child : @checkpoint.EffectReadGate[@row_file.NativeRelationFileTargetIO]
   mut observed : (String, String)?
   mut request_operation : @local_values.ClientInstalledEffectOperationBorrow?
   mut request_input : LocalNativeMockEffectRequestInput?
@@ -28,7 +28,7 @@ priv struct LocalNativeMockEffectRequestInput {
 fn LocalNativeMockEffectTarget::account_bytes(
   self : Self,
 ) -> Result[Unit, @local_values.ClientInstalledManagedRunIssue] {
-  if self.child is Some(child) {
+  if self.child.original() is Some(child) {
     let (received, submitted) = child.byte_counts()
     if received < self.received || submitted != 0L {
       if self._retained_account_issue is None {
@@ -64,12 +64,10 @@ fn LocalNativeMockEffectTarget::close(
   let accounted = self.account_bytes()
   // Accounting refusal must not block the same physical child's close. Keep
   // its actual pending/ACK independent from the still-unsettled byte debt.
-  if self.child is Some(child) {
-    match child.close() {
-      Err(issue) => return Err(CommandBusinessSource(issue))
-      Ok(false) => return Ok(false)
-      Ok(true) => self.child = None
-    }
+  match self.child.release((child, _) => child.close()) {
+    Err(issue) => return Err(CommandBusinessSource(issue))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
   }
   match accounted {
     Err(issue) => return Err(CommandBusinessEffectProposals(Managed(issue)))
@@ -283,7 +281,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
           .native_effect_proposal_with_cause(report_proposal)
         let held : LocalNativeMockEffectTarget = {
           operation,
-          child: None,
+          child: @checkpoint.EffectReadGate::unopened(),
           observed: None,
           request_operation: None,
           request_input: None,
@@ -396,7 +394,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
           }
           Ok(value) => value
         }
-        held.child = Some(child)
+        held.child.install(child)
         @local_values.start_installed_effect_operation(operation)
         .map_err(issue => LocalNativeMockEffectProposalIssue::Managed(issue))
         .native_effect_proposal_with_cause(report_proposal)
@@ -406,7 +404,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
       while !complete {
         require_progress()
         in_request(() => {
-          let result = held.child.unwrap().advance()
+          let result = held.child.open_original().unwrap().advance()
           // Preserve the SAME physical first cause before accounting invokes
           // another fallible boundary. Its byte debt remains independently
           // retained even when that later boundary also refuses.
@@ -423,7 +421,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
             Err(_) => stop("LocalOriginalEffectTargetUnavailable")
             Ok(value) => {
               if value {
-                let child = held.child.unwrap()
+                let child = held.child.open_original().unwrap()
                 // Empty fields are reserved for a completed optional
                 // observation that independently verified the original absence.
                 held.observed = if upserting && child.target_absent() {
@@ -458,7 +456,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
           .native_effect_proposal_with_cause(report_proposal)
         held.request_operation = Some(request)
         guard held.observed is Some((before, version)) &&
-          held.child is Some(child) else {
+          held.child.open_original() is Some(child) else {
           stop("LocalOriginalEffectTargetUnavailable")
         }
         let received = child.byte_counts().0
@@ -518,13 +516,13 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
           typed_changes
         }
         held.request_input = Some({ value, before, version, initial: capacity, })
-        match child.close() {
+        match held.child.release((original, _) => original.close()) {
           Err(issue) => {
             report(CommandBusinessSource(issue))
             stop("LocalOriginalEffectTargetCleanupPending")
           }
           Ok(false) => stop("LocalOriginalEffectTargetCleanupPending")
-          Ok(true) => held.child = None
+          Ok(true) => ()
         }
         held.observed = None
       })

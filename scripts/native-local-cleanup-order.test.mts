@@ -361,9 +361,11 @@ function nativeTargetCleanupProbe(t: TestContext) {
   const actual = source.slice(begin, end);
   const root = mkdtempSync(join(tmpdir(), 'actql-target-cleanup-order-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  for (const name of ['src', 'src/resources', 'src/transport', 'src/execution']) mkdirSync(join(root, name));
+  for (const name of ['src', 'src/resources', 'src/transport', 'src/execution', 'src/checkpoint']) mkdirSync(join(root, name));
   writeFileSync(join(root, 'moon.mod'), 'name = "actql/target-cleanup-order-probe"\nsource = "src"\n');
-  for (const name of ['resources', 'transport', 'execution']) writeFileSync(join(root, `src/${name}/moon.pkg`), 'supported_targets = "js"\n');
+  for (const name of ['resources', 'transport', 'execution', 'checkpoint']) writeFileSync(join(root, `src/${name}/moon.pkg`), 'supported_targets = "js"\n');
+  writeFileSync(join(root, 'src/checkpoint/effect_read_custody.mbt'),
+    readFileSync(new URL('../src/checkpoint_runtime/effect_read_custody.mbt', import.meta.url)));
   writeFileSync(join(root, 'src/execution/ports.mbt'), 'pub(all) struct ExecutionCapacity { retained : Int64; execution : Int64 }\n');
   writeFileSync(join(root, 'src/resources/ports.mbt'), `
 #derive(Eq, Debug)
@@ -416,7 +418,7 @@ pub fn NativeRelationFileTargetIO::close(self : Self) -> Result[Bool, NativeRela
   Ok(true)
 }
 `);
-  writeFileSync(join(root, 'src/moon.pkg'), 'import { "actql/target-cleanup-order-probe/resources" @local_values, "actql/target-cleanup-order-probe/transport" @row_file, "actql/target-cleanup-order-probe/execution" @execution, } for "wbtest"\nsupported_targets = "js"\n');
+  writeFileSync(join(root, 'src/moon.pkg'), 'import { "actql/target-cleanup-order-probe/resources" @local_values, "actql/target-cleanup-order-probe/transport" @row_file, "actql/target-cleanup-order-probe/execution" @execution, "actql/target-cleanup-order-probe/checkpoint" @checkpoint, } for "wbtest"\nsupported_targets = "js"\n');
   return {root, actual};
 }
 
@@ -438,7 +440,7 @@ test "same original debt and physical close remain separate" {
       initial: {retained: 1L, execution: 2L},
     }
     let held : LocalNativeMockEffectTarget = {
-      operation, child: Some(child), observed: Some(("original-before", "original-version")),
+      operation, child: @checkpoint.EffectReadGate::hold(child), observed: Some(("original-before", "original-version")),
       request_operation: Some(request), request_input: Some(input), _retained_request: Some(("original-request", "original-cid")),
       charged: 0L, received: 0L, _retained_account_issue: None,
     }
@@ -447,10 +449,10 @@ test "same original debt and physical close remain separate" {
     match kind {
       0 => {
         assert_true(refused is Err(CommandBusinessEffectProposals(Managed(Ledger(TransferLimit)))))
-        assert_true(child.closed && held.child is None)
+        assert_true(child.closed && held.child.original() is None)
       }
-      1 => { assert_eq(refused, Ok(false)); assert_true(held.child is Some(_)) }
-      _ => { assert_true(refused is Err(CommandBusinessSource(Unavailable))); assert_true(held.child is Some(_)) }
+      1 => { assert_eq(refused, Ok(false)); assert_true(physical_equal(held.child.original().unwrap(), child)) }
+      _ => { assert_true(refused is Err(CommandBusinessSource(Unavailable))); assert_true(physical_equal(held.child.original().unwrap(), child)) }
     }
     assert_eq(held.charged, 0L)
     assert_eq(operation.charged, 0L)
@@ -466,7 +468,7 @@ test "same original debt and physical close remain separate" {
     child.close_kind = 0
     operation.refusing = false
     assert_eq(held.close(), Ok(true))
-    assert_true(child.closed && held.child is None)
+    assert_true(child.closed && held.child.original() is None)
     assert_eq(child.close_calls, if kind == 0 { 1 } else { 2 })
     assert_eq(operation.charged, 32L)
     assert_eq(held.charged, 32L)
@@ -490,7 +492,7 @@ test('Native target retains its physical first cause before failed accounting', 
   const {root, actual} = nativeTargetCleanupProbe(t);
   const source = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_targets.mbt', import.meta.url), 'utf8');
   const step = source.match(
-    /^        in_request\(\(\) => \{\n( +let result = held\.child\.unwrap\(\)\.advance\(\)\n[\s\S]*?)^        \}\)$/mu)?.[1];
+    /^        in_request\(\(\) => \{\n( +let result = held\.child\.open_original\(\)\.unwrap\(\)\.advance\(\)\n[\s\S]*?)^        \}\)$/mu)?.[1];
   assert(step, 'the physical target advance must run inside its request callback');
   const proposal = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_proposals.mbt', import.meta.url), 'utf8');
   const helper = proposal.split('///|').find(block => block.includes('fn[T] Result::native_effect_proposal_with_cause('));
@@ -529,7 +531,7 @@ test "physical failure survives a distinct accounting refusal" {
       initial: {retained: 1L, execution: 2L},
     }
     let held : LocalNativeMockEffectTarget = {
-      operation, child: Some(child), observed: None, request_operation: None, request_input: Some(input), _retained_request: None,
+      operation, child: @checkpoint.EffectReadGate::hold(child), observed: None, request_operation: None, request_input: Some(input), _retained_request: None,
       charged: 0L, received: 0L, _retained_account_issue: None,
     }
     let original : LocalCommandPreparationOriginal = { primary: None }

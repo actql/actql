@@ -11,6 +11,7 @@ import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
 import {canonical} from './fixtures/file-listing-source.fixture.mjs';
 import {constructRequestDomain} from './ordinary-source-model-materials.mjs';
+import {returnManagedCaptureInventory} from './embedded-local.mjs';
 
 // Actual methods with explicit Core/current ports. These are not a compiled
 // Common ABI, a physical capacity admission or an ordinary Content receipt.
@@ -24,9 +25,9 @@ function method(file, name, ports, {methodOnly = false} = {}) {
     }};
   walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(found,name);
   const registration = register === undefined ? '' : source.slice(register.start, register.end);
-  return Function('constructRequestDomain', ...Object.keys(ports),
+  return Function('constructRequestDomain', 'returnManagedCaptureInventory', ...Object.keys(ports),
     `const pendingRunRegistrations=new Set();${registration}\nreturn ({${source.slice(found.start,found.end)}}).${name};`
-  )(constructRequestDomain, ...Object.values(ports));
+  )(constructRequestDomain, returnManagedCaptureInventory, ...Object.values(ports));
 }
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 

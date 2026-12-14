@@ -3,8 +3,12 @@
 // Source execution, encrypted storage or public cold recovery.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
+import {openAcquiredSourceRead} from './acquired-effect-continuation.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 
+
+const checkpointRuntime = await loadCheckpointRuntime();
+const acquiredEffectContinuation = options => openAcquiredSourceRead(options, checkpointRuntime);
 const ok = value => ({$tag: 1, _0: value});
 
 function fixture(separateCaptureStore = false) {
@@ -32,8 +36,10 @@ function fixture(separateCaptureStore = false) {
       assert.equal(run, 'original-run'); assert.equal(definition, 'original-definition');
       const cid = `capture-${records.size}`; records.set(cid, JSON.parse(wire)); return cid;
     },
-    async computationSourceReferences() { return [...records.keys()]; },
-    async readComputationSource(_view, cid) { return Buffer.from(JSON.stringify(records.get(cid))); },
+    async openComputationSources() {
+      const references = [...records.keys()];
+      return {references, read: index => Buffer.from(JSON.stringify(records.get(references[index])))};
+    },
     async retireComputationSources() { calls.push('retire'); },
   };
   const moon = {

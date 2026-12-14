@@ -71,6 +71,11 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
       isAsyncFunction(value: unknown): boolean;
       refuse(): never;
     }>): import('../../adapters/host-node/installed-effect-recipe.mjs').InstalledEffectPlanRecipe | undefined;
+  export function clientReopenNodeRootFile<File, Observation extends {
+    metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
+  }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,
+    open: () => File, stat: (file: File) => Observation): Observation;
+
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
   // the same narrow runtime ports as the installed adapters and their tests.
@@ -125,6 +130,36 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientProgramCompleteAccountReadConstruction: Account['moon']['clientProgramCompleteAccountReadConstruction'];
   export const executionAuthorizationAdmitPrepared: Account['moon']['executionAuthorizationAdmitPrepared'];
   export function clientProgramPrepareHostAccountRead(parent: unknown): ReturnType<Account['prepareRead']>;
+
+
+  type PayloadFileOperation = (loan: unknown) => string;
+
+  export function clientWriteNodeRootFile(
+    bytes: Uint8Array,
+    quantum: number,
+    beforeWrite: (length: number) => undefined,
+    borrow: (offset: number, length: number, write: (loan: unknown) => undefined) => undefined,
+  ): undefined;
+  export function clientCloseNodeRootFile(
+    borrow: (cleanup: (loan: unknown) => number) => number,
+    close: () => unknown,
+  ): unknown;
+  export function clientPublishNodeRootFile(loan: unknown, overwrite: boolean): undefined;
+
+  export const clientStageNodePayloadFile: PayloadFileOperation;
+  export const clientStopNodePayloadFile: PayloadFileOperation;
+  export const clientSealNodePayloadFile: PayloadFileOperation;
+  export function clientRunNodePayloadFileOperation(
+    operate: PayloadFileOperation,
+    borrow: (run: PayloadFileOperation) => string,
+  ): undefined;
+
+  export function clientReclaimNodeRootFile(
+    directory: unknown, name: string, device: bigint, inode: bigint, size: bigint,
+  ): number;
+  export function clientRemoveNodeRootDirectory(
+    directory: unknown, name: string, device: bigint, inode: bigint,
+  ): number;
 
   export function clientRenderStaticExplanationNarrative(wire: string, locale: string): unknown;
 

@@ -29,27 +29,17 @@ pub fn observe_native_salesforce_effect_target(
   if !native_salesforce_target_limits_valid(limits) {
     return Err(InvalidLimits)
   }
-  if @catalog.single_write_request_method(request) != "PATCH" ||
-    scope.operation != "salesforce:record:observe" ||
-    credential_org_id != @catalog.single_write_request_org_id(request) ||
-    !@catalog.single_write_request_matches_site_scope(
+  let http = match
+    @catalog.authorize_target_observation_http(
       request,
-      scope.namespace_id,
-      scope.principal,
-      scope.environment,
-      scope.site_key,
-      scope.site_generation,
-      scope.connector_registration,
-      scope.connector_revision,
-      scope.resource_origin,
-      scope.run_invocation_cid,
-      scope.dispatch_request_cid,
+      current_catalog,
+      credential_org_id,
+      native_salesforce_http_scope(scope),
+      false,
     ) {
-    return Err(ForeignScope)
-  }
-  match @catalog.recheck_single_write_request(request, current_catalog) {
-    Ok(_) => ()
-    Err(issue) => return Err(Catalog(issue))
+    Ok(value) => value
+    Err(Projection(issue)) => return Err(Catalog(issue))
+    Err(_) => return Err(ForeignScope)
   }
   let response = match
     @resource.call_native_credential_resource_at_path(
@@ -57,7 +47,7 @@ pub fn observe_native_salesforce_effect_target(
       grant,
       use_id,
       scope,
-      @catalog.single_write_request_path(request),
+      http.path,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Credential(issue))
@@ -66,17 +56,29 @@ pub fn observe_native_salesforce_effect_target(
 }
 
 ///|
+fn native_salesforce_http_scope(
+  scope : @resource.NativeCredentialScope,
+) -> @catalog.SalesforceHttpScope {
+  {
+    operation: scope.operation,
+    namespace_id: scope.namespace_id,
+    principal: scope.principal,
+    environment: scope.environment,
+    site_key: scope.site_key,
+    site_generation: scope.site_generation,
+    connector_registration: scope.connector_registration,
+    connector_revision: scope.connector_revision,
+    resource_origin: scope.resource_origin,
+    run_invocation_cid: scope.run_invocation_cid,
+    dispatch_request_cid: scope.dispatch_request_cid,
+  }
+}
+
+///|
 fn native_salesforce_target_limits_valid(
   limits : @catalog.TargetObservationLimits,
 ) -> Bool {
-  !(limits.max_bytes < 1 ||
-  limits.max_bytes > 1000000 ||
-  limits.max_nodes < 1 ||
-  limits.max_nodes > 100000 ||
-  limits.max_depth < 1 ||
-  limits.max_depth > 64 ||
-  limits.max_identity_bytes < 1 ||
-  limits.max_identity_bytes > 1000000)
+  @catalog.http_target_limits_valid(limits)
 }
 
 ///|
@@ -91,14 +93,16 @@ fn native_salesforce_target_preview(
   NativeSalesforcePreviewIssue,
 ] {
   let observation = match
-    @catalog.prepare_target_observation(
+    @catalog.project_target_http(
       request,
       response.status,
       response.body,
       limits,
+      false,
     ) {
-    Ok(value) => value
-    Err(issue) => return Err(Observation(issue))
+    Ok(Some(value)) => value
+    Err(ProjectionFailure(issue)) => return Err(Observation(issue))
+    Ok(None) | Err(Rejected) => return Err(Observation(InvalidRecord))
   }
   let row = match
     @catalog.prepare_observed_target_preview_row(

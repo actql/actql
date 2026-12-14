@@ -42,35 +42,16 @@ fn native_named_catalog_path(
   }
   if binding.connection_revision.is_empty() ||
     binding.sync_occurrence.is_empty() ||
-    api_version.length() < 4 ||
-    api_version.length() > 32 ||
-    api_version[0] != 'v' ||
-    api_version[1] < '1' ||
-    api_version[1] > '9' {
+    api_version.length() > 32 {
     return Err(InvalidCatalogConfiguration)
   }
-  let mut dot = false
-  let mut fractional_digits = 0
-  for index in 2..<api_version.length() {
-    let value = api_version[index]
-    if value == '.' && !dot {
-      dot = true
-    } else if value >= '0' && value <= '9' {
-      if dot {
-        fractional_digits += 1
-      }
-    } else {
-      return Err(InvalidCatalogConfiguration)
-    }
-  }
-  if !dot ||
-    fractional_digits == 0 ||
-    @catalog.begin_named_catalog_sync([resource_name]) is Err(_) {
+  guard @catalog.prepare_catalog_http_endpoint(api_version) is Some(endpoint) else {
     return Err(InvalidCatalogConfiguration)
   }
-  Ok(
-    "/services/data/" + api_version + "/sobjects/" + resource_name + "/describe",
-  )
+  match @catalog.catalog_http_path(endpoint, Some(resource_name)) {
+    Some(path) => Ok(path)
+    None => Err(InvalidCatalogConfiguration)
+  }
 }
 
 ///|
@@ -81,17 +62,23 @@ fn native_named_catalog_response(
   max_observation_bytes : Int32,
   response : @resource.NativeCredentialResponse,
 ) -> Result[@catalog.CatalogObservation, NativeSalesforceNamedCatalogIssue] {
-  if response.status != 200 {
-    return Err(MetadataReadUnavailable(response))
-  }
   let sync = match @catalog.begin_named_catalog_sync([resource_name]) {
     Ok(value) => value
     Err(_) => return Err(InvalidCatalogConfiguration)
   }
   match
-    @catalog.catalog_sync_describe(sync, resource_name, response.body, limits) {
+    @catalog.accept_catalog_http_describe(
+      sync,
+      resource_name,
+      response.status == 200,
+      response.status,
+      response.body,
+      limits,
+      RequireMetadata,
+    ) {
     Ok(_) => ()
-    Err(issue) => return Err(CatalogSyncFailure(issue, response))
+    Err(Rejected) => return Err(MetadataReadUnavailable(response))
+    Err(Sync(issue)) => return Err(CatalogSyncFailure(issue, response))
   }
   match @catalog.finish_catalog_sync(sync) {
     Ok(_) => ()

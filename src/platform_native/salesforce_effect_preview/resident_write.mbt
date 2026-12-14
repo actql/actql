@@ -433,13 +433,7 @@ pub fn NativeResidentEffectReview::prepare_approved_row(
     NativeResidentEffectApprovedRow,
     NativeResidentEffectWriteIssue,
   ] raise NativeEffectWriteFailure {
-    if limits.response.max_bytes < 1 ||
-      limits.response.max_bytes > 1000000 ||
-      limits.response.max_nodes < 1 ||
-      limits.response.max_nodes > 1000 ||
-      limits.response.max_depth < 1 ||
-      limits.response.max_depth > 32 ||
-      limits.response.max_rows != 1 {
+    if !@catalog.http_write_limits_valid(limits.response, false) {
       return Err(ForeignRequest)
     }
     let prior = write_checked(self.restore_row_custody(limits.ledger))
@@ -531,33 +525,24 @@ pub fn NativeResidentEffectApprovedRow::send(
   let execution = @remote.dispatch_request_execution_scope(dispatch)
   let route = @remote.dispatch_request_journal_key(dispatch)
   let scope = access.scope
-  if scope.operation !=
-    @catalog.single_write_request_grant_operation(self.request) ||
-    scope.site_key != execution[0] ||
+  if scope.site_key != execution[0] ||
     scope.site_generation.to_string() != execution[1] ||
     scope.runtime_bundle_cid != execution[2] ||
     scope.task_attempt.to_string() != route[6] ||
     scope.dispatch_request_cid != @remote.dispatch_request_identity(dispatch) ||
     scope.run_invocation_cid !=
-    @publication.publication_contract_identity(owner.invocation) ||
-    access.credential_org_id !=
-    @catalog.single_write_request_org_id(self.request) ||
-    !@catalog.single_write_request_matches_site_scope(
-      self.request,
-      scope.namespace_id,
-      scope.principal,
-      scope.environment,
-      scope.site_key,
-      scope.site_generation,
-      scope.connector_registration,
-      scope.connector_revision,
-      scope.resource_origin,
-      scope.run_invocation_cid,
-      scope.dispatch_request_cid,
-    ) ||
-    @catalog.recheck_single_write_request(self.request, owner.policy.catalog)
-    is Err(_) {
+    @publication.publication_contract_identity(owner.invocation) {
     return Err(ForeignRequest)
+  }
+  let http = match
+    @catalog.authorize_single_write_http(
+      self.request,
+      owner.policy.catalog,
+      access.credential_org_id,
+      native_salesforce_http_scope(scope),
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(ForeignRequest)
   }
   let http_verb = match
     native_resident_effect_row_method(
@@ -607,8 +592,8 @@ pub fn NativeResidentEffectApprovedRow::send(
         access.use_id,
         access.scope,
         http_verb,
-        @catalog.single_write_request_path(self.request),
-        @utf8.encode(@catalog.single_write_request_body(self.request)),
+        http.path,
+        @utf8.encode(http.body.unwrap()),
         () => self.current(),
       ).map_err(issue => Credential(issue)),
     )
@@ -694,33 +679,19 @@ fn settle_original_row_response(
     (@publication.PublicationContract, @effect.EffectLedgerEntry),
     NativeResidentEffectWriteIssue,
   ] raise NativeEffectWriteFailure {
-    if limits.response.max_bytes < 1 ||
-      limits.response.max_bytes > 1000000 ||
-      limits.response.max_nodes < 1 ||
-      limits.response.max_nodes > 1000 ||
-      limits.response.max_depth < 1 ||
-      limits.response.max_depth > 32 ||
-      limits.response.max_rows != 1 {
+    if !@catalog.http_write_limits_valid(limits.response, false) {
       return Err(ForeignRequest)
     }
-    let projected = if response.status_code >= 200 && response.status_code < 300 {
-      @catalog.project_write_single_success(
-        response.status_code,
-        response.body,
-        @catalog.single_write_request_kind(context.request),
-        limits.response,
-      )
-    } else {
-      @catalog.project_write_single_rejection(
-        response.status_code,
-        response.body,
+    let typed = match
+      @catalog.classify_single_write_observation(
         context.request,
+        response.status_code,
+        response.body,
         limits.response,
-      )
-    }
-    let typed = match projected {
-      Ok(value) => value
-      Err(_) => return Err(UnclassifiedResponse)
+      ) {
+      Classified(value) => value
+      Unclassified(_) | UntypedProviderResponse =>
+        return Err(UnclassifiedResponse)
     }
     let outcome = match
       @catalog.project_single_effect_outcome(

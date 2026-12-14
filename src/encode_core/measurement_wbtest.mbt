@@ -90,6 +90,13 @@ test "measured small integers use the emitted decimal length and byte limit" {
     let emitted = writer(32, 1, 0)
     number_value(emitted, value)
     let bytes = finish(emitted).length()
+    if value >= -999999.0 &&
+      value <= 999999.0 &&
+      value.to_int().to_double() == value {
+      assert_eq(canonical_small_integer_byte_count(value), Some(bytes))
+    } else {
+      assert_eq(canonical_small_integer_byte_count(value), None)
+    }
     let exact = measuring_writer(bytes, 1, 0)
     number_value(exact, value)
     assert_eq(finish_measurement_usage(exact), (bytes, 1, 0))
@@ -101,6 +108,7 @@ test "measured small integers use the emitted decimal length and byte limit" {
       _ => abort("measured value exceeded its byte limit")
     }
   }
+  assert_eq(canonical_small_integer_byte_count(-0.0), None)
 }
 
 ///|

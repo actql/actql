@@ -3,6 +3,7 @@ package "actql/actql/checkpoint_runtime_node"
 
 import {
   "actql/actql/run_publication",
+  "moonbitlang/core/async/js_async",
 }
 
 // Values
@@ -21,14 +22,6 @@ pub fn checkpoint_waiting_state(String, String, String, String) -> String
 pub fn effect_resume_claim_decide(String, String, Double, Double, String, String, Bool) -> String
 
 pub fn effect_settlement_completion_allowed(String) -> Bool
-
-pub fn effect_source_read_checkpoint_id(String, String) -> String?
-
-pub fn effect_target_read_checkpoint_id(String, Int32) -> String
-
-pub fn effect_target_read_require_dispatch(Bool, () -> String, () -> Unit, () -> Unit) -> Unit
-
-pub fn effect_target_read_retain_refusal(Bool, () -> Unit) -> Unit
 
 pub fn model_call_attempt_admit(String, Int32, String, String, Double) -> String
 
@@ -59,6 +52,12 @@ pub fn model_resolution_seal_immediate(String, String, String, String, String, S
 pub fn model_saved_call_admit(String, Int32, String, String, String, String, String, String?, String?) -> String
 
 pub fn model_stopped_call_admit(String, Int32, String, String, String, String) -> String
+
+pub fn open_acquired_source_read_continuation(TargetReadHostValue, SourceReadHostPorts) -> TargetReadHostValue
+
+pub fn open_effect_read_authorization(Bool, TargetReadHostValue, TargetReadHostValue, EffectReadAuthorizationPorts) -> @js_async.Promise[TargetReadHostValue]
+
+pub fn open_effect_target_read_continuation(TargetReadHostValue, TargetReadHostPorts) -> @js_async.Promise[TargetReadHostValue]
 
 pub fn resolution_admit(String, String, String, String, String, String) -> String
 
@@ -105,6 +104,39 @@ pub fn waiting_exit_state(String, String, String, String) -> String
 // Errors
 
 // Types and methods
+pub(all) struct EffectReadAuthorizationPorts {
+  refusal : (String) -> TargetReadHostValue
+  create_gate : (TargetReadHostValue) -> TargetReadHostValue
+  source_scope_cid : (TargetReadHostValue) -> String
+  target_scope_cid : (TargetReadHostValue) -> String
+  target_wire : (TargetReadHostValue) -> String
+}
+
+pub(all) struct SourceReadHostPorts {
+  encode : (TargetReadHostValue) -> String
+  refusal : (String) -> TargetReadHostValue
+  selection_changed : () -> TargetReadHostValue
+  denied : (TargetReadHostValue) -> TargetReadHostValue
+  approval_facts : (TargetReadHostValue) -> TargetReadHostValue
+  record_approval : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
+  installation_binding_valid : (TargetReadHostValue) -> Bool
+  checked : (TargetReadHostValue) -> TargetReadHostValue
+}
+
+pub(all) struct TargetReadHostPorts {
+  encode : (TargetReadHostValue) -> String
+  bindInventory : (TargetReadHostValue) -> TargetReadHostValue
+  continuationVersion : String
+  refusal : (String) -> TargetReadHostValue
+  isRefusal : (TargetReadHostValue) -> Bool
+  rememberRefusal : (TargetReadHostValue) -> Unit
+  denied : (TargetReadHostValue) -> TargetReadHostValue
+  recordApproval : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
+  resumeJournal : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
+}
+
+#external
+pub type TargetReadHostValue
 
 // Type aliases
 

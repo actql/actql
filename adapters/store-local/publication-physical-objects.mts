@@ -1,4 +1,5 @@
 import type {SQLInputValue, SQLOutputValue} from 'node:sqlite';
+import {nodeSqliteConnectionRuntime} from '../host-common/sqlite-transaction.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {localSqliteCombinedFormat} from './local-sqlite-format.generated.mjs';
 
@@ -19,10 +20,10 @@ type IsCid = (value: unknown) => value is string;
 const recovery = localSqliteCombinedFormat.physicalObjectRecovery;
 
 export function publicationPhysicalRecoveryRequired(prepare: (sql: string) => Pick<BoundStatement, 'get'>, reject: Fail) {
-  const fail: Fail = reject;
-  const marker = prepare(recovery.read).get()?.user_version;
-  if (marker !== recovery.sealed && marker !== recovery.unsealed) fail('DeliveryAttemptIndexUnavailable');
-  return marker === recovery.unsealed;
+  const state = nodeSqliteConnectionRuntime().clientReadSqlitePublicationRecovery(
+    sql => prepare(sql).get()?.user_version);
+  if (state < 0) reject('DeliveryAttemptIndexUnavailable');
+  return state === 1;
 }
 type PhysicalTransactions = Readonly<{
   run<Result extends SynchronousRuntimeData>(body: () => Result): Result;

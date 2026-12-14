@@ -15,7 +15,6 @@ import {assertInstalledRowUpdateClaim, installedRowUpdateRequestWires, packInsta
 import {createKintoneKeyUpsertRequestAdapter} from './kintone-key-upsert-request.mjs';
 import {createKintoneUpdateRequestAdapter} from './kintone-update-request.mjs';
 import {createKintoneDeleteRequestAdapter} from './kintone-delete-request.mjs';
-import {KINTONE_FORM_READ_OPERATION} from '../site/kintone-record-read.mjs';
 import {installedRowSourceGrantMaxUses} from '../../../host-node/installed-row-source-credential-options.mjs';
 import {KintoneDeleteFailure, KINTONE_RECORD_DELETE_OPERATION, KINTONE_TARGET_READ_OPERATION}
   from '../site/kintone-record-delete.mjs';
@@ -23,6 +22,7 @@ import {KINTONE_RECORD_UPDATE_OPERATION} from '../site/kintone-record-write.mjs'
 
 import type {BinaryLike} from 'node:crypto';
 import type {RowEffectKind, RowEffectMember} from '../../../../packages/local-node/connector-installation.js';
+import type {KintoneHttpTarget} from '../site/kintone-http-result.mjs';
 import type {KintoneResponse} from '../site/kintone-record-read.mjs';
 
 type RequestOptions = Parameters<typeof createKintoneUpdateRequestAdapter>[0];
@@ -168,10 +168,27 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
   const issueReadGrant = capture<Parameters<Site['issueReadGrant']>, ReturnType<Site['issueReadGrant']>>(site, 'issueReadGrant', invalidDriver),
     admitTarget = capture<Parameters<Site['admitCheckpointEffectTargetRead']>, unknown>(site, 'admitCheckpointEffectTargetRead', invalidDriver),
     authorize = capture<Parameters<Authorize>, ReturnType<Authorize>>(authorization, 'authorize', invalidDriver, true);
-  const prefix = guestSpaceId === undefined ? '/k/v1/' : `/k/guest/${guestSpaceId}/v1/`;
+  const effectReadTarget = capture<[Slot, string | undefined], KintoneHttpTarget>(
+    moon, 'clientProgramKintoneEffectReadHttpTarget', invalidDriver);
+  const httpTarget = capture<[string, string | undefined], KintoneHttpTarget>(
+    moon, 'clientProgramKintoneHttpTarget', invalidDriver);
+  const requireHttpScope = capture<[string, string, unknown, unknown, unknown, string], void>(
+    moon, 'clientProgramKintoneRequireHttpScope', invalidDriver);
+  const observeEffectTargets = capture<[number,
+    (row: number) => Promise<Project<unknown>>,
+    (row: number) => Promise<Target>,
+    (row: number, verifyForm: Project<unknown>) => Promise<void>],
+    Promise<Readonly<{ok: true; rows: readonly Target[]}> | Readonly<{ok: false; cause: unknown}>>>(
+      moon, 'clientProgramKintoneObserveEffectHttpTargets', invalidDriver);
+  const updateTarget = httpTarget(KINTONE_RECORD_UPDATE_OPERATION, guestSpaceId);
+  const deleteTarget = httpTarget(KINTONE_RECORD_DELETE_OPERATION, guestSpaceId);
   const binding = Object.freeze({...requests.binding, formResource, fields: beforeFields});
   const currentFrames = new WeakMap<object, CurrentFrame>();
-  let occurrence = 0;
+  const openFormUses = capture<[number], unknown>(moon, 'clientProgramKintoneOpenFormHttpUses', invalidDriver);
+  const occurrences = capture<[], unknown>(moon, 'clientProgramKintoneOpenFormHttpOccurrences', invalidDriver)();
+  const takeFormUse = capture<[unknown, unknown, string, number, (maxUses: number) => Promise<Grant>],
+    Promise<Readonly<{ok: true; grant: Grant; useId: string}> | Readonly<{ok: false; cause: unknown}>>>(
+      moon, 'clientProgramKintoneTakeFormHttpUse', invalidDriver);
   const selected = (member: Member) => {
     if (member?.kind !== kind || member.resource !== resource ||
         member.mapping?.mappingRef !== requests.mappingRef || member.mapping?.mappingCid !== requests.mappingCid) {
@@ -193,7 +210,7 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
       targetAuthorization} = options;
     assertReadOriginal(options);
     if (typeof readChild !== 'function') fail(subject + 'ReadChildUnavailable');
-    let formGrant: Grant | undefined, availableUses = 0, remainingFormUses = formUses;
+    const form = openFormUses(formUses);
     const decision = async (slot: Slot) => {
       signal?.throwIfAborted();
       const result = await authorize('acquisition', {connection, resource: formResource, operation: 'read'}, {
@@ -211,9 +228,9 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
     };
     return async <Value,>(slot: Slot, body: string, rowIndex: number, project: Project<Value>) => {
       await verify(slot);
-      const request = {method: 'POST', path: prefix +
-        (slot === 'target' ? 'records.json' : 'app/form/fields.json'), query: [],
-        headers: [['accept', 'application/json'], ['x-http-method-override', 'GET']], body};
+      const target = effectReadTarget(slot, guestSpaceId);
+      const request = {method: target.method, path: target.path, query: [],
+        headers: [['accept', 'application/json'], ['x-http-method-override', target.override!]], body};
       const consume = (response: KintoneResponse) => {
         observations.push(response);
         if (!acceptedCredentialResponse(response)) fail(subject + 'ReadRejected');
@@ -225,25 +242,21 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
         return value;
       }
       let authorization: Grant | undefined, useId: unknown;
-      const operation = slot === 'target' ? KINTONE_TARGET_READ_OPERATION : KINTONE_FORM_READ_OPERATION;
+      const {operation} = target;
       if (slot === 'target') {
         if (typeof targetAuthorization !== 'function') fail('KintoneTargetAuthorizationUnavailable');
         authorization = await targetAuthorization(rowIndex); useId = authorization?.useId;
       } else {
-        if (remainingFormUses < 1) fail('KintoneReadOccurrenceLimit');
-        if (availableUses === 0) {
-          const maxUses = Math.min(remainingFormUses, installedRowSourceGrantMaxUses);
-          const facts = {operation, decision: await decision(slot), resource: formResource,
-            runInvocationCid, dispatchRequestCid, maxUses};
-          formGrant = controlConstruction === undefined ? issueReadGrant(facts)
-            : controlConstruction(undefined, issueReadGrant, [facts]);
-          availableUses = maxUses;
-        }
-        authorization = formGrant;
-        availableUses--;
-        remainingFormUses--;
-        if (occurrence >= Number.MAX_SAFE_INTEGER) fail('KintoneReadOccurrenceLimit');
-        useId = dispatchRequestCid + '-kintone-form-' + occurrence++;
+        const selected = await takeFormUse(form, occurrences, dispatchRequestCid,
+          installedRowSourceGrantMaxUses, async maxUses => {
+            const facts = {operation, decision: await decision(slot), resource: formResource,
+              runInvocationCid, dispatchRequestCid, maxUses};
+            return controlConstruction === undefined ? issueReadGrant(facts)
+              : controlConstruction(undefined, issueReadGrant, [facts]);
+          });
+        if (!selected.ok) throw selected.cause;
+        authorization = selected.grant;
+        useId = selected.useId;
       }
       await verify(slot);
       if (!authorization || nodeTypes.isProxy(authorization) || slot !== 'target' && !Object.isFrozen(authorization) ||
@@ -304,8 +317,8 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
       frame(member, current);
       const scope = invocationScopeFields(authorization?.scope, credential?.control) as ScopeFields | undefined;
       const write = (requests as UpsertRequests).writeRequest(request);
-      if (scope?.resourceOrigin !== origin || scope.connectorRegistration !== 'kintone' ||
-          scope.operation !== write.operation) fail('ForeignKintoneKeyUpsertWriteScope');
+      requireHttpScope(write.operation, origin, scope?.resourceOrigin, scope?.connectorRegistration,
+        scope?.operation, 'ForeignKintoneKeyUpsertWriteScope');
       signal?.throwIfAborted();
       return rowUpdateTransportObservation(await invokeScopedCredentialOperation({
         ...write, authorization, credential, callResource, signal, maxRequestBytes, maxResponseBytes,
@@ -317,10 +330,11 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
     kind: kind as 'update', operation: KINTONE_RECORD_UPDATE_OPERATION,
     prepareUpdateWrite(member: Member, request: object, current: object, resourceOrigin: unknown, registration: unknown, signal?: AbortSignal) {
       frame(member, current);
-      if (resourceOrigin !== origin || registration !== 'kintone') fail('ForeignKintoneUpdateOrigin');
+      requireHttpScope(updateTarget.operation, origin, resourceOrigin, registration, updateTarget.operation,
+        'ForeignKintoneUpdateOrigin');
       const body = (requests as Requests | DeleteRequests).requestBody(request);
       signal?.throwIfAborted();
-      return {method: 'PUT', path: prefix + 'records.json', query: [],
+      return {method: updateTarget.method, path: updateTarget.path, query: [],
         headers: [['accept', 'application/json']], body, responseHeaders: []};
     },
     project({request, observation}: ProjectResponse) {return (requests as Requests).projectResponse(request, observation);},
@@ -332,14 +346,14 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
       const context = ownInvocationContext({authorization, credential,
         limits: {maxRequestBytes, maxResponseBytes}, callbacks: {callResource}});
       const scope = invocationScopeFields(context.scope, context.credential.control) as ScopeFields;
-      if (scope.resourceOrigin !== origin || scope.connectorRegistration !== 'kintone' ||
-          scope.operation !== KINTONE_RECORD_DELETE_OPERATION) fail('ForeignKintoneDeleteOrigin');
+      requireHttpScope(deleteTarget.operation, origin, scope.resourceOrigin, scope.connectorRegistration,
+        scope.operation, 'ForeignKintoneDeleteOrigin');
       const body = (requests as Requests | DeleteRequests).requestBody(request);
       signal?.throwIfAborted();
       const response = await invokeScopedCredentialOperation({authorization: context.authorization,
         credential: context.credential, callResource: context.callbacks.callResource,
-        operation: KINTONE_RECORD_DELETE_OPERATION, method: 'POST', path: prefix + 'records.json', body,
-        headers: [['accept', 'application/json'], ['x-http-method-override', 'DELETE']],
+        operation: deleteTarget.operation, method: deleteTarget.method, path: deleteTarget.path, body,
+        headers: [['accept', 'application/json'], ['x-http-method-override', deleteTarget.override!]],
         maxRequestBytes, maxResponseBytes, signal});
       return rowUpdateTransportObservation(response as PhysicalObservation);
     },
@@ -379,21 +393,30 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
       if (!Array.isArray(options.entries) || options.entries.length > original.maxRows) fail(invalidRequests);
       try {
         const read = readScope({...original, readChild: options.readChild, readTarget: options.readTarget, signal: options.signal,
-          targetAuthorization: options.authorizationForRow}, observations, 2 * options.entries.length), rows = [];
-        for (const [row, entry] of options.entries.entries()) {
-          if (entry.requestCid !== requests.requestCid(entry.request)) fail(foreignRequest);
-          const verifyForm = recheckForm(entry.request);
-          await read('schema-before', requests.formBody, row, verifyForm);
-          const observed: Target = await read('target', requests.targetReadBody(entry.request), row,
-            response => requests.projectTarget(entry.request, response));
-          // The existing checked-page projection includes the exact API id
-          // beside every declared before field. Keep it in the Preview.
-          if (observed.state !== 'absent' &&
-              encode(Object.keys(observed.before!).sort()) !== encode(['$id', ...beforeFields])) fail('ForeignKintoneBeforeFields');
-          await read('schema-after', requests.formBody, row, verifyForm);
-          rows.push(observed);
-        }
-        return Object.freeze(rows);
+          targetAuthorization: options.authorizationForRow}, observations, 2 * options.entries.length);
+        const result = await observeEffectTargets(options.entries.length,
+          async row => {
+            const entry = options.entries[row]!;
+            if (entry.requestCid !== requests.requestCid(entry.request)) fail(foreignRequest);
+            const verifyForm = recheckForm(entry.request);
+            await read('schema-before', requests.formBody, row, verifyForm);
+            return verifyForm;
+          },
+          async row => {
+            const entry = options.entries[row]!;
+            const observed: Target = await read('target', requests.targetReadBody(entry.request), row,
+              response => requests.projectTarget(entry.request, response));
+            // The checked projection includes the exact API id beside every
+            // declared before field. Keep it in the Preview.
+            if (observed.state !== 'absent' &&
+                encode(Object.keys(observed.before!).sort()) !== encode(['$id', ...beforeFields])) fail('ForeignKintoneBeforeFields');
+            return observed;
+          },
+          async (row, verifyForm) => {
+            await read('schema-after', requests.formBody, row, verifyForm);
+          });
+        if (!result.ok) throw result.cause;
+        return result.rows;
       } catch (cause) {
         const failure = observationFailure(cause, observations, 'target');
         // Only a checked provider observation can identify a definitive

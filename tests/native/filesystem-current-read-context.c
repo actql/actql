@@ -104,12 +104,18 @@ static void successful_root_reader(const char *path) {
     assert(actql_native_filesystem_scoped_inspect_generation(root,
         (moonbit_bytes_t)"value", 5, &physical) == 0 && physical == 0);
     result = actql_native_filesystem_acquire_scoped_reader(root,
-        (moonbit_bytes_t)"value", 5, root->result_device, root->result_inode, root->result_size);
+        (moonbit_bytes_t)"value", 5);
     assert(actql_native_filesystem_acquisition_status(result) == 0);
     assert(actql_native_filesystem_acquisition_has_original(result));
     actql_native_filesystem_reader *reader = actql_native_filesystem_acquisition_reader(result);
     moonbit_decref(result);
-    assert(reader != NULL && reader->read_context == original && reader->ready);
+    assert(reader != NULL && reader->read_context == original && !reader->ready);
+    assert(actql_native_filesystem_reader_open_stat_kind(reader) == 1);
+    assert(actql_native_filesystem_reader_open_device(reader) == root->result_device);
+    assert(actql_native_filesystem_reader_open_inode(reader) == root->result_inode);
+    assert(actql_native_filesystem_reader_open_size(reader) == root->result_size);
+    actql_native_filesystem_reader_ack_open(reader);
+    assert(reader->ready);
     assert(actql_native_filesystem_scoped_reader_enter(reader) == 0);
     int64_t position = actql_native_filesystem_reader_begin_chunk(reader, 3);
     assert(position == 0);

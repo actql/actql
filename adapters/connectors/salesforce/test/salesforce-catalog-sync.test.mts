@@ -509,20 +509,22 @@ test('Salesforce write bridge binds a checked Catalog to one REST request',
     assert.notEqual(requestCid, checked(
       salesforceMoon.salesforceSingleWriteRequestCid(
         outbound, 'https://other.invalid', 2048)));
-    const response = checked(salesforceMoon.salesforceProjectSingleWriteSuccess(
-      outbound, 201, Buffer.from(JSON.stringify({
-        id: 'a00123456789012', success: true, errors: [],
-      })), 1024, 32, 5));
-    const projectionResult = checked(
-      salesforceMoon.salesforceSingleWriteSuccessProjection(response)) as [string, string, string];
-    assert.deepEqual([projectionResult[0], projectionResult[1]],
-      ['a00123456789012', 'created']);
+    const bodyBytes = Buffer.from(JSON.stringify({id: 'a00123456789012', success: true, errors: []}));
+    const limits = {maxRequestBytes: 1024, maxResponseBytes: 1024, maxNodes: 32, maxDepth: 5};
+    const observed = {statusCode: 201, body: bodyBytes};
+    const response = projectSalesforceSingleObservation({moon: salesforceMoon, request: outbound,
+      observation: observed, limits});
+    assert.equal(response.kind, 'typed-success-response');
+    assert.equal(response.observation, observed);
+    const projectionResult = response.result as [string, string, string];
+    assert.deepEqual([projectionResult[0], projectionResult[1]], ['a00123456789012', 'created']);
     assert.match(projectionResult[2], /^[0-9a-f]{64}$/);
-    assert.throws(() => checked(
-      salesforceMoon.salesforceProjectSingleWriteSuccess(
-        outbound, 200, Buffer.from(JSON.stringify({
-          id: 'a00123456789012', success: true, errors: [],
-        })), 1024, 32, 5)), {code: 'MoonBitHostFailure'});
+    const wrongStatus = {...observed, statusCode: 200};
+    const unclassified = projectSalesforceSingleObservation({moon: salesforceMoon, request: outbound,
+      observation: wrongStatus, limits});
+    assert.equal(unclassified.kind, 'unclassified-response');
+    assert.equal(unclassified.observation, wrongStatus);
+    assert.equal((unclassified.cause as Error & {code: string}).code, 'MoonBitHostFailure');
     assert.throws(() => checked((salesforceMoon.salesforcePrepareWriteProjection as
       (...args: unknown[]) => unknown)(
       result.observation,

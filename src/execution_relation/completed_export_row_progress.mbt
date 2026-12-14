@@ -5,6 +5,7 @@ priv enum CompletedExportRowPhase {
   MeasureColumn
   MeasureName(SteppedValueMeasure)
   MeasureCell(SteppedValueMeasure)
+  MeasureScalar(Int32, Bool)
   MeasureWire(SteppedRuntimeWire, @encode.Writer)
   BeginPayload
   BeginLogical
@@ -117,6 +118,58 @@ fn begin_completed_export_cell_wire(
 }
 
 ///|
+fn completed_export_scalar_wire_bytes(value : Value) -> Int32? {
+  match value {
+    Null => Some(4)
+    Boolean(value) => Some(if value { 4 } else { 5 })
+    Number(value) => @encode.canonical_small_integer_byte_count(value)
+    Text(_) | Captured(_) => None
+  }
+}
+
+///|
+fn record_completed_export_cell_usage(
+  stream : CompletedOutputExport,
+  cursor : CompletedExportRowProgress,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  is_null : Bool,
+) -> CompletedExportIssue? {
+  let column = cursor.column
+  // Reuse the measured value size for the row quote. Six bytes per UTF-16
+  // key unit bounds escaping; quotes, a colon and a separator add four.
+  cursor.full_wire_bound = Int64::min(
+    2147483647L,
+    cursor.full_wire_bound.to_int64() +
+    bytes.to_int64() +
+    4L +
+    6L * stream.order.columns[column].0.length().to_int64(),
+  ).to_int()
+  if bytes > 2147483647 - stream.column_bytes[column] ||
+    nodes > 2147483647 - stream.column_nodes[column] {
+    return Some(Admission(CaptureLimit))
+  }
+  stream.column_rows[column] += 1
+  stream.column_bytes[column] += bytes
+  stream.column_nodes[column] += nodes
+  stream.column_max_value_bytes[column] = Int32::max(
+    stream.column_max_value_bytes[column],
+    bytes,
+  )
+  stream.column_admitted_depths[column] = Int32::max(
+    stream.column_admitted_depths[column],
+    depth,
+  )
+  if is_null {
+    stream.column_null_rows[column] += 1
+  }
+  cursor.column += 1
+  cursor.phase = MeasureColumn
+  None
+}
+
+///|
 fn advance_completed_export_row_frame(
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
@@ -193,23 +246,47 @@ fn advance_completed_export_row_frame(
                 cursor.phase = MeasureCell(measure)
               }
             } else {
+              let cell = completed_export_progress_cell(stream, cursor)
+              if completed_export_scalar_wire_bytes(cell) is Some(bytes) {
+                // Keep the existing measurement poll and workspace
+                // admission without constructing a scalar wire writer.
+                if !reserve_slots(cursor.workspace, 2) {
+                  return Some(Admission(CaptureLimit))
+                }
+                cursor.phase = MeasureScalar(bytes, cell is Null)
+                return None
+              }
               let writer = @encode.measuring_writer(
                 stream.measurement_max_bytes,
                 stream.measurement_max_nodes,
                 stream.measurement_max_depth,
               )
               let wire = match
-                begin_completed_export_cell_wire(stream, cursor, writer) {
+                start_stepped_runtime_wire(cell, writer, cursor.workspace) {
                 Ok(wire) => wire
                 Err(issue) => {
                   @encode.cancel_writer(writer)
-                  return Some(issue)
+                  return Some(
+                    match issue {
+                      Workspace => Admission(CaptureLimit)
+                      Encoding(issue) => Wire(Encoding(issue))
+                    },
+                  )
                 }
               }
               cursor.phase = MeasureWire(wire, writer)
             }
           }
         }
+      MeasureScalar(bytes, is_null) => {
+        release_slots(cursor.workspace, 2)
+        if bytes > stream.measurement_max_bytes {
+          return Some(Wire(Encoding(@encode.OutputLimit)))
+        }
+        return record_completed_export_cell_usage(
+          stream, cursor, bytes, 1, 0, is_null,
+        )
+      }
       MeasureWire(wire, writer) => {
         if stream.references is Some(references) &&
           wire.cursor is CapturedWire(captured) &&
@@ -229,34 +306,6 @@ fn advance_completed_export_row_frame(
           Ok(false) => ()
           Ok(true) => {
             let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer)
-            let column = cursor.column
-            // Reuse this actual cell's existing wire measurement. Six bytes
-            // per UTF-16 key unit bounds escaping without walking it again;
-            // quotes, colon and a separator add four. Use the same bound
-            // for the construction quote and for draining before a row.
-            // Saturation is safe since no physical frame can exceed Int32.
-            cursor.full_wire_bound = Int64::min(
-              2147483647L,
-              cursor.full_wire_bound.to_int64() +
-              bytes.to_int64() +
-              4L +
-              6L * stream.order.columns[column].0.length().to_int64(),
-            ).to_int()
-            if bytes > 2147483647 - stream.column_bytes[column] ||
-              nodes > 2147483647 - stream.column_nodes[column] {
-              return Some(Admission(CaptureLimit))
-            }
-            stream.column_rows[column] += 1
-            stream.column_bytes[column] += bytes
-            stream.column_nodes[column] += nodes
-            stream.column_max_value_bytes[column] = Int32::max(
-              stream.column_max_value_bytes[column],
-              bytes,
-            )
-            stream.column_admitted_depths[column] = Int32::max(
-              stream.column_admitted_depths[column],
-              depth,
-            )
             // The scalar cursor already holds the exact checked cell. The
             // admitted cursor consumes its frames, so keep the original
             // lookup for that branch.
@@ -267,11 +316,9 @@ fn advance_completed_export_row_frame(
                 is Captured(@admitted.Null)
               TextWire(_) => false
             }
-            if is_null {
-              stream.column_null_rows[column] += 1
-            }
-            cursor.column += 1
-            cursor.phase = MeasureColumn
+            return record_completed_export_cell_usage(
+              stream, cursor, bytes, nodes, depth, is_null,
+            )
           }
         }
       }
