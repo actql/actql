@@ -92,6 +92,52 @@ test "row export rejects independent one short work and workspace without comple
 }
 
 ///|
+test "numeric row export charges its node at the original step and retains the workspace boundary" {
+  for (work, depth, admitted) in [(2, 2, false), (3, 1, false), (3, 2, true)] {
+    let source = export_fixture(capture_fixture())
+    let stream = prepare_completed_output_export(
+      source,
+      2,
+      { ..stream_value_limits(), max_work: work, max_depth: depth, },
+      row_wire_limits(),
+      64,
+    ).unwrap()
+    // The object and the first column name are charged before its value.
+    for _ in 0..<3 {
+      let poll = advance_completed_output_export(stream, 1, 3).unwrap()
+      assert_eq(poll.steps, 1)
+      assert_true(poll.batch is None && !poll.complete)
+    }
+    let cursor = stream.pending_row.unwrap()
+    assert_eq(cursor.workspace.live, 2)
+    assert_eq(
+      (stream.budget.nodes, stream.budget.text, stream.budget.work),
+      (1, 1, 2),
+    )
+    let next = advance_completed_output_export(stream, 1, 3)
+    assert_eq(completed_output_export_poll_steps(stream), 1)
+    if admitted {
+      assert_true(next.unwrap().batch is None)
+      assert_eq(cursor.workspace.live, 3)
+      assert_eq(
+        (stream.budget.nodes, stream.budget.text, stream.budget.work),
+        (2, 1, 3),
+      )
+    } else {
+      assert_true(next is Err(Admission(CaptureLimit)))
+      assert_eq(
+        (stream.budget.nodes, stream.budget.text, stream.budget.work),
+        (1, 1, 2),
+      )
+    }
+    cancel_completed_output_export(stream)
+    assert_eq(cursor.workspace.live, 0)
+    assert_true(cursor.closed && stream.pending_row is None)
+    assert_true(completed_output_available(source))
+  }
+}
+
+///|
 test "row export cancellation and revocation clear private roots not the producer" {
   for revoke in [false, true] {
     for stop in [1, 3, 12, 15, 17, 31] {

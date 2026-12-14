@@ -308,7 +308,7 @@ test "scoped stop close Unknown cannot close an independent reused descriptor" {
   assert_true(stop.require_current(holder) is Err(Closed))
   let body = b"independent scoped-close probe\n"
   assert_eq(
-    channel_write_ffi(original, reader, body, body.length(), 0),
+    write_channel_suffix(original, reader, body, body.length(), 0),
     body.length(),
   )
   assert_eq(slot_close_ffi(original), 0)

@@ -475,34 +475,71 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
         let original = continuation
           .application_original_in_original_read()
           .unwrap_or_else(() => stop("LocalCheckpointOriginalUnavailable"))
-        if self.saved_effect_file_constructor_capacity(original)
-          is Some((capacity, raw)) {
-          let capacity = saved_effect_file_application_capacity(
-            business.saved_effect_rows.length(),
-            capacity,
-            0L,
-          ).unwrap_or_else(() => stop("LocalOriginalEffectCapacityUnavailable"))
-          command_preparation_result(
-            self.prepare_saved_effect_capacity(capture, capacity),
-          )
-          // Retain the one physical Store and its exact Read/SQLite route.
-          // The publisher separately binds this resumed Run's current Account;
-          // observation custody itself supplies no publication authority.
-          guard observation.effect_resume is Some(actual) &&
-            physical_equal(actual, continuation) &&
-            observation.selected_namespace == Some(installation.namespace_id) &&
-            observation.store is Some(store) &&
-            observation.root_bridge is Some(bridge) &&
-            store.matches_original_operation(bridge) &&
-            store.retained_data_current() is Ok(_) else {
-            stop("LocalSavedEffectPublicationUnavailable")
-          }
-          local_host_result(capture.check_current_in_original_read()) |> ignore
-          self.apply_saved_effect_files(capture, continuation, capacity, raw)
+        let completed = @publication.client_run_approved_effect(
+          next => {
+            let progress : @publication.ClientEffectDispatchProgress[String] = try {
+              if self.saved_effect_file_constructor_capacity(original)
+                is Some((capacity, raw)) {
+                let capacity = saved_effect_file_application_capacity(
+                  business.saved_effect_rows.length(),
+                  capacity,
+                  0L,
+                ).unwrap_or_else(() => {
+                  stop("LocalOriginalEffectCapacityUnavailable")
+                })
+                command_preparation_result(
+                  self.prepare_saved_effect_capacity(capture, capacity),
+                )
+                // Retain the one physical Store and its exact Read/SQLite route.
+                // The publisher separately binds this resumed Run's current Account;
+                // observation custody itself supplies no publication authority.
+                guard observation.effect_resume is Some(actual) &&
+                  physical_equal(actual, continuation) &&
+                  observation.selected_namespace ==
+                  Some(installation.namespace_id) &&
+                  observation.store is Some(store) &&
+                  observation.root_bridge is Some(bridge) &&
+                  store.matches_original_operation(bridge) &&
+                  store.retained_data_current() is Ok(_) else {
+                  stop("LocalSavedEffectPublicationUnavailable")
+                }
+                local_host_result(capture.check_current_in_original_read())
+                |> ignore
+                self.apply_saved_effect_files(
+                  capture, continuation, capacity, raw,
+                )
+              }
+              @publication.ExecutionAdvanced
+            } catch {
+              ClientStop(message) => @publication.ExecutionInterrupted(message)
+            }
+            next(progress)
+          },
+          {
+            read_receipts: () => {
+              business.saved_effect_files.unwrap_or_else(() => {
+                stop("LocalSavedEffectPublicationUnavailable")
+              })
+            },
+            settle_unpublished: None,
+            publish: work => {
+              self.publish_saved_effect_files(
+                capture, configuration, installation, continuation, work,
+              )
+            },
+          },
+          None,
+          outcome => outcome,
+        ) catch {
+          ClientStop(message) => stop(message)
+          _ => stop("LocalSavedEffectPublicationUnavailable")
         }
-        return self.publish_saved_effect_files(
-          capture, configuration, installation, continuation,
-        )
+        return match completed {
+          @publication.Completed(value) => value
+          @publication.DispatchFailed(message) => stop(message)
+          @publication.CompletionFailed(_, _) | @publication.RepeatDeferral =>
+            stop("LocalSavedEffectPublicationUnavailable")
+        }
       }
       wire
     }

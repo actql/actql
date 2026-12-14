@@ -18,8 +18,6 @@ import {applyRecoveredEffectSet, authorizeCapturedEffectSet, isEffectApplyPrefli
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {PayloadAreaStartRefused} from './client-values-payload-storage.mjs';
 import {isEffectCaptureRecoveryRefusal} from './effect-run-recovery.mjs';
-import {isEffectJournalEvidenceAccessDenied, isEffectJournalResumeClaimStale} from
-  './installed-row-effect-physical-route.mjs';
 import {assertEffectTargetReadBinding, isEffectTargetReadRefusal} from
   './effect-target-read-continuation.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -605,7 +603,7 @@ export type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | '
 }>;
 
 export async function runRecoveredJournalEffect<Value extends Readonly<{status: string}>>({
-  facts, prepare, authorize, complete, interrupted, retainExecution, beginPhysicalWork, release,
+  facts, prepare, authorize, execute, retainExecution, beginPhysicalWork, release,
 }: Readonly<{
   facts: Facts;
   prepare(ports: Readonly<{retainRecoveryOwner(owner: Physical): void;
@@ -615,8 +613,7 @@ export async function runRecoveredJournalEffect<Value extends Readonly<{status: 
       stage: JournalRecoveredStage; targetReads?: TargetReads;
     }> | Readonly<{terminal: Value}>>;
   authorize(stage: JournalRecoveredStage, targetReads: TargetReads | undefined): Awaitable<Authorization['gate'] & Cleanup>;
-  complete(stage: JournalRecoveredStage, progress: Awaited<ReturnType<typeof applyRecoveredEffectSet>>): Awaitable<Value>;
-  interrupted(stage: JournalRecoveredStage, cause: unknown): Awaitable<Value | undefined>;
+  execute(stage: JournalRecoveredStage, dispatch: () => ReturnType<typeof applyRecoveredEffectSet>): Promise<Value>;
   retainExecution: NonNullable<Facts['retainExecution']>;
   beginPhysicalWork: NonNullable<Facts['beginPhysicalWork']>;
   release(): unknown;
@@ -640,24 +637,9 @@ export async function runRecoveredJournalEffect<Value extends Readonly<{status: 
   const gate = await authorize(stage, targetReads);
   custody.retainAuthorization(gate);
   beginPhysicalWork();
-  let progress;
-  try {
-    progress = await applyRecoveredEffectSet({...stage.apply, authorization: {
-      ...stage.apply.authorization, scopes: stage.scopes, gate,
-    }});
-  } catch (cause) {
-    // A stale resume no longer owns the Run's terminal write. The dispatch
-    // owner still returns the original Stage through its retained custody.
-    // A denied evidence read leaves the existing Run available for authorized recovery.
-    if (isEffectJournalResumeClaimStale(cause) || isEffectJournalEvidenceAccessDenied(cause)) throw cause;
-    let observed;
-    try {observed = await interrupted(stage, cause);}
-    catch (completion) {throw interruptedCompletionFailure(cause, completion);}
-    if (observed === undefined) throw cause;
-    projectEffectApplication(facts.observation, facts.ref, observed);
-    return observed;
-  }
-  const result = await complete(stage, progress);
+  const result = await execute(stage, () => applyRecoveredEffectSet({...stage.apply, authorization: {
+    ...stage.apply.authorization, scopes: stage.scopes, gate,
+  }}));
   projectEffectApplication(facts.observation, facts.ref, result);
   return result;
 }

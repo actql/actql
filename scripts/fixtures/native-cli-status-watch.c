@@ -22,39 +22,33 @@ int main(int argc, char **argv) {
   sigemptyset(&selected.sa_mask);
   REQUIRE(sigaction(SIGINT, &selected, NULL) == 0);
   REQUIRE(sigaction(SIGTERM, &selected, NULL) == 0);
+  REQUIRE(actql_native_client_status_watch_save(0));
+  REQUIRE(actql_native_client_status_watch_save(1));
+  actql_native_client_status_watch_reset();
+  REQUIRE(actql_native_client_status_watch_install(0));
   if (strcmp(argv[1], "partial") == 0) {
     fail_call = 4;
-    REQUIRE(!actql_native_client_status_watch_begin());
-    REQUIRE(actql_status_watching && calls == 4);
-    REQUIRE(!actql_native_client_status_watch_begin() && calls == 4);
-    REQUIRE(actql_native_client_status_watch_end());
-    REQUIRE(!actql_status_watching && calls == 6);
+    REQUIRE(!actql_native_client_status_watch_install(1) && calls == 4);
   } else {
-    REQUIRE(actql_native_client_status_watch_begin());
-    REQUIRE(calls == 4);
-    if (strcmp(argv[1], "restore") == 0) {
-      fail_call = 6;
-      REQUIRE(!actql_native_client_status_watch_end());
-      REQUIRE(actql_status_watching && calls == 6);
-      REQUIRE(!actql_native_client_status_watch_begin() && calls == 6);
-      // The unconfirmed carrier remains pending; exit is not a cleanup ACK.
-      puts("{\"case\":\"restore\",\"cleanup\":\"pending\",\"newScope\":false}");
-      return 0;
-    }
-    int64_t before = actql_native_client_status_watch_now();
-    REQUIRE(before >= 0);
-    REQUIRE(actql_native_client_status_watch_pause(1));
-    REQUIRE(actql_native_client_status_watch_now() >= before);
+    REQUIRE(actql_native_client_status_watch_install(1) && calls == 4);
     if (strcmp(argv[1], "interrupted") == 0) {
       REQUIRE(raise(SIGINT) == 0);
       REQUIRE(actql_native_client_status_watch_interrupted());
     } else {
-      REQUIRE(strcmp(argv[1], "normal") == 0);
+      REQUIRE(strcmp(argv[1], "restore") == 0 || strcmp(argv[1], "normal") == 0);
       REQUIRE(!actql_native_client_status_watch_interrupted());
     }
-    REQUIRE(actql_native_client_status_watch_end());
-    REQUIRE(!actql_status_watching && calls == 6);
   }
+  REQUIRE(actql_native_client_status_watch_restore(0) && calls == 5);
+  if (strcmp(argv[1], "restore") == 0) {
+    fail_call = 6;
+    REQUIRE(!actql_native_client_status_watch_restore(1) && calls == 6);
+    REQUIRE(sigaction(SIGINT, NULL, &observed) == 0 && observed.sa_handler == SIG_IGN);
+    REQUIRE(sigaction(SIGTERM, NULL, &observed) == 0 && observed.sa_handler == actql_status_on_signal);
+    puts("{\"case\":\"restore\",\"cleanup\":\"pending\",\"newScope\":false}");
+    return 0;
+  }
+  REQUIRE(actql_native_client_status_watch_restore(1) && calls == 6);
   REQUIRE(sigaction(SIGINT, NULL, &observed) == 0 && observed.sa_handler == SIG_IGN);
   REQUIRE(sigaction(SIGTERM, NULL, &observed) == 0 && observed.sa_handler == SIG_IGN);
   printf("{\"case\":\"%s\",\"cleanup\":\"closed\",\"newScope\":false}\n", argv[1]);

@@ -5,7 +5,7 @@ import {runCapturedStrategy} from './entry.mjs';
 import {serveManagedExecution} from './worker-channel.mjs';
 import {encodeProcessLimits, emptyProcessUsage} from './process-accounting.mjs';
 
-import type {FrameLimits, ProcessFrameValue} from './process-frames.mjs';
+import type {FrameLimits, ProcessFrameRuntime, ProcessFrameValue} from './process-frames.mjs';
 import type {decodeProcessLimits, decodeProcessUsage} from './process-accounting.mjs';
 
 type StrategyExecution = Awaited<ReturnType<typeof runCapturedStrategy>>;
@@ -28,7 +28,7 @@ type StrategyPreparation<Input> =
 type CleanupHandle = Readonly<{status: () => {pending: unknown}; retry: () => unknown}>;
 
 export function serveManagedStrategy<Input extends ProcessFrameValue | undefined>(
-    prepare: StrategyPreparation<Input>, frames: FrameLimits) {
+    prepare: StrategyPreparation<Input>, frames: FrameLimits, runtime: ProcessFrameRuntime) {
   if (typeof prepare !== 'function') throw new TypeError('Missing installed application');
   let phase = 'empty', prepared: Pick<ManagedStrategyPlan, 'open'> | undefined,
     opened: OpenedStrategy | undefined, execution: StrategyExecution | undefined, closeStarted = false;
@@ -122,7 +122,7 @@ export function serveManagedStrategy<Input extends ProcessFrameValue | undefined
     }
     if (request.command === 'release' && phase !== 'empty' && phase !== 'running') return release();
     throw Error('StrategyPhaseMismatch');
-  }, frames, {accounting: () => accounting ? accounting() : emptyProcessUsage(), finish: async () => {
+  }, frames, runtime, {accounting: () => accounting ? accounting() : emptyProcessUsage(), finish: async () => {
     const result = await release();
     if (!result.complete) throw Error('ManagedStrategyCleanupUnconfirmed');
   }});
