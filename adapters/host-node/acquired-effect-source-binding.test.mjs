@@ -2,9 +2,13 @@
 // not prove physical capture, encrypted Store, authorization or public restart.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
+import {openAcquiredSourceRead} from './acquired-effect-continuation.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {boundSourceInventoryFixture} from './fixtures/ordinary-source-binding.fixture.mjs';
 
+
+const checkpointRuntime = await loadCheckpointRuntime();
+const acquiredEffectContinuation = options => openAcquiredSourceRead(options, checkpointRuntime);
 const LEGACY = 'actql-acquired-effect-continuation/0.1';
 const BOUND = 'actql-acquired-effect-bound-continuation/0.1';
 function fixture({legacy = false} = {}) {
@@ -26,8 +30,10 @@ function fixture({legacy = false} = {}) {
     async retainComputationSource(_run, _definition, wire) {
       const name = `capture-${records.size}`; records.set(name, wire); return name;
     },
-    async computationSourceReferences() { return [...records.keys()]; },
-    async readComputationSource(_view, name) { return Buffer.from(records.get(name)); },
+    async openComputationSources() {
+      const references = [...records.keys()];
+      return {references, read: index => Buffer.from(records.get(references[index]))};
+    },
     async retireComputationSources() {},
   };
   const moon = {
@@ -130,7 +136,7 @@ function sourceFreeModelRestoreFixture({checkedCount = 0, changeSaved} = {}) {
   const prepared = {}, submission = {requestId: 'same-original-submission'};
   let reads = 0;
   const unavailable = Object.assign(new Error('ContinuationEvidenceNotFound'), {code: 'ContinuationEvidenceNotFound'});
-  const sourceCaptures = {async computationSourceReferences() {reads++; throw unavailable;}};
+  const sourceCaptures = {async openComputationSources() {reads++; throw unavailable;}};
   const options = {sourceCaptures, moon: {clientProgramEffectAcquisitionCount(value) {
     assert.strictEqual(value, prepared); return checkedCount;
   }}, acquired: {prepared, runDefinition: {identity: 'same-definition'},

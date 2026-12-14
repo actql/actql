@@ -38,15 +38,20 @@ pub fn SqliteRecordLoan::read_linked_page(
       (extent, bodies)
     }
   }
-  let size = sqlite_linked_page_size(
-    extent,
-    namespace_name,
-    after,
-    count,
-    (bytes, rows) => Ok((bytes, rows)),
-    () => Err(()),
-  )
-  guard size is Ok((bytes, rows)) else { return Err(PointChanged) }
+  let size = sqlite_linked_page_size(extent, namespace_name, after, count)
+  guard sqlite_value_is_integer(size[0]) &&
+    sqlite_value_is_integer(size[1]) &&
+    sqlite_value_is_integer(size[2]) else {
+    return Err(PointChanged)
+  }
+  let observed_rows = sqlite_integer_value(size[0])
+  guard observed_rows == sqlite_integer_value(size[1]) &&
+    observed_rows >= 0L &&
+    observed_rows <= 2147483647L else {
+    return Err(PointChanged)
+  }
+  let rows = observed_rows.to_int()
+  let bytes = sqlite_integer_value(size[2])
   if rows == 0 {
     return Ok([])
   }
@@ -56,33 +61,30 @@ pub fn SqliteRecordLoan::read_linked_page(
   self.require_current()
   let data = []
   for row in sqlite_linked_page_rows(bodies, namespace_name, after, count) {
-    match
-      sqlite_linked_page_decode(
-        row,
-        (
-          key,
-          revision,
-          pointer,
-          owner_namespace,
-          owner_key,
-          owner_revision,
-          owner_body,
-        ) => {
-          Ok({
-            key,
-            revision,
-            pointer,
-            owner_namespace,
-            owner_key,
-            owner_revision,
-            owner_body,
-          })
-        },
-        () => Err(PointChanged),
-      ) {
-      Ok(value) => data.push(value)
-      Err(issue) => return Err(issue)
+    let columns = sqlite_linked_page_values(row)
+    guard sqlite_value_is_text(columns[0]) &&
+      sqlite_value_is_integer(columns[1]) &&
+      sqlite_value_is_text(columns[3]) &&
+      sqlite_value_is_text(columns[4]) &&
+      sqlite_value_is_integer(columns[5]) &&
+      sqlite_value_is_bytes(columns[6]) else {
+      return Err(PointChanged)
     }
+    let pointer = if sqlite_value_is_null(columns[2]) {
+      None
+    } else {
+      guard sqlite_value_is_bytes(columns[2]) else { return Err(PointChanged) }
+      Some(sqlite_bytes_value(columns[2]))
+    }
+    data.push({
+      key: sqlite_text_value(columns[0]),
+      revision: sqlite_integer_value(columns[1]),
+      pointer,
+      owner_namespace: sqlite_text_value(columns[3]),
+      owner_key: sqlite_text_value(columns[4]),
+      owner_revision: sqlite_integer_value(columns[5]),
+      owner_body: sqlite_bytes_value(columns[6]),
+    })
   }
   Ok(FixedArray::from_array(data))
 }
@@ -93,12 +95,10 @@ extern "js" fn sqlite_linked_page_size(
   namespace_name : String,
   after : String,
   count : Int32,
-  good : (Int64, Int32) -> Result[(Int64, Int32), Unit],
-  bad : () -> Result[(Int64, Int32), Unit],
-) -> Result[(Int64, Int32), Unit] =
-  #|(statement, namespaceName, after, count, good, bad) => {
+) -> FixedArray[SqliteValue] =
+  #|(statement, namespaceName, after, count) => {
   #|  const {rows, owners, bytes} = statement.get(namespaceName, after, count);
-  #|  return rows === owners && typeof bytes === 'bigint' ? good(bytes, Number(rows)) : bad();
+  #|  return [rows, owners, bytes];
   #|}
 
 ///|
@@ -110,19 +110,10 @@ extern "js" fn sqlite_linked_page_rows(
 ) -> FixedArray[SqliteRow] = "(statement, namespaceName, after, count) => statement.all(namespaceName, after, count)"
 
 ///|
-extern "js" fn sqlite_linked_page_decode(
+extern "js" fn sqlite_linked_page_values(
   row : SqliteRow,
-  good : (String, Int64, Bytes?, String, String, Int64, Bytes) -> Result[
-    SqliteLinkedPageRow,
-    SqlitePointIssue,
-  ],
-  bad : () -> Result[SqliteLinkedPageRow, SqlitePointIssue],
-) -> Result[SqliteLinkedPageRow, SqlitePointIssue] =
-  #|(row, good, bad) => {
-  #|  const {record_key, revision, pointer, owner_namespace, owner_key, owner_revision, owner_body} = row;
-  #|  return typeof record_key === 'string' && typeof revision === 'bigint' &&
-  #|    (pointer === null || pointer instanceof Uint8Array) &&
-  #|    typeof owner_namespace === 'string' && typeof owner_key === 'string' &&
-  #|    typeof owner_revision === 'bigint' && owner_body instanceof Uint8Array
-  #|    ? good(record_key, revision, pointer ?? undefined, owner_namespace, owner_key, owner_revision, owner_body) : bad();
-  #|}
+) -> FixedArray[SqliteValue] =
+  #|(row) => [row.record_key, row.revision, row.pointer, row.owner_namespace, row.owner_key, row.owner_revision, row.owner_body]
+
+///|
+extern "js" fn sqlite_value_is_null(value : SqliteValue) -> Bool = "(value) => value === null"

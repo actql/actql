@@ -15,6 +15,7 @@ options(
   "native-stub": [ "sqlite_stub.c" ],
   targets: {
     "sqlite_native.mbt": [ "native" ],
+    "catalog_native.mbt": [ "native" ],
     "record_scan_native.mbt": [ "native" ],
     "record_read_cursor_native.mbt": [ "native" ],
     "point_read_native.mbt": [ "native" ],

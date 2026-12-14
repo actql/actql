@@ -1,7 +1,6 @@
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {bindNodeSqliteScope,
+import {bindNodeSqliteScope, nodeSqliteConnectionRuntime,
   type ObserveSqliteCommitLoss, type SqliteLoan} from '../host-common/sqlite-transaction.mjs';
-import {localSqliteCombinedFormat, localSqliteFormat} from './local-sqlite-format.generated.mjs';
 import {assertLocalSqliteCatalog, assertLocalSqliteStoreProfile, captureLocalSqliteStoreFormat,
   localSqliteFormatErrorCode, type LocalSqliteStoreFormatSelection} from './local-sqlite-format-inspection.mjs';
 import {prepareLocalSqliteRecordRows, type LocalSqliteConnection} from './local-sqlite-record-rows.mjs';
@@ -42,10 +41,10 @@ export function bindLocalSqliteStore(
   const role = selection.role;
   const code = localSqliteFormatErrorCode(role);
   const formatMismatch = () => {throw Object.assign(new Error(code), {code});};
-  const {catalog: format, profile} = captureLocalSqliteStoreFormat(role, selection.profile, formatMismatch);
+  const {role: selectedRole, profile} = captureLocalSqliteStoreFormat(role, selection.profile, formatMismatch);
   const original = selection.physicalOriginal;
   if (original !== undefined && original.database !== database) throw new Error('ForeignLocalSqlitePhysicalOriginal');
-  const {scope, prepareRecordPoints} = bindNodeSqliteScope(database, assertCurrent, original === undefined ? unchanged :
+  const scope = bindNodeSqliteScope(database, assertCurrent, original === undefined ? unchanged :
     () => original.assertCurrent(), original !== undefined);
   function run<Result extends SynchronousRuntimeData>(
     write: boolean, sample: boolean, use: (loan: SqliteLoan, stamp: number) => Result,
@@ -59,15 +58,10 @@ export function bindLocalSqliteStore(
     }, onRollback, commitLost, recover);
     return result;
   }
-  const prepare = () => prepareLocalSqliteRecordRows(database, role, prepareRecordPoints(
-    localSqliteFormat.observeRecord, localSqliteFormat.copyExactRecord, localSqliteFormat.matchExactRecord));
+  const prepare = () => prepareLocalSqliteRecordRows(database, role);
   const borrow = selection.kind === 'fresh'
     ? run<BorrowRows>(true, false, loan => {
-      if (database.prepare('PRAGMA main.application_id').get()?.application_id !== 0 ||
-          database.prepare(format.readCatalog).get() !== undefined) formatMismatch();
-      database.exec('PRAGMA main.application_id = ' + format.applicationId);
-      for (const entry of format.catalog) database.exec(entry.ddl);
-      if (role === 'combined') database.exec(localSqliteCombinedFormat.seed);
+      if (!nodeSqliteConnectionRuntime().clientInitializeNodeSqliteCatalog(database, selectedRole)) formatMismatch();
       const prepareRows = prepare();
       if (selection.seed(prepareRows.write(loan)) !== undefined) {
         throw new TypeError('LocalSqliteStoreSeedMustBeSynchronous');
@@ -76,7 +70,7 @@ export function bindLocalSqliteStore(
       return prepareRows;
     })
     : run<BorrowRows>(false, false, () => {
-      assertLocalSqliteCatalog(database, formatMismatch, format);
+      assertLocalSqliteCatalog(database, formatMismatch, selectedRole);
       assertLocalSqliteStoreProfile(database, profile, formatMismatch);
       return prepare();
     });
@@ -84,13 +78,8 @@ export function bindLocalSqliteStore(
   let physicalObjects: ReturnType<typeof bindPublicationPhysicalObjects> | undefined;
   function bindPhysicalObjects(maxEntries: number, maxWireBytes: number) {
     if (physicalObjects !== undefined || original === undefined) fail('DeliveryAttemptIndexBusy');
-    const prepare = <Row extends object>(sql: string) => {
-      const statement = database.prepare(sql);
-      return {get: (...args: Parameters<typeof statement.get>) => statement.get(...args) as Row | undefined,
-        run: (...args: Parameters<typeof statement.run>) => statement.run(...args),
-        all: (...args: Parameters<typeof statement.all>) => statement.all(...args) as readonly Row[]};
-    };
-    const recovering = run(false, false, () => publicationPhysicalRecoveryRequired(sql => database.prepare(sql), fail));
+    const physical = nodeSqliteConnectionRuntime().clientBindSqlitePhysicalStatements(database);
+    const recovering = run(false, false, () => publicationPhysicalRecoveryRequired(physical.prepare, fail));
     let unknown = false, usable = true, writing = false;
     const mutating = () => writing || database.isTransaction !== false;
     const retryOriginal = () => {
@@ -105,7 +94,7 @@ export function bindLocalSqliteStore(
       if (!usable) fail('DeliveryAttemptIndexCleanupPending');
     };
     physicalObjects = bindPublicationPhysicalObjects({
-      prepare, exec: sql => database.exec(sql), recovering, maxEntries, maxWireBytes, fail,
+      ...physical, recovering, maxEntries, maxWireBytes, fail,
       cid: (value): value is string => typeof value === 'string' && cidPattern.test(value),
       transactions: {
         run(body) {

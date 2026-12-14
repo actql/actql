@@ -1234,19 +1234,6 @@ static bool actql_pragma_text_matches(actql_native_sqlite_database *database,
 #define ACTQL_SQLITE_STRINGIFY_INNER(value) #value
 #define ACTQL_SQLITE_STRINGIFY(value) ACTQL_SQLITE_STRINGIFY_INNER(value)
 
-static bool actql_select_shared_journal_profile(actql_native_sqlite_database *database,
-    bool first) {
-  const char *sync = ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_SYNCHRONOUS);
-  return actql_pragma_text_matches(database,
-      "PRAGMA main.locking_mode=" ACTQL_LOCAL_SQLITE_LOCKING_MODE, ACTQL_LOCAL_SQLITE_LOCKING_MODE) &&
-    actql_exec(database, "PRAGMA main.synchronous="
-      ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_SYNCHRONOUS) ";PRAGMA foreign_keys=ON") == SQLITE_OK &&
-    actql_pragma_text_matches(database, "PRAGMA main.synchronous", sync) &&
-    actql_pragma_text_matches(database, first
-      ? "PRAGMA main.journal_mode=" ACTQL_LOCAL_SQLITE_JOURNAL_MODE
-      : "PRAGMA main.journal_mode", ACTQL_LOCAL_SQLITE_JOURNAL_MODE);
-}
-
 static void *actql_original_journal_symbol(
     actql_native_sqlite_library *library, const char *symbol) {
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
@@ -1450,17 +1437,7 @@ static void *actql_open_database(
   database->opened = true;
   /* Canonical catalog and seed admission belong to the caller that retained
    * the Common installation. This physical mode applies no legacy DDL. */
-  if (shared) {
-    if (!actql_select_shared_journal_profile(database, !existing)) {
-      if (database->error == NULL)
-        actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
-          "selected Journal WAL profile was refused");
-      actql_retire_failed_open_database(database);
-    } else {
-      database->journal_catalog_initial_write = !existing;
-    }
-    return database;
-  }
+  if (shared) return database;
   bool admitted = existing
     ? actql_native_sqlite_inspection_schema(database) != 0 &&
       actql_exec(database, "PRAGMA synchronous=FULL;PRAGMA foreign_keys=ON") == SQLITE_OK
@@ -1554,6 +1531,28 @@ MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_owned_shared_journal(
       (existing != 0 && existing != 1)) return NULL;
   return actql_open_database(library, path, length, max_body_bytes, existing == 1 ? 1 : 2,
     device, inode, false, busy_timeout_ms, shared_wal_bytes, NULL);
+}
+
+MOONBIT_FFI_EXPORT bool actql_native_sqlite_shared_profile_observe(
+    actql_native_sqlite_database *database, moonbit_bytes_t sql, moonbit_bytes_t expected) {
+  return actql_pragma_text_matches(database, (const char *)sql, (const char *)expected);
+}
+
+MOONBIT_FFI_EXPORT bool actql_native_sqlite_shared_profile_exec(
+    actql_native_sqlite_database *database, moonbit_bytes_t sql) {
+  return actql_exec(database, (const char *)sql) == SQLITE_OK;
+}
+
+MOONBIT_FFI_EXPORT void actql_native_sqlite_shared_profile_finish(
+    actql_native_sqlite_database *database, bool admitted, bool fresh) {
+  if (admitted) {
+    database->journal_catalog_initial_write = fresh;
+    return;
+  }
+  if (database->error == NULL)
+    actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling,
+      "selected Journal WAL profile was refused");
+  actql_retire_failed_open_database(database);
 }
 
 /* Same original one-shot binding before the first Database acquisition. A
