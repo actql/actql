@@ -109,7 +109,11 @@ fn advance_restored_model_response(
         is Some(checked) else {
         return @bounded.Failed(OutputValue, 1, 1)
       }
-      let response : ModelObservedResponse = { value, observation, }
+      let response = observe_model_task_result(
+        prepared.request.task,
+        value,
+        observation,
+      )
       state.progress.phase = CheckResponse(
         prepared.request,
         response,

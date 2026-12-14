@@ -2558,8 +2558,6 @@ pub fn client_program_install_original_mock(@check_environment.ModelMockProfile,
 
 pub fn client_program_installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_installed_chat_configuration_matches(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> Bool
-
 pub fn client_program_installed_composed_infer_plan_graph(@run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract) -> Result[@run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferPlanGraphIssue]
 
 pub fn client_program_installed_described_effect_input_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32, Int32, Int32) -> Result[Array[@execution_relation.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue]
@@ -4322,6 +4320,8 @@ pub fn client_program_node_original_source_child_report(@physical_resources.Impo
 
 pub fn client_program_node_original_source_child_stop(@physical_resources.ImportedChildLedger) -> Result[Unit, @physical_resources.ImportedChildLedgerIssue]
 
+pub fn client_program_normalize_installed_chat_mode(String?) -> String?
+
 pub fn client_program_normalize_mock_task(@check_environment.PublicModelTaskDeclaration, @check_environment.ModelMockProfile, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
 
 pub fn client_program_normalize_project_model_task(@run_publication_host.ClientProjectModelTaskSelection, @run_publication_host.ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, @run_publication_host.ClientModelProviderDefaults, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
@@ -5006,7 +5006,7 @@ pub fn client_program_project_effect_review(@run_publication.EffectPreviewIdenti
 
 pub fn client_program_project_effect_review__js(@run_publication.EffectPreviewIdentity, String, String, FixedArray[String], String, Int32, Int32, Int32, Int32?, Int32?, Int32?) -> Result[@run_publication.RunEvidenceValue, @run_publication.EffectReviewProjectionIssue]
 
-pub fn client_program_project_http_chat_request(@model_execution.AdmittedModelProvider, @model_execution.ModelRequest, String, Int32, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String), @model_execution.OpenAIChatProjectionIssue]
+pub fn client_program_project_http_chat_request(@model_execution.AdmittedModelProvider, @model_execution.ModelRequest, String, Int32, Int32, Int32, Int32, Int32, @check_environment.ModelResponseProfile?) -> Result[(String, String, String, String, String), @model_execution.OpenAIChatProjectionIssue]
 
 pub fn client_program_project_mock_seed_rows(Bytes, String, String, Int32, Int32, Int32, Int32) -> Result[@client_row_source_host.RowSourceProjectedJsonPage, String]
 
@@ -5883,6 +5883,8 @@ pub fn client_program_seal_source_streamed_transfer(@client_row_source_host.RowR
 pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
+
+pub fn client_program_select_installed_chat_transport(@check_environment.NormalizedPublicModelTask, @run_publication.RunEvidenceValue, String, String, String, String, String) -> (String, String, String, String, String, (String, String)?)?
 
 pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
 

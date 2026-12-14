@@ -17,3 +17,16 @@ test "HTTP custody loader keeps unsupported and explicit invalid-ceiling refusal
     is Err(RefusedBeforeAcquisition(InvalidConfiguration)),
   )
 }
+
+///|
+test "projected JSON POST metadata is unavailable on unsupported targets" {
+  let provider = @llm_wire.anthropic_messages_http_headers()
+  assert_true(
+    projected_json_post_headers(
+      provider.credential_name(),
+      provider.credential_prefix(),
+      provider.provider_header(),
+    )
+    is None,
+  )
+}

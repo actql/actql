@@ -71,7 +71,7 @@ function runtime(config: Configuration) {
     clientProgramInstallAsyncModelProvider(id) { assert.equal(id, config.providerId); counts.installs++; return {}; },
     clientProgramProjectHTTPChatRequest(p, r, model, ...limits) {
       assert.equal(p, provider); assert.equal(r, request); assert.equal(model, 'fixture');
-      assert.deepEqual(limits, [4096, 256, 16, 32, 4096]); counts.projections++;
+      assert.deepEqual(limits, [4096, 256, 16, 32, 4096, config.rawCaptureSelection.profile]); counts.projections++;
       return {$tag: 1, _0: {_0: body, _1: cid('1'), _2: cid('2'), _3: cid('3'), _4: 'http-fixture'}};
     },
     clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),

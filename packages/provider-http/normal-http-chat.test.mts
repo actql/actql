@@ -31,6 +31,10 @@ function fixture() {
     'clientProgramModelPhysicalUnknown','clientProgramModelPhysicalSavedChat'].map(name =>
     [name, () => { assert.fail('Startup may not begin a physical operation'); }]));
   Object.assign(runtime, {
+    clientProgramNormalizeInstalledChatMode(supplied: unknown) {
+      assert.equal(supplied, undefined);
+      return 'chat-completions';
+    },
     clientProgramInstalledNodeModelDeadlineCapacity: () => [100n,200n],
     clientProgramStandardInferModelTransferBytes(attempts:bigint) { assert.equal(attempts,1n);return 131072n; },
     clientProgramModelResponseProfileTransportMatches(original:unknown,...limits:unknown[]) {
@@ -66,9 +70,11 @@ function fixture() {
       assert.deepEqual(bindings,[{providerId:task.providerId,bindingOriginals:originals}]);
       return {
         tasks:[task],
-        async verifyChatConfiguration(...original) {
-          assert.deepEqual(original,[task.name,task.modelSelector,options.modelId,options.endpoint,key]);
+        async selectChatTransport(...original) {
+          assert.deepEqual(original,[task.name,options.modelId,options.endpoint,key,'chat-completions']);
           seen.push('verify');
+          return {endpoint: options.endpoint, reference: key, header: 'authorization', prefix: 'Bearer ',
+            codecId: 'actql/openai-chat-envelope'};
         },
         async responseProfileFor(name, template) {
           const authored = JSON.parse(template());

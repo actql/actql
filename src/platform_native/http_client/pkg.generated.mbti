@@ -16,6 +16,8 @@ pub fn load_library_with_custody(String, diagnostic_ceiling? : Int32?) -> Result
 
 pub fn native_credential_request_headers(@connector_io.CredentialRequestHeaders?, NativeHttpMethod) -> Array[NativeHttpHeader]
 
+pub fn projected_json_post_headers(String, String, (String, String)?) -> ProjectedJsonPostHeaders?
+
 // Errors
 
 // Types and methods
@@ -33,7 +35,7 @@ pub fn Client::request(Self, NativeHttpMethod, String, Array[NativeHttpHeader], 
 pub fn Client::request_bearer_file(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes, String, Int64, request_target? : @connector_io.CredentialRequestTarget?, response_headers? : @connector_io.CredentialResponseHeaderNames?) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::response_limit(Self) -> Result[Int64, NativeHttpIssue]
 pub fn Client::start_bearer_post(Self, String, Array[NativeHttpHeader], Bytes, String, Int64) -> Result[Unit, NativeHttpIssue]
-pub fn Client::start_projected_bearer_post(Self, String, Bytes, @filesystem.PrivateFileProjection, Int64) -> Result[Unit, NativeHttpIssue]
+pub fn Client::start_projected_json_post(Self, String, ProjectedJsonPostHeaders, Bytes, @filesystem.PrivateFileProjection, Int64) -> Result[Unit, NativeHttpIssue]
 pub fn Client::uses_library(Self, Library) -> Bool
 
 type Library
@@ -103,6 +105,8 @@ pub(all) struct NativeHttpResponse {
   headers : Array[@connector_io.CredentialObservedHeader]
 }
 pub fn NativeHttpResponse::decode_ok_body(Self) -> Result[String, @connector_io.HttpResponseIssue]
+
+type ProjectedJsonPostHeaders
 
 // Type aliases
 

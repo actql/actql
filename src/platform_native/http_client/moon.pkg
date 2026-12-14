@@ -7,6 +7,7 @@ import {
 }
 
 import {
+  "actql/actql/connectors/llm/wire" @llm_wire,
   "moonbitlang/core/env",
 } for "wbtest"
 

@@ -85,7 +85,10 @@ const registeredRefusalCases = Object.freeze([
   'registered-credential-reference', 'registered-credential-header',
   ...Object.keys(registeredBindingRefusals),
 ]);
-const directProviderCases = Object.freeze(['direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal']);
+const directProviderCases = Object.freeze(['direct-project', 'direct-response-loss', 'direct-partial-raw',
+  'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+  'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
+  'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal']);
 export const registeredProviderAcceptanceCases = Object.freeze([
   ...registeredProviderCases, 'registered-length', 'registered-refusal',
   'registered-malformed-complete', 'registered-type-invalid', ...registeredRefusalCases,
@@ -300,9 +303,10 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
   assert.equal(value.firstCloseReturned, true); assert.equal(value.aliveScopedFD0, true);
   if (directProviderCases.includes(caseId)) {
     const cold = phase === 'cold';
-    const responseLost = caseId === 'direct-response-loss';
+    const responseLost = caseId.endsWith('-response-loss');
     const incompleteRaw = caseId === 'direct-partial-raw';
-    const completeRefusal = caseId === 'direct-complete-refusal';
+    const rateLimited = caseId.endsWith('-rate-limit');
+    const completeRefusal = rateLimited || caseId.endsWith('-complete-refusal');
     const unknown = responseLost || incompleteRaw;
     assert.equal(value.directHttp, true);
     assert.equal(value.registeredSdk, undefined);
@@ -334,7 +338,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         columns: [{name: 'id', contract: text}, {name: 'outcome', contract: text},
           {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
             fields: {answer: {type: 'boolean', nullable: false}}}}],
-        rows: [completeRefusal ? {id: 'original-text', outcome: 'failed:provider_error', value: null}
+        rows: [completeRefusal ? {id: 'original-text', outcome: rateLimited ? 'failed:rate_limit' : 'failed:provider_error', value: null}
           : {id: 'original-text', outcome: 'ok', value: {answer: true}}],
       });
     }
@@ -345,7 +349,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       const raw = value.directRaw as Readonly<{holdingCid: string; descriptorCid: string; contentCid: string;
         byteCount: number; httpStatus: number; transportEof: boolean; objectCids: string[]}>;
       assert(raw && Number.isSafeInteger(raw.byteCount) && raw.byteCount > 0);
-      assert.equal(raw.httpStatus, incompleteRaw || completeRefusal ? 503 : 200);
+      assert.equal(raw.httpStatus, rateLimited ? 429 : incompleteRaw || completeRefusal ? 503 : 200);
       assert.equal(raw.transportEof, !incompleteRaw);
       assert.equal(raw.objectCids.length, 2);
       assert.notEqual(raw.objectCids[0], raw.objectCids[1]);

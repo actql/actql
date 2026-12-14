@@ -217,54 +217,46 @@ fn valid_model_http_credential_environment(name : String) -> Bool {
 }
 
 ///|
-/// Validate the fixed route and credential name against a single inspection of
-/// the exact configuration whose CID was retained by the Provider binding.
-pub fn client_model_http_environment_configuration_matches(
+pub(all) enum ClientModelHttpCredential {
+  Environment(String)
+  PrivateFile(String)
+}
+
+///|
+/// A route borrowed from the exact configuration retained by the Provider
+/// binding. Its credential is a reference; only the physical port opens it.
+pub fn select_client_model_http_credential(
   binding : @publication.RunEvidenceValue,
   configuration_wire : String,
   provider_id : String,
   selector : String,
   model_id : String,
+  api_mode : String,
   endpoint : String,
-  credential_environment : String,
-) -> Bool {
-  guard valid_model_http_credential_environment(credential_environment) &&
+) -> ClientModelHttpCredential? {
+  guard endpoint.has_prefix("https://") &&
     original_client_model_provider_configuration(
       binding, provider_id, configuration_wire,
     )
     is Some(configuration) &&
-    @canonical.object_field(configuration, "credential_ref") is None &&
-    client_model_configuration_string_matches(
-      configuration, "credential_reference", credential_environment,
+    client_model_configuration_route_matches(
+      configuration, provider_id, selector, model_id, "portable-http", api_mode,
+      endpoint,
     ) else {
-    return false
-  }
-  client_model_configuration_route_matches(
-    configuration, provider_id, selector, model_id, "portable-http", "chat-completions",
-    endpoint,
-  )
-}
-
-///|
-/// Borrow a private-file reference from the same bound configuration reader
-/// used for environment credentials. Native retains its own private file.
-pub fn client_model_original_credential_reference(
-  binding : @publication.RunEvidenceValue,
-  provider_id : String,
-  configuration_wire : String,
-) -> String? {
-  guard original_client_model_provider_configuration(
-      binding, provider_id, configuration_wire,
-    )
-    is Some(configuration) &&
-    @canonical.object_field(configuration, "credential_reference") is None &&
-    @canonical.object_field(configuration, "credential_ref")
-    is Some(@canonical.String(reference)) &&
-    reference.has_prefix("file:") &&
-    reference.length() > "file:".length() else {
     return None
   }
-  Some(reference)
+  match
+    (
+      @canonical.object_field(configuration, "credential_reference"),
+      @canonical.object_field(configuration, "credential_ref"),
+    ) {
+    (Some(@canonical.String(name)), None) if valid_model_http_credential_environment(
+        name,
+      ) => Some(Environment(name))
+    (None, Some(@canonical.String(reference))) if reference.has_prefix("file:") &&
+      reference.length() > "file:".length() => Some(PrivateFile(reference))
+    _ => None
+  }
 }
 
 ///|

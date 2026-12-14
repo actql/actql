@@ -96,14 +96,18 @@ pub fn read_portable_model_http_chat_file_route(
       ("credential_ref", "file:" + credential_file),
       ("provider_id", provider_id),
       ("adapter_kind", "portable-http"),
-      ("api_mode", "chat-completions"),
     ] {
     guard @decode.lookup(object, field) is Some(original) &&
       @decode.text(original) == Ok(expected) else {
       return None
     }
   }
-  guard @decode.lookup(object, "selector").bind(value => {
+  guard @decode.lookup(object, "api_mode").bind(value => {
+      @decode.text(value).to_option()
+    })
+    is Some(api_mode) &&
+    portable_generation_http_mode(api_mode) is Some(_) &&
+    @decode.lookup(object, "selector").bind(value => {
       @decode.text(value).to_option()
     })
     is Some(selector) &&
@@ -124,7 +128,7 @@ pub fn read_portable_model_http_chat_file_route(
     selector,
     model_id,
     adapter_kind: "portable-http",
-    api_mode: "chat-completions",
+    api_mode,
     endpoint,
   })
 }
