@@ -327,6 +327,13 @@ extern "js" fn effect_plan_node_original(
   values : String,
   fragment : String,
   extent : ClientInstalledEffectOperationExtent,
+  admit : (
+    @effect_recipe.JsEffectRecipeValue,
+    @effect_recipe.JsEffectRecipeValue,
+    Double,
+    Double,
+    @effect_recipe.JsEffectRecipeHost,
+  ) -> @effect_recipe.JsEffectRecipeValue,
   demand : (
     @publication_host.PreparedClientEffectComputation,
     Int32,
@@ -345,14 +352,14 @@ extern "js" fn effect_plan_node_original(
   ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue],
   sources : (@publication_host.PreparedClientEffectComputation) -> Int32,
 ) -> ClientInstalledEffectManagedPlan =
-  #|(loader,prepared,request,contracts,values,fragment,extent,demand,construct,sources) => {
+  #|(loader,prepared,request,contracts,values,fragment,extent,admit,demand,construct,sources) => {
   #| const helper=loader('../../../../../adapters/host-node/installed-effect-plan.mjs');
-  #| const recipe=helper.captureInstalledEffectPlanRecipe(Object.freeze({memberOperations:Object.freeze([]),rowOperations:Object.freeze([Object.freeze({operation:'operation',extent})])}),4);
-  #| const moon={clientProgramEffectAcquisitionCount:sources,clientProgramInstalledEffectOperationDemandPrepare:demand,
+  #| const moon={clientAdmitInstalledEffectRecipe:admit,clientProgramEffectAcquisitionCount:sources,clientProgramInstalledEffectOperationDemandPrepare:demand,
   #|   clientProgramInstalledEffectManagedPlanPrepare(...args){
   #|     if(args.length!==12||args[0]!==prepared||args[1]!==request||args[2].length||args[3]!==''||args[4]!==''||args[5].length||args[6].length||args[7]!==contracts||args[8]!==values||args[9]!==fragment||args[10]!==undefined)throw new Error('ChangedOriginalEffectPlanArguments');
   #|     return construct(args[0],args[1],args[7],args[11]);
   #|   }};
+  #| const recipe=helper.captureInstalledEffectPlanRecipe(moon,Object.freeze({memberOperations:Object.freeze([]),rowOperations:Object.freeze([Object.freeze({operation:'operation',extent})])}),4);
   #| return helper.prepareInstalledEffectManagedPlan({moon,facts:{prepared,identity:request},inputs:{installedContracts:contracts,values,fragment},unit:{stageIndex:0},members:[{effectId:'save'}],recipeFor:()=>recipe});
   #| }
 
@@ -373,6 +380,7 @@ test "actual Node Effect plan helper returns the original typed Core Plan for sa
     source_query_original_values,
     source_query_original_fragment,
     extent,
+    @effect_recipe.admit,
     (original, stage, name, members, rows) => {
       prepare_installed_effect_operation_demand(
         original,

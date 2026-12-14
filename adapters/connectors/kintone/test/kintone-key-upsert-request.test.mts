@@ -86,7 +86,7 @@ function fixture() {
 test('keyed UPSERT quotes the original lookup and distinct approved write branches', () => {
   const {options, adapter} = fixture();
   const prepare = captureKintoneEffectConstruction({moon: options.moon, kind: 'upsert'});
-  const plan = composeInstalledTargetMutationRecipe(prepare({mapping: options.mapping, fields: Object.freeze(['Computed', 'CustomerKey', 'Subject', 'Tags']),
+  const plan = composeInstalledTargetMutationRecipe(prepare.recipeRuntime, prepare({mapping: options.mapping, fields: Object.freeze(['Computed', 'CustomerKey', 'Subject', 'Tags']),
     formResource: 'inquiries-form', bindingUnits: 1000, maxTargetBytes: adapter.binding.path.length,
     credentialSite: {construction: {scope: {connectorRegistration: 'kintone', resourceOrigin: options.origin},
       issuer: {keyId: 'component'}, limits: {maxSecretBytes: 256}}}, limits: options.limits,
