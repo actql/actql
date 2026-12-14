@@ -7,13 +7,17 @@ import {sourceFreeValuesPlan, sourceFreeTaskPlan, acquiredTaskRunAdmission,
 import {restoreInferTaskRunAdmission, selectRestoredInferOccurrence} from './local-values-plan.mjs';
 import {definition,evidence} from './fixtures/original-plan-journal.mjs';
 const cid='sha256:'+'a'.repeat(64);
+function installedLocalExecutionContextCid(scope) {
+  assert.equal(scope, cid);
+  return cid;
+}
 
 test('pure Local admission forwards its original Facts loan through the same nominal Plan selection',()=>{
   for(const make of [sourceFreeValuesPlan,sourceFreeTaskPlan]){
     const prepared={},ticket={},explanation={};
     const compiled={admission:{},compiledPlan:{identity:cid},
       preparedEvidence:{wire:evidence.prepared},authorization:{wire:evidence.authorization}};
-    const control={prepareCheckedClientCompiledRun:()=>compiled,
+    const control={installedLocalExecutionContextCid,prepareCheckedClientCompiledRun:()=>compiled,
       defineCheckedClientCompiledRun:()=>definition,
       issueCheckedClientCompiledInvocation:()=>({observation:{},invocation:{}}),
       seal:()=>({identity:cid}),sealRunEvidence:()=>({}),compiledRunResultTransformation:()=>undefined,
@@ -37,7 +41,8 @@ for (const kind of ['values','source-free-tasks','acquired-tasks']) {
     let compiles=0,captures=0;const prepared={},ticket={};
     const compiled={admission:{},compiledPlan:{identity:cid},
       preparedEvidence:{wire:evidence.prepared},authorization:{wire:evidence.authorization}};
-    const control={prepareCheckedClientCompiledRun(actual){assert.equal(actual,prepared);compiles++;return compiled;},
+    const control={installedLocalExecutionContextCid,
+      prepareCheckedClientCompiledRun(actual){assert.equal(actual,prepared);compiles++;return compiled;},
       defineCheckedClientCompiledRun(actual){assert.equal(actual,compiled);return definition;},
       issueCheckedClientCompiledInvocation(){return {observation:{},invocation:{}};},
       seal(){return {identity:cid};},sealRunEvidence(){return {};},
@@ -65,6 +70,7 @@ for(const kind of ['values','source-free-tasks','acquired-tasks']){
     const compiled={admission:{},compiledPlan:{identity:cid},
       preparedEvidence:{wire:evidence.prepared},authorization:{wire:evidence.authorization}};
     const control={
+      installedLocalExecutionContextCid,
       clientRequiresQueryTime(actual){assert.strictEqual(actual,prepared);return true;},
       prepareClientQueryTime(actual,original,sample){assert.strictEqual(actual,prepared);
         assert.strictEqual(original,request);assert.equal(samples++,0);createdAt=sample;return preparation;},
