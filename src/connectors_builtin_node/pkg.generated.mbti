@@ -693,6 +693,8 @@ pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -
 
 pub fn client_node_wait_source_unavailable(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, Bool, Bool) -> Bool
 
+pub fn client_node_watch_explorer_signals(() -> @js_async.Promise[Unit], () -> Unit) -> Unit
+
 pub fn client_observe_journal_physical_read_stamp(@run_publication_host.ClientJournalPhysicalConnection, Double, Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalReadStamp, Unit]
 
 pub fn client_observe_node_combined_relation_sample(@journal.ReadRows, @run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool, (Int64) -> Bool) -> Result[@journal.NodeRelationSampleOriginal?, String]

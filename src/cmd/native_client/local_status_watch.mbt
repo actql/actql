@@ -272,19 +272,48 @@ async fn local_status_watch_loop(
 }
 
 ///|
-extern "C" fn local_status_watch_begin_ffi() -> Bool = "actql_native_client_status_watch_begin"
+let local_status_watch_signals : @physical.SignalPair = @physical.SignalPair::new()
 
 ///|
-extern "C" fn local_status_watch_end_ffi() -> Bool = "actql_native_client_status_watch_end"
+extern "C" fn local_status_watch_save_ffi(termination : Bool) -> Bool = "actql_native_client_status_watch_save"
+
+///|
+extern "C" fn local_status_watch_reset_ffi() -> Unit = "actql_native_client_status_watch_reset"
+
+///|
+extern "C" fn local_status_watch_install_ffi(termination : Bool) -> Bool = "actql_native_client_status_watch_install"
+
+///|
+extern "C" fn local_status_watch_restore_ffi(termination : Bool) -> Bool = "actql_native_client_status_watch_restore"
+
+///|
+fn local_status_watch_begin() -> Bool {
+  local_status_watch_signals.install(
+    local_status_watch_save_ffi, local_status_watch_reset_ffi, local_status_watch_install_ffi,
+  )
+}
+
+///|
+fn local_status_watch_end() -> Bool {
+  local_status_watch_signals.restore(local_status_watch_restore_ffi)
+}
 
 ///|
 extern "C" fn local_status_watch_interrupted_ffi() -> Bool = "actql_native_client_status_watch_interrupted"
 
 ///|
-extern "C" fn local_status_watch_now_ffi() -> Int64 = "actql_native_client_status_watch_now"
+fn local_status_watch_now() -> Int64 {
+  match @clock.read(true) {
+    Ok(time) => time.milliseconds().unwrap_or(-1L)
+    Err(_) => -1L
+  }
+}
 
 ///|
-extern "C" fn local_status_watch_pause_ffi(milliseconds : Int32) -> Bool = "actql_native_client_status_watch_pause"
+fn local_status_watch_pause(milliseconds : Int32) -> Bool {
+  milliseconds <= 100 &&
+  @clock.pause(milliseconds, local_status_watch_interrupted_ffi)
+}
 
 ///|
 #borrow(bytes)
@@ -301,8 +330,8 @@ async fn local_watch_saved_run_status(
   current : () -> Bool,
   human_display : (String) -> String raise ClientStop,
 ) -> String raise ClientStop {
-  if !local_status_watch_begin_ffi() {
-    if !local_status_watch_end_ffi() {
+  if !local_status_watch_begin() {
+    if !local_status_watch_end() {
       stop("LocalStatusWatchCleanupPending original=LocalStatusWaitUnavailable")
     }
     stop("LocalStatusWaitUnavailable")
@@ -310,8 +339,8 @@ async fn local_watch_saved_run_status(
   let wire = local_status_watch_loop(options, {
     read_original,
     current,
-    now_ms: local_status_watch_now_ffi,
-    pause_ms: local_status_watch_pause_ffi,
+    now_ms: local_status_watch_now,
+    pause_ms: local_status_watch_pause,
     interrupted: local_status_watch_interrupted_ffi,
     progress: wire => {
       let text = if child.flags.get("json").unwrap_or(false) {
@@ -324,13 +353,13 @@ async fn local_watch_saved_run_status(
     },
   }) catch {
     ClientStop(original) => {
-      if !local_status_watch_end_ffi() {
+      if !local_status_watch_end() {
         stop("LocalStatusWatchCleanupPending original=" + original)
       }
       stop(original)
     }
   }
-  if !local_status_watch_end_ffi() {
+  if !local_status_watch_end() {
     stop("LocalStatusWatchCleanupPending")
   }
   if child.flags.get("json").unwrap_or(false) {
