@@ -517,6 +517,93 @@ test('current Store checks the byte bound before copying and snapshots accepted 
   passed = true;
 });
 
+test('current Store reserves concurrent writer capacity and returns each reservation once', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-shared-writer-capacity-'));
+  const store = await openCombinedWorkspaceContent({...configuration(directory),
+    capacityBytes: 10, maxObjectBytes: 1024, maxObjects: 3});
+  let passed = false;
+  const writers: ReturnType<Store['createPreparedObjectWriter']>[] = [];
+  const objects = join(directory, 'publication', 'objects');
+  t.after(async () => {
+    if (!store.status().closed) {
+      for (const writer of writers) await writer.cancel();
+      await store.close();
+    }
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original writer reservations retained at ${directory}`);
+  });
+  const first = store.createPreparedObjectWriter(6);
+  const second = store.createPreparedObjectWriter(4);
+  writers.push(first, second);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 10, objectCount: 2});
+  assert.deepEqual(await readdir(objects), []);
+  assert.equal(first.status().reservationHeld, true);
+  assert.equal(second.status().reservationHeld, true);
+  assert.throws(() => store.createPreparedObjectWriter(1), {code: 'PublicationStoreCapacity'});
+  await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+  await Promise.all([first.append('aaaaaa'), second.append('bbbb')]);
+
+  async function retain(writer: typeof first, value: string) {
+    const contentCid = cid(value);
+    const stored = await writer.seal(contentCid);
+    assert.deepEqual({cid: stored.cid, bytes: stored.bytes, created: stored.created},
+      {cid: contentCid, bytes: value.length, created: true});
+    await store.commitPhysicalHolding({
+      version: 'actql-local-physical-holding/0.1', namespace: 'content',
+      holding_cid: cid(`writer holding ${value}`), manifest_cid: cid(`writer manifest ${value}`),
+      objects: [{cid: contentCid, byte_count: stored.bytes}],
+    }, [stored.prepared]);
+    assert.equal(writer.status().reservationHeld, false);
+    assert.equal(stored.prepared.status().pending, false);
+  }
+
+  await retain(first, 'aaaaaa');
+  assert.equal(await first.cancel(), false);
+  assert.equal(second.status().reservationHeld, true);
+  assert.deepEqual(await readdir(objects), [cid('aaaaaa').slice(7)]);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 10, objectCount: 2});
+  assert.throws(() => store.createPreparedObjectWriter(1), {code: 'PublicationStoreCapacity'});
+
+  assert.equal(await second.cancel(), true);
+  assert.equal(await second.cancel(), false);
+  assert.equal(second.status().reservationHeld, false);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 6, objectCount: 1});
+  const third = store.createPreparedObjectWriter(4);
+  writers.push(third);
+  await third.append('cccc');
+  await retain(third, 'cccc');
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 10, objectCount: 2});
+  assert.deepEqual((await readdir(objects)).sort(), [cid('aaaaaa').slice(7), cid('cccc').slice(7)].sort());
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('one live combined Store owns directory capacity until it closes', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-exclusive-store-capacity-'));
+  const selected = {...configuration(directory), capacityBytes: 1024, maxObjectBytes: 1024};
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original Store capacity retained at ${directory}`);
+  });
+  const bytes = Buffer.alloc(600);
+  const original = await retainContentHolding(store, 'owner-bound capacity', bytes);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 600, objectCount: 1});
+  await assert.rejects(async () => {
+    const other = await openCombinedWorkspaceContent(selected);
+    await other.close();
+  }, {code: 'PublicationStoreBusy'});
+  assert.deepEqual(await store.inspectPhysicalHolding(original.holding_cid), original);
+  assert.equal(await store.close(), true);
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 600, objectCount: 1});
+  assert.throws(() => store.createPreparedObjectWriter(600), {code: 'PublicationStoreCapacity'});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
 test('current Store recovers the exact chunked Content bytes in another process', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-content-cold-holding-'));
   const selected = configuration(directory);

@@ -3426,63 +3426,6 @@ test('writer retains capacity and cleanup identity until unlink succeeds',
     });
   });
 
-test('concurrent writers share one Store capacity and release exactly once',
-  async t => {
-    const {store} = await fixture(t, {
-      capacityBytes: 10,
-      maxObjectBytes: 10,
-      maxObjects: 3,
-    });
-    const first = store.createObjectWriter(6);
-    const second = store.createObjectWriter(4);
-    assert.equal(store.status().reservedBytes, 10);
-    assert.equal(store.status().reservedObjects, 2);
-    assert.throws(() => store.createObjectWriter(1),
-      code('PublicationStoreCapacity'));
-    await assert.rejects(store.close(),
-      code('PublicationStoreCleanupPending'));
-    await Promise.all([first.append('aaaaaa'), second.append('bbbb')]);
-    assert.deepEqual(await first.seal(digest('aaaaaa')), {
-      cid: digest('aaaaaa'), bytes: 6, created: true,
-    });
-    assert.equal(await first.cancel(), false);
-    assert.equal(store.status().storedBytes, 6);
-    assert.equal(store.status().reservedBytes, 4);
-    assert.throws(() => store.createObjectWriter(1),
-      code('PublicationStoreCapacity'));
-    assert.equal(await second.cancel(), true);
-    assert.equal(await second.cancel(), false);
-    assert.equal(store.status().reservedBytes, 0);
-    const third = store.createObjectWriter(4);
-    await third.append('cccc');
-    await third.seal(digest('cccc'));
-    assert.equal(store.status().storedBytes, 10);
-    assert.equal(store.status().reservedBytes, 0);
-    assert.equal(store.status().reservedObjects, 0);
-    assert.equal(await store.close(), true);
-  });
-
-test('one live Store owns the complete directory capacity authority',
-  async t => {
-    const {store, configuration} = await fixture(t, {
-      capacityBytes: 1024,
-      maxObjectBytes: 1024,
-    });
-    await store.putBytes(Buffer.alloc(600));
-    await assert.rejects(
-      openLocalPublicationStore(configuration, contractControl),
-      code('PublicationStoreBusy'),
-    );
-    await store.close();
-    const reopened = await openLocalPublicationStore(
-      configuration, contractControl,
-    );
-    t.after(async () => { await reopened.close(); });
-    assert.equal(reopened.status().storedBytes, 600);
-    await assert.rejects(reopened.putBytes(Buffer.alloc(600, 1)),
-      code('PublicationStoreCapacity'));
-  });
-
 for (const afterCommit of [false, true]) {
 test(`physical quota close retains ${afterCommit ? 'committed' : 'rolled-back'} seal Unknown until same-original cleanup`, async t => {
   const exec = DatabaseSync.prototype.exec;
