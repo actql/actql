@@ -630,6 +630,8 @@ pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.Publi
 
 pub fn client_node_recorded_effect_can_publish(ClientNodeRecordedEffectReceipts) -> Bool
 
+pub fn client_node_result_payload_generation() -> String
+
 pub fn client_node_resumed_model_journal_original(ClientNodeValuesPublication, @run_publication_host.ClientLocalNodeValuesPublicationBinding) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
 pub fn client_node_retained_source_approval_current(@sqlite_scope.SqliteRecordLoan, ClientNodeRetainedSourceApproval, () -> Bool, () -> Int64) -> Bool

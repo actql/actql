@@ -1,10 +1,14 @@
-import type {clientReopenNodeRootFile} from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type {clientReadNodeResultPayload, clientReopenNodeRootFile}
+  from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createHash} from 'node:crypto';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
 
-export type RootFileReaderRuntime = Readonly<{clientReopenNodeRootFile: typeof clientReopenNodeRootFile}>;
+export type RootFileReaderRuntime = Readonly<{
+  clientReadNodeResultPayload: typeof clientReadNodeResultPayload;
+  clientReopenNodeRootFile: typeof clientReopenNodeRootFile;
+}>;
 
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
@@ -361,14 +365,11 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
               }
               return undefined;
             }
-            const hash = createHash('sha256');
             const port = {
               read(offset: number, length: number) {
                 const chunk = call('fileRootRead', file.original, offset, length);
                 return Buffer.isBuffer(chunk) ? chunk : fail('LocalFileChanged');
               },
-              hash(bytes: Buffer) {hash.update(bytes);},
-              digest: () => 'sha256:' + hash.digest('hex'),
               reserve: () => reserveRead(size),
               check, assertCurrent,
               finishVerification() {
@@ -382,11 +383,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
               yieldVerification: () => yieldTurn(undefined, {signal}),
               deliver: async (bytes: Buffer) => accept!(bytes),
             };
-            const {clientReadNodeResultPayload} = await import(new URL(
-              '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-              import.meta.url).href) as {clientReadNodeResultPayload(loan: typeof port, size: bigint,
-                digest: string, windowBytes: number, variableWindow: boolean): Promise<string>};
-            const version = await clientReadNodeResultPayload(port, size, digest, windowBytes, currentWindow !== undefined);
+            const version = await moon.clientReadNodeResultPayload(port, size, digest, windowBytes, currentWindow !== undefined);
             return Object.freeze({device, inode, size, digest: version, assertCurrent});
           });
         },

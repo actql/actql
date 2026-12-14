@@ -2694,6 +2694,8 @@ pub fn finish_prepared_client_authoring_context(ClientAuthoringContextPreparatio
 
 pub fn finish_prepared_client_local_normalization(ClientLocalNormalizationPreparation) -> Result[ClientLocalNormalization, ClientLocalNormalizationIssue]
 
+pub fn[Failure] generate_local_opaque_cid((Int32) -> Result[Bytes, Failure], (Bytes) -> Result[String, Failure]) -> Result[String, Failure]
+
 pub fn grow_client_model_read_preparation_consumer_capacity(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Result[Unit, ClientModelReadPreparationIssue]
 
 pub fn grow_client_model_read_preparation_consumer_span(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Result[(Int64, Int64), ClientModelReadPreparationIssue]
