@@ -45,13 +45,25 @@ export function copyProductionCore(root, isolated) {
   return {roots: [], packages: []};
 }`);
   writeFileSync(join(checkout, 'packages/client-wire/index.mjs'), 'export const originalWire = true;');
+  if (script === scripts[0]) {
+    for (const [path, resource] of [
+      ['src/connectors/notion/user-list-request.json', 'users'],
+      ['src/connectors/slack/conversations-list.json', 'conversations'],
+    ]) {
+      mkdirSync(join(checkout, path, '..'), {recursive: true});
+      writeFileSync(join(checkout, path), JSON.stringify({resource}));
+    }
+  }
   writeFileSync(join(checkout, 'scripts/node-host-subset-fixture.mjs'), `
+import assert from 'node:assert/strict';
 import {originalWire} from '../packages/client-wire/index.mjs';
 if (!originalWire) throw new Error('missing original Client wire closure');
 import {readFileSync, writeFileSync} from 'node:fs';
 if (readFileSync('_build/native/directory-original.json', 'utf8') !== 'native Files build evidence') {
   throw new Error('missing isolated native Files build');
 }
+assert.deepEqual(JSON.parse(readFileSync('src/connectors/notion/user-list-request.json', 'utf8')), {resource: 'users'});
+assert.deepEqual(JSON.parse(readFileSync('src/connectors/slack/conversations-list.json', 'utf8')), {resource: 'conversations'});
 writeFileSync('diagnostic', 'node evidence');
 ${mode === 'failed' ? "throw new Error('original isolation child failure');" : ''}`);
   for (const name of ['scripts/connector-node-bundles.test.mjs',
