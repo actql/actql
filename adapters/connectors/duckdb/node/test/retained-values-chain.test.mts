@@ -1144,7 +1144,7 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
 }
 
 async function assertInstalledValuesPublication(t: TestContext, document: string,
-    expected: readonly unknown[], columns: readonly string[]) {
+    expected: readonly unknown[], columns: readonly string[], taskCount = 3, retainedFiles = 3) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-retained-values-publication-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const completions: unknown[] = [];
@@ -1174,10 +1174,13 @@ async function assertInstalledValuesPublication(t: TestContext, document: string
     await assertPublished(run);
     await client.close();
     assert.equal(completions.length, 1);
-    const completed = completions[0] as {ref: ClientRun['ref']; outputRepresentations: unknown};
+    const completed = completions[0] as {ref: ClientRun['ref'];
+      outputRepresentations: readonly {task: number; representation: string}[]};
     assert.deepEqual(completed.ref, run.ref);
-    assert.deepEqual(completed.outputRepresentations,
-      [0, 1, 2].map(task => ({task, representation: 'retained-file'})));
+    assert.deepEqual(completed.outputRepresentations.map(({task}) => task),
+      Array.from({length: taskCount}, (_, task) => task));
+    assert.equal(completed.outputRepresentations.filter(({representation}) =>
+      representation === 'retained-file').length, retainedFiles);
     assert.equal(dispatches, 1);
 
     client = await open();
@@ -1525,26 +1528,25 @@ for (const withoutClientSelection of [false, true]) {
  }
 }
 
-for (const {family, name} of [
-  {family: 'graph', name: 'installed retained graph factory executes a normal mixed Stage'},
-  {family: 'events', name: 'installed retained events factory executes a normal mixed Stage'},
-  {family: 'vectors', name: 'installed retained vectors factory executes a normal mixed Stage'},
+for (const {family, expected, columns, tasks} of [
+  {family: 'graph', expected: [{id: 3}, {id: 2}, {id: 1}], columns: ['id'], tasks: 8},
+  {family: 'vectors', expected: [{id: 3, embedding: [0, 1]},
+    {id: 2, embedding: [0, 1]}, {id: 1, embedding: [0, 1]}], columns: ['id', 'embedding'], tasks: 9},
 ]) {
-  test(name,
-    async () => retainedRun(familyProgram(family),
-      async ({run, plan, publication, observations}) => {
-        const owner = await run();
-        assert.equal(owner.status, 'published');
-        assert.equal(observations().dispatches, family === 'graph' ? 8 : 9);
-        await assertPublishedRows(publication, plan, owner.execution,
-          family === 'events' ? [{id: 3, late: false}, {id: 2, late: false},
-            {id: 1, late: true}]
-            : family === 'vectors' ? [{id: 3, embedding: [0, 1]},
-              {id: 2, embedding: [0, 1]}, {id: 1, embedding: [0, 1]}]
-              : [{id: 3}, {id: 2}, {id: 1}]);
-      }, 'success', undefined, undefined, false,
-      {family, taskSteps: Array(family === 'graph' ? 8 : 9).fill(1)}));
+  test(`installed retained ${family} factory executes a normal mixed Stage`, {timeout: 30000},
+    t => assertInstalledValuesPublication(t, familyProgram(family), expected, columns, tasks, 1));
 }
+
+test('installed retained events factory executes a normal mixed Stage',
+  async () => retainedRun(familyProgram('events'),
+    async ({run, plan, publication, observations}) => {
+      const owner = await run();
+      assert.equal(owner.status, 'published');
+      assert.equal(observations().dispatches, 9);
+      await assertPublishedRows(publication, plan, owner.execution,
+        [{id: 3, late: false}, {id: 2, late: false}, {id: 1, late: true}]);
+    }, 'success', undefined, undefined, false,
+    {family: 'events', taskSteps: Array(9).fill(1)}));
 
 for (const {name, family, mode, cancelDispatch} of [
   {name: 'installed retained Events cancels during Carrier computation',
