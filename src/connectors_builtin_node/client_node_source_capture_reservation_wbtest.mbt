@@ -359,12 +359,12 @@ extern "js" fn with_source_capture_file_fixture(
 test "Source capture reads its original object name and refuses a symbolic link" {
   let run_id = "d504cd47-c25c-40a4-9c1a-c51dfdad4808"
   let key = Bytes::make(32, b'\x11')
-  let (holding, ciphertext) = seal_node_source_capture(
-    run_id,
-    key,
-    "{\"rows\":[1]}",
-    _ => true,
-  ).unwrap()
+  let wire =
+    #|{"occurrence":0,"rows":[["é",null,"17"],["é",true,"-4"]]}
+  let body = @utf8.encode(wire)
+  let (holding, ciphertext) = seal_node_source_capture(run_id, key, wire, _ => {
+    true
+  }).unwrap()
   let reads : Array[Result[Bytes, @node_journal.HostError]] = []
   with_source_capture_file_fixture(
     holding.object_cid[7:].to_owned(),
@@ -374,12 +374,13 @@ test "Source capture reads its original object name and refuses a symbolic link"
     },
   )
   assert_eq(reads.length(), 2)
-  assert_eq(reads[0].unwrap(), b"{\"rows\":[1]}")
+  assert_eq(reads[0].unwrap(), body)
+  assert_eq(holding.semantic_cid, "sha256:" + @sha.hex(body))
   assert_true(reads[1] is Err(_))
 }
 
 ///|
-test "Source capture retirement returns the selected usage at most once" {
+test "Source capture retirement returns the selected usage at most once and keeps the Model original" {
   let run_id = "d504cd47-c25c-40a4-9c1a-c51dfdad4808"
   let semantic = "sha256:" + "a".repeat(64)
   let holding = @publication.source_capture_holding_cid(run_id, semantic).unwrap()
@@ -391,7 +392,11 @@ test "Source capture retirement returns the selected usage at most once" {
     owner_key: { namespace_name: "client_local_execution_owners", key: "run", },
     owner: { revision: 0L, body: b"original execution owner", },
     absent_model_scope: None,
-    run: { key: "run", revision: 0L, body: b"terminal Run", },
+    run: {
+      key: "sha256:" + "b".repeat(64),
+      revision: 0L,
+      body: b"terminal Run",
+    },
     submission: {
       key: "submission",
       revision: 0L,
@@ -410,6 +415,22 @@ test "Source capture retirement returns the selected usage at most once" {
       (holding, semantic),
     ]).unwrap(),
   }
+  let model_target : @publication_host.ClientJournalPhysicalKey = {
+    namespace_name: @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
+    key: original.run.key +
+    ":sha256:" +
+    "c".repeat(64) +
+    ":sha256:" +
+    "d".repeat(64),
+  }
+  let model_body = b"original Model state of the same Run"
+  let model_cid = "sha256:" + @sha.hex(model_body)
+  let model_key = Bytes::make(32, b'\x31')
+  let model_aad = @publication.original_model_state_evidence_aad(model_cid).unwrap()
+  let model_bytes = @publication.private_evidence_record_bytes(
+    model_body.length(),
+    extent=@publication.OriginalModelState,
+  ).unwrap()
   for fault in ["", "rollback", "lost", "unknown"] {
     let root = model_state_test_directory()
     defer remove_model_state_test_directory(root)
@@ -439,13 +460,35 @@ test "Source capture retirement returns the selected usage at most once" {
       target.key,
       reservation.encode(),
     )
+    let files = client_bind_node_original_model_state_files(
+      writer, root, 4096L, 21L,
+    ).unwrap()
+    assert_true(
+      retain_node_original_model_state_at(
+        files,
+        original.run,
+        model_target,
+        model_cid,
+        model_key,
+        model_body,
+        4096L,
+        _ => true,
+        () => (),
+      )
+      is Committed(_),
+    )
+    let model_path = node_content_path(
+      files.root,
+      files.layout.file_name(model_target.key).unwrap(),
+    )
+    let model_inode = node_content_mark_at(model_path).inode()
     let debit = writer.drive_write(
       (rows, _) => {
         guard reserve_node_model_file_capacity(
             rows,
             @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
             original_model_state_capacity,
-            (300L, 3L),
+            (reservation.bytes.to_int64(), reservation.objects.to_int64()),
             100L,
             () => true,
           )
@@ -459,9 +502,15 @@ test "Source capture retirement returns the selected usage at most once" {
     )
     assert_true(debit is Committed(_))
     let owner_bytes = original.owner.body.length()
-    let untouched : FixedArray[Int32] = [41 + owner_bytes, 3, 1, 300]
-    let pending : FixedArray[Int32] = [41 + owner_bytes, 2, 1, 200]
-    let remainder : FixedArray[Int32] = [owner_bytes, 2, 1, 200]
+    let retained_bytes = owner_bytes + 68
+    let untouched : FixedArray[Int32] = [
+      41 + retained_bytes,
+      2,
+      1,
+      100 + model_bytes,
+    ]
+    let pending : FixedArray[Int32] = [41 + retained_bytes, 1, 1, model_bytes]
+    let remainder : FixedArray[Int32] = [retained_bytes, 1, 1, model_bytes]
     let selected : ClientNodeSourceCaptureRetirement = {
       journal: original_model_state_test_journal(db, points, fault),
       original,
@@ -544,6 +593,26 @@ test "Source capture retirement returns the selected usage at most once" {
       client_complete_node_source_capture_retirement(resumed) is Err(_),
     )
     assert_eq(original_model_state_test_footprint(db), remainder)
+    let reopened = client_bind_node_original_model_state_files(
+      writer, root, 4096L, 21L,
+    ).unwrap()
+    let preserved = writer
+      .read((rows, _) => {
+        read_node_original_model_state(
+          reopened,
+          rows,
+          model_target,
+          model_key,
+          model_aad,
+          model_cid,
+          _ => true,
+        )
+      })
+      .unwrap()
+      .unwrap()
+    assert_eq(preserved.body, model_body)
+    assert_eq(preserved.reference.row.key, model_target.key)
+    assert_eq(node_content_mark_at(model_path).inode(), model_inode)
   }
 }
 

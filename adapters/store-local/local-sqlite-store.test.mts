@@ -1132,10 +1132,14 @@ test('quota recovery preserves the original pending preparation for the next own
   assert.deepEqual(index.pendingPhysicalObjects(), []);
 });
 
-for (const kind of ['stage', 'finish']) for (const afterCommit of [false, true]) {
-test(`durable lifetime preparation ${kind} retains ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, t => {
+for (const {phase, recovery} of [
+  {phase: 'stage', recovery: 'retry'}, {phase: 'stage', recovery: 'retire'},
+  {phase: 'finish', recovery: 'retry'},
+] as const) for (const afterCommit of [false, true]) {
+test(`durable lifetime preparation ${phase} can ${recovery} its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, t => {
   let armed = false, lost = false;
-  const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+  const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2',
+    semantic_cid: 'sha256:' + '2'.repeat(64)};
   const exec = DatabaseSync.prototype.exec;
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && !lost && sql === 'COMMIT') {
@@ -1146,19 +1150,35 @@ test(`durable lifetime preparation ${kind} retains ${afterCommit ? 'committed' :
     return Reflect.apply(exec, this, [sql]);
   });
   const {open} = combinedPhysicalFixture(t);
-  const {rows: index} = open('fresh');
+  const lifetime = open('fresh');
+  const {rows: index} = lifetime;
   index.beginPhysicalObjectLifetime();
-  if (kind === 'finish') index.stagePhysicalObjects([original], {durable: true});
+  const stage = () => index.stagePhysicalObjects([original], {durable: true});
+  const finish = () => index.finishPhysicalPreparations([original]);
+  if (phase === 'finish') stage();
   armed = true;
-  assert.throws(() => kind === 'stage'
-    ? index.stagePhysicalObjects([original], {durable: true})
-    : index.finishPhysicalPreparations([original]),
-  error => error instanceof Error && 'outcome' in error && error.outcome === 'unknown');
+  assert.throws(phase === 'stage' ? stage : finish,
+    error => error instanceof Error && 'outcome' in error && error.outcome === 'unknown');
   assert.throws(() => index.pendingPhysicalObjects(), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
-  assert.throws(() => index.finishPhysicalPreparations([{...original, inode: '3'}]), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
-  index.finishPhysicalPreparations([original]);
+  assert.throws(() => index.stagePhysicalObjects([{...original, cid: 'sha256:' + '3'.repeat(64)}], {durable: true}),
+    {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+  assert.throws(() => index.finishPhysicalPreparations([{...original, inode: '3'}]),
+    {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+  if (phase === 'stage' && recovery === 'retry') {
+    stage();
+    assert.deepEqual(index.pendingPhysicalObjects(), [original]);
+  }
+  finish();
+  finish();
   assert.deepEqual(index.pendingPhysicalObjects(), []);
+  assert.equal(index.physicalObjectUsage().objects, 0);
   assert.equal(index.physicalObjectUsage().bytes, 0);
+  lifetime.seal();
+  lifetime.close();
+  const {rows: cold} = open('existing');
+  assert.deepEqual(cold.pendingPhysicalObjects(), []);
+  assert.equal(cold.physicalObject(original.cid), undefined);
+  assert.equal(cold.physicalObjectUsage().bytes, 0);
 });
 }
 
@@ -1249,17 +1269,17 @@ const unknownPhysicalCommit = (error: unknown) =>
   error instanceof Error && 'outcome' in error && error.outcome === 'unknown';
 
 test('owned physical quota seal precedes but does not replace the same native close ACK', t => {
-  let commits = 0, armed = false, closeAttempts = 0, refused = false;
+  let commits = 0, armed = false;
+  const closeAttempts: DatabaseSync[] = [];
   const exec = DatabaseSync.prototype.exec, close = DatabaseSync.prototype.close;
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
   t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
-    if (armed) closeAttempts++;
-    if (armed && !refused) {
-      refused = true;
-      return false;
+    if (armed) {
+      closeAttempts.push(this);
+      if (closeAttempts.length === 1) return false;
     }
     return Reflect.apply(close, this, []);
   });
@@ -1275,7 +1295,8 @@ test('owned physical quota seal precedes but does not replace the same native cl
   assert.throws(lifetime.close, {name: 'TypeError', message: 'ClientRequestJournalConnectionCleanupPending'});
   lifetime.seal();
   lifetime.close();
-  assert.equal(closeAttempts, 2);
+  assert.equal(closeAttempts.length, 2);
+  assert.strictEqual(closeAttempts[1], closeAttempts[0], 'retry closes the original SQLite connection');
   assert.equal(commits, 1, 'only the original native close retries after seal ACK');
   armed = false;
   const {rows: cold} = open('existing');
@@ -1311,6 +1332,47 @@ test('physical object accounting retains exact generations and bounded totals ac
 });
 
 for (const afterCommit of [false, true]) {
+  test(`closing an unrelated ${afterCommit ? 'committed' : 'rolled-back'} physical write preserves the pending preparation`, t => {
+    let armed = false;
+    let commits = 0;
+    const exec = DatabaseSync.prototype.exec;
+    const lostReply = Object.assign(new Error('Unrelated physical write reply lost'), {code: 'EIO'});
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (armed && sql === 'COMMIT') {
+        commits++;
+        if (commits === 1) {
+          if (afterCommit) Reflect.apply(exec, this, [sql]);
+          throw lostReply;
+        }
+      }
+      return Reflect.apply(exec, this, [sql]);
+    });
+    const {open} = combinedPhysicalFixture(t);
+    const selected = open('fresh');
+    const {rows} = selected;
+    const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
+    const unrelated = {cid: 'sha256:' + '2'.repeat(64), byte_count: 17, device: '1', inode: '3'};
+    rows.stagePhysicalObjects([original]);
+    assert.deepEqual(rows.pendingPhysicalObjects(), [original]);
+
+    armed = true;
+    assert.throws(() => rows.recordPhysicalObjects([unrelated]), unknownPhysicalCommit);
+    assert.throws(() => rows.finishPhysicalPreparations([original]),
+      {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+    selected.close();
+    assert.equal(commits, 1, 'connection close does not acknowledge the unrelated write');
+    armed = false;
+
+    const {rows: cold} = open('existing');
+    assert.deepEqual(cold.pendingPhysicalObjects(), [original]);
+    assert.equal(cold.physicalObject(original.cid), undefined);
+    assert.deepEqual(cold.physicalObject(unrelated.cid), afterCommit ? unrelated : undefined);
+    assert.equal(cold.physicalObjectUsage().bytes, afterCommit ? unrelated.byte_count : 0);
+    cold.finishPhysicalPreparations([original]);
+    assert.deepEqual(cold.pendingPhysicalObjects(), []);
+    assert.deepEqual(cold.physicalObject(unrelated.cid), afterCommit ? unrelated : undefined);
+  });
+
   for (const kind of ['record', 'remove']) {
     test(`physical object ${kind} retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown until same-original confirmation`, t => {
       const arm = loseNextPhysicalCommit(t, afterCommit);
@@ -1462,6 +1524,8 @@ for (const [missing, sql, expected] of [
     const damaged = new DatabaseSync(path);
     try { damaged.exec(sql); } finally { damaged.close(); }
     const bytes = readFileSync(path);
+    assert.throws(() => open('fresh'), {code: 'EEXIST'});
+    assert.deepEqual(readFileSync(path), bytes, 'fresh selection cannot reset the adopted inventory');
     assert.throws(() => open('existing').rows.physicalObjectUsage(), {code: expected});
     assert.deepEqual(readFileSync(path), bytes);
   });

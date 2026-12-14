@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, type SQLInputValue, type StatementSync} from 'node:sqlite';
 import {
   interceptPublicationDirectorySync,
   openCombinedWorkspaceContent,
@@ -44,10 +44,14 @@ test('semantic metadata shares one acknowledged dirty and sealed quota lifetime 
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-lifetime-'));
   let store: Store | undefined, header: string | undefined;
   let armed=false;
+  let inspectingInventory = false;
+  const inventoryWrites: string[] = [];
+  const writesInventory = /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE)\s+physical_objects\b/iu;
   const acknowledgedHeaders: string[]=[];
   t.after(async()=>{armed=false;await store?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
   t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
+    if (inspectingInventory && writesInventory.test(sql)) inventoryWrites.push(sql);
     const result=exec.call(this,sql);
     if(armed){
       if(sql==='BEGIN IMMEDIATE'||sql==='ROLLBACK')header=undefined;
@@ -65,11 +69,22 @@ test('semantic metadata shares one acknowledged dirty and sealed quota lifetime 
   });
   store=await openCombinedWorkspaceContent(configuration(directory));
   armed=true;
-  const originals=[];
+  const originals: Array<typeof contract> = [];
   for(let i=0;i<3;i++){
     const value=control.seal('run_invocation',JSON.stringify({version:'actql-run-invocation/0.1',
       invocation_template_cid:cid('template-'+i),observation_set_cid:cid('observations-'+i)}));
-    originals.push(value);await store.putSemantic(value.wire, value.identity);
+    const previous = originals.at(-1);
+    if (previous !== undefined) {
+      const before = store.status();
+      await assert.rejects(store.putSemantic(value.wire, previous.identity),
+        {code: 'PublicationSemanticIdentityConflict'});
+      assert.deepEqual(store.status(), before);
+      assert.deepEqual(await readFile(aliasPath(directory, previous.identity)), Buffer.from(previous.wire));
+    }
+    const published = await store.putSemantic(value.wire, value.identity);
+    assert.equal(published.semanticCid, value.identity);
+    assert.deepEqual(await readFile(aliasPath(directory, value.identity)), Buffer.from(value.wire));
+    originals.push(value);
   }
   assert.deepEqual(acknowledgedHeaders,['PRAGMA user_version=1'],
     'durable semantic preparation/settlement transactions are separate from the one quota dirty mark');
@@ -84,11 +99,46 @@ test('semantic metadata shares one acknowledged dirty and sealed quota lifetime 
     assert.equal(database.prepare('SELECT objects FROM physical_object_usage').get()?.objects,3);
     assert.equal(database.prepare('SELECT count(*) AS n FROM physical_objects').get()?.n,3);
   }finally{database.close();}
-  store=await openCombinedWorkspaceContent(configuration(directory));
-  armed=true;
-  for(const value of originals)assert.deepEqual(await readFile(aliasPath(directory, value.identity)), Buffer.from(value.wire));
-  assert.equal(store.status().objectCount,3);
-  await store.close();
+  const inventoryReads: string[] = [];
+  const prepare = DatabaseSync.prototype.prepare;
+  const prepareHook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    const statement = prepare.call(this, sql);
+    if (/\bFROM\s+physical_objects\b/iu.test(sql) && !/\bWHERE\s+cid\s*=\s*\?/iu.test(sql)) {
+      for (const method of ['all', 'get', 'iterate'] as const) {
+        const read = statement[method];
+        t.mock.method(statement, method, function(this: StatementSync, ...args: SQLInputValue[]) {
+          inventoryReads.push(sql);
+          return Reflect.apply(read, this, args);
+        });
+      }
+    }
+    if (writesInventory.test(sql)) {
+      const run = statement.run;
+      t.mock.method(statement, 'run', function(this: StatementSync, ...args: SQLInputValue[]) {
+        inventoryWrites.push(sql);
+        return Reflect.apply(run, this, args);
+      });
+    }
+    return statement;
+  });
+  try {
+    armed = true;
+    inspectingInventory = true;
+    for (let reopen = 0; reopen < 2; reopen++) {
+      store = await openCombinedWorkspaceContent(configuration(directory));
+      for (const value of originals) {
+        assert.deepEqual(await readFile(aliasPath(directory, value.identity)), Buffer.from(value.wire));
+        assert.deepEqual(await readFile(objectPath(directory, value.wire)), Buffer.from(value.wire));
+      }
+      assert.equal(store.status().objectCount, 3);
+      await store.close();
+    }
+  } finally {
+    inspectingInventory = false;
+    prepareHook.mock.restore();
+  }
+  assert.deepEqual(inventoryReads, [], 'a clean open never reads the physical inventory');
+  assert.deepEqual(inventoryWrites, [], 'a clean open never rewrites the physical inventory');
   assert.deepEqual(acknowledgedHeaders,['PRAGMA user_version=1','PRAGMA user_version=0'],
     'read-only opening, selected reads and close do not dirty or seal physical quota');
 });
@@ -168,6 +218,61 @@ test('semantic metadata commits its payload and final names without intermediate
     fsPromises.open = originalOpen;
     syncBuiltinESMExports();
   }
+});
+
+test('semantic publication rolls back a refused physical preparation before the same body can retry', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-preparation-refusal-'));
+  let store: Store | undefined;
+  t.after(async () => { await store?.close(); await rm(directory, {recursive: true}); });
+  const prepare = DatabaseSync.prototype.prepare;
+  const exec = DatabaseSync.prototype.exec;
+  const failure = Object.assign(new Error('refused semantic preparation row'), {code: 'EIO'});
+  const attempts: SQLInputValue[][] = [];
+  const outcomes: string[] = [];
+  const pending = new Set<DatabaseSync>();
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    const statement = prepare.call(this, sql);
+    if (sql === 'INSERT INTO physical_object_preparations VALUES(?,?,?,?,?)') {
+      const owner = this;
+      const run = statement.run;
+      t.mock.method(statement, 'run', function(this: StatementSync, ...args: SQLInputValue[]) {
+        const result = Reflect.apply(run, this, args);
+        assert.equal(result.changes, 1);
+        attempts.push(args);
+        pending.add(owner);
+        if (attempts.length === 1) throw failure;
+        return result;
+      });
+    }
+    return statement;
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if ((sql === 'ROLLBACK' || sql === 'COMMIT') && pending.delete(this)) outcomes.push(sql);
+    return result;
+  });
+
+  store = await openCombinedWorkspaceContent(configuration(directory));
+  await assert.rejects(store.putSemantic(contract.wire, contract.identity), error => error === failure);
+  assert.deepEqual(outcomes, ['ROLLBACK']);
+  assert.equal(store.status().objectCount, 0);
+  assert.equal(store.status().storedBytes, 0);
+  for (const area of ['objects', 'contracts', 'staging']) {
+    assert.deepEqual(await readdir(join(directory, 'publication', area)), []);
+  }
+  const observed = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    assert.deepEqual(observed.prepare('SELECT cid FROM physical_object_preparations').all(), []);
+  } finally { observed.close(); }
+
+  await store.putSemantic(contract.wire, contract.identity);
+  assert.deepEqual(outcomes, ['ROLLBACK', 'COMMIT']);
+  const original = [cid(contract.wire), Buffer.byteLength(contract.wire), contract.identity];
+  assert.deepEqual(attempts.map(([physicalCid, bytes, , , identity]) => [physicalCid, bytes, identity]),
+    [original, original]);
+  assert.equal(store.status().objectCount, 1);
+  assert.equal(store.status().storedBytes, Buffer.byteLength(contract.wire));
+  assert.deepEqual(await readFile(aliasPath(directory, contract.identity)), Buffer.from(contract.wire));
 });
 
 test('semantic metadata retains the same failed native close before publication or capacity retirement', async t => {
@@ -283,14 +388,26 @@ test('cold recovery reclaims only the acknowledged unpublished original before n
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-cold-'));
   let store: Store | undefined;
   t.after(async () => { await store?.close(); await rm(directory, {recursive: true}); });
-  const selected = {...configuration(directory), maxObjects: 1};
+  const selected = {...configuration(directory), maxObjects: 2};
+  const completed = control.seal('run_invocation', JSON.stringify({
+    version: 'actql-run-invocation/0.1', invocation_template_cid: cid('completed template'),
+    observation_set_cid: cid('observations'),
+  }));
+  const completedAlias = aliasPath(directory, completed.identity);
+  const completedObject = objectPath(directory, completed.wire);
+  store = await openCombinedWorkspaceContent(selected);
+  await store.putSemantic(completed.wire, completed.identity);
+  const completedState = await fsPromises.lstat(completedObject);
+  await store.close();
+  store = undefined;
   const child = spawnSync(process.execPath, [recovery, JSON.stringify({
     cut: 'before-publish', selection: selected, identity: contract.identity, wire: contract.wire,
   })], {encoding: 'utf8', timeout: 10000, maxBuffer: 65536});
   assert.equal(child.status, 0, child.stderr);
   assert.equal(child.signal, null);
   assert.equal(child.stdout, 'ORIGINAL_OBJECT_DURABLE');
-  assert.deepEqual(await readdir(join(directory, 'publication', 'contracts')), []);
+  assert.deepEqual(await readdir(join(directory, 'publication', 'contracts')),
+    [completed.identity.slice(7) + '.json']);
   const originalObject = objectPath(directory, contract.wire);
   const originalState = await fsPromises.lstat(originalObject);
   assert.deepEqual(await fsPromises.readFile(originalObject), Buffer.from(contract.wire));
@@ -321,11 +438,31 @@ test('cold recovery reclaims only the acknowledged unpublished original before n
     syncBuiltinESMExports();
   }
   assert.deepEqual(retirement, ['same-generation-unlink', 'unlink-returned', 'objects-directory-ack']);
-  assert.equal(store.status().objectCount, 0);
-  assert.deepEqual(await readdir(join(directory, 'publication', 'objects')), []);
+  assert.equal(store.status().objectCount, 1);
+  assert.equal(store.status().storedBytes, Buffer.byteLength(completed.wire));
+  assert.deepEqual(await readdir(join(directory, 'publication', 'objects')), [cid(completed.wire).slice(7)]);
   assert.deepEqual(await readdir(join(directory, 'publication', 'staging')), []);
+  await assert.rejects(store.putSemantic(contract.wire, completed.identity),
+    {code: 'PublicationSemanticIdentityConflict'});
+  assert.equal(store.status().objectCount, 1);
   const stored = await store.putSemantic(contract.wire, contract.identity);
   assert('physical' in stored);
   assert.equal(stored.physical.created, true);
-  assert.equal(store.status().objectCount, 1);
+  assert.equal(store.status().objectCount, 2);
+  const extra = control.seal('run_invocation', JSON.stringify({
+    version: 'actql-run-invocation/0.1', invocation_template_cid: cid('extra template'),
+    observation_set_cid: cid('observations'),
+  }));
+  await assert.rejects(store.putSemantic(extra.wire, extra.identity), {code: 'PublicationStoreObjectLimit'});
+  await store.close();
+  store = undefined;
+
+  store = await openCombinedWorkspaceContent(selected);
+  assert.equal(store.status().objectCount, 2);
+  assert.equal(store.status().storedBytes, Buffer.byteLength(completed.wire) + Buffer.byteLength(contract.wire));
+  assert.deepEqual(await readFile(completedAlias), Buffer.from(completed.wire));
+  assert.deepEqual(await readFile(aliasPath(directory, contract.identity)), Buffer.from(contract.wire));
+  const retainedState = await fsPromises.lstat(completedObject);
+  assert.deepEqual([retainedState.dev, retainedState.ino], [completedState.dev, completedState.ino]);
+  assert.deepEqual(await readdir(join(directory, 'publication', 'staging')), []);
 });

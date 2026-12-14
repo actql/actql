@@ -75,13 +75,28 @@ test('the combined Source capture file port uses the original retention and hold
   const checked = [];
   const verify = async (entry, recorded) => { assert.deepEqual(entry, retained); checked.push(recorded); };
   const logical = [{source_holding_cid: holdingCid, source_semantic_cid: semanticCid}];
+  const deletionDir = join(reopened.privateStore, 'physical-holding-deletions');
+  const object = join(reopened.privateStore, 'objects', objectCid.slice(7));
+  const savedHolding = await readFile(recordPath);
+  await chmod(holdingDir, 0o500);
+  try {
+    await assert.rejects(reopened.retire(retirement.ledger, async (entry, recorded) => {
+      assert.deepEqual(entry, retained);
+      assert.equal(recorded, true);
+    }, current), {code: 'EACCES'});
+    assert.deepEqual(await readFile(join(deletionDir, `${holdingCid.slice(7)}.json`)), savedHolding);
+    assert.deepEqual(await readFile(recordPath), savedHolding);
+    assert.deepEqual(await readFile(object), body);
+  } finally { await chmod(holdingDir, 0o700); }
+  const retry = openSourceCaptureFiles(state, control);
+  assert.deepEqual(await retry.readRetirement(runId, keyId, request, current), retirement);
   const foreignLink = join(state, 'foreign-ciphertext-link');
-  await link(join(reopened.privateStore, 'objects', objectCid.slice(7)), foreignLink);
-  await assert.rejects(reopened.retire(retirement.ledger, async () => {}, current),
+  await link(object, foreignLink);
+  await assert.rejects(retry.retire(retirement.ledger, async () => {}, current),
     {code: 'SourceCaptureCustodyUnavailable'});
   assert.deepEqual(await readFile(foreignLink), body);
   await unlink(foreignLink);
-  assert.deepEqual(await reopened.retire(retirement.ledger, verify, current), logical);
+  assert.deepEqual(await retry.retire(retirement.ledger, verify, current), logical);
   assert.deepEqual(await readdir(holdingDir), []);
   assert.deepEqual(await readdir(join(reopened.privateStore, 'objects')), []);
   const afterRestart = openSourceCaptureFiles(state, control);
@@ -91,7 +106,7 @@ test('the combined Source capture file port uses the original retention and hold
   assert.deepEqual(await afterRestart.retire(interrupted.ledger, verify, current), logical);
   assert.deepEqual(checked, [true, true]);
   await afterRestart.finishRetirement(runId, interrupted.ledger, current);
-  assert.deepEqual(await readdir(join(reopened.privateStore, 'physical-holding-deletions')), []);
+  assert.deepEqual(await readdir(deletionDir), []);
   assert.equal(await afterRestart.readRetirement(runId, keyId, request, current), undefined);
   await afterRestart.finishRetirement(runId, undefined, current);
 });
@@ -297,38 +312,6 @@ for (const [status, terminal] of [
         '{"request":"identity"}', 'terminality does not retire request identity');
     });
 }
-
-test('terminal outcome leaves failed physical retirement pending until cleanup succeeds',
-  async t => {
-    const state = await mkdtemp(join(tmpdir(), 'actql-terminal-cleanup-'));
-    t.after(() => rm(state, {recursive: true, force: true}));
-    await createPrivateEvidenceKey(state);
-    const key = await loadPrivateEvidenceKey(state);
-    const isTerminalRunOutcome = classifier();
-    const evidence = openContinuationEvidence({stateDirectory: state, ...key,
-      contractControl: runtimeCore(moon).publicationControl, isTerminalRunOutcome,
-      preparation: () => ({status: 'run_created', runStatus: 'succeeded'})});
-    t.after(() => evidence.close());
-    await evidence.hold('attempt', `sha256:${'2'.repeat(64)}`,
-      [{name: 'source_capture', wire: '{"rows":[1]}'}]);
-    const holdings = join(state, 'private-store', 'physical-holdings');
-    await chmod(holdings, 0o500);
-    t.after(() => chmod(holdings, 0o700).catch(() => {}));
-    const pending = await evidence.settle();
-    assert.equal(pending.retired.length, 0);
-    assert.equal(pending.pending.length, 1);
-    assert.equal(pending.pending[0].code, 'EACCES');
-    const ledger = () => readFile(join(state, 'attempts', 'attempt.json'), 'utf8')
-      .then(JSON.parse);
-    assert.equal((await ledger()).holdings[0].state, 'retiring');
-    assert.equal((await readdir(holdings)).length, 1);
-    await chmod(holdings, 0o700);
-    const settled = await evidence.settle();
-    assert.equal(settled.retired.length, 1);
-    assert.deepEqual(settled.pending, []);
-    assert.equal((await ledger()).holdings[0].state, 'retired');
-    assert.deepEqual(await readdir(holdings), []);
-  });
 
 for (const [current, abandoned, retired] of [
   [undefined, false, false], [undefined, true, true],

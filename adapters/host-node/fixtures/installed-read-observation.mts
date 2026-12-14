@@ -16,17 +16,26 @@ export async function createInstalledReadScratch(prefix: string, label: string) 
   return scratch;
 }
 
-export async function observeInstalledRead(directory: string, input: object, name: string, logName = name + '.log') {
+export async function observeInstalledRead(directory: string, input: object, name: string, logName = name + '.log',
+    expectedExitStatus?: number) {
   const output = join(directory, name);
   let raw;
+  let exitStatus = 0;
   try {
     raw = execFileSync(process.execPath, [child, JSON.stringify({directory, ...input, output})],
       {timeout: 15000, stdio: 'pipe', encoding: 'utf8'});
   } catch (cause) {
-    const failure = cause as {stdout?: string; stderr?: string; code?: string};
+    const failure = cause as {stdout?: string; stderr?: string; code?: string; status?: number};
     const log = `${failure.stdout ?? ''}\n${failure.stderr ?? ''}`;
-    await writeFile(join(directory, logName), log);
-    throw new Error(`${failure.code ?? 'InstalledReadFailed'}: ${log}`, {cause});
+    if (expectedExitStatus === undefined || failure.status !== expectedExitStatus) {
+      await writeFile(join(directory, logName), log);
+      throw new Error(`${failure.code ?? 'InstalledReadFailed'}: ${log}`, {cause});
+    }
+    exitStatus = failure.status;
+    raw = log;
+  }
+  if (expectedExitStatus !== undefined && exitStatus !== expectedExitStatus) {
+    throw new Error(`Expected the installed read process to exit with status ${expectedExitStatus}`);
   }
   await writeFile(join(directory, logName), raw);
   return JSON.parse(await readFile(output, 'utf8'));

@@ -23,6 +23,13 @@ extern "js" fn open_original_model_state_test_database(
   #|}
 
 ///|
+extern "js" fn reopen_original_model_state_test_database(
+  root : String,
+) -> OriginalModelStateTestDatabase =
+  #|root => new (process.getBuiltinModule('node:sqlite').DatabaseSync)(
+  #|  process.getBuiltinModule('node:path').join(root, 'client.sqlite3'))
+
+///|
 extern "js" fn original_model_state_sqlite_database(
   database : OriginalModelStateTestDatabase,
 ) -> @node_sqlite.SqliteDatabase = "db => db"
@@ -338,6 +345,148 @@ test "original Model state commits and recovers one file reference and one reser
     assert_true(refused is Conflict(_))
     assert_eq(original_model_state_test_footprint(database), footprint)
   }
+}
+
+///|
+test "original Model state refuses substituted evidence and recovers its exact encrypted bytes" {
+  let run : @publication_host.ClientJournalPhysicalRow = {
+    key: "sha256:" + "a".repeat(64),
+    revision: 0L,
+    body: b"current Run",
+  }
+  let target : @publication_host.ClientJournalPhysicalKey = {
+    namespace_name: @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
+    key: run.key + ":sha256:" + "b".repeat(64) + ":sha256:" + "c".repeat(64),
+  }
+  let sibling = { ..run, key: "sha256:" + "d".repeat(64), }
+  let sibling_target = {
+    ..target,
+    key: sibling.key + ":sha256:" + "b".repeat(64) + ":sha256:" + "c".repeat(64),
+  }
+  let wire =
+    #|["actql-original-ledger-state/0.1",["17","2","3","11","7003","3002"],["17","0","0","0","0","0","0","7003","3002","7003"],["0","0","0"],null,[["0","0","0"],["0","0","0"],["0","0","0"]],"-3",["1","0","0",true,true,false,"reading",true],["-1","0","3","2",true,false,null,null,[false,false,false],null],[["-2","0","7000","3000",true,false,null,null,[false,false,false],null]],[],[]]
+  let body = @utf8.encode(wire)
+  let cid = "sha256:e6c6b87dc82a5b9e10b90e5546e57cf6d805587584df7cd796f8a61608350967"
+  assert_eq("sha256:" + @sha.hex(body), cid)
+  let aad = @publication.original_model_state_evidence_aad(cid).unwrap()
+  let foreign_aad = @publication.private_evidence_aad("captured_input", cid).unwrap()
+  let foreign_cid = "sha256:" + @sha.hex(body + b" ")
+  let key = Bytes::make(32, b'\x31')
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  {
+    let database = open_original_model_state_test_database(
+      root,
+      run.key,
+      run.body,
+    )
+    defer close_original_model_state_test_database(database)
+    add_original_model_state_test_row(
+      database,
+      "client_runs",
+      sibling.key,
+      sibling.body,
+    )
+    let journal = original_model_state_test_journal(
+      database,
+      bind_original_model_state_test_points(database),
+      "",
+    )
+    let files = client_bind_node_original_model_state_files(
+      journal, root, 4096L, 21L,
+    ).unwrap()
+    assert_true(
+      retain_node_original_model_state_at(
+        files,
+        { ..run, body: b"foreign Run", },
+        target,
+        cid,
+        key,
+        body,
+        4096L,
+        _ => abort("foreign Run must not fund custody"),
+        () => (),
+      )
+      is DefinitelyNotCommitted(_),
+    )
+    assert_eq(original_model_state_test_footprint(database), [0, 0, 0, 0])
+    for (owner, selection) in [(run, target), (sibling, sibling_target)] {
+      assert_true(
+        retain_node_original_model_state_at(
+          files,
+          owner,
+          selection,
+          cid,
+          key,
+          body,
+          4096L,
+          _ => true,
+          () => (),
+        )
+        is Committed(_),
+      )
+    }
+  }
+  let database = reopen_original_model_state_test_database(root)
+  defer close_original_model_state_test_database(database)
+  let journal = original_model_state_test_journal(
+    database,
+    bind_original_model_state_test_points(database),
+    "",
+  )
+  let reopened = client_bind_node_original_model_state_files(
+    journal, root, 4096L, 21L,
+  ).unwrap()
+  fn original_path(key : String) -> String {
+    node_content_path(reopened.root, reopened.layout.file_name(key).unwrap())
+  }
+  fn envelope(path : String) -> Bytes {
+    let fd = node_open_model_evidence_file(path)
+    defer node_content_close(fd)
+    read_model_evidence_file_exact(
+      fd,
+      node_content_file_mark(fd).size().to_int(),
+      node_model_evidence_file_failure(),
+    )
+  }
+  let path = original_path(target.key)
+  let sibling_path = original_path(sibling_target.key)
+  let encrypted = envelope(path)
+  let sibling_envelope = envelope(sibling_path)
+  assert_eq(encrypted.length(), sibling_envelope.length())
+  assert_false(encrypted == sibling_envelope)
+  assert_false(@utf8.decode(encrypted).contains(wire))
+  let footprint = original_model_state_test_footprint(database)
+  assert_eq(footprint, [136, 2, 1, 2 * encrypted.length()])
+  fn read(aad : Bytes, cid : String, fund : (Int64) -> Bool) {
+    journal.read((rows, _) => {
+      read_node_original_model_state(
+        reopened, rows, target, key, aad, cid, fund,
+      )
+    })
+  }
+  assert_true(read(aad, foreign_cid, _ => true) is Ok(None))
+  assert_true(read(foreign_aad, cid, _ => true) is Err(_))
+  let maximum = 7L * encrypted.length().to_int64() + 512L
+  assert_true(read(aad, cid, quote => quote < maximum) is Ok(None))
+  fn replace_prefix(prefix : Bytes) -> Unit raise {
+    let fd = node_content_open(path, "r+", 0o600)
+    defer node_content_close(fd)
+    assert_eq(
+      node_write_content_block(fd, prefix, 0, prefix.length()),
+      prefix.length(),
+    )
+  }
+  replace_prefix(b"0")
+  assert_true(read(aad, cid, _ => true) is Ok(None))
+  replace_prefix(sibling_envelope)
+  assert_true(read(aad, cid, _ => true) is Ok(None))
+  replace_prefix(encrypted)
+  let recovered = read(aad, cid, quote => quote <= maximum).unwrap().unwrap()
+  assert_eq(recovered.body, body)
+  assert_eq(recovered.reference.row.key, target.key)
+  assert_eq(envelope(sibling_path), sibling_envelope)
+  assert_eq(original_model_state_test_footprint(database), footprint)
 }
 
 ///|

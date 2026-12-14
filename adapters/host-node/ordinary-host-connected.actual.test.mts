@@ -199,6 +199,58 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
   } finally {try {await a?.close();} finally {try {await b?.close();} finally {process.chdir(cwd);}}}
 });
 
+test('ordinary named Result metadata expiry is scoped to its saved Run', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-description-deadline-'));
+  const initialTime = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: initialTime});
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  let client: Awaited<ReturnType<typeof open>> | undefined;
+  const databasePath = join(directory, 'state', 'client.sqlite3');
+  const readJournal = <T,>(read: (db: DatabaseSync) => T) => {
+    const database = new DatabaseSync(databasePath, {readOnly: true});
+    try {return read(database);}
+    finally {database.close();}
+  };
+  const grantUses = () => readJournal(database => Number(database.prepare(
+    'SELECT count(*) AS total FROM actql_records WHERE namespace = ?',
+  ).get('manifest_read_grant_use')?.total));
+  try {
+    client = await open();
+    const first = await client.startSource('SELECT 1 AS one\n|> RESULT answer;', {format: 'aql'});
+    assert.equal((await first.wait({signal: AbortSignal.timeout(5000)})).status, 'succeeded');
+    const deadline = readJournal(database => {
+      const row = database.prepare('SELECT body FROM actql_records WHERE namespace = ?').get('client_runs');
+      assert.ok(row?.body instanceof Uint8Array);
+      const saved = JSON.parse(Buffer.from(row.body).toString('utf8'));
+      const policy = JSON.parse(JSON.parse(saved.local_run_policy_originals).retention_policy_wire);
+      return Date.parse(policy.metadata_delete_by);
+    });
+    assert.ok(deadline > initialTime + 3_600_000);
+    t.mock.timers.setTime(initialTime + 3_600_000);
+    const second = await client.startSource('SELECT 2 AS two\n|> RESULT answer;', {format: 'aql'});
+    assert.equal((await second.wait({signal: AbortSignal.timeout(5000)})).status, 'succeeded');
+    await client.close();
+
+    t.mock.timers.setTime(deadline - 1);
+    client = await open();
+    const older = (await client.attach(first.ref)).result('answer');
+    const newer = (await client.attach(second.ref)).result('answer');
+    assert.deepEqual((await older.describe()).columns.map(column => column.name), ['one']);
+    const beforeRefusal = grantUses();
+    t.mock.timers.setTime(deadline);
+    await assert.rejects(older.describe(), {code: 'ResultDescriptionUnavailable'});
+    assert.equal(grantUses(), beforeRefusal);
+    assert.deepEqual((await newer.describe()).columns.map(column => column.name), ['two']);
+    assert.equal(grantUses(), beforeRefusal + 1);
+  } finally {
+    try {await client?.close();}
+    finally {
+      t.mock.timers.reset();
+      await rm(directory, {recursive: true, force: true});
+    }
+  }
+});
+
 test('ordinary actual Host verifies combined Result bytes before delivery', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-combined-result-bytes-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
@@ -393,20 +445,94 @@ test('ordinary actual Host delivers the same attempt once across concurrent read
     assert.equal(refused.status, 'rejected');
     assert.equal(refused.reason.code, 'ClientHostFailure');
     const retained = await result.deliveryAttempt(attemptId);
-    assert.equal(retained.kind, 'found');
+    assert.ok(retained.kind === 'found');
     assert.equal(retained.record?.state, 'succeeded');
+    assert.ok(retained.hostReleaseReceipt);
+    const receiptId = retained.hostReleaseReceipt.result_delivery_receipt_cid;
 
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-    const original = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
+    const path = join(root, stateDirectory, journalDatabaseFile);
+    const deliveryOriginals = () => {
+      const database = new DatabaseSync(path, {readOnly: true});
+      try {
+        return database.prepare(`SELECT namespace, record_key, revision, CAST(body AS TEXT) AS wire
+          FROM actql_records
+          WHERE namespace IN ('delivery_attempt', 'delivery_record_head', 'result_read_grant_usage')
+            OR (namespace = 'publication_contract' AND json_extract(CAST(body AS TEXT), '$.version')
+              IN ('actql-delivery-attempt/0.1', 'actql-result-delivery-receipt/0.1'))
+          ORDER BY namespace, record_key`).all();
+      } finally {database.close();}
+    };
+    const saved = deliveryOriginals();
+    assert.deepEqual(saved.filter(row => row.namespace === 'delivery_attempt').map(row => row.wire),
+      [retained.attempt.delivery_attempt_cid]);
+    assert.deepEqual(saved.filter(row => row.namespace === 'delivery_record_head').map(row => row.revision), [1]);
+    const usages = saved.filter(row => row.namespace === 'result_read_grant_usage');
+    assert.equal(usages.length, 1);
+    const usage = JSON.parse(String(usages[0].wire));
+    assert.equal(usage.use_count, 1);
+    assert.deepEqual(usage.delivery_attempt_cids, [retained.attempt.delivery_attempt_cid]);
+    const contracts = saved.filter(row => row.namespace === 'publication_contract');
+    assert.deepEqual(contracts.map(row => row.record_key).sort(), [
+      retained.attempt.delivery_attempt_cid, receiptId,
+    ].sort());
+
+    await client.close();
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    const attached = await client.attach(run.ref);
+    assert.deepEqual(await attached.result('answer').deliveryAttempt(attemptId), retained);
+    assert.deepEqual(deliveryOriginals(), saved);
+
+    const reopenedResult = attached.result('answer');
+    const secondReader = reopenedResult.rows();
+    assert.notEqual(secondReader.attemptId, attemptId);
+    const repeated = [];
+    for await (const row of secondReader) repeated.push(row);
+    assert.deepEqual(repeated, rows[winner]);
+    const second = await reopenedResult.deliveryAttempt(secondReader.attemptId);
+    assert.equal(second.kind, 'found');
+    assert.equal(second.record?.state, 'succeeded');
+    assert.notEqual(second.attempt.delivery_attempt_cid, retained.attempt.delivery_attempt_cid);
+    assert.ok(second.hostReleaseReceipt);
+    const secondReceiptId = second.hostReleaseReceipt.result_delivery_receipt_cid;
+    assert.notEqual(secondReceiptId, receiptId);
+    assert.notEqual(second.hostReleaseReceipt.authorization_context_cid, retained.hostReleaseReceipt.authorization_context_cid);
+    assert.equal(second.hostReleaseReceipt.delivered_sha256, retained.hostReleaseReceipt.delivered_sha256);
+    assert.equal(second.hostReleaseReceipt.delivered_byte_count, retained.hostReleaseReceipt.delivered_byte_count);
+    const both = deliveryOriginals();
+    const originalReceipts = both.filter(row => row.record_key === receiptId);
+    const otherReceipts = both.filter(row => row.record_key === secondReceiptId);
+    assert.deepEqual(originalReceipts, contracts.filter(row => row.record_key === receiptId));
+    assert.equal(otherReceipts.length, 1);
+    const usedAttempts = both.filter(row => row.namespace === 'result_read_grant_usage')
+      .flatMap(row => (JSON.parse(String(row.wire)).delivery_attempt_cids as string[]));
+    assert.deepEqual(usedAttempts.sort(), [retained.attempt.delivery_attempt_cid, second.attempt.delivery_attempt_cid].sort());
+
+    const replaceOriginalReceipt = (wire: unknown) => {
+      assert(typeof wire === 'string');
+      const database = new DatabaseSync(path);
+      try {
+        const update = database.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ?');
+        assert.equal(update.run(Buffer.from(wire), 'publication_contract', receiptId).changes, 1);
+      } finally {database.close();}
+    };
+    await client.close();
+    replaceOriginalReceipt(otherReceipts[0].wire);
     try {
-      const heads = original.prepare("SELECT revision FROM actql_records WHERE namespace = 'delivery_record_head'").all();
-      assert.deepEqual(heads.map(head => head.revision), [1]);
-      const receipts = original.prepare(
-        "SELECT count(*) AS total FROM actql_records WHERE namespace = 'publication_contract' AND " +
-        "json_extract(CAST(body AS TEXT), '$.version') = 'actql-result-delivery-receipt/0.1'",
-      ).get();
-      assert.equal(receipts?.total, 1);
-    } finally {original.close();}
+      client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+      const changed = (await client.attach(run.ref)).result('answer');
+      await assert.rejects(changed.deliveryAttempt(attemptId), {code: 'ClientHostFailure'});
+      assert.deepEqual(await changed.deliveryAttempt(secondReader.attemptId), second);
+    } finally {
+      await client.close();
+      replaceOriginalReceipt(originalReceipts[0].wire);
+    }
+
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    const coldResult = (await client.attach(run.ref)).result('answer');
+    assert.deepEqual(await coldResult.deliveryAttempt(attemptId), retained);
+    assert.deepEqual(await coldResult.deliveryAttempt(secondReader.attemptId), second);
+    assert.deepEqual(deliveryOriginals(), both);
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 

@@ -155,8 +155,28 @@ test "publication metadata funds the selected SQLite row before copying its body
       assert_eq(publication_point_test_copies(database), copied_before + 1)
     }
   }
-  record_scan_test_read(scope, points, loan => try! verify(loan))
+  let expired = Ref(None)
+  record_scan_test_read(scope, points, loan => {
+    expired.val = Some(loan)
+    try! verify(loan)
+  })
   assert_eq(funded, [8L, 8L, 2L, 9L, 10L])
+  fn verify_next(loan : SqliteRecordLoan) -> Unit raise {
+    let prior = expired.val.unwrap()
+    assert_true(
+      sqlite_attempt(() => {
+        prior.read("publication_contract", "selected", 8L, _ => true)
+      })
+      is Err(_),
+    )
+    let sibling = loan
+      .read("publication_contract", "sibling", 8L, _ => true)
+      .unwrap()
+      .unwrap()
+    assert_eq(sibling.body, b"{\"\xc3\xa9\":0}")
+  }
+  record_scan_test_read(scope, points, loan => try! verify_next(loan))
+  assert_eq(publication_point_test_prepares(database), 1)
   fn verify_current(loan : SqliteRecordLoan) -> Unit raise {
     let original = loan
       .read("publication_contract", "selected", 8L, _ => {
@@ -202,9 +222,11 @@ extern "js" fn publication_point_test_database() -> SqliteDatabase =
   #|  ]) insert.run(namespace, key, Buffer.from(body));
   #|  const prepare = database.prepare.bind(database);
   #|  database.bodyCopies = 0;
+  #|  database.bodyPrepares = 0;
   #|  database.prepare = sql => {
   #|    const statement = prepare(sql);
   #|    if (sql.startsWith('SELECT body FROM main.actql_records')) {
+  #|      database.bodyPrepares++;
   #|      const get = statement.get.bind(statement);
   #|      statement.get = (...args) => { database.bodyCopies++; return get(...args); };
   #|    }
@@ -217,6 +239,11 @@ extern "js" fn publication_point_test_database() -> SqliteDatabase =
 extern "js" fn publication_point_test_copies(
   database : SqliteDatabase,
 ) -> Int32 = "(database) => database.bodyCopies"
+
+///|
+extern "js" fn publication_point_test_prepares(
+  database : SqliteDatabase,
+) -> Int32 = "(database) => database.bodyPrepares"
 
 ///|
 extern "js" fn publication_point_test_write(
