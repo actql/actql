@@ -439,7 +439,8 @@ export function interactiveRunControlSchemas() {
       permission: unobserved, gate: unobserved, approval: unobserved,
       preview: object({state: {const: 'unavailable'}, reason: {const: 'not_sealed'}})}),
   });
-  Object.assign(schemas, explanationFactSchemas({logicalOperators, effectDeclaration}));
+  Object.assign(schemas, explanationFactSchemas({logicalOperators, effectDeclaration,
+    resourceBytesPattern: amountMicroPattern}));
   const runRef = {$ref: 'actql-client-host.json#/schemas/run_ref'};
   schemas.sample_source_generation = envelope('sample_source_generation', {
     run_ref: runRef, compiled_plan_cid: cid, logical_map_cid: cid,

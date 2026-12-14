@@ -4555,6 +4555,248 @@
         }
       }
     },
+    "run_execution_quantity": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "unit",
+            "state",
+            "value",
+            "basis"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "enum": [
+                "memory_peak",
+                "temporary_disk_peak",
+                "memory_reserved"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "estimate",
+                "bound",
+                "actual"
+              ]
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "state": {
+              "const": "known"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$(?![\\s\\S])"
+            },
+            "basis": {
+              "type": "string",
+              "enum": [
+                "catalog_statistics",
+                "observed_input",
+                "operator_model",
+                "admitted_capacity",
+                "runtime_measurement"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "unit",
+            "state",
+            "reason"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "enum": [
+                "memory_peak",
+                "temporary_disk_peak",
+                "memory_reserved"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "estimate",
+                "bound",
+                "actual"
+              ]
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "state": {
+              "const": "unknown"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "not_observed",
+                "insufficient_statistics"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "kind",
+            "unit",
+            "state",
+            "reason"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "enum": [
+                "memory_peak",
+                "temporary_disk_peak",
+                "memory_reserved"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "estimate",
+                "bound",
+                "actual"
+              ]
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "state": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "const": "not_disclosed"
+            }
+          }
+        }
+      ]
+    },
+    "run_execution_candidate": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "registration",
+            "state"
+          ],
+          "properties": {
+            "registration": {
+              "type": "string",
+              "minLength": 1
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "candidate",
+                "selected"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "registration",
+            "state",
+            "reason"
+          ],
+          "properties": {
+            "registration": {
+              "type": "string",
+              "minLength": 1
+            },
+            "state": {
+              "const": "excluded"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "not_installed",
+                "unsupported",
+                "fixed_registration",
+                "site_not_allowed"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "run_execution_attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task",
+        "attempt",
+        "strategy_revision",
+        "logical_step_ids",
+        "site",
+        "candidates",
+        "quantities"
+      ],
+      "properties": {
+        "task": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "strategy_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "logical_step_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "site": {
+          "const": "local"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/schemas/run_execution_candidate"
+          },
+          "minItems": 0
+        },
+        "quantities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/schemas/run_execution_quantity"
+          },
+          "minItems": 0
+        }
+      }
+    },
     "run_explanation_view": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$id": "https://smooth.dev/schemas/actql-run-explanation-view-0.1.json",
@@ -4587,6 +4829,13 @@
                 },
                 "facts": {
                   "$ref": "#/schemas/explanation_facts"
+                },
+                "execution_attempts": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/schemas/run_execution_attempt"
+                  },
+                  "minItems": 0
                 }
               }
             },
@@ -6005,7 +6254,10 @@
     "explanation_meaning": "sha256:9e82adf26acb09fee7542facadca2b5511c0362979a12376c7ec3b59d42403c6",
     "explanation_step": "sha256:ada75fc915fb14351ec4f7406071864b728d9ef2233f0a32fbc77dfce9f5089a",
     "explanation_facts": "sha256:0bd17264c5c1efa5e2fa2984a5052e3ebace93ba3a66bcbe0c3a60ffca01b2a2",
-    "run_explanation_view": "sha256:f5c04ef26d8501d981d8640929b657255eb8156d3c114d28d91472f80f281aa1",
+    "run_execution_quantity": "sha256:6db41d0cd911ab437f09e9e113ff1664a8a072cee3e558b62041d712044cb34a",
+    "run_execution_candidate": "sha256:c4ca0ae1ccb9959add41ec18a9213c2ff0fab164ce084445c496391aea83bb3c",
+    "run_execution_attempt": "sha256:e1fec982f84b4baa3cb02a598c876bf292e49c850b24655f983305071f8a7ef3",
+    "run_explanation_view": "sha256:3be7a1de709759f07a1f9a103f2d4676993d334ba7567f151b1eb182f8ba71de",
     "explanation_context": "sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb",
     "static_explanation_view": "sha256:8e4b03ac25f7e1457d676d66caf56ece97fdbad1a3dd78d09552f3bc0e4a73a2",
     "run_explanation_context_view": "sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d",
@@ -6141,5 +6393,5 @@
     "observation": "non_atomic_owner_local",
     "schema_registration": "does_not_advertise_runtime_capabilities"
   },
-  "registry_cid": "sha256:c45b7644c4092d65b7d273c49d8be4f8794640c85ba7244e972c81f9d5088d35"
+  "registry_cid": "sha256:db13727e47012dd28ca3b4d676cfc7eca4d02c9737c8ce978ed9bcb671bfd665"
 }

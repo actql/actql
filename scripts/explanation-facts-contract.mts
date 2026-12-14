@@ -21,8 +21,8 @@ export const explanationPredicateOperators = Object.freeze([
   'is_null', 'not_null', 'is_distinct_from',
 ]);
 
-export function explanationFactSchemas({logicalOperators, effectDeclaration}: Readonly<{
-  logicalOperators: readonly string[]; effectDeclaration: Schema;
+export function explanationFactSchemas({logicalOperators, effectDeclaration, resourceBytesPattern}: Readonly<{
+  logicalOperators: readonly string[]; effectDeclaration: Schema; resourceBytesPattern: string;
 }>): Record<string, Schema> {
   const schemas: Record<string, Schema> = {};
   // Inferred Text limits can reveal a literal's UTF-8 length. Do not serialize
@@ -72,6 +72,32 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration}: Re
       compiled_plan_cid: cid, logical_map_cid: cid,
       steps: list(ref('explanation_step')), self_cid: cid}),
   };
+  const resourceQuantity = {
+    name: choice('memory_peak', 'temporary_disk_peak', 'memory_reserved'),
+    kind: choice('estimate', 'bound', 'actual'), unit: {const: 'bytes'},
+  };
+  schemas.run_execution_quantity = {oneOf: [
+    object({...resourceQuantity, state: {const: 'known'},
+      value: {type: 'string', pattern: resourceBytesPattern},
+      basis: choice('catalog_statistics', 'observed_input', 'operator_model', 'admitted_capacity', 'runtime_measurement')}),
+    object({...resourceQuantity, state: {const: 'unknown'},
+      reason: choice('not_observed', 'insufficient_statistics')}),
+    object({...resourceQuantity, state: {const: 'unavailable'},
+      reason: {const: 'not_disclosed'}}),
+  ]};
+  schemas.run_execution_candidate = {oneOf: [
+    object({registration: text, state: choice('candidate', 'selected')}),
+    object({registration: text, state: {const: 'excluded'},
+      reason: choice('not_installed', 'unsupported', 'fixed_registration', 'site_not_allowed')}),
+  ]};
+  schemas.run_execution_attempt = object({
+    task: integer, attempt: {...integer, minimum: 1}, strategy_revision: integer,
+    logical_step_ids: {...list(cid), uniqueItems: true},
+    site: {const: 'local'},
+    candidates: list(ref('run_execution_candidate')),
+    quantities: list(ref('run_execution_quantity')),
+  });
+  const projected = object({state: {const: 'projected'}, facts: ref('explanation_facts')});
   // Like the existing Run Plan view, this binds an existing original Run, not
   // a new identity domain. Old/Normal Runs cannot be repaired by compilation.
   schemas.run_explanation_view = {
@@ -80,7 +106,8 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration}: Re
     ...object({version: {const: 'actql-run-explanation-view/0.1'},
       run_ref: {$ref: 'actql-client-host.json#/schemas/run_ref'},
       explanation: {oneOf: [
-        object({state: {const: 'projected'}, facts: ref('explanation_facts')}),
+        {...projected, properties: {...projected.properties,
+          execution_attempts: list(ref('run_execution_attempt'))}},
         object({state: {const: 'not_projected'}, reason: choice('not_retained', 'profile_not_supported')}),
       ]}}),
   };

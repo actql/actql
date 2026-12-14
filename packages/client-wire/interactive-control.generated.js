@@ -17440,6 +17440,428 @@ const schemas = {
             }
         }
     },
+    "run_execution_quantity": {
+        "oneOf": [
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "name",
+                    "kind",
+                    "unit",
+                    "state",
+                    "value",
+                    "basis"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "enum": [
+                            "memory_peak",
+                            "temporary_disk_peak",
+                            "memory_reserved"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "estimate",
+                            "bound",
+                            "actual"
+                        ]
+                    },
+                    "unit": {
+                        "const": "bytes"
+                    },
+                    "state": {
+                        "const": "known"
+                    },
+                    "value": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$(?![\\s\\S])"
+                    },
+                    "basis": {
+                        "type": "string",
+                        "enum": [
+                            "catalog_statistics",
+                            "observed_input",
+                            "operator_model",
+                            "admitted_capacity",
+                            "runtime_measurement"
+                        ]
+                    }
+                }
+            },
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "name",
+                    "kind",
+                    "unit",
+                    "state",
+                    "reason"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "enum": [
+                            "memory_peak",
+                            "temporary_disk_peak",
+                            "memory_reserved"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "estimate",
+                            "bound",
+                            "actual"
+                        ]
+                    },
+                    "unit": {
+                        "const": "bytes"
+                    },
+                    "state": {
+                        "const": "unknown"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "not_observed",
+                            "insufficient_statistics"
+                        ]
+                    }
+                }
+            },
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "name",
+                    "kind",
+                    "unit",
+                    "state",
+                    "reason"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "enum": [
+                            "memory_peak",
+                            "temporary_disk_peak",
+                            "memory_reserved"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "estimate",
+                            "bound",
+                            "actual"
+                        ]
+                    },
+                    "unit": {
+                        "const": "bytes"
+                    },
+                    "state": {
+                        "const": "unavailable"
+                    },
+                    "reason": {
+                        "const": "not_disclosed"
+                    }
+                }
+            }
+        ]
+    },
+    "run_execution_candidate": {
+        "oneOf": [
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "registration",
+                    "state"
+                ],
+                "properties": {
+                    "registration": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "candidate",
+                            "selected"
+                        ]
+                    }
+                }
+            },
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "registration",
+                    "state",
+                    "reason"
+                ],
+                "properties": {
+                    "registration": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "state": {
+                        "const": "excluded"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "not_installed",
+                            "unsupported",
+                            "fixed_registration",
+                            "site_not_allowed"
+                        ]
+                    }
+                }
+            }
+        ]
+    },
+    "run_execution_attempt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+            "task",
+            "attempt",
+            "strategy_revision",
+            "logical_step_ids",
+            "site",
+            "candidates",
+            "quantities"
+        ],
+        "properties": {
+            "task": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+            },
+            "attempt": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+            },
+            "strategy_revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+            },
+            "logical_step_ids": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "minItems": 0,
+                "uniqueItems": true
+            },
+            "site": {
+                "const": "local"
+            },
+            "candidates": {
+                "type": "array",
+                "items": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "registration",
+                                "state"
+                            ],
+                            "properties": {
+                                "registration": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "enum": [
+                                        "candidate",
+                                        "selected"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "registration",
+                                "state",
+                                "reason"
+                            ],
+                            "properties": {
+                                "registration": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "state": {
+                                    "const": "excluded"
+                                },
+                                "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                        "not_installed",
+                                        "unsupported",
+                                        "fixed_registration",
+                                        "site_not_allowed"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                },
+                "minItems": 0
+            },
+            "quantities": {
+                "type": "array",
+                "items": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "name",
+                                "kind",
+                                "unit",
+                                "state",
+                                "value",
+                                "basis"
+                            ],
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "enum": [
+                                        "memory_peak",
+                                        "temporary_disk_peak",
+                                        "memory_reserved"
+                                    ]
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "estimate",
+                                        "bound",
+                                        "actual"
+                                    ]
+                                },
+                                "unit": {
+                                    "const": "bytes"
+                                },
+                                "state": {
+                                    "const": "known"
+                                },
+                                "value": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$(?![\\s\\S])"
+                                },
+                                "basis": {
+                                    "type": "string",
+                                    "enum": [
+                                        "catalog_statistics",
+                                        "observed_input",
+                                        "operator_model",
+                                        "admitted_capacity",
+                                        "runtime_measurement"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "name",
+                                "kind",
+                                "unit",
+                                "state",
+                                "reason"
+                            ],
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "enum": [
+                                        "memory_peak",
+                                        "temporary_disk_peak",
+                                        "memory_reserved"
+                                    ]
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "estimate",
+                                        "bound",
+                                        "actual"
+                                    ]
+                                },
+                                "unit": {
+                                    "const": "bytes"
+                                },
+                                "state": {
+                                    "const": "unknown"
+                                },
+                                "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                        "not_observed",
+                                        "insufficient_statistics"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "name",
+                                "kind",
+                                "unit",
+                                "state",
+                                "reason"
+                            ],
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "enum": [
+                                        "memory_peak",
+                                        "temporary_disk_peak",
+                                        "memory_reserved"
+                                    ]
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "estimate",
+                                        "bound",
+                                        "actual"
+                                    ]
+                                },
+                                "unit": {
+                                    "const": "bytes"
+                                },
+                                "state": {
+                                    "const": "unavailable"
+                                },
+                                "reason": {
+                                    "const": "not_disclosed"
+                                }
+                            }
+                        }
+                    ]
+                },
+                "minItems": 0
+            }
+        }
+    },
     "run_explanation_view": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://smooth.dev/schemas/actql-run-explanation-view-0.1.json",
@@ -18296,6 +18718,246 @@ const schemas = {
                                         "pattern": "^sha256:[0-9a-f]{64}$"
                                     }
                                 }
+                            },
+                            "execution_attempts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "task",
+                                        "attempt",
+                                        "strategy_revision",
+                                        "logical_step_ids",
+                                        "site",
+                                        "candidates",
+                                        "quantities"
+                                    ],
+                                    "properties": {
+                                        "task": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 2147483647
+                                        },
+                                        "attempt": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 2147483647
+                                        },
+                                        "strategy_revision": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 2147483647
+                                        },
+                                        "logical_step_ids": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string",
+                                                "pattern": "^sha256:[0-9a-f]{64}$"
+                                            },
+                                            "minItems": 0,
+                                            "uniqueItems": true
+                                        },
+                                        "site": {
+                                            "const": "local"
+                                        },
+                                        "candidates": {
+                                            "type": "array",
+                                            "items": {
+                                                "oneOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                            "registration",
+                                                            "state"
+                                                        ],
+                                                        "properties": {
+                                                            "registration": {
+                                                                "type": "string",
+                                                                "minLength": 1
+                                                            },
+                                                            "state": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "candidate",
+                                                                    "selected"
+                                                                ]
+                                                            }
+                                                        }
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                            "registration",
+                                                            "state",
+                                                            "reason"
+                                                        ],
+                                                        "properties": {
+                                                            "registration": {
+                                                                "type": "string",
+                                                                "minLength": 1
+                                                            },
+                                                            "state": {
+                                                                "const": "excluded"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "not_installed",
+                                                                    "unsupported",
+                                                                    "fixed_registration",
+                                                                    "site_not_allowed"
+                                                                ]
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "minItems": 0
+                                        },
+                                        "quantities": {
+                                            "type": "array",
+                                            "items": {
+                                                "oneOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                            "name",
+                                                            "kind",
+                                                            "unit",
+                                                            "state",
+                                                            "value",
+                                                            "basis"
+                                                        ],
+                                                        "properties": {
+                                                            "name": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "memory_peak",
+                                                                    "temporary_disk_peak",
+                                                                    "memory_reserved"
+                                                                ]
+                                                            },
+                                                            "kind": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "estimate",
+                                                                    "bound",
+                                                                    "actual"
+                                                                ]
+                                                            },
+                                                            "unit": {
+                                                                "const": "bytes"
+                                                            },
+                                                            "state": {
+                                                                "const": "known"
+                                                            },
+                                                            "value": {
+                                                                "type": "string",
+                                                                "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$(?![\\s\\S])"
+                                                            },
+                                                            "basis": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "catalog_statistics",
+                                                                    "observed_input",
+                                                                    "operator_model",
+                                                                    "admitted_capacity",
+                                                                    "runtime_measurement"
+                                                                ]
+                                                            }
+                                                        }
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                            "name",
+                                                            "kind",
+                                                            "unit",
+                                                            "state",
+                                                            "reason"
+                                                        ],
+                                                        "properties": {
+                                                            "name": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "memory_peak",
+                                                                    "temporary_disk_peak",
+                                                                    "memory_reserved"
+                                                                ]
+                                                            },
+                                                            "kind": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "estimate",
+                                                                    "bound",
+                                                                    "actual"
+                                                                ]
+                                                            },
+                                                            "unit": {
+                                                                "const": "bytes"
+                                                            },
+                                                            "state": {
+                                                                "const": "unknown"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "not_observed",
+                                                                    "insufficient_statistics"
+                                                                ]
+                                                            }
+                                                        }
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                            "name",
+                                                            "kind",
+                                                            "unit",
+                                                            "state",
+                                                            "reason"
+                                                        ],
+                                                        "properties": {
+                                                            "name": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "memory_peak",
+                                                                    "temporary_disk_peak",
+                                                                    "memory_reserved"
+                                                                ]
+                                                            },
+                                                            "kind": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "estimate",
+                                                                    "bound",
+                                                                    "actual"
+                                                                ]
+                                                            },
+                                                            "unit": {
+                                                                "const": "bytes"
+                                                            },
+                                                            "state": {
+                                                                "const": "unavailable"
+                                                            },
+                                                            "reason": {
+                                                                "const": "not_disclosed"
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "minItems": 0
+                                        }
+                                    }
+                                },
+                                "minItems": 0
                             }
                         }
                     },
@@ -25037,7 +25699,7 @@ const schemas = {
         }
     }
 };
-export const interactiveControlRegistryCid = "sha256:c45b7644c4092d65b7d273c49d8be4f8794640c85ba7244e972c81f9d5088d35";
+export const interactiveControlRegistryCid = "sha256:db13727e47012dd28ca3b4d676cfc7eca4d02c9737c8ce978ed9bcb671bfd665";
 export const interactiveControlErrors = Object.freeze(["RunControlCapabilityRequired", "RunStateVersionUnsupported", "RunNotPaused", "CheckpointPending", "ControlRevisionConflict", "ControlOperationConflict", "ControlRevisionExhausted", "BreakpointUnresolved", "BreakpointAmbiguous", "BreakpointPlanMismatch", "BreakpointUnsupported", "BoundaryUnsupported", "InitialPauseUnsupported", "InspectionRetentionUnsupported", "SampleCaptureRequiredFailed", "GuardExceeded", "GuardUnavailable", "InvalidCostAmount", "ExecutionProfileConflict", "CLIOptionConflict", "InteractiveTTYRequired"]);
 const valid = structuralWireValidator({ schemas, extended: true });
 export function validWireControlQuantityShape(value) {
@@ -25168,6 +25830,15 @@ export function validWireExplanationStepShape(value) {
 }
 export function validWireExplanationFactsShape(value) {
     return valid(value, schemas["explanation_facts"]);
+}
+export function validWireRunExecutionQuantityShape(value) {
+    return valid(value, schemas["run_execution_quantity"]);
+}
+export function validWireRunExecutionCandidateShape(value) {
+    return valid(value, schemas["run_execution_candidate"]);
+}
+export function validWireRunExecutionAttemptShape(value) {
+    return valid(value, schemas["run_execution_attempt"]);
 }
 export function validWireRunExplanationViewShape(value) {
     return valid(value, schemas["run_explanation_view"]);

@@ -2059,7 +2059,7 @@
         {
           "path": "spec/contracts/actql-interactive-run-control.json",
           "pointer": "",
-          "cid": "sha256:e3dd5d385f5c1c04709c185392ccba85360a21d3f0b09ab82ae9067c58893c55",
+          "cid": "sha256:80640721608006814e805dbd9f77c612f9516230db378c90804d027ef5e83310",
           "version": "actql-interactive-run-control-registry/0.1"
         },
         {
@@ -2131,7 +2131,7 @@
         {
           "path": "spec/contracts/actql-interactive-run-control.json",
           "pointer": "/schemas/run_explanation_view",
-          "cid": "sha256:f5c04ef26d8501d981d8640929b657255eb8156d3c114d28d91472f80f281aa1",
+          "cid": "sha256:3be7a1de709759f07a1f9a103f2d4676993d334ba7567f151b1eb182f8ba71de",
           "version": "actql-interactive-run-control-registry/0.1"
         },
         {
@@ -2180,6 +2180,24 @@
           "path": "spec/contracts/actql-interactive-run-control.json",
           "pointer": "/schemas/sample_adoption_receipt",
           "cid": "sha256:b4d721ccfa06c55cc7c21275dff12636314a2666447796c9c84636ef8a95e225",
+          "version": "actql-interactive-run-control-registry/0.1"
+        },
+        {
+          "path": "spec/contracts/actql-interactive-run-control.json",
+          "pointer": "/schemas/run_execution_quantity",
+          "cid": "sha256:6db41d0cd911ab437f09e9e113ff1664a8a072cee3e558b62041d712044cb34a",
+          "version": "actql-interactive-run-control-registry/0.1"
+        },
+        {
+          "path": "spec/contracts/actql-interactive-run-control.json",
+          "pointer": "/schemas/run_execution_candidate",
+          "cid": "sha256:c4ca0ae1ccb9959add41ec18a9213c2ff0fab164ce084445c496391aea83bb3c",
+          "version": "actql-interactive-run-control-registry/0.1"
+        },
+        {
+          "path": "spec/contracts/actql-interactive-run-control.json",
+          "pointer": "/schemas/run_execution_attempt",
+          "cid": "sha256:e1fec982f84b4baa3cb02a598c876bf292e49c850b24655f983305071f8a7ef3",
           "version": "actql-interactive-run-control-registry/0.1"
         }
       ],

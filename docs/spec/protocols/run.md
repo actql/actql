@@ -54,7 +54,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/resolved_control_profile sha256:6c2bb8de6b1f74fc37ecd43a3b3b667ff660e46e09c32846d34544dcace804f9 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/control_operation_query sha256:411c0a6ceb270757a5ded2334285827387b9a67257e2b62bcc29fb28c4bd32ca -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_selector sha256:345ec8f736c15213fc6c312f010cccf9146ec43c0033221d1f3b385a0f74f269 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:e3dd5d385f5c1c04709c185392ccba85360a21d3f0b09ab82ae9067c58893c55 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:80640721608006814e805dbd9f77c612f9516230db378c90804d027ef5e83310 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_plan_view sha256:bc7d46d0fead62582cde82f78ce9467814640a8ccd293541ee30e31efba6ed77 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/effectful_static_plan_view sha256:290df7e7a6ceeab8d5198bc7fd39ba4a65d213fa80f83e5a6381b94c6dbde645 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_type sha256:3695d05cd5c60f600347cbe1eb2589a23374966eb9b3c681f9971b743b9417e3 -->
@@ -64,7 +64,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_meaning sha256:9e82adf26acb09fee7542facadca2b5511c0362979a12376c7ec3b59d42403c6 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_step sha256:ada75fc915fb14351ec4f7406071864b728d9ef2233f0a32fbc77dfce9f5089a -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_facts sha256:0bd17264c5c1efa5e2fa2984a5052e3ebace93ba3a66bcbe0c3a60ffca01b2a2 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_view sha256:f5c04ef26d8501d981d8640929b657255eb8156d3c114d28d91472f80f281aa1 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_view sha256:3be7a1de709759f07a1f9a103f2d4676993d334ba7567f151b1eb182f8ba71de -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_context sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/static_explanation_view sha256:8e4b03ac25f7e1457d676d66caf56ece97fdbad1a3dd78d09552f3bc0e4a73a2 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_context_view sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d -->
@@ -73,6 +73,9 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_emission_provenance sha256:a285c28998d3e7bb2f221cc37ff23173448beb5dfe65e1007308a20c8af30994 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_reference sha256:bc73183c548b99a1c437a23268bda1bdfcdbdba95f66f82ac213f37a61077796 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_adoption_receipt sha256:b4d721ccfa06c55cc7c21275dff12636314a2666447796c9c84636ef8a95e225 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_execution_quantity sha256:6db41d0cd911ab437f09e9e113ff1664a8a072cee3e558b62041d712044cb34a -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_execution_candidate sha256:c4ca0ae1ccb9959add41ec18a9213c2ff0fab164ce084445c496391aea83bb3c -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_execution_attempt sha256:e1fec982f84b4baa3cb02a598c876bf292e49c850b24655f983305071f8a7ef3 -->
 <!-- page-contents:start -->
 ## On this page
 
@@ -1219,6 +1222,17 @@ them MUST return explicit `not_projected`; it MUST NOT compile current text,
 reacquire a Source or rerun INFER to repair the omission. This family adds no
 default Sample, heavy per-step scan or mandatory facts retention to Normal Run.
 
+A projected Saved Explanation MAY include `execution_attempts` retained for
+that Run. An attempt identifies its original physical task, attempt number,
+strategy revision and the checked logical Step identities associated with it.
+The observation includes the Local registration selected at the decision and
+may include other candidates and their exclusion reasons. Byte quantities
+distinguish estimates, admitted bounds and measured use. A known quantity
+carries its basis and a nonnegative decimal string. Unknown or undisclosed
+quantities carry a reason and no numeric value. Omission means that no
+attempt evidence was retained for this view. Attempt evidence is outside
+the structural Facts self-CID and conveys no execution or egress authority.
+
 <!-- requirement-block: explanation-context-original-binding explanation-context-structural-scope explanation-context-current-and-egress explanation-context-saved-custody -->
 The structural `actql-explanation-context/0.1` companion MUST bind the
 original checked Program Definition, Parameters, Check Environment, Compiled
@@ -1236,8 +1250,9 @@ The additive `run-explanation-context` read (`Execution.explainContext()`
 in the JavaScript SDK) returns `actql-run-explanation-context-view/0.1`.
 It carries the complete Run reference and either the original computation Plan
 with its Facts and Context, or `not_projected` with reason `not_retained`.
-Denied reads and failed or corrupt originals are errors. The existing
-`run-explanation` operation and its Facts-only reply retain their wire shape.
+Denied reads and failed or corrupt originals are errors. The `run-explanation`
+operation continues to return Facts with its original Run reference and may
+include the retained attempt evidence described above.
 
 The initial `actql-interactive-run-control-registry/0.1` registers separate
 controlled state, Plan/Run views, control Profile, original request intent,

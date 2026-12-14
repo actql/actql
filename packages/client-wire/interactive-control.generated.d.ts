@@ -2410,6 +2410,69 @@ export type WireExplanationFacts = Readonly<{
     }>)[];
     "self_cid": string;
 }>;
+export type WireRunExecutionQuantity = Readonly<{
+    "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+    "kind": "estimate" | "bound" | "actual";
+    "unit": "bytes";
+    "state": "known";
+    "value": string;
+    "basis": "catalog_statistics" | "observed_input" | "operator_model" | "admitted_capacity" | "runtime_measurement";
+}> | Readonly<{
+    "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+    "kind": "estimate" | "bound" | "actual";
+    "unit": "bytes";
+    "state": "unknown";
+    "reason": "not_observed" | "insufficient_statistics";
+}> | Readonly<{
+    "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+    "kind": "estimate" | "bound" | "actual";
+    "unit": "bytes";
+    "state": "unavailable";
+    "reason": "not_disclosed";
+}>;
+export type WireRunExecutionCandidate = Readonly<{
+    "registration": string;
+    "state": "candidate" | "selected";
+}> | Readonly<{
+    "registration": string;
+    "state": "excluded";
+    "reason": "not_installed" | "unsupported" | "fixed_registration" | "site_not_allowed";
+}>;
+export type WireRunExecutionAttempt = Readonly<{
+    "task": number;
+    "attempt": number;
+    "strategy_revision": number;
+    "logical_step_ids": readonly (string)[];
+    "site": "local";
+    "candidates": readonly (Readonly<{
+        "registration": string;
+        "state": "candidate" | "selected";
+    }> | Readonly<{
+        "registration": string;
+        "state": "excluded";
+        "reason": "not_installed" | "unsupported" | "fixed_registration" | "site_not_allowed";
+    }>)[];
+    "quantities": readonly (Readonly<{
+        "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+        "kind": "estimate" | "bound" | "actual";
+        "unit": "bytes";
+        "state": "known";
+        "value": string;
+        "basis": "catalog_statistics" | "observed_input" | "operator_model" | "admitted_capacity" | "runtime_measurement";
+    }> | Readonly<{
+        "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+        "kind": "estimate" | "bound" | "actual";
+        "unit": "bytes";
+        "state": "unknown";
+        "reason": "not_observed" | "insufficient_statistics";
+    }> | Readonly<{
+        "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+        "kind": "estimate" | "bound" | "actual";
+        "unit": "bytes";
+        "state": "unavailable";
+        "reason": "not_disclosed";
+    }>)[];
+}>;
 export type WireRunExplanationView = Readonly<{
     "version": "actql-run-explanation-view/0.1";
     "run_ref": Readonly<{
@@ -2533,6 +2596,41 @@ export type WireRunExplanationView = Readonly<{
             }>)[];
             "self_cid": string;
         }>;
+        "execution_attempts"?: readonly (Readonly<{
+            "task": number;
+            "attempt": number;
+            "strategy_revision": number;
+            "logical_step_ids": readonly (string)[];
+            "site": "local";
+            "candidates": readonly (Readonly<{
+                "registration": string;
+                "state": "candidate" | "selected";
+            }> | Readonly<{
+                "registration": string;
+                "state": "excluded";
+                "reason": "not_installed" | "unsupported" | "fixed_registration" | "site_not_allowed";
+            }>)[];
+            "quantities": readonly (Readonly<{
+                "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+                "kind": "estimate" | "bound" | "actual";
+                "unit": "bytes";
+                "state": "known";
+                "value": string;
+                "basis": "catalog_statistics" | "observed_input" | "operator_model" | "admitted_capacity" | "runtime_measurement";
+            }> | Readonly<{
+                "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+                "kind": "estimate" | "bound" | "actual";
+                "unit": "bytes";
+                "state": "unknown";
+                "reason": "not_observed" | "insufficient_statistics";
+            }> | Readonly<{
+                "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+                "kind": "estimate" | "bound" | "actual";
+                "unit": "bytes";
+                "state": "unavailable";
+                "reason": "not_disclosed";
+            }>)[];
+        }>)[];
     }> | Readonly<{
         "state": "not_projected";
         "reason": "not_retained" | "profile_not_supported";
@@ -3543,6 +3641,9 @@ export declare function validWireExplanationPredicateShape(value: unknown): valu
 export declare function validWireExplanationMeaningShape(value: unknown): value is WireExplanationMeaning;
 export declare function validWireExplanationStepShape(value: unknown): value is WireExplanationStep;
 export declare function validWireExplanationFactsShape(value: unknown): value is WireExplanationFacts;
+export declare function validWireRunExecutionQuantityShape(value: unknown): value is WireRunExecutionQuantity;
+export declare function validWireRunExecutionCandidateShape(value: unknown): value is WireRunExecutionCandidate;
+export declare function validWireRunExecutionAttemptShape(value: unknown): value is WireRunExecutionAttempt;
 export declare function validWireRunExplanationViewShape(value: unknown): value is WireRunExplanationView;
 export declare function validWireExplanationContextShape(value: unknown): value is WireExplanationContext;
 export declare function validWireStaticExplanationViewShape(value: unknown): value is WireStaticExplanationView;
