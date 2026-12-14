@@ -80,16 +80,16 @@ pub fn row_source_get_read_construction_inventory(
     relation_construction_collection_units(issue),
     relation_construction_collection_units(query),
     decoder_reads,
-    // Bridge limits record+Some:2H1R8W; retained Read:1H9R8W (keep
-    // its original bound words alongside the incoming bridge/call frame).
+    // Bridge limits record+Some:2H1R8W; retained Read and author-wire
+    // tuple/Some:3H11R8W, including the incoming bridge/call frame.
     // Cursor Some:1H1R; optional page/header tuples+Some:4H5R1W.
     // Success and failed stop/Err controls coexist in the full constructor
     // allowance:3H3R2W. Metadata Tuple5+Ok:2H2R4W; its path borrows
     // the parser and the other fields are scalar DATA. Do not exchange
     // reference slots for apparently spare scalar words in this inventory.
     {
-      record_headers: 13L,
-      reference_slots: 21L,
+      record_headers: 15L,
+      reference_slots: 23L,
       scalar_words: 23L,
       owned_utf16_units: 0L,
       owned_wire_bytes: limits.max_bytes.to_int64(),
@@ -163,6 +163,50 @@ pub fn row_source_get_read_construction_capacity(
 ) -> @execution.ExecutionCapacity? {
   guard row_source_get_read_construction_inventory(limits) is Some(units) &&
     @execution.preparation_representation_cost(units) is Some(bytes) else {
+    return None
+  }
+  @execution.execution_capacity(bytes, bytes)
+}
+
+///|
+/// One typed definition uses two bounded query vectors during the JS
+/// boundary call. Strings are borrowed from the retained definition. There
+/// is no original UTF8 copy, JSON parser, or document index to fund.
+pub fn row_source_get_definition_construction_capacity(
+  limits : RowSourceGetReadLimits,
+) -> @execution.ExecutionCapacity? {
+  let pairs = limits.max_query_pairs.to_int64()
+  guard get_read_limits_valid(limits) &&
+    @shape.collection_construction_extent({
+      records: 2L * pairs,
+      record_references: 4L * pairs,
+      record_words: 0L,
+      reference_arrays: 4L,
+      reference_items: 8L * pairs,
+      scalar_arrays: 1L,
+      scalar_items: 8L,
+      maps: 0L,
+      map_entries: 0L,
+    })
+    is Some(vectors) else {
+    return None
+  }
+  let utf8 = @scalar.utf8_length_admission_construction_units()
+  let units : @execution.PreparationRepresentationUnits = {
+    // Bridge limits, closed definition, optional header/size, metadata,
+    // refusal and admission controls coexist during installation.
+    record_headers: 21L + 3L * utf8.0,
+    reference_slots: 32L + 3L * utf8.1,
+    scalar_words: 30L + 3L * utf8.2,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+  guard @execution.compose_preparation_representation([
+      relation_construction_collection_units(vectors),
+      units,
+    ])
+    is Some(total) &&
+    @execution.preparation_representation_cost(total) is Some(bytes) else {
     return None
   }
   @execution.execution_capacity(bytes, bytes)

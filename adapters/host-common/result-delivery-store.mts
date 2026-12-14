@@ -1,30 +1,65 @@
 import {finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink,
   type ResultDeliverySink, type SinkWriteFailure, type SinkWriteProgress, type SinkWriteReport} from './result-delivery.mjs';
 import type {WireRunRef} from '../../packages/client-wire/index.js';
-import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
-import type {createDeliveryAttemptStore} from '../store-local/delivery-attempt-store.mjs';
-import type {createDeliveryRecordStore} from '../store-local/delivery-record-store.mjs';
-import type {createPublicationIndexReader} from '../store-local/publication-index-reader.mjs';
-import type {createCommittedResultReaders} from '../store-local/publication-result-reader.mjs';
+import type {PublicationContract} from '../store-local/publication-semantic-reader.mjs';
 
 type Awaitable<T> = T | PromiseLike<T>;
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Format = 'json' | 'jsonl' | 'csv';
 type Exposure = 'exact' | 'unknown_additional';
-type IndexReader = ReturnType<typeof createPublicationIndexReader<PublicationContract>>;
+type ResultReadRequest = Readonly<WireRunRef & {resultDefinitionCid: string}>;
+type ResultReadIdentity = Readonly<{
+  durableResultBindingCid: string;
+  logicalResultCid: string;
+  resultSchemaCid: string;
+}>;
+export type ResultReadMetadata = ResultReadIdentity & Readonly<{
+  resultSchemaWire: string;
+  resultFields: readonly string[];
+  rowCount: number;
+  payloadBytes: number;
+}>;
+export type AuthorizeResultRows = (facts: ResultReadRequest | (ResultReadRequest & ResultReadIdentity)) => unknown;
+export type FrameLimits = Readonly<{maxRowBytes: number; maxDepth: number; maxFrameBytes: number}>;
+type FramePreparation = FrameLimits & Readonly<{maxBytes: number; maxRows: number}>;
+type FrameSummary = Readonly<{bytes: number; rows: number}>;
+export type FrameControl<Frames> = Readonly<{
+  prepareDurableResultRowFrames(limits: FramePreparation): Frames;
+  prepareGrowingDurableResultRowFrames?(limits: FramePreparation): Frames;
+  durableResultRowFrameGrowth?(frames: Frames, bytes: number): number;
+  growDurableResultRowFrameBuffer?(frames: Frames, bytes: number): unknown;
+  feedDurableResultRowFrames(frames: Frames, chunk: Uint8Array): Iterable<string>;
+  finishDurableResultRowFrames(frames: Frames): FrameSummary;
+  cancelDurableResultRowFrames(frames: Frames): unknown;
+}>;
+type ReadRowConsumer = ((row: string, index: number) => unknown) &
+  Readonly<{batch(rows: readonly string[], firstIndex: number): unknown}>;
+export type ReadRows = (accept: ReadRowConsumer,
+  beforeBufferGrowth?: (required: number) => number | PromiseLike<number>) => Promise<FrameSummary>;
+type CommittedPublicationEntry = Readonly<{
+  public_index_entry_cid: string;
+  result_manifest_cid: string;
+}>;
+type ReadDemand = ((size: number) => undefined) & {
+  data(fields: number, nodes: number, textUnits: number): unknown;
+  finish(): unknown;
+  release(fields: number): unknown;
+  retain(slot: number, value: PublicationContract, fields: number): unknown;
+};
 type Store = Readonly<{
-  confirmCommittedIndex: IndexReader['confirmSelectedCommittedIndex'];
+  confirmCommittedIndex(key: WireRunRef, readDemand?: ReadDemand): Awaitable<CommittedPublicationEntry | undefined>;
   readPublicationContract(cid: string, name: unknown,
     readDemand?: (size: number) => unknown): Promise<PublicationContract>;
-}> &
-  Pick<ReturnType<typeof createDeliveryAttemptStore<PublicationContract>>, 'beginDeliveryAttempt'> &
-  Pick<ReturnType<typeof createDeliveryRecordStore<PublicationContract>>,
-    'latestDeliveryRecordContract' | 'confirmDeliveryRecord' | 'appendDeliveryRecord' | 'appendDeliveryCompletion'> &
-  Pick<ReturnType<typeof createCommittedResultReaders<PublicationContract>>, 'withCommittedResultRows'>;
-type ReadDemand = NonNullable<Parameters<Store['confirmCommittedIndex']>[1]>;
-type FrameLimits = Parameters<Store['withCommittedResultRows']>[3];
-type FrameControl = Parameters<Store['withCommittedResultRows']>[5];
-type ResultMetadata = Parameters<Parameters<Store['withCommittedResultRows']>[4]>[0];
+  beginDeliveryAttempt(original: unknown, streaming: PublicationContract): Awaitable<AttemptSelection>;
+  latestDeliveryRecordContract(attemptCid: string): Awaitable<PublicationContract | undefined>;
+  confirmDeliveryRecord(recordWire: string): Awaitable<unknown>;
+  appendDeliveryRecord(recordWire: string): Awaitable<unknown>;
+  appendDeliveryCompletion(attempt: PublicationContract, receipt: PublicationContract,
+    record: PublicationContract): Awaitable<unknown>;
+  withCommittedResultRows<Frames, Result>(key: WireRunRef, definitionCid: string, authorize: AuthorizeResultRows,
+    limits: FrameLimits, use: (metadata: ResultReadMetadata, readRows: ReadRows) => Awaitable<Result>,
+    control: FrameControl<Frames>, attemptIdentity?: unknown, readDemand?: ReadDemand): Awaitable<Result>;
+}>;
 type AttemptRequest = Readonly<{resultName: string; format: Format; attemptId: string}>;
 type AttemptSelection = Readonly<{created: boolean; original?: unknown; attempt?: unknown}>;
 type AttemptOriginal = Readonly<{kind: 'issued'}> | Readonly<{
@@ -42,7 +77,7 @@ type RecordData = Readonly<{
   observedAt: string;
   cleanupOwnerCids: readonly string[];
 }>;
-type Control = FrameControl & Readonly<{
+type Control = FrameControl<unknown> & Readonly<{
   admit(name: 'delivery_attempt', wire: string, limits: Limits): PublicationContract;
   issueDeliveryAttempt(index: PublicationContract, manifest: PublicationContract, grant: PublicationContract,
     request: AttemptRequest & Readonly<{requestedAt: string}>, limits: Limits): PublicationContract;
@@ -68,7 +103,7 @@ type Digest = Readonly<{
 }>;
 type AuthorityStage =
   Readonly<{stage: 'attempt'}> |
-  Readonly<{stage: 'read'; attempt: PublicationContract}> & Omit<ResultMetadata, 'resultFields' | 'resultSchemaWire'> |
+  Readonly<{stage: 'read'; attempt: PublicationContract}> & Omit<ResultReadMetadata, 'resultFields' | 'resultSchemaWire'> |
   Readonly<{stage: 'write'; attempt: PublicationContract; confirmedByteCount: number; nextByteCount: number}> |
   Readonly<{stage: 'finish'; attempt: PublicationContract; confirmedByteCount: number}> |
   Readonly<{stage: 'receipt'; attempt: PublicationContract; confirmedByteCount?: number}>;
@@ -92,7 +127,7 @@ type DeliveryOptions = AttemptRequest & Readonly<{
 type AdmittedRow = Readonly<{units: number; window: number}>;
 type Workspace = Readonly<{
   metadata: ReadDemand;
-  prepare(metadata: ResultMetadata): number;
+  prepare(metadata: ResultReadMetadata): number;
   grow(units: number): AdmittedRow;
   fund(rows: readonly string[], observe: (row: string, admission: AdmittedRow) => void): Awaitable<void>;
   serializer(value: unknown): unknown;

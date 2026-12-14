@@ -166,6 +166,9 @@ struct RowSourceRead {
   keyed : RowKeyedProgress?
   mut pages : Int64
   mut rows : Int64
+  mut measured_json_rows : Int64
+  mut received_wire_bytes : Int64
+  mut widest_json_row_bytes : Int32
   mut open : Bool
 }
 
@@ -249,6 +252,9 @@ fn new_row_source_read(
         keyed,
         pages: 0L,
         rows: 0L,
+        measured_json_rows: 0L,
+        received_wire_bytes: 0L,
+        widest_json_row_bytes: 0,
         open: true,
       })
     Err(issue) => Err(Capture(issue))
@@ -369,7 +375,13 @@ fn accept_row_source_items(
         read.retention,
         references~,
       ) {
-      Ok(_) => ()
+      Ok(_) => {
+        let span = @decode.cursor_span(item)
+        read.widest_json_row_bytes = read.widest_json_row_bytes.max(
+          span.end_byte - span.start_byte,
+        )
+        read.measured_json_rows += 1L
+      }
       Err(issue) => return fail_read(read, issue)
     }
   }

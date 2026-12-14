@@ -205,9 +205,7 @@ export function residentStrategyEnvironment(
           const stream = scalarStaging ? undefined : checked(moon.residentImportStreamBegin(table, count,
             {max_nodes: wire.max_nodes, max_text_bytes: wire.max_bytes, max_work: wire.max_order_work},
             wire, maxFrameBytes));
-          const scalarTypes = scalarStaging && appender?.types;
-          if (scalarStaging && (!scalarTypes || scalarTypes.length !== columns ||
-              scalarTypes.some(type => !['DOUBLE', 'BOOLEAN', 'VARCHAR'].includes(type.id)))) {
+          if (scalarStaging && appender?.scalarColumnCount !== columns) {
             throw new DuckDBTransportError('InvalidScalarImportType');
           }
           const frameLimits = {maxBytes: wire.max_bytes, maxRows: count,
@@ -223,18 +221,7 @@ export function residentStrategyEnvironment(
               if (sources.length !== rowTexts.length) {
                 throw new DuckDBTransportError('InvalidScalarImportRow');
               }
-              for (const source of sources) {
-                if (source === null || Array.isArray(source) || typeof source !== 'object' ||
-                    Object.keys(source).length !== columns) {
-                  throw new DuckDBTransportError('InvalidScalarImportRow');
-                }
-                appender!.appendScalars(scalarNames!.map(name => {
-                  if (!Object.hasOwn(source, name)) {
-                    throw new DuckDBTransportError('InvalidScalarImportRow');
-                  }
-                  return source[name];
-                }));
-              }
+              appender!.appendScalarRows(sources, scalarNames!);
               appender!.flush();
               return yieldToHost().then(() => signal?.throwIfAborted());
             }, {batch: true})

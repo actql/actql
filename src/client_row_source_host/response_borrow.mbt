@@ -25,6 +25,11 @@ pub struct RowRunResponseBorrow {
   priv run : RowRun
   priv selection : RowResponseSelection
   priv mut cleanup_state : RowResponseCleanupState
+  priv mut streamed_transfer : (RowPageCharge, Int64)?
+  priv mut streamed_bytes : Int64
+  priv mut streamed_responses : Int32
+  priv mut streamed_peak_body : Int32
+  priv mut streamed_capacity : ((Int64, Int32, Int32) -> @execution.ExecutionCapacity?)?
 }
 
 ///|
@@ -62,7 +67,16 @@ pub fn borrow_row_run_responses(
     return Err(ForeignDeclaration)
   }
   run.response_borrowed = true
-  Ok({ run, selection: QueryResponse(acquisition), cleanup_state: Unbound, })
+  Ok({
+    run,
+    selection: QueryResponse(acquisition),
+    cleanup_state: Unbound,
+    streamed_transfer: None,
+    streamed_bytes: 0L,
+    streamed_responses: 0,
+    streamed_peak_body: 0,
+    streamed_capacity: None,
+  })
 }
 
 ///|
@@ -80,7 +94,16 @@ pub fn borrow_row_input_run_responses(
     return Err(InvalidState)
   }
   run.response_borrowed = true
-  Ok({ run, selection: InputResponse(acquisition), cleanup_state: Unbound, })
+  Ok({
+    run,
+    selection: InputResponse(acquisition),
+    cleanup_state: Unbound,
+    streamed_transfer: None,
+    streamed_bytes: 0L,
+    streamed_responses: 0,
+    streamed_peak_body: 0,
+    streamed_capacity: None,
+  })
 }
 
 ///|
@@ -255,17 +278,37 @@ fn grow_row_run_response_capacity_at_phase(
         Err(issue) => return Err(issue)
         Ok(value) => value
       }
-    InputResponse(acquisition) => {
-      guard row_input_acquisition_capacity(acquisition, Some(capacity))
-        is Some(combined) else {
+    InputResponse(_) => {
+      // The input already reserved its admitted row prefix on this same
+      // ledger entry. Replace only the provider component, keeping the
+      // receiver's funded rows and decode workspace in the total.
+      let (current_retained, current_execution) = match
+        @resources.reservation_capacity_amounts(
+          physical.ledger,
+          physical.reservation,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Physical(issue))
+      }
+      let extra_retained = @execution.execution_capacity_retained_bytes(
+          capacity,
+        ) -
+        @execution.execution_capacity_retained_bytes(previous)
+      let extra_execution = @execution.execution_capacity_execution_bytes(
+          capacity,
+        ) -
+        @execution.execution_capacity_execution_bytes(previous)
+      guard @execution.checked_preparation_add_product(
+          current_retained, extra_retained, 1L,
+        )
+        is Some(retained) &&
+        @execution.checked_preparation_add_product(
+          current_execution, extra_execution, 1L,
+        )
+        is Some(execution) else {
         return Err(Physical(InvalidLimits))
       }
-      let retained = @execution.execution_capacity_retained_bytes(combined)
-      let execution = @execution.execution_capacity_execution_bytes(combined)
-      if physical.execution_scratch > 9223372036854775807L - execution {
-        return Err(Physical(InvalidLimits))
-      }
-      (retained, execution + physical.execution_scratch)
+      (retained, execution)
     }
   }
   // Resource current may synchronously close/reenter this RowRun. Fence the

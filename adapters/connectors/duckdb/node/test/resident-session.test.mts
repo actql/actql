@@ -157,6 +157,28 @@ test('resident appender commits exact rows and rejects swallowed partial input',
   } finally { await db.close(); }
 });
 
+test('resident scalar batches stop after cancellation and roll back staged rows', async () => {
+  const db = await provisionComputeDatabase(limits, {started() {}, settled() {}});
+  try {
+    await db.run(limits, session =>
+      session.command('CREATE TABLE resident_0(id DOUBLE, text VARCHAR)', [], discard));
+    const controller = new AbortController();
+    const charges: number[] = [];
+    await assert.rejects(db.run(limits, async session => {
+      const writer = await session.openResidentAppender('resident_0', 2);
+      assert.equal(writer.scalarColumnCount, 2);
+      writer.appendScalarRows([{id: 1, text: 'é'}, {id: 2, text: 'later'}], ['id', 'text']);
+    }, controller.signal, {
+      started() {},
+      chargeTransfer(bytes) { charges.push(bytes); controller.abort(); },
+      settled(confirmed) { assert.equal(confirmed, true); },
+    }), {code: 'Cancelled'});
+    assert.deepEqual(charges, [35]);
+    const remaining = await db.run(limits, session => collect(session, 'SELECT text FROM resident_0'));
+    assert.deepEqual(remaining.value, []);
+  } finally { await db.close(); }
+});
+
 test('unawaited appender acquisition settles and closes before the connection', async t => {
   const events: string[] = [];
   const settled: boolean[] = [];

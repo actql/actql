@@ -1,34 +1,21 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {chmod, link, lstat, mkdtemp, readFile, readdir, rename, rm, symlink, unlink} from 'node:fs/promises';
+import {chmod, link, lstat, mkdtemp, readFile, readdir, rename, rm, symlink, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {ensureAuthorizationRuntime, ensureCheckpointRuntime} from './authorization-fixture.mjs';
-import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
+import {ensureAuthorizationRuntime} from './authorization-fixture.mjs';
 import {openSourceCaptureFiles} from './local-continuation-evidence.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
-
-import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 
 ensureAuthorizationRuntime();
-ensureCheckpointRuntime();
-const runtime = await loadCheckpointRuntime();
-function classifier(observed = []) {
-  return status => {
-    if (typeof status !== 'string') return false;
-    observed.push(status);
-    return runtime.runOutcomeTerminal(status);
-  };
-}
 const moon = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);
 
-test('the combined Source capture file port uses the original retention and holding records', async t => {
+test('Source capture cleanup retries the original holding and preserves the saved Model file', async t => {
   const state = await mkdtemp(join(tmpdir(), 'actql-source-capture-files-'));
   t.after(() => rm(state, {recursive: true, force: true}));
   const control = runtimeCore(moon).publicationControl;
@@ -75,13 +62,41 @@ test('the combined Source capture file port uses the original retention and hold
   const checked = [];
   const verify = async (entry, recorded) => { assert.deepEqual(entry, retained); checked.push(recorded); };
   const logical = [{source_holding_cid: holdingCid, source_semantic_cid: semanticCid}];
+  const deletionDir = join(reopened.privateStore, 'physical-holding-deletions');
+  const object = join(reopened.privateStore, 'objects', objectCid.slice(7));
+  const savedHolding = await readFile(recordPath);
+  // These coordinates match the same Run's Model original in the Journal
+  // retirement test. This fixture places its encrypted body beside the Source
+  // inventory so the real unlink fault and retry can exercise file isolation.
+  const modelName = ['b', 'c', 'd'].map(character => `sha256-${character.repeat(64)}`).join('-');
+  const modelPath = join(reopened.privateStore, modelName);
+  const modelBody = Buffer.from(JSON.stringify({
+    version: 'actql-private-publication-evidence/0.1', nonce: 'NTU1NTU1NTU1NTU1',
+    tag: 'gW4YMcYA8OUY8Q4vnt+HnA==', ciphertext: '+B/SSU9yWWqmnsXtG77uMeBb+l3B9IqjN728AneJj3ccfvyC',
+  }));
+  await writeFile(modelPath, modelBody, {flag: 'wx', mode: 0o600});
+  const modelInode = (await lstat(modelPath, {bigint: true})).ino;
+  await chmod(holdingDir, 0o500);
+  try {
+    await assert.rejects(reopened.retire(retirement.ledger, async (entry, recorded) => {
+      assert.deepEqual(entry, retained);
+      assert.equal(recorded, true);
+    }, current), {code: 'EACCES'});
+    assert.deepEqual(await readFile(join(deletionDir, `${holdingCid.slice(7)}.json`)), savedHolding);
+    assert.deepEqual(await readFile(recordPath), savedHolding);
+    assert.deepEqual(await readFile(object), body);
+    assert.deepEqual(await readFile(modelPath), modelBody);
+    assert.equal((await lstat(modelPath, {bigint: true})).ino, modelInode);
+  } finally { await chmod(holdingDir, 0o700); }
+  const retry = openSourceCaptureFiles(state, control);
+  assert.deepEqual(await retry.readRetirement(runId, keyId, request, current), retirement);
   const foreignLink = join(state, 'foreign-ciphertext-link');
-  await link(join(reopened.privateStore, 'objects', objectCid.slice(7)), foreignLink);
-  await assert.rejects(reopened.retire(retirement.ledger, async () => {}, current),
+  await link(object, foreignLink);
+  await assert.rejects(retry.retire(retirement.ledger, async () => {}, current),
     {code: 'SourceCaptureCustodyUnavailable'});
   assert.deepEqual(await readFile(foreignLink), body);
   await unlink(foreignLink);
-  assert.deepEqual(await reopened.retire(retirement.ledger, verify, current), logical);
+  assert.deepEqual(await retry.retire(retirement.ledger, verify, current), logical);
   assert.deepEqual(await readdir(holdingDir), []);
   assert.deepEqual(await readdir(join(reopened.privateStore, 'objects')), []);
   const afterRestart = openSourceCaptureFiles(state, control);
@@ -91,9 +106,11 @@ test('the combined Source capture file port uses the original retention and hold
   assert.deepEqual(await afterRestart.retire(interrupted.ledger, verify, current), logical);
   assert.deepEqual(checked, [true, true]);
   await afterRestart.finishRetirement(runId, interrupted.ledger, current);
-  assert.deepEqual(await readdir(join(reopened.privateStore, 'physical-holding-deletions')), []);
+  assert.deepEqual(await readdir(deletionDir), []);
   assert.equal(await afterRestart.readRetirement(runId, keyId, request, current), undefined);
   await afterRestart.finishRetirement(runId, undefined, current);
+  assert.deepEqual(await readFile(modelPath), modelBody);
+  assert.equal((await lstat(modelPath, {bigint: true})).ino, modelInode);
 });
 
 test('Source capture files preserve retained prefixes across stops and current failures', async t => {
@@ -220,150 +237,5 @@ test('Source capture files preserve retained prefixes across stops and current f
         });
       }
     }
-  }
-});
-
-test('a retained Source capture survives restart with exact bytes and terminal custody',
-  async t => {
-    const state = await mkdtemp(join(tmpdir(), 'actql-source-evidence-'));
-    t.after(() => rm(state, {recursive: true, force: true}));
-    await createPrivateEvidenceKey(state);
-    const key = await loadPrivateEvidenceKey(state);
-    const isTerminalRunOutcome = classifier();
-    let status = 'waiting_checkpoint';
-    const open = () => openContinuationEvidence({stateDirectory: state,
-      ...key, isTerminalRunOutcome, contractControl: runtimeCore(moon).publicationControl,
-      preparation: () => ({status: 'run_created', runStatus: status})});
-    let evidence = open();
-    t.after(() => evidence.close());
-    // Authored independently: source text preserves distinct Unicode bytes,
-    // a null scalar, and a typed integer representation through the Store.
-    const wire = '{"occurrence":0,"rows":[["é",null,"17"],["é",true,"-4"]]}';
-    const [captureCid] = await evidence.hold('effect-source-run',
-      `sha256:${'2'.repeat(64)}`, [{name: 'source_capture', wire}]);
-    await evidence.close();
-    evidence = open();
-    const opened = await evidence.open('effect-source-run');
-    assert.deepEqual(opened.held('source_capture'), [captureCid]);
-    assert.deepEqual(opened.held('captured_input'), []);
-    assert.equal((await opened.bytes('source_capture', captureCid,
-      {maxBytes: 4096})).toString('utf8'), wire);
-    for (status of ['waiting_checkpoint', 'resuming', 'needs_reconciliation']) {
-      await evidence.settle();
-      assert.equal((await opened.bytes('source_capture', captureCid)).toString('utf8'), wire);
-    }
-    status = 'cancelled';
-    await evidence.settle();
-    await assert.rejects(opened.bytes('source_capture', captureCid),
-      {code: 'ContinuationEvidenceRetired'});
-  });
-
-// These expectations are authored independently of the Core implementation.
-for (const [status, terminal] of [
-  ['preparing', false], ['running', false], ['waiting_checkpoint', false],
-  ['resuming', false], ['needs_reconciliation', false], ['succeeded', true],
-  ['failed', true], ['cancelled', true], ['unknown', false], ['', false],
-  ['Succeeded', false], ['succeeded ', false], [undefined, false], [null, false],
-  [{status: 'succeeded'}, false],
-]) {
-  test(`retention consumes the shared outcome classifier for ${JSON.stringify(status)}`,
-    async t => {
-      const state = await mkdtemp(join(tmpdir(), 'actql-terminal-evidence-'));
-      t.after(() => rm(state, {recursive: true, force: true}));
-      await createPrivateEvidenceKey(state);
-      const key = await loadPrivateEvidenceKey(state);
-      const calls = [];
-      const isTerminalRunOutcome = classifier(calls);
-      const evidence = openContinuationEvidence({stateDirectory: state, ...key,
-        contractControl: runtimeCore(moon).publicationControl,
-        isTerminalRunOutcome,
-        preparation: () => ({status: 'run_created', runStatus: status})});
-      t.after(() => evidence.close());
-      const [capture, request] = await evidence.hold('attempt',
-        `sha256:${'2'.repeat(64)}`, [
-          {name: 'source_capture', wire: '{"rows":[1]}'},
-          {name: 'invocation_request', wire: '{"request":"identity"}'},
-        ]);
-      const result = await evidence.settle();
-      assert.equal(result.retired.length, terminal ? 1 : 0);
-      assert.deepEqual(result.pending, []);
-      assert.deepEqual(calls, typeof status === 'string' ? [status] : []);
-      const opened = await evidence.open('attempt');
-      if (terminal) await assert.rejects(opened.bytes('source_capture', capture),
-        {code: 'ContinuationEvidenceRetired'});
-      else assert.equal((await opened.bytes('source_capture', capture)).toString(),
-        '{"rows":[1]}');
-      assert.equal((await opened.bytes('invocation_request', request)).toString(),
-        '{"request":"identity"}', 'terminality does not retire request identity');
-    });
-}
-
-test('terminal outcome leaves failed physical retirement pending until cleanup succeeds',
-  async t => {
-    const state = await mkdtemp(join(tmpdir(), 'actql-terminal-cleanup-'));
-    t.after(() => rm(state, {recursive: true, force: true}));
-    await createPrivateEvidenceKey(state);
-    const key = await loadPrivateEvidenceKey(state);
-    const isTerminalRunOutcome = classifier();
-    const evidence = openContinuationEvidence({stateDirectory: state, ...key,
-      contractControl: runtimeCore(moon).publicationControl, isTerminalRunOutcome,
-      preparation: () => ({status: 'run_created', runStatus: 'succeeded'})});
-    t.after(() => evidence.close());
-    await evidence.hold('attempt', `sha256:${'2'.repeat(64)}`,
-      [{name: 'source_capture', wire: '{"rows":[1]}'}]);
-    const holdings = join(state, 'private-store', 'physical-holdings');
-    await chmod(holdings, 0o500);
-    t.after(() => chmod(holdings, 0o700).catch(() => {}));
-    const pending = await evidence.settle();
-    assert.equal(pending.retired.length, 0);
-    assert.equal(pending.pending.length, 1);
-    assert.equal(pending.pending[0].code, 'EACCES');
-    const ledger = () => readFile(join(state, 'attempts', 'attempt.json'), 'utf8')
-      .then(JSON.parse);
-    assert.equal((await ledger()).holdings[0].state, 'retiring');
-    assert.equal((await readdir(holdings)).length, 1);
-    await chmod(holdings, 0o700);
-    const settled = await evidence.settle();
-    assert.equal(settled.retired.length, 1);
-    assert.deepEqual(settled.pending, []);
-    assert.equal((await ledger()).holdings[0].state, 'retired');
-    assert.deepEqual(await readdir(holdings), []);
-  });
-
-for (const [current, abandoned, retired] of [
-  [undefined, false, false], [undefined, true, true],
-  [{status: 'ended'}, false, true],
-  [{status: 'waiting_checkpoint'}, false, false],
-  [{status: 'resuming'}, false, false],
-  [{status: 'unknown'}, false, false],
-]) {
-  test(`non-Run retention keeps its own obligation for ${current?.status}, abandoned=${abandoned}`,
-    async t => {
-      const state = await mkdtemp(join(tmpdir(), 'actql-retention-branch-'));
-      t.after(() => rm(state, {recursive: true, force: true}));
-      await createPrivateEvidenceKey(state);
-      const key = await loadPrivateEvidenceKey(state);
-      const calls = [];
-      const evidence = openContinuationEvidence({stateDirectory: state, ...key,
-        contractControl: runtimeCore(moon).publicationControl,
-        isTerminalRunOutcome: classifier(calls),
-        preparation: () => current});
-      t.after(() => evidence.close());
-      await evidence.hold('attempt', `sha256:${'2'.repeat(64)}`,
-        [{name: 'source_capture', wire: '{"rows":[1]}'}]);
-      if (abandoned) await evidence.abandon('attempt');
-      const result = await evidence.settle();
-      assert.equal(result.retired.length, retired ? 1 : 0);
-      assert.deepEqual(result.pending, []);
-      assert.deepEqual(calls, [], 'non-Run branches do not consult outcome classification');
-    });
-}
-
-test('evidence requires the owned outcome classifier port', () => {
-  for (const isTerminalRunOutcome of [undefined, null, true, 'succeeded']) {
-    assert.throws(() => openContinuationEvidence({stateDirectory: '/unused',
-      key: Buffer.alloc(32), keyId: 'key', preparation: () => undefined,
-      contractControl: runtimeCore(moon).publicationControl,
-      isTerminalRunOutcome}), {code: 'InvalidContinuationEvidencePort'});
   }
 });

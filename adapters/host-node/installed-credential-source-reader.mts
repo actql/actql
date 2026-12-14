@@ -4,6 +4,9 @@
 // One installed RowRun reader owner. Standard providers describe/decode pages;
 // advanced drivers retain their existing protocol under this same custody.
 import {types} from 'node:util';
+import {setTimeout as waitForTimer} from 'node:timers/promises';
+import {checked} from '../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {ownHttpRequest, ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
 import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {ownInvocationAuthorization, invocationBindingsMatch, invocationScopeFields,
@@ -53,7 +56,8 @@ type ResourceBinding = {
   acquisition: Acquisition; observeCurrent: () => Promise<void>;
   close?: Method; retire?: Method; closed: boolean;
 };
-type Response = Readonly<{body: ArrayBufferView}>;
+type Response = Readonly<{body: ArrayBufferView; statusCode?: number;
+  retryAfter?: readonly [string, number]}>;
 type Custody = Readonly<{retain(response: Response | undefined): void}>;
 type Described = Parameters<typeof ownHttpRequest>[0] & Readonly<{responseHeaders?: unknown}>;
 type Decoded = Readonly<{done?: unknown; rows?: unknown; rowsWire?: unknown; projectedPage?: unknown; rowCount?: unknown}>;
@@ -107,6 +111,28 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
     fail('InvalidInstalledCredentialSourceReader');
   }
   const maxTotalResponseBytes = totalBound?.value as number | undefined;
+  const streaming = Object.getOwnPropertyDescriptor(options, 'streamingTransfer');
+  if (streaming !== undefined && (!Object.hasOwn(streaming, 'value') ||
+      streaming.value !== true || maxTotalResponseBytes === undefined)) {
+    fail('InstalledSourceTransferBoundUnavailable');
+  }
+  const streamQuote = ownMethod(options, 'streamQuote', true);
+  if (streamQuote !== undefined && streaming === undefined) fail('InstalledSourceTransferBoundUnavailable');
+  const transfer = streaming === undefined ? undefined : {
+    begin: ownMethod(runtime, 'clientProgramBeginSourceStreamedTransfer'),
+    observe: ownMethod(runtime, 'clientProgramObserveSourceStreamedTransfer'),
+    seal: ownMethod(runtime, 'clientProgramSealSourceStreamedTransfer'),
+    issueCode: ownMethod<string>(runtime, 'clientProgramSourceStreamedTransferIssueCode'),
+  };
+  const confirmedTransfer = (operation: Method, ...input: unknown[]) => {
+    const result = Reflect.apply(operation, runtime, input);
+    if (runtimeIsError(result)) {
+      const issue = runtimeField(result, 0);
+      const code = Reflect.apply(transfer!.issueCode, runtime, [issue]);
+      throw Object.assign(new Error(code, {cause: issue}), {code});
+    }
+    return checked(result);
+  };
   const resourcesField = Object.getOwnPropertyDescriptor(options, 'resourceChildren');
   if (resourcesField !== undefined && (!Object.hasOwn(resourcesField, 'value') ||
       !Array.isArray(resourcesField.value) || types.isProxy(resourcesField.value) ||
@@ -133,6 +159,8 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
   const retainResponse = ownMethod<boolean>(runtime, 'clientInstalledSourceResponsesRetain');
   const lastResponse = ownMethod<Response | undefined>(runtime, 'clientInstalledSourceResponsesLast');
   const clearResponses = ownMethod<void>(runtime, 'clientInstalledSourceResponsesClear');
+  const drivePages = ownMethod<Promise<Readonly<{ok: boolean; cause?: unknown}>>>(
+    runtime, 'clientProgramDriveCredentialSourcePages', managedSequence);
   const validation = ownRuntimeRequestValidation(runtime);
   // The installation selects one processing protocol and captures its methods
   // once. Per-read callbacks below still belong to each original acquisition.
@@ -189,7 +217,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       let authorizeReadChild = managedSequence ? ownMethod<Issued | undefined>(options, 'authorizeReadChild') : undefined;
       let chargePage: Method | undefined = ownMethod(options, 'chargePage');
       let consumePage = ownMethod(options, 'consumePage', managedSequence);
-      let consumeObservation = managedSequence ? ownMethod(options, 'consumeObservation') : undefined;
+      let consumeObservation = ownMethod(options, 'consumeObservation', !managedSequence);
       let consumePageWire = ownMethod(options, 'consumePageWire', true);
       let consumeProjectedPage = ownMethod(options, 'consumeProjectedPage', true);
       let consumeValues = managedSequence ? ownMethod(options, 'consumeValues', true) : undefined;
@@ -208,7 +236,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       let provider: unknown, fetchPage: Method<Described | null | undefined> | undefined,
         decodePage: Method<Decoded | null> | undefined, runSequence: Method | undefined,
         providerRetire: Method | undefined, responseCapacity: Method | undefined, providerRetired = false;
-      let nativePrepared = false;
+      let nativePrepared = false, responseStreamQuote = streamQuote;
       let onError: Method | undefined, setupFailure: unknown, setupFailed = false;
       const pendingCallbacks = new Set<Promise<unknown>>();
       const check = () => {
@@ -323,6 +351,11 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
           runSequence = ownMethod(provider, 'read');
           providerRetire = ownMethod(provider, 'retire');
           responseCapacity = ownMethod(provider, 'responseCapacity', true);
+          const quote = ownMethod(provider, 'streamQuote', true);
+          if (quote !== undefined) {
+            if (transfer === undefined || streamQuote !== undefined) fail('InstalledSourceTransferBoundUnavailable');
+            responseStreamQuote = (...args) => callProjection(quote, provider, args);
+          }
           if (responseCapacity !== undefined && reserveResponseCapacity === undefined) {
             fail('InstalledSourceResponseCapacityUnavailable');
           }
@@ -349,10 +382,22 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         // managed children are serial, so only the next native unit is backed.
         // The physical port calls this after its original current fence and
         // before I/O; a refusal therefore cannot send an unfunded request.
-        if (reserveTransferCapacity !== undefined) {
+        if (transfer !== undefined) {
+          if (responseBorrow === undefined) fail('InstalledSourceTransferBoundUnavailable');
+          confirmedTransfer(transfer.begin, responseBorrow, BigInt(maxTotalResponseBytes!),
+            responseStreamQuote !== undefined, responseStreamQuote);
+        } else if (reserveTransferCapacity !== undefined) {
           callProjection(reserveTransferCapacity, undefined, [BigInt(maxResponseBytes as number)]);
         }
         check();signal!.throwIfAborted();
+      }
+      function sourceResource(input: Readonly<Record<string, unknown>>, verifyCurrent: () => Promise<void>) {
+        return Reflect.apply(callResource!, selectedSite!.site, [{...input,
+          currentBeforeSend: () => beforeSourceSend(verifyCurrent),
+          ...(transfer === undefined ? {} : {observeResponseBytes(count: number) {
+            confirmedTransfer(transfer.observe, responseBorrow, BigInt(count));
+          }}),
+        }]);
       }
       async function receiveSourceResponse(invoke: (custody: Custody) => unknown) {
         let received: Response | undefined, body: ArrayBufferView | undefined, response: Response | undefined, failure: unknown, failed = false;
@@ -369,7 +414,11 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         if (received === undefined && !failed) custody.retain(response);
         let charge: unknown;
         if (received !== undefined) {
-          try {charge = await Reflect.apply(chargePage!, selected, [body]);}
+          try {
+            charge = transfer === undefined ? await Reflect.apply(chargePage!, selected, [body])
+              : confirmedTransfer(transfer.seal, responseBorrow,
+                BigInt(isolatedCredentialResponseByteLength(received) ?? body!.byteLength));
+          }
           catch (cause) {
             // A thrown charge supplies no nominal disposition. Keep these
             // SAME bytes and failure on this owner; retrying an ambiguous
@@ -394,7 +443,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         if ((invocationScopeFields(initial.scope, credential.control) as {operation?: unknown}).operation !== operation || selected!.operation !== undefined && selected!.operation !== operation) {
           fail('ForeignInstalledSourceReaderAuthorization');
         }
-        for (let index = 0; index < (maxResponses as number); index++) {
+        const result = await Reflect.apply(drivePages!, runtime, [maxResponses, async (attempt: number, index: number) => {
           await verify();
           const described = callProjection(fetchPage, provider, [Object.freeze({pageIndex:index,rowCount,receivedBodyBytes:responseBytes})]);
           const request = described === null || typeof described !== 'object' || types.isProxy(described)
@@ -404,51 +453,69 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             typeof request.body === 'string' && Buffer.byteLength(request.body) <= maxRequestBytes;
           if (request === undefined || !boundedPost &&
               (request.method !== 'GET' || request.body !== undefined)) fail('InvalidInstalledSourcePageRequest');
-          const authorization = index === 0 ? initial : ownInvocationAuthorization(await Reflect.apply(authorizationFor!, selected, [index]), credential.control);
-          if ((invocationScopeFields(authorization.scope, credential.control) as {operation?: unknown}).operation !== operation || !invocationBindingsMatch(authorization.scope, initial.scope, credential.control)) {
+          const authorization = attempt === 0 ? initial : ownInvocationAuthorization(await Reflect.apply(authorizationFor!, selected, [attempt]), credential.control);
+          const scope = invocationScopeFields(authorization.scope, credential.control) as
+            {operation?: unknown; expiresUnixMilliseconds?: unknown};
+          if (scope.operation !== operation || !invocationBindingsMatch(authorization.scope, initial.scope, credential.control)) {
             fail('ForeignInstalledSourceReaderAuthorization');
           }
           await verify();
           const {response, charge} = await receiveSourceResponse(responseCustody => invokeScopedCredentialOperation({authorization,credential,
-            callResource: (input: Readonly<Record<string, unknown>>) => Reflect.apply(callResource!, selectedSite!.site,
-              [{...input,currentBeforeSend:() => beforeSourceSend(verify)}]),
+            callResource: (input: Readonly<Record<string, unknown>>) => sourceResource(input, verify),
             operation,method:request.method,path:request.target,headers:request.headers,
             ...(request.body === undefined ? {} : {body:request.body}),
             ...(maxRequestBytes === undefined ? {} : {maxRequestBytes}),
             responseHeaders,maxResponseBytes,responseCustody,signal}));
           const receivedBodyBytes = responseBytes;
           await verify();
-          const page = callProjection(decodePage, provider, [response,
-            Object.freeze({pageIndex:index,rowCount,receivedBodyBytes})]);
-          if (page === null || typeof page !== 'object') fail('InvalidInstalledSourceDecodedPage');
-          // Capture the selected DATA once, before external consumption can
-          // change the DTO or a later getter observation can select new data.
-          // sync keeps any invalid returned computation with this SAME owner.
-          const done = sync(page.done);
-          const wire = Object.hasOwn(page,'rowsWire');
-          const projected = Object.hasOwn(page,'projectedPage');
-          if (typeof done !== 'boolean' ||
-              Number(Object.hasOwn(page,'rows')) + Number(wire) + Number(projected) !== 1) fail('InvalidInstalledSourceDecodedPage');
-          const rows = sync(projected ? page.projectedPage : wire ? page.rowsWire : page.rows);
-          const count = wire || projected ? sync(page.rowCount) : Array.isArray(rows) ? sync(rows.length) : undefined;
-          if (projected ? rows === null || typeof rows !== 'object' || consumeProjectedPage === undefined ||
-              !Number.isSafeInteger(count) || (count as number) < 0
-            : wire ? typeof rows !== 'string' || consumePageWire === undefined ||
-              !Number.isSafeInteger(count) || (count as number) < 0 : !Array.isArray(rows)) fail('InvalidInstalledSourceDecodedPage');
-          // The recipe retains the admitted prefix plus one offending body.
-          // Preserve a decoder's own refusal; its one-response workspace is
-          // already funded. Excess cannot deliver rows or reach another send.
-          if (maxTotalResponseBytes !== undefined && receivedBodyBytes > BigInt(maxTotalResponseBytes)) {
-            fail('InstalledSourceResponseByteLimit');
-          }
-          const admitted = await Reflect.apply((projected ? consumeProjectedPage : wire ? consumePageWire : consumePage)!, selected,
-            [rows,Object.freeze({charge})]);
-          if (projected && admitted !== count) fail('InvalidInstalledSourceDecodedPage');
-          rowCount += count as number;
-          await verify();
-          if (done) return Object.freeze({pages:responseCount,rowCount});
-        }
-        fail('InstalledSourceReaderResponseCountLimit');
+          const checkTotal = () => {
+            if (maxTotalResponseBytes !== undefined && receivedBodyBytes > BigInt(maxTotalResponseBytes)) {
+              fail('InstalledSourceResponseByteLimit');
+            }
+          };
+          return {
+            method: request.method,
+            status: response.statusCode,
+            observedAtMs: BigInt(Date.now()),
+            expiresAtMs: scope.expiresUnixMilliseconds,
+            retryAfter: consumeObservation === undefined ? undefined : response.retryAfter,
+            async acknowledgeRetry() {
+              checkTotal();
+              await Reflect.apply(consumeObservation!, selected, [charge]);
+            },
+            async consume() {
+              const page = callProjection(decodePage, provider, [response,
+                Object.freeze({pageIndex:index,rowCount,receivedBodyBytes})]);
+              if (page === null || typeof page !== 'object') fail('InvalidInstalledSourceDecodedPage');
+              // Capture the selected DATA once, before external consumption can
+              // change the DTO or a later getter observation can select new data.
+              // sync keeps any invalid returned computation with this SAME owner.
+              const done = sync(page.done);
+              const wire = Object.hasOwn(page,'rowsWire');
+              const projected = Object.hasOwn(page,'projectedPage');
+              if (typeof done !== 'boolean' ||
+                  Number(Object.hasOwn(page,'rows')) + Number(wire) + Number(projected) !== 1) fail('InvalidInstalledSourceDecodedPage');
+              const rows = sync(projected ? page.projectedPage : wire ? page.rowsWire : page.rows);
+              const count = wire || projected ? sync(page.rowCount) : Array.isArray(rows) ? sync(rows.length) : undefined;
+              if (projected ? rows === null || typeof rows !== 'object' || consumeProjectedPage === undefined ||
+                  !Number.isSafeInteger(count) || (count as number) < 0
+                : wire ? typeof rows !== 'string' || consumePageWire === undefined ||
+                  !Number.isSafeInteger(count) || (count as number) < 0 : !Array.isArray(rows)) fail('InvalidInstalledSourceDecodedPage');
+              // The recipe retains the admitted prefix plus one offending body.
+              // Preserve a decoder's own refusal; its one-response workspace is
+              // already funded. Excess cannot deliver rows or reach another send.
+              checkTotal();
+              const admitted = await Reflect.apply((projected ? consumeProjectedPage : wire ? consumePageWire : consumePage)!, selected,
+                [rows,Object.freeze({charge})]);
+              if (projected && admitted !== count) fail('InvalidInstalledSourceDecodedPage');
+              rowCount += count as number;
+              await verify();
+              return done;
+            },
+          };
+        }, (delay: bigint) => waitForTimer(Number(delay), undefined, {signal})]);
+        if (!result.ok) throw result.cause;
+        return Object.freeze({pages: responseCount, rowCount});
       }
       async function readManagedSequence(initialAuthorization: unknown) {
         let active = true, pending: Promise<unknown> | undefined, failure: unknown, failed = false, lastCharge: unknown;
@@ -475,6 +542,150 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             lastCharge = undefined;
           }
         };
+        async function acceptPage(rows: unknown) {
+          if (metadataRead) fail('InstalledSourceMetadataRowsUnavailable');
+          if (lastCharge === undefined || !Array.isArray(rows)) fail('InvalidInstalledSourceReadChildPage');
+          const count = rows.length;
+          await verify();await Reflect.apply(consumePage!,selected,[rows,Object.freeze({charge:lastCharge})]);
+          lastCharge = undefined;rowCount += count;await verify();
+        }
+        function describeChild(options: unknown) {
+          const childOperation = Object.getOwnPropertyDescriptor(options ?? {}, 'operation');
+          const prepare = ownMethod<Readonly<{request: Described}>>(options, 'prepare');
+          if (!childOperation || !Object.hasOwn(childOperation, 'value') ||
+              typeof childOperation.value !== 'string' || !childOperation.value) fail('InvalidInstalledSourceReadChild');
+          return {options, operation: childOperation.value, prepare};
+        }
+        type ChildObservation = {response: Response; method: string; expiresAtMs: unknown; projectResponse(): unknown};
+        async function receiveChild<Value>(selectChild: () => ReturnType<typeof describeChild>,
+          use: (observation: ChildObservation) => Value) {
+          if (responseCount >= (maxResponses as number)) fail('InstalledSourceReaderResponseCountLimit');
+          await observe();await verify();
+          const {options, operation, prepare} = selectChild();
+          // Deferred cursors/requests are projected only after the previous
+          // original response is consumed and this parent's current holds.
+          const prepared = callProjection(prepare, options, []);
+          const project = ownMethod(prepared, 'project');
+          const described = prepared.request;
+          if (described === null || typeof described !== 'object' || types.isProxy(described)) fail('InvalidInstalledSourcePageRequest');
+          const request = ownHttpRequest(described, queryConstruction, validation);
+          const responseHeaders = ownResponseHeaderNames(described.responseHeaders ?? [], validation?.responseHeaderNames);
+          const post = request.method === 'POST' && maxRequestBytes !== undefined &&
+            typeof request.body === 'string' && Buffer.byteLength(request.body) <= maxRequestBytes;
+          if (!post && (request.method !== 'GET' || request.body !== undefined)) fail('InvalidInstalledSourcePageRequest');
+          const occurrence = Object.getOwnPropertyDescriptor(prepared, 'original');
+          if (occurrence !== undefined && (!Object.hasOwn(occurrence, 'value') ||
+              occurrence.value === null || typeof occurrence.value !== 'object' || types.isProxy(occurrence.value))) {
+            fail('InvalidInstalledSourceReadChildOriginal');
+          }
+          const retainedResponse = occurrence === undefined ? undefined
+            : Object.getOwnPropertyDescriptor(occurrence.value, 'retainRunResponseOriginal');
+          if (retainedResponse !== undefined && (!Object.hasOwn(retainedResponse, 'value') ||
+              typeof retainedResponse.value !== 'boolean')) fail('InvalidInstalledSourceReadChildOriginal');
+          const isolateBody = occurrence === undefined ? undefined
+            : Object.getOwnPropertyDescriptor(occurrence.value, 'isolateRunResponseBody');
+          if (isolateBody !== undefined && (!Object.hasOwn(isolateBody, 'value') ||
+              typeof isolateBody.value !== 'boolean' || isolateBody.value && retainedResponse?.value !== true)) {
+            fail('InvalidInstalledSourceReadChildOriginal');
+          }
+          const originalField = Object.getOwnPropertyDescriptor(prepared, 'originalAuthorization');
+          const authorizationField = Object.getOwnPropertyDescriptor(prepared, 'authorization');
+          let supplied;
+          if (originalField !== undefined || authorizationField !== undefined) {
+            if (!Object.hasOwn(originalField ?? {}, 'value') ||
+                !Object.hasOwn(authorizationField ?? {}, 'value')) fail('InvalidInstalledSourceReadChild');
+            // Native protocols keep the SAME Site-issued original. This
+            // envelope is DATA, never a grant or a second issuance. Invalid
+            // asynchronous fields remain with this reader until settled.
+            const verifyCurrent = ownMethod(prepared, 'verifyCurrent', true);
+            supplied = Object.freeze({originalAuthorization: sync(originalField!.value as Authorization),
+              authorization: sync(authorizationField!.value as Authorization),
+              ...(verifyCurrent === undefined ? {} : {verifyCurrent})});
+          }
+          // This original is an occurrence key, not permission or another
+          // request issuer. Preserve it unchanged across native cursors.
+          const issued = await Reflect.apply(authorizeReadChild!, selected,
+            [operation,responseCount,occurrence?.value,supplied,signal]);
+          if (supplied !== undefined && (issued?.originalAuthorization !== supplied.originalAuthorization ||
+              issued?.authorization !== supplied.authorization)) fail('ForeignInstalledSourceReadChild');
+          const originalAuthorization = issued?.originalAuthorization;
+          if (issued?.authorization?.scope !== originalAuthorization?.scope ||
+              issued?.authorization?.grant !== originalAuthorization?.grant) fail('ForeignInstalledSourceReadChild');
+          const issuedPurpose = resourceBindings === undefined ? undefined
+            : Reflect.apply(purpose!, selectedSite, [originalAuthorization]);
+          let credential, verifyChild = verify;
+          if (issuedPurpose?.kind === 'read' && rootPurpose!.kind === 'read' &&
+              issuedPurpose.resource !== rootPurpose!.resource) {
+            const verifyCurrent = ownMethod(issued, 'verifyCurrent', true);
+            if (bindResourceChild === undefined || !resourceChildren!.includes(issuedPurpose.resource) ||
+                verifyCurrent === undefined || supplied !== undefined && verifyCurrent !== supplied.verifyCurrent) {
+              fail('ForeignInstalledSourceReadResourceChild');
+            }
+            let child = resourceBindings!.find(value => value.resource === issuedPurpose.resource);
+            if (child === undefined) {
+              if (resourceBindings!.length >= resourceChildren!.length) fail('InstalledSourceResourceChildLimit');
+              const current = Object.freeze({assertCurrent:check,observeCurrent:async () => {
+                await verify();await Reflect.apply(verifyCurrent, undefined, []);await verify();
+              }});
+              const bound = Reflect.apply(bindResourceChild, selectedSite, [acquisition,originalAuthorization,current]);
+              // Retain the actual returned child before capturing any method.
+              child = {resource:issuedPurpose.resource,originalAuthorization,verifyCurrent,
+                acquisition:bound,observeCurrent:current.observeCurrent,close:undefined,retire:undefined,closed:false};
+              resourceBindings!.push(child);
+              try {
+                child.close = ownMethod(bound, 'close');child.retire = ownMethod(bound, 'retire', true);
+              } catch (cause) {escapedResponseGraph = true;throw cause;}
+            } else if (child.originalAuthorization !== originalAuthorization || child.verifyCurrent !== verifyCurrent) {
+              fail('ForeignInstalledSourceReadResourceChild');
+            }
+            credential = Reflect.apply(resourceChildCredential!, selectedSite,
+              [acquisition,child.acquisition,originalAuthorization]);
+            if (credential !== child.acquisition.credential) fail('ForeignInstalledSourceReadResourceChild');
+            verifyChild = child.observeCurrent;
+          } else {
+            credential = Reflect.apply(childCredential!, selectedSite, [acquisition,originalAuthorization]);
+            if (credential !== acquisition!.credential) fail('ForeignInstalledSourceReadChild');
+          }
+          const authorization = ownInvocationAuthorization(issued!.authorization, credential.control);
+          const scope = invocationScopeFields(authorization.scope, credential.control) as
+            {operation?: unknown; expiresUnixMilliseconds?: unknown};
+          if (authorization.grant !== originalAuthorization!.grant ||
+              scope.operation !== operation ||
+              !invocationBindingsMatch(authorization.scope,originalAuthorization!.scope, credential.control)) fail('ForeignInstalledSourceReadChild');
+          await verifyChild();
+          // Preserve the native protocol's existing response-original
+          // request while keeping this SAME bound credential's authority.
+          const responseCredential = retainedResponse?.value === true
+            ? Object.freeze({...credential, retainRunResponseOriginal: true,
+              ...(isolateBody?.value === true ? {isolateRunResponseBody: true} : {})}) : credential;
+          const received = await receiveSourceResponse(responseCustody => invokeScopedCredentialOperation({authorization,credential:responseCredential,
+            callResource: (input: Readonly<Record<string, unknown>>) => sourceResource(input, verifyChild),
+            operation,method:request.method,path:request.target,headers:request.headers,
+            ...(request.body === undefined ? {} : {body:request.body}),
+            ...(maxRequestBytes === undefined ? {} : {maxRequestBytes}),
+            responseHeaders,maxResponseBytes,responseCustody,signal}));
+          const response = received.response;
+          lastCharge = received.charge;
+          // Retention and the original physical charge precede aggregate
+          // refusal. One offending body stays owned; no later child may
+          // construct or send after this same failure is latched.
+          if (maxTotalResponseBytes !== undefined && responseBytes > BigInt(maxTotalResponseBytes)) {
+            fail('InstalledSourceResponseBytesLimit');
+          }
+          await verifyChild();
+          if (responseCapacity !== undefined) {
+            const body = response.body;
+            const capacity = callProjection(responseCapacity, provider, [body.byteLength,
+              body, request.target, responseBytes, responseCount]);
+            callProjection(reserveResponseCapacity, undefined, [capacity]);
+            // Same checked Resource current boundary above; do not repeat
+            // its external callback merely to inspect these local fences.
+            if (!readPending || stopped || retired) fail('InstalledSourceReaderClosed');
+            signal!.throwIfAborted();
+          }
+          return use({response, method:request.method, expiresAtMs:scope.expiresUnixMilliseconds,
+            projectResponse: () => callProjection(project,prepared,[response])});
+        }
         const context = Object.freeze({
           // The SAME combined invocation/reader-stop signal already controls
           // physical calls. A domain's pre-request authorization uses it too;
@@ -497,133 +708,33 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
           },
           readChild(options: unknown) {
             return perform(async () => {
-              const childOperation = Object.getOwnPropertyDescriptor(options ?? {}, 'operation');
-              const prepare = ownMethod<Readonly<{request: Described}>>(options, 'prepare');
-              if (!childOperation || !Object.hasOwn(childOperation, 'value') ||
-                  typeof childOperation.value !== 'string' || !childOperation.value) fail('InvalidInstalledSourceReadChild');
-              const operation = childOperation.value;
-              if (responseCount >= (maxResponses as number)) fail('InstalledSourceReaderResponseCountLimit');
-              await observe();await verify();
-              // Deferred cursors/requests are projected only after the previous
-              // original response is consumed and this parent's current holds.
-              const prepared = callProjection(prepare, options, []);
-              const project = ownMethod(prepared, 'project');
-              const described = prepared.request;
-              if (described === null || typeof described !== 'object' || types.isProxy(described)) fail('InvalidInstalledSourcePageRequest');
-              const request = ownHttpRequest(described, queryConstruction, validation);
-              const responseHeaders = ownResponseHeaderNames(described.responseHeaders ?? [], validation?.responseHeaderNames);
-              const post = request.method === 'POST' && maxRequestBytes !== undefined &&
-                typeof request.body === 'string' && Buffer.byteLength(request.body) <= maxRequestBytes;
-              if (!post && (request.method !== 'GET' || request.body !== undefined)) fail('InvalidInstalledSourcePageRequest');
-              const occurrence = Object.getOwnPropertyDescriptor(prepared, 'original');
-              if (occurrence !== undefined && (!Object.hasOwn(occurrence, 'value') ||
-                  occurrence.value === null || typeof occurrence.value !== 'object' || types.isProxy(occurrence.value))) {
-                fail('InvalidInstalledSourceReadChildOriginal');
-              }
-              const retainedResponse = occurrence === undefined ? undefined
-                : Object.getOwnPropertyDescriptor(occurrence.value, 'retainRunResponseOriginal');
-              if (retainedResponse !== undefined && (!Object.hasOwn(retainedResponse, 'value') ||
-                  typeof retainedResponse.value !== 'boolean')) fail('InvalidInstalledSourceReadChildOriginal');
-              const isolateBody = occurrence === undefined ? undefined
-                : Object.getOwnPropertyDescriptor(occurrence.value, 'isolateRunResponseBody');
-              if (isolateBody !== undefined && (!Object.hasOwn(isolateBody, 'value') ||
-                  typeof isolateBody.value !== 'boolean' || isolateBody.value && retainedResponse?.value !== true)) {
-                fail('InvalidInstalledSourceReadChildOriginal');
-              }
-              const originalField = Object.getOwnPropertyDescriptor(prepared, 'originalAuthorization');
-              const authorizationField = Object.getOwnPropertyDescriptor(prepared, 'authorization');
-              let supplied;
-              if (originalField !== undefined || authorizationField !== undefined) {
-                if (!Object.hasOwn(originalField ?? {}, 'value') ||
-                    !Object.hasOwn(authorizationField ?? {}, 'value')) fail('InvalidInstalledSourceReadChild');
-                // Native protocols keep the SAME Site-issued original. This
-                // envelope is DATA, never a grant or a second issuance. Invalid
-                // asynchronous fields remain with this reader until settled.
-                const verifyCurrent = ownMethod(prepared, 'verifyCurrent', true);
-                supplied = Object.freeze({originalAuthorization: sync(originalField!.value as Authorization),
-                  authorization: sync(authorizationField!.value as Authorization),
-                  ...(verifyCurrent === undefined ? {} : {verifyCurrent})});
-              }
-              // This original is an occurrence key, not permission or another
-              // request issuer. Preserve it unchanged across native cursors.
-              const issued = await Reflect.apply(authorizeReadChild!, selected,
-                [operation,responseCount,occurrence?.value,supplied,signal]);
-              if (supplied !== undefined && (issued?.originalAuthorization !== supplied.originalAuthorization ||
-                  issued?.authorization !== supplied.authorization)) fail('ForeignInstalledSourceReadChild');
-              const originalAuthorization = issued?.originalAuthorization;
-              if (issued?.authorization?.scope !== originalAuthorization?.scope ||
-                  issued?.authorization?.grant !== originalAuthorization?.grant) fail('ForeignInstalledSourceReadChild');
-              const issuedPurpose = resourceBindings === undefined ? undefined
-                : Reflect.apply(purpose!, selectedSite, [originalAuthorization]);
-              let credential, verifyChild = verify;
-              if (issuedPurpose?.kind === 'read' && rootPurpose!.kind === 'read' &&
-                  issuedPurpose.resource !== rootPurpose!.resource) {
-                const verifyCurrent = ownMethod(issued, 'verifyCurrent', true);
-                if (bindResourceChild === undefined || !resourceChildren!.includes(issuedPurpose.resource) ||
-                    verifyCurrent === undefined || supplied !== undefined && verifyCurrent !== supplied.verifyCurrent) {
-                  fail('ForeignInstalledSourceReadResourceChild');
-                }
-                let child = resourceBindings!.find(value => value.resource === issuedPurpose.resource);
-                if (child === undefined) {
-                  if (resourceBindings!.length >= resourceChildren!.length) fail('InstalledSourceResourceChildLimit');
-                  const current = Object.freeze({assertCurrent:check,observeCurrent:async () => {
-                    await verify();await Reflect.apply(verifyCurrent, undefined, []);await verify();
-                  }});
-                  const bound = Reflect.apply(bindResourceChild, selectedSite, [acquisition,originalAuthorization,current]);
-                  // Retain the actual returned child before capturing any method.
-                  child = {resource:issuedPurpose.resource,originalAuthorization,verifyCurrent,
-                    acquisition:bound,observeCurrent:current.observeCurrent,close:undefined,retire:undefined,closed:false};
-                  resourceBindings!.push(child);
-                  try {
-                    child.close = ownMethod(bound, 'close');child.retire = ownMethod(bound, 'retire', true);
-                  } catch (cause) {escapedResponseGraph = true;throw cause;}
-                } else if (child.originalAuthorization !== originalAuthorization || child.verifyCurrent !== verifyCurrent) {
-                  fail('ForeignInstalledSourceReadResourceChild');
-                }
-                credential = Reflect.apply(resourceChildCredential!, selectedSite,
-                  [acquisition,child.acquisition,originalAuthorization]);
-                if (credential !== child.acquisition.credential) fail('ForeignInstalledSourceReadResourceChild');
-                verifyChild = child.observeCurrent;
-              } else {
-                credential = Reflect.apply(childCredential!, selectedSite, [acquisition,originalAuthorization]);
-                if (credential !== acquisition!.credential) fail('ForeignInstalledSourceReadChild');
-              }
-              const authorization = ownInvocationAuthorization(issued!.authorization, credential.control);
-              if (authorization.grant !== originalAuthorization!.grant ||
-                  (invocationScopeFields(authorization.scope, credential.control) as {operation?: unknown}).operation !== operation ||
-                  !invocationBindingsMatch(authorization.scope,originalAuthorization!.scope, credential.control)) fail('ForeignInstalledSourceReadChild');
-              await verifyChild();
-              // Preserve the native protocol's existing response-original
-              // request while keeping this SAME bound credential's authority.
-              const responseCredential = retainedResponse?.value === true
-                ? Object.freeze({...credential, retainRunResponseOriginal: true,
-                  ...(isolateBody?.value === true ? {isolateRunResponseBody: true} : {})}) : credential;
-              const received = await receiveSourceResponse(responseCustody => invokeScopedCredentialOperation({authorization,credential:responseCredential,
-                callResource: (input: Readonly<Record<string, unknown>>) => Reflect.apply(callResource!,selectedSite!.site,[{...input,currentBeforeSend:() => beforeSourceSend(verifyChild)}]),
-                operation,method:request.method,path:request.target,headers:request.headers,
-                ...(request.body === undefined ? {} : {body:request.body}),
-                ...(maxRequestBytes === undefined ? {} : {maxRequestBytes}),
-                responseHeaders,maxResponseBytes,responseCustody,signal}));
-              const response = received.response;
-              lastCharge = received.charge;
-              // Retention and the original physical charge precede aggregate
-              // refusal. One offending body stays owned; no later child may
-              // construct or send after this same failure is latched.
-              if (maxTotalResponseBytes !== undefined && responseBytes > BigInt(maxTotalResponseBytes)) {
-                fail('InstalledSourceResponseBytesLimit');
-              }
-              await verifyChild();
-              if (responseCapacity !== undefined) {
-                const body = response.body;
-                const capacity = callProjection(responseCapacity, provider, [body.byteLength,
-                  body, request.target, responseBytes, responseCount]);
-                callProjection(reserveResponseCapacity, undefined, [capacity]);
-                // Same checked Resource current boundary above; do not repeat
-                // its external callback merely to inspect these local fences.
-                if (!readPending || stopped || retired) fail('InstalledSourceReaderClosed');
-                signal!.throwIfAborted();
-              }
-              return callProjection(project,prepared,[response]);
+              const child = describeChild(options);
+              return receiveChild(() => child, observation => observation.projectResponse());
+            });
+          },
+          readPages(preparePage: unknown) {
+            return perform(async () => {
+              if (drivePages === undefined || typeof preparePage !== 'function') fail('InstalledSourcePageDriverUnavailable');
+              const result = await Reflect.apply(drivePages, runtime, [(maxResponses as number) - responseCount, async () => {
+                const {response, method, expiresAtMs, projectResponse} = await receiveChild(
+                  () => describeChild(callProjection(preparePage as Method, undefined, [])), observation => observation);
+                return {
+                  method,
+                  status: response.statusCode,
+                  observedAtMs: BigInt(Date.now()),
+                  expiresAtMs,
+                  retryAfter: response.retryAfter,
+                  async acknowledgeRetry() {await verify();await observe();await verify();},
+                  async consume() {
+                    current();
+                    const page = projectResponse() as {done: boolean; rows?: readonly unknown[]};
+                    if (typeof page?.done !== 'boolean') fail('InvalidInstalledSourceDecodedPage');
+                    if (page.rows !== undefined) await acceptPage(page.rows);
+                    return page.done;
+                  },
+                };
+              }, (delay: bigint) => waitForTimer(Number(delay), undefined, {signal})]);
+              if (!result.ok) throw result.cause;
             });
           },
           ...(responseBorrow === undefined ? {} : {consumeChargedResponse(accept: unknown) {
@@ -639,13 +750,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             });
           }}),
           consumePage(rows: unknown) {
-            return perform(async () => {
-              if (metadataRead) fail('InstalledSourceMetadataRowsUnavailable');
-              if (lastCharge === undefined || !Array.isArray(rows)) fail('InvalidInstalledSourceReadChildPage');
-              const count = rows.length;
-              await verify();await Reflect.apply(consumePage!,selected,[rows,Object.freeze({charge:lastCharge})]);
-              lastCharge = undefined;rowCount += count;await verify();
-            });
+            return perform(() => acceptPage(rows));
           },
           consumePageWire(wire: unknown, count: number) {
             return perform(async () => {

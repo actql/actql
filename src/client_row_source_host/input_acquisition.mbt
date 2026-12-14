@@ -420,6 +420,7 @@ pub fn start_row_input_acquisition(
     closed: false,
     physical: None,
     page_charge: None,
+    measured_json: None,
     response_borrowed: false,
     input_progress: Some({
       nodes: 0L,

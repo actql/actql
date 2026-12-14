@@ -4,7 +4,7 @@ import {bindPhysicalValue, physicalType, PhysicalValueError} from './physical-va
 import {DuckDBDataChunk} from '@duckdb/node-api';
 import {duckdbOperationAppendBatch, duckdbOperationAppendPolicy} from './operation-runtime.mjs';
 import type {DuckDBAppender, DuckDBValue} from '@duckdb/node-api';
-import type {PhysicalBinder, PhysicalParameter, PhysicalScalar} from './physical-values.mjs';
+import type {PhysicalBinder, PhysicalParameter} from './physical-values.mjs';
 
 type BatchLimits = Readonly<{rows: number; bytes: number}>;
 type BeforeWrite = (bytes: number) => void;
@@ -29,6 +29,8 @@ export function createPhysicalAppender(appender: DuckDBAppender, maxColumns: num
     throw new PhysicalValueError('InvalidAppenderBatch');
   }
   const columns = batch && Array.from({length: types.length}, (): StagedValue[] => []);
+  const scalarColumnCount = columns && types.every(({id}) => id === 'DOUBLE' || id === 'BOOLEAN' || id === 'VARCHAR')
+    ? types.length : undefined;
   const buffering = duckdbOperationAppendBatch(batch?.rows ?? 0, batch?.bytes ?? -1);
   const lifecycle = duckdbOperationAppendPolicy();
   const methods = new Array<AppendMethod>(types.length);
@@ -57,7 +59,7 @@ export function createPhysicalAppender(appender: DuckDBAppender, maxColumns: num
     }
   };
   return Object.freeze({
-    types,
+    scalarColumnCount,
     invalidate() {
       lifecycle.invalidate();
       if (columns) for (const column of columns) column.length = 0;
@@ -67,29 +69,47 @@ export function createPhysicalAppender(appender: DuckDBAppender, maxColumns: num
       lifecycle.begin();
       try { flushBuffered(); } finally { lifecycle.end(); }
     },
-    appendScalars(row: readonly (PhysicalScalar | number)[], beforeWrite?: BeforeWrite) {
-      if (!lifecycle.available() || !columns || !Array.isArray(row) || row.length !== types.length ||
-          types.some(type => !['DOUBLE', 'BOOLEAN', 'VARCHAR'].includes(type.id))) {
+    appendScalarRows(rows: readonly unknown[], names: readonly string[],
+      beforeRow: () => void, beforeWrite: BeforeWrite, afterRow: () => void) {
+      if (!lifecycle.available() || !columns || scalarColumnCount !== names.length) {
         throw new PhysicalValueError('InvalidScalarImport');
       }
       lifecycle.begin();
       try {
-        let bytes = 16;
-        for (let i = 0; i < types.length; i++) {
-          const value = row[i];
-          const id = types[i].id;
-          if (value !== null && !((id === 'DOUBLE' && typeof value === 'number' && Number.isFinite(value)) ||
-              (id === 'BOOLEAN' && typeof value === 'boolean') ||
-              (id === 'VARCHAR' && typeof value === 'string'))) {
-            throw new PhysicalValueError('InvalidScalarImport');
+        for (const source of rows) {
+          beforeRow();
+          if (source === null || typeof source !== 'object' || Array.isArray(source) ||
+              Object.keys(source).length !== types.length) {
+            throw new PhysicalValueError('InvalidScalarImportRow');
           }
-          bytes += 8 + (typeof value === 'string' ? Buffer.byteLength(value, 'utf8') : 1);
+          let bytes = 16;
+          let invalidValue = false;
+          for (let i = 0; i < types.length; i++) {
+            const name = names[i];
+            if (!Object.hasOwn(source, name)) throw new PhysicalValueError('InvalidScalarImportRow');
+            const value = (source as Record<string, unknown>)[name];
+            const id = types[i].id;
+            if (value !== null && !((id === 'DOUBLE' && typeof value === 'number' && Number.isFinite(value)) ||
+                (id === 'BOOLEAN' && typeof value === 'boolean') ||
+                (id === 'VARCHAR' && typeof value === 'string'))) {
+              invalidValue = true;
+              continue;
+            }
+            values[i] = value;
+            bytes += 8 + (typeof value === 'string' ? Buffer.byteLength(value, 'utf8') : 1);
+          }
+          if (invalidValue) throw new PhysicalValueError('InvalidScalarImport');
+          // Check and charge the entire row before changing any column buffer.
+          beforeWrite(bytes);
+          if (buffering.beforeRow(bytes)) flushBuffered();
+          for (let i = 0; i < columns.length; i++) columns[i].push(values[i]);
+          buffering.staged(bytes);
+          afterRow();
         }
-        beforeWrite?.(bytes);
-        if (buffering.beforeRow(bytes)) flushBuffered();
-        for (let i = 0; i < columns.length; i++) columns[i].push(row[i]);
-        buffering.staged(bytes);
-      } finally { lifecycle.end(); }
+      } finally {
+        values.fill(undefined);
+        lifecycle.end();
+      }
     },
     append(parameters: readonly PhysicalParameter[], beforeWrite?: BeforeWrite) {
       if (!lifecycle.available()) throw new PhysicalValueError('AppenderUnavailable');

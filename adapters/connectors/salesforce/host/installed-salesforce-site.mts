@@ -363,7 +363,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         username: profile.cliUsername, instanceOrigin: profile.instanceOrigin},
       principal: principalId, namespaceId: profile.namespaceId,
       environment: profile.environment, siteKey: profile.siteKey,
-      siteGeneration: profile.siteGeneration,
+      siteGeneration: profile.siteGeneration, runtime: commonMoon,
     })});
   let authorizationClosed = !ownAuthorization;
   const closeAuthorization = authorization.close;
