@@ -36,6 +36,15 @@ function assertOriginalExecutionOwner(plan, program, control) {
 }
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
+test('installed Local execution context preserves the version-first SHA-256 preimage', () => {
+  const control = runtimeCore(runtime).publicationControl;
+  for (const scope of [cid('a'), cid('b'), 'scope"\n日本語']) {
+    const original = JSON.stringify({version: 'actql-installed-local-context/0.1', authority_scope_cid: scope});
+    assert.equal(control.installedLocalExecutionContextCid(scope), 'sha256:' +
+      createHash('sha256').update(original, 'utf8').digest('hex'));
+  }
+});
+
 const hash = body => `sha256:${createHash('sha256')
   .update(canonicalText(body)).digest('hex')}`;
 // Retained pre-change preimages, verified against the existing compatibility

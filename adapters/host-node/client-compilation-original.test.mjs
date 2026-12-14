@@ -7,13 +7,16 @@ test('staged Task plan passes the same artifact through the existing admission f
  const preparedProgram={},compilationOriginal={},compiled={admission:{},compiledPlan:{}};
  const definition={},original={};
  let calls=0;
- const control={prepareCheckedClientCompiledRun(prepared,kind,policy,graph,compilation){
+ const control={installedLocalExecutionContextCid(scope){assert.equal(scope,'scope');return 'context-cid';},
+ prepareCheckedClientCompiledRun(prepared,kind,policy,graph,compilation){
+  assert.equal(policy.executionContextCid,'context-cid');
   calls++;assert.equal(prepared,preparedProgram);assert.equal(kind,'tasks');assert.equal(graph,undefined);assert.equal(compilation,compilationOriginal);return compiled;
  },defineCheckedClientCompiledRun(actual){assert.equal(actual,compiled);return definition;},
  captureOriginalClientRunPlan(actual,prepared,run){
   assert.strictEqual(actual,compiled);assert.strictEqual(prepared,preparedProgram);assert.strictEqual(run,definition);return original;
  }};
- const value=acquiredTaskRunAdmission({control,preparedProgram,compilationOriginal,now:()=> '2026-10-29T00:00:00.000Z'});
+ const value=acquiredTaskRunAdmission({control,preparedProgram,compilationOriginal,authorityScopeCid:'scope',
+  now:()=> '2026-10-29T00:00:00.000Z'});
  assert.equal(value.compiled,compiled);assert.equal(calls,1);
  assert.strictEqual(sourceFreePlanOriginal(value),original);
 });

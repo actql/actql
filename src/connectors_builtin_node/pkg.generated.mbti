@@ -448,6 +448,8 @@ pub fn client_installation_publication_storage_prepare(String, String, String, I
 
 pub fn client_installation_publication_storage_wire(@run_publication.InstallationPublicationStorageBinding) -> String
 
+pub fn client_installed_local_execution_context_cid(String) -> String
+
 pub fn client_installed_source_responses_clear(JsInstalledSourceResponses) -> Unit
 
 pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsInstalledSourceResponse

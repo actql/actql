@@ -1,5 +1,4 @@
 import {createHash, randomUUID} from 'node:crypto';
-import {valuesExecutionContextCid} from './local-values-capacity.mjs';
 import {sampleOriginalQueryTime} from './query-evaluation-clock.mjs';
 
 type CompilationKind = 'values' | 'tasks' | 'infer' | 'serialization';
@@ -31,6 +30,7 @@ type InvocationChecks = {
   checkClientCompiledRunDefinition(compiled: CompiledRun, definition: RunDefinition | undefined): unknown;
 };
 type TimedControl = QueryTimeControl & {
+  installedLocalExecutionContextCid(authorityScopeCid: string): string;
   prepareCheckedClientCompiledRun(prepared: unknown, kind: 'values' | 'tasks',
     policy: Readonly<{executionContextCid: string; hostPolicyCid: string; expiresAt: unknown}>,
     graph: undefined, original: unknown): CompiledRun;
@@ -105,8 +105,7 @@ export function prepareTimedClientInvocation({control, preparedProgram, requestI
   }
   const createdAt = retainedInvocation.createdAt = retained?.created_at ?? queryInvocation.createdAt;
   const validUntil = retainedInvocation.validUntil = retained?.valid_until ?? instant(at + 24 * 60 * 60 * 1000);
-  const contextCid = kind === 'values' ? valuesExecutionContextCid(authorityScopeCid)
-    : cid({version: 'actql-installed-local-context/0.1', authority_scope_cid: authorityScopeCid});
+  const contextCid = control.installedLocalExecutionContextCid(authorityScopeCid);
   const compiled = retainedInvocation.compiled = control.prepareCheckedClientCompiledRun(preparedProgram, kind,
     {executionContextCid: contextCid,
       hostPolicyCid: policyCid(kind === 'values' ? 'source-free-values' : 'checked-tasks'),
