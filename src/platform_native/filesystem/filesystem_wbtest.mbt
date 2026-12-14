@@ -355,3 +355,58 @@ test "Native Reader refuses bytes past its original size without advancing" {
   writer.cancel().unwrap()
   root.close().unwrap()
 }
+
+///|
+test "Native Writer retains only the completed prefix after an interrupted partial append fails" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(path) else {
+    return
+  }
+  let root = open_root(path).unwrap()
+  let name = "partial-writer-" + @env.now().to_string()
+  let writer = root.create_writer(name, 6L).unwrap()
+  writer.append(b"x").unwrap()
+  let attempts : Array[(Int32, Int32)] = []
+  guard writer.append_with(b"abcd", 4, (owner, bytes, offset, count) => {
+      attempts.push((offset, count))
+      match attempts.length() {
+        1 => Err(filesystem_interrupted_errno_ffi())
+        2 => write_native_staging_once(owner, bytes, offset, 2)
+        _ => Err(filesystem_io_errno_ffi())
+      }
+    })
+    is Err(Write(_)) else {
+    fail("incomplete append was acknowledged")
+  }
+  assert_eq(attempts, [(0, 4), (0, 4), (2, 2)])
+  assert_eq(writer.written(), 3L)
+  let generation = root.inspect_generation(name).unwrap().unwrap()
+  assert_eq(generation.size, 3L)
+  let reader = root.open_reader(name, generation).unwrap()
+  assert_eq(reader.next(3).unwrap().bytes, b"xab")
+  reader.finish().unwrap()
+  assert_true(writer.cleanup_pending())
+  assert_true(writer.append(b"cd") is Err(WriterClosed))
+  writer.cancel().unwrap()
+  assert_eq(root.inspect_generation(name).unwrap(), None)
+  root.close().unwrap()
+}
+
+///|
+test "Native Writer refuses append after retaining the original partial file" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(path) else {
+    return
+  }
+  let root = open_root(path).unwrap()
+  let name = "retained-append-" + @env.now().to_string()
+  let writer = root.create_writer(name, 3L).unwrap()
+  writer.append(b"abc").unwrap()
+  writer.close_retaining_files().unwrap()
+  assert_true(writer.append(b"x") is Err(WriterClosed))
+  assert_eq(writer.written(), 3L)
+  let generation = root.inspect_generation(name).unwrap().unwrap()
+  let reader = root.open_reader(name, generation).unwrap()
+  assert_eq(reader.next(3).unwrap().bytes, b"abc")
+  reader.finish().unwrap()
+  root.reclaim_generation(name, generation).unwrap()
+  root.close().unwrap()
+}

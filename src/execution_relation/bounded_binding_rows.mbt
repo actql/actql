@@ -404,7 +404,7 @@ fn bounded_row_comparison_step_with(
   terms : Int32,
   presence~ : ((Int32, Int32) -> Result[Bool, OrderingIssue])? = None,
   complete_values~ : Bool = false,
-  workspace~ : RowWorkspace? = None,
+  workspace? : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
 ) -> Result[Int32?, OrderingIssue] {
@@ -418,7 +418,7 @@ fn bounded_row_comparison_step_with(
     terms,
     presence~,
     complete_values~,
-    workspace~,
+    workspace?,
     positional_at~,
     text_source=if presence is None { text_source } else { None },
   )
@@ -435,6 +435,10 @@ fn bounded_row_comparison_step_with(
 }
 
 ///|
+// A suspended comparison carries no owned result.
+let pending_row_ordering : Result[Int32?, OrderingIssue] = Ok(None)
+
+///|
 fn bounded_row_comparison_step_inner(
   cursor : BoundedRowComparison,
   orders : Array[ColumnOrder],
@@ -445,7 +449,7 @@ fn bounded_row_comparison_step_inner(
   terms : Int32,
   presence~ : ((Int32, Int32) -> Result[Bool, OrderingIssue])? = None,
   complete_values~ : Bool = false,
-  workspace~ : RowWorkspace? = None,
+  workspace? : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
 ) -> Result[Int32?, OrderingIssue] {
@@ -494,7 +498,7 @@ fn bounded_row_comparison_step_inner(
       cursor.phase = 0
       cursor.offset = 0
       reset_bounded_text_charge(cursor.charge)
-      return Ok(None)
+      return pending_row_ordering
     }
   }
   let (left, right) = match cursor.tree {
@@ -609,7 +613,7 @@ fn bounded_row_comparison_step_inner(
       TextRowComparison(_) => return Err(InvalidInput)
     }
     let compared = match compared {
-      Ok(None) => return Ok(None)
+      Ok(None) => return pending_row_ordering
       Ok(Some(value)) => value
       Err(issue) => return Err(issue)
     }
@@ -626,7 +630,7 @@ fn bounded_row_comparison_step_inner(
     cursor.phase = 0
     cursor.offset = 0
     reset_bounded_text_charge(cursor.charge)
-    return Ok(None)
+    return pending_row_ordering
   }
   match cursor.phase {
     0 => {
@@ -634,14 +638,14 @@ fn bounded_row_comparison_step_inner(
         return Err(Limit)
       }
       cursor.phase = 1
-      Ok(None)
+      pending_row_ordering
     }
     1 => {
       match bounded_comparison_charge_text(left) {
         Err(issue) => return Err(issue)
         Ok(Some(value)) =>
           match advance_bounded_text_charge(cursor.charge, control, value) {
-            Ok(false) => return Ok(None)
+            Ok(false) => return pending_row_ordering
             Ok(true) => ()
             Err(issue) => return Err(issue)
           }
@@ -656,14 +660,14 @@ fn bounded_row_comparison_step_inner(
       cursor.phase = 2
       cursor.offset = 0
       reset_bounded_text_charge(cursor.charge)
-      Ok(None)
+      pending_row_ordering
     }
     2 => {
       match bounded_comparison_charge_text(right) {
         Err(issue) => return Err(issue)
         Ok(Some(value)) =>
           match advance_bounded_text_charge(cursor.charge, control, value) {
-            Ok(false) => return Ok(None)
+            Ok(false) => return pending_row_ordering
             Ok(true) => ()
             Err(issue) => return Err(issue)
           }
@@ -678,7 +682,7 @@ fn bounded_row_comparison_step_inner(
       cursor.phase = 3
       cursor.offset = 0
       reset_bounded_text_charge(cursor.charge)
-      Ok(None)
+      pending_row_ordering
     }
     3 => {
       let compared = match (left, right) {
@@ -689,7 +693,7 @@ fn bounded_row_comparison_step_inner(
             cursor.offset,
           )
           cursor.offset = offset
-          guard compared is Some(compared) else { return Ok(None) }
+          guard compared is Some(compared) else { return pending_row_ordering }
           compared
         }
         (Null, Null) => 0
@@ -715,7 +719,7 @@ fn bounded_row_comparison_step_inner(
         cursor.phase = 0
         cursor.offset = 0
         reset_bounded_text_charge(cursor.charge)
-        Ok(None)
+        pending_row_ordering
       }
     }
     _ => Err(InvalidInput)
@@ -775,12 +779,25 @@ fn stable_binding_sort_reader(
 }
 
 ///|
+let pending_binding_sort_comparison : Result[Int32?, RowIssue] = Ok(None)
+
+///|
+fn binding_sort_comparison_result(
+  result : Result[Int32?, OrderingIssue],
+) -> Result[Int32?, RowIssue] {
+  match result {
+    Ok(None) => pending_binding_sort_comparison
+    Ok(order) => Ok(order)
+    Err(issue) => Err(ordering_row_issue(issue))
+  }
+}
+
+///|
 fn bounded_binding_sort_comparator(
   state : BoundedBindingRowsState,
 ) -> (Int32, Int32) -> Result[Int32?, RowIssue] {
   if state.sort_kernel is Some(kernel) && @lower.kernel_is_sort(kernel) {
     let read_cell = stable_binding_sort_reader(state.input)
-    let workspace = Some(state.workspace)
     let positional_at = term => {
       bounded_binding_sort_positional_count(state, term)
     }
@@ -793,9 +810,10 @@ fn bounded_binding_sort_comparator(
         left,
         right,
         state.sort_orders.length(),
-        workspace~,
+        workspace=state.workspace,
         positional_at~,
-      ).map_err(ordering_row_issue)
+      )
+      |> binding_sort_comparison_result
     }
   } else {
     fn(left, right) {
@@ -804,7 +822,8 @@ fn bounded_binding_sort_comparator(
         left,
         right,
         state.sort_orders.length(),
-      ).map_err(ordering_row_issue)
+      )
+      |> binding_sort_comparison_result
     }
   }
 }
@@ -861,7 +880,7 @@ fn bounded_row_comparison_step(
       None
     },
     complete_values=state.distinct && !state.dedupe,
-    workspace=Some(state.workspace),
+    workspace=state.workspace,
     positional_at=term => bounded_binding_sort_positional_count(state, term),
   )
 }

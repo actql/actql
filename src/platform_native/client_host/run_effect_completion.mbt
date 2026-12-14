@@ -26,7 +26,10 @@ fn NativeClientRunJournal::require_file_effect_completion_locked(
     @publication.publication_contract_identity(record.definition) &&
     @publication.effect_preview_semantic_identity(settlement.preview) ==
     checkpoint.artifact.checkpoint.required_artifact_cid &&
-    @publication.effect_set_apply_receipt_disposition(settlement.outcomes) == 0 &&
+    @publication.effect_set_apply_receipt_publication_disposition(
+      settlement.outcomes,
+    )
+    is @publication.Publishable &&
     @publication.effect_set_apply_receipt_matches_members(
       settlement.outcomes,
       settlement.preview,

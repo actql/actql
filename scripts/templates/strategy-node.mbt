@@ -1317,12 +1317,12 @@ pub fn strategy_effect_set_receipt_run_disposition(
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
-) -> Int raise NodeHostFailure {
+) -> @publication.EffectRunPublicationDisposition raise NodeHostFailure {
   match
     @publication.admit_effect_set_apply_receipt_evidence_view(
       preview, set_wire, member_wires[:], max_wire_bytes, max_nodes, max_depth,
     ) {
-    Ok(value) => @publication.effect_set_apply_receipt_disposition(value)
+    Ok(value) => @publication.effect_set_apply_receipt_publication_disposition(value)
     Err(_) => raise InvalidCommand
   }
 }

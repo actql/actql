@@ -104,7 +104,12 @@ async function rowConstructorFixture(common: Common, t: TestContext) {
     prepareRequest: unused, requestFacts: unused, writeOperation: unused, send: unused, project: unused,
     footprint: unused, observeTargets: unused, recoverRequests: unused, recoveryEntry: unused, requestCid: unused,
     finalizeRequest: unused, capabilityRequestCid: unused, assertRequestFinalized: unused});
-  const input = {moon: {strategyRemoteManagedOutputEvidenceKind: () => 'unused-kind'}, driver,
+  assert('clientSelectInstalledEffectCredentialOperation' in common &&
+    typeof common.clientSelectInstalledEffectCredentialOperation === 'function');
+  const input = {moon: {
+    clientSelectInstalledEffectCredentialOperation: common.clientSelectInstalledEffectCredentialOperation,
+    strategyRemoteManagedOutputEvidenceKind: () => 'unused-kind',
+  }, driver,
     mappings: [{resource: 'companies', mappingRef: 'mapping:component/update.v1', mappingCid: runtimeCid,
       body: JSON.stringify({mapping_contract_cid: runtimeCid, target_ref: 'connector://hubspot/companies',
         primary_identity: ['id'], minimum_approval: 'required',

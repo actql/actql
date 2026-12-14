@@ -12,7 +12,7 @@ const cid = digit => `sha256:${digit.repeat(64)}`;
 const contentCid = value => `sha256:${createHash('sha256').update(canonicalJson(value)).digest('hex')}`;
 
 export async function tableCatalogFixture(directory, principal, terminalStatus,
-  {sharedSource = false, empty = false, afterLookup, savedResponse} = {}) {
+  {sharedSource = false, empty = false, sparse = false, afterLookup, savedResponse} = {}) {
   const effectProfilePath = join(directory, 'table.json');
   const profileVersion = 'actql-installed-example-table-effect/0.1';
   const targetRef = 'connector://table/catalog';
@@ -40,7 +40,7 @@ export async function tableCatalogFixture(directory, principal, terminalStatus,
     minimum_approval: 'required', permission_rules: [{effect_kind: 'store', permissions: ['scope:store'],
       selector_class: 'none', write_fields: ['Name']}], primary_identity: 'Id', required_fields: [],
     required_permissions: [], resource_identity_cid: cid('b'),
-    row_mapping: {Name: {field: 'id', null_behavior: 'reject'}},
+    row_mapping: {Name: {field: sparse ? 'k' : 'id', null_behavior: 'reject'}},
     schema: 'actql.mapping_contract/0.1', target_ref: targetRef, target_schema: targetSchema,
     target_schema_identity: contentCid(targetSchema), version: 'reference-v1', writable_fields: ['Name']};
   mapping.mapping_contract_cid = contentCid(mapping);
@@ -49,9 +49,28 @@ export async function tableCatalogFixture(directory, principal, terminalStatus,
   environment.evidence_bundle_cid = contentCid(environment);
   const program = await readJson('packages/sdk/fixtures/values.json');
   const stage = program.stages[0];
-  const expectedRows = empty ? [] : [{id: 1}, {id: 2}];
+  const fullRows = sparse ? [{k: 1, p: 7}, {k: 2, p: null}, {k: 3}] : [{id: 1}, {id: 2}];
+  const expectedRows = empty ? [] : fullRows;
   if (empty) stage.steps[0].values.rows = [];
-  stage.table_inputs = {rows: {...stage.results.rows}};
+  if (sparse) {
+    const nonNullNumber = {type: 'number', nullable: false};
+    stage.steps = [
+      {values: {schema: {k: nonNullNumber, p: {type: 'number', nullable: true}},
+        rows: empty ? [] : [{k: 2, p: null}, {k: 1, p: 7}]}, as: 'persons'},
+      {values: {schema: {k: nonNullNumber}, rows: empty ? [] : [{k: 3}]}, as: 'companies'},
+      {graph: {version: 'actql-graph-constructor/0.1', nodes: [
+        {name: 'Person', from: 'persons', key: ['k'], labels: [
+          {name: 'Person', properties: {mode: 'columns', columns: [{from: 'p', to: 'p'}]}}]},
+        {name: 'Company', from: 'companies', key: ['k'], labels: []},
+      ], edges: []}, as: 'g'},
+      {from: 'g', node_rows: true, as: 'graph_rows'},
+      {from: 'graph_rows', sort: [{field: 'k', dir: 'asc', nulls: 'first'}], as: 'selected'},
+    ];
+    stage.results.rows = {from: 'selected', fields: ['k']};
+    stage.table_inputs = {rows: {from: 'selected', fields: ['k', 'p']}};
+  } else {
+    stage.table_inputs = {rows: {...stage.results.rows}};
+  }
   const destinations = sharedSource ? {save: 'report', archive: 'archive'} : {save: 'report'};
   stage.effects = Object.fromEntries(Object.keys(destinations).map(effectId =>
     [effectId, {store: {target: targetRef, mapping: mappingRef, from: {table_input: 'rows'}}}]));

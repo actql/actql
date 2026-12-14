@@ -21,7 +21,7 @@ export const runCapturedEffectComputation =
   entry.runCapturedEffectComputation;
 export const runPublishedCapturedStrategy =
   entry.runPublishedCapturedStrategy;
-export const completeCapturedEffectRun =
+export const completeCapturedEffectRun: typeof import('./entry.mjs').completeCapturedEffectRun =
   entry.completeCapturedEffectRun;
-export const completeRecoveredEffectRun =
+export const completeRecoveredEffectRun: typeof import('./entry.mjs').completeRecoveredEffectRun =
   entry.completeRecoveredEffectRun;

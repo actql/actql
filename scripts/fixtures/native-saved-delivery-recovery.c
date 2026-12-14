@@ -20,7 +20,7 @@ int64_t recovery_real_cursor_column(void *, int32_t);
 int32_t recovery_real_cursor_copy(void *, int32_t, int32_t, int32_t);
 int32_t recovery_real_cursor_finish(void *);
 void *recovery_real_writer(void *, unsigned char *, int32_t, int64_t);
-int32_t recovery_real_append(void *, unsigned char *, int32_t);
+int32_t recovery_real_write(void *, unsigned char *, int32_t, int32_t);
 void actql_native_sqlite_test_fail_commit_reply(void *, int32_t);
 void actql_native_sqlite_test_lookup_fault(void *, int32_t);
 
@@ -169,10 +169,12 @@ void *actql_native_filesystem_create_writer(void *root, unsigned char *name,
   return writer;
 }
 
-int32_t actql_native_filesystem_writer_append(void *writer,
-                                             unsigned char *bytes,
-                                             int32_t length) {
-  if (result_writer != 0 && (uintptr_t)writer == result_writer)
-    observation("body-bytes", length);
-  return recovery_real_append(writer, bytes, length);
+int32_t actql_native_filesystem_write_staging_once(void *writer,
+                                                   unsigned char *bytes,
+                                                   int32_t offset,
+                                                   int32_t length) {
+  int32_t written = recovery_real_write(writer, bytes, offset, length);
+  if (written > 0 && result_writer != 0 && (uintptr_t)writer == result_writer)
+    observation("body-bytes", written);
+  return written;
 }

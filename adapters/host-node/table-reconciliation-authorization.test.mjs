@@ -132,8 +132,13 @@ async function recordedTable(options = {}) {
       }
     }
   };
+  const waitForReconciliation = async run => {
+    await waitForState(run, 'needs_reconciliation').catch(cause => {
+      throw new Error(`${cause.message}; diagnostics ${JSON.stringify(diagnostics)}`, {cause});
+    });
+  };
   await withHost({install: false}, as => as('owner-token'));
-  const ref = await withHost({resumeAfterAnswer: true}, async as => {
+  const ref = await withHost({resumeAfterAnswer: !options.coldApproval}, async as => {
     const client = await as('owner-token');
     const run = await client.startSource(fixture.document, {format: 'json', signal: timeout(),
       submissionRef: client.newSubmission({nonce: 'table-reconciliation'})});
@@ -147,9 +152,8 @@ async function recordedTable(options = {}) {
     const answer = await review.resolveCheckpoints([{checkpoint, decision: 'approved'}],
       {signer: {...signer, authorityScopeCid: run.ref.authorityScopeCid}});
     assert.deepEqual(answer.results.map(result => result.status), ['committed']);
-    await waitForState(run, 'needs_reconciliation').catch(cause => {
-      throw new Error(`${cause.message}; diagnostics ${JSON.stringify(diagnostics)}`, {cause});
-    });
+    if (options.coldApproval) await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+    else await waitForReconciliation(run);
     return run.ref;
   });
   const withRun = action => withHost({}, async as => {
@@ -157,6 +161,7 @@ async function recordedTable(options = {}) {
     assert.deepEqual(run.ref, ref);
     return action(run);
   });
+  if (options.coldApproval) await withRun(waitForReconciliation);
   const sent = await fixture.catalogReceipt();
   assert.deepEqual(await fixture.sentRequests(), [sent.result.request_cid]);
   await assertNoLegacyModelDatabases(root);
@@ -177,6 +182,20 @@ function controlEvidenceReads(t, requestCid, allowed) {
   t.after(() => { evidenceFault.refuse = undefined; });
   return decisions;
 }
+
+test('Table retains an empty sparse private input after reopening an approved Run', async () => {
+  const table = await recordedTable({empty: true, sparse: true, coldApproval: true});
+  assert.equal(table.sent.result.row_count, 0);
+  assert.equal(table.sent.result.snapshot_id, null);
+  for (let reopen = 0; reopen < 2; reopen++) {
+    await table.withRun(async run => {
+      assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), []);
+    });
+  }
+  assert.deepEqual(table.lookups, [table.sent.result.request_cid]);
+  await table.assertOriginalSend();
+});
 
 test('Table reconciliation refuses access before the Catalog lookup', async t => {
   const table = await recordedTable();

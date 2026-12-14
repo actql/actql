@@ -301,26 +301,27 @@ export function captureInstalledEffectPlanRecipe(recipe: unknown, maxOperations:
     ...(physicalWrite === undefined ? {} : {physicalWrite})});
 }
 
-// Select immutable recipe DATA only. A slot cannot issue a grant, make an
-// observation current, share another slot's token or enlarge its bounds.
-export function selectInstalledEffectCredentialOperation(recipe: InstalledEffectPlanRecipe | undefined, phase: string,
-  slot?: string): CredentialOperation | undefined {
-  return recipe?.credentialOperations?.find(entry => entry.phase === phase && entry.slot === slot);
-}
-
 type WriteBranchPreview = Readonly<{before?: Readonly<{state: string}>; target_guard?: Readonly<{state: string}>}>;
 
-// The caller supplies the already admitted original Preview row.
-export function selectInstalledEffectWriteBranch(recipe: InstalledEffectPlanRecipe | undefined, kind: string,
-  previewRow: WriteBranchPreview | undefined): CredentialOperation | undefined {
-  if (selectInstalledEffectCredentialOperation(recipe, 'write', 'absent') === undefined) return undefined;
-  const presence = previewRow?.before?.state;
-  const guard = previewRow?.target_guard?.state;
-  if (kind !== 'upsert' || (presence === 'absent' ? guard !== 'not_applicable'
-      : presence !== 'present' || guard !== 'version')) fail('InvalidInstalledEffectWriteBranch');
-  const selected = selectInstalledEffectCredentialOperation(recipe, 'write', presence);
-  if (selected === undefined) fail('InvalidInstalledEffectWriteBranch');
-  return selected;
+type RecipeSelectionRuntime = Readonly<{
+  clientSelectInstalledEffectCredentialOperation(operations: readonly CredentialOperation[],
+    phase: string, slot?: string): CredentialOperation | undefined;
+  clientSelectInstalledEffectWriteBranch(operations: readonly CredentialOperation[],
+    kind: string, preview: WriteBranchPreview | undefined, refuse: () => never): CredentialOperation | undefined;
+}>;
+
+export function selectInstalledEffectCredentialOperation(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
+  phase: string, slot?: string): CredentialOperation | undefined {
+  const operations = recipe?.credentialOperations;
+  return operations && (moon as RecipeSelectionRuntime)
+    .clientSelectInstalledEffectCredentialOperation(operations, phase, slot);
+}
+
+export function selectInstalledEffectWriteBranch(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
+  kind: string, previewRow: WriteBranchPreview | undefined): CredentialOperation | undefined {
+  const operations = recipe?.credentialOperations;
+  return operations && (moon as RecipeSelectionRuntime).clientSelectInstalledEffectWriteBranch(
+    operations, kind, previewRow, () => fail('InvalidInstalledEffectWriteBranch'));
 }
 
 // A composed generic owner keeps its original codec and full control quote.

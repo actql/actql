@@ -44,6 +44,41 @@ extern "C" fn journal_batch_body_ffi(database : Database) -> Bytes = "actql_nati
 extern "C" fn journal_batch_finish_ffi(database : Database) -> Int32 = "actql_native_sqlite_journal_batch_finish"
 
 ///|
+const SQLITE_BATCH_ROW : Int32 = 100
+
+///|
+const SQLITE_BATCH_DONE : Int32 = 101
+
+///|
+const SQLITE_BATCH_NO_STATEMENT : Int32 = -2
+
+///|
+const SQLITE_BATCH_NO_BODY_BUFFER : Int32 = -4
+
+///|
+fn Database::journal_batch_issue(
+  self : Database,
+  status : Int32,
+) -> NativeSqliteIssue {
+  match status {
+    SQLITE_BATCH_NO_STATEMENT => DatabaseClosed
+    SQLITE_BATCH_NO_BODY_BUFFER => BodyTooLarge
+    _ => operation_issue(self, sqlite_capacity_reply_code(status))
+  }
+}
+
+///|
+fn Database::journal_batch_next(
+  self : Database,
+) -> Result[Bool, NativeSqliteIssue] {
+  match journal_batch_step_ffi(self) {
+    SQLITE_BATCH_ROW => Ok(true)
+    SQLITE_BATCH_DONE => Ok(false)
+    status => Err(self.journal_batch_issue(status))
+  }
+}
+
+///|
 fn Database::bind_original_journal_batch(
   self : Database,
   parameter : Int32,
@@ -72,7 +107,7 @@ fn Database::bind_original_journal_batch(
   if code == 0 {
     Ok(())
   } else {
-    Err(operation_issue(self, code))
+    Err(self.journal_batch_issue(code))
   }
 }
 
@@ -120,13 +155,7 @@ fn Database::collect_original_journal_batch(
   @batch.collect(
     targets,
     maximum,
-    () => {
-      match journal_batch_step_ffi(self) {
-        0 => Ok(true)
-        1 => Ok(false)
-        code => Err(operation_issue(self, code))
-      }
-    },
+    () => self.journal_batch_next(),
     column => Some(journal_batch_field_ffi(self, column)),
     () => Some(journal_batch_body_ffi(self)),
     message => Physical(message),
@@ -189,13 +218,13 @@ pub fn Database::read_original_journal_batch(
       maximum,
     )
     if setup != 0 {
-      return Err(operation_issue(self, setup))
+      return Err(self.journal_batch_issue(setup))
     }
     let result = self.collect_original_journal_batch(targets, guards, maximum)
     let finalized = journal_batch_finish_ffi(self)
     match result {
       Err(_) => result
-      Ok(_) if finalized != 0 => Err(operation_issue(self, finalized))
+      Ok(_) if finalized != 0 => Err(self.journal_batch_issue(finalized))
       Ok(_) => result
     }
   })

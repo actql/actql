@@ -40,6 +40,7 @@ const char *actql_native_observed_component_member_path(
   actql_native_observed_component_member *member);
 const char *actql_native_observed_component_member_source(
   actql_native_observed_component_member *member);
+/* Declared SHA-256 from the admitted Runtime manifest. */
 const char *actql_native_observed_component_member_sha256(
   actql_native_observed_component_member *member);
 const char *actql_native_observed_component_member_manifest_sha256(
@@ -109,7 +110,7 @@ const char *actql_native_command_platform_scratch_directory(
   actql_native_command_platform_original *original);
 
 /* Before dlopen, including all module initializers. The same Runtime has
- * already observed and hashed this member through its retained Root/Reader.
+ * already observed this member through its retained Root.
  * The implementation checks that actual member again through its filesystem
  * owner, together with the entry/installation/generation/recipe association.
  * Refusal creates no load permission. A consumed attempt cannot be replaced;
