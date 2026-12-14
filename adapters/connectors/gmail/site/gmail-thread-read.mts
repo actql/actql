@@ -23,20 +23,13 @@ type Provider = Readonly<{
     pageSize: number, idBytes: number, tokenBytes: number, messages: number, labels: number,
     headers: number, headerUnits: number, commentDepth: number, valueNodes: number,
     valueTextBytes: number, pages: number, threads: number): unknown;
-  gmailNextThreadRequest(control: unknown): unknown;
-  gmailThreadRequestJson(request: unknown): string;
+  gmailDriveThreadSequence(control: unknown, mailbox: string, names: readonly string[], pageSize: number,
+    maxRequests: number, maxTargetBytes: number, maxRowsWireBytes: number, maxRowsWireNodes: number,
+    maxRowsWireDepth: number, ports: ThreadDrivePorts): Promise<ThreadDriveOutcome>;
   gmailThreadRequestMatches(control: unknown, request: unknown): boolean;
-  gmailAcceptThreadList(control: unknown, request: unknown, body: Buffer): unknown;
-  gmailAcceptThread(control: unknown, request: unknown, body: Buffer): unknown;
-  gmailThreadProjectionMatchesRequest(thread: unknown, request: unknown): boolean;
-  gmailThreadReadCompleted(control: unknown): boolean;
   gmailCloseThreadRead(control: unknown): unknown;
-  gmailThreadRowsWire(thread: unknown, columns: readonly string[], bytes: number, nodes: number, depth: number): unknown;
   gmailThreadColumnNames(): readonly string[];
 }>;
-type Fields = Readonly<{mailbox: string; ordinal: number}> & (
-  Readonly<{isList: true; pageToken: string | null}> | Readonly<{isList: false; threadId: string}>
-);
 type Operation = typeof GMAIL_THREAD_LIST_OPERATION | typeof GMAIL_THREAD_GET_OPERATION;
 type PageOptions = Readonly<{moon: Provider; mailbox: string; limits: Limits}>;
 type ReaderOptions = PageOptions & Readonly<{
@@ -52,7 +45,7 @@ type ReaderOptions = PageOptions & Readonly<{
 type CallbackPorts = Required<Pick<ReaderOptions, 'authorizationFor' | 'current' | 'chargeResponse' |
   'consumeObservation' | 'consumePage' | 'callResource'>>;
 type Projected = {page: unknown} | {thread: unknown; rows: unknown};
-type ChildInput = Readonly<{operation: Operation; prepare(): Readonly<{
+type ChildInput = Readonly<{operation: Operation; index: number; prepare(): Readonly<{
   original: unknown;
   request: Readonly<{method: string; path: string; query: string[][]; headers: string[][]; responseHeaders: readonly string[]}>;
   project(response: Response): Projected;
@@ -62,6 +55,15 @@ type SequenceContext = Readonly<{
   readChild(input: ChildInput): PromiseLike<Projected>;
   consumeObservation(): unknown; consumePage(rows: unknown): unknown;
 }>;
+type ThreadDrivePorts = Readonly<{
+  projectNext<T>(next: () => T): T;
+  targetBytes(path: string, query: string[][]): number;
+  readChild: SequenceContext['readChild'];
+  consumeObservation: SequenceContext['consumeObservation'];
+  consumePage: SequenceContext['consumePage'];
+  accepted: typeof acceptedCredentialResponse;
+}>;
+type ThreadDriveOutcome = Readonly<{ok: true} | {ok: false; cause: unknown}>;
 type Exchange = {originalRequest: unknown; authorization: Authorization; operation: Operation;
   path: string; query: readonly (readonly string[])[]; response?: Response; charge?: unknown; thread?: unknown};
 type Prepared = ReturnType<typeof prepareRead> & {signal: AbortSignal};
@@ -70,13 +72,9 @@ type ReaderState = {prepared: Prepared; stop: AbortController; phase: ReaderPhas
 
 export const GMAIL_THREAD_LIST_OPERATION = 'gmail:threads:list';
 export const GMAIL_THREAD_GET_OPERATION = 'gmail:threads:get';
-const providerNames = ['gmailPrepareThreadRead', 'gmailNextThreadRequest', 'gmailThreadRequestJson',
-  'gmailThreadRequestMatches', 'gmailAcceptThreadList', 'gmailAcceptThread',
-  'gmailThreadProjectionMatchesRequest', 'gmailThreadReadCompleted', 'gmailCloseThreadRead',
-  'gmailThreadRowsWire', 'gmailThreadColumnNames'] as const;
+const providerNames = ['gmailPrepareThreadRead', 'gmailDriveThreadSequence', 'gmailThreadRequestMatches',
+  'gmailCloseThreadRead', 'gmailThreadColumnNames'] as const;
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
-const component = (value: string) => encodeURIComponent(value).replace(/[!'()*]/gu, char =>
-  `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 const readers = new WeakMap<object, ReaderState>();
 
 export class GmailThreadReadFailure extends Error {
@@ -126,8 +124,7 @@ function prepareRead(options: ReaderOptions) {
       selected.some(name => typeof name !== 'string' || !columns.includes(name))) fail('InvalidGmailThreadRead');
   // The original RowRun admits the complete declared row (including key
   // evidence). Query projection does not remove Source validation inputs.
-  return Object.freeze({provider, context, mailbox, names: columns, signal,
-    basePath: `/gmail/v1/users/${component(mailbox)}/threads`});
+  return Object.freeze({provider, context, mailbox, names: columns, signal});
 }
 
 // One list/get protocol for both the explicit Credential caller and the
@@ -140,7 +137,12 @@ export function prepareGmailThreadReadSequence({moon, mailbox, names, limits}: P
   let provider = Object.freeze(Object.fromEntries(providerNames.map(name => {
     const field = Object.getOwnPropertyDescriptor(moon ?? {}, name);
     if (!field || !Object.hasOwn(field, 'value') || typeof field.value !== 'function') fail('InvalidGmailThreadRead');
-    return [name, (...args: unknown[]) => applySynchronousProjection(field.value, moon, args)];
+    const method = field.value;
+    // The async driver awaits its borrows. Each synchronous next enters the
+    // original Reader projection fence separately.
+    return [name, name === 'gmailDriveThreadSequence'
+      ? (...args: unknown[]) => Reflect.apply(method, moon, args)
+      : (...args: unknown[]) => applySynchronousProjection(method, moon, args)];
   }))) as unknown as Provider | undefined;
   const bound = Object.freeze({...limits});
   if (!gmailThreadReaderLimitsValid(bound) || typeof mailbox !== 'string' ||
@@ -148,7 +150,6 @@ export function prepareGmailThreadReadSequence({moon, mailbox, names, limits}: P
       /[\s\u0000-\u001f\u007f]/u.test(mailbox) || Buffer.byteLength(mailbox) > bound.maxMailboxBytes) {
     fail('InvalidGmailThreadRead');
   }
-  const basePath = `/gmail/v1/users/${component(mailbox)}/threads`;
   let started = false, pending = false, retired = false, control: unknown;
   return Object.freeze({async read(context: SequenceContext) {
     if (started || retired) fail('GmailThreadReaderAlreadyStarted');
@@ -164,47 +165,16 @@ export function prepareGmailThreadReadSequence({moon, mailbox, names, limits}: P
           bound.maxMessages, bound.maxLabels, bound.maxHeaders, bound.maxHeaderUnits,
           bound.maxCommentDepth, bound.maxValueNodes, bound.maxValueTextBytes, bound.maxPages, bound.maxThreads));
       }, undefined, []);
-      for (let index = 0; index <= bound.maxPages + bound.maxThreads; index++) {
-        const selected = context.project(() => {
-          const next = checked(provider!.gmailNextThreadRequest(control)) as readonly unknown[];
-          if (next.length === 0) {
-            if (!provider!.gmailThreadReadCompleted(control)) fail('IncompleteGmailThreadRead');
-            return undefined;
-          }
-          if (next.length !== 1 || !provider!.gmailThreadRequestMatches(control, next[0])) fail('ForeignGmailThreadRequest');
-          const original = next[0], fields = JSON.parse(provider!.gmailThreadRequestJson(original)) as Fields;
-          if (fields.mailbox !== mailbox || fields.ordinal !== index) fail('ForeignGmailThreadRequest');
-          return {original, fields};
-        }, undefined, []);
-        if (selected === undefined) return;
-        const {original, fields} = selected;
-        const operation = fields.isList ? GMAIL_THREAD_LIST_OPERATION : GMAIL_THREAD_GET_OPERATION;
-        const value = await context.readChild({operation, prepare() {
-          const path = fields.isList ? basePath : `${basePath}/${component(fields.threadId)}`;
-          const query = fields.isList
-            ? [['maxResults', String(bound.pageSize)], ['fields', 'threads(id,snippet,historyId),nextPageToken,resultSizeEstimate']]
-            : [['format', 'metadata'], ['metadataHeaders', 'Subject'], ['metadataHeaders', 'Date'],
-              ['fields', 'id,messages(id,threadId,labelIds,internalDate,payload(headers(name,value)))']];
-          if (fields.isList && fields.pageToken !== null) query.push(['pageToken', fields.pageToken]);
-          if (Buffer.byteLength(requestTarget(path, query)) > bound.maxTargetBytes) fail('GmailThreadTargetLimit');
-          return {original, request: {method:'GET', path, query, headers:[['accept','application/json']], responseHeaders:[]},
-            project(response) {
-              if (!provider!.gmailThreadRequestMatches(control, original)) fail('ForeignGmailThreadRequest');
-              if (!acceptedCredentialResponse(response)) fail('GmailThreadReadRejected');
-              if (fields.isList) return {page: checked(provider!.gmailAcceptThreadList(control, original, response.body))};
-              const thread = checked(provider!.gmailAcceptThread(control, original, response.body));
-              if (!provider!.gmailThreadProjectionMatchesRequest(thread, original)) fail('ForeignGmailThreadProjection');
-              const rows: unknown = JSON.parse(checked(provider!.gmailThreadRowsWire(thread, names!,
-                bound.maxRowsWireBytes, bound.maxRowsWireNodes, bound.maxRowsWireDepth)) as string);
-              return {thread, rows};
-            }};
-        }});
-        if (fields.isList) await context.consumeObservation();
-        else await context.consumePage((value as {rows: unknown}).rows);
-        // Consume each actual charge before the next nominal request, not
-        // merely before sending it. No retry or early next occurs.
-      }
-      fail('GmailThreadRequestLimit');
+      const result = await provider!.gmailDriveThreadSequence(control, mailbox, names!, bound.pageSize, bound.maxPages + bound.maxThreads,
+        bound.maxTargetBytes, bound.maxRowsWireBytes, bound.maxRowsWireNodes, bound.maxRowsWireDepth, {
+          projectNext: next => context.project(next, undefined, []),
+          targetBytes: (path, query) => Buffer.byteLength(requestTarget(path, query)),
+          readChild: child => context.readChild(child),
+          consumeObservation: () => context.consumeObservation(),
+          consumePage: rows => context.consumePage(rows),
+          accepted: acceptedCredentialResponse,
+        });
+      if (!result.ok) throw result.cause;
     } finally {pending = false;}
   },retire() {
     if (pending) return false;
@@ -237,14 +207,10 @@ async function executeRead(prepared: Prepared, received: (response: Response) =>
     await verify(GMAIL_THREAD_LIST_OPERATION);
     await sequence.read({project:(method,receiver,args) => Reflect.apply(method,receiver,args),
       async readChild(input) {
-        if (lastCharge !== undefined) {
-          await context.callbacks.consumeObservation(lastCharge);lastCharge = undefined;
-        }
         await verify(input.operation);
         const selected = input.prepare(), originalRequest = selected.original;
-        const fields = JSON.parse(provider.gmailThreadRequestJson(originalRequest)) as Fields;
         const authorization = ownInvocationAuthorization(await context.callbacks.authorizationFor(
-          Object.freeze({operation:input.operation,index:fields.ordinal,originalRequest}))) as Authorization & {scope: Scope};
+          Object.freeze({operation:input.operation,index:input.index,originalRequest}))) as Authorization & {scope: Scope};
         if (authorization.scope.operation !== input.operation ||
             !invocationBindingsMatch(authorization.scope,context.scope)) fail('ForeignGmailThreadAuthorization');
         await verify(input.operation);
@@ -261,7 +227,7 @@ async function executeRead(prepared: Prepared, received: (response: Response) =>
         if(response.body.byteLength>bound.maxTotalResponseBytes-totalBytes)fail('GmailThreadResponseLimit');
         totalBytes+=response.body.byteLength;
         const projected=selected.project(response);Object.assign(exchange,projected);
-        if(fields.isList)pageCount++;
+        if(input.operation === GMAIL_THREAD_LIST_OPERATION)pageCount++;
         await verify(input.operation);return projected;
       },async consumeObservation() {
         await context.callbacks.consumeObservation(lastCharge);lastCharge=undefined;

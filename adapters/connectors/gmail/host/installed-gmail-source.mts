@@ -187,9 +187,7 @@ export async function loadInstalledGmailSource(profile: unknown,{root,principalI
   if(typeof capacityPort!=='function')fail('InstalledSourceReaderRuntimeUnavailable');
   const originalProvider=provider;
   provider=Object.freeze(Object.fromEntries(['gmailThreadSchemaWire','gmailThreadRelationFactsWire','gmailThreadColumnNames',
-    'gmailPrepareThreadRead','gmailNextThreadRequest','gmailThreadRequestJson','gmailThreadRequestMatches',
-    'gmailAcceptThreadList','gmailAcceptThread','gmailThreadProjectionMatchesRequest','gmailThreadReadCompleted',
-    'gmailCloseThreadRead','gmailThreadRowsWire'].map(name=>{
+    'gmailPrepareThreadRead','gmailDriveThreadSequence','gmailThreadRequestMatches','gmailCloseThreadRead'].map(name=>{
       const field=Object.getOwnPropertyDescriptor(originalProvider!,name);
       if(!field||!Object.hasOwn(field,'value')||typeof field.value!=='function')fail('InstalledGmailProviderUnavailable');
       return[name,(...args: unknown[])=>Reflect.apply(field.value,originalProvider,args)];
