@@ -76,10 +76,47 @@ pub fn strategy_managed_exclusions(
 }
 
 ///|
+pub fn strategy_managed_registration_key(
+  revision : StrategyRevision,
+  task : Int32,
+) -> String? {
+  strategy_registration(revision, task).map(
+    @connector.capability_registration_selection_key,
+  )
+}
+
+///|
 /// Observes the original started attempt even after its execution closes.
 pub fn captured_managed_task_strategy(
   run : CapturedDAG,
   task : Int32,
 ) -> StrategyRevision? {
   run.managed_strategy_revisions.get(task).bind(value => value)
+}
+
+///|
+/// An existing Run owner installs its Journal write before issuing work.
+/// Installation grants no task activation or resource backing.
+pub fn install_managed_strategy_recorder(
+  run : CapturedDAG,
+  record : (CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue],
+) -> Result[Unit, RunIssue] {
+  if run.stopped ||
+    run.running is Some(_) ||
+    run.record_managed_strategy is Some(_) ||
+    run.managed_strategy_revisions.any(revision => revision is Some(_)) {
+    return Err(NotReady)
+  }
+  run.record_managed_strategy = Some(record)
+  Ok(())
+}
+
+///|
+pub fn managed_strategy_recording_refused() -> RunIssue {
+  Implementation(ManagedStrategyRecordingRefused)
+}
+
+///|
+priv suberror ManagedStrategyRecordingIssue {
+  ManagedStrategyRecordingRefused
 }

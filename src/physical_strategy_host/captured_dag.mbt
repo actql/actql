@@ -43,6 +43,10 @@ struct CapturedDAG {
   mut managed_identity_policy_sealed : Bool
   managed_selections : Array[@connector.CapabilityRegistration?]
   managed_strategy_revisions : Array[StrategyRevision?]
+  mut record_managed_strategy : ((CapturedDAG, Int32, StrategyRevision) -> Result[
+    Unit,
+    RunIssue,
+  ])?
   mut activation_required : Bool
   mut activation : CapturedTaskActivation
 }
@@ -1199,6 +1203,7 @@ fn open_checked_dag(
     managed_identity_policy_sealed: false,
     managed_selections: Array::make(count, None),
     managed_strategy_revisions: Array::make(count, None),
+    record_managed_strategy: None,
     activation_required: false,
     activation: Unarmed,
   }

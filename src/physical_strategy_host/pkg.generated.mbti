@@ -764,7 +764,11 @@ pub fn host_task_success_action_code(HostTaskSuccessAction) -> Int32
 
 pub fn host_task_success_site_operation_settled(HostTaskSuccessProgress) -> Bool
 
+pub fn install_managed_strategy_recorder(CapturedDAG, (CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue]) -> Result[Unit, RunIssue]
+
 pub fn managed_failure_runtime_action_code(ManagedFailureRuntimeAction) -> Int32
+
+pub fn managed_strategy_recording_refused() -> RunIssue
 
 pub fn managed_transfer_destination_admitted(ManagedTransferDestinationFacts, Int64, Int64) -> Bool
 
@@ -1143,6 +1147,8 @@ pub fn strategy_history_at(CapturedDAG, Int32) -> StrategyRevision?
 pub fn strategy_history_count(CapturedDAG) -> Int32
 
 pub fn strategy_managed_exclusions(StrategyRevision) -> Array[ManagedStrategyExclusion]
+
+pub fn strategy_managed_registration_key(StrategyRevision, Int32) -> String?
 
 pub fn strategy_offline_policy_position(StrategyChoiceSet) -> Result[Int32?, SearchIssue]
 

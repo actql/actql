@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {access, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {Server} from 'node:https';
@@ -123,6 +123,60 @@ test('signed Local wait distinguishes a pending Run from published success', {ti
   assert.equal(physicalStarts, 1);
 });
 
+test('Local confirms a lost execution attempt reply and completes the same Run', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-execution-attempt-commit-'));
+  const namespace = 'client_run_execution_decisions';
+  const execute = DatabaseSync.prototype.exec;
+  const write = StatementSync.prototype.run;
+  const point = StatementSync.prototype.get;
+  let key: string | undefined, pending = false, completed = false;
+  let writes = 0, lostReplies = 0, exactReads = 0;
+  const bindings = (args: unknown[]): unknown[] => args[0] !== null && typeof args[0] === 'object'
+    ? Object.values(args[0]) : args;
+  StatementSync.prototype.run = function(this: StatementSync, ...args: unknown[]) {
+    const result = Reflect.apply(write, this, args);
+    const operands = bindings(args);
+    if (operands[0] === namespace && typeof operands[1] === 'string' && /INSERT/iu.test(this.sourceSQL)) {
+      key = operands[1];
+      pending = true;
+      writes++;
+    }
+    return result;
+  };
+  StatementSync.prototype.get = function(this: StatementSync, ...args: unknown[]) {
+    const operands = bindings(args);
+    if (lostReplies > 0 && operands[0] === namespace && operands[1] === key &&
+        operands.some(value => value instanceof Uint8Array)) exactReads++;
+    return Reflect.apply(point, this, args);
+  };
+  DatabaseSync.prototype.exec = function(this: DatabaseSync, sql: string) {
+    const result = Reflect.apply(execute, this, [sql]);
+    if (pending && /^COMMIT\s*;?$/iu.test(sql.trim())) {
+      pending = false;
+      lostReplies++;
+      throw new Error('Lost acknowledgement after the attempt was written');
+    }
+    return result;
+  };
+  t.after(async () => {
+    DatabaseSync.prototype.exec = execute;
+    StatementSync.prototype.run = write;
+    StatementSync.prototype.get = point;
+    if (completed) await rm(directory, {recursive: true, force: true});
+    else t.diagnostic(`Failure custody retained at ${directory}`);
+  });
+  const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+  try {
+    const run = await client.startSource(runSql, {format: 'sql',
+      submissionRef: client.newSubmission({nonce: 'lost-execution-attempt-reply'})});
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    assert.deepEqual({writes, lostReplies, exactReads}, {writes: 1, lostReplies: 1, exactReads: 1});
+    assert.deepEqual(await run.result('main').all(), expectedRows);
+    assert.equal((await run.explain()).execution_attempts?.length, 1);
+  } finally {await client.close();}
+  completed = true;
+});
+
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: compiler Plan and original Run Inspect are read-only`, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-interactive-read-public-'));
@@ -220,6 +274,19 @@ for (const entrance of ['local', 'https']) {
     assert.deepEqual(await run.plan(), originalPlan);
     const attached = await client.attach(run.ref);
     assert.deepEqual(await attached.plan(), originalPlan);
+    const savedExplanation = await run.explain();
+    assert.deepEqual(savedExplanation.run_ref, run.ref);
+    const attempts = savedExplanation.execution_attempts;
+    assert.ok(attempts && attempts.length > 0);
+    const originalSteps = new Set(originalPlan.plan_view.logical_map.steps.map(value => value.step_id));
+    assert.ok(attempts.some(attempt => attempt.logical_step_ids.some(id => originalSteps.has(id))));
+    for (const attempt of attempts) {
+      assert.equal(attempt.site, 'local');
+      assert.equal(attempt.candidates.filter(value => value.state === 'selected').length, 1);
+      assert.ok(attempt.quantities.some(value => value.name === 'memory_reserved' && value.kind === 'bound'));
+      assert.ok(attempt.quantities.some(value => value.name === 'temporary_disk_peak' && value.kind === 'estimate'));
+    }
+    assert.deepEqual((await attached.explain()).execution_attempts, attempts);
     const planBytes = Buffer.byteLength(JSON.stringify(originalPlan));
     assert.deepEqual(await attached.plan({maxWireBytes: planBytes}), originalPlan);
     await assert.rejects(attached.plan({maxWireBytes: planBytes - 1}));

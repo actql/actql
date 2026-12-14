@@ -160,7 +160,7 @@ test "retained explanation emits execution attempts linked to its own logical St
     "run_explanation_view", wire, 1000000, 100000, 100,
   ).unwrap()
   let explanation = @canonical.object_field(response, "explanation").unwrap()
-  let attempts = @canonical.object_field(explanation, "execution_attempts").unwrap()
+  let attempts = @canonical.object_field(response, "execution_attempts").unwrap()
   assert_eq(
     @canonical.stringify_value(attempts, 1024, 128, 16),
     "[" + attempt_wire + "]",

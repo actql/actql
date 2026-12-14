@@ -134,6 +134,7 @@ fn open_native_client_local_values_work(
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requirements~ : @local.ClientLocalRequirements? = None,
   managed~ : @local.ClientInstalledManagedRun? = None,
+  decision_store~ : @publication_store.Store? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     @local.LocalValuesExecutionIssue,
@@ -285,6 +286,11 @@ fn open_native_client_local_values_work(
     Ok(value) => value
     Err(issue) =>
       return Err(values_unstarted_failure(run, original_access, issue))
+  }
+  if (original_access, decision_store) is (Some(access), Some(store)) &&
+    store.uses_combined_publication() &&
+    !access.install_execution_decision_recorder(run, definition, store) {
+    return Err(values_unstarted_failure(run, original_access, Configuration))
   }
   let execution = match
     @local.execute_source_free_local_tasks_guarded(

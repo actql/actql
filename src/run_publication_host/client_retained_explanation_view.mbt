@@ -119,28 +119,23 @@ pub fn retained_client_run_explanation_view(
       }
   }
   if !execution_decisions.is_empty() {
-    guard facts is Some(original) &&
-      retained_explanation_decisions_match(
-        original, definition_cid, execution_decisions,
-      ) else {
+    guard retained_explanation_decisions_match(
+      facts, definition_cid, execution_decisions,
+    ) else {
       return Err(ForeignOriginal)
     }
   }
   let wire = try {
     let w = @encode.writer(max_bytes, max_nodes, max_depth)
     @encode.begin_object(w)
+    if !execution_decisions.is_empty() {
+      @encode.key(w, "execution_attempts")
+      emit_client_run_execution_attempts(w, execution_decisions)
+    }
     @encode.key(w, "explanation")
     @encode.begin_object(w)
     match facts {
       Some(value) => {
-        if !execution_decisions.is_empty() {
-          @encode.key(w, "execution_attempts")
-          @encode.begin_array(w)
-          for decision in execution_decisions {
-            @canonical.emit_value(decision.value, w)
-          }
-          @encode.end_array(w)
-        }
         @encode.key(w, "facts")
         @canonical.emit_value(value, w)
         @encode.key(w, "state")
@@ -181,20 +176,22 @@ pub fn retained_client_run_explanation_view(
 
 ///|
 fn retained_explanation_decisions_match(
-  facts : @canonical.CanonicalValue,
+  facts : @canonical.CanonicalValue?,
   definition_cid : String,
   decisions : Array[ClientRunExecutionDecision],
 ) -> Bool {
-  guard @canonical.object_field(facts, "steps") is Some(Array(steps)) else {
-    return false
-  }
   let step_ids : Set[String] = Set([])
-  for index in 0..<@canonical.array_count(steps) {
-    let step = @canonical.array_at(steps, index).unwrap()
-    guard retained_explanation_text(step, "step_id") is Some(id) else {
+  if facts is Some(original) {
+    guard @canonical.object_field(original, "steps") is Some(Array(steps)) else {
       return false
     }
-    step_ids.insert(id)
+    for index in 0..<@canonical.array_count(steps) {
+      let step = @canonical.array_at(steps, index).unwrap()
+      guard retained_explanation_text(step, "step_id") is Some(id) else {
+        return false
+      }
+      step_ids.insert(id)
+    }
   }
   let attempts : Set[(Int32, Int32)] = Set([])
   for decision in decisions {
@@ -208,7 +205,7 @@ fn retained_explanation_decisions_match(
     attempts.insert(point)
     for index in 0..<@canonical.array_count(logical_steps) {
       guard @canonical.array_at(logical_steps, index) is Some(String(id)) &&
-        step_ids.contains(id) else {
+        (facts is None || step_ids.contains(id)) else {
         return false
       }
     }

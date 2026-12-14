@@ -4988,6 +4988,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         : bindInstalledLogicalObservationAuthorization(hostConnection, readAuthorization.runImmediate),
       sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
       preparationCustody: localPreparationCustody, retainedRelationOutput,
+      bindExecutionDecisions(run, ref, owner, assertCurrent) {
+        const runtime = moon as typeof moon & Readonly<{
+          clientInstallNodeExecutionDecisionRecorder(run: object, journal: typeof local.journal.scopedFacts,
+            namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, policy: unknown,
+            body: ReturnType<typeof owner.debugFunding>['body'], submission: ReturnType<typeof owner.debugFunding>['submission'],
+            runBody: ReturnType<typeof owner.debugFunding>['run'], construction: ReturnType<typeof owner.debugFunding>['construction'],
+            nested: ReturnType<typeof owner.debugFunding>['nested'], current: () => void,
+            maxBytes: number, maxNodes: number, maxDepth: number): boolean;
+        }>;
+        const fund = owner.debugFunding();
+        local.journal.withPublisherInstallation(moon, (_, policy) => {
+          if (policy === undefined || runtime.clientInstallNodeExecutionDecisionRecorder(
+            run, local.journal.scopedFacts, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
+            policy.original, fund.body, fund.submission, fund.run, fund.construction, fund.nested, assertCurrent,
+            localContractLimits.maxWireBytes, localContractLimits.maxNodes, localContractLimits.maxDepth) !== true) {
+            throw clientOperationError('RunExecutionDecisionUnavailable');
+          }
+        });
+      },
       assertInstalledModelPreflight: prepared => assertInstalledModelPreflight(inferSelections.get(prepared as object)),
       runInfer: runValuesInfer,
       prepareModelContentLedger: facts => installedContent().prepareAcquiredLedger(
@@ -6663,7 +6682,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (policy === undefined) throw clientOperationError('RunObservationAccessDenied');
           const evidence = moon.clientNewNodeJournalPointSelection();
           const original = readExplanation(ref, rows, () => true,
-            bindNodeJournalReadFunding(workspace, request), policy, evidence, context);
+            bindNodeJournalReadFunding(workspace, request), policy, evidence, context,
+            request.maxWireBytes, request.maxNodes, request.maxDepth);
           return original === undefined ? undefined : {original, evidence};
         }));
       return installClientRunExplanation({context, readWorkspace: workspace, authorize: readConnection,
@@ -6673,11 +6693,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const selected = select(ref, request);
           if (selected === undefined) return undefined;
           const {definitionWire, compiledPlanWire = '', planViewWire = '', factsWire = '', contextWire = '',
-            invocationTemplateWire = ''} = selected.original;
+            invocationTemplateWire = '', executionAttemptsWire = ''} = selected.original;
           const contextBytes = Buffer.byteLength(contextWire), invocationTemplateBytes = Buffer.byteLength(invocationTemplateWire);
           return {...selected, storedBytes: (contextBytes > 0 ? 206 : 142) + Buffer.byteLength(definitionWire) +
             Buffer.byteLength(compiledPlanWire) + Buffer.byteLength(planViewWire) + Buffer.byteLength(factsWire) +
-            contextBytes + invocationTemplateBytes, contextBytes, invocationTemplateBytes};
+            contextBytes + invocationTemplateBytes + Buffer.byteLength(executionAttemptsWire), contextBytes, invocationTemplateBytes};
         },
         lookupOriginal: (_ref, {original}) => original,
         recheckOriginal(ref, extent, request) {

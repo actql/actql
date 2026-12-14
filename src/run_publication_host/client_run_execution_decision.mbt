@@ -129,13 +129,32 @@ pub fn read_client_run_execution_decision(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientRunExecutionDecision, ClientRunExecutionDecisionIssue] {
+  decode_client_run_execution_decision_record(
+    parent.original.request,
+    parent.original.definition,
+    row,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+fn decode_client_run_execution_decision_record(
+  request : ClientRequestIdentity,
+  original_definition : @publication.PublicationContract,
+  row : ClientJournalPhysicalRow,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientRunExecutionDecision, ClientRunExecutionDecisionIssue] {
   if row.body.length() > max_bytes {
     return Err(CapacityExceeded)
   }
   guard row.revision == 0L else { return Err(InvalidOriginal) }
   let body = @utf8.decode(row.body) catch { _ => return Err(InvalidOriginal) }
   let definition_cid = @publication.publication_contract_identity(
-    parent.original.definition,
+    original_definition,
   )
   guard body.split("\n").to_array() is [digest, definition, wire] &&
     digest.length() == 64 &&
@@ -158,11 +177,122 @@ pub fn read_client_run_execution_decision(
   }
   guard row.key ==
     client_run_execution_decision_point(
-      parent.original.request,
+      request,
       decision.task,
       decision.attempt,
     ).key else {
     return Err(ForeignOriginal)
   }
   Ok(decision)
+}
+
+///|
+pub(all) enum ClientRunExecutionDecisionReadIssue[E] {
+  Observation(E)
+  InvalidDecision(ClientRunExecutionDecisionIssue)
+}
+
+///|
+/// A single authorized Journal snapshot supplies the headers and exact bodies.
+/// Once the key leaves this Run's prefix, its body is never acquired. The
+/// existing observation budgets cap aggregate retained bytes and output nodes.
+pub fn[E] read_client_run_execution_attempts(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  next : (String, String) -> Result[ClientJournalPhysicalHeader?, E],
+  read : (ClientJournalPhysicalKey, Int64) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
+) -> Result[
+  Array[ClientRunExecutionDecision],
+  ClientRunExecutionDecisionReadIssue[E],
+] {
+  let namespace_name = CLIENT_RUN_EXECUTION_DECISION_NAMESPACE
+  let prefix = client_request_scope_cid(request) + ":"
+  let mut after = prefix
+  let mut remaining = max_bytes.to_int64()
+  let decisions : Array[ClientRunExecutionDecision] = []
+  while true {
+    let header = match next(namespace_name, after) {
+      Ok(None) => break
+      Ok(Some(value)) => value
+      Err(issue) => return Err(Observation(issue))
+    }
+    if header.key[:].lexical_compare(after[:]) <= 0 {
+      return Err(InvalidDecision(InvalidOriginal))
+    }
+    if !header.key.has_prefix(prefix) {
+      break
+    }
+    if header.body_bytes <= 0L || header.body_bytes > remaining {
+      return Err(InvalidDecision(CapacityExceeded))
+    }
+    let row = match
+      read({ namespace_name, key: header.key, }, header.body_bytes) {
+      Ok(Some(value)) if value.key == header.key &&
+        value.revision == header.revision &&
+        value.body.length().to_int64() == header.body_bytes => value
+      Ok(_) => return Err(InvalidDecision(InvalidOriginal))
+      Err(issue) => return Err(Observation(issue))
+    }
+    match
+      decode_client_run_execution_decision_record(
+        request,
+        definition,
+        row,
+        remaining.to_int(),
+        max_nodes,
+        max_depth,
+      ) {
+      Ok(decision) => decisions.push(decision)
+      Err(issue) => return Err(InvalidDecision(issue))
+    }
+    remaining -= header.body_bytes
+    after = header.key
+  }
+  decisions.sort_by((left, right) => {
+    let comparison = left.task.compare(right.task)
+    if comparison != 0 {
+      comparison
+    } else {
+      left.attempt.compare(right.attempt)
+    }
+  })
+  Ok(decisions)
+}
+
+///|
+pub fn emit_client_run_execution_attempts(
+  writer : @encode.Writer,
+  decisions : Array[ClientRunExecutionDecision],
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_array(writer)
+  for decision in decisions {
+    @canonical.emit_value(decision.value, writer)
+  }
+  @encode.end_array(writer)
+}
+
+///|
+pub fn client_run_execution_attempts_wire(
+  decisions : Array[ClientRunExecutionDecision],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String?, ClientRunExecutionDecisionIssue] {
+  if decisions.is_empty() {
+    return Ok(None)
+  }
+  try {
+    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+    emit_client_run_execution_attempts(writer, decisions)
+    Ok(Some(@encode.finish(writer)))
+  } catch {
+    @encode.OutputLimit => Err(CapacityExceeded)
+    _ => Err(InvalidOriginal)
+  }
 }

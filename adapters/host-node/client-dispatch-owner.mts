@@ -948,6 +948,8 @@ type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection'
   'assertInstalledModelPreflight'> &
   Readonly<{store: object; runInfer?: RunInfer<object>; prepareOrdinaryAcquiredContentLedger?: PrepareLedger;
     prepareModelContentLedger?: PrepareLedger;
+    bindExecutionDecisions?(run: object, ref: Ref, values: NonNullable<Held['valuesDispatch']>,
+      assertCurrent: () => void): void;
     combinedDebug?: {
       prepare(values: NonNullable<Held['valuesDispatch']>,
         ...args: Parameters<NonNullable<ReturnType<typeof installNodeRelationSampleDebugEntry>>>): Entry['debugControl'];
@@ -2271,6 +2273,15 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         await settleCleanup(entry);
         await finishRun(entry);
         return;
+      }
+      const valuesOwner = held!.valuesDispatch;
+      if (valuesOwner !== undefined && 'bindExecutionDecisions' in options && options.bindExecutionDecisions !== undefined) {
+        options.bindExecutionDecisions(moon.strategyHostRun(setup!) as object, accepted!.ref, valuesOwner, () => {
+          entry.abort.signal.throwIfAborted();
+          if (hostConnection({principalId: actual, connection, ref: accepted!.ref}) !== true) {
+            throw new Error('RunExecutionDecisionUnavailable');
+          }
+        });
       }
       const published = await runPublished(setup!,
         {store, plan: held!.plan},

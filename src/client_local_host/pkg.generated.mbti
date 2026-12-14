@@ -1581,7 +1581,7 @@ pub fn read_installed_logical_observation(ClientLogicalObservation, @physical_st
 
 pub fn[I] read_request_explanation_context(ClientRequestPreparation[I], I, String, String?, String?, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, ClientRequestExplanationReadIssue]
 
-pub fn[I] read_request_explanation_view(ClientRequestPreparation[I], I, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, ClientRequestExplanationReadIssue]
+pub fn[I] read_request_explanation_view(ClientRequestPreparation[I], I, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32, execution_decisions? : Array[@run_publication_host.ClientRunExecutionDecision]) -> Result[String, ClientRequestExplanationReadIssue]
 
 pub fn readmit_installed_relation_sample_profile_wires(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, ClientLogicalObservation, String, String, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[ClientCheckedRelationSampleProfile, InstalledRelationSampleProfileIssue]
 

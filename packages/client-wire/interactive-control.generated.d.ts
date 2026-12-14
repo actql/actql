@@ -1848,6 +1848,41 @@ export type WireRunPlanView = Readonly<{
         }>;
         "entry_breakpoint_profile"?: "all_operations";
     }>;
+    "execution_attempts"?: readonly (Readonly<{
+        "task": number;
+        "attempt": number;
+        "strategy_revision": number;
+        "logical_step_ids": readonly (string)[];
+        "site": "local";
+        "candidates": readonly (Readonly<{
+            "registration": string;
+            "state": "candidate" | "selected";
+        }> | Readonly<{
+            "registration": string;
+            "state": "excluded";
+            "reason": "not_installed" | "unsupported" | "fixed_registration" | "site_not_allowed";
+        }>)[];
+        "quantities": readonly (Readonly<{
+            "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+            "kind": "estimate" | "bound" | "actual";
+            "unit": "bytes";
+            "state": "known";
+            "value": string;
+            "basis": "catalog_statistics" | "observed_input" | "operator_model" | "admitted_capacity" | "runtime_measurement";
+        }> | Readonly<{
+            "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+            "kind": "estimate" | "bound" | "actual";
+            "unit": "bytes";
+            "state": "unknown";
+            "reason": "not_observed" | "insufficient_statistics";
+        }> | Readonly<{
+            "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+            "kind": "estimate" | "bound" | "actual";
+            "unit": "bytes";
+            "state": "unavailable";
+            "reason": "not_disclosed";
+        }>)[];
+    }>)[];
 }>;
 export type WireEffectfulStaticPlanView = Readonly<{
     "version": "actql-effectful-static-plan-view/0.1";
@@ -2596,45 +2631,45 @@ export type WireRunExplanationView = Readonly<{
             }>)[];
             "self_cid": string;
         }>;
-        "execution_attempts"?: readonly (Readonly<{
-            "task": number;
-            "attempt": number;
-            "strategy_revision": number;
-            "logical_step_ids": readonly (string)[];
-            "site": "local";
-            "candidates": readonly (Readonly<{
-                "registration": string;
-                "state": "candidate" | "selected";
-            }> | Readonly<{
-                "registration": string;
-                "state": "excluded";
-                "reason": "not_installed" | "unsupported" | "fixed_registration" | "site_not_allowed";
-            }>)[];
-            "quantities": readonly (Readonly<{
-                "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
-                "kind": "estimate" | "bound" | "actual";
-                "unit": "bytes";
-                "state": "known";
-                "value": string;
-                "basis": "catalog_statistics" | "observed_input" | "operator_model" | "admitted_capacity" | "runtime_measurement";
-            }> | Readonly<{
-                "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
-                "kind": "estimate" | "bound" | "actual";
-                "unit": "bytes";
-                "state": "unknown";
-                "reason": "not_observed" | "insufficient_statistics";
-            }> | Readonly<{
-                "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
-                "kind": "estimate" | "bound" | "actual";
-                "unit": "bytes";
-                "state": "unavailable";
-                "reason": "not_disclosed";
-            }>)[];
-        }>)[];
     }> | Readonly<{
         "state": "not_projected";
         "reason": "not_retained" | "profile_not_supported";
     }>;
+    "execution_attempts"?: readonly (Readonly<{
+        "task": number;
+        "attempt": number;
+        "strategy_revision": number;
+        "logical_step_ids": readonly (string)[];
+        "site": "local";
+        "candidates": readonly (Readonly<{
+            "registration": string;
+            "state": "candidate" | "selected";
+        }> | Readonly<{
+            "registration": string;
+            "state": "excluded";
+            "reason": "not_installed" | "unsupported" | "fixed_registration" | "site_not_allowed";
+        }>)[];
+        "quantities": readonly (Readonly<{
+            "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+            "kind": "estimate" | "bound" | "actual";
+            "unit": "bytes";
+            "state": "known";
+            "value": string;
+            "basis": "catalog_statistics" | "observed_input" | "operator_model" | "admitted_capacity" | "runtime_measurement";
+        }> | Readonly<{
+            "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+            "kind": "estimate" | "bound" | "actual";
+            "unit": "bytes";
+            "state": "unknown";
+            "reason": "not_observed" | "insufficient_statistics";
+        }> | Readonly<{
+            "name": "memory_peak" | "temporary_disk_peak" | "memory_reserved";
+            "kind": "estimate" | "bound" | "actual";
+            "unit": "bytes";
+            "state": "unavailable";
+            "reason": "not_disclosed";
+        }>)[];
+    }>)[];
 }>;
 export type WireExplanationContext = Readonly<{
     "version": "actql-explanation-context/0.1";

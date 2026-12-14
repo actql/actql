@@ -1696,6 +1696,8 @@ pub fn client_logical_task_boundary_relation_output(ClientLogicalTaskBoundary, C
 
 pub fn client_logical_task_boundary_step_id(ClientLogicalTaskBoundary, ClientCompiledRun, PreparedClientProgram) -> Result[String, ClientLogicalTaskBoundaryIssue]
 
+pub fn client_managed_execution_attempt_wire(@physical_strategy_host.CapturedDAG, Int32, Int32, @physical_strategy_host.StrategyRevision, @canonical_json.CanonicalValue?, Int32, Int32, Int32) -> Result[String, ClientRunExecutionDecisionIssue]
+
 pub fn client_manifest_attempt_json(String) -> String
 
 pub fn client_model_captured_input_extent(String) -> Int32?
@@ -2137,6 +2139,8 @@ pub fn client_retained_task_route_physical(ClientRetainedTaskRoute) -> ClientTra
 pub fn client_retained_task_route_producer_dispatch(ClientRetainedTaskRoute) -> @remote_site_protocol.DispatchRequest
 
 pub fn client_retained_task_route_receipt(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferDestinationReceipt
+
+pub fn client_run_execution_attempts_wire(Array[ClientRunExecutionDecision], Int32, Int32, Int32) -> Result[String?, ClientRunExecutionDecisionIssue]
 
 pub fn client_run_execution_decision_point(ClientRequestIdentity, Int32, Int32) -> ClientJournalPhysicalKey
 
@@ -2611,6 +2615,8 @@ pub fn decode_client_submitted_journal_row(Bytes, before_construction? : ((Clien
 pub fn decode_client_submitted_name_row(Bytes) -> Result[ClientSubmittedNameRow, ClientSubmittedNameIssue]
 
 pub fn decode_native_client_run_journal_row_with_checkpoint_companion(Bytes, (ClientRequestIdentity, @run_publication.PublicationContract)?, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[(ClientRunJournalEncoding, String?, String?, Bool, Bool?), ClientJournalDecodingIssue]
+
+pub fn emit_client_run_execution_attempts(@encode_core.Writer, Array[ClientRunExecutionDecision]) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_prepared_client_program_definition(PreparedClientProgram, Int32, Int32, Int32) -> Result[String, ClientIdentityMaterialIssue]
 
@@ -3827,6 +3833,8 @@ pub fn[E] read_client_request_cancellation_target(String, String, String, (Strin
 pub fn[E] read_client_request_lookup_deadline(String, String, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[(String, String)?, E]
 
 pub fn[E] read_client_retained_run_journal(ClientRequestIdentity, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E) -> Result[ClientRetainedRunJournalRow?, ClientRunJournalAppendIssue[E]]
+
+pub fn[E] read_client_run_execution_attempts(ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32, (String, String) -> Result[ClientJournalPhysicalHeader?, E], (ClientJournalPhysicalKey, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[Array[ClientRunExecutionDecision], ClientRunExecutionDecisionReadIssue[E]]
 
 pub fn read_client_run_execution_decision(ClientRetainedRunJournalRow, ClientJournalPhysicalRow, Int32, Int32, Int32) -> Result[ClientRunExecutionDecision, ClientRunExecutionDecisionIssue]
 
@@ -7322,6 +7330,7 @@ pub fn ClientLocalSavedRunOriginal::effect_input_retirement_is_unsent(Self) -> B
 pub fn ClientLocalSavedRunOriginal::effect_input_retirement_state(Self) -> ClientEffectInputRetirementState?
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(Self) -> ArrayView[@effect_application.EffectLedgerEntry]
 pub fn ClientLocalSavedRunOriginal::effect_reconciliation_checkpoint(Self) -> @checkpoint_runtime.SealedCheckpoint?
+pub fn ClientLocalSavedRunOriginal::execution_decision_parent(Self) -> ClientRetainedRunJournalRow?
 pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(Self, source_capture? : Bool) -> ClientOriginalModelRetirementPreimage?
 pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(Self, @run_publication.EffectPreviewIdentity, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientRecordedDirectEffect?, ClientEffectDispatchWriteIssue[E]]
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
@@ -8674,6 +8683,11 @@ pub(all) enum ClientRunExecutionDecisionIssue {
   ForeignOriginal
   InvalidOriginal
   CapacityExceeded
+}
+
+pub(all) enum ClientRunExecutionDecisionReadIssue[E] {
+  Observation(E)
+  InvalidDecision(ClientRunExecutionDecisionIssue)
 }
 
 pub(all) enum ClientRunExecutionFamily {

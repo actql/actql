@@ -606,6 +606,7 @@ pub fn[I] read_request_explanation_view(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  execution_decisions~ : Array[@publication_host.ClientRunExecutionDecision] = [],
 ) -> Result[String, ClientRequestExplanationReadIssue] {
   guard owner.phase is ExplanationReadReady(stored, bytes, nodes, depth) else {
     return Err(Preparation(WrongPhase))
@@ -677,6 +678,7 @@ pub fn[I] read_request_explanation_view(
     max_bytes,
     max_nodes,
     max_depth,
+    execution_decisions~,
     before_binding=Some((map, original_plan) => {
       match
         reserve_explanation_binding(

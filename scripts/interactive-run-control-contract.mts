@@ -401,7 +401,8 @@ export function interactiveRunControlSchemas() {
   schemas.run_plan_view = envelope('run_plan_view', {
     run_ref: {$ref: 'actql-client-host.json#/schemas/run_ref'},
     plan_view: ref('plan_view'),
-  });
+    execution_attempts: list(ref('run_execution_attempt')),
+  }, ['execution_attempts']);
   // Static declarations are not resolved targets, current permission, gates,
   // approval or sealed Preview. Keep the existing computation Plan unchanged.
   const declaredContract = {oneOf: [

@@ -9,7 +9,7 @@ import {identityVectors, shapeVectors, negativeVectors, legacyState, profile,
   command, confirmWrite, cid, bindingVectors, running, breakpointResume} from './fixtures/interactive-run-control-vectors.mjs';
 import {explanationBody, explanationCid, explanationFacts, explanationLeakageVectors,
   runExplanation, unprojectedRunExplanation, originalRunExplanationSchemaCid,
-  runExecutionSchemaNames} from './fixtures/explanation-facts-vectors.mjs';
+  originalRunPlanSchemaCid, runExecutionSchemaNames} from './fixtures/explanation-facts-vectors.mjs';
 import {relationPrefix, sampleIdentityVectors} from './fixtures/relation-sample-identity-vectors.mjs';
 
 const schemaName = (name: string) => 'validWire' + name.split('_')
@@ -80,14 +80,15 @@ test('ExplanationFacts missing retained original is explicit and cannot carry re
 
 test('Run Explanation binds bounded byte estimates and logical steps to a Local physical attempt', () => {
   const registry = buildControlRegistry();
-  const oldView = structuredClone(registry.schemas.run_explanation_view) as {properties: {
-    explanation: {oneOf: Array<{properties: Record<string, unknown>}>},
-  }};
-  const projected = oldView.properties.explanation.oneOf[0].properties;
-  assert.deepEqual(projected.execution_attempts, {type: 'array', minItems: 0,
+  const oldView = structuredClone(registry.schemas.run_explanation_view) as {properties: Record<string, unknown>};
+  assert.deepEqual(oldView.properties.execution_attempts, {type: 'array', minItems: 0,
     items: {$ref: '#/schemas/run_execution_attempt'}});
-  delete projected.execution_attempts;
+  delete oldView.properties.execution_attempts;
   assert.equal(hash(oldView), originalRunExplanationSchemaCid);
+  const oldPlan = structuredClone(registry.schemas.run_plan_view) as {properties: Record<string, unknown>};
+  assert.ok(oldPlan.properties.execution_attempts);
+  delete oldPlan.properties.execution_attempts;
+  assert.equal(hash(oldPlan), originalRunPlanSchemaCid);
   for (const name of runExecutionSchemaNames) {
     assert.equal(hash(registry.schemas[name]), registry.schema_cids[name]);
     assert.equal(Object.hasOwn(registry.identity_domains, name), false);
@@ -101,8 +102,7 @@ test('Run Explanation binds bounded byte estimates and logical steps to a Local 
       {registration: 'local-compute', state: 'selected'},
       {registration: 'duckdb-compute', state: 'excluded', reason: 'not_installed'},
     ], quantities: [known, unknown]} as const;
-  const explain = (execution_attempts: readonly object[]) => ({...runExplanation,
-    explanation: {...runExplanation.explanation, execution_attempts}});
+  const explain = (execution_attempts: readonly object[]) => ({...runExplanation, execution_attempts});
   assert.ok(wire.validWireRunExplanationViewShape(explain([attempt])));
   for (const invalid of [
     {...attempt, attempt: 0},
@@ -111,8 +111,7 @@ test('Run Explanation binds bounded byte estimates and logical steps to a Local 
     {...attempt, quantities: [{...unknown, value: '0'}]},
     {...attempt, candidates: [{registration: 'duckdb-compute', state: 'excluded'}]},
   ]) assert.equal(wire.validWireRunExplanationViewShape(explain([invalid])), false);
-  assert.equal(wire.validWireRunExplanationViewShape({...unprojectedRunExplanation,
-    explanation: {...unprojectedRunExplanation.explanation, execution_attempts: [attempt]}}), false);
+  assert.ok(wire.validWireRunExplanationViewShape({...unprojectedRunExplanation, execution_attempts: [attempt]}));
 });
 
 test('interactive registry preserves identity domains and logical operators', () => {
@@ -229,6 +228,7 @@ test('private Relation Sample seals preserve the current public schema and ident
   assert.equal(remainingSchemas.plan_view, 'sha256:96c085e289c370c4156cd5668fc8755512324923e45482b29db84f5a2626bd8a');
   assert.equal(hash({...remainingSchemas,
     run_explanation_view: originalRunExplanationSchemaCid,
+    run_plan_view: originalRunPlanSchemaCid,
     plan_view: 'sha256:51856c457b3eae9724d9626319ad865f38baee748f341f179d3575b2558c5bf4',
     control_interval: 'sha256:96c7f78a4f3b7fa1c28767a62af8bb2b30d9b0e6d149221637161fa661caaa27',
     control_command: 'sha256:3652d5b0ccd085bcb7077cae918e6c802fa6d8e7d2ef57fdf533b591bcb23365',

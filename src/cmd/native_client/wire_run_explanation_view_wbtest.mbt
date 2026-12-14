@@ -85,9 +85,9 @@ test "Native Explanation view admits structural facts shape without accepting ra
         explanation_wire_original_ref,
         "{\"state\":\"projected\",\"facts\":" +
         facts +
-        ",\"execution_attempts\":[" +
+        "},\"execution_attempts\":[" +
         attempt +
-        "]}",
+        "]",
       ),
     )
   }

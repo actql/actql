@@ -324,6 +324,23 @@ pub fn[I, T] start_captured_managed_execution(
     Ok(value) => value
     Err(issue) => return Err(Physical(issue))
   }
+  if (run.record_managed_strategy, strategy_before_start)
+    is (Some(record), Some(decision)) {
+    match record(run, task, decision) {
+      Ok(_) => ()
+      Err(issue) => {
+        @resources.settle_reservation(run.ledger, reservation) |> ignore
+        fail_captured_task(run, task, issue)
+        return Err(issue)
+      }
+    }
+    if run.stopped ||
+      run.generation != decision.generation ||
+      next_captured_task(run) != Some(task) {
+      @resources.settle_reservation(run.ledger, reservation) |> ignore
+      return Err(NotReady)
+    }
+  }
   match @connector.start_prepared_managed_execution(prepared) {
     Err(issue) => {
       @resources.settle_reservation(run.ledger, reservation) |> ignore

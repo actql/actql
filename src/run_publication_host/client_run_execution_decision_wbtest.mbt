@@ -124,3 +124,76 @@ test "execution decision records require one original selected candidate" {
     is Err(InvalidOriginal),
   )
 }
+
+///|
+test "saved attempts share one bounded read and order only their original Run's decisions" {
+  let parent = worker_key_test_retained()
+  let rows = [2, 10].map(task => {
+    let wire =
+      $|{"attempt":1,"candidates":[{"registration":"local-compute","state":"selected"}],"logical_step_ids":[],"quantities":[],"site":"local","strategy_revision":0,"task":\{task}}
+    let mutation = prepare_client_run_execution_decision_write(
+        parent, wire, 1024, 128, 16,
+      ).unwrap().mutations[0]
+    let row : ClientJournalPhysicalRow = {
+      key: mutation.target.key,
+      revision: 0L,
+      body: mutation.body,
+    }
+    row
+  })
+  let prefix = parent.row.key
+  let mut loaded = 0
+  fn next(
+    _table : String,
+    after : String,
+  ) -> Result[ClientJournalPhysicalHeader?, String] {
+    for row in [rows[1], rows[0]] {
+      if row.key[:].lexical_compare(after[:]) > 0 {
+        return Ok(
+          Some({
+            key: row.key,
+            revision: row.revision,
+            body_bytes: row.body.length().to_int64(),
+          }),
+        )
+      }
+    }
+    Ok(Some({ key: prefix + ";another-run", revision: 0L, body_bytes: 2048L, }))
+  }
+  fn read(point : ClientJournalPhysicalKey, body_bytes) {
+    loaded += 1
+    for row in rows {
+      if row.key == point.key && row.body.length().to_int64() == body_bytes {
+        return Ok(Some(row))
+      }
+    }
+    Err("unexpected body")
+  }
+  let total = rows[0].body.length() + rows[1].body.length()
+  let original = parent.original
+  let decisions = read_client_run_execution_attempts(
+    original.request,
+    original.definition,
+    total,
+    128,
+    16,
+    next,
+    read,
+  ).unwrap()
+  assert_eq(decisions.map(decision => decision.task), [2, 10])
+  assert_eq(loaded, 2)
+  loaded = 0
+  assert_true(
+    read_client_run_execution_attempts(
+      original.request,
+      original.definition,
+      total - 1,
+      128,
+      16,
+      next,
+      read,
+    )
+    is Err(InvalidDecision(CapacityExceeded)),
+  )
+  assert_eq(loaded, 1)
+}

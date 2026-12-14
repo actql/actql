@@ -15,6 +15,103 @@ type NodeSavedRunSelection = (
 )
 
 ///|
+/// The dispatch owner already holds a live original Run. Each managed task
+/// uses that owner's Journal Write and the existing exact COMMIT recovery.
+#export_name("clientInstallNodeExecutionDecisionRecorder")
+pub fn client_install_node_execution_decision_recorder(
+  run : @strategy.CapturedDAG,
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope : String,
+  definition_cid : String,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  fund_body : (Int64) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_task_materials : (Int64) -> Bool,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
+  assert_current : () -> Unit,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Bool {
+  @strategy.install_managed_strategy_recorder(run, (run, task, decision) => {
+    let outcome = journal.commit_run_write(
+      rows => {
+        let read : ClientNodePublicationRead = {
+          loan: rows.record_reader(),
+          fund: fund_body,
+          selected: None,
+        }
+        guard client_read_journal_saved_run_original(
+            namespace_id,
+            authority_scope,
+            definition_cid,
+            policy,
+            read,
+            fund_submission,
+            fund_run,
+            fund_task_materials,
+            fund_nested,
+            () => true,
+            None,
+          )
+          is Ok((saved, _, _, _)) &&
+          saved.execution_decision_parent() is Some(parent) else {
+          @node_journal.abort_write(
+            node_publication_coded_error("RunExecutionDecisionUnavailable"),
+          )
+          return None
+        }
+        let (_, _, observation) = saved.originals()
+        let view = match observation.plan() {
+          None => None
+          Some(plan) => {
+            let units = plan.view.length()
+            guard fund_nested(units, Int32::min(max_nodes, units), max_depth) &&
+              @publication.parse_interactive_run_control_shape(
+                "plan_view",
+                plan.view,
+                max_bytes,
+                max_nodes,
+                max_depth,
+              )
+              is Ok(value) else {
+              @node_journal.abort_write(
+                node_publication_coded_error("RunExecutionDecisionUnavailable"),
+              )
+              return None
+            }
+            Some(value)
+          }
+        }
+        guard @publication_host.client_managed_execution_attempt_wire(
+            run, task, 1, decision, view, max_bytes, max_nodes, max_depth,
+          )
+          is Ok(wire) &&
+          @publication_host.prepare_client_run_execution_decision_write(
+            parent, wire, max_bytes, max_nodes, max_depth,
+          )
+          is Ok(plan) &&
+          fund_body(plan.mutations[0].body.length().to_int64()) else {
+          @node_journal.abort_write(
+            node_publication_coded_error("RunExecutionDecisionUnavailable"),
+          )
+          return None
+        }
+        Some(plan)
+      },
+      assert_current,
+    )
+    match outcome {
+      Committed(_) => Ok(())
+      _ => Err(@strategy.managed_strategy_recording_refused())
+    }
+  })
+  is Ok(_)
+}
+
+///|
 /// Borrow the selected original through one current and funded Journal Read.
 /// Common owns the identity, companion rows and retained policy.
 #export_name("clientReadJournalSavedRunOriginal")
@@ -270,8 +367,17 @@ pub fn client_project_journal_saved_run_explanation(
   observed : Result[NodeSavedRunSelection, ClientNodeSavedRunIssue],
   read : ClientNodePublicationRead,
   include_context : Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  (String, String, String, (String, String, String, String?, String?)?)?,
+  (
+    String,
+    String,
+    String,
+    (String, String, String, String?, String?)?,
+    (Array[@publication_host.ClientRunExecutionDecision], String)?,
+  )?,
   @node_journal.HostError,
 ] {
   let saved = match observed {
@@ -345,6 +451,17 @@ pub fn client_project_journal_saved_run_explanation(
         )
     }
   }
+  let attempts = if include_context {
+    None
+  } else {
+    match
+      read_node_saved_run_execution_attempts(
+        run, read, max_bytes, max_nodes, max_depth,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  }
   Ok(
     Some(
       (
@@ -352,9 +469,89 @@ pub fn client_project_journal_saved_run_explanation(
         @publication_host.client_request_program_cid(run.request),
         @publication_host.client_request_parameters_cid(run.request),
         detail,
+        attempts,
       ),
     ),
   )
+}
+
+///|
+fn read_node_saved_run_execution_attempts(
+  run : @publication_host.ClientRunJournalEncoding,
+  read : ClientNodePublicationRead,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (Array[@publication_host.ClientRunExecutionDecision], String)?,
+  @node_journal.HostError,
+] {
+  let invalid = () => {
+    node_publication_coded_error("RunExplanationEncodingRejected")
+  }
+  let prefix = @publication_host.client_request_scope_cid(run.request)
+  let attempts = match
+    @publication_host.read_client_run_execution_attempts(
+      run.request,
+      run.definition,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      (table, after) => {
+        let keys = read.loan.keys_between(
+          table,
+          after,
+          prefix + ";",
+          1,
+          // The exact key consists of the scope and two signed-32 coordinates.
+          prefix.length() + 2 * (1 + 10),
+        )
+        guard keys.get(0) is Some(key) else { return Ok(None) }
+        match read.loan.observe(table, key) {
+          Ok(Some(header)) =>
+            Ok(
+              Some({
+                key,
+                revision: header.revision,
+                body_bytes: header.body_bytes,
+              }),
+            )
+          Ok(None) => Err(invalid())
+          Err(issue) => Err(node_publication_point_error(issue))
+        }
+      },
+      (point, bytes) => {
+        guard @execution.execution_capacity_inventory_add(
+            0L,
+            ValueNodeSlots,
+            bytes,
+            1,
+          )
+          is Some(parsed) &&
+          (read.fund)(parsed) else {
+          return Err(invalid())
+        }
+        read
+        .point(point.namespace_name, point.key, bytes)
+        .map_err(issue => {
+          match issue {
+            ReadRefused(value) => node_publication_point_error(value)
+            _ => invalid()
+          }
+        })
+      },
+    ) {
+    Ok(value) => value
+    Err(Observation(issue)) => return Err(issue)
+    Err(InvalidDecision(CapacityExceeded)) =>
+      return Err(node_publication_coded_error("RunExplanationReadLimit"))
+    Err(InvalidDecision(_)) => return Err(invalid())
+  }
+  @publication_host.client_run_execution_attempts_wire(
+    attempts, max_bytes, max_nodes, max_depth,
+  )
+  .map(wire => wire.map(value => (attempts, value)))
+  .map_err(_ => invalid())
 }
 
 ///|

@@ -2,6 +2,7 @@
 // Controlled Model and File approval cases use the same installed Native
 // artifact. The consumer loads no repository runtime or Node Host.
 import assert from 'node:assert/strict';
+import {validWireRunPlanViewShape} from '../packages/client-wire/index.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {execFile} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
@@ -1872,6 +1873,12 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     const savedJson = JSON.parse((await cli(['explain', '--run', state.run_id, '--json'])).stdout) as NativePlanSummary;
     const savedJsonVerbose = JSON.parse((await cli(['explain', '--run', state.run_id, '--json', '--verbose'])).stdout);
     assert.equal(savedJson.version, 'actql-run-plan-view/0.1');
+    assert.ok(validWireRunPlanViewShape(savedJson));
+    assert.ok(savedJson.execution_attempts && savedJson.execution_attempts.length > 0);
+    const originalSteps = new Set(savedJson.plan_view.logical_map.steps.map(step => step.step_id));
+    assert.ok(savedJson.execution_attempts.some(attempt => attempt.logical_step_ids.some(id => originalSteps.has(id))));
+    assert.ok(savedJson.execution_attempts.every(attempt => attempt.site === 'local' &&
+      attempt.candidates.filter(value => value.state === 'selected').length === 1));
     assert.deepEqual(savedJsonVerbose, savedJson);
     await writeFile(join(project, 'invalid.sql'), 'SELECT\r)');
     const invalidCheck = await cli(['check', 'invalid.sql', '--format', 'sql'], project, 1);

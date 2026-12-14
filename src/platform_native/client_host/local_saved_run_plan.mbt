@@ -4,6 +4,7 @@
 struct NativeClientSavedRunPlan {
   original : NativeClientOriginalRunSelection
   view : String
+  execution_attempts : String?
 }
 
 ///|
@@ -18,6 +19,13 @@ pub fn NativeClientSavedRunPlan::wire(
   self : NativeClientSavedRunPlan,
 ) -> String {
   self.view
+}
+
+///|
+pub fn NativeClientSavedRunPlan::execution_attempts_wire(
+  self : Self,
+) -> String? {
+  self.execution_attempts
 }
 
 ///|
@@ -53,7 +61,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
     )
   }
   let reads = Some(operations.reads)
-  let view = match
+  let (view, execution_attempts) = match
     self.journal.transaction_with_reads(
       () => {
         if !current() {
@@ -84,10 +92,23 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
             original.observation.plan().map(value => value.view)
           }
         }
+        let attempts = if plan is Some(_) && capture is Some(_) {
+          match
+            native_saved_run_execution_attempts(
+              run.request,
+              run.definition,
+              operations.reads,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+        } else {
+          None
+        }
         if !current() {
           return Err(AuthorizationDenied)
         }
-        Ok(plan)
+        Ok(plan.map(wire => (wire, attempts)))
       },
       reads~,
     ) {
@@ -98,7 +119,82 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
   if !current() {
     return Err(Journal(AuthorizationDenied))
   }
-  Ok({ original: selected, view, })
+  Ok({ original: selected, view, execution_attempts, })
+}
+
+///|
+fn native_saved_run_execution_attempts(
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  reads : NativeClientJournalReadAccess,
+) -> Result[String?, NativeClientRunJournalIssue] {
+  guard reads.before_metadata_construction is Some(reserve) else {
+    return Err(CustodyLost)
+  }
+  let capacity = 2147483519
+  let attempts = match
+    @host.read_client_run_execution_attempts(
+      request,
+      definition,
+      capacity,
+      capacity,
+      capacity,
+      (table, after) => {
+        match (reads.observe_scan_body_extent)(table, after) {
+          Ok((key, header)) =>
+            Ok(
+              Some({
+                key,
+                revision: header.revision,
+                body_bytes: header.body_bytes,
+              }),
+            )
+          Err(@sqlite.NotFound) => Ok(None)
+          Err(issue) => Err(NativeClientRunJournalIssue::Physical(issue))
+        }
+      },
+      (point, bytes) => {
+        // Body size also bounds the number of decoded JSON nodes and units.
+        guard @execution.execution_capacity_inventory_add(
+            0L,
+            ValueNodeSlots,
+            bytes,
+            1,
+          )
+          is Some(values) &&
+          @execution.execution_capacity_inventory_add(
+            values,
+            CanonicalWireBytes,
+            bytes,
+            1,
+          )
+          is Some(peak) else {
+          return Err(CapacityExceeded)
+        }
+        match reserve(peak, peak, 0L) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+        (reads.read_bounded)(point.namespace_name, point.key, bytes)
+        .map(row => {
+          let retained : @host.ClientJournalPhysicalRow = {
+            key: point.key,
+            body: row.body,
+            revision: row.revision,
+          }
+          Some(retained)
+        })
+        .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+      },
+    ) {
+    Ok(value) => value
+    Err(Observation(issue)) => return Err(issue)
+    Err(InvalidDecision(CapacityExceeded)) => return Err(CapacityExceeded)
+    Err(InvalidDecision(_)) => return Err(CustodyLost)
+  }
+  @host.client_run_execution_attempts_wire(
+    attempts, capacity, capacity, capacity,
+  ).map_err(_ => Encoding)
 }
 
 ///|

@@ -15,8 +15,8 @@ pub fn parse_control_amount_micro(
     return Err(InvalidControlAmount)
   }
   let mut amount = 0L
-  for char in text.to_array() {
-    let digit = char.to_int() - 48
+  for index in 0..<text.length() {
+    let digit = text[index].to_int() - 48
     if digit < 0 || digit > 9 {
       return Err(InvalidControlAmount)
     }

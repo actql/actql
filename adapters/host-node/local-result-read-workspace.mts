@@ -352,7 +352,8 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
         : Reflect.apply(renderExplanation, runtime, [entry.state.parent, request,
             definition, plan?.compiledPlanWire, plan?.planViewWire, facts,
             program, parameters, selected.ref.namespaceId, selected.ref.authorityScopeCid, selected.ref.runDefinitionCid,
-            entry.explanation.storedBytes, selected.maxWireBytes, selected.maxNodes, selected.maxDepth]);
+            entry.explanation.storedBytes, selected.maxWireBytes, selected.maxNodes, selected.maxDepth,
+            own('executionDecisions', true)]);
       return checkedExplanation(result, runtime, explanationIssueCode) as string;
     },
     metadata(request: Request, bytes: number): undefined {

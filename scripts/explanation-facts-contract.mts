@@ -92,24 +92,24 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration, res
   ]};
   schemas.run_execution_attempt = object({
     task: integer, attempt: {...integer, minimum: 1}, strategy_revision: integer,
-    logical_step_ids: {...list(cid), uniqueItems: true},
+    logical_step_ids: list(cid),
     site: {const: 'local'},
     candidates: list(ref('run_execution_candidate')),
     quantities: list(ref('run_execution_quantity')),
   });
-  const projected = object({state: {const: 'projected'}, facts: ref('explanation_facts')});
+  const view = object({version: {const: 'actql-run-explanation-view/0.1'},
+    run_ref: {$ref: 'actql-client-host.json#/schemas/run_ref'},
+    explanation: {oneOf: [
+      object({state: {const: 'projected'}, facts: ref('explanation_facts')}),
+      object({state: {const: 'not_projected'}, reason: choice('not_retained', 'profile_not_supported')}),
+    ]}});
   // Like the existing Run Plan view, this binds an existing original Run, not
   // a new identity domain. Old/Normal Runs cannot be repaired by compilation.
   schemas.run_explanation_view = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://smooth.dev/schemas/actql-run-explanation-view-0.1.json',
-    ...object({version: {const: 'actql-run-explanation-view/0.1'},
-      run_ref: {$ref: 'actql-client-host.json#/schemas/run_ref'},
-      explanation: {oneOf: [
-        {...projected, properties: {...projected.properties,
-          execution_attempts: list(ref('run_execution_attempt'))}},
-        object({state: {const: 'not_projected'}, reason: choice('not_retained', 'profile_not_supported')}),
-      ]}}),
+    ...view,
+    properties: {...view.properties, execution_attempts: list(ref('run_execution_attempt'))},
   };
   const consumer = object({step_id: cid, port_id: cid});
   const producer: Schema = {oneOf: [

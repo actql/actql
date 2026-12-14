@@ -211,6 +211,7 @@ pub fn NativeLocalHostConnection::open_original_whole_relation_file_source_work(
   quantum : Int32,
   max_rounds : Int32,
   current_time : () -> String,
+  decision_store~ : @publication_store.Store? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
   guard entry.access is Some(access) &&
     access.source is WholeRelationFile(_, _, _, managed, selected, provider) else {
@@ -229,6 +230,7 @@ pub fn NativeLocalHostConnection::open_original_whole_relation_file_source_work(
     occurrence,
     quantum,
     max_rounds,
+    decision_store~,
   )
 }
 
@@ -242,6 +244,7 @@ fn open_original_relation_file_work_selected(
   occurrence : String,
   quantum : Int32,
   max_rounds : Int32,
+  decision_store~ : @publication_store.Store? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
   let selection = entry.selection
   let source_limits = entry.limits
@@ -594,6 +597,24 @@ fn open_original_relation_file_work_selected(
     }
   }
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
+  if decision_store is Some(store) &&
+    store.uses_combined_publication() &&
+    !access.base.install_execution_decision_recorder(
+      run,
+      definition,
+      store,
+      source=access.source,
+    ) {
+    stop_unstarted_values_setup(run)
+    return Err(
+      relation_file_work_failure(
+        Configuration,
+        access=Some(access.base),
+        entry=Some(entry),
+        cleanup=Some(source_cleanup),
+      ),
+    )
+  }
   let computed = match
     (match plan {
       QueryFileExecution(requirements) =>
