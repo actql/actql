@@ -3,7 +3,7 @@ import {prepareInstalledProjectModelTasks} from './installed-project-model-tasks
 import {installedSourceConfigurationReader, reserveInstalledSourceRuntimeIdentity} from './installed-host-services.mjs';
 import {fileURLToPath} from 'node:url';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {isDeepStrictEqual, types as nodeTypes} from 'node:util';
 import packageCustody from './initial-control-package-custody.cjs';
@@ -36,8 +36,8 @@ type CapabilityRuntime = Parameters<ProviderInstaller>[0] & Parameters<TaskPrepa
     clientProgramAdmitEffectDependencyBody(kind: string, cid: string, wire: string,
       bytes: number, nodes: number, depth: number): unknown;
     clientProgramNormalizedPublicModelTaskProviderData(task: unknown, bytes: number, nodes: number, depth: number, work: number): unknown;
-    clientProgramInstalledChatConfigurationMatches(binding: unknown, configuration: string, provider: string,
-      selector: string, modelId: string, endpoint: string, credentialEnvironment: string): unknown;
+    clientProgramSelectInstalledChatTransport(task: unknown, binding: unknown, configuration: string,
+      modelId: string, endpoint: string, credentialEnvironment: string): unknown;
     clientProgramNormalizedPublicModelTaskResponseProfile(task: unknown, profile: unknown,
       bytes: number, nodes: number, depth: number, work: number): unknown;
     clientProgramNormalizedPublicModelTaskNoRetryMaterials(task: unknown, ...limits: (bigint | number)[]): unknown;
@@ -493,26 +493,30 @@ export async function installConfiguredModelProviders({moon, register, project,
         preparing = false;
         taskSelections = Object.freeze(tasks);
         return Object.freeze({tasks: taskSelections,
-          verifyChatConfiguration(name: string, selector: string, modelId: string, endpoint: string,
+          selectChatTransport(name: string, modelId: string, endpoint: string,
             credentialEnvironment: string) {
             return track(async () => {
               const original = taskFor(name);
-              if (typeof moon.clientProgramInstalledChatConfigurationMatches !== 'function') {
+              if (typeof moon.clientProgramSelectInstalledChatTransport !== 'function') {
                 fail('InstalledModelBindingRuntimeUnavailable');
               }
-              // Read the same funded configuration and binding already used
-              // to normalize this Task. Return no retained parser workspace.
+              // Borrow from the same configuration and binding that normalized
+              // this Task. Only the physical transport fields survive.
               const binding = original.defaults.binding as Binding;
-              construction.prepareModelTaskInput(Object.freeze({
-                capacity: () => capacity(4n, 0n, 0n, 8n * 4096n,
+              return construction.prepareModelTaskInput(Object.freeze({
+                capacity: () => capacity(8n, 256n, 0n, 8n * 4096n,
                   8n * 65536n, 6n * 65536n),
                 project() {
-                  if (moon.clientProgramInstalledChatConfigurationMatches(binding.value,
-                    binding.originals.configuration.wire, original.providerId,
-                    selector, modelId, endpoint, credentialEnvironment) !== true) fail('InstalledModelResolvedConfigurationMismatch');
-                  return Object.freeze({});
+                  const transport = runtimeUnboxedReferenceOption(moon.clientProgramSelectInstalledChatTransport(
+                    original.normalized, binding.value, binding.originals.configuration.wire,
+                    modelId, endpoint, credentialEnvironment));
+                  if (transport === undefined) fail('InstalledModelResolvedConfigurationMismatch');
+                  return Object.freeze({endpoint: runtimeField(transport, 0) as string,
+                    reference: runtimeField(transport, 1) as string,
+                    header: runtimeField(transport, 2) as string,
+                    prefix: runtimeField(transport, 3) as string});
                 },
-                retained: () => capacity(4n),
+                retained: value => capacity(8n, BigInt(value.reference.length)),
               }));
             });
           },

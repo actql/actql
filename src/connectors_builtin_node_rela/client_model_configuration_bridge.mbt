@@ -22,10 +22,30 @@ pub fn client_program_prepare_model_provider_originals(
 }
 
 ///|
-/// Verify the retained route used by the standard fixed Chat installer.
-/// A current installation must supply its fully resolved route.
-#export_name("clientProgramInstalledChatConfigurationMatches")
-pub fn client_program_installed_chat_configuration_matches(
+/// Project only the transport of the exact configuration bound to the
+/// selected Task. The Node port receives a reference and fixed header data.
+#export_name("clientProgramSelectInstalledChatTransport")
+pub fn client_program_select_installed_chat_transport(
+  task : @check_environment.NormalizedPublicModelTask,
+  binding : @publication.RunEvidenceValue,
+  configuration_wire : String,
+  model_id : String,
+  endpoint : String,
+  credential_environment : String,
+) -> (String, String, String, String)? {
+  select_installed_chat_transport(
+    binding,
+    configuration_wire,
+    @check_environment.normalized_public_model_task_connector(task),
+    @check_environment.normalized_public_model_task_model_selector(task),
+    model_id,
+    endpoint,
+    credential_environment,
+  )
+}
+
+///|
+fn select_installed_chat_transport(
   binding : @publication.RunEvidenceValue,
   configuration_wire : String,
   provider_id : String,
@@ -33,13 +53,16 @@ pub fn client_program_installed_chat_configuration_matches(
   model_id : String,
   endpoint : String,
   credential_environment : String,
-) -> Bool {
-  if !endpoint.has_prefix("https://") {
-    return false
+) -> (String, String, String, String)? {
+  guard @publication_host.select_client_model_http_chat_credential(
+      binding, configuration_wire, provider_id, selector, model_id, endpoint,
+    )
+    is Some(@publication_host.Environment(credential)) &&
+    credential == credential_environment else {
+    return None
   }
-  @publication_host.client_model_http_environment_configuration_matches(
-    binding, configuration_wire, provider_id, selector, model_id, endpoint, credential_environment,
-  )
+  let (header, prefix) = @model.model_http_chat_headers()
+  Some((endpoint, credential, header, prefix))
 }
 
 ///|

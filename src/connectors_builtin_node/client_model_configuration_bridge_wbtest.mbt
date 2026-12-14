@@ -31,13 +31,13 @@ test "installed Chat checks the selected transport and credential on the exact o
   let insecure = make("portable-http", "chat-completions", http, key)
   let sdk = make("ai-sdk", "chat_completions", https, key)
   let invalid_key = make("portable-http", "chat-completions", https, "9KEY")
-  let verifies = (
+  let selected = (
     original : (@publication.RunEvidenceValue, String),
     model,
     endpoint,
     credential,
   ) => {
-    client_program_installed_chat_configuration_matches(
+    select_installed_chat_transport(
       original.0,
       original.1,
       provider,
@@ -47,8 +47,11 @@ test "installed Chat checks the selected transport and credential on the exact o
       credential,
     )
   }
-  assert_true(verifies(portable, "fixture", https, key))
-  assert_false(verifies(sdk, "fixture", https, key))
+  assert_true(
+    selected(portable, "fixture", https, key) ==
+    Some((https, key, "authorization", "Bearer ")),
+  )
+  assert_true(selected(sdk, "fixture", https, key) is None)
   assert_true(
     @publication_host.client_model_registered_sdk_structured_support(
       sdk.0,
@@ -61,10 +64,10 @@ test "installed Chat checks the selected transport and credential on the exact o
     )
     is None,
   )
-  assert_false(verifies(portable, "fixture", https, "OTHER_MODEL_KEY"))
-  assert_false(verifies(invalid_key, "fixture", https, "9KEY"))
-  assert_false(verifies(portable, "fixture", https, ""))
-  assert_false(verifies(portable, "foreign", https, key))
-  assert_false(verifies(insecure, "fixture", http, key))
-  assert_false(verifies((portable.0, sdk.1), "fixture", https, key))
+  assert_true(selected(portable, "fixture", https, "OTHER_MODEL_KEY") is None)
+  assert_true(selected(invalid_key, "fixture", https, "9KEY") is None)
+  assert_true(selected(portable, "fixture", https, "") is None)
+  assert_true(selected(portable, "foreign", https, key) is None)
+  assert_true(selected(insecure, "fixture", http, key) is None)
+  assert_true(selected((portable.0, sdk.1), "fixture", https, key) is None)
 }

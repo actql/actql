@@ -66,9 +66,10 @@ function fixture() {
       assert.deepEqual(bindings,[{providerId:task.providerId,bindingOriginals:originals}]);
       return {
         tasks:[task],
-        async verifyChatConfiguration(...original) {
-          assert.deepEqual(original,[task.name,task.modelSelector,options.modelId,options.endpoint,key]);
+        async selectChatTransport(...original) {
+          assert.deepEqual(original,[task.name,options.modelId,options.endpoint,key]);
           seen.push('verify');
+          return {endpoint: options.endpoint, reference: key, header: 'authorization', prefix: 'Bearer '};
         },
         async responseProfileFor(name, template) {
           const authored = JSON.parse(template());

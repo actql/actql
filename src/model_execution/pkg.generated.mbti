@@ -250,6 +250,8 @@ pub fn model_execution_sealing_observation(ModelExecution) -> Bool
 
 pub fn model_execution_unknown_calls(ModelExecution) -> Bool
 
+pub fn model_http_chat_headers() -> (String, String)
+
 pub fn model_http_chat_installation_matches(AdmittedStructuredModelProvider, @check_environment.ModelResponseProfileInstallation) -> Bool
 
 pub fn model_http_chat_installation_profile_matches(AdmittedStructuredModelProvider, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation) -> Bool

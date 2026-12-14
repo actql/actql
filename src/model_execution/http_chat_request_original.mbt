@@ -167,11 +167,24 @@ pub fn model_http_original_credential_reference(
     selected.resolved.api_mode != "chat-completions" {
     return None
   }
-  @publication_host.client_model_original_credential_reference(
-    selected.binding,
-    selected.provider.provider_id,
-    configuration_wire,
-  )
+  match
+    @publication_host.select_client_model_http_chat_credential(
+      selected.binding,
+      configuration_wire,
+      selected.provider.provider_id,
+      selected.resolved.selector,
+      selected.resolved.model_id,
+      selected.resolved.endpoint,
+    ) {
+    Some(@publication_host.PrivateFile(reference)) => Some(reference)
+    _ => None
+  }
+}
+
+///|
+pub fn model_http_chat_headers() -> (String, String) {
+  let headers = @llm_wire.openai_http_headers()
+  (headers.credential_name(), headers.credential_prefix())
 }
 
 ///|
