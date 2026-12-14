@@ -30,14 +30,12 @@ pub fn PortableGenerationHttp::codec_id(self : Self) -> String {
 ///|
 pub fn portable_generation_http_profile_mode(
   profile : @environment.ModelResponseProfile,
-) -> PortableGenerationHttp {
-  let codec = @environment.model_response_profile_codec_id(profile)
-  if codec == AnthropicMessages.codec_id() {
-    AnthropicMessages
-  } else if codec == GeminiGenerateContent.codec_id() {
-    GeminiGenerateContent
-  } else {
-    ChatCompletions
+) -> PortableGenerationHttp? {
+  match @environment.model_response_profile_codec_id(profile) {
+    "actql/openai-chat-envelope" => Some(ChatCompletions)
+    "actql/anthropic-messages-envelope" => Some(AnthropicMessages)
+    "actql/gemini-generate-content-envelope" => Some(GeminiGenerateContent)
+    _ => None
   }
 }
 

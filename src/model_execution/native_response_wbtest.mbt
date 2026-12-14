@@ -275,7 +275,7 @@ test "native response child maps original aliases validates distribution and typ
           provider_metadata: None,
           observed_at: "2026-10-11T00:00:00.000Z",
         })
-        assert_eq(result.kind(), @environment.Decision)
+        assert_true(result is TypedDecision(_, _))
         assert_true(physical_equal(result.value(), checked.value))
         assert_eq(result.observation().input_tokens, facts.input_tokens)
         assert_eq(result.observation().output_tokens, facts.output_tokens)

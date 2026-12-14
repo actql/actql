@@ -8,16 +8,6 @@ pub enum ModelTaskResult {
 }
 
 ///|
-pub fn ModelTaskResult::kind(
-  self : ModelTaskResult,
-) -> @environment.ModelTaskKind {
-  match self {
-    StructuredGeneration(_, _) => @environment.StructuredGenerate
-    TypedDecision(_, _) => @environment.Decision
-  }
-}
-
-///|
 fn ModelTaskResult::value(self : ModelTaskResult) -> @admitted.Value {
   match self {
     StructuredGeneration(value, _) | TypedDecision(value, _) => value

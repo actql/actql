@@ -1,25 +1,4 @@
 ///|
-pub fn emit_anthropic_messages_request(
-  writer : @encode.Writer,
-  model : String,
-  system : String,
-  user : String,
-  max_output_tokens : Int64,
-  schema : Json,
-  temperature : Double,
-) -> Unit raise @encode.EncodeFailure {
-  emit_anthropic_messages_request_with_schema(
-    writer,
-    model,
-    system,
-    user,
-    max_output_tokens,
-    out => @encode.emit_json(schema, out),
-    temperature,
-  )
-}
-
-///|
 /// The caller may emit the existing checked schema directly into this writer.
 pub fn emit_anthropic_messages_request_with_schema(
   writer : @encode.Writer,

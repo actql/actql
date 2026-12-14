@@ -21,11 +21,10 @@ pub fn model_http_chat_preflight_capacity(
   let bytes = bounds.request_bytes.to_int64()
   // The provider envelopes build a few fixed Json fragments before emitting
   // them, and one closure to write the original checked contract in place.
-  let portable_extra = if portable_generation_http_profile_mode(profile) ==
-    ChatCompletions {
-    0L
-  } else {
-    64L
+  let portable_extra = match portable_generation_http_profile_mode(profile) {
+    Some(ChatCompletions) => 0L
+    Some(_) => 64L
+    None => return None
   }
   @relation.preparation_execution_capacity({
     // The preflight pair and closures, retired projection shells, Plan and

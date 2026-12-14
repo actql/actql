@@ -1,25 +1,4 @@
 ///|
-pub fn emit_gemini_generate_content_request(
-  writer : @encode.Writer,
-  system : String,
-  user : String,
-  max_output_tokens : Int64,
-  schema : Json,
-  temperature : Double,
-  top_p : Double,
-) -> Unit raise @encode.EncodeFailure {
-  emit_gemini_generate_content_request_with_schema(
-    writer,
-    system,
-    user,
-    max_output_tokens,
-    out => @encode.emit_json(schema, out),
-    temperature,
-    top_p,
-  )
-}
-
-///|
 /// The caller may emit the existing checked schema directly into this writer.
 pub fn emit_gemini_generate_content_request_with_schema(
   writer : @encode.Writer,

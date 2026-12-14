@@ -27,13 +27,11 @@ fn begin_chat_model_response(
     adopt_model_outcome(state, UnresolvedUnknown)
     return @bounded.Failed(UnknownCalls, 1, 1)
   }
+  guard portable_generation_http_profile_mode(profile) is Some(mode) else {
+    return @bounded.Failed(OutputIdentity, 1, 1)
+  }
   let limits = @environment.model_response_profile_limits(profile)
-  let chat = match
-    start_chat_envelope_decode(
-      raw.body,
-      limits,
-      mode=portable_generation_http_profile_mode(profile),
-    ) {
+  let chat = match start_chat_envelope_decode(raw.body, limits, mode~) {
     Ok(chat) => chat
     Err(issue) => return @bounded.Failed(issue, 1, 1)
   }

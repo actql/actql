@@ -59,8 +59,3 @@ pub fn gemini_generate_content_http_headers() -> ProviderHttpHeaders {
     provider_header: None,
   }
 }
-
-///|
-pub fn jev_decision_http_headers() -> ProviderHttpHeaders {
-  bearer_http_headers
-}

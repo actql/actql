@@ -31,6 +31,10 @@ function fixture() {
     'clientProgramModelPhysicalUnknown','clientProgramModelPhysicalSavedChat'].map(name =>
     [name, () => { assert.fail('Startup may not begin a physical operation'); }]));
   Object.assign(runtime, {
+    clientProgramNormalizeInstalledChatMode(supplied: unknown) {
+      assert.equal(supplied, undefined);
+      return 'chat-completions';
+    },
     clientProgramInstalledNodeModelDeadlineCapacity: () => [100n,200n],
     clientProgramStandardInferModelTransferBytes(attempts:bigint) { assert.equal(attempts,1n);return 131072n; },
     clientProgramModelResponseProfileTransportMatches(original:unknown,...limits:unknown[]) {

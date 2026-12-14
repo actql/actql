@@ -4,37 +4,22 @@ package "actql/actql/connectors/llm/wire"
 import {
   "actql/actql/decode_core",
   "actql/actql/encode_core",
-  "moonbitlang/core/json",
 }
 
 // Values
 pub fn anthropic_messages_http_headers() -> ProviderHttpHeaders
 
-pub fn emit_anthropic_messages_request(@encode_core.Writer, String, String, String, Int64, @json.Json, Double) -> Unit raise @encode_core.EncodeFailure
-
 pub fn emit_anthropic_messages_request_with_schema(@encode_core.Writer, String, String, String, Int64, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, Double) -> Unit raise @encode_core.EncodeFailure
-
-pub fn emit_gemini_generate_content_request(@encode_core.Writer, String, String, Int64, @json.Json, Double, Double) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_gemini_generate_content_request_with_schema(@encode_core.Writer, String, String, Int64, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, Double, Double) -> Unit raise @encode_core.EncodeFailure
 
-pub fn emit_jev_decision_request(@encode_core.Writer, String, @json.Json, Map[String, @json.Json]) -> Unit raise @encode_core.EncodeFailure
-
-pub fn emit_openai_responses_request(@encode_core.Writer, String, String, String, Int64, @json.Json, temperature? : Double, top_p? : Double) -> Unit raise @encode_core.EncodeFailure
-
 pub fn gemini_generate_content_http_headers() -> ProviderHttpHeaders
-
-pub fn jev_decision_http_headers() -> ProviderHttpHeaders
-
-pub fn observe_jev_decision_response(@decode_core.Cursor) -> Result[(String?, ReportedTokenUsage), Unit]
 
 pub fn openai_http_headers() -> ProviderHttpHeaders
 
 pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredResponse
 
 pub fn project_gemini_generate_content_response(@decode_core.Cursor) -> StructuredResponse
-
-pub fn project_openai_responses_response(@decode_core.Cursor) -> StructuredResponse
 
 // Errors
 

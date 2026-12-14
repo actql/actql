@@ -27,8 +27,8 @@ pub fn model_http_chat_installation_matches(
     return false
   }
   selected.resolved.adapter_kind == "portable-http" &&
-  portable_generation_http_profile_mode(selected.profile) == mode &&
-  (mode is ChatCompletions || installation.codec_id == mode.codec_id()) &&
+  portable_generation_http_profile_mode(selected.profile) == Some(mode) &&
+  installation.codec_id == mode.codec_id() &&
   installation.sdk is None &&
   installation.http_method == "POST" &&
   !installation.streaming &&
@@ -189,12 +189,6 @@ pub fn model_http_original_credential_reference(
     Some(@publication_host.PrivateFile(reference)) => Some(reference)
     _ => None
   }
-}
-
-///|
-pub fn model_http_chat_headers() -> (String, String) {
-  let headers = @llm_wire.openai_http_headers()
-  (headers.credential_name(), headers.credential_prefix())
 }
 
 ///|

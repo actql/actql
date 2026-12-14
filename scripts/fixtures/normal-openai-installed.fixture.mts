@@ -55,15 +55,18 @@ assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-repor
   'registered-response-loss', 'registered-entered-cancel', 'registered-http-401', 'registered-http-503',
   'registered-openai-filter', 'registered-google-recitation', 'registered-google-blocklist', 'registered-capabilities',
   'changed-route', 'retained-unbound', 'direct-project', 'direct-response-loss', 'direct-partial-raw',
-  'direct-complete-refusal', 'direct-anthropic', 'direct-gemini'].includes(phase));
+  'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+  'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
+  'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal'].includes(phase));
 const changedRoute = phase === 'changed-route';
 const retainedUnbound = phase === 'retained-unbound';
 const fresh = phase !== 'cold' && !changedRoute && !retainedUnbound;
 const savedSelection = fresh ? undefined : JSON.parse(await readFile('case-profile.fixture.json', 'utf8'));
 const directHttp = fresh ? phase.startsWith('direct-') : savedSelection.directHttp === true;
-const directResponseLoss = fresh ? phase === 'direct-response-loss' : savedSelection.directResponseLoss === true;
+const directResponseLoss = fresh ? phase.startsWith('direct-') && phase.endsWith('-response-loss') : savedSelection.directResponseLoss === true;
 const directPartialRaw = fresh ? phase === 'direct-partial-raw' : savedSelection.directPartialRaw === true;
-const directCompleteRefusal = fresh ? phase === 'direct-complete-refusal' : savedSelection.directCompleteRefusal === true;
+const directCompleteRefusal = fresh ? phase.startsWith('direct-') &&
+  (phase.endsWith('-complete-refusal') || phase.endsWith('-rate-limit')) : savedSelection.directCompleteRefusal === true;
 const directUnknown = directResponseLoss || directPartialRaw;
 assert(!directUnknown || directHttp);
 assert(!directResponseLoss || !directPartialRaw);
@@ -151,18 +154,19 @@ const {workflowWorkObservation} = await import('./work-observation.fixture.mjs' 
 // Local authored fixture configuration only. A cold process must use the same
 // selected physical inputs; absence is not a reason to guess another profile.
 const alternative = {'registered-anthropic': 'anthropic', 'registered-google': 'google',
-  'direct-anthropic': 'anthropic', 'direct-gemini': 'google',
   'registered-mixed': 'mixed', 'registered-mistral': 'mistral', 'registered-external': 'external', 'registered-external-double': 'external',
   'registered-openai-responses': 'responses',
   'registered-openai-responses-over-limit': 'responses',
-  'registered-google-recitation': 'google', 'registered-google-blocklist': 'google'}[phase];
+  'registered-google-recitation': 'google', 'registered-google-blocklist': 'google'}[phase] ??
+  (/^direct-anthropic(?:-|$)/u.test(phase) ? 'anthropic' : /^direct-gemini(?:-|$)/u.test(phase) ? 'google' : undefined);
 const safetyFinish = {'registered-openai-filter': 'content_filter', 'registered-google-recitation': 'RECITATION',
   'registered-google-blocklist': 'BLOCKLIST'}[phase];
 const answerFault = {'registered-malformed-complete': 'malformed',
   'registered-type-invalid': 'type-invalid'}[phase];
 const terminalFailure = answerFault !== undefined ? 'schema_invalid' : safetyFinish === undefined
   ? {'registered-length': 'truncated', 'registered-refusal': 'refusal'}[phase] : 'safety_rejected';
-const httpResponse = {'rate-limit': 429, 'registered-http-401': 401, 'registered-http-503': 503, 'direct-complete-refusal': 503}[phase];
+const httpResponse = directCompleteRefusal && fresh ? (phase.endsWith('-rate-limit') ? 429 : 503)
+  : {'rate-limit': 429, 'registered-http-401': 401, 'registered-http-503': 503}[phase];
 const selection = fresh ? {
   usage: ['registered-mixed', 'registered-response-loss', 'registered-entered-cancel'].includes(phase) ||
       terminalFailure !== undefined || httpResponse !== undefined || directUnknown
@@ -228,10 +232,11 @@ const unknown = directUnknown || timeoutMode !== undefined || interruption !== u
 if (interruption !== undefined) assert.equal(usageMode, undefined);
 const enteredCancel = interruption === 'entered-cancel';
 if (failedAnswer !== undefined) assert(selectedSafetyFinish !== undefined || selection.provider === undefined);
+if (directCompleteRefusal) assert([429, 503].includes(httpStatus));
 if (directHttp) assert.deepEqual(selection, {directHttp: true, directResponseLoss, directPartialRaw,
   ...(selection.provider === undefined ? {} : {provider: selection.provider}),
   ...(directCompleteRefusal ? {directCompleteRefusal} : {}),
-  httpStatus: directCompleteRefusal ? 503 : 200, timeout: null,
+  httpStatus: directCompleteRefusal ? httpStatus : 200, timeout: null,
   usage: directUnknown || directCompleteRefusal ? null : 'reported'});
 const providerName = mixed || external ? 'openai' : selection.provider ?? 'openai';
 const routeFixtures = {
@@ -1270,7 +1275,7 @@ if (directJournal !== undefined) {
     directRawAbsent = true;
   } else {
     assert.equal(directRaw!.transportEof, !directPartialRaw);
-    assert.equal(directRaw!.httpStatus, directPartialRaw || directCompleteRefusal ? 503 : 200);
+    assert.equal(directRaw!.httpStatus, directPartialRaw ? 503 : httpStatus);
     if (directPartialRaw) {
       assert.equal(directRaw!.byteCount, Buffer.byteLength(partialProviderBody));
       assert.equal(directRaw!.contentCid, 'sha256:' + createHash('sha256').update(partialProviderBody).digest('hex'));

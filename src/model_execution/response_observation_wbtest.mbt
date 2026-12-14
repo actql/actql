@@ -13,7 +13,7 @@ test "metadata emission cancellation retires its cursor and original writer" {
     output_tokens: 0L,
     observed_at: "2026-10-11T00:00:00.000Z",
   })
-  assert_eq(response.kind(), @environment.StructuredGenerate)
+  assert_true(response is StructuredGeneration(_, _))
   let metadata = @canonical.from_json(
     Json::object({ "opaque": Json::string("e\u0301\r\n".repeat(100)) }),
     32,

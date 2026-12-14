@@ -126,13 +126,17 @@ fn emit_http_chat_request(
     }
     remaining -= cost
   }
+  let mut failure : OpenAIChatProjectionIssue = Limit
   try {
     let writer = @encode.writer(max_bytes, max_nodes, max_depth)
     if mode != ChatCompletions {
       let schema = out => {
         match emit_model_http_schema(request, out, max_frames, remaining) {
           Ok(_) => ()
-          Err(_) => raise @encode.OutputLimit
+          Err(issue) => {
+            failure = issue
+            raise @encode.OutputLimit
+          }
         }
       }
       match mode {
@@ -211,7 +215,7 @@ fn emit_http_chat_request(
     @encode.end_object(writer)
     Ok(@encode.finish(writer))
   } catch {
-    _ => Err(Limit)
+    _ => Err(failure)
   }
 }
 

@@ -1,13 +1,14 @@
 import {types} from 'node:util';
 import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts, originalModelHttpEndpoint, prepareOriginalUndiciFetch}
   from '@actql/local-node/_internal/model-http-transport';
-import {runtimeTupleFromFields} from './compiler-binding.generated.mjs';
+import {runtimeTupleFromFields, runtimeUnboxedReferenceOption} from './compiler-binding.generated.mjs';
 import {createInstalledPreparedHttpChatRegistration} from './installed-http-chat.mjs';
 import type {HttpChatProviderOptions} from '@actql/local-node';
 
 type Registration = ReturnType<typeof createInstalledPreparedHttpChatRegistration>;
 type Runtime = Parameters<Registration>[0] & {
   clientProgramInstalledNodeModelDeadlineCapacity(): unknown;
+  clientProgramNormalizeInstalledChatMode(supplied: string | undefined): unknown;
   clientProgramStandardInferModelTransferBytes(attempts: bigint): unknown;
 };
 type Policies = HttpChatProviderOptions['rawPolicies'];
@@ -82,6 +83,8 @@ function readConfiguration(value: unknown, moon: Runtime) {
       generation.seed !== undefined && !Number.isSafeInteger(generation.seed) ||
       !Number.isSafeInteger(budget.maxRows) || budget.maxRows < 1 || budget.maxRows > 64 ||
       ![budget.maxCalls, budget.maxTokens, budget.maxCostUnits, budget.maxDurationMs].every(amount)) fail(invalid);
+  const apiMode = runtimeUnboxedReferenceOption(moon.clientProgramNormalizeInstalledChatMode(selected.apiMode));
+  if (typeof apiMode !== 'string') fail(invalid);
   originalModelHttpEndpoint(selected.endpoint, invalid);
   const timeouts = fixedOriginalTransportTimeouts(selected.transportTimeouts);
   if (timeouts?.callMs === undefined || Object.values(timeouts).some(ms => BigInt(ms) > budget.maxDurationMs)) fail(invalid);
@@ -100,7 +103,7 @@ function readConfiguration(value: unknown, moon: Runtime) {
     8n * BigInt(physical.request_bytes + physical.response_bytes + physical.chunk_bytes + physical.header_bytes + physical.metadata_bytes) +
     256n * BigInt(physical.parse_nodes + physical.metadata_nodes)) + holding + execution;
   const amounts = Object.freeze({tokens: budget.maxTokens, costUnits: budget.maxCostUnits, durationMs: budget.maxDurationMs});
-  return Object.freeze({...selected, generation, budget, rawPolicies, timeouts, transfer, holding, execution, readBytes, amounts,
+  return Object.freeze({...selected, apiMode, generation, budget, rawPolicies, timeouts, transfer, holding, execution, readBytes, amounts,
     limits:Object.freeze({...physical, adapter_holding_bytes:Number(holding), adapter_workspace_bytes:Number(execution)})});
 }
 
@@ -112,7 +115,6 @@ export function createHttpChatProvider(options: HttpChatProviderOptions) {
     if (used) fail('InstalledHttpChatProviderConfigurationReused');
     used = true;
     const config = await context.prepareConfiguration(() => readConfiguration(options, moon));
-    const apiMode = config.apiMode ?? 'chat-completions';
     if (context.registeredSdkSelected(config.providerId)) fail('InvalidInstalledHttpChatProviderConfiguration');
     const runtimeCid = await context.runtimeIdentity();
     const builderCid = await context.artifactIdentity(new URL('./original-chat-request.mjs', import.meta.url).href);
@@ -127,7 +129,7 @@ export function createHttpChatProvider(options: HttpChatProviderOptions) {
         read_retained_bytes:String(config.readBytes), read_execution_bytes:String(config.readBytes),
         model_retained_bytes:String(config.holding), model_execution_bytes:String(config.execution)}),
       JSON.stringify({provider_id:config.providerId, selector:config.modelSelector, model_id:config.modelId,
-        endpoint:config.endpoint, adapter_kind:'portable-http', api_mode:apiMode,
+        endpoint:config.endpoint, adapter_kind:'portable-http', api_mode:config.apiMode,
         credential_reference:config.credentialEnvironment, transport_timeouts:config.timeouts,
         model_defaults:{default_model:config.modelSelector, models:[{model:config.modelSelector,
           data_handling:JSON.parse(config.dataHandlingContractWire),
@@ -142,7 +144,7 @@ export function createHttpChatProvider(options: HttpChatProviderOptions) {
     const prepared = await context.prepareConfiguration((): {task: Task; profile: unknown; transport: ChatTransport}[] => []);
     for (const task of tasks) {
       const transport = await selected.selectChatTransport(task.name, config.modelId,
-        config.endpoint, config.credentialEnvironment, apiMode);
+        config.endpoint, config.credentialEnvironment, config.apiMode);
       const {profile} = await selected.responseProfileFor(task.name, () => JSON.stringify({
         version:'actql-model-response-profile/0.1',
         adapter:{builder_id:builderId,builder_revision:'1',codec_id:transport.codecId,codec_revision:'1',

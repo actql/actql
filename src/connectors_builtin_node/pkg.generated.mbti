@@ -4306,6 +4306,8 @@ pub fn client_program_node_original_source_child_report(@physical_resources.Impo
 
 pub fn client_program_node_original_source_child_stop(@physical_resources.ImportedChildLedger) -> Result[Unit, @physical_resources.ImportedChildLedgerIssue]
 
+pub fn client_program_normalize_installed_chat_mode(String?) -> String?
+
 pub fn client_program_normalize_mock_task(@check_environment.PublicModelTaskDeclaration, @check_environment.ModelMockProfile, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
 
 pub fn client_program_normalize_project_model_task(@run_publication_host.ClientProjectModelTaskSelection, @run_publication_host.ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, @run_publication_host.ClientModelProviderDefaults, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
