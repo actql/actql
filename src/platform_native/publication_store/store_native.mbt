@@ -31,6 +31,7 @@ struct Store {
   pending_allocations : Map[String, RecordedAllocation]
   verified_result_staging : Map[String, (String, Bool)]
   active_readers : Map[String, Int32]
+  clocks : @run_host.ClientPublicationClockConfirmation
   mut closed : Bool
   // Existing close responsibility; no new I/O is admitted after retirement starts.
   mut retiring : Bool
@@ -1553,6 +1554,7 @@ fn open_store_owned_with_custody(
     pending_allocations: Map([]),
     verified_result_staging: Map([]),
     active_readers: Map([]),
+    clocks: @run_host.ClientPublicationClockConfirmation::new(),
     closed: false,
     retiring: false,
     allocation_observer: None,
@@ -3631,6 +3633,13 @@ fn publication_commit_key(
 }
 
 ///|
+pub fn Store::publication_clocks(
+  self : Store,
+) -> @run_host.ClientPublicationClockConfirmation {
+  self.clocks
+}
+
+///|
 /// Persist a monotonic observation for one admitted clock contract. A process
 /// restart or concurrent observer cannot move the durable lower bound back.
 pub fn Store::observe_trusted_clock(
@@ -3638,10 +3647,15 @@ pub fn Store::observe_trusted_clock(
   clock_contract_cid : String,
   observed_at : String,
 ) -> Result[String, NativePublicationStoreIssue] {
-  self.with_write(fn(store_write) {
+  self
+  .with_write(fn(store_write) {
     self.observe_trusted_clock_in_scope(
       store_write, clock_contract_cid, observed_at,
     )
+  })
+  .map(at => {
+    self.clocks.confirm(clock_contract_cid, at)
+    at
   })
 }
 
@@ -3669,7 +3683,8 @@ fn Store::observe_trusted_clock_in_scope(
       Err(@sqlite.NotFound) => None
       Err(issue) => return Err(Database(issue))
     }
-    let change = match sample.change(clock_contract_cid, current) {
+    let change = match
+      sample.change(clock_contract_cid, current, clock_owner=Some(self.clocks)) {
       @run_host.RetainClock => return Ok(observed_at)
       @run_host.WriteClock(change) => change
       @run_host.MalformedClock => return Err(StateCollision)

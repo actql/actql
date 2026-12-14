@@ -989,6 +989,9 @@ jobs:
       - name: Test durable Remote Site dispatch admission
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: npm run test:remote-site-runtime
+      - name: Test HubSpot Named Result recovery and cleanup
+        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
+        run: node --test --test-concurrency=1 adapters/connectors/hubspot/test/hubspot-public-client.integration.test.mjs
       - name: Test packed Remote coordinator
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: node scripts/test-packed-coordinator-core.mjs

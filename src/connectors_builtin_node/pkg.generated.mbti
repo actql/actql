@@ -530,6 +530,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_match_node_effect_capture_locator(ClientNodeEffectCaptureLocator, ClientNodeEffectCaptureLocator) -> Bool
 
+pub fn client_measure_node_root_file(NodeResultPayloadReader, Int64, Bool) -> @js_async.Promise[String]
+
 pub fn client_new_node_effect_retirement(Bool, (String) -> ClientNodeEffectSourceRetirementPage, (String) -> ClientNodeEffectSourceRetirementPage, (@journal.HostError) -> Unit) -> ClientNodeEffectRetirement
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
@@ -638,6 +640,8 @@ pub fn client_node_retained_source_approval_current(@sqlite_scope.SqliteRecordLo
 
 pub fn client_node_retained_submission_attempt_action(Bool, () -> Bool) -> String
 
+pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String
+
 pub fn client_node_run_decider_subject(@run_publication_host.ClientRequestIdentity, String, String, String) -> String raise @encode_core.EncodeFailure
 
 pub fn client_node_saved_effect_history(NodeSavedEffectStream, NodeSavedEffectPosition?, Int32, Int32) -> NodeSavedEffectHistoryReply
@@ -720,7 +724,7 @@ pub fn client_observe_node_values_physical_claim(ClientNodeValuesPhysicalClaim, 
 
 pub fn client_observe_node_values_request_cancellation_publication(@run_publication_host.ClientRequestCancellationRun, ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalPublicationStoreOriginal, String, String, FixedArray[Double], ClientNodePublicationRead, () -> Bool) -> Result[Bool, ClientNodeValuesStoredPublicationIssue]
 
-pub fn client_observe_node_values_run_availability(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, ClientNodePublicationRead, (FixedArray[Double]) -> Bool, (String, String, FixedArray[Double]) -> Bool, () -> Bool) -> Result[(String, @run_publication.PublicationContract), @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue]]
+pub fn client_observe_node_values_run_availability(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, ClientNodePublicationRead, (FixedArray[Double]) -> Bool, (String, String, FixedArray[Double]) -> Bool, () -> Bool) -> Result[(String, @run_publication.PublicationContract), @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue]]
 
 pub fn client_open_node_catalog_effect_original(@journal.Journal, ClientNodeCatalogEffectSelection, String, String, String, UInt64, UInt64, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, Bool, Bool) -> Result[ClientNodeRecordedEffectOriginal?, ClientNodeEffectResolutionIssue]
 
