@@ -1380,7 +1380,8 @@ for (const afterCommit of [false, true]) {
       const lifetime = open('fresh');
       const {rows: index} = lifetime;
       const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
-      if (kind === 'remove') index.recordPhysicalObjects([original]);
+      const unrelated = {cid: 'sha256:' + '2'.repeat(64), byte_count: 17, device: '1', inode: '4'};
+      index.recordPhysicalObjects(kind === 'remove' ? [original, unrelated] : [unrelated]);
       const mutate = (value: typeof original) => kind === 'record'
         ? index.recordPhysicalObjects([value])
         : index.removePhysicalObjects([value]);
@@ -1388,12 +1389,21 @@ for (const afterCommit of [false, true]) {
       assert.throws(() => mutate(original), unknownPhysicalCommit);
       assert.throws(() => index.physicalObjectUsage(), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
       assert.throws(() => mutate({...original, inode: '3'}), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
-      mutate(original);
-      assert.equal(index.physicalObjectUsage().bytes, kind === 'record' ? 13 : 0);
+      assert.throws(() => mutate(unrelated), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
+
+      const confirmed = mutate(original);
+      const expectedBytes = unrelated.byte_count + (kind === 'record' ? original.byte_count : 0);
+      assert.equal(confirmed.bytes, expectedBytes);
+      assert.equal(mutate(original).ack_revision, confirmed.ack_revision,
+        'Retry cannot charge or refund the original twice');
       assert.deepEqual(index.physicalObject(original.cid), kind === 'record' ? original : undefined);
+      assert.deepEqual(index.physicalObject(unrelated.cid), unrelated);
       lifetime.close();
+
       const {rows: cold} = open('existing');
-      assert.equal(cold.physicalObjectUsage().bytes, kind === 'record' ? 13 : 0);
+      assert.equal(cold.physicalObjectUsage().bytes, expectedBytes);
+      assert.deepEqual(cold.physicalObject(original.cid), kind === 'record' ? original : undefined);
+      assert.deepEqual(cold.physicalObject(unrelated.cid), unrelated);
     });
   }
 
