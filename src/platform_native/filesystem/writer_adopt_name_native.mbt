@@ -1,5 +1,5 @@
 ///|
-#external
+// The MoonBit runtime owns this C object and releases its prepared name.
 priv type NativeAdoptedName
 
 ///|
