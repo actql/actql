@@ -1087,6 +1087,12 @@ fn NativeClientModelHttpCall::start_for_entry(
 }
 
 ///|
+let native_model_http_chat_post_headers : @http.ProjectedJsonPostHeaders = {
+  let (name, prefix) = @model.model_http_chat_headers()
+  @http.projected_json_post_headers(name, prefix, None).unwrap()
+}
+
+///|
 fn NativeClientModelHttpCall::start_in_original_read(
   self : NativeClientModelHttpCall,
   call : @model.ModelPhysicalCall,
@@ -1113,8 +1119,9 @@ fn NativeClientModelHttpCall::start_in_original_read(
       return Err(ForeignOriginal)
     }
     client
-    .start_projected_bearer_post(
+    .start_projected_json_post(
       self.endpoint,
+      native_model_http_chat_post_headers,
       self.wire,
       self.credential,
       self.expires_at,

@@ -156,9 +156,22 @@ pub fn Client::start_bearer_post(
 }
 
 ///|
-pub fn Client::start_projected_bearer_post(
+type ProjectedJsonPostHeaders
+
+///|
+pub fn projected_json_post_headers(
+  _credential_name : String,
+  _credential_prefix : String,
+  _provider_header : (String, String)?,
+) -> ProjectedJsonPostHeaders? {
+  None
+}
+
+///|
+pub fn Client::start_projected_json_post(
   _self : Client,
   _url : String,
+  _headers : ProjectedJsonPostHeaders,
   _body : Bytes,
   _credential : @filesystem.PrivateFileProjection,
   _expires_at_milliseconds : Int64,
