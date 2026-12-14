@@ -154,24 +154,7 @@ fn native_saved_run_execution_attempts(
         }
       },
       (point, bytes) => {
-        // Body size also bounds the number of decoded JSON nodes and units.
-        guard @execution.execution_capacity_inventory_add(
-            0L,
-            ValueNodeSlots,
-            bytes,
-            1,
-          )
-          is Some(values) &&
-          @execution.execution_capacity_inventory_add(
-            values,
-            CanonicalWireBytes,
-            bytes,
-            1,
-          )
-          is Some(peak) else {
-          return Err(CapacityExceeded)
-        }
-        match reserve(peak, peak, 0L) {
+        match native_fund_execution_decision_decode(bytes, reserve) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
@@ -193,8 +176,20 @@ fn native_saved_run_execution_attempts(
     Err(InvalidDecision(_)) => return Err(CustodyLost)
   }
   @host.client_run_execution_attempts_wire(
-    attempts, capacity, capacity, capacity,
-  ).map_err(_ => Encoding)
+    attempts,
+    capacity,
+    capacity,
+    capacity,
+    fund_output=Some((bytes, nodes, depth) => {
+      native_fund_execution_decision_output(bytes, nodes, depth, reserve)
+      is Ok(_)
+    }),
+  ).map_err(issue => {
+    match issue {
+      CapacityExceeded => CapacityExceeded
+      _ => Encoding
+    }
+  })
 }
 
 ///|

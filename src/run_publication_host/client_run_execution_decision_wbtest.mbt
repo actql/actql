@@ -3,14 +3,35 @@ test "execution decision records use the exact Run guard and authenticate the su
   let parent = worker_key_test_retained()
   let wire =
     #|{"attempt":1,"candidates":[{"registration":"local-compute","state":"selected"}],"logical_step_ids":[],"quantities":[{"basis":"observed_input","kind":"estimate","name":"memory_peak","state":"known","unit":"bytes","value":"9007199254740993"}],"site":"local","strategy_revision":0,"task":3}
+  let mut reserved = 0L
   let write = prepare_client_run_execution_decision_write(
-    parent, wire, 1024, 128, 16,
+    parent,
+    wire,
+    1024,
+    128,
+    16,
+    fund_record=Some(bytes => {
+      reserved = bytes
+      true
+    }),
   ).unwrap()
   let guard_row = write.guards[0]
   assert_eq(guard_row.namespace_name, "client_runs")
   assert_eq(guard_row.row.revision, parent.row.revision)
   assert_eq(guard_row.row.body, parent.row.body)
   let mutation = write.mutations[0]
+  assert_eq(reserved, mutation.body.length().to_int64())
+  assert_true(
+    prepare_client_run_execution_decision_write(
+      parent,
+      wire,
+      1024,
+      128,
+      16,
+      fund_record=Some(_ => false),
+    )
+    is Err(CapacityExceeded),
+  )
   assert_true(mutation.expected_revision is None)
   assert_eq(mutation.target.namespace_name, "client_run_execution_decisions")
   assert_eq(mutation.target.key, parent.row.key + ":3:1")

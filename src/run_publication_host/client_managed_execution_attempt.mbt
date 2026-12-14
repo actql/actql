@@ -10,112 +10,129 @@ pub fn client_managed_execution_attempt_wire(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  fund_output~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientRunExecutionDecisionIssue] {
   guard @strategy.strategy_managed_registration_key(decision, task)
     is Some(registration) else {
     return Err(ForeignOriginal)
   }
+  encode_client_execution_decision(
+    max_bytes,
+    max_nodes,
+    max_depth,
+    writer => {
+      emit_managed_execution_attempt(
+        writer, run, task, attempt, decision, registration, original_plan,
+      )
+    },
+    fund_output,
+  )
+}
+
+///|
+fn emit_managed_execution_attempt(
+  writer : @encode.Writer,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  attempt : Int32,
+  decision : @strategy.StrategyRevision,
+  registration : String,
+  original_plan : @canonical.CanonicalValue?,
+) -> Unit raise @encode.EncodeFailure {
   let peaks = @strategy.strategy_task_resource_peaks(decision, task)
   let assessment = @strategy.strategy_assessment(decision)
   let graph = @strategy.captured_dag_graph(run)
   let stage = @strategy.graph_task_unit_index(graph, task)
-  try {
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+  @encode.begin_object(writer)
+  @encode.key(writer, "attempt")
+  @encode.number_value(writer, attempt.to_double())
+  @encode.key(writer, "candidates")
+  @encode.begin_array(writer)
+  @encode.begin_object(writer)
+  @encode.key(writer, "registration")
+  @encode.string_value(writer, registration)
+  @encode.key(writer, "state")
+  @encode.string_value(writer, "selected")
+  @encode.end_object(writer)
+  for excluded in @strategy.strategy_managed_exclusions(decision) {
     @encode.begin_object(writer)
-    @encode.key(writer, "attempt")
-    @encode.number_value(writer, attempt.to_double())
-    @encode.key(writer, "candidates")
-    @encode.begin_array(writer)
-    @encode.begin_object(writer)
+    @encode.key(writer, "reason")
+    @encode.string_value(
+      writer,
+      match excluded.reason {
+        Unsupported => "unsupported"
+        FixedRegistration => "fixed_registration"
+      },
+    )
     @encode.key(writer, "registration")
-    @encode.string_value(writer, registration)
+    @encode.string_value(writer, excluded.registration)
     @encode.key(writer, "state")
-    @encode.string_value(writer, "selected")
+    @encode.string_value(writer, "excluded")
     @encode.end_object(writer)
-    for excluded in @strategy.strategy_managed_exclusions(decision) {
-      @encode.begin_object(writer)
-      @encode.key(writer, "reason")
-      @encode.string_value(
-        writer,
-        match excluded.reason {
-          Unsupported => "unsupported"
-          FixedRegistration => "fixed_registration"
-        },
-      )
-      @encode.key(writer, "registration")
-      @encode.string_value(writer, excluded.registration)
-      @encode.key(writer, "state")
-      @encode.string_value(writer, "excluded")
-      @encode.end_object(writer)
-    }
-    @encode.end_array(writer)
-    @encode.key(writer, "logical_step_ids")
-    @encode.begin_array(writer)
-    if stage is Some(stage) &&
-      original_plan is Some(plan) &&
-      @canonical.object_field(plan, "logical_map") is Some(map) &&
-      @canonical.object_field(map, "steps") is Some(Array(steps)) {
-      for index in 0..<@canonical.array_count(steps) {
-        let step = @canonical.array_at(steps, index).unwrap()
-        let key = explanation_original_field(step, "key")
-        if explanation_original_ordinal(key, "stage_ordinal") != stage {
-          continue
-        }
-        let occurrence = explanation_original_field(key, "occurrence")
-        if explanation_original_text(occurrence, "kind") == "operation" {
-          let operation = explanation_original_ordinal(
-            occurrence, "operation_ordinal",
+  }
+  @encode.end_array(writer)
+  @encode.key(writer, "logical_step_ids")
+  @encode.begin_array(writer)
+  if stage is Some(stage) &&
+    original_plan is Some(plan) &&
+    @canonical.object_field(plan, "logical_map") is Some(map) &&
+    @canonical.object_field(map, "steps") is Some(Array(steps)) {
+    for index in 0..<@canonical.array_count(steps) {
+      let step = @canonical.array_at(steps, index).unwrap()
+      let key = explanation_original_field(step, "key")
+      if explanation_original_ordinal(key, "stage_ordinal") != stage {
+        continue
+      }
+      let occurrence = explanation_original_field(key, "occurrence")
+      if explanation_original_text(occurrence, "kind") == "operation" {
+        let operation = explanation_original_ordinal(
+          occurrence, "operation_ordinal",
+        )
+        if @strategy.graph_stage_operation_task(graph, stage, operation) ==
+          Some(task) {
+          @encode.string_value(
+            writer,
+            explanation_original_text(step, "step_id"),
           )
-          if @strategy.graph_stage_operation_task(graph, stage, operation) ==
-            Some(task) {
-            @encode.string_value(
-              writer,
-              explanation_original_text(step, "step_id"),
-            )
-          }
         }
       }
     }
-    @encode.end_array(writer)
-    @encode.key(writer, "quantities")
-    @encode.begin_array(writer)
-    emit_managed_execution_quantity(
-      writer,
-      "memory_peak",
-      "estimate",
-      "operator_model",
-      peaks.bind(value => value.memory_bytes),
-    )
-    emit_managed_execution_quantity(
-      writer,
-      "temporary_disk_peak",
-      "estimate",
-      "operator_model",
-      peaks.bind(value => value.temporary_disk_bytes),
-    )
-    emit_managed_execution_quantity(
-      writer,
-      "memory_reserved",
-      "bound",
-      "admitted_capacity",
-      Some(assessment.execution_bytes),
-    )
-    @encode.end_array(writer)
-    @encode.key(writer, "site")
-    @encode.string_value(writer, "local")
-    @encode.key(writer, "strategy_revision")
-    @encode.number_value(
-      writer,
-      @strategy.strategy_revision_number(decision).to_double(),
-    )
-    @encode.key(writer, "task")
-    @encode.number_value(writer, task.to_double())
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    @encode.OutputLimit => Err(CapacityExceeded)
-    _ => Err(InvalidOriginal)
   }
+  @encode.end_array(writer)
+  @encode.key(writer, "quantities")
+  @encode.begin_array(writer)
+  emit_managed_execution_quantity(
+    writer,
+    "memory_peak",
+    "estimate",
+    "operator_model",
+    peaks.bind(value => value.memory_bytes),
+  )
+  emit_managed_execution_quantity(
+    writer,
+    "temporary_disk_peak",
+    "estimate",
+    "operator_model",
+    peaks.bind(value => value.temporary_disk_bytes),
+  )
+  emit_managed_execution_quantity(
+    writer,
+    "memory_reserved",
+    "bound",
+    "admitted_capacity",
+    Some(assessment.execution_bytes),
+  )
+  @encode.end_array(writer)
+  @encode.key(writer, "site")
+  @encode.string_value(writer, "local")
+  @encode.key(writer, "strategy_revision")
+  @encode.number_value(
+    writer,
+    @strategy.strategy_revision_number(decision).to_double(),
+  )
+  @encode.key(writer, "task")
+  @encode.number_value(writer, task.to_double())
+  @encode.end_object(writer)
 }
 
 ///|

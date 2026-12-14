@@ -1791,7 +1791,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     const defaultUnionRows = await phase('union-rows', () => observeNativeUnionRows({root, cli: sourceFreeCli}));
     const fileSourceNumeric = await phase('file-numeric', () => observeNativeFileSourceNumeric({root, cli}));
     const fileTaskBoundary = await phase('file-task-boundary', () => observeNativeFileTaskBoundary({root, cli, environment: env}));
-    await writeFile(join(project, 'query.sql'), 'SELECT 1 AS id\n');
+    await writeFile(join(project, 'query.sql'), 'SELECT 1 AS n\n');
     const help = (await cli(['--help'])).stdout;
     assert.match(help, /Usage: actql/u);
     assert.doesNotMatch(help, /actql-native-client/u);
@@ -1857,29 +1857,33 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     });
     await phase('Native Local equal-key JOIN reports the default Result byte limit and leaves no partial payload',
       () => observeNativeResultByteRefusal({project, cli}));
-    const state = JSON.parse((await sourceFreeCli(['run', 'query.sql', '--format', 'sql', '--json'])).stdout) as NativeRunState;
-    assert.equal(state.version, 'actql-run-state/0.1');
-    assert.equal(state.status, 'succeeded');
-    assert.equal(typeof state.run_id, 'string'); assert(state.run_id.length > 0);
-    // Subsequent processes must use retained Run/Result originals, not reexecute
-    // the now-absent source file or manufacture a fresh successful Run.
-    await unlink(join(project, 'query.sql'));
-    const savedExplain = (await cli(['explain', '--run', state.run_id])).stdout;
-    assert.match(savedExplain, /ActQL EXPLAIN · saved Run/u);
-    assert.match(savedExplain, /Plan: [1-9][0-9]* logical steps/u);
-    assert.doesNotMatch(savedExplain, /Compiled computation:|Logical map:/u);
-    const savedDetail = (await cli(['explain', '--run', state.run_id, '--verbose'])).stdout;
-    assert.match(savedDetail, /Compiled computation: "sha256:/u);
-    const savedJson = JSON.parse((await cli(['explain', '--run', state.run_id, '--json'])).stdout) as NativePlanSummary;
-    const savedJsonVerbose = JSON.parse((await cli(['explain', '--run', state.run_id, '--json', '--verbose'])).stdout);
-    assert.equal(savedJson.version, 'actql-run-plan-view/0.1');
-    assert.ok(validWireRunPlanViewShape(savedJson));
-    assert.ok(savedJson.execution_attempts && savedJson.execution_attempts.length > 0);
-    const originalSteps = new Set(savedJson.plan_view.logical_map.steps.map(step => step.step_id));
-    assert.ok(savedJson.execution_attempts.some(attempt => attempt.logical_step_ids.some(id => originalSteps.has(id))));
-    assert.ok(savedJson.execution_attempts.every(attempt => attempt.site === 'local' &&
-      attempt.candidates.filter(value => value.state === 'selected').length === 1));
-    assert.deepEqual(savedJsonVerbose, savedJson);
+    const state = await phase('Native Local can reopen the saved execution attempt for a single-row SQL Run', async () => {
+      const state = JSON.parse((await sourceFreeCli(['run', 'query.sql', '--format', 'sql', '--json'])).stdout) as NativeRunState;
+      assert.equal(state.version, 'actql-run-state/0.1');
+      assert.equal(state.status, 'succeeded');
+      assert.equal(typeof state.run_id, 'string'); assert(state.run_id.length > 0);
+      // Subsequent processes must use retained Run/Result originals, not reexecute
+      // the now-absent source file or manufacture a fresh successful Run.
+      await unlink(join(project, 'query.sql'));
+      const savedExplain = (await cli(['explain', '--run', state.run_id])).stdout;
+      assert.match(savedExplain, /ActQL EXPLAIN · saved Run/u);
+      assert.match(savedExplain, /Plan: [1-9][0-9]* logical steps/u);
+      assert.doesNotMatch(savedExplain, /Compiled computation:|Logical map:/u);
+      const savedDetail = (await cli(['explain', '--run', state.run_id, '--verbose'])).stdout;
+      assert.match(savedDetail, /Compiled computation: "sha256:/u);
+      const savedJson = JSON.parse((await cli(['explain', '--run', state.run_id, '--json'])).stdout) as NativePlanSummary;
+      const savedJsonVerbose = JSON.parse((await cli(['explain', '--run', state.run_id, '--json', '--verbose'])).stdout);
+      assert.equal(savedJson.version, 'actql-run-plan-view/0.1');
+      assert.ok(validWireRunPlanViewShape(savedJson));
+      assert.ok(savedJson.execution_attempts);
+      assert.equal(savedJson.execution_attempts.length, 1);
+      const originalSteps = new Set(savedJson.plan_view.logical_map.steps.map(step => step.step_id));
+      assert.ok(savedJson.execution_attempts.some(attempt => attempt.logical_step_ids.some(id => originalSteps.has(id))));
+      assert.ok(savedJson.execution_attempts.every(attempt => attempt.site === 'local' &&
+        attempt.candidates.filter(value => value.state === 'selected').length === 1));
+      assert.deepEqual(savedJsonVerbose, savedJson);
+      return state;
+    });
     await writeFile(join(project, 'invalid.sql'), 'SELECT\r)');
     const invalidCheck = await cli(['check', 'invalid.sql', '--format', 'sql'], project, 1);
     assert.match(invalidCheck.stdout, /Validation: Invalid\nRunnable: no/u);
@@ -1889,10 +1893,10 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     for (let count = 0; count < 2; count++) {
       const saved = JSON.parse((await cli(['status', state.run_id, '--json'])).stdout) as NativeRunState;
       assert.equal(saved.run_id, state.run_id); assert.equal(saved.status, 'succeeded');
-      assert.deepEqual(rows((await sourceFreeCli(['result', state.run_id, '--format', 'jsonl'])).stdout), [{id: 1}]);
+      assert.deepEqual(rows((await sourceFreeCli(['result', state.run_id, '--format', 'jsonl'])).stdout), [{n: 1}]);
     }
     await cli(['result', state.run_id, '--format', 'jsonl', '--output', 'saved.jsonl']);
-    assert.deepEqual(rows(await readFile(join(project, 'saved.jsonl'), 'utf8')), [{id: 1}]);
+    assert.deepEqual(rows(await readFile(join(project, 'saved.jsonl'), 'utf8')), [{n: 1}]);
     const installedAssets: Record<string, string> = {};
     for (const asset of localRuntime.assets) {
       installedAssets[asset.role] = await readFile(join(platformRoot, asset.path), 'utf8');

@@ -39,8 +39,12 @@ fn decode_run_execution_decision(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  fund_wire~ : ((Int32) -> Bool)? = None,
 ) -> Result[ClientRunExecutionDecision, ClientRunExecutionDecisionIssue] {
   guard @scalar.admit_utf8_length(wire, max_bytes) is Ok(bytes) else {
+    return Err(CapacityExceeded)
+  }
+  if fund_wire is Some(fund) && !fund(bytes) {
     return Err(CapacityExceeded)
   }
   guard @publication.parse_interactive_run_control_shape(
@@ -78,6 +82,7 @@ pub fn prepare_client_run_execution_decision_write(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  fund_record~ : ((Int64) -> Bool)? = None,
 ) -> Result[ClientJournalPhysicalWritePlan, ClientRunExecutionDecisionIssue] {
   let definition_cid = @publication.publication_contract_identity(
     parent.original.definition,
@@ -93,6 +98,9 @@ pub fn prepare_client_run_execution_decision_write(
       max_bytes - framing_bytes,
       max_nodes,
       max_depth,
+      fund_wire=fund_record.map(fund => {
+        wire_bytes => fund(wire_bytes.to_int64() + framing_bytes.to_int64())
+      }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -283,14 +291,40 @@ pub fn client_run_execution_attempts_wire(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  fund_output~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String?, ClientRunExecutionDecisionIssue] {
   if decisions.is_empty() {
     return Ok(None)
   }
+  encode_client_execution_decision(
+    max_bytes,
+    max_nodes,
+    max_depth,
+    writer => emit_client_run_execution_attempts(writer, decisions),
+    fund_output,
+  ).map(wire => Some(wire))
+}
+
+///|
+fn encode_client_execution_decision(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+  fund_output : ((Int32, Int32, Int32) -> Bool)?,
+) -> Result[String, ClientRunExecutionDecisionIssue] {
   try {
+    if fund_output is Some(fund) {
+      let measure = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
+      emit(measure)
+      let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
+      if !fund(bytes, nodes, depth) {
+        return Err(CapacityExceeded)
+      }
+    }
     let writer = @encode.writer(max_bytes, max_nodes, max_depth)
-    emit_client_run_execution_attempts(writer, decisions)
-    Ok(Some(@encode.finish(writer)))
+    emit(writer)
+    Ok(@encode.finish(writer))
   } catch {
     @encode.OutputLimit => Err(CapacityExceeded)
     _ => Err(InvalidOriginal)

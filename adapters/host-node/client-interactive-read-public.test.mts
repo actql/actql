@@ -123,6 +123,38 @@ test('signed Local wait distinguishes a pending Run from published success', {ti
   assert.equal(physicalStarts, 1);
 });
 
+test('Local can reopen the saved execution attempt for a single-row SQL Run', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-saved-execution-attempt-'));
+  let completed = false;
+  t.after(async () => {
+    if (completed) await rm(directory, {recursive: true, force: true});
+    else t.diagnostic(`Failure custody retained at ${directory}`);
+  });
+  const open = () => connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+  const original = await open();
+  let reference: RunReference;
+  let attempts: Awaited<ReturnType<Execution['explain']>>['execution_attempts'];
+  try {
+    const run = await original.startSource('SELECT 1 AS n', {format: 'sql',
+      submissionRef: original.newSubmission({nonce: 'single-row-execution-attempt'})});
+    assert.equal((await run.wait()).status, 'succeeded');
+    reference = run.ref;
+    attempts = (await run.explain()).execution_attempts;
+    assert.ok(attempts);
+    assert.equal(attempts.length, 1);
+    assert.equal(attempts[0]?.site, 'local');
+    assert.equal(attempts[0]?.candidates.filter(candidate => candidate.state === 'selected').length, 1);
+  } finally {await original.close();}
+  const reopened = await open();
+  try {
+    const run = await reopened.attach(reference);
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual((await run.explain()).execution_attempts, attempts);
+    assert.deepEqual(await run.result('main').all(), [{n: 1}]);
+  } finally {await reopened.close();}
+  completed = true;
+});
+
 test('Local confirms a lost execution attempt reply and completes the same Run', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-execution-attempt-commit-'));
   const namespace = 'client_run_execution_decisions';

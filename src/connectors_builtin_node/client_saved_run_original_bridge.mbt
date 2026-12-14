@@ -86,14 +86,26 @@ pub fn client_install_node_execution_decision_recorder(
           }
         }
         guard @publication_host.client_managed_execution_attempt_wire(
-            run, task, 1, decision, view, max_bytes, max_nodes, max_depth,
+            run,
+            task,
+            1,
+            decision,
+            view,
+            max_bytes,
+            max_nodes,
+            max_depth,
+            fund_output=Some(fund_nested),
           )
           is Ok(wire) &&
           @publication_host.prepare_client_run_execution_decision_write(
-            parent, wire, max_bytes, max_nodes, max_depth,
+            parent,
+            wire,
+            max_bytes,
+            max_nodes,
+            max_depth,
+            fund_record=Some(fund_body),
           )
-          is Ok(plan) &&
-          fund_body(plan.mutations[0].body.length().to_int64()) else {
+          is Ok(plan) else {
           @node_journal.abort_write(
             node_publication_coded_error("RunExecutionDecisionUnavailable"),
           )
@@ -548,7 +560,11 @@ fn read_node_saved_run_execution_attempts(
     Err(InvalidDecision(_)) => return Err(invalid())
   }
   @publication_host.client_run_execution_attempts_wire(
-    attempts, max_bytes, max_nodes, max_depth,
+    attempts,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    fund_output=Some((bytes, _, _) => (read.fund)(bytes.to_int64())),
   )
   .map(wire => wire.map(value => (attempts, value)))
   .map_err(_ => invalid())

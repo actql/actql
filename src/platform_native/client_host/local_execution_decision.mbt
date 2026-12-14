@@ -69,39 +69,47 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
             }
             let view = match plan_view {
               None => None
-              Some(wire) => {
-                guard @scalar.admit_utf8_length(wire, bytes) is Ok(length) &&
-                  @execution.execution_capacity_inventory_add(
-                    0L,
-                    ValueNodeSlots,
-                    length.to_int64(),
-                    1,
-                  )
-                  is Some(parsed) else {
-                  return Err(CapacityExceeded)
-                }
-                match fund(parsed, parsed, 0L) {
-                  Ok(_) => ()
+              Some(wire) =>
+                match native_cold_run_plan_input("plan_view", wire, fund) {
+                  Ok((value, _)) => Some(value)
                   Err(issue) => return Err(issue)
                 }
-                guard @publication.parse_interactive_run_control_shape(
-                    "plan_view", wire, length, length, length,
-                  )
-                  is Ok(original) else {
-                  return Err(CustodyLost)
-                }
-                Some(original)
-              }
             }
-            guard @host.client_managed_execution_attempt_wire(
-                run, task, 1, decision, view, bytes, bytes, bytes,
-              )
-              is Ok(wire) &&
+            let wire = match
+              @host.client_managed_execution_attempt_wire(
+                run,
+                task,
+                1,
+                decision,
+                view,
+                bytes,
+                bytes,
+                bytes,
+                fund_output=Some((length, nodes, depth) => {
+                  native_fund_execution_decision_output(
+                    length, nodes, depth, fund,
+                  )
+                  is Ok(_)
+                }),
+              ) {
+              Ok(value) => value
+              Err(CapacityExceeded) => return Err(CapacityExceeded)
+              Err(_) => return Err(Encoding)
+            }
+            let plan = match
               @host.prepare_client_run_execution_decision_write(
-                parent, wire, bytes, bytes, bytes,
-              )
-              is Ok(plan) else {
-              return Err(Encoding)
+                parent,
+                wire,
+                bytes,
+                bytes,
+                bytes,
+                fund_record=Some(length => {
+                  native_fund_execution_decision_decode(length, fund) is Ok(_)
+                }),
+              ) {
+              Ok(value) => value
+              Err(CapacityExceeded) => return Err(CapacityExceeded)
+              Err(_) => return Err(Encoding)
             }
             if !current() {
               return Err(AuthorizationDenied)
@@ -154,4 +162,51 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
     }
   })
   is Ok(_)
+}
+
+///|
+fn native_fund_execution_decision_output(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  fund : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard native_metadata_string_writer_working(
+      bytes,
+      bytes.to_int64(),
+      nodes,
+      depth,
+    )
+    is Some((retained, execution, raw)) else {
+    return Err(CapacityExceeded)
+  }
+  fund(retained, execution, raw)
+}
+
+///|
+// The record extent bounds the decoded text, JSON slots, and byte copies.
+// Native's allocator also needs the largest single actual storage block.
+fn native_fund_execution_decision_decode(
+  bytes : Int64,
+  fund : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard @execution.execution_capacity_inventory_add(
+      0L,
+      ValueNodeSlots,
+      bytes,
+      1,
+    )
+    is Some(values) &&
+    @execution.execution_capacity_inventory_add(
+      values,
+      CanonicalWireBytes,
+      bytes,
+      1,
+    )
+    is Some(peak) &&
+    native_static_plan_variable_raw(bytes, bytes, bytes, bytes, bytes, 0L)
+    is Some(raw) else {
+    return Err(CapacityExceeded)
+  }
+  fund(peak, peak, raw)
 }

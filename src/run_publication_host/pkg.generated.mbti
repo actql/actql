@@ -1696,7 +1696,7 @@ pub fn client_logical_task_boundary_relation_output(ClientLogicalTaskBoundary, C
 
 pub fn client_logical_task_boundary_step_id(ClientLogicalTaskBoundary, ClientCompiledRun, PreparedClientProgram) -> Result[String, ClientLogicalTaskBoundaryIssue]
 
-pub fn client_managed_execution_attempt_wire(@physical_strategy_host.CapturedDAG, Int32, Int32, @physical_strategy_host.StrategyRevision, @canonical_json.CanonicalValue?, Int32, Int32, Int32) -> Result[String, ClientRunExecutionDecisionIssue]
+pub fn client_managed_execution_attempt_wire(@physical_strategy_host.CapturedDAG, Int32, Int32, @physical_strategy_host.StrategyRevision, @canonical_json.CanonicalValue?, Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
 
 pub fn client_manifest_attempt_json(String) -> String
 
@@ -2140,7 +2140,7 @@ pub fn client_retained_task_route_producer_dispatch(ClientRetainedTaskRoute) -> 
 
 pub fn client_retained_task_route_receipt(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferDestinationReceipt
 
-pub fn client_run_execution_attempts_wire(Array[ClientRunExecutionDecision], Int32, Int32, Int32) -> Result[String?, ClientRunExecutionDecisionIssue]
+pub fn client_run_execution_attempts_wire(Array[ClientRunExecutionDecision], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String?, ClientRunExecutionDecisionIssue]
 
 pub fn client_run_execution_decision_point(ClientRequestIdentity, Int32, Int32) -> ClientJournalPhysicalKey
 
@@ -3512,7 +3512,7 @@ pub fn prepare_client_run_cancellation(@run_publication.PublicationContract, Str
 
 pub fn prepare_client_run_captured_content(ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedAcquisition, ClientKeyedRequest, String, String, String, Int32, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 
-pub fn prepare_client_run_execution_decision_write(ClientRetainedRunJournalRow, String, Int32, Int32, Int32) -> Result[ClientJournalPhysicalWritePlan, ClientRunExecutionDecisionIssue]
+pub fn prepare_client_run_execution_decision_write(ClientRetainedRunJournalRow, String, Int32, Int32, Int32, fund_record? : ((Int64) -> Bool)?) -> Result[ClientJournalPhysicalWritePlan, ClientRunExecutionDecisionIssue]
 
 pub fn[E] prepare_client_run_journal_append(ClientRequestIdentity, @run_publication.PublicationContract, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, local_policy_original? : ClientLocalRunPolicyOriginal?, run_observation_originals? : ClientRunObservationOriginals?, task_materials_cid? : String?, publication_policy_originals? : String?, definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?, validate_cancellation_run? : ((ClientJournalPhysicalRow) -> Result[ClientCancellationRunJournalInspection, E])?, inventory_original? : (() -> Result[ClientRunJournalInventoryOriginal, E])?) -> Result[ClientRunJournalAppendPlan, ClientRunJournalAppendIssue[E]]
 
