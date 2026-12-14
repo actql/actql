@@ -1840,6 +1840,13 @@ type PushdownContract
 
 type PushdownContracts
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PushdownDecision {
+  Exact
+  Prefilter
+  Residual(PushdownResidualReason)
+}
+
 pub(all) struct PushdownIssue {
   kind : PushdownIssueKind
   source : @decode_core.Cursor?
@@ -1865,13 +1872,20 @@ pub(all) struct PushdownLimits {
 pub(all) enum PushdownOperation {
   Filter
   Projection
+  OrderBy
+  Limit
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PushdownResidualReason {
   OperationUndeclared
+  ImplementationUnavailable
   ColumnCapabilityUnknown(String)
   ColumnCapabilityUnsupported(String)
+  OperatorCapabilityUnknown(String)
+  OperatorCapabilityUnsupported(String)
+  SemanticMismatch
+  EarlierResidual
 }
 
 pub(all) struct ReferenceIssue {

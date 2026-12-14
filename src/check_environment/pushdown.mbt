@@ -281,6 +281,8 @@ pub fn source_pushdown(v : PushdownContracts, item : Member) -> SourcePushdown? 
 pub(all) enum PushdownOperation {
   Filter
   Projection
+  OrderBy
+  Limit
 }
 
 ///|
@@ -288,6 +290,8 @@ fn PushdownOperation::declared_name(operation : PushdownOperation) -> String {
   match operation {
     Filter => "filter"
     Projection => "projection"
+    OrderBy => "order_by"
+    Limit => "limit"
   }
 }
 
@@ -295,8 +299,24 @@ fn PushdownOperation::declared_name(operation : PushdownOperation) -> String {
 #derive(Eq, Debug)
 pub(all) enum PushdownResidualReason {
   OperationUndeclared
+  ImplementationUnavailable
   ColumnCapabilityUnknown(String)
   ColumnCapabilityUnsupported(String)
+  OperatorCapabilityUnknown(String)
+  OperatorCapabilityUnsupported(String)
+  SemanticMismatch
+  EarlierResidual
+}
+
+///|
+/// Classification of one checked operation, before candidate cost selection.
+/// Prefilter may reduce the input only if it preserves every required row and
+/// failure. The original expression still needs to run on the Host.
+#derive(Eq, Debug)
+pub(all) enum PushdownDecision {
+  Exact
+  Prefilter
+  Residual(PushdownResidualReason)
 }
 
 ///|

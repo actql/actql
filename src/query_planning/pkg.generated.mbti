@@ -11,6 +11,7 @@ import {
   "actql/actql/lowering_relation",
   "actql/actql/physical_cost",
   "actql/actql/pipeline_check_context",
+  "actql/actql/pipeline_typing",
   "actql/actql/relation_schema",
   "actql/actql/sourceview_resolution",
 }
@@ -189,6 +190,13 @@ pub struct MeasuredQueryRows {
 
 type PreparedAcquisition[Q, T]
 
+pub(all) enum PushdownRequirement {
+  ProjectColumns(ArrayView[@relation_schema.FieldName])
+  FilterExpression(@lowering_relation.Expression)
+  OrderKeys(@pipeline_typing.SortOrder)
+  LimitRows(count~ : Int64, offset~ : Int64, order~ : @pipeline_typing.LogicalOrder)
+}
+
 pub(all) enum QueryArtifactIssue {
   InvalidLimits
   InvalidRetainedLayout
@@ -353,6 +361,11 @@ pub struct QuerySourceEvidenceFacts {
 }
 
 type QueryTwoReceiptContract
+
+pub(all) struct SourcePushdownCapability {
+  declaration : @check_environment.SourcePushdown?
+  assess : (PushdownRequirement) -> @check_environment.PushdownDecision
+}
 
 // Type aliases
 

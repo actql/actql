@@ -70,6 +70,32 @@ fn pushdown_candidate_fixture(
 }
 
 ///|
+test "ordering and limit claims require their own admitted declarations" {
+  let order = pushdown_candidate_fixture(@json.parse("[\"order_by\"]"))
+  let limit = pushdown_candidate_fixture(@json.parse("[\"limit\"]"))
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(order, OrderBy, ["Id"], _ => {
+      Some(true)
+    }),
+    IncludeCandidate,
+  )
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(order, Limit, [], _ => None),
+    KeepResidual(OperationUndeclared),
+  )
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(limit, Limit, [], _ => None),
+    IncludeCandidate,
+  )
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(limit, OrderBy, ["Id"], _ => {
+      Some(true)
+    }),
+    KeepResidual(OperationUndeclared),
+  )
+}
+
+///|
 test "pushdown shortlisting requires the checked operation declaration" {
   let source = pushdown_candidate_fixture(@json.parse("[\"filter\"]"))
   assert_true(source is Some(_))
