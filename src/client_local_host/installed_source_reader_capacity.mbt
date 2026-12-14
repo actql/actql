@@ -277,6 +277,7 @@ fn installed_source_reader_retained_inventory(
   secret_bytes : Int32,
   track_row_identity~ : Bool = true,
   received~ : (Int64, Int32)? = None,
+  streamed~ : Bool = false,
   cursor_progress~ : Bool = false,
   codec_identities~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
@@ -327,7 +328,15 @@ fn installed_source_reader_retained_inventory(
   // Charge/retain the original received body before a total-byte refusal.
   // One offending response overlaps the admitted total; no new request is
   // allowed after it. The response inventory includes that same original.
-  guard @execution.checked_preparation_add_product(total, response, 1L)
+  guard @execution.checked_preparation_add_product(
+      total,
+      if streamed {
+        0L
+      } else {
+        response
+      },
+      1L,
+    )
     is Some(raw) else {
     return None
   }
@@ -498,18 +507,32 @@ fn installed_json_source_reader_capacity_with_decoder(
   sequential_preserving~ : Bool = false,
   cursor_progress~ : Bool = false,
   codec_identities~ : Bool = false,
+  streamed~ : (Int64, Int32, Int32)? = None,
 ) -> @execution.ExecutionCapacity? {
+  guard limits.length() == 16 else { return None }
+  let received = streamed.map(sample => (sample.0, sample.1))
+  let response_bytes = match streamed {
+    None => limits[0]
+    Some((_, _, bytes)) => {
+      guard bytes >= 0 && bytes <= limits[0] else { return None }
+      // The existing JSON parser requires a positive bound. A 0-byte response
+      // still owns its physical reader control and cannot enter the parser.
+      bytes.max(1)
+    }
+  }
   guard installed_source_reader_retained_inventory(
       limits,
       columns,
       secret_bytes,
       cursor_progress~,
       codec_identities~,
+      received~,
+      streamed=streamed is Some(_),
     )
     is Some(retained) else {
     return None
   }
-  let response = limits[0].to_int64()
+  let response = response_bytes.to_int64()
   let rows = limits[4].to_int64()
   let fields = columns.to_int64()
   // Provider projection, admitted values and the parsed output row page
@@ -601,7 +624,7 @@ fn installed_json_source_reader_capacity_with_decoder(
     limits[12].to_int64(),
     owned_wire_bytes: response + limits[13].to_int64(),
   }
-  guard response_workspace(limits[0], limits[2], limits[3])
+  guard response_workspace(response_bytes, limits[2], limits[3])
     is Some(response_parse) else {
     return None
   }
@@ -884,6 +907,59 @@ pub fn installed_json_cursor_source_reader_capacity_with_request(
   guard request is Some(request) &&
     installed_json_cursor_source_reader_capacity(limits, columns, secret_bytes)
     is Some(reader) else {
+    return None
+  }
+  @execution.add_execution_capacity(reader, request)
+}
+
+///|
+/// Quote the already received prefix, the current original body and the
+/// existing bounded decoder, using the same inventory as the fixed reader.
+pub fn installed_streamed_json_source_reader_capacity(
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  request : @execution.ExecutionCapacity,
+  received : Int64,
+  responses : Int32,
+  body : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard installed_json_source_reader_capacity_with_decoder(
+      limits,
+      columns,
+      secret_bytes,
+      installed_source_response_workspace,
+      cursor_progress=true,
+      streamed=Some((received, responses, body)),
+    )
+    is Some(reader) else {
+    return None
+  }
+  @execution.add_execution_capacity(reader, request)
+}
+
+///|
+/// A bounded declared read sequence owns its ID/cursor sets and constructs
+/// one original request at a time. Reserve the received prefix and its
+/// observed body workspace with the same streamed reader inventory.
+pub fn installed_streamed_source_sequence_reader_capacity(
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  request_bytes : Int32,
+  received : Int64,
+  responses : Int32,
+  body : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard installed_json_source_reader_capacity_with_decoder(
+      limits,
+      columns,
+      secret_bytes,
+      installed_source_response_workspace,
+      streamed=Some((received, responses, body)),
+    )
+    is Some(reader) &&
+    @execution.execution_capacity(0L, request_bytes.to_int64()) is Some(request) else {
     return None
   }
   @execution.add_execution_capacity(reader, request)

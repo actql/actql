@@ -502,6 +502,7 @@ struct RowRun {
   mut closed : Bool
   mut physical : RowPhysical?
   mut page_charge : RowPageCharge?
+  mut measured_json : (Int64, Int64, Int32)?
   mut response_borrowed : Bool
   input_progress : RowInputProgress?
   mut residual : RowCaptureResidual?
@@ -592,6 +593,7 @@ pub fn start_row_acquisition(
     closed: false,
     physical: None,
     page_charge: None,
+    measured_json: None,
     response_borrowed: false,
     input_progress: None,
     residual: None,
@@ -827,7 +829,7 @@ fn consume_row_page_charge(
   run : RowRun,
   charge : RowPageCharge,
 ) -> Result[Unit, RowHostIssue] {
-  guard !run.closed && run.attempt.state is Reading(_) else {
+  guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
   }
   if !physical_equal(charge.owner, run.attempt) {
@@ -842,6 +844,11 @@ fn consume_row_page_charge(
   }
   charge.consumed = true
   run.page_charge = None
+  if charge.received_bytes <= 9223372036854775807L - read.received_wire_bytes {
+    read.received_wire_bytes += charge.received_bytes
+  } else {
+    read.received_wire_bytes = 9223372036854775807L
+  }
   Ok(())
 }
 
@@ -1032,6 +1039,17 @@ pub fn finish_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
   }
   match finished {
     Ok(scan) => {
+      if read.listing is None &&
+        read.keyed is None &&
+        read.measured_json_rows == read.rows {
+        run.measured_json = Some(
+          (
+            read.measured_json_rows,
+            read.received_wire_bytes,
+            read.widest_json_row_bytes,
+          ),
+        )
+      }
       run.attempt.state = if run.configuration is InputConfiguration(_) {
         InputAwaitingCleanup(scan, read.input)
       } else {
@@ -1182,6 +1200,21 @@ struct RowSourceCapture {
   run : RowRun
   observation : RowCaptureObservation
   source : @query.CapturedInputSource
+}
+
+///|
+/// Rows, received bytes (including discarded responses), and largest original
+/// JSON row in bytes. Read these measurements from the same live capture
+/// without reopening its source or walking its captured rows.
+pub fn measured_row_source_json(
+  capture : RowSourceCapture,
+) -> (Int64, Int64, Int32)? {
+  let run = capture.run
+  if run.closed {
+    None
+  } else {
+    run.measured_json
+  }
 }
 
 ///|

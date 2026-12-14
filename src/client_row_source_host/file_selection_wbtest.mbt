@@ -146,6 +146,9 @@ fn selection_read_fixture(
     keyed: None,
     pages: 0L,
     rows: 0L,
+    measured_json_rows: 0L,
+    received_wire_bytes: 0L,
+    widest_json_row_bytes: 0,
     open: true,
   }
 }

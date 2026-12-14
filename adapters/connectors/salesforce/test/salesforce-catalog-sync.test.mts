@@ -1466,7 +1466,7 @@ test('CLI alias supplies only Site secret for the authorized HTTPS path',
       connection: {alias: 'actql-test', orgId: '00D000000000001EAA',
         username: 'test@example.invalid', instanceOrigin: origin},
       principal: 'principal-a', namespaceId: 'namespace-a', environment: 'test',
-      siteKey: 'site-a', siteGeneration: 4,
+      siteKey: 'site-a', siteGeneration: 4, runtime: commonMoon,
       invoke: async (_executable, args) => {
         if (args[1] === 'auth') {
           assert.deepEqual(args, ['org', 'auth', 'show-access-token',
@@ -1507,7 +1507,7 @@ test('retargeted CLI alias cannot send an authorized catalog request',
         username: 'test@example.invalid',
         instanceOrigin: setup.list.scope.resourceOrigin},
       principal: 'principal-a', namespaceId: 'namespace-a', environment: 'test',
-      siteKey: 'site-a', siteGeneration: 4,
+      siteKey: 'site-a', siteGeneration: 4, runtime: commonMoon,
       invoke: async () => ({stdout: JSON.stringify({status: 0, result: {
         alias: 'actql-test', id: '00D000000000002EAA',
         username: 'test@example.invalid',

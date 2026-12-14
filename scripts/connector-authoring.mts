@@ -7,8 +7,10 @@ import {checkHostBundle, renderHostInstallations} from './connector-host-bundle-
 import {connectorBundleFilename} from './connector-manifest-selection.mjs';
 import {createRequire} from 'node:module';
 import {releaseVersion} from './release-version.mjs';
+import type {RestSourceInstallationDefinition} from '../packages/local-node/connector-installation.js';
 
 type ReadValidator = typeof import('../packages/local-node/connector-authoring.d.ts').validateRestReadDeclaration;
+type CompiledRead = RestSourceInstallationDefinition['sources'][number]['read'];
 type ProjectOptions = {hostPackageVersion?: string; authorRoot?: string};
 type WriteOptions = {definitionPath: string; outputRoot: string; check?: boolean; installedToolkit?: boolean};
 
@@ -107,8 +109,8 @@ export function projectRestConnector(definition: unknown, {hostPackageVersion, a
       /^[a-zA-Z][a-zA-Z0-9_]*$/u.test(p.parameter);
     const single = shape(p, ['kind', 'items']) && p.kind === 'none';
     if ((!cursor && !single) || !propertyPath(p.items)) fail('pagination');
-    let readWire;
-    try {readWire = validateRead(JSON.stringify(source.read), cursor ? p.parameter as string : undefined);}
+    let read: CompiledRead;
+    try {read = JSON.parse(validateRead(JSON.stringify(source.read), cursor ? p.parameter as string : undefined)) as CompiledRead;}
     catch (cause) {
       if ((cause as NodeJS.ErrnoException | null | undefined)?.code === 'RestAuthoringValidatorUnavailable') throw cause;
       throw new Error('InvalidRestConnectorDefinition:read', {cause});
@@ -121,14 +123,14 @@ export function projectRestConnector(definition: unknown, {hostPackageVersion, a
     // Pass the original typed schema DATA to Common. This is not a second
     // schema/type checker, no generated hash or independent business oracle.
     return {resource, resource_kind: 'record', fields: source.fields,
-      readWire, pagination: p, limits: limits as Record<typeof keys[number], number>};
+      read, pagination: p, limits: limits as Record<typeof keys[number], number>};
   });
   const id = definition.id, profileVersion = `actql-installed-${id.replaceAll('_', '-')}-rest-source/0.1`;
   const module = `adapters/connectors/${id}/host/installation.mjs`;
   const definitionPath = `src/connectors/${id}/rest-source.json`;
   const viewsPath = `src/connectors/${id}/source-views.json`;
   const manifest = {installation: {registration: id, revision: `${id}/0.1`,
-    responseHeaders: [], assets: [definitionPath, viewsPath]}, acquisition: {node: {
+    responseHeaders: ['retry-after'], assets: [definitionPath, viewsPath]}, acquisition: {node: {
       profileVersion, module, exports: {check: 'checkProfile', identityParts: 'identityParts',
         publish: 'publish', load: 'load'}}}};
   const authoredViewsWire = JSON.stringify({views: sources.map(({resource, resource_kind, fields}) =>
