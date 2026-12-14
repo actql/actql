@@ -1,4 +1,14 @@
 ///|
+#export_name("clientInstalledLocalExecutionContextCid")
+pub fn client_installed_local_execution_context_cid(
+  authority_scope_cid : String,
+) -> String {
+  @publication_host.client_installed_local_execution_context_cid(
+    authority_scope_cid, @node_crypto.sha256,
+  )
+}
+
+///|
 // These bodies and bounds belong to this loaded compiler module. No caller
 // can select different inputs through this private bridge; public body
 // admission remains with the original manifest reader.

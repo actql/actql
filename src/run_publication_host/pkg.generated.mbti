@@ -1334,6 +1334,8 @@ pub fn client_inspect_park_wire(String, String, String) -> Result[String, String
 
 pub async fn[Original, State, Cause] client_inspect_saved_run(String, String, ClientInspectPorts[Original, State, Cause]) -> Result[ClientInspectSelection[Original, State], ClientInspectIssue[Cause]]
 
+pub fn client_installed_local_execution_context_cid(String, (Bytes) -> Bytes) -> String
+
 pub fn[O] client_journal_epoch_opening_observation(Bool, O?) -> O?
 
 pub fn client_journal_genesis_counter_writes(ClientJournalGenesisCounters) -> Array[ClientJournalPhysicalMutation]
