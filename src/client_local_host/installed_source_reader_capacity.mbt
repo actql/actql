@@ -939,6 +939,34 @@ pub fn installed_streamed_json_source_reader_capacity(
 }
 
 ///|
+/// A bounded declared read sequence owns its ID/cursor sets and constructs
+/// one original request at a time. Reserve the received prefix and its
+/// observed body workspace with the same streamed reader inventory.
+pub fn installed_streamed_source_sequence_reader_capacity(
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  request_bytes : Int32,
+  received : Int64,
+  responses : Int32,
+  body : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard installed_json_source_reader_capacity_with_decoder(
+      limits,
+      columns,
+      secret_bytes,
+      installed_source_response_workspace,
+      streamed=Some((received, responses, body)),
+    )
+    is Some(reader) &&
+    @execution.execution_capacity(0L, request_bytes.to_int64())
+    is Some(request) else {
+    return None
+  }
+  @execution.add_execution_capacity(reader, request)
+}
+
+///|
 /// Quote the actual portable cursor reader with provider codec-owned typed
 /// identity progress. The same original request and reader remain charged
 /// on both axes. This selects construction DATA, never a read grant.

@@ -4,7 +4,6 @@ package "actql/actql/connectors/slack/host_node"
 import {
   "actql/actql/connectors/read_sequence/declared_list",
   "actql/actql/connectors/slack/catalog",
-  "moonbitlang/core/async/js_async",
 }
 
 // Values
@@ -66,6 +65,8 @@ pub fn slack_message_replies_request_matches(@catalog.SlackMessageReplies, @cata
 
 pub fn slack_message_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
 
+pub fn slack_next_list_request(SlackListRead) -> Result[(String, String, FixedArray[FixedArray[String]]), String]
+
 pub fn slack_next_message_history_request(@catalog.SlackMessageHistory, @catalog.SlackMessagePage) -> Result[@catalog.SlackMessageHistoryRequest, @catalog.SlackMessagePageIssue]
 
 pub fn slack_next_message_replies_request(@catalog.SlackMessageReplies, @catalog.SlackMessageRepliesPage) -> Result[@catalog.SlackMessageRepliesRequest, @catalog.SlackMessagePageIssue]
@@ -80,8 +81,6 @@ pub fn slack_project_workspace_identity(Bytes, Int32, Int32, Int32, Int32) -> Re
 
 pub fn slack_read_list_page(SlackListRead, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[(@catalog.SlackListPage, String?, FixedArray[String]), (String, @declared_list.ListIssue?)]
 
-pub fn slack_run_list(SlackListRead, (() -> (String, String, FixedArray[FixedArray[String]])) -> @js_async.Promise[Unit]) -> @js_async.Promise[SlackListExecution]
-
 pub fn slack_source_status_accepted(Bool, () -> SlackHttpStatus) -> Bool
 
 pub fn slack_spend_list_request(SlackListRead) -> Result[Unit, String]
@@ -95,9 +94,6 @@ pub fn slack_workspace_identity_matches(@catalog.SlackWorkspaceIdentity, String)
 // Types and methods
 #external
 pub type SlackHttpStatus
-
-#external
-pub type SlackListExecution
 
 pub struct SlackListRead {
   // private fields

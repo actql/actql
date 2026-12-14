@@ -7,7 +7,5 @@ import {
   "actql/actql/connectors/slack/catalog",
   "actql/actql/connectors/read_sequence",
   "actql/actql/connectors/read_sequence/declared_list" @list,
-  "actql/actql/platform_node/journal",
-  "moonbitlang/core/async/js_async",
   "moonbitlang/core/cmp",
 }

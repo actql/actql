@@ -3128,6 +3128,8 @@ pub fn client_program_installed_standard_driver_recipe_capacities(Array[(@execut
 
 pub fn client_program_installed_standard_driver_recipe_capacities__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, FixedArray[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue]
 
+pub fn client_program_installed_streamed_sequence_reader_quote(FixedArray[Int32], Int32, Int32, Int32) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn client_program_installed_streamed_source_reader_quote(FixedArray[Int32], Int32, Int32, @execution_relation.ExecutionCapacity) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_structured_sdk_support_refusal(@model_execution.StructuredModelCapabilityIssue) -> String?

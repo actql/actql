@@ -55,8 +55,6 @@ pub async fn[Issue] drive_http_source_pages(Int32, async (Int32, Int32) -> Resul
 
 pub async fn[Response, Charge, Completion, Issue] drive_query_http(QueryHttpPorts[Response, Charge, Completion, Issue]) -> Result[Completion, QueryHttpIssue[Issue]]
 
-pub async fn[Input, Page, Issue] drive_rest_read(RestReadDefinition, RestReadLimits, RestReadPorts[Input, Page, Issue]) -> Result[Unit, RestReadIssue[Issue]]
-
 pub fn http_read_poll_delay(HttpReadWaitBoundary, Int32) -> Int32?
 
 pub fn http_response_fits_limit(Int64, Int64) -> Bool
@@ -76,10 +74,6 @@ pub fn rest_cursor_value((Array[String]) -> Result[@decode_core.Cursor?, RestPag
 pub fn rest_first_position(RestPagination) -> RestPagePosition
 
 pub fn rest_next_position(RestPagination, RestPagePosition, @decode_core.Cursor, Bytes, Array[(String, String)], origin~ : String, path~ : String, row_count~ : Int32, requested_rows~ : Int32, max_continuation_bytes~ : Int32) -> Result[RestPagePosition, RestPageIssue]
-
-pub fn rest_response_envelope(RestResponseShape, @decode_core.Cursor) -> Result[Unit, RestPageIssue]
-
-pub fn rest_response_status(RestResponseShape, Bool, Int32) -> Result[Unit, RestPageIssue]
 
 pub fn retry_after_delay_ms(Array[CredentialObservedHeader], Int64) -> Int64?
 
@@ -300,15 +294,6 @@ pub(all) enum RestPagePosition {
   End
 }
 
-pub(all) struct RestPageRequest {
-  operation : String
-  path : String
-  auth : RestAuth
-  query : Array[(String, String)]
-  headers : Array[(String, String)]
-  response_headers : Array[String]
-}
-
 pub(all) enum RestPagination {
   Single
   Cursor(parameter~ : String, at~ : Array[String], more_at~ : Array[String]?)
@@ -316,44 +301,6 @@ pub(all) enum RestPagination {
   Offset(parameter~ : String, start~ : Int64, end~ : RestOffsetEnd)
   NextUrl(at~ : Array[String])
   LinkNext
-}
-
-pub(all) struct RestReadDefinition {
-  operation : String
-  origin : String
-  path : String
-  auth : RestAuth
-  query : Array[(String, String)]
-  page_size : (String, Int32)?
-  headers : Array[(String, String)]
-  response_headers : Array[String]
-  response : RestResponseShape
-  items : Array[String]
-  pagination : RestPagination
-}
-
-pub(all) enum RestReadIssue[Issue] {
-  Page(RestPageIssue)
-  Host(Issue)
-}
-
-pub(all) struct RestReadLimits {
-  max_pages : Int32
-  max_rows : Int64
-  max_page_rows : Int32
-  max_continuation_bytes : Int32
-}
-
-pub(all) struct RestReadPorts[Input, Page, Issue] {
-  exchange : async (RestPageRequest) -> Result[Response, Issue]
-  decode : (Bytes) -> Result[(@decode_core.Cursor, Input), Issue]
-  project : (Input, Int32) -> Result[Page, Issue]
-  consume : async (Page) -> Result[Unit, Issue]
-}
-
-pub(all) enum RestResponseShape {
-  ExactStatus(Int32)
-  SuccessField(status~ : Int32, ok~ : String, error~ : String)
 }
 
 pub(all) enum WriteHttpObservation[Response, Issue] {
