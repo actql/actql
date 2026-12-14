@@ -2,6 +2,7 @@
 // The selected MoonBit SQLite owner supplies the physical outcome and usability.
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import type {DatabaseSync} from 'node:sqlite';
 import type {LocalSqliteConnection, LocalSqlitePointConnection} from '../store-local/local-sqlite-record-rows.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
@@ -10,6 +11,8 @@ export type SqliteLoan = () => object;
 type StampedDatabase = TransactionDatabase & Readonly<{
   prepare(sql: string): Readonly<{get(): object | undefined}>;
 }>;
+type ConnectionConfiguration = Pick<TransactionDatabase, 'exec'> & Pick<StampedDatabase, 'prepare'>;
+type NodeJournalGeometry = Readonly<{page: number; pages: number}>;
 type SqliteScopeBody = (checkLoan: SqliteLoan, rawStamp: number) => undefined;
 export type ObserveSqliteCommitLoss = (cause: Error, connectionUsable: boolean) => void;
 declare const sqliteWriteOutcome: unique symbol;
@@ -85,6 +88,13 @@ type NodeSqliteRuntime = Readonly<{
     physical: () => undefined, stamped: boolean): NodeSqliteScope;
   clientBindNodeSqliteRecordPoints(database: StampedDatabase): NodeSqliteRecordBindings;
   clientNodeSqliteBatchBlobSlots(sql: string): readonly number[];
+  clientConfigureNodeLocalSqlite(database: ConnectionConfiguration, fresh: boolean): boolean;
+  clientNodeJournalGeometry(database: ConnectionConfiguration, maxBytes: number,
+    configureWal: (page: number) => void, fail: () => never): NodeJournalGeometry;
+  clientNodeSelectJournalTemporaryStorage(database: ConnectionConfiguration): boolean;
+  clientNodeBoundJournalPages(database: ConnectionConfiguration, pages: number): boolean;
+  clientNodeConfigureObservationBusyTimeout(database: ConnectionConfiguration): void;
+  clientCreateNodeJournalDatabase(path: string, closedOptions: boolean, primary: boolean): DatabaseSync;
   clientMatchNodeSqliteExactRows(database: LocalSqlitePointConnection, rows: readonly NodeSqliteExactRecord[]): boolean;
   clientReadNodeSqliteSingleton(database: LocalSqlitePointConnection, namespace: string, key: string,
     maxBodyBytes: bigint, admit: (revision: bigint, bytes: bigint) => boolean, fail: () => never): Uint8Array;
@@ -142,6 +152,11 @@ export function readNodeSqliteSingleton(database: LocalSqlitePointConnection, na
   maxBodyBytes: bigint, admit: (revision: bigint, bytes: bigint) => boolean, fail: () => never) {
   ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
   return ownerRuntime.clientReadNodeSqliteSingleton(database, namespace, key, maxBodyBytes, admit, fail);
+}
+
+export function nodeSqliteConnectionRuntime() {
+  ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return ownerRuntime;
 }
 
 export function bindNodeSqliteReservations(database: LocalSqliteConnection) {
