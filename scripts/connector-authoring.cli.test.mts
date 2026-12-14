@@ -191,18 +191,27 @@ test('the packed author toolkit runs outside the checkout and binds its runner t
   // than building or executing the compiled Local Host in this port test.
   writeFileSync(join(stage, 'connector-authoring.mjs'), 'export const validateRestReadDeclaration = wire => wire;\n');
   buildConnectorAuthoring(root, stage);
+  const wirePackage = join(root, 'packages/client-wire');
   const packResult = parseNpmPackJson(execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--json',
-    '--pack-destination', scratch, '--cache', join(scratch, 'npm-cache')], {cwd: stage, encoding: 'utf8'}));
-  const packed = Array.isArray(packResult) ? packResult : Object.values(packResult as Record<string, {filename: string}>);
-  assert.equal(packed.length, 1);
-  const archive = join(scratch, packed[0].filename);
+    '--pack-destination', scratch, '--cache', join(scratch, 'npm-cache'), stage, wirePackage],
+    {cwd: scratch, encoding: 'utf8'}));
+  const packed = Object.values(packResult as Record<string, {name: string; version: string; filename: string}>);
+  assert.equal(packed.length, 2);
+  const hostPack = packed.find(entry => entry.name === metadata.name);
+  const wirePack = packed.find(entry => entry.name === '@actql/client-wire');
+  assert(hostPack);
+  assert(wirePack);
+  assert.equal(wirePack.version, metadata.dependencies[wirePack.name]);
+  const archive = join(scratch, hostPack.filename);
   const extracted = await unpack(archive, join(scratch, 'unpacked'));
+  const extractedWire = await unpack(join(scratch, wirePack.filename), join(scratch, 'unpacked-wire'));
   const authorRoot = join(scratch, 'external-author');
   const host = join(authorRoot, 'node_modules/@actql/local-node');
   const binDir = join(authorRoot, 'node_modules/.bin');
   mkdirSync(join(host, '..'), {recursive: true});
   mkdirSync(binDir);
   renameSync(extracted, host);
+  renameSync(extractedWire, join(authorRoot, 'node_modules', wirePack.name));
   const bin = join(binDir, 'actql-connector');
   symlinkSync(join(host, metadata.bin['actql-connector']), bin);
   const invoke = (...args: string[]) => execFileSync(process.execPath, [bin, ...args],
