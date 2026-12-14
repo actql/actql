@@ -2233,13 +2233,15 @@ pub fn client_program_open_captured_local_host(@run_publication_host.PreparedCli
 
 pub fn client_program_open_captured_local_retained_host(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @client_local_host.ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, String?, String?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
-pub fn client_program_open_installed_managed_capture_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[@execution_query.CapturedInputSource]) -> ClientNodeReply[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_local_host.ClientInstalledCaptureHostIssue]
+pub fn client_program_open_installed_managed_capture_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[@execution_query.CapturedInputSource], ordered_result? : @execution_query.CapturedInputSource?) -> ClientNodeReply[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_local_host.ClientInstalledCaptureHostIssue]
 
 pub fn client_program_open_installed_managed_capture_host__js(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, FixedArray[@execution_query.CapturedInputSource]) -> ClientNodeReply[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_local_host.ClientInstalledCaptureHostIssue]
 
 pub fn client_program_open_installed_managed_keyed_capture_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientKeyedLookupInput) -> ClientNodeReply[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_local_host.ClientInstalledCaptureHostIssue]
 
 pub fn client_program_open_installed_managed_source_free_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, @client_local_host.ClientInstalledManagedRunIssue]
+
+pub fn client_program_open_installed_ordered_source_capture_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @execution_query.CapturedInputSource, @execution_query.CapturedInputSource) -> ClientNodeReply[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_local_host.ClientInstalledCaptureHostIssue]
 
 pub fn client_program_open_kintone_managed_http_read(Int32, JsKintoneHttpValue) -> @actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue]
 

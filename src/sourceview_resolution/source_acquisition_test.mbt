@@ -14,6 +14,7 @@ fn source_acquisition_fixture(
   result : String,
   supplied : String,
   branch~ : Bool = false,
+  branch_from~ : String = "remote",
   reverse_request_fields~ : Bool = false,
 ) -> @sourceview_resolution.PipelineRequests {
   let input = if reverse_request_fields {
@@ -29,7 +30,7 @@ fn source_acquisition_fixture(
     result +
     "\",\"fields\":[\"id\"]}" +
     (if branch {
-      ",\"whole\":{\"from\":\"remote\",\"fields\":[\"id\"]}"
+      ",\"whole\":{\"from\":\"" + branch_from + "\",\"fields\":[\"id\"]}"
     } else {
       ""
     }) +
@@ -92,6 +93,88 @@ fn source_acquisition_fixture(
     parameters,
     request_caps(),
   ).unwrap()
+}
+
+///|
+test "checked Source pushdown follows the authored prefix and keeps unsupported REST work on the Host" {
+  let steps =
+    #|[{"filter":{"literal":true},"as":"filtered"},
+    #| {"select":["id"],"as":"selected"},
+    #| {"sort":[{"id":"desc"}],"as":"sorted"},
+    #| {"take":{"count":2,"offset":3},"as":"limited"}]
+  for branch_from in [None, Some("remote"), Some("selected")] {
+    let requests = source_acquisition_fixture(
+      steps,
+      "limited",
+      "{\"p\":7}",
+      branch=branch_from is Some(_),
+      branch_from=branch_from.unwrap_or("remote"),
+    )
+    let source = @sourceview_resolution.derive_source_acquisition(
+      requests, 0, 10000,
+    ).unwrap()
+    let pipeline = @sourceview_resolution.source_acquisition_pipeline(source)
+    let preparation = @lower.prepare(pipeline, {
+      max_nodes: 100,
+      max_references: 100,
+      max_work: 10000,
+      max_identifier_bytes: 1000,
+    }).unwrap()
+    let parameters = @sourceview_resolution.request_parameter_values(
+      @sourceview_resolution.pipeline_requests_parameters(requests),
+    )
+    let owner = @lower.bind_parameters(
+      preparation,
+      Some(parameters),
+      max_parameters=10,
+      max_name_bytes=1000,
+    ).unwrap()
+    let limits : @planning.SourcePushdownLimits = {
+      work: 1000,
+      bindings: 100,
+      name_bytes: 1000,
+      expression: {
+        max_nodes: 100,
+        max_work: 1000,
+        max_depth: 10,
+        max_literal_nodes: 100,
+        max_literal_text_bytes: 1000,
+      },
+    }
+    let mut calls = 0
+    let plan = @planning.assess_checked_source_pushdown(
+      source,
+      owner,
+      Some({
+        declaration: None,
+        assess: _ => {
+          calls += 1
+          Exact
+        },
+      }),
+      limits,
+    ).unwrap()
+    let operations = plan.operations.map(operation => operation.operation)
+    match branch_from {
+      None => assert_true(operations is [Filter, Projection, OrderBy, Limit])
+      Some("remote") => assert_true(operations is [])
+      Some(_) => assert_true(operations is [Filter, Projection])
+    }
+    assert_true(
+      plan.operations.all(operation => {
+        operation.decision is @environment.Residual(OperationUndeclared)
+      }),
+    )
+    assert_eq(plan.required_columns, [@row.Unqualified("id")])
+    assert_eq(calls, 0)
+    assert_true(
+      @planning.assess_checked_source_pushdown(source, owner, None, {
+        ..limits,
+        work: -1,
+      })
+      is Err(InvalidLimits),
+    )
+  }
 }
 
 ///|

@@ -119,3 +119,78 @@ pub fn source_acquisition_request(
 pub fn source_acquisition_work(value : SourceAcquisition) -> Int32 {
   value.work
 }
+
+///|
+/// Follow the unique consumer of a Source through its checked unary steps.
+/// A shared input or an intermediate Result ends the prefix at that target.
+/// This only discovers a boundary. It does not authorize moving an operation.
+pub fn source_acquisition_unary_steps(
+  value : SourceAcquisition,
+  max_work : Int32,
+) -> Result[Array[Int32], SourceAcquisitionIssue] {
+  if max_work < 0 {
+    return Err(InvalidLimits)
+  }
+  let uses = value.owner.uses
+  guard pipeline_use_count(uses, value.source_index) == Some(1) &&
+    pipeline_use_at(uses, value.source_index, 0)
+    is Some(StepInput(first, Primary)) else {
+    return Ok([])
+  }
+  let count = @pipeline.step_count(value.pipeline)
+  if count > max_work {
+    return Err(WorkLimit)
+  }
+  // -1 is unconsumed, -2 has multiple consumers or is used by a Result.
+  let next = Array::make(count, -1)
+  let mut remaining = max_work - count
+  for i in 0..<count {
+    let step = @pipeline.step_at(value.pipeline, i).unwrap()
+    let inputs = @pipeline.input_occurrence_count(step)
+    if inputs > remaining {
+      return Err(WorkLimit)
+    }
+    remaining -= inputs
+    for j in 0..<inputs {
+      let input = @pipeline.input_occurrence_at(step, j).unwrap()
+      if input.target is @pipeline.Step(index) {
+        next[index] = if next[index] == -1 { i } else { -2 }
+      }
+    }
+  }
+  let results = @stage_results.stage_at(
+    uses.results,
+    @stages.stage_index(uses.attachment.stage),
+  ).unwrap()
+  let result_count = @results.count(results)
+  if result_count > remaining {
+    return Err(WorkLimit)
+  }
+  remaining -= result_count
+  for i in 0..<result_count {
+    if @results.target(@results.result_at(results, i).unwrap())
+      is @pipeline.Step(index) {
+      next[index] = -2
+    }
+  }
+  let prefix = []
+  let mut target = value.input
+  let mut index = first
+  while index >= 0 {
+    let step = @pipeline.step_at(value.pipeline, index).unwrap()
+    guard step.input == Some(target) &&
+      @pipeline.input_occurrence_count(step) == 1 &&
+      step.operation is @pipeline.Unary(operation) &&
+      @relation.operation(operation) is (Select | Filter | Sort | Take) else {
+      break
+    }
+    if remaining == 0 {
+      return Err(WorkLimit)
+    }
+    remaining -= 1
+    prefix.push(index)
+    target = @pipeline.Step(index)
+    index = next[index]
+  }
+  Ok(prefix)
+}
