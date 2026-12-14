@@ -23,16 +23,24 @@ pub fn compile_native_source_order(
   limits : NativeQueryLimits,
 ) -> Result[NativeSourceOrder, NativeQueryIssue] {
   let input = @sourcequery.source_acquisition_input(source)
-  let pipeline = @sourcequery.source_acquisition_pipeline(source)
-  guard @pipeline.schema_at(pipeline, input) is Some(schema) else {
+  guard input is @pipeline.Input(index) &&
+    @lower.preparation_input_schema(@lower.bound_preparation(owner), index)
+    is Some(schema) else {
     return Err(UnsupportedShape)
   }
+  let ordered_kernel = Ref(None)
   let assess = fn(
     requirement : @planning.PushdownRequirement,
   ) -> @environment.PushdownDecision {
     match requirement {
-      OrderKeys(order) if @pipeline.sort_order_input(order) == input &&
-        source_numeric_order(schema, order) is Some(_) => Exact
+      OrderKeys(order) if @pipeline.sort_order_input(order) == input =>
+        match source_numeric_order(schema, owner, order, limits) {
+          Some(kernel) => {
+            ordered_kernel.val = Some(kernel)
+            Exact
+          }
+          None => Residual(SemanticMismatch)
+        }
       // The paired whole-input scan makes independent match counting
       // available. The shared receipt still requires its actual validation.
       LimitRows(count~, ..) if count > 0L => Exact
@@ -55,12 +63,7 @@ pub fn compile_native_source_order(
   }
   guard assessment.operations.get(0)
     is Some(
-      {
-        requirement: Some(OrderKeys(order)),
-        decision: Exact,
-        step: sort_step,
-        ..
-      },
+      { requirement: Some(OrderKeys(_)), decision: Exact, step: sort_step, .. },
     ) &&
     assessment.operations.get(1)
     is Some(
@@ -72,12 +75,11 @@ pub fn compile_native_source_order(
       },
     ) &&
     @pipeline.order_predecessor(limit_order) == Some(@pipeline.Step(sort_step)) &&
-    source_numeric_order(schema, order) is Some((operation, completion)) else {
+    ordered_kernel.val is Some(kernel) else {
     return Err(UnsupportedShape)
   }
-  let terms = @relation.sort_term_count(operation)
-  let extra = @pipeline.sort_completion_count(completion)
-  if terms > limits.max_entries || extra > limits.max_entries - terms {
+  let terms = @lower.kernel_sort_term_count(kernel)
+  if terms > limits.max_entries {
     return Err(Limit)
   }
   let validation_sql = match
@@ -96,28 +98,15 @@ pub fn compile_native_source_order(
     sql_text(output, validation_sql)
     sql_text(output, " ORDER BY ")
     for index in 0..<terms {
-      let term = @relation.sort_term_at(operation, index).unwrap()
+      let (field, descending, nulls_first) = @lower.kernel_sort_term_at(
+        kernel, index,
+      ).unwrap()
       if index > 0 {
         sql_text(output, ", ")
       }
-      sql_source_numeric_order(output, term.field)
-      sql_text(output, if term.direction is Desc { " DESC" } else { " ASC" })
-      sql_text(
-        output,
-        if term.nulls is First {
-          " NULLS FIRST"
-        } else {
-          " NULLS LAST"
-        },
-      )
-    }
-    for index in 0..<extra {
-      sql_text(output, ", ")
-      sql_source_numeric_order(
-        output,
-        @pipeline.sort_completion_field(completion, index).unwrap(),
-      )
-      sql_text(output, " ASC NULLS LAST")
+      sql_source_numeric_order(output, field)
+      sql_text(output, if descending { " DESC" } else { " ASC" })
+      sql_text(output, if nulls_first { " NULLS FIRST" } else { " NULLS LAST" })
     }
     sql_take(output, count, offset)
   } catch {
@@ -147,10 +136,11 @@ pub fn native_source_order_matches(
 ///|
 fn source_numeric_order(
   schema : @schema.Schema,
+  owner : @lower.BoundPrepared,
   order : @pipeline.SortOrder,
-) -> (@relation.CheckedOperation, @pipeline.SortCompletion)? {
-  guard @pipeline.sort_order_strategy(order) is CandidateKey(completion) &&
-    @pipeline.sort_order_consumer(order).operation is @pipeline.Unary(operation) else {
+  limits : NativeQueryLimits,
+) -> @lower.PreparedKernel? {
+  guard @pipeline.sort_order_strategy(order) is CandidateKey(completion) else {
     return None
   }
   let key = @pipeline.sort_completion_key(completion)
@@ -163,15 +153,26 @@ fn source_numeric_order(
     !key_column.nullable else {
     return None
   }
-  for index in 0..<@relation.sort_term_count(operation) {
-    let term = @relation.sort_term_at(operation, index).unwrap()
-    guard term.field is @schema.Unqualified(_) &&
-      @schema.lookup(schema, term.field) is Some(column) &&
+  guard @lower.prepare_kernel(
+      owner,
+      @pipeline.sort_order_step(order),
+      max_bindings=limits.max_entries,
+      max_name_bytes=limits.max_sql_bytes,
+      limits.expressions,
+    )
+    is Ok(kernel) &&
+    @lower.kernel_is_sort(kernel) else {
+    return None
+  }
+  for index in 0..<@lower.kernel_sort_term_count(kernel) {
+    guard @lower.kernel_sort_term_at(kernel, index) is Some((field, _, _)) &&
+      field is @schema.Unqualified(_) &&
+      @schema.lookup(schema, field) is Some(column) &&
       column.shape is @contract.Number else {
       return None
     }
   }
-  Some((operation, completion))
+  Some(kernel)
 }
 
 ///|
