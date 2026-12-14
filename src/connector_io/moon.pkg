@@ -1,6 +1,16 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/connectors/read_sequence" @sequence,
+  "actql/actql/decode_core" @decode,
+  "actql/actql/decode_scalar" @scalar,
+  "actql/actql/value_admission" @admitted,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/cond_var",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/hashset",
 }
+
+import {
+  "actql/actql/source_value" @source,
+} for "wbtest"

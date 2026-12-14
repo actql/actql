@@ -90,11 +90,10 @@ other, the cursor parameter and the page-size parameter. Only a canonical
 version-header name is accepted; transport and credential headers remain Host
 owned. The Host encodes query literals without normalization or reordering.
 These are finite request DATA, not a callback, permission or capacity setting.
-The generated package retains a Common-validated `readWire` original. The Node
-Source constructor parses and funds it once, then keeps the private checked read
-and its target through the existing Owner. Each page borrows that original and
-combines one active Core request peak with Host transport construction. This authoring connection does not by
-itself establish a matching compiled normal installation or Wasm Host parity.
+Build validates the request with Common and emits typed request fields. The
+installed Source initializer funds the typed MoonBit declaration and retains
+its checked request and target. Each page borrows that original and combines
+one active Core request peak with Host transport construction.
 The standard projector already preserves JSON row bytes and cursor identity;
 an identity projection needs no extra JavaScript file. If a projection is
 needed, `transform` names one relative `.mjs` file exporting synchronous

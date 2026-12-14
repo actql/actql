@@ -124,3 +124,45 @@ pub fn HttpReadBudget::retire(self : Self) -> Unit {
   self.cursors.clear()
   self.cursor = None
 }
+
+///|
+/// Consume each bounded page before advancing to its continuation.
+pub async fn[Page, Issue] drive_bounded_http_read_pages(
+  budget : HttpReadBudget,
+  send : async (Int32, String?) -> Result[Page, Issue],
+  row_count : (Page) -> Int32,
+  next_cursor : (Page) -> String?,
+  acknowledge : async (Page) -> Result[Unit, Issue],
+  refused : (HttpReadBudgetIssue) -> Issue,
+) -> Result[Unit, Issue] {
+  let done = Ref(false)
+  drive_http_pages(
+    _ => {
+      if done.val {
+        Ok(None)
+      } else {
+        budget.page_request().map(page => Some(page)).map_err(refused)
+      }
+    },
+    async fn(request, _) {
+      let (size, cursor) = request
+      let page = match send(size, cursor) {
+        Ok(page) => page
+        Err(issue) => return Err(issue)
+      }
+      let rows = row_count(page)
+      match budget.check_page(rows) {
+        Err(issue) => return Err(refused(issue))
+        Ok(_) => ()
+      }
+      match acknowledge(page) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
+      budget
+      .advance(rows, next_cursor(page))
+      .map(more => done.val = !more)
+      .map_err(refused)
+    },
+  )
+}

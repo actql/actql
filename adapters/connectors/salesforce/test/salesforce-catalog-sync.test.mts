@@ -509,20 +509,22 @@ test('Salesforce write bridge binds a checked Catalog to one REST request',
     assert.notEqual(requestCid, checked(
       salesforceMoon.salesforceSingleWriteRequestCid(
         outbound, 'https://other.invalid', 2048)));
-    const response = checked(salesforceMoon.salesforceProjectSingleWriteSuccess(
-      outbound, 201, Buffer.from(JSON.stringify({
-        id: 'a00123456789012', success: true, errors: [],
-      })), 1024, 32, 5));
-    const projectionResult = checked(
-      salesforceMoon.salesforceSingleWriteSuccessProjection(response)) as [string, string, string];
-    assert.deepEqual([projectionResult[0], projectionResult[1]],
-      ['a00123456789012', 'created']);
+    const bodyBytes = Buffer.from(JSON.stringify({id: 'a00123456789012', success: true, errors: []}));
+    const limits = {maxRequestBytes: 1024, maxResponseBytes: 1024, maxNodes: 32, maxDepth: 5};
+    const observed = {statusCode: 201, body: bodyBytes};
+    const response = projectSalesforceSingleObservation({moon: salesforceMoon, request: outbound,
+      observation: observed, limits});
+    assert.equal(response.kind, 'typed-success-response');
+    assert.equal(response.observation, observed);
+    const projectionResult = response.result as [string, string, string];
+    assert.deepEqual([projectionResult[0], projectionResult[1]], ['a00123456789012', 'created']);
     assert.match(projectionResult[2], /^[0-9a-f]{64}$/);
-    assert.throws(() => checked(
-      salesforceMoon.salesforceProjectSingleWriteSuccess(
-        outbound, 200, Buffer.from(JSON.stringify({
-          id: 'a00123456789012', success: true, errors: [],
-        })), 1024, 32, 5)), {code: 'MoonBitHostFailure'});
+    const wrongStatus = {...observed, statusCode: 200};
+    const unclassified = projectSalesforceSingleObservation({moon: salesforceMoon, request: outbound,
+      observation: wrongStatus, limits});
+    assert.equal(unclassified.kind, 'unclassified-response');
+    assert.equal(unclassified.observation, wrongStatus);
+    assert.equal((unclassified.cause as Error & {code: string}).code, 'MoonBitHostFailure');
     assert.throws(() => checked((salesforceMoon.salesforcePrepareWriteProjection as
       (...args: unknown[]) => unknown)(
       result.observation,
@@ -1464,7 +1466,7 @@ test('CLI alias supplies only Site secret for the authorized HTTPS path',
       connection: {alias: 'actql-test', orgId: '00D000000000001EAA',
         username: 'test@example.invalid', instanceOrigin: origin},
       principal: 'principal-a', namespaceId: 'namespace-a', environment: 'test',
-      siteKey: 'site-a', siteGeneration: 4,
+      siteKey: 'site-a', siteGeneration: 4, runtime: commonMoon,
       invoke: async (_executable, args) => {
         if (args[1] === 'auth') {
           assert.deepEqual(args, ['org', 'auth', 'show-access-token',
@@ -1505,7 +1507,7 @@ test('retargeted CLI alias cannot send an authorized catalog request',
         username: 'test@example.invalid',
         instanceOrigin: setup.list.scope.resourceOrigin},
       principal: 'principal-a', namespaceId: 'namespace-a', environment: 'test',
-      siteKey: 'site-a', siteGeneration: 4,
+      siteKey: 'site-a', siteGeneration: 4, runtime: commonMoon,
       invoke: async () => ({stdout: JSON.stringify({status: 0, result: {
         alias: 'actql-test', id: '00D000000000002EAA',
         username: 'test@example.invalid',

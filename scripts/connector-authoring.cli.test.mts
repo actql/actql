@@ -24,10 +24,10 @@ test('declarative read author projection retains closed request DATA and rejects
         next: ['next_cursor'], parameter: 'after'}, limits: {maxPageRows: 100, maxPageBytes: 4096,
         maxPages: 3, maxRows: 200, maxNodes: 1024, maxDepth: 12, maxCursorBytes: 256}}}};
   const project = () => JSON.parse(projectRestConnector(definition).files['src/connectors/acme/rest-source.json']);
-  assert.deepEqual(JSON.parse(project().sources[0].readWire), {method: 'GET', path: '/v1/records'});
+  assert.deepEqual(project().sources[0].read, {method: 'GET', path: '/v1/records'});
   definition.sources.records.read = {method: 'GET', path: '/v1/records', query: [['kind', 'public']],
     pageSize: {parameter: 'page_size', limit: 100}, versionHeader: {name: 'api-version', value: '2026-03-11'}};
-  assert.deepEqual(JSON.parse(project().sources[0].readWire), definition.sources.records.read);
+  assert.deepEqual(project().sources[0].read, definition.sources.records.read);
   definition.sources.records.read.query!.push(['after', 'replacement-cursor']);
   assert.throws(project, /InvalidRestConnectorDefinition:read/u);
 });

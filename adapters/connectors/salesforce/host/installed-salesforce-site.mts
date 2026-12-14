@@ -52,7 +52,7 @@ type SiteBinding = Pick<SiteProfile, Exclude<keyof SiteProfile, 'version' | 'jou
 type CredentialOriginal = Parameters<typeof withHttpsCredentialRunResponseOriginal>;
 type Describe = Parameters<typeof describeSalesforceResources>[0];
 type DescribeResult = Awaited<ReturnType<typeof describeSalesforceResources>>;
-type NamedOriginals = Parameters<Parameters<typeof withSalesforceNamedDescribeOriginals>[2]>[0];
+type NamedOriginals = Parameters<Parameters<typeof withSalesforceNamedDescribeOriginals>[3]>[0];
 type Evidence = Parameters<typeof recoverNamedSalesforceObservation>[0]['evidence'];
 type DeclarationLimits = Readonly<{maxBytes: number; maxNodes: number; maxDepth: number}>;
 type DeclarationSummary = Readonly<{catalog_cid: string; catalog: string; source_views: readonly string[];
@@ -363,7 +363,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         username: profile.cliUsername, instanceOrigin: profile.instanceOrigin},
       principal: principalId, namespaceId: profile.namespaceId,
       environment: profile.environment, siteKey: profile.siteKey,
-      siteGeneration: profile.siteGeneration,
+      siteGeneration: profile.siteGeneration, runtime: commonMoon,
     })});
   let authorizationClosed = !ownAuthorization;
   const closeAuthorization = authorization.close;
@@ -1176,7 +1176,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
       const original = originalDeclaration(declared);
       if (original.pending || !original.observed) fail('SalesforcePublicationCurrentUnobserved');
       if (typeof consume !== 'function') fail('InvalidSalesforcePublicationConsumer');
-      const value = withSalesforceNamedDescribeOriginals(original.catalog, credential,
+      const value = withSalesforceNamedDescribeOriginals(salesforceMoon, original.catalog, credential,
         facts => {
           original.assertCurrent();
           return consume(Object.freeze({site, declared,

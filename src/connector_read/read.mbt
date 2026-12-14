@@ -96,41 +96,49 @@ pub async fn[Row, Issue, Quota, Cause] read(
   let mut after = None
   let mut page = 1
   let mut last_quota = None
-  let stop = issue => Err({ issue, accepted, unfetched: { after, page, }, })
-  while true {
+  let mut done = false
+  let stop = issue => { issue, accepted, unfetched: { after, page, }, }
+  let next = _ => {
+    if done {
+      return Ok(None)
+    }
     let request = match (declared.next)(after) {
       Ok(Some(request)) => request
-      Ok(None) => return Ok(accepted)
-      Err(issue) => return stop(Provider(issue, last_quota))
+      Ok(None) => return Ok(None)
+      Err(issue) => return Err(stop(Provider(issue, last_quota)))
     }
     if last_quota is Some(quota) && (declared.exhausted)(quota) {
-      return stop(RateLimited(quota))
+      return Err(stop(RateLimited(quota)))
     }
     let spend = match sequence.spend_requests() {
       Ok(spend) => spend
-      Err(issue) => return stop(Allowance(issue))
+      Err(issue) => return Err(stop(Allowance(issue)))
     }
+    Ok(Some((request, spend)))
+  }
+  @http.drive_http_pages_noraise(next, async fn(entry, _) noraise {
+    let (request, spend) = entry
     let receipt = match http(request, spend.first_ordinal) {
       Ok(receipt) => receipt
-      Err(cause) => return stop(Exchange(cause))
+      Err(cause) => return Err(stop(Exchange(cause)))
     }
     match (custody.current)() {
-      Err(cause) => return stop(Exchange(cause))
+      Err(cause) => return Err(stop(Exchange(cause)))
       Ok(_) => ()
     }
     match (declared.inspect)(receipt.response) {
       Ok(quota) => last_quota = Some(quota)
-      Err(issue) => return stop(Provider(issue, None))
+      Err(issue) => return Err(stop(Provider(issue, None)))
     }
     match (declared.accept)(receipt, spend.remaining_requests) {
-      Err(issue) => return stop(Provider(issue, last_quota))
+      Err(issue) => return Err(stop(Provider(issue, last_quota)))
       Ok(Observation) => {
         match (custody.observe)() {
-          Err(cause) => return stop(Observation(cause))
+          Err(cause) => return Err(stop(Observation(cause)))
           Ok(_) => ()
         }
         match (custody.current)() {
-          Err(cause) => return stop(Observation(cause))
+          Err(cause) => return Err(stop(Observation(cause)))
           Ok(_) => ()
         }
       }
@@ -141,25 +149,25 @@ pub async fn[Row, Issue, Quota, Cause] read(
         }
         if sequence.accept_page(rows=rows.length(), next_cursor~)
           is Refused(issue) {
-          return stop(Allowance(issue))
+          return Err(stop(Allowance(issue)))
         }
         match (custody.consume)(rows, page) {
-          Err(cause) => return stop(Page(cause))
+          Err(cause) => return Err(stop(Page(cause)))
           Ok(_) => ()
         }
         match (custody.current)() {
-          Err(cause) => return stop(Page(cause))
+          Err(cause) => return Err(stop(Page(cause)))
           Ok(_) => ()
         }
         accepted.push({ page, use_cid, rows: rows.length(), })
         if position is Done {
-          return Ok(accepted)
+          done = true
+        } else {
+          after = next_cursor
+          page += 1
         }
-        after = next_cursor
-        page += 1
       }
     }
-  } nobreak {
-    Ok(accepted)
-  }
+    Ok(())
+  }).map(_ => accepted)
 }

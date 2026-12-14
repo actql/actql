@@ -1,4 +1,35 @@
 ///|
+test "streamed REST Source reserves actual response bytes rather than its declared ceiling" {
+  let limits = installed_json_source_reader_profile(0, 20).unwrap()[:16].to_owned()
+  let request = @execution.execution_capacity(0L, 0L).unwrap()
+  let initial = installed_streamed_json_source_reader_capacity(
+    limits, 3, 128, request, 0L, 0, 0,
+  ).unwrap()
+  let one_body = installed_streamed_json_source_reader_capacity(
+    limits, 3, 128, request, 64L, 0, 64,
+  ).unwrap()
+  let two_bodies = installed_streamed_json_source_reader_capacity(
+    limits, 3, 128, request, 96L, 1, 64,
+  ).unwrap()
+  let fixed = installed_json_cursor_source_reader_capacity_with_request(
+    limits,
+    3,
+    128,
+    Some(request),
+  ).unwrap()
+  let retained = @execution.execution_capacity_retained_bytes
+  assert_true(retained(initial) < retained(one_body))
+  assert_true(retained(one_body) < retained(two_bodies))
+  assert_true(retained(two_bodies) < retained(fixed))
+  assert_true(
+    installed_streamed_json_source_reader_capacity(
+      limits, 3, 128, request, 1000001L, 0, 1000001,
+    )
+    is None,
+  )
+}
+
+///|
 test "standard Source profile uses original codec policies and distinct metadata response count" {
   assert_eq(installed_json_source_reader_profile(3, 20).unwrap(), [
     1000000, 103000000, 100000, 64, 100, 100, 103, 100, 4000000, 1000000, 9180448,

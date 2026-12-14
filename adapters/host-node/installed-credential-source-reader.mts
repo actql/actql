@@ -4,6 +4,9 @@
 // One installed RowRun reader owner. Standard providers describe/decode pages;
 // advanced drivers retain their existing protocol under this same custody.
 import {types} from 'node:util';
+import {setTimeout as waitForTimer} from 'node:timers/promises';
+import {checked} from '../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {ownHttpRequest, ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
 import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {ownInvocationAuthorization, invocationBindingsMatch, invocationScopeFields,
@@ -53,7 +56,8 @@ type ResourceBinding = {
   acquisition: Acquisition; observeCurrent: () => Promise<void>;
   close?: Method; retire?: Method; closed: boolean;
 };
-type Response = Readonly<{body: ArrayBufferView}>;
+type Response = Readonly<{body: ArrayBufferView; statusCode?: number;
+  retryAfter?: readonly [string, number]}>;
 type Custody = Readonly<{retain(response: Response | undefined): void}>;
 type Described = Parameters<typeof ownHttpRequest>[0] & Readonly<{responseHeaders?: unknown}>;
 type Decoded = Readonly<{done?: unknown; rows?: unknown; rowsWire?: unknown; projectedPage?: unknown; rowCount?: unknown}>;
@@ -107,6 +111,28 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
     fail('InvalidInstalledCredentialSourceReader');
   }
   const maxTotalResponseBytes = totalBound?.value as number | undefined;
+  const streaming = Object.getOwnPropertyDescriptor(options, 'streamingTransfer');
+  if (streaming !== undefined && (!Object.hasOwn(streaming, 'value') ||
+      streaming.value !== true || maxTotalResponseBytes === undefined)) {
+    fail('InstalledSourceTransferBoundUnavailable');
+  }
+  const streamQuote = ownMethod(options, 'streamQuote', true);
+  if (streamQuote !== undefined && streaming === undefined) fail('InstalledSourceTransferBoundUnavailable');
+  const transfer = streaming === undefined ? undefined : {
+    begin: ownMethod(runtime, 'clientProgramBeginSourceStreamedTransfer'),
+    observe: ownMethod(runtime, 'clientProgramObserveSourceStreamedTransfer'),
+    seal: ownMethod(runtime, 'clientProgramSealSourceStreamedTransfer'),
+    issueCode: ownMethod<string>(runtime, 'clientProgramSourceStreamedTransferIssueCode'),
+  };
+  const confirmedTransfer = (operation: Method, ...input: unknown[]) => {
+    const result = Reflect.apply(operation, runtime, input);
+    if (runtimeIsError(result)) {
+      const issue = runtimeField(result, 0);
+      const code = Reflect.apply(transfer!.issueCode, runtime, [issue]);
+      throw Object.assign(new Error(code, {cause: issue}), {code});
+    }
+    return checked(result);
+  };
   const resourcesField = Object.getOwnPropertyDescriptor(options, 'resourceChildren');
   if (resourcesField !== undefined && (!Object.hasOwn(resourcesField, 'value') ||
       !Array.isArray(resourcesField.value) || types.isProxy(resourcesField.value) ||
@@ -133,6 +159,8 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
   const retainResponse = ownMethod<boolean>(runtime, 'clientInstalledSourceResponsesRetain');
   const lastResponse = ownMethod<Response | undefined>(runtime, 'clientInstalledSourceResponsesLast');
   const clearResponses = ownMethod<void>(runtime, 'clientInstalledSourceResponsesClear');
+  const driveStandard = managedSequence ? undefined
+    : ownMethod<Promise<Readonly<{ok: boolean; cause?: unknown}>>>(runtime, 'clientProgramDriveCredentialSourcePages');
   const validation = ownRuntimeRequestValidation(runtime);
   // The installation selects one processing protocol and captures its methods
   // once. Per-read callbacks below still belong to each original acquisition.
@@ -189,7 +217,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       let authorizeReadChild = managedSequence ? ownMethod<Issued | undefined>(options, 'authorizeReadChild') : undefined;
       let chargePage: Method | undefined = ownMethod(options, 'chargePage');
       let consumePage = ownMethod(options, 'consumePage', managedSequence);
-      let consumeObservation = managedSequence ? ownMethod(options, 'consumeObservation') : undefined;
+      let consumeObservation = ownMethod(options, 'consumeObservation', !managedSequence);
       let consumePageWire = ownMethod(options, 'consumePageWire', true);
       let consumeProjectedPage = ownMethod(options, 'consumeProjectedPage', true);
       let consumeValues = managedSequence ? ownMethod(options, 'consumeValues', true) : undefined;
@@ -349,10 +377,22 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         // managed children are serial, so only the next native unit is backed.
         // The physical port calls this after its original current fence and
         // before I/O; a refusal therefore cannot send an unfunded request.
-        if (reserveTransferCapacity !== undefined) {
+        if (transfer !== undefined) {
+          if (responseBorrow === undefined) fail('InstalledSourceTransferBoundUnavailable');
+          confirmedTransfer(transfer.begin, responseBorrow, BigInt(maxTotalResponseBytes!),
+            streamQuote !== undefined, streamQuote);
+        } else if (reserveTransferCapacity !== undefined) {
           callProjection(reserveTransferCapacity, undefined, [BigInt(maxResponseBytes as number)]);
         }
         check();signal!.throwIfAborted();
+      }
+      function sourceResource(input: Readonly<Record<string, unknown>>, verifyCurrent: () => Promise<void>) {
+        return Reflect.apply(callResource!, selectedSite!.site, [{...input,
+          currentBeforeSend: () => beforeSourceSend(verifyCurrent),
+          ...(transfer === undefined ? {} : {observeResponseBytes(count: number) {
+            confirmedTransfer(transfer.observe, responseBorrow, BigInt(count));
+          }}),
+        }]);
       }
       async function receiveSourceResponse(invoke: (custody: Custody) => unknown) {
         let received: Response | undefined, body: ArrayBufferView | undefined, response: Response | undefined, failure: unknown, failed = false;
@@ -369,7 +409,11 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         if (received === undefined && !failed) custody.retain(response);
         let charge: unknown;
         if (received !== undefined) {
-          try {charge = await Reflect.apply(chargePage!, selected, [body]);}
+          try {
+            charge = transfer === undefined ? await Reflect.apply(chargePage!, selected, [body])
+              : confirmedTransfer(transfer.seal, responseBorrow,
+                BigInt(isolatedCredentialResponseByteLength(received) ?? body!.byteLength));
+          }
           catch (cause) {
             // A thrown charge supplies no nominal disposition. Keep these
             // SAME bytes and failure on this owner; retrying an ambiguous
@@ -394,7 +438,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         if ((invocationScopeFields(initial.scope, credential.control) as {operation?: unknown}).operation !== operation || selected!.operation !== undefined && selected!.operation !== operation) {
           fail('ForeignInstalledSourceReaderAuthorization');
         }
-        for (let index = 0; index < (maxResponses as number); index++) {
+        const result = await Reflect.apply(driveStandard!, runtime, [maxResponses, async (attempt: number, index: number) => {
           await verify();
           const described = callProjection(fetchPage, provider, [Object.freeze({pageIndex:index,rowCount,receivedBodyBytes:responseBytes})]);
           const request = described === null || typeof described !== 'object' || types.isProxy(described)
@@ -404,51 +448,69 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             typeof request.body === 'string' && Buffer.byteLength(request.body) <= maxRequestBytes;
           if (request === undefined || !boundedPost &&
               (request.method !== 'GET' || request.body !== undefined)) fail('InvalidInstalledSourcePageRequest');
-          const authorization = index === 0 ? initial : ownInvocationAuthorization(await Reflect.apply(authorizationFor!, selected, [index]), credential.control);
-          if ((invocationScopeFields(authorization.scope, credential.control) as {operation?: unknown}).operation !== operation || !invocationBindingsMatch(authorization.scope, initial.scope, credential.control)) {
+          const authorization = attempt === 0 ? initial : ownInvocationAuthorization(await Reflect.apply(authorizationFor!, selected, [attempt]), credential.control);
+          const scope = invocationScopeFields(authorization.scope, credential.control) as
+            {operation?: unknown; expiresUnixMilliseconds?: unknown};
+          if (scope.operation !== operation || !invocationBindingsMatch(authorization.scope, initial.scope, credential.control)) {
             fail('ForeignInstalledSourceReaderAuthorization');
           }
           await verify();
           const {response, charge} = await receiveSourceResponse(responseCustody => invokeScopedCredentialOperation({authorization,credential,
-            callResource: (input: Readonly<Record<string, unknown>>) => Reflect.apply(callResource!, selectedSite!.site,
-              [{...input,currentBeforeSend:() => beforeSourceSend(verify)}]),
+            callResource: (input: Readonly<Record<string, unknown>>) => sourceResource(input, verify),
             operation,method:request.method,path:request.target,headers:request.headers,
             ...(request.body === undefined ? {} : {body:request.body}),
             ...(maxRequestBytes === undefined ? {} : {maxRequestBytes}),
             responseHeaders,maxResponseBytes,responseCustody,signal}));
           const receivedBodyBytes = responseBytes;
           await verify();
-          const page = callProjection(decodePage, provider, [response,
-            Object.freeze({pageIndex:index,rowCount,receivedBodyBytes})]);
-          if (page === null || typeof page !== 'object') fail('InvalidInstalledSourceDecodedPage');
-          // Capture the selected DATA once, before external consumption can
-          // change the DTO or a later getter observation can select new data.
-          // sync keeps any invalid returned computation with this SAME owner.
-          const done = sync(page.done);
-          const wire = Object.hasOwn(page,'rowsWire');
-          const projected = Object.hasOwn(page,'projectedPage');
-          if (typeof done !== 'boolean' ||
-              Number(Object.hasOwn(page,'rows')) + Number(wire) + Number(projected) !== 1) fail('InvalidInstalledSourceDecodedPage');
-          const rows = sync(projected ? page.projectedPage : wire ? page.rowsWire : page.rows);
-          const count = wire || projected ? sync(page.rowCount) : Array.isArray(rows) ? sync(rows.length) : undefined;
-          if (projected ? rows === null || typeof rows !== 'object' || consumeProjectedPage === undefined ||
-              !Number.isSafeInteger(count) || (count as number) < 0
-            : wire ? typeof rows !== 'string' || consumePageWire === undefined ||
-              !Number.isSafeInteger(count) || (count as number) < 0 : !Array.isArray(rows)) fail('InvalidInstalledSourceDecodedPage');
-          // The recipe retains the admitted prefix plus one offending body.
-          // Preserve a decoder's own refusal; its one-response workspace is
-          // already funded. Excess cannot deliver rows or reach another send.
-          if (maxTotalResponseBytes !== undefined && receivedBodyBytes > BigInt(maxTotalResponseBytes)) {
-            fail('InstalledSourceResponseByteLimit');
-          }
-          const admitted = await Reflect.apply((projected ? consumeProjectedPage : wire ? consumePageWire : consumePage)!, selected,
-            [rows,Object.freeze({charge})]);
-          if (projected && admitted !== count) fail('InvalidInstalledSourceDecodedPage');
-          rowCount += count as number;
-          await verify();
-          if (done) return Object.freeze({pages:responseCount,rowCount});
-        }
-        fail('InstalledSourceReaderResponseCountLimit');
+          const checkTotal = () => {
+            if (maxTotalResponseBytes !== undefined && receivedBodyBytes > BigInt(maxTotalResponseBytes)) {
+              fail('InstalledSourceResponseByteLimit');
+            }
+          };
+          return {
+            method: request.method,
+            status: response.statusCode,
+            observedAtMs: BigInt(Date.now()),
+            expiresAtMs: scope.expiresUnixMilliseconds,
+            retryAfter: consumeObservation === undefined ? undefined : response.retryAfter,
+            async acknowledgeRetry() {
+              checkTotal();
+              await Reflect.apply(consumeObservation!, selected, [charge]);
+            },
+            async consume() {
+              const page = callProjection(decodePage, provider, [response,
+                Object.freeze({pageIndex:index,rowCount,receivedBodyBytes})]);
+              if (page === null || typeof page !== 'object') fail('InvalidInstalledSourceDecodedPage');
+              // Capture the selected DATA once, before external consumption can
+              // change the DTO or a later getter observation can select new data.
+              // sync keeps any invalid returned computation with this SAME owner.
+              const done = sync(page.done);
+              const wire = Object.hasOwn(page,'rowsWire');
+              const projected = Object.hasOwn(page,'projectedPage');
+              if (typeof done !== 'boolean' ||
+                  Number(Object.hasOwn(page,'rows')) + Number(wire) + Number(projected) !== 1) fail('InvalidInstalledSourceDecodedPage');
+              const rows = sync(projected ? page.projectedPage : wire ? page.rowsWire : page.rows);
+              const count = wire || projected ? sync(page.rowCount) : Array.isArray(rows) ? sync(rows.length) : undefined;
+              if (projected ? rows === null || typeof rows !== 'object' || consumeProjectedPage === undefined ||
+                  !Number.isSafeInteger(count) || (count as number) < 0
+                : wire ? typeof rows !== 'string' || consumePageWire === undefined ||
+                  !Number.isSafeInteger(count) || (count as number) < 0 : !Array.isArray(rows)) fail('InvalidInstalledSourceDecodedPage');
+              // The recipe retains the admitted prefix plus one offending body.
+              // Preserve a decoder's own refusal; its one-response workspace is
+              // already funded. Excess cannot deliver rows or reach another send.
+              checkTotal();
+              const admitted = await Reflect.apply((projected ? consumeProjectedPage : wire ? consumePageWire : consumePage)!, selected,
+                [rows,Object.freeze({charge})]);
+              if (projected && admitted !== count) fail('InvalidInstalledSourceDecodedPage');
+              rowCount += count as number;
+              await verify();
+              return done;
+            },
+          };
+        }, (delay: bigint) => waitForTimer(Number(delay), undefined, {signal})]);
+        if (!result.ok) throw result.cause;
+        return Object.freeze({pages: responseCount, rowCount});
       }
       async function readManagedSequence(initialAuthorization: unknown) {
         let active = true, pending: Promise<unknown> | undefined, failure: unknown, failed = false, lastCharge: unknown;
@@ -599,7 +661,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
                 ? Object.freeze({...credential, retainRunResponseOriginal: true,
                   ...(isolateBody?.value === true ? {isolateRunResponseBody: true} : {})}) : credential;
               const received = await receiveSourceResponse(responseCustody => invokeScopedCredentialOperation({authorization,credential:responseCredential,
-                callResource: (input: Readonly<Record<string, unknown>>) => Reflect.apply(callResource!,selectedSite!.site,[{...input,currentBeforeSend:() => beforeSourceSend(verifyChild)}]),
+                callResource: (input: Readonly<Record<string, unknown>>) => sourceResource(input, verifyChild),
                 operation,method:request.method,path:request.target,headers:request.headers,
                 ...(request.body === undefined ? {} : {body:request.body}),
                 ...(maxRequestBytes === undefined ? {} : {maxRequestBytes}),

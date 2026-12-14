@@ -547,72 +547,6 @@ pub fn salesforce_single_write_request_scope_matches(
 }
 
 ///|
-#export_name("salesforceProjectSingleWriteSuccess")
-pub fn salesforce_project_single_write_success(
-  request : @catalog.SingleWriteRequest,
-  status : Int32,
-  bytes : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue {
-  match
-    @catalog.project_write_single_success(
-      status,
-      bytes,
-      @catalog.single_write_request_kind(request),
-      { max_bytes, max_nodes, max_depth, max_rows: 1, },
-    ) {
-    Ok(value) => value
-    Err(issue) => raise WriteSingleResponse(issue)
-  }
-}
-
-///|
-/// A single-record response that is not a success: a definite failure only
-/// on documented rejection evidence for this request, else an issue (the
-/// write stays unknown).
-#export_name("salesforceProjectSingleWriteRejection")
-pub fn salesforce_project_single_write_rejection(
-  request : @catalog.SingleWriteRequest,
-  status : Int32,
-  bytes : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue {
-  match
-    @catalog.project_write_single_rejection(status, bytes, request, {
-      max_bytes,
-      max_nodes,
-      max_depth,
-      max_rows: 1,
-    }) {
-    Ok(value) => value
-    Err(issue) => raise WriteSingleResponse(issue)
-  }
-}
-
-///|
-pub fn salesforce_single_write_success_projection(
-  response : @catalog.WriteSingleResponse,
-) -> Array[String] raise SalesforceCatalogBridgeIssue {
-  match @catalog.write_single_result(response) {
-    @catalog.RowApplied(id, created) =>
-      [
-        id,
-        if created {
-          "created"
-        } else {
-          "updated"
-        },
-        @catalog.write_single_response_sha256(response),
-      ]
-    @catalog.RowFailed(_) => raise InvalidResource
-  }
-}
-
-///|
 #export_name("salesforceProjectSingleEffectOutcome")
 pub fn salesforce_project_single_effect_outcome(
   preview : @publication.EffectPreviewIdentity,
@@ -1011,37 +945,6 @@ pub fn salesforce_recheck_collection_write_request(
 }
 
 ///|
-#export_name("salesforceProjectCollectionWriteResponse")
-pub fn salesforce_project_collection_write_response(
-  request : @catalog.WriteCollectionRequest,
-  status : Int32,
-  bytes : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_rows : Int32,
-) -> @catalog.WriteCollectionResponse raise SalesforceCatalogBridgeIssue {
-  match
-    @catalog.project_write_collection_response_for_request(
-      status,
-      bytes,
-      request,
-      { max_bytes, max_nodes, max_depth, max_rows, },
-    ) {
-    Ok(value) => value
-    Err(issue) => raise WriteCollectionResponse(issue)
-  }
-}
-
-///|
-#export_name("salesforceCollectionWriteResponseRowCount")
-pub fn salesforce_collection_write_response_row_count(
-  response : @catalog.WriteCollectionResponse,
-) -> Int32 {
-  @catalog.write_collection_result_count(response)
-}
-
-///|
 #export_name("salesforceCollectionWriteResponseRowApplied")
 pub fn salesforce_collection_write_response_row_applied(
   response : @catalog.WriteCollectionResponse,
@@ -1211,17 +1114,6 @@ pub fn salesforce_observed_preview_row_fields__js(
   js_arg_0 : @catalog.TargetPreviewRow,
 ) -> FixedArray[String] {
   let js_boundary_export_result = salesforce_observed_preview_row_fields(
-    js_arg_0,
-  )
-  FixedArray::from_array(js_boundary_export_result[:])
-}
-
-///|
-#export_name("salesforceSingleWriteSuccessProjection")
-pub fn salesforce_single_write_success_projection__js(
-  js_arg_0 : @catalog.WriteSingleResponse,
-) -> FixedArray[String] raise SalesforceCatalogBridgeIssue {
-  let js_boundary_export_result = salesforce_single_write_success_projection(
     js_arg_0,
   )
   FixedArray::from_array(js_boundary_export_result[:])

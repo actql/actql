@@ -367,6 +367,8 @@ pub fn client_acquired_serialization_prefix_capacity(@run_publication_host.Prepa
 
 pub fn client_broad_residual_execution(ClientBroadResidual) -> @local.ManagedProviderExecution
 
+pub fn[T] client_capture_input_inventory() -> ClientCaptureInputInventory[T]
+
 pub fn client_command_key_workspace_capacity(@execution_relation.GeneratedSequence, @run_publication_host.PublicationOutputExportLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_composed_source_root_control_bytes(@execution_relation.GeneratedSequence) -> Int64?
@@ -512,6 +514,10 @@ pub fn close_client_source_capture(ClientSourceCapture) -> Bool
 pub fn[I] close_host_initialization_preparation(ClientHostInitializationPreparation[I]) -> Result[Unit, ClientHostInitializationIssue]
 
 pub fn closed_values_preparation_capacity_refusal(ClientClosedValuesPreparationIssue) -> (String, String, Int64, Int64, Int64, Int64)?
+
+pub fn[T, E] collect_client_capture_inputs(ClientCaptureInputInventory[T], () -> Bool, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
+
+pub fn[I, T, E] collect_request_native_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 
 pub fn command_installed_effect_debug_control(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, Int32, (Int32, String, String, Int32)?, Bool, Int32) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
 
@@ -973,6 +979,8 @@ pub fn installed_standard_create_request_recipe_capacities(Array[(@execution_rel
 
 pub fn installed_standard_driver_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
+pub fn installed_streamed_json_source_reader_capacity(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity, Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn installed_table_construction_inventory(Int64, Int64, Int64, Int64) -> Array[Int64]?
 
 pub fn installed_table_source_body_capacity(@execution_relation.ExecutionCapacity, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -1120,6 +1128,8 @@ pub fn portable_file_model_scope_inventory(ClientInstalledManagedCapturePlan, In
 pub fn portable_model_scope_inventory(ClientInstalledManagedSourceFreePreparation, Int64, Int64) -> (Int32, Int32, Int32)?
 
 pub fn preflight_installed_effect_compute_steps(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @run_publication.RunEvidenceValue, String, Int32) -> Result[String?, ClientInstalledManagedRunIssue]
+
+pub fn prepare_capture_input_query_requirement(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String?, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
 pub fn prepare_captured_local_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> ClientLocalRequirements?
 
@@ -1885,6 +1895,8 @@ pub fn retire_program_model_publication_invocation(ClientInstalledManagedRun, @r
 
 pub fn retry_local_values_execution_failure_cleanup(LocalValuesExecutionFailure) -> Bool
 
+pub fn[T] return_client_capture_inputs(ClientCaptureInputInventory[T]) -> Bool
+
 pub fn return_installed_logical_observation(ClientLogicalObservation) -> Result[Bool, ClientLogicalObservationIssue]
 
 pub fn return_installed_original_explanation_capture(ClientOriginalExplanationCapture) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
@@ -2175,6 +2187,14 @@ pub suberror ClientRequestTerminalIssue {
 type ClientAccountedSourceCapture
 
 type ClientBroadResidual
+
+type ClientCaptureInputInventory[T]
+
+pub(all) enum ClientCaptureInputIssue[E] {
+  CaptureInputUnavailable
+  CaptureInputChanged
+  CaptureInputRead(E)
+}
 
 type ClientCheckedRelationSampleProfile
 

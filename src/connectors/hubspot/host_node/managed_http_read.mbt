@@ -301,21 +301,10 @@ async fn run_hubspot_managed_http(
     Err(error) => return Err(error)
     Ok(_) => ()
   }
-  let done = Ref(false)
   match
-    @http.drive_http_pages(
-      _ => {
-        if done.val {
-          Ok(None)
-        } else {
-          read.budget
-          .page_request()
-          .map(page => Some(page))
-          .map_err(budget_error)
-        }
-      },
-      async fn(page_request, _) {
-        let (page_rows, cursor) = page_request
+    @http.drive_bounded_http_read_pages(
+      read.budget,
+      async fn(page_rows, cursor) {
         let request = hubspot_http_request(
           "GET",
           read.object_path,
@@ -323,27 +312,17 @@ async fn run_hubspot_managed_http(
           "",
           false,
         )
-        let result = match
-          send("hubspot:objects:list", false, page_rows, request) {
-          Ok(result) => result
-          Err(error) => return Err(error)
-        }
-        let page = hubspot_http_page_original(result)
-        let count = @catalog.object_page_row_count(page)
-        match read.budget.check_page(count) {
-          Err(issue) => return Err(budget_error(issue))
-          Ok(_) => ()
-        }
-        match
-          await_hubspot_http(() => consume_rows(hubspot_http_page_wire(result))) {
-          Err(error) => return Err(error)
-          Ok(_) => ()
-        }
-        read.budget
-        .advance(count, page.next_after)
-        .map(more => done.val = !more)
-        .map_err(budget_error)
+        send("hubspot:objects:list", false, page_rows, request).map(result => {
+          (hubspot_http_page_original(result), result)
+        })
       },
+      page => @catalog.object_page_row_count(page.0),
+      page => page.0.next_after,
+      async fn(page) {
+        let consume = () => consume_rows(hubspot_http_page_wire(page.1))
+        await_hubspot_http(consume).map(_ => ())
+      },
+      budget_error,
     ) {
     Err(error) => return Err(error)
     Ok(_) => ()

@@ -3,7 +3,8 @@
     "registration": "slack",
     "revision": "slack/0.1",
     "providerBundle": "connectors/slack/host_node",
-    "responseHeaders": []
+    "responseHeaders": [],
+    "assets": ["src/connectors/slack/users-list.json"]
   },
   "acquisition": {
     "node": {

@@ -25,6 +25,11 @@ pub struct RowRunResponseBorrow {
   priv run : RowRun
   priv selection : RowResponseSelection
   priv mut cleanup_state : RowResponseCleanupState
+  priv mut streamed_transfer : (RowPageCharge, Int64)?
+  priv mut streamed_bytes : Int64
+  priv mut streamed_responses : Int32
+  priv mut streamed_peak_body : Int32
+  priv mut streamed_capacity : ((Int64, Int32, Int32) -> @execution.ExecutionCapacity?)?
 }
 
 ///|
@@ -62,7 +67,16 @@ pub fn borrow_row_run_responses(
     return Err(ForeignDeclaration)
   }
   run.response_borrowed = true
-  Ok({ run, selection: QueryResponse(acquisition), cleanup_state: Unbound, })
+  Ok({
+    run,
+    selection: QueryResponse(acquisition),
+    cleanup_state: Unbound,
+    streamed_transfer: None,
+    streamed_bytes: 0L,
+    streamed_responses: 0,
+    streamed_peak_body: 0,
+    streamed_capacity: None,
+  })
 }
 
 ///|
@@ -80,7 +94,16 @@ pub fn borrow_row_input_run_responses(
     return Err(InvalidState)
   }
   run.response_borrowed = true
-  Ok({ run, selection: InputResponse(acquisition), cleanup_state: Unbound, })
+  Ok({
+    run,
+    selection: InputResponse(acquisition),
+    cleanup_state: Unbound,
+    streamed_transfer: None,
+    streamed_bytes: 0L,
+    streamed_responses: 0,
+    streamed_peak_body: 0,
+    streamed_capacity: None,
+  })
 }
 
 ///|

@@ -5,27 +5,11 @@ import {pathToFileURL} from 'node:url';
 import {runtimeField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {restSourcePageReader} from './rest-source-page.mjs';
 import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
-import {captureRestSourceRead, restSourcePageRequest, restSourceReadConstructionUnits,
-  restSourceRequestConstructionUnits} from './rest-source-request.mjs';
+import {captureRestSourceRead, restSourcePageRequest} from './rest-source-request.mjs';
 import {requestTarget} from '../host-common/http-exchange.mjs';
 import {prepareNotionUserListPages} from '../connectors/notion/site/user-list-read.mjs';
 import {captureRestReadOriginals, restReadOriginalControlUnits,
   restReadTransportConstructionUnits} from './rest-read-original.mjs';
-
-test('declarative request inventory pins retained DATA and full original query escape overlap', () => {
-  const read={method:'GET',path:'/v1/users',pageSize:{parameter:'page_size',limit:100},
-    versionHeader:{name:'notion-version',value:'2026-03-11'}};
-  // Independent output/descriptor inventories. Neither vector supplies a
-  // limit/grant, and no returned capacity is inspected as an untyped record.
-  assert.deepEqual(restSourceReadConstructionUnits(read,'start_cursor'),[11n,114n,0n,172n,160n,0n]);
-  assert.deepEqual(restSourceRequestConstructionUnits(read,'start_cursor'),[38n,8232n,0n,72n,49212n,0n]);
-  const fixed={...read,query:[['filter','é'.repeat(16)],['label','x y']]};
-  const units=restSourceReadConstructionUnits(fixed,'start_cursor');
-  assert(units[0]>11n);assert(units[1]>114n);assert(units[3]>172n);
-  const request=restSourcePageRequest(captureRestSourceRead(fixed,'start_cursor'),'start_cursor',1,'');
-  assert.equal(requestTarget(request.path,request.query),
-    '/v1/users?filter='+('%C3%A9'.repeat(16))+'&label=x%20y&page_size=1&start_cursor=');
-});
 
 test('declarative read request preserves literal query order version and remaining page size', () => {
   const definition = {method: 'GET', path: '/v1/records', query: [['kind', 'person+bot'], ['label', 'e\u0301']],
@@ -116,6 +100,12 @@ function fixture(transform, options = {}) {
     return {$tag: 1, _0: value};
   };
   const moon = {
+    clientProgramRestReadAcceptsStatus(accepted, status) {
+      assert.equal(this, moon);
+      assert.equal(accepted, true);
+      assert.equal(status, 200);
+      return true;
+    },
     clientProgramRowSourcePrepareCursorProgress(...limits) {
       assert.equal(this,moon);assert.deepEqual(limits,[3,4,2,32]);
       cursorCalls.push(['prepare']);return {$tag:1,_0:progress};
@@ -389,6 +379,23 @@ test('REST changed author wire preserves the original Core schema refusal', () =
 // qualify a runtime. Every nominal value below comes from this ONE namespace.
 const selectedCommon = process.env.ACTQL_METADATA_COMMON_RUNTIME;
 const actualCommon = selectedCommon === undefined ? undefined : import(pathToFileURL(selectedCommon));
+
+test('compiled REST request funds its typed pairs and preserves their complete escape sequence',
+  {skip: selectedCommon === undefined}, async () => {
+    const moon = await actualCommon, originals = captureRestReadOriginals(moon, true);
+    const base = {method: 'GET', path: '/v1/users', pageSize: {parameter: 'page_size', limit: 100},
+      versionHeader: {name: 'notion-version', value: '2026-03-11'}};
+    const fixed = {...base, query: [['filter', 'é'.repeat(16)], ['label', 'x y']]};
+    const profile = {maxDeclarationBytes: 4096, maxDeclarationNodes: 1000,
+      maxDepth: 16, maxTargetBytes: 1024};
+    const quote = value => moon.clientProgramSerializationCapacityBytes(
+      runtimeUnboxedReferenceOption(originals.quoteDefinition(value, 'start_cursor', profile)));
+    assert(runtimeField(quote(fixed), 0) > runtimeField(quote(base), 0));
+    assert(runtimeField(quote(fixed), 1) > runtimeField(quote(base), 1));
+    const request = originals.projectDefinition(fixed, 'start_cursor', profile).page(1, 100, '');
+    assert.equal(requestTarget(request.path, request.query),
+      '/v1/users?filter=' + '%C3%A9'.repeat(16) + '&label=x%20y&page_size=1&start_cursor=');
+  });
 
 test('REST actual checked GET capacity preserves original reference Options',
   {skip: selectedCommon === undefined}, async () => {

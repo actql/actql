@@ -2,6 +2,8 @@
 package "actql/actql/connector_io"
 
 import {
+  "actql/actql/decode_core",
+  "moonbitlang/core/debug",
   "moonbitlang/core/hashset",
 }
 
@@ -17,6 +19,8 @@ pub fn accepted_credential_http_status(Bool, () -> Double, Bool) -> Bool
 pub fn admit_credential_request_header_fields(Int32, (Int32) -> String, (Int32) -> String) -> Result[Unit, RequestHeaderIssue]
 
 pub fn admit_credential_request_headers(Array[(String, String)]) -> Result[Unit, RequestHeaderIssue]
+
+pub fn choose_http_retry(HttpSendKind, CredentialHttpEvidence, HttpRetryAllowance, headers? : Array[CredentialObservedHeader]) -> HttpRetryAction
 
 pub fn classify_credential_http_outcome(Method, CredentialHttpEvidence) -> CredentialHttpOutcome
 
@@ -44,9 +48,17 @@ pub fn credential_response_header_names(Array[String]) -> CredentialResponseHead
 
 pub fn decode_http_200_body(Int32, () -> BytesView) -> Result[String, HttpResponseIssue]
 
+pub async fn[Page, Issue] drive_bounded_http_read_pages(HttpReadBudget, async (Int32, String?) -> Result[Page, Issue], (Page) -> Int32, (Page) -> String?, async (Page) -> Result[Unit, Issue], (HttpReadBudgetIssue) -> Issue) -> Result[Unit, Issue]
+
 pub async fn[Request, Issue] drive_http_pages((Int32) -> Result[Request?, Issue], async (Request, Int32) -> Result[Unit, Issue]) -> Result[Unit, Issue]
 
+pub async fn[Request, Issue] drive_http_pages_noraise((Int32) -> Result[Request?, Issue], async (Request, Int32) -> Result[Unit, Issue] noraise) -> Result[Unit, Issue] noraise
+
+pub async fn[Issue] drive_http_source_pages(Int32, async (Int32, Int32) -> Result[HttpSourcePageObservation[Issue], Issue] noraise, async (Int64) -> Result[Unit, Issue] noraise) -> Result[Unit, HttpSourcePagesIssue[Issue]] noraise
+
 pub async fn[Response, Charge, Completion, Issue] drive_query_http(QueryHttpPorts[Response, Charge, Completion, Issue]) -> Result[Completion, QueryHttpIssue[Issue]]
+
+pub async fn[Input, Page, Issue] drive_rest_read(RestReadDefinition, RestReadLimits, RestReadPorts[Input, Page, Issue]) -> Result[Unit, RestReadIssue[Issue]]
 
 pub fn http_read_poll_delay(HttpReadWaitBoundary, Int32) -> Int32?
 
@@ -59,6 +71,20 @@ pub fn http_status_succeeded(Int32) -> Bool
 pub fn http_transfer_sizes_are_complete(Int32, Int64, Int64, Int64) -> Bool
 
 pub fn reserved_credential_header(String) -> Bool
+
+pub fn rest_check_success_fields(@decode_core.ObjectView, String, String) -> Result[Unit, RestPageIssue]
+
+pub fn rest_cursor_value((Array[String]) -> Result[@decode_core.Cursor?, RestPageIssue], Array[String], Array[String]?, Int32) -> Result[String?, RestPageIssue]
+
+pub fn rest_first_position(RestPagination) -> RestPagePosition
+
+pub fn rest_next_position(RestPagination, RestPagePosition, @decode_core.Cursor, Bytes, Array[(String, String)], origin~ : String, path~ : String, row_count~ : Int32, requested_rows~ : Int32, max_continuation_bytes~ : Int32) -> Result[RestPagePosition, RestPageIssue]
+
+pub fn rest_response_envelope(RestResponseShape, @decode_core.Cursor) -> Result[Unit, RestPageIssue]
+
+pub fn rest_response_status(RestResponseShape, Bool, Int32) -> Result[Unit, RestPageIssue]
+
+pub fn retry_after_delay_ms(Array[CredentialObservedHeader], Int64) -> Int64?
 
 pub fn valid_credential_request_bytes(Method, Int32, Int32) -> Bool
 
@@ -163,6 +189,42 @@ pub(all) enum HttpResponseIssue {
   InvalidUtf8
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum HttpRetryAction {
+  ReturnObservation
+  RetryAfter(Int64)
+  ReconcileOriginal
+}
+
+pub(all) struct HttpRetryAllowance {
+  remaining_attempts : Int32
+  remaining_ms : Int64
+  observed_at_ms : Int64
+  transient_delay_ms : Int64
+  retryable_read_statuses : Array[Int32]
+  retry_lost_read_reply : Bool
+}
+
+pub(all) enum HttpSendKind {
+  ReadOnly
+  Write
+}
+
+pub(all) struct HttpSourcePageObservation[Issue] {
+  verb : Method
+  status : Int32
+  retry_after : CredentialObservedHeader?
+  observed_at_ms : Int64
+  authorised_until_ms : Int64
+  consume : async () -> Result[Bool, Issue] noraise
+  acknowledge_retry : async () -> Result[Unit, Issue] noraise
+}
+
+pub(all) enum HttpSourcePagesIssue[Issue] {
+  Host(Issue)
+  ResponseLimit
+}
+
 pub(all) enum Method {
   Get
   Post
@@ -171,6 +233,20 @@ pub(all) enum Method {
   Delete
 }
 pub fn Method::name(Self) -> String
+
+pub struct OAuthRefresh[Token, Issue] {
+  // private fields
+}
+pub fn[Token : Eq, Issue] OAuthRefresh::invalidate(Self[Token, Issue], Token?) -> Bool
+pub fn[Token, Issue] OAuthRefresh::new() -> Self[Token, Issue]
+pub async fn[Token, Issue] OAuthRefresh::resolve(Self[Token, Issue], Double, () -> Result[Double, Issue], async () -> Result[Token, Issue] noraise) -> Result[Token, OAuthRefreshIssue[Issue]] noraise
+
+pub(all) enum OAuthRefreshIssue[Issue] {
+  CredentialOwner(Issue)
+  InvalidClock
+  Invalidated
+  UnconfirmedRefresh
+}
 
 pub(all) enum QueryHttpIssue[Issue] {
   Host(Issue)
@@ -221,6 +297,95 @@ pub(all) struct Response {
   status : Int32
   headers : Array[(String, String)]
   body : Bytes
+}
+
+pub(all) enum RestAuth {
+  Bearer
+  KintoneApiToken
+}
+pub fn RestAuth::header(Self) -> (String, String)
+
+pub(all) enum RestOffsetEnd {
+  ShortPage
+  TotalAt(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RestPageIssue {
+  InvalidDefinition
+  RejectedResponse
+  InvalidResponse
+  ProviderError(String)
+  InvalidContinuation
+  ContinuationLimit
+  RepeatedContinuation
+  PageLimit
+  RowLimit
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RestPagePosition {
+  First
+  Query(parameter~ : String, value~ : String)
+  OffsetAt(parameter~ : String, value~ : Int64)
+  Target(String)
+  End
+}
+
+pub(all) struct RestPageRequest {
+  operation : String
+  path : String
+  auth : RestAuth
+  query : Array[(String, String)]
+  headers : Array[(String, String)]
+  response_headers : Array[String]
+}
+
+pub(all) enum RestPagination {
+  Single
+  Cursor(parameter~ : String, at~ : Array[String], more_at~ : Array[String]?)
+  PageToken(parameter~ : String, at~ : Array[String])
+  Offset(parameter~ : String, start~ : Int64, end~ : RestOffsetEnd)
+  NextUrl(at~ : Array[String])
+  LinkNext
+}
+
+pub(all) struct RestReadDefinition {
+  operation : String
+  origin : String
+  path : String
+  auth : RestAuth
+  query : Array[(String, String)]
+  page_size : (String, Int32)?
+  headers : Array[(String, String)]
+  response_headers : Array[String]
+  response : RestResponseShape
+  items : Array[String]
+  pagination : RestPagination
+}
+
+pub(all) enum RestReadIssue[Issue] {
+  Page(RestPageIssue)
+  Host(Issue)
+}
+
+pub(all) struct RestReadLimits {
+  max_pages : Int32
+  max_rows : Int64
+  max_page_rows : Int32
+  max_continuation_bytes : Int32
+}
+
+pub(all) struct RestReadPorts[Input, Page, Issue] {
+  exchange : async (RestPageRequest) -> Result[Response, Issue]
+  decode : (Bytes) -> Result[(@decode_core.Cursor, Input), Issue]
+  project : (Input, Int32) -> Result[Page, Issue]
+  consume : async (Page) -> Result[Unit, Issue]
+}
+
+pub(all) enum RestResponseShape {
+  ExactStatus(Int32)
+  SuccessField(status~ : Int32, ok~ : String, error~ : String)
 }
 
 pub(all) enum WriteHttpObservation[Response, Issue] {
