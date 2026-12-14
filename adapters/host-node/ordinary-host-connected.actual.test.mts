@@ -1434,6 +1434,7 @@ test('ordinary configured Local submits the same Values Run only once for two co
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const submissionRef = client.newSubmission({nonce: 'concurrent-original'});
   const query = 'SELECT 19 AS id |> RESULT answer;';
+  let originalRef: RunReference;
   try {
     const first = client.startSource(query, {format: 'aql', submissionRef, attemptId: 'first-owner'});
     const second = client.startSource(query, {format: 'aql', submissionRef, attemptId: 'concurrent-owner'});
@@ -1442,6 +1443,7 @@ test('ordinary configured Local submits the same Values Run only once for two co
       getSubmissionAttempt(entry.value)?.kind === 'recorded');
     assert(accepted?.status === 'fulfilled');
     const original = accepted.value;
+    originalRef = original.ref;
     const repeated = attempts[0] === accepted ? attempts[1] : attempts[0];
     if (repeated.status === 'fulfilled') {
       assert.equal(getSubmissionAttempt(repeated.value)?.kind, 'already_satisfied');
@@ -1467,11 +1469,30 @@ test('ordinary configured Local submits the same Values Run only once for two co
       return true;
     });
   } finally {await client.close();}
-  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  function readPublishedOriginal() {
+    const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      assert.deepEqual(valuesSubmittedRows(database), [1, 1, 1]);
+      assert.equal(valuesPhysicalClaims(database), 1);
+      return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('publication_contract', 'public_index', 'committed_result',
+          'publication_payload', 'publication_payload_allocation')
+        ORDER BY namespace, record_key`).all();
+    } finally {database.close();}
+  }
+  const beforeReopen = readPublishedOriginal();
+  for (const namespace of ['public_index', 'committed_result', 'publication_payload', 'publication_payload_allocation']) {
+    assert.equal(beforeReopen.filter(row => row.namespace === namespace).length, 1, namespace);
+  }
+
+  const reopened = await open();
   try {
-    assert.deepEqual(valuesSubmittedRows(database), [1, 1, 1]);
-    assert.equal(valuesPhysicalClaims(database), 1);
-  } finally {database.close();}
+    const repeated = await reopened.startSource(query, {format: 'aql', submissionRef, attemptId: 'cold-owner'});
+    assert.equal(getSubmissionAttempt(repeated)?.kind, 'already_satisfied');
+    assert.deepEqual(repeated.ref, originalRef);
+    assert.equal((await repeated.wait()).status, 'succeeded');
+    assert.deepEqual(readPublishedOriginal(), beforeReopen);
+  } finally {await reopened.close();}
 });
 
 for (const fault of ['lost admission COMMIT reply', 'authority revoked after admission COMMIT'] as const) {
