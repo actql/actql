@@ -103,6 +103,9 @@ extern "js" fn make_http_exchange(
   #|})
 
 ///|
+extern "js" fn no_http_exchange() -> JsBigQueryHttpValue = "() => undefined"
+
+///|
 extern "js" fn make_read_success(
   project : String,
   job_id : String,
@@ -112,7 +115,7 @@ extern "js" fn make_read_success(
   exchanges : Int32,
   wire_bytes : Int64,
   decoded_bytes : Int64,
-  last_exchange : JsBigQueryHttpValue?,
+  last_exchange : JsBigQueryHttpValue,
 ) -> JsBigQueryHttpValue =
   #|(project, jobId, location, pages, rows, exchanges, wireBytes, decodedBytes, lastExchange) =>
   #|  ({ok: true, value: Object.freeze({project, jobId, location, pages, rows, exchanges, wireBytes, decodedBytes, lastExchange})})
@@ -171,6 +174,7 @@ priv struct BigQueryHttpPorts {
     JsBigQueryHttpValue,
   ]
   gunzip : (Bytes, Int32) -> Bytes
+  sha256 : (Bytes) -> String
   wait_after_read : (Int32) -> @js_async.Promise[Unit]
 }
 
@@ -186,6 +190,7 @@ fn http_ports(ports : JsBigQueryHttpValue) -> BigQueryHttpPorts {
     original: http_port(ports, "original"),
     send: http_port(ports, "send"),
     gunzip: http_port(ports, "gunzip"),
+    sha256: http_port(ports, "sha256"),
     wait_after_read: http_port(ports, "waitAfterRead"),
   }
 }

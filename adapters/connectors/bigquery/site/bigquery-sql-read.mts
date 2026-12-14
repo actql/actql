@@ -1,5 +1,6 @@
 // Physical transport of one original accounted Common Job. The installed
 // Journal supplies the original-operation callback; this driver cannot issue it.
+import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {setTimeout as delay} from 'node:timers/promises';
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -92,6 +93,7 @@ type BigQueryHttpPorts = Readonly<{
   send(authorization: OwnedAuthorization, method: string, path: string, body: string | undefined,
     maxRequestBytes: number, maxResponseBytes: number): Promise<ResourceResponse>;
   gunzip(body: Uint8Array, maxOutputLength: number): Uint8Array;
+  sha256(body: Uint8Array): string;
   waitAfterRead(milliseconds: number): Promise<void>;
 }>;
 
@@ -144,6 +146,7 @@ export async function readBigQuerySqlApi({moon, prepared, rowRun, job, limits,
         maxRequestBytes, maxResponseBytes, signal}) as Promise<ResourceResponse>;
     },
     gunzip(body, maxOutputLength) {return gunzipSync(body, {maxOutputLength});},
+    sha256(body) {return createHash('sha256').update(body).digest('hex');},
     waitAfterRead(milliseconds) {return delay(milliseconds, undefined, {signal});},
   });
   if (result.ok) return result.value;

@@ -1,10 +1,11 @@
 import {ledgerUsageSnapshot} from '../../../host-common/runtime-core.mjs';
 import {ledgerUsageFieldsFor} from '../../../host-node/fixtures/ledger-usage.mjs';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {gzipSync} from 'node:zlib';
 import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
-import {bigqueryHttpsFixture, jobBody, rowsBody, exactRows} from './bigquery-https.fixture.mjs';
+import {bigqueryHttpsFixture, jobBody, rowsBody, exactRows, largeGzipPage} from './bigquery-https.fixture.mjs';
 import type {ReadFailure} from './bigquery-https.fixture.mjs';
 import {statement} from './bigquery-read.fixture.mjs';
 
@@ -57,6 +58,21 @@ test('original TLS POST, status and gzip pages feed the exact Common Signed64 ca
   assert.ok(captured[1].includes('9223372036854775807'));
   assert.equal(JSON.stringify(result, (_, v) => typeof v === 'bigint' ? String(v) : v)
     .includes('bigquery-fixture-secret'), false);
+});
+
+test('a large gzipped page keeps separate hashes of the physical and decoded response', async t => {
+  const requestId = '42b9afbc-606a-4079-b0e6-f6408cc6a111';
+  const {decoded, wire} = largeGzipPage(requestId);
+  const f = await bigqueryHttpsFixture(t, {requestId, maxResponseBytes: decoded.length,
+    transferCapacity: BigInt(decoded.length * 2)});
+  f.state.onRequest = entry => entry.method === 'POST' ? {body: jobBody(requestId)}
+    : {body: wire, headers: {'content-encoding': 'gzip'}};
+
+  const result = await f.read();
+  assert.deepEqual(f.state.requests.map(request => request.method), ['POST', 'GET']);
+  assert.equal(result.rows, 2n);
+  assert.equal(result.lastExchange?.wireSha256, createHash('sha256').update(wire).digest('hex'));
+  assert.equal(result.lastExchange?.decodedSha256, createHash('sha256').update(decoded).digest('hex'));
 });
 
 test('a missing original-operation supplier refuses before credential or physical I/O', async t => {

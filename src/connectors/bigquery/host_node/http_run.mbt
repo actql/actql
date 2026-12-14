@@ -143,8 +143,8 @@ async fn BigQueryHttpRun::send_request(
       http_method,
       path,
       response,
-      @sha.hex(wire),
-      @sha.hex(decoded),
+      (self.ports.sha256)(wire),
+      (self.ports.sha256)(decoded),
     ),
   )
 }
@@ -327,7 +327,10 @@ async fn BigQueryHttpRun::execute(
     exchanges,
     wire_bytes,
     decoded_bytes,
-    self.last_exchange,
+    match self.last_exchange {
+      Some(exchange) => exchange
+      None => no_http_exchange()
+    },
   )
 }
 
