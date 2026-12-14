@@ -680,6 +680,87 @@ test('ordinary actual Host rejects a changed committed Result after admitting th
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
+test('ordinary actual Host rejects a changed committed Result index without rebuilding it', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-selected-publication-index-'));
+  const root = join(directory, 'host');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(root, stateDirectory, journalDatabaseFile);
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+  let passed = false;
+  t.after(async () => {
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original committed index and sibling retained at ${directory}`);
+  });
+
+  const cwd = process.cwd();
+  let client;
+  try {
+    process.chdir(directory);
+    client = await open();
+    const selected = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    const sibling = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await selected.wait()).status, 'succeeded');
+    assert.equal((await sibling.wait()).status, 'succeeded');
+    await client.close();
+    client = undefined;
+
+    function publicationRows() {
+      const database = new DatabaseSync(path, {readOnly: true});
+      try {
+        return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+          WHERE namespace IN ('publication_contract', 'public_index', 'committed_result')
+          ORDER BY namespace, record_key`).all();
+      } finally {database.close();}
+    }
+    function setIndexBody(cid: string, bytes: Uint8Array) {
+      const database = new DatabaseSync(path);
+      try {
+        const statement = database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'publication_contract' AND record_key = ?");
+        assert.equal(statement.run(bytes, cid).changes, 1);
+      } finally {database.close();}
+    }
+    function indexCid(runDefinitionCid: string) {
+      const database = new DatabaseSync(path, {readOnly: true});
+      try {
+        const row = database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$[1][3]') AS cid
+          FROM actql_records WHERE namespace = 'public_index'
+          AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`).get(runDefinitionCid);
+        assert.ok(typeof row?.cid === 'string');
+        return row.cid;
+      } finally {database.close();}
+    }
+    const selectedCid = indexCid(selected.ref.runDefinitionCid);
+    const siblingCid = indexCid(sibling.ref.runDefinitionCid);
+    assert.notEqual(selectedCid, siblingCid);
+    const original = publicationRows().find(row => row.namespace === 'publication_contract' && row.record_key === selectedCid);
+    assert.ok(original?.body instanceof Uint8Array);
+    const publicationPaths = async () => (await readdir(join(root, 'publication'), {recursive: true})).sort();
+    const namesBefore = await publicationPaths();
+    setIndexBody(selectedCid, Buffer.from('{}'));
+    const corrupted = publicationRows();
+
+    client = await open();
+    const retained = await client.attach(selected.ref);
+    assert.deepEqual(retained.ref, selected.ref);
+    await assert.rejects(retained.result('answer').describe(), {code: 'ClientHostFailure'});
+    assert.deepEqual(publicationRows(), corrupted, 'refusal neither repairs the selected body nor writes more publication records');
+    assert.deepEqual(await publicationPaths(), namesBefore);
+    const unrelated = await client.attach(sibling.ref);
+    assert.deepEqual(unrelated.ref, sibling.ref);
+    assert.deepEqual(await unrelated.result('answer').all(), [{id: 19}]);
+    await client.close();
+    client = undefined;
+
+    setIndexBody(selectedCid, original.body);
+    client = await open();
+    const restored = await client.attach(selected.ref);
+    assert.deepEqual(await restored.result('answer').all(), [{id: 17}]);
+    await client.close();
+    client = undefined;
+    passed = true;
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
+});
+
 test('ordinary combined Journal shares one byte and object limit with keyed Raw', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-combined-raw-capacity-'));
   const journals: ReturnType<typeof prepareOrdinaryHostJournal>[] = [];

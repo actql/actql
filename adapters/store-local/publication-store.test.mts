@@ -8651,22 +8651,6 @@ test('native Index shared Result payload keeps the same allocation until final r
   armed = false; await reopened.close();
 });
 
-test('native Index selected body corruption refuses without rebuilding unrelated publications', async t => {
-  const {store,directory,configuration} = await fixture(t), invoked = invocation();
-  const request = publicationRequest(resultDefinition(),digest('native selected corruption'));
-  const attempt = publicationAttempt(request), prepared = await prepareCommit(store,request,attempt,invoked,cids.policy,false,true);
-  const entry = indexEntry(request,attempt,invoked,{durable_result_binding_cids:[prepared.binding.identity]});
-  await commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence); await store.close();
-  const db = new DatabaseSync(join(directory,'delivery-attempts.sqlite3'));
-  try {db.prepare('UPDATE publication_contracts SET wire=?,byte_count=? WHERE semantic_cid=?').run('{}',2,entry.public_index_entry_cid);}
-  finally {db.close();}
-  const reopened = await openLocalPublicationStore(configuration,contractControl);
-  try {
-    await assert.rejects(reopened.lookupCommittedIndex(indexKeyFor(request),()=>true),code('InvalidPublicationContract'));
-    assert.deepEqual(await readdir(join(directory,'indexes')),[],'no file Index or authority is reconstructed');
-  } finally {await reopened.close();}
-});
-
 test('native publication inventory is the durable original without duplicate file ACKs',async t=>{
   const {store,directory}=await fixture(t),invocationValue=invocation();
   const request=publicationRequest(resultDefinition(),digest('native inventory Run'));
