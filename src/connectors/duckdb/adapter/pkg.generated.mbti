@@ -345,6 +345,8 @@ pub fn native_scan_query(NativeScan) -> NativeQuery
 
 pub fn native_scan_sql(NativeScan) -> String
 
+pub fn native_source_order_matches(NativeSourceOrder, @sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared) -> Bool
+
 pub fn native_validation_retained_rows(NativeReceiving) -> Int32
 
 pub fn physical_batch_cell(PhysicalBatch, Int32, Int32) -> @value_admission.CheckedValue?
@@ -715,6 +717,9 @@ pub struct NativeSourceOrder {
   result_sql : String
   count : Int64
   offset : Int64
+  take_step : Int32
+  source : @sourceview_resolution.SourceAcquisition
+  owner : @lowering_relation.BoundPrepared
 }
 
 pub(all) struct NativeValueGuards {

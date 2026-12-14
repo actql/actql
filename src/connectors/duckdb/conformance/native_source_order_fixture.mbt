@@ -5,17 +5,29 @@ pub fn native_source_order_sql(
   environment_cid : String,
   program_json : String,
 ) -> FixedArray[String] {
-  native_source_order_sql_checked(environment_json, environment_cid, program_json) catch {
+  let fixture = native_source_order_fixture(environment_json, environment_cid, program_json) catch {
     issue => abort("ordered Source fixture: " + issue.to_string())
+  }
+  match fixture {
+    Some(value) => [value.query.validation_sql, value.query.result_sql]
+    None => []
   }
 }
 
 ///|
-fn native_source_order_sql_checked(
+struct OrderedSourceFixture {
+  program : @context.ProgramSourceIdentity
+  source : @acquisition.SourceAcquisition
+  owner : @lower.BoundPrepared
+  query : @duckdb.NativeSourceOrder
+}
+
+///|
+fn native_source_order_fixture(
   environment_json : String,
   environment_cid : String,
   program_json : String,
-) -> FixedArray[String] raise {
+) -> OrderedSourceFixture? raise {
   let checked = issued_fixture_checked(
     environment_json, environment_cid, source_override=Some(program_json),
   )
@@ -48,8 +60,115 @@ fn native_source_order_sql_checked(
       },
     },
   ) {
-    Ok(candidate) => [candidate.validation_sql, candidate.result_sql]
-    Err(@duckdb.UnsupportedShape) => []
+    Ok(query) => Some({ program: identity, source, owner, query, })
+    Err(@duckdb.UnsupportedShape) => None
     Err(_) => fail("ordered Source SQL fixture failed")
   }
+}
+
+
+///|
+#export_name("nativeSourceOrderPrepare")
+pub fn native_source_order_prepare(
+  environment_json : String,
+  environment_cid : String,
+  program_json : String,
+) -> OrderedSourceFixture {
+  native_source_order_fixture(environment_json, environment_cid, program_json).unwrap() catch {
+    issue => abort("ordered Source preparation fixture: " + issue.to_string())
+  }
+}
+
+///|
+#export_name("nativeSourceOrderStatements")
+pub fn native_source_order_statements(
+  fixture : OrderedSourceFixture,
+) -> FixedArray[String] {
+  [fixture.query.validation_sql, fixture.query.result_sql]
+}
+
+///|
+#export_name("nativeSourceOrderReceive")
+pub fn native_source_order_receive(
+  fixture : OrderedSourceFixture,
+  registry_json : String,
+  values_json : String,
+  fragment_json : String,
+  full_rows : FixedArray[String],
+  slice_rows : FixedArray[String],
+) -> Int32 {
+  native_source_order_receive_checked(
+    fixture, registry_json, values_json, fragment_json, full_rows, slice_rows,
+  ) catch {
+    issue => abort("ordered Source receipt fixture: " + issue.to_string())
+  }
+}
+
+///|
+fn native_source_order_receive_checked(
+  fixture : OrderedSourceFixture,
+  registry_json : String,
+  values_json : String,
+  fragment_json : String,
+  full_rows : FixedArray[String],
+  slice_rows : FixedArray[String],
+) -> Int32 raise {
+  let live = Ref(true)
+  let input_index = match @acquisition.source_acquisition_input(fixture.source) {
+    @pipeline.Input(index) => index
+    _ => fail("expected direct Source input")
+  }
+  let values : @execution.ValueLimits = {
+    max_nodes: 1000, max_text_bytes: 10000, max_depth: 20, max_work: 10000,
+  }
+  let rows = @execution.capture_input(
+    fixture.owner, input_index,
+    Array::makei(full_rows.length(), index => cursor(full_rows[index])),
+    max_rows=100, values,
+  ).unwrap()
+  let input = @execution.prepare_supplied_relation_read(
+    fixture.owner, input_index, rows, () => live.val,
+  ).unwrap()
+  let key = @execution.start_supplied_key_validation(
+    @bounded.control(), input, 10000, 1000, 1000,
+  ).unwrap().unwrap()
+  let key_valid = for cursor = @execution.advance_supplied_key_validation(key, 64).unwrap() {
+    match cursor {
+      @bounded.ContinueWith(_, ..) => continue @execution.advance_supplied_key_validation(key, 64).unwrap()
+      @bounded.Completed(_, ..) => break true
+      _ => break false
+    }
+  }
+  while !@execution.cleanup_supplied_key_validation(key).unwrap() {}
+  if !key_valid {
+    return -1
+  }
+  let target = @pipeline.Step(fixture.query.take_step)
+  let output = @execution.prepare_admitted_output(
+    fixture.owner, target, 100, values,
+  ).unwrap()
+  let wire : @execution.RetainedRowDecodeLimits = {
+    max_bytes: 10000, max_nodes: 1000, max_depth: 20, max_text_bytes: 10000,
+  }
+  let mut bytes = 2
+  for index, row in slice_rows {
+    @execution.append_admitted_output_wire(output, row, wire).unwrap()
+    bytes += @utf8.encode(row).length() + (if index > 0 { 1 } else { 0 })
+  }
+  let completed = @execution.finish_admitted_output(output).unwrap()
+  let generated = fixture_generated(
+    fixture.owner, registry_json, values_json, fragment_json, false,
+  )
+  let capture = match @duckdb_query.capture_duckdb_ordered_source(
+    fixture.source, fixture.program, @execution.generated_completion_preparation(generated),
+    fixture.query, input, completed, bytes, 10000, 100, 10000, () => live.val,
+  ) {
+    Ok(value) => value
+    Err(_) => return -1
+  }
+  let result = @query.bind_captured_ordered_source_task(capture, input).unwrap()
+  let count = @execution.completed_row_count(result)
+  live.val = false
+  assert_true(@query.bind_captured_ordered_source_task(capture, input) is None)
+  count
 }

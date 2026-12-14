@@ -8,6 +8,9 @@ pub struct NativeSourceOrder {
   result_sql : String
   count : Int64
   offset : Int64
+  take_step : Int32
+  source : @sourcequery.SourceAcquisition
+  owner : @lower.BoundPrepared
 }
 
 ///|
@@ -50,7 +53,7 @@ pub fn compile_native_source_order(
     }) &&
     assessment.operations.get(1) is Some({
       requirement: Some(LimitRows(count~, offset~, order=limit_order)),
-      decision: Residual(ImplementationUnavailable), ..
+      decision: Residual(ImplementationUnavailable), step: take_step, ..
     }) &&
     @pipeline.order_predecessor(limit_order) == Some(@pipeline.Step(sort_step)) &&
     source_numeric_order(schema, order) is Some((operation, completion)) else {
@@ -95,7 +98,18 @@ pub fn compile_native_source_order(
     TextLimit => return Err(Limit)
     BadIdentifier => return Err(InvalidIdentifier)
   }
-  Ok({ validation_sql, result_sql: output.builder.to_string(), count, offset, })
+  Ok({
+    validation_sql, result_sql: output.builder.to_string(), count, offset, take_step, source, owner,
+  })
+}
+
+///|
+pub fn native_source_order_matches(
+  query : NativeSourceOrder,
+  source : @sourcequery.SourceAcquisition,
+  owner : @lower.BoundPrepared,
+) -> Bool {
+  physical_equal(query.source, source) && physical_equal(query.owner, owner)
 }
 
 ///|

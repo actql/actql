@@ -7,13 +7,20 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {join} from 'node:path';
 import {DuckDBInstance} from '@duckdb/node-api';
 import {canonical, typedCatalog} from './typed-catalog.mjs';
+import {pinnedEngineContracts} from './pinned-engine-contracts.mjs';
 
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
 
 test('checked DuckDB Source order and limit generate SQL with explicit NULL order and a key tiebreaker', async () => {
   const exec = promisify(execFile);
   await exec('moon', ['build', '--target', 'js', '--release', 'src/connectors/duckdb/conformance'], {cwd: root});
-  const moon: {nativeSourceOrderSql(environment: string, cid: string, program: string): string[]} =
+  const moon: {
+    nativeSourceOrderSql(environment: string, cid: string, program: string): string[];
+    nativeSourceOrderPrepare(environment: string, cid: string, program: string): object;
+    nativeSourceOrderStatements(prepared: object): string[];
+    nativeSourceOrderReceive(prepared: object, registry: string, values: string,
+      fragment: string, full: string[], slice: string[]): number;
+  } =
     await import(pathToFileURL(join(root, '_build/js/release/build/connectors/duckdb/conformance/conformance.js')).href);
   const seed = JSON.parse(await readFile(join(root,
     'adapters/host-node/fixtures/query-amount-environment.json'), 'utf8')) as Parameters<typeof typedCatalog>[0];
@@ -33,7 +40,12 @@ test('checked DuckDB Source order and limit generate SQL with explicit NULL orde
   };
   assert.deepEqual(sql(true, false), []);
   assert.deepEqual(sql(true, true, [{filter: 'id > $minimum', as: 'filtered'}, ...steps]), []);
-  const [validation, slice] = sql(true, true);
+  const environment = typedCatalog(seed, {type: 'number', nullable: true}, {key: true, limit: true});
+  const prepared = moon.nativeSourceOrderPrepare(canonical(environment), environment.evidence_bundle_cid, program(steps));
+  const [validation, slice] = moon.nativeSourceOrderStatements(prepared);
+  const [registry, values, fragment] = await pinnedEngineContracts(root);
+  const receive = (full: unknown[], result: unknown[]) => moon.nativeSourceOrderReceive(
+    prepared, registry, values, fragment, full.map(canonical), result.map(canonical));
   assert.equal(validation, 'SELECT "amount", "id" FROM "main"."records"');
   assert.match(slice, /ORDER BY CAST\("amount" AS DOUBLE\) DESC NULLS FIRST, CAST\("id" AS DOUBLE\) ASC NULLS LAST LIMIT 2 OFFSET 1$/u);
 
@@ -55,6 +67,9 @@ test('checked DuckDB Source order and limit generate SQL with explicit NULL orde
     const result = (await connection.runAndReadAll(slice)).getRowObjects();
     assert.deepEqual(result, [{id: 2, amount: 9}, {id: 7, amount: 9}]);
     assert.equal(result.length, Math.min(full.length - 1, 2));
+    assert.equal(receive(full, result), 2);
+    assert.equal(receive(result, result), -1, 'the slice alone cannot attest the full input count');
+    assert.equal(receive([...full, full[0]], result), -1, 'duplicate input keys cannot attest total order');
     await connection.run('ROLLBACK');
   } finally {
     connection.closeSync();
