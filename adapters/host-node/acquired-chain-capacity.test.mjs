@@ -362,6 +362,7 @@ test('installed DuckDB emits the declared projection and filter through the publ
       {name: 'filter residual with order and limit declared',
         operations: ['projection', 'order_by', 'limit'], native: false},
       {name: 'projection missing', operations: ['filter'], native: false},
+      {name: 'both receipt contracts with no pushdown operations', operations: [], native: true},
       {name: 'two-receipt Source with no pushdown operations',
         operations: [], ordinaryReceipt: false, native: true},
     ]) {
