@@ -3215,7 +3215,7 @@ pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabil
 
 pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
-pub fn client_program_select_installed_chat_transport(@check_environment.NormalizedPublicModelTask, @run_publication.RunEvidenceValue, String, String, String, String) -> (String, String, String, String)?
+pub fn client_program_select_installed_chat_transport(@check_environment.NormalizedPublicModelTask, @run_publication.RunEvidenceValue, String, String, String, String, String) -> (String, String, String, String, String, (String, String)?)?
 
 pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
 

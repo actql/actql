@@ -67,9 +67,10 @@ function fixture() {
       return {
         tasks:[task],
         async selectChatTransport(...original) {
-          assert.deepEqual(original,[task.name,options.modelId,options.endpoint,key]);
+          assert.deepEqual(original,[task.name,options.modelId,options.endpoint,key,'chat-completions']);
           seen.push('verify');
-          return {endpoint: options.endpoint, reference: key, header: 'authorization', prefix: 'Bearer '};
+          return {endpoint: options.endpoint, reference: key, header: 'authorization', prefix: 'Bearer ',
+            codecId: 'actql/openai-chat-envelope'};
         },
         async responseProfileFor(name, template) {
           const authored = JSON.parse(template());

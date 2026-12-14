@@ -85,7 +85,8 @@ const registeredRefusalCases = Object.freeze([
   'registered-credential-reference', 'registered-credential-header',
   ...Object.keys(registeredBindingRefusals),
 ]);
-const directProviderCases = Object.freeze(['direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal']);
+const directProviderCases = Object.freeze(['direct-project', 'direct-response-loss', 'direct-partial-raw',
+  'direct-complete-refusal', 'direct-anthropic', 'direct-gemini']);
 export const registeredProviderAcceptanceCases = Object.freeze([
   ...registeredProviderCases, 'registered-length', 'registered-refusal',
   'registered-malformed-complete', 'registered-type-invalid', ...registeredRefusalCases,

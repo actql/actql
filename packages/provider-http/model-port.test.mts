@@ -41,7 +41,7 @@ function fixture(extra: Partial<Input>={}) {
     },
     clientProgramProjectHTTPChatRequest(p,r,model,...bounds){
       assert.equal(p,provider);assert.equal(r,request);assert.equal(model,'fixture');
-      assert.deepEqual(bounds,[4096,256,16,32,4096]);
+      assert.deepEqual(bounds,[4096,256,16,32,4096,responseProfile]);
       return {$tag:1,_0:{_0:body,_1:'task',_2:'prompt',_3:'schema',_4:'selector'}};
     },
     clientProgramModelRequestPreflight:(advance,cleanup)=>({advance,cleanup}),

@@ -30,7 +30,8 @@ pub fn client_program_select_installed_chat_transport(
   model_id : String,
   endpoint : String,
   credential_environment : String,
-) -> (String, String, String, String)? {
+  api_mode : String,
+) -> (String, String, String, String, String, (String, String)?)? {
   select_installed_chat_transport(
     binding,
     configuration_wire,
@@ -39,6 +40,7 @@ pub fn client_program_select_installed_chat_transport(
     model_id,
     endpoint,
     credential_environment,
+    api_mode,
   )
 }
 
@@ -51,16 +53,27 @@ fn select_installed_chat_transport(
   model_id : String,
   endpoint : String,
   credential_environment : String,
-) -> (String, String, String, String)? {
-  guard @publication_host.select_client_model_http_chat_credential(
-      binding, configuration_wire, provider_id, selector, model_id, endpoint,
+  api_mode : String,
+) -> (String, String, String, String, String, (String, String)?)? {
+  guard @model.portable_generation_http_mode(api_mode) is Some(mode) &&
+    @publication_host.select_client_model_http_credential(
+      binding, configuration_wire, provider_id, selector, model_id, api_mode, endpoint,
     )
     is Some(@publication_host.Environment(credential)) &&
     credential == credential_environment else {
     return None
   }
-  let (header, prefix) = @model.model_http_chat_headers()
-  Some((endpoint, credential, header, prefix))
+  let headers = mode.headers()
+  Some(
+    (
+      endpoint,
+      credential,
+      headers.credential_name(),
+      headers.credential_prefix(),
+      mode.codec_id(),
+      headers.provider_header(),
+    ),
+  )
 }
 
 ///|

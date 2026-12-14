@@ -45,11 +45,21 @@ test "installed Chat checks the selected transport and credential on the exact o
       model,
       endpoint,
       credential,
+      "chat-completions",
     )
   }
   assert_true(
     selected(portable, "fixture", https, key) ==
-    Some((https, key, "authorization", "Bearer ")),
+    Some(
+      (
+        https,
+        key,
+        "authorization",
+        "Bearer ",
+        "actql/openai-chat-envelope",
+        None,
+      ),
+    ),
   )
   assert_true(selected(sdk, "fixture", https, key) is None)
   assert_true(

@@ -54,7 +54,8 @@ assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-repor
   'registered-openai-responses-over-limit', 'registered-external', 'registered-external-double', 'registered-length', 'registered-refusal', 'registered-malformed-complete', 'registered-type-invalid',
   'registered-response-loss', 'registered-entered-cancel', 'registered-http-401', 'registered-http-503',
   'registered-openai-filter', 'registered-google-recitation', 'registered-google-blocklist', 'registered-capabilities',
-  'changed-route', 'retained-unbound', 'direct-project', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal'].includes(phase));
+  'changed-route', 'retained-unbound', 'direct-project', 'direct-response-loss', 'direct-partial-raw',
+  'direct-complete-refusal', 'direct-anthropic', 'direct-gemini'].includes(phase));
 const changedRoute = phase === 'changed-route';
 const retainedUnbound = phase === 'retained-unbound';
 const fresh = phase !== 'cold' && !changedRoute && !retainedUnbound;
@@ -150,6 +151,7 @@ const {workflowWorkObservation} = await import('./work-observation.fixture.mjs' 
 // Local authored fixture configuration only. A cold process must use the same
 // selected physical inputs; absence is not a reason to guess another profile.
 const alternative = {'registered-anthropic': 'anthropic', 'registered-google': 'google',
+  'direct-anthropic': 'anthropic', 'direct-gemini': 'google',
   'registered-mixed': 'mixed', 'registered-mistral': 'mistral', 'registered-external': 'external', 'registered-external-double': 'external',
   'registered-openai-responses': 'responses',
   'registered-openai-responses-over-limit': 'responses',
@@ -227,6 +229,7 @@ if (interruption !== undefined) assert.equal(usageMode, undefined);
 const enteredCancel = interruption === 'entered-cancel';
 if (failedAnswer !== undefined) assert(selectedSafetyFinish !== undefined || selection.provider === undefined);
 if (directHttp) assert.deepEqual(selection, {directHttp: true, directResponseLoss, directPartialRaw,
+  ...(selection.provider === undefined ? {} : {provider: selection.provider}),
   ...(directCompleteRefusal ? {directCompleteRefusal} : {}),
   httpStatus: directCompleteRefusal ? 503 : 200, timeout: null,
   usage: directUnknown || directCompleteRefusal ? null : 'reported'});
@@ -451,6 +454,8 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     assert.equal(request.method, 'POST');
     assert.equal(request.headers.host, directPeerHost + ':' + (server.address() as AddressInfo).port);
     assert.equal((request.socket as tls.TLSSocket & {servername?: string}).servername || null, directResponseLoss ? null : directPeerHost);
+    if (anthropic) assert.equal(request.headers['anthropic-version'], '2023-06-01');
+    if (anthropic || google) assert.equal(request.headers.authorization, undefined);
   } else {
     assert.equal(request.headers.host, officialHost);
     assert.equal((request.socket as tls.TLSSocket & {servername?: string}).servername, officialHost);
@@ -464,7 +469,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
   if (!google) assert.equal(body.model, resolvedModelId);
   assert.notEqual(body.stream, true);
   let schema, promptText;
-  if (directHttp) {
+  if (directHttp && !anthropic && !google) {
     const expectedSchema = {additionalProperties: false, properties: {answer: {type: 'boolean'}},
       required: ['answer'], type: 'object'};
     assert.equal(wire, JSON.stringify({max_tokens: 100, messages: [
@@ -588,9 +593,12 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     return;
   }
   if (google) {
-    response.end(JSON.stringify({modelVersion: resolvedModelId, candidates: [{index: 0, finishReason: 'STOP',
+    const responseWire = JSON.stringify({modelVersion: resolvedModelId, responseId: 'installed-' + calls,
+      candidates: [{index: 0, finishReason: 'STOP',
       content: {role: 'model', parts: [{text: JSON.stringify(value)}]}}],
-    usageMetadata: {promptTokenCount: 2, candidatesTokenCount: 2, thoughtsTokenCount: 1, totalTokenCount: 5}}));
+    usageMetadata: {promptTokenCount: 2, candidatesTokenCount: 2, thoughtsTokenCount: 1, totalTokenCount: 5}});
+    if (directHttp) originalDirectResponseCid = 'sha256:' + createHash('sha256').update(responseWire).digest('hex');
+    response.end(responseWire);
     return;
   }
   if (selection.answerFault === 'malformed') {
@@ -667,8 +675,10 @@ function configureDirectProvider({createHttpChatProvider}: Pick<typeof import('.
   const rawPolicies = Object.fromEntries(['retention', 'metadata', 'clock'].map(role =>
     [role, original(JSON.stringify({name: 'direct-http-fixture-' + role, version: 'actql-installed-local-policy/0.1'}))])) as
     Record<'retention' | 'metadata' | 'clock', ReturnType<typeof original>>;
-  return createHttpChatProvider({...providerOptions, providerId: 'models/http',
-    modelId: 'fixture-chat', modelSelector: 'fixture-chat', credentialEnvironment: credentialReference,
+  const apiMode = providerName === 'anthropic' ? 'anthropic-messages'
+    : providerName === 'google' ? 'gemini-generate-content' : 'chat-completions';
+  return createHttpChatProvider({...providerOptions, providerId: 'models/http', apiMode,
+    modelId: selectedRoute.resolvedModelId, modelSelector: selectedRoute.selector, credentialEnvironment: credentialReference,
     endpoint: 'https://' + directPeerHost + ':' + (server.address() as AddressInfo).port + selectedRoute.requestPath,
     dataHandlingContractWire: JSON.stringify(fixtureHandling), rawPolicies: {...rawPolicies, data: original(data)}});
 }

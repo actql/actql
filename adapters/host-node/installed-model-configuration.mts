@@ -37,7 +37,7 @@ type CapabilityRuntime = Parameters<ProviderInstaller>[0] & Parameters<TaskPrepa
       bytes: number, nodes: number, depth: number): unknown;
     clientProgramNormalizedPublicModelTaskProviderData(task: unknown, bytes: number, nodes: number, depth: number, work: number): unknown;
     clientProgramSelectInstalledChatTransport(task: unknown, binding: unknown, configuration: string,
-      modelId: string, endpoint: string, credentialEnvironment: string): unknown;
+      modelId: string, endpoint: string, credentialEnvironment: string, apiMode: string): unknown;
     clientProgramNormalizedPublicModelTaskResponseProfile(task: unknown, profile: unknown,
       bytes: number, nodes: number, depth: number, work: number): unknown;
     clientProgramNormalizedPublicModelTaskNoRetryMaterials(task: unknown, ...limits: (bigint | number)[]): unknown;
@@ -494,7 +494,7 @@ export async function installConfiguredModelProviders({moon, register, project,
         taskSelections = Object.freeze(tasks);
         return Object.freeze({tasks: taskSelections,
           selectChatTransport(name: string, modelId: string, endpoint: string,
-            credentialEnvironment: string) {
+            credentialEnvironment: string, apiMode: string) {
             return track(async () => {
               const original = taskFor(name);
               if (typeof moon.clientProgramSelectInstalledChatTransport !== 'function') {
@@ -504,19 +504,23 @@ export async function installConfiguredModelProviders({moon, register, project,
               // this Task. Only the physical transport fields survive.
               const binding = original.defaults.binding as Binding;
               return construction.prepareModelTaskInput(Object.freeze({
-                capacity: () => capacity(8n, 256n, 0n, 8n * 4096n,
+                capacity: () => capacity(12n, 256n, 0n, 8n * 4096n,
                   8n * 65536n, 6n * 65536n),
                 project() {
                   const transport = runtimeUnboxedReferenceOption(moon.clientProgramSelectInstalledChatTransport(
                     original.normalized, binding.value, binding.originals.configuration.wire,
-                    modelId, endpoint, credentialEnvironment));
+                    modelId, endpoint, credentialEnvironment, apiMode));
                   if (transport === undefined) fail('InstalledModelResolvedConfigurationMismatch');
+                  const header = runtimeUnboxedReferenceOption(runtimeField(transport, 5));
                   return Object.freeze({endpoint: runtimeField(transport, 0) as string,
                     reference: runtimeField(transport, 1) as string,
                     header: runtimeField(transport, 2) as string,
-                    prefix: runtimeField(transport, 3) as string});
+                    prefix: runtimeField(transport, 3) as string,
+                    codecId: runtimeField(transport, 4) as string,
+                    publicHeader: header === undefined ? undefined : Object.freeze([
+                      runtimeField(header, 0) as string, runtimeField(header, 1) as string] as const)});
                 },
-                retained: value => capacity(8n, BigInt(value.reference.length)),
+                retained: value => capacity(12n, BigInt(value.reference.length)),
               }));
             });
           },
