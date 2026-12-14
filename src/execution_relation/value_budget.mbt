@@ -143,6 +143,14 @@ priv enum MeasureFrame {
 /// O(depth) traversal space, no elements() copies or UTF-8 output allocation.
 /// Counts logical occurrences even when immutable backing values are shared.
 fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
+  // These admitted scalars have a single node charge and no content to visit.
+  match value {
+    @admitted.Null
+    | @admitted.Boolean(_)
+    | @admitted.Number(_)
+    | @admitted.Signed64(_) => return charge_node(b, depth)
+    _ => ()
+  }
   let stack = [Read(value, depth)]
   while stack.pop() is Some(frame) {
     match frame {

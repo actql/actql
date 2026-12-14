@@ -45,3 +45,29 @@ test "capture text keeps one exact debit and distinguishes only the strictly sma
   )
   assert_eq((prior.text, prior.work), (10, 10))
 }
+
+///|
+test "scalar capture checks depth, node count and work before charging one node" {
+  let limits = { max_nodes: 1, max_text_bytes: 0, max_depth: 2, max_work: 1, }
+  for
+    scalar in [
+      @admitted.null_value(),
+      @admitted.boolean_value(false),
+      @admitted.number_value(2.5).unwrap(),
+      @admitted.signed64_value(9223372036854775807L),
+    ] {
+    let exact = value_budget(limits).unwrap()
+    assert_true(measure(scalar, 2, exact))
+    assert_eq((exact.nodes, exact.work, exact.text), (1, 1, 0))
+    for
+      refusal in [
+        { ..limits, max_nodes: 0, },
+        { ..limits, max_depth: 1, },
+        { ..limits, max_work: 0, },
+      ] {
+      let budget = value_budget(refusal).unwrap()
+      assert_false(measure(scalar, 2, budget))
+      assert_eq((budget.nodes, budget.work, budget.text), (0, 0, 0))
+    }
+  }
+}

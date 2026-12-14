@@ -1,29 +1,3 @@
-/* The generated format supplies both exact catalogs and the shared usage SQL.
- * The original caller owns transaction selection and cleanup. */
-typedef struct {
-  const actql_local_sqlite_catalog_entry *entries;
-  size_t count;
-  const char *query;
-  const char *application_id;
-  const char *initial_values_sql;
-} actql_local_catalog_profile;
-
-static const actql_local_sqlite_catalog_entry actql_combined_catalog[] = {
-  ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES
-};
-static const actql_local_catalog_profile actql_journal_catalog_profile = {
-  actql_combined_catalog, ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT,
-  ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG, ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID),
-  "PRAGMA main.application_id=" ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID) ";"
-  ACTQL_LOCAL_SQLITE_SEED_COMBINED
-};
-static const actql_local_catalog_profile actql_publication_catalog_profile = {
-  actql_local_sqlite_publication_catalog, ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT,
-  ACTQL_LOCAL_SQLITE_PUBLICATION_READ_CATALOG,
-  ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID),
-  "PRAGMA main.application_id=" ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID)
-};
-
 static bool actql_local_catalog_scope(actql_native_sqlite_database *database) {
   return database != NULL && database->opened && database->database != NULL &&
     actql_database_library_available(database->library) &&
@@ -51,44 +25,31 @@ static bool actql_catalog_matches_column(actql_native_sqlite_library *library,
     memcmp(actual, expected, (size_t)length) == 0;
 }
 
-static int actql_observe_local_catalog(actql_native_sqlite_database *database,
-    const actql_local_catalog_profile *profile, bool empty) {
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_catalog_prepare(
+    actql_native_sqlite_database *database, moonbit_bytes_t sql) {
   sqlite3_stmt *statement = NULL;
-  actql_native_sqlite_library *library = database->library;
-  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, library->prepare_v2)(
-    database->database, profile->query, -1, &statement, NULL);
-  bool seen[ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT >= ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT
-    ? ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT : ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT] = {false};
-  size_t matches = 0;
-  if (code == SQLITE_OK) {
-    while ((code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, library->step)(statement)) == SQLITE_ROW) {
-      if (empty) {
-        code = SQLITE_MISMATCH;
-        break;
-      }
-      size_t index;
-      for (index = 0; index < profile->count; index++) {
-        const actql_local_sqlite_catalog_entry *entry = &profile->entries[index];
-        if (!seen[index] && actql_catalog_matches_column(library, statement, 1, entry->name) &&
-            actql_catalog_matches_column(library, statement, 0, entry->kind) &&
-            actql_catalog_matches_column(library, statement, 2, entry->table) &&
-            actql_catalog_matches_column(library, statement, 3, entry->ddl)) break;
-      }
-      if (index == profile->count) {
-        code = SQLITE_MISMATCH;
-        break;
-      }
-      seen[index] = true;
-      matches++;
-    }
-  }
-  if (code == SQLITE_DONE)
-    code = matches == (empty ? 0 : profile->count) ? SQLITE_OK : SQLITE_MISMATCH;
-  if (statement != NULL) {
-    int finalize = library->finalize(statement);
-    if (code == SQLITE_OK) code = finalize;
-  }
+  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
+    database->database, (const char *)sql, -1, &statement, NULL);
+  if (code == SQLITE_OK) database->journal_batch_statement = statement;
+  else if (statement != NULL) database->library->finalize(statement);
   return code;
+}
+
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_catalog_step(actql_native_sqlite_database *database) {
+  return ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(
+    database->journal_batch_statement);
+}
+
+MOONBIT_FFI_EXPORT bool actql_native_sqlite_catalog_column_matches(
+    actql_native_sqlite_database *database, int32_t column, moonbit_bytes_t expected) {
+  return actql_catalog_matches_column(database->library, database->journal_batch_statement,
+    column, (const char *)expected);
+}
+
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_catalog_finalize(actql_native_sqlite_database *database) {
+  sqlite3_stmt *statement = database->journal_batch_statement;
+  database->journal_batch_statement = NULL;
+  return database->library->finalize(statement);
 }
 
 static int actql_local_journal_store_usage(actql_native_sqlite_database *database, bool first) {
@@ -146,82 +107,39 @@ static int32_t actql_catalog_result(actql_native_sqlite_database *database, int 
   return actql_catalog_profile_result(database, code, database->store_operation != NULL);
 }
 
-static int actql_initialize_local_catalog(actql_native_sqlite_database *database,
-    const actql_local_catalog_profile *profile) {
-  database->journal_catalog_initial_write = false;
+MOONBIT_FFI_EXPORT bool actql_native_sqlite_catalog_begin(
+    actql_native_sqlite_database *database, int32_t role, bool first) {
+  bool current;
+  if (role == 0) current = actql_local_journal_catalog_scope(database);
+  else if (role == 1) current = actql_local_publication_catalog_scope(database);
+  else current = actql_local_catalog_scope(database) &&
+    database->journal_inspection_observer != NULL && database->store_operation == NULL &&
+    database->journal_shared_wal == NULL;
+  if (!current || (first && (!database->journal_catalog_initial_write ||
+      !database->journal_immediate_transaction))) return false;
+  if (first) database->journal_catalog_initial_write = false;
   actql_clear_result(database);
-  int code = actql_pragma_text_result(database, "PRAGMA main.application_id", "0");
-  if (code != SQLITE_OK) return code;
-  code = actql_observe_local_catalog(database, profile, true);
-  if (code != SQLITE_OK) return code;
-  for (size_t index = 0; index < profile->count; index++) {
-    code = actql_exec(database, profile->entries[index].ddl);
-    if (code != SQLITE_OK) return code;
-  }
-  code = actql_exec(database, profile->initial_values_sql);
-  if (code == SQLITE_OK) code = actql_local_journal_store_usage(database, true);
-  return code;
+  return true;
 }
 
-static int actql_read_local_catalog(actql_native_sqlite_database *database,
-    const actql_local_catalog_profile *profile) {
-  actql_clear_result(database);
-  /* The combined store's user_version belongs to Node's keyed Raw quota.
-   * Native neither consumes those objects nor acknowledges their recovery. */
-  int code = actql_pragma_text_result(database, "PRAGMA main.application_id", profile->application_id);
-  if (code == SQLITE_OK) code = actql_observe_local_catalog(database, profile, false);
-  if (code == SQLITE_OK) code = actql_local_journal_store_usage(database, false);
-  return code;
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_catalog_application_id(
+    actql_native_sqlite_database *database, moonbit_bytes_t expected) {
+  return actql_pragma_text_result(database, "PRAGMA main.application_id", (const char *)expected);
 }
 
-/* One body on the caller's already-issued initial Write. The same Write must
- * carry the original installation rows and choose COMMIT or rollback. */
-MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_initialize_local_journal_catalog(
-    actql_native_sqlite_database *database) {
-  if (!actql_local_journal_catalog_scope(database) || !database->journal_catalog_initial_write ||
-      !database->journal_immediate_transaction) return 5;
-  int code = actql_initialize_local_catalog(database, &actql_journal_catalog_profile);
-  if (code == SQLITE_OK) database->journal_catalog_observed = true;
-  return actql_catalog_result(database, code);
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_catalog_exec(
+    actql_native_sqlite_database *database, moonbit_bytes_t sql) {
+  return actql_exec(database, (const char *)sql);
 }
 
-/* Observe only within the caller's selected Read, after its first SQLite
- * data-version observation. Private inspection copies keep their heap WAL. */
-MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_read_local_journal_catalog(
-    actql_native_sqlite_database *database) {
-  if (!actql_local_journal_catalog_scope(database)) return 5;
-  int code = actql_read_local_catalog(database, &actql_journal_catalog_profile);
-  if (code == SQLITE_OK && database->journal_inspection_observer != NULL &&
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_catalog_finish(
+    actql_native_sqlite_database *database, int32_t code, bool first, int32_t role) {
+  if (code == SQLITE_OK) code = actql_local_journal_store_usage(database, first);
+  if (code == SQLITE_OK && !first && role != 1 && database->journal_inspection_observer != NULL &&
       database->journal_inspection_observer(database->database) != ACTQL_SQLITE_COMPONENT_OK)
     code = SQLITE_MISMATCH;
-  if (code == SQLITE_OK) database->journal_catalog_observed = true;
-  return actql_catalog_result(database, code);
-}
-
-MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_initialize_local_publication_catalog(
-    actql_native_sqlite_database *database) {
-  if (!actql_local_publication_catalog_scope(database) ||
-      !database->journal_catalog_initial_write || !database->journal_immediate_transaction) return 5;
-  return actql_catalog_result(database, actql_initialize_local_catalog(database, &actql_publication_catalog_profile));
-}
-
-MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_read_local_publication_catalog(
-    actql_native_sqlite_database *database) {
-  if (!actql_local_publication_catalog_scope(database)) return 5;
-  return actql_catalog_result(database, actql_read_local_catalog(database, &actql_publication_catalog_profile));
-}
-
-/* Validate only through the existing private read-only heap-index route.
- * The live AQLP store has an independent operation, stamp and catalog gate. */
-MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_inspect_local_publication_catalog(
-    actql_native_sqlite_database *database) {
-  if (!actql_local_catalog_scope(database) || database->journal_inspection_observer == NULL ||
-      database->store_operation != NULL || database->journal_shared_wal != NULL) return 5;
-  int code = actql_read_local_catalog(database, &actql_publication_catalog_profile);
-  if (code == SQLITE_OK &&
-      database->journal_inspection_observer(database->database) != ACTQL_SQLITE_COMPONENT_OK)
-    code = SQLITE_MISMATCH;
-  return actql_catalog_profile_result(database, code, true);
+  if (role == 0 && code == SQLITE_OK) database->journal_catalog_observed = true;
+  return actql_catalog_profile_result(database, code, role != 0);
 }
 
 /* Compare the same complete singleton in the caller's catalog Read. SQLite

@@ -175,6 +175,14 @@ fn reserve_node_delivery_evidence(
     ) {
     return false
   }
+  guard @capacity_arithmetic.journal_reservation_totals_after(
+      (original.count, original.bytes, original.objects),
+      None,
+      Some((amount.reserved_bytes, amount.reserved_objects)),
+    )
+    is Ok((count, bytes, objects)) else {
+    return false
+  }
   insert_node_delivery_reservation(
     rows,
     namespace_name,
@@ -182,9 +190,6 @@ fn reserve_node_delivery_evidence(
     amount.reserved_bytes,
     amount.reserved_objects,
   )
-  let bytes = original.bytes + amount.reserved_bytes
-  let objects = original.objects + 1L
-  let count = original.count + 1L
   if usage.in_namespace is Some(_) {
     advance_node_delivery_namespace_usage(
       rows,
