@@ -64,6 +64,24 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
 }
 
 ///|
+test "Native Model HTTP requires the Project provider to match the installed mode" {
+  for
+    (mode, expected) in [
+      ("chat-completions", "openai"),
+      ("anthropic-messages", "anthropic"),
+      ("gemini-generate-content", "google"),
+    ] {
+    for kind in ["openai", "anthropic", "google", "mock"] {
+      assert_eq(
+        native_model_http_provider_matches(mode, kind),
+        kind == expected,
+      )
+    }
+  }
+  assert_false(native_model_http_provider_matches("unsupported", "openai"))
+}
+
+///|
 test "Native Model HTTP policy requires bounded transport and explicit evidence locators" {
   let wire =
     #|{"ca_path":"/etc/ssl/fixture.pem","connect_timeout_ms":500,"operation_timeout_ms":1250,"credential_expires_at_ms":1798761600000,"max_projection_frames":100,"attempt_tokens":500,"attempt_cost_units":0,"input_classification":"internal","provider_region":"fixture","provider_retention":false,"provider_training_use":false,"retention_contract_file":"retention.json","metadata_retention_file":"metadata.json","clock_contract_file":"clock.json","data_policy_file":"data.json","available_until":"2027-01-01T00:00:00.000Z","delete_by":"2027-01-02T00:00:00.000Z","extension_ceiling_at":"2027-01-02T00:00:00.000Z","metadata_delete_by":"2027-01-03T00:00:00.000Z"}

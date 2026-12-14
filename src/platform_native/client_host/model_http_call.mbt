@@ -117,6 +117,26 @@ pub fn NativeModelHttpConfiguration::task_cid(self : Self) -> String {
 }
 
 ///|
+/// The Project declares a provider kind. The admitted installation owns the
+/// mode and the credential reference used by that provider.
+pub fn NativeModelHttpConfiguration::matches_project_provider(
+  self : Self,
+  kind : String,
+) -> Bool {
+  native_model_http_provider_matches(self.route.api_mode, kind)
+}
+
+///|
+fn native_model_http_provider_matches(api_mode : String, kind : String) -> Bool {
+  match @model.portable_generation_http_mode(api_mode) {
+    Some(@model.ChatCompletions) => kind == "openai"
+    Some(@model.AnthropicMessages) => kind == "anthropic"
+    Some(@model.GeminiGenerateContent) => kind == "google"
+    None => false
+  }
+}
+
+///|
 /// Check the declared Task against this same installation's route and profile.
 pub fn NativeModelHttpConfiguration::matches_project_task(
   self : Self,
