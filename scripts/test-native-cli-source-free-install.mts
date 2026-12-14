@@ -1981,6 +1981,9 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         }
       }
       const dependent = [];
+      const standardProviders = requireDependentModel ?
+        await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-standard-providers'),
+          joinedFile: true, standardProviderPair: true}) : undefined;
       if (requireDependentModel) {
         for (const mode of ['completed', 'rate-limited', 'lost-reply'] as const) {
           dependent.push(await observeInstalledNativeModel({...installedModel,
@@ -1988,7 +1991,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         }
       }
       return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal} : {}),
-        ...(requireDependentModel ? {dependent} : {})};
+        ...(requireDependentModel ? {dependent, standardProviders} : {})};
     });
     const journalExhaustion = await phase('journal-exhaustion', async () => observeNativeJournalExhaustion({project: join(root, 'journal-exhaustion'),
       cli, assets: numericAssets, libraries: numericLibraries, environment: env, runtimeWire}));

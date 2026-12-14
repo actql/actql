@@ -23,6 +23,7 @@ struct NativeClientModelHttpCall {
   prepared : @model.PreparedModelHttpChatRequest
   raw_registration : @host.ClientModelRawCaptureRegistration
   endpoint : String
+  post_headers : @http.ProjectedJsonPostHeaders
   credential : @filesystem.PrivateFileProjection
   expires_at : Int64
   wire : Bytes
@@ -53,6 +54,7 @@ struct NativeModelHttpInstallation {
   provider : @model.AdmittedStructuredModelProvider
   response : @environment.ModelResponseProfile
   profile : @environment.ModelResponseProfileInstallation
+  post_headers : @http.ProjectedJsonPostHeaders
   credential : @filesystem.PrivateFileProjection
   run_policy : NativeModelHttpRunPolicy
 }
@@ -299,6 +301,7 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
       ..route_bound,
       owned_utf16_units: route.selector.length().to_int64() +
       route.model_id.length().to_int64() +
+      route.api_mode.length().to_int64() +
       route.endpoint.length().to_int64(),
     }
     let wire_retained : @execution.PreparationRepresentationUnits = {
@@ -609,19 +612,25 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
 fn native_model_http_installation_profile(
   manifest_sha256 : String,
   endpoint : String,
+  mode : @model.PortableGenerationHttp,
 ) -> @environment.ModelResponseProfileInstallation {
   let artifact = "sha256:" + manifest_sha256
+  let codec_id = mode.codec_id()
   {
-    builder_id: "actql/native-portable-chat",
+    builder_id: if mode is @model.ChatCompletions {
+      "actql/native-portable-chat"
+    } else {
+      "actql/native-portable-http"
+    },
     builder_revision: "1",
-    codec_id: "actql/openai-chat-envelope",
+    codec_id,
     codec_revision: "1",
     build_artifact_cid: artifact,
     sdk: None,
     endpoint,
     http_method: "POST",
     streaming: false,
-    validator_id: "actql/openai-chat-envelope",
+    validator_id: codec_id,
     validator_revision: "1",
     validator_artifact_cid: artifact,
     completion_basis: "generation_finish",
@@ -668,6 +677,9 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
     let response = configuration.response
     let resolved = configuration.route
     let selected = configuration.selected
+    guard @model.portable_generation_http_mode(resolved.api_mode) is Some(mode) else {
+      return Err(CustodyLost)
+    }
     let profile_layout : @execution.PreparationRepresentationUnits = {
       record_headers: 2L,
       reference_slots: 12L,
@@ -690,7 +702,7 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
         {
           ..profile_layout,
           record_headers: profile_layout.record_headers + 12L,
-          reference_slots: profile_layout.reference_slots + 45L,
+          reference_slots: profile_layout.reference_slots + 46L,
           scalar_words: profile_layout.scalar_words + 10L,
         },
         capability_working,
@@ -701,6 +713,7 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
     let profile = native_model_http_installation_profile(
       manifest_sha256,
       resolved.endpoint,
+      mode,
     )
     guard @environment.check_model_response_profile_binding(
         response,
@@ -767,6 +780,7 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
         provider,
         response,
         profile,
+        post_headers: native_model_http_post_headers(mode),
         credential,
         run_policy,
       })
@@ -965,7 +979,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
   guard header > 0L &&
     @execution.preparation_representation_cost({
       record_headers: 14L,
-      reference_slots: 35L,
+      reference_slots: 36L,
       scalar_words: 15L,
       owned_utf16_units: 0L,
       owned_wire_bytes: maximum_body + 1L + 2L * ca_bytes,
@@ -985,6 +999,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
       prepared: handoff.original,
       raw_registration,
       endpoint,
+      post_headers: installation.post_headers,
       credential: installation.credential,
       expires_at,
       wire,
@@ -1087,9 +1102,41 @@ fn NativeClientModelHttpCall::start_for_entry(
 }
 
 ///|
-let native_model_http_chat_post_headers : @http.ProjectedJsonPostHeaders = {
-  let (name, prefix) = @model.model_http_chat_headers()
-  @http.projected_json_post_headers(name, prefix, None).unwrap()
+fn prepare_native_model_http_post_headers(
+  mode : @model.PortableGenerationHttp,
+) -> @http.ProjectedJsonPostHeaders {
+  let headers = mode.headers()
+  @http.projected_json_post_headers(
+    headers.credential_name,
+    headers.credential_prefix,
+    headers.provider_header,
+  ).unwrap()
+}
+
+///|
+let native_model_http_chat_post_headers : @http.ProjectedJsonPostHeaders = prepare_native_model_http_post_headers(
+  @model.ChatCompletions,
+)
+
+///|
+let native_model_http_anthropic_post_headers : @http.ProjectedJsonPostHeaders = prepare_native_model_http_post_headers(
+  @model.AnthropicMessages,
+)
+
+///|
+let native_model_http_gemini_post_headers : @http.ProjectedJsonPostHeaders = prepare_native_model_http_post_headers(
+  @model.GeminiGenerateContent,
+)
+
+///|
+fn native_model_http_post_headers(
+  mode : @model.PortableGenerationHttp,
+) -> @http.ProjectedJsonPostHeaders {
+  match mode {
+    @model.ChatCompletions => native_model_http_chat_post_headers
+    @model.AnthropicMessages => native_model_http_anthropic_post_headers
+    @model.GeminiGenerateContent => native_model_http_gemini_post_headers
+  }
 }
 
 ///|
@@ -1121,7 +1168,7 @@ fn NativeClientModelHttpCall::start_in_original_read(
     client
     .start_projected_json_post(
       self.endpoint,
-      native_model_http_chat_post_headers,
+      self.post_headers,
       self.wire,
       self.credential,
       self.expires_at,
