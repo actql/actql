@@ -679,6 +679,16 @@ test('ordinary Local advances the same Result clock in order and refuses regress
   assert.deepEqual(publicationClockRows(stateDir).map(row =>
     [row.record_key, row.revision, Buffer.from(row.body).toString('utf8')]),
   [[originalKey, 2, new Date(start + 30).toISOString()]]);
+  t.mock.timers.setTime(start + 30);
+  assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+  assert.deepEqual(publicationClockRows(stateDir).map(row =>
+    [row.record_key, row.revision, Buffer.from(row.body).toString('utf8')]),
+  [[originalKey, 2, new Date(start + 30).toISOString()]]);
+  t.mock.timers.setTime(start + 31);
+  assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+  assert.deepEqual(publicationClockRows(stateDir).map(row =>
+    [row.record_key, row.revision, Buffer.from(row.body).toString('utf8')]),
+  [[originalKey, 3, new Date(start + 31).toISOString()]]);
   assertSourceRuntimeReceiptCurrent(coherence);
 });
 
