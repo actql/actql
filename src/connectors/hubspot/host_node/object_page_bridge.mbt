@@ -22,52 +22,6 @@ pub fn hubspot_project_properties(
 }
 
 ///|
-#export_name("hubspotPreparePropertyResponseSource")
-pub fn hubspot_prepare_property_response_source(
-  bytes : Bytes,
-  path : String,
-  object_type : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_properties : Int32,
-  max_name_units : Int32,
-) -> Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue] {
-  @catalog.prepare_property_response_source(bytes, path, object_type, {
-    max_bytes,
-    max_nodes,
-    max_depth,
-    max_properties,
-    max_name_units,
-  })
-}
-
-///|
-pub fn hubspot_property_response_source_geometry_data(
-  prepared : Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue],
-) -> Array[Int32] {
-  @catalog.property_response_source_geometry_data(prepared)
-}
-
-///|
-#export_name("hubspotConsumePropertyResponseSource")
-pub fn hubspot_consume_property_response_source(
-  prepared : Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue],
-  path : String,
-  bytes : Bytes,
-) -> Result[@catalog.PropertyCatalog, @catalog.PropertyIssue] {
-  @catalog.consume_property_response_source(prepared, path, bytes)
-}
-
-///|
-#export_name("hubspotRetirePropertyResponseSource")
-pub fn hubspot_retire_property_response_source(
-  prepared : Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue],
-) -> Unit {
-  @catalog.retire_property_response_source(prepared)
-}
-
-///|
 #export_name("hubspotRecheckPropertyCatalog")
 pub fn hubspot_recheck_property_catalog(
   original : @catalog.PropertyCatalog,
@@ -129,17 +83,6 @@ pub fn hubspot_object_page_progress(
 ) -> (Int32, String) {
   // The page codec rejects empty cursors. Only an exhausted page projects "".
   (@catalog.object_page_row_count(page), page.next_after.unwrap_or(""))
-}
-
-///|
-#export_name("hubspotPropertyResponseSourceGeometryData")
-pub fn hubspot_property_response_source_geometry_data__js(
-  js_arg_0 : Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue],
-) -> FixedArray[Int32] {
-  let js_boundary_export_result = hubspot_property_response_source_geometry_data(
-    js_arg_0,
-  )
-  FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|

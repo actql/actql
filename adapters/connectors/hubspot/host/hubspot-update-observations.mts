@@ -1,4 +1,3 @@
-import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // HubSpot's existing Native Account/Catalog/target decoders inside the SAME
 // installed row Effect's independently authorized physical read slots. This
 // adapter does not grant reads, approve a target, claim or send an update.
@@ -13,11 +12,8 @@ import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.m
 import type {HubSpotResourceInput, HubSpotResponse, HubSpotObservationCause} from '../site/hubspot-account-read.mjs';
 import type {createHubSpotUpdateRequestAdapter, HubSpotUpdateMember, InstalledHubSpotUpdateMapping} from './hubspot-update-request.mjs';
 
-type Native = Readonly<{
+export type HubSpotEffectHttpRead = Readonly<{
   hubspotRecheckAccountIdentityJson: Parameters<typeof projectHubSpotAccountIdentity>[0]['moon']['hubspotRecheckAccountIdentityJson'];
-  hubspotProjectProperties(bytes: Uint8Array, objectType: string, maxBytes: number, maxNodes: number,
-    maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
-  hubspotRecheckPropertyCatalog(original: unknown, current: unknown, maxProperties: number): unknown;
   hubspotPropertyCatalogObjectType(catalog: unknown): string;
   hubspotRecordReadBody(request: unknown): string;
   hubspotRecheckRecordReadRequest(request: unknown, catalog: unknown, maxProperties: number): unknown;
@@ -25,11 +21,20 @@ type Native = Readonly<{
     maxDepth: number, maxRows: number, maxColumns: number, maxCursorUnits: number, maxValueNodes: number,
     maxValueTextBytes: number, maxOutputBytes: number, maxOutputNodes: number, maxOutputDepth: number): unknown;
   hubspotRecordReadWire(observation: unknown): string;
-  hubspotPreparePropertyResponseSource(bytes: Uint8Array, path: string, objectType: string, maxBytes: number,
-    maxNodes: number, maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
-  hubspotPropertyResponseSourceGeometryData(original: unknown): readonly number[];
-  hubspotConsumePropertyResponseSource(original: unknown, path: string, bytes: Uint8Array): unknown;
-  hubspotRetirePropertyResponseSource(original: unknown): void;
+  hubspotRequireHttpReadStatus(accepted: boolean, status: () => number | undefined, code: string): void;
+  hubspotHttpPropertiesPath(objectType: string): string;
+  hubspotHttpTargetRequest(objectType: string, body: string, maxBytes: number): Request;
+  hubspotHttpEffectReadUsesTargetGate(slot: string, hasGate: boolean): boolean;
+  hubspotOpenPropertyHttpRead(catalog: unknown, slot: string, maxBytes: number, maxNodes: number,
+    maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
+  hubspotPreparePropertyHttpRead(read: unknown, body: Uint8Array): readonly number[];
+  hubspotConsumePropertyHttpRead(read: unknown, body: Uint8Array): unknown;
+  hubspotRetirePropertyHttpRead(read: unknown): void;
+  hubspotRunHttpDescription<Value>(account: () => Promise<unknown>,
+    schema: (identity: unknown) => Promise<Value>): Promise<HttpResult<Value>>;
+  hubspotRunHttpTargets<Value>(count: number, account: (index: number) => Promise<unknown>,
+    schemaBefore: (index: number) => Promise<unknown>, observe: (index: number, fresh: unknown) => Promise<Value>,
+    schemaAfter: (index: number) => Promise<unknown>): Promise<HttpResult<readonly Value[]>>;
 }>;
 type Requests = ReturnType<typeof createHubSpotUpdateRequestAdapter>;
 type RequestPorts = Pick<Requests, 'nativeTargetRead' | 'objectType'> &
@@ -39,9 +44,13 @@ type Options = Readonly<{moon: unknown; portalId: string; installedFor(member: H
   requests: RequestPorts; limits: unknown; maxRows?: number; requestValidation?: HttpRequestValidation}>;
 type CatalogSlot = 'schema' | 'schema-before' | 'schema-after';
 export type HubSpotReadSlot = 'account' | CatalogSlot | 'target';
-type HttpMethod = 'GET' | 'POST';
-type Request = Readonly<{method: HttpMethod; path: string; query: readonly (readonly string[])[];
+type Request = Readonly<{method: 'GET' | 'POST'; path: string; query: readonly (readonly string[])[];
   headers: readonly (readonly string[])[]; body?: string}>;
+type HttpResult<Value> = Readonly<{ok: true; value: Value} | {ok: false; error: unknown}>;
+const unwrapHttp = <Value,>(result: HttpResult<Value>): Value => {
+  if (!result.ok) throw result.error;
+  return result.value;
+};
 type Preparation = Readonly<{prepare(body: Uint8Array): readonly number[]; retire(): void}>;
 type Project<Value> = ((bytes: Uint8Array) => Value) & Readonly<{responsePreparation?: Preparation}>;
 type Consume<Value> = ((response: HubSpotResponse) => Value) & Readonly<{responsePreparation?: Preparation}>;
@@ -53,8 +62,7 @@ type ReadScope = Readonly<{authorizationFor(slot: HubSpotReadSlot, row: number):
     consume: Consume<Value>): Value | PromiseLike<Value>;
   readTarget?<Value>(row: number, request: Request, consume: Consume<Value>, verify: () => Promise<void>): Value | PromiseLike<Value>;
   verify(slot: HubSpotReadSlot): unknown; signal?: AbortSignal}>;
-type Read = <Value>(slot: HubSpotReadSlot, operation: string, method: HttpMethod, path: string, body: string | undefined,
-  rowIndex: number, project: Project<Value>) => Promise<Value>;
+type Read = <Value>(slot: HubSpotReadSlot, operation: string, request: Request, rowIndex: number, project: Project<Value>) => Promise<Value>;
 type Selection = Pick<InstalledHubSpotUpdateMapping, 'catalog' | 'resource' | 'mappingCid' | 'mappingRef'> &
   Readonly<{objectType: string}>;
 export type HubSpotUpdateCurrent = Readonly<{identity: ReturnType<typeof projectHubSpotAccountIdentity>; catalog: unknown}>;
@@ -64,8 +72,6 @@ type ObserveTargets = Describe & Readonly<{current: HubSpotUpdateCurrent; entrie
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 const encode = (value: unknown) => canonicalJson(value, {dataKeys: true});
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(encode(value)).digest('hex');
-const segment = (value: string) => encodeURIComponent(value).replace(/[!'()*]/gu,
-  unit => '%' + unit.charCodeAt(0).toString(16).toUpperCase());
 const limitNames = ['maxResponseBytes', 'maxRequestBytes', 'maxNodes', 'maxDepth', 'maxProperties',
   'maxNameUnits', 'maxRows', 'maxColumns', 'maxCursorUnits', 'maxValueNodes', 'maxValueTextBytes',
   'maxOutputBytes', 'maxOutputNodes', 'maxOutputDepth', 'maxRequestNodes', 'maxRequestDepth'] as const;
@@ -92,11 +98,12 @@ export class HubSpotUpdateObservationFailure extends Error {
 export function createHubSpotUpdateObservationAdapter({moon, portalId, installedFor, requests, limits, maxRows, requestValidation}: Options) {
   if (!/^[1-9][0-9]{0,10}$/u.test(portalId ?? '') || typeof installedFor !== 'function' ||
       nodeTypes.isProxy(installedFor) || nodeTypes.isAsyncFunction(installedFor)) fail('InvalidHubSpotUpdateObservation');
-  const native = capture(moon, ['hubspotRecheckAccountIdentityJson', 'hubspotProjectProperties',
-    'hubspotRecheckPropertyCatalog', 'hubspotPropertyCatalogObjectType',
+  const native = capture(moon, ['hubspotRecheckAccountIdentityJson', 'hubspotPropertyCatalogObjectType',
     'hubspotRecordReadBody', 'hubspotRecheckRecordReadRequest', 'hubspotProjectRecordRead', 'hubspotRecordReadWire',
-    'hubspotPreparePropertyResponseSource', 'hubspotPropertyResponseSourceGeometryData',
-    'hubspotConsumePropertyResponseSource', 'hubspotRetirePropertyResponseSource']) as Native;
+    'hubspotRequireHttpReadStatus', 'hubspotHttpPropertiesPath', 'hubspotHttpTargetRequest',
+    'hubspotHttpEffectReadUsesTargetGate', 'hubspotOpenPropertyHttpRead', 'hubspotPreparePropertyHttpRead',
+    'hubspotConsumePropertyHttpRead', 'hubspotRetirePropertyHttpRead', 'hubspotRunHttpDescription',
+    'hubspotRunHttpTargets']) as HubSpotEffectHttpRead;
   if (Object.values(native).some(method => typeof method !== 'function' || nodeTypes.isProxy(method) ||
       nodeTypes.isAsyncFunction(method))) fail('InvalidHubSpotUpdateObservation');
   const policy = Object.freeze(capture(limits, limitNames)) as Limits;
@@ -128,21 +135,20 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
       fail('HubSpotUpdateReadChildUnavailable');
     }
     const current = async (slot: HubSpotReadSlot) => {signal?.throwIfAborted(); await verify(slot); signal?.throwIfAborted();};
-    return async <Value,>(slot: HubSpotReadSlot, operation: string, method: HttpMethod, path: string,
-      body: string | undefined, rowIndex: number, project: Project<Value>) => {
+    return async <Value,>(slot: HubSpotReadSlot, operation: string, request: Request,
+      rowIndex: number, project: Project<Value>) => {
       await current(slot);
       const consume = (response: HubSpotResponse) => {
         // The original child retains failed response custody. Snapshot and
         // decode before that child's projection-complete/shrink boundary.
         observations.push(response);
-        if (!acceptedCredentialResponse(response)) fail('HubSpotUpdateReadRejected');
+        native.hubspotRequireHttpReadStatus(response.accepted, () => response.statusCode, 'HubSpotUpdateReadRejected');
         return project(response.body);
       };
       if(project.responsePreparation!==undefined)Object.defineProperty(consume,'responsePreparation',
         {value:project.responsePreparation});
-      const request = {method, path, query: [], headers: [['accept', 'application/json']], body};
-      if (slot === 'target' && readTarget !== undefined) {
-        const result = await readTarget(rowIndex, request, consume, () => current(slot));
+      if (native.hubspotHttpEffectReadUsesTargetGate(slot, readTarget !== undefined)) {
+        const result = await readTarget!(rowIndex, request, consume, () => current(slot));
         await current(slot);
         return result;
       }
@@ -169,48 +175,28 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
     };
   };
   const account = (read: Read, rowIndex: number) => read('account', HUBSPOT_ACCOUNT_DETAILS_OPERATION,
-    'GET', '/account-info/v3/details', undefined, rowIndex,
+    {method: 'GET', path: '/account-info/v3/details', query: [], headers: [['accept', 'application/json']]}, rowIndex,
     body => projectHubSpotAccountIdentity({moon: native, body, originalPortalId: portalId, limits: policy}));
   const catalog = (read: Read, slot: CatalogSlot, original: Selection, rowIndex: number) => {
-    const path='/crm/v3/properties/'+segment(original.objectType);
-    // This original per-read projector retains the same provider cursor on a
-    // refused grow. It is neither a shared Catalog cache nor a Resource owner.
-    let prepared: unknown,retired=false;
-    const project = (body: Uint8Array) => {
-      if(retired)fail('HubSpotPropertyResponseRetired');
-      const current=checked(prepared===undefined
-        ? native.hubspotProjectProperties(body,original.objectType,
-          policy.maxResponseBytes,policy.maxNodes,policy.maxDepth,policy.maxProperties,policy.maxNameUnits)
-        : native.hubspotConsumePropertyResponseSource(prepared,path,body));
-      checked(native.hubspotRecheckPropertyCatalog(original.catalog,current,policy.maxProperties));
-      // This exact caller uses schema-after only for its full fresh check.
-      // Return Unit so neither the Reader nor physical child retains Catalog.
-      return slot === 'schema-after' ? undefined : current;
-    };
-    const responsePreparation=Object.freeze({
-      prepare(body: Uint8Array){
-        if(retired||prepared!==undefined)fail('HubSpotPropertyResponseAlreadyPrepared');
-        // Keep a failed Result until accepted/status, preserving refusal order.
-        prepared=native.hubspotPreparePropertyResponseSource(body,path,original.objectType,
-          policy.maxResponseBytes,policy.maxNodes,policy.maxDepth,policy.maxProperties,policy.maxNameUnits);
-        return Object.freeze([...native.hubspotPropertyResponseSourceGeometryData(prepared)]);
-      },
-      retire(){
-        if(retired)return;
-        if(prepared!==undefined)native.hubspotRetirePropertyResponseSource(prepared);
-        prepared=undefined;retired=true;
-      },
-    });
-    Object.defineProperty(project,'responsePreparation',{value:responsePreparation});
-    return read(slot,HUBSPOT_PROPERTIES_READ_OPERATION,'GET',path,undefined,rowIndex,project);
+    const path = native.hubspotHttpPropertiesPath(original.objectType);
+    const originalRead = native.hubspotOpenPropertyHttpRead(original.catalog, slot, policy.maxResponseBytes,
+      policy.maxNodes, policy.maxDepth, policy.maxProperties, policy.maxNameUnits);
+    const project = (body: Uint8Array) => checked(native.hubspotConsumePropertyHttpRead(originalRead, body));
+    Object.defineProperty(project, 'responsePreparation', {value: Object.freeze({
+      prepare(body: Uint8Array) {return native.hubspotPreparePropertyHttpRead(originalRead, body);},
+      retire() {native.hubspotRetirePropertyHttpRead(originalRead);},
+    })});
+    return read(slot, HUBSPOT_PROPERTIES_READ_OPERATION,
+      {method: 'GET', path, query: [], headers: [['accept', 'application/json']]}, rowIndex, project);
   };
   return Object.freeze({
     async describe(options: Describe) {
       const original = selected(options.member), observations: HubSpotResponse[] = [];
       try {
-        const read = scope(options, observations), identity = await account(read, 0);
-        const current = await catalog(read, 'schema', original, 0);
-        const result = Object.freeze({identity, catalog: current});
+        const read = scope(options, observations);
+        const result = unwrapHttp(await native.hubspotRunHttpDescription(() => account(read, 0),
+          async identity => Object.freeze({identity: identity as HubSpotUpdateCurrent['identity'],
+            catalog: await catalog(read, 'schema', original, 0)})));
         currents.set(result, original);
         return result;
       } catch (cause) {throw new HubSpotUpdateObservationFailure(cause as HubSpotObservationCause, observations);}
@@ -221,34 +207,32 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
           prior.mappingRef !== original.mappingRef || !Array.isArray(options.entries) ||
           options.entries.length > rowLimit) fail('ForeignHubSpotUpdateCurrent');
       try {
-        const read = scope(options, observations), rows = [];
-        for (const [rowIndex, entry] of options.entries.entries()) {
-          await account(read, rowIndex);
-          const fresh = await catalog(read, 'schema-before', original, rowIndex);
-          const facts = request.requestFacts(entry.request);
-          if (request.objectType(entry.request) !== original.objectType) fail('ForeignHubSpotUpdateTarget');
-          const target = request.nativeTargetRead(entry.request);
-          checked(native.hubspotRecheckRecordReadRequest(target, fresh, policy.maxProperties));
-          checked(native.hubspotRecheckRecordReadRequest(target, options.current.catalog, policy.maxProperties));
-          const body = native.hubspotRecordReadBody(target);
-          if (Buffer.byteLength(body) > policy.maxRequestBytes) fail('HubSpotUpdateTargetRequestLimit');
-          const observed = await read('target', HUBSPOT_OBJECT_BATCH_READ_OPERATION, 'POST',
-            '/crm/v3/objects/' + segment(original.objectType) + '/batch/read', body, rowIndex, bytes => {
-              const decoded = checked(native.hubspotProjectRecordRead(target, bytes,
-                policy.maxResponseBytes, policy.maxNodes, policy.maxDepth, 1, policy.maxColumns,
-                policy.maxCursorUnits, policy.maxValueNodes, policy.maxValueTextBytes,
-                policy.maxOutputBytes, policy.maxOutputNodes, policy.maxOutputDepth));
-              const wire = native.hubspotRecordReadWire(decoded), value = JSON.parse(wire);
-              if (JSON.stringify(value) !== wire || !Array.isArray(value) || value.length !== 1 ||
-                  value[0].id !== facts.target) fail('ForeignHubSpotUpdateTarget');
-              return Object.freeze({identity: facts.target, before: Object.freeze(value[0].properties),
-                versionCid: cid({portalId, objectType: original.objectType, mappingCid: original.mappingCid,
-                  mappingRef: original.mappingRef, wire})});
-            });
-          await catalog(read, 'schema-after', original, rowIndex);
-          rows.push(observed);
-        }
-        return Object.freeze(rows);
+        const read = scope(options, observations);
+        return unwrapHttp(await native.hubspotRunHttpTargets(options.entries.length,
+          index => account(read, index),
+          index => catalog(read, 'schema-before', original, index),
+          async (rowIndex, fresh) => {
+            const entry = options.entries[rowIndex];
+            const facts = request.requestFacts(entry.request);
+            if (request.objectType(entry.request) !== original.objectType) fail('ForeignHubSpotUpdateTarget');
+            const target = request.nativeTargetRead(entry.request);
+            checked(native.hubspotRecheckRecordReadRequest(target, fresh, policy.maxProperties));
+            checked(native.hubspotRecheckRecordReadRequest(target, options.current.catalog, policy.maxProperties));
+            const body = native.hubspotRecordReadBody(target);
+            const targetRequest = native.hubspotHttpTargetRequest(original.objectType, body, policy.maxRequestBytes);
+            return read('target', HUBSPOT_OBJECT_BATCH_READ_OPERATION, targetRequest, rowIndex, bytes => {
+                const decoded = checked(native.hubspotProjectRecordRead(target, bytes,
+                  policy.maxResponseBytes, policy.maxNodes, policy.maxDepth, 1, policy.maxColumns,
+                  policy.maxCursorUnits, policy.maxValueNodes, policy.maxValueTextBytes,
+                  policy.maxOutputBytes, policy.maxOutputNodes, policy.maxOutputDepth));
+                const wire = native.hubspotRecordReadWire(decoded), value = JSON.parse(wire);
+                if (JSON.stringify(value) !== wire || !Array.isArray(value) || value.length !== 1 ||
+                    value[0].id !== facts.target) fail('ForeignHubSpotUpdateTarget');
+                return Object.freeze({identity: facts.target, before: Object.freeze(value[0].properties),
+                  versionCid: cid({portalId, objectType: original.objectType, mappingCid: original.mappingCid,
+                    mappingRef: original.mappingRef, wire})});
+              });
+          }, index => catalog(read, 'schema-after', original, index)));
       } catch (cause) {throw new HubSpotUpdateObservationFailure(cause as HubSpotObservationCause, observations);}
     },
   });
