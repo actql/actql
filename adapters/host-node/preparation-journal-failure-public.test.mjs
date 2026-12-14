@@ -187,6 +187,19 @@ for (const applied of [false, true]) {
     const inserts = new WeakMap();
     const staged = new WeakSet();
     let indexWrites = 0, lostReplies = 0, client;
+    const savedPublication = () => {
+      const database = new DatabaseSync(storePath(stateDir), {readOnly: true});
+      try {
+        return {
+          records: database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+            WHERE namespace IN ('public_index', 'committed_result') ORDER BY namespace, record_key`).all(),
+          capacity: database.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+            WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+        };
+      } finally {
+        database.close();
+      }
+    };
     t.after(async () => {
       try {
         if (applied || client === undefined) await client?.close();
@@ -219,24 +232,31 @@ for (const applied of [false, true]) {
     });
 
     client = await open({stateDir});
-    const original = await client.startSource('SELECT 9 AS answer', {
-      format: 'sql', submissionRef: client.newSubmission({nonce: 'publication-reply'}),
+    const original = await client.startSource('WITH n AS (SELECT 9 AS id) FROM n |> RESULT answer ' +
+      '|> WHERE id > 0 |> RESULT sibling', {
+      format: 'aql', submissionRef: client.newSubmission({nonce: 'publication-reply'}),
     });
     const completed = await original.wait({signal: AbortSignal.timeout(15000)});
     assert.equal(completed.status, applied ? 'succeeded' : 'needs_reconciliation');
-    const publication = new DatabaseSync(storePath(stateDir), {readOnly: true});
-    try {
-      const indexes = publication.prepare("SELECT revision FROM actql_records WHERE namespace = 'public_index'").all();
-      assert.deepEqual(indexes.map(row => row.revision), applied ? [0] : []);
-    } finally {
-      publication.close();
-    }
+    const saved = savedPublication();
+    assert.deepEqual(saved.records.map(row => [row.namespace, row.revision]), applied ? [
+      ['committed_result', 0], ['committed_result', 0], ['public_index', 0],
+    ] : []);
     if (applied) {
+      assert.ok(saved.capacity.some(row => row.reserved_bytes > 0 && row.reserved_objects > 0));
+      assert.deepEqual(Object.keys(completed.result_availability).sort(), ['answer', 'sibling']);
       await client.close();
       client = await open({stateDir});
       const retained = await client.attach(original.ref);
-      const [name] = Object.keys(completed.result_availability);
-      assert.deepEqual(await retained.result(name).all(), [{answer: 9}]);
+      assert.equal((await retained.status()).run_id, completed.run_id);
+      for (const name of ['answer', 'sibling']) {
+        assert.deepEqual(await retained.result(name).all(), [{id: 9}], name);
+      }
+      assert.deepEqual(savedPublication(), saved, 'cold observation keeps the exact acknowledged bodies and charges');
+    } else {
+      for (const name of ['answer', 'sibling']) {
+        await assert.rejects(original.result(name).all(), {code: 'ResultUnavailable'});
+      }
     }
     assert.deepEqual({indexWrites, lostReplies}, {indexWrites: 1, lostReplies: 1});
     assertSourceRuntimeReceiptCurrent(coherence);

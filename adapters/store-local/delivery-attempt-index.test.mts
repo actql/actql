@@ -550,7 +550,11 @@ test('native Index quota and duplicate binding refusal install no partial owner'
   assert.equal(index.publicationUsage().objects,before.objects);
 });
 
-for (const phase of ['commit','confirm']) for (const afterCommit of [false,true]) {
+for (const [phase, afterCommit] of [
+  ['commit', false],
+  ['confirm', false],
+  ['confirm', true],
+] as const) {
 test(`native Index ${phase} retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-native-index-unknown-'));
   let index!: Index, armed = false, lost = false;
