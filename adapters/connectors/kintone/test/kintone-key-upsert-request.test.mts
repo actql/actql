@@ -6,6 +6,7 @@ import test from 'node:test';
 import * as common from '../../../../_build/js/debug/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeField, runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
 import {isEffectPreparationRefusal} from '../../../host-common/effect-preparation-result.mjs';
+import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {selectInstalledEffectCredentialOperation, selectInstalledEffectWriteBranch}
   from '../../../host-node/installed-effect-plan.mjs';
@@ -85,7 +86,7 @@ function fixture() {
 test('keyed UPSERT quotes the original lookup and distinct approved write branches', () => {
   const {options, adapter} = fixture();
   const prepare = captureKintoneEffectConstruction({moon: options.moon, kind: 'upsert'});
-  const plan = composeInstalledTargetMutationRecipe(prepare({mapping: options.mapping, fields: Object.freeze(['Computed', 'CustomerKey', 'Subject', 'Tags']),
+  const plan = composeInstalledTargetMutationRecipe(prepare.recipeRuntime, prepare({mapping: options.mapping, fields: Object.freeze(['Computed', 'CustomerKey', 'Subject', 'Tags']),
     formResource: 'inquiries-form', bindingUnits: 1000, maxTargetBytes: adapter.binding.path.length,
     credentialSite: {construction: {scope: {connectorRegistration: 'kintone', resourceOrigin: options.origin},
       issuer: {keyId: 'component'}, limits: {maxSecretBytes: 256}}}, limits: options.limits,
@@ -96,9 +97,9 @@ test('keyed UPSERT quotes the original lookup and distinct approved write branch
   assert.equal(plan.credentialOperations.length, 11);
   assert.equal(new Set(plan.credentialOperations.map(slot => slot.operationIndex)).size, 11);
   for (const phase of ['capture', 'apply', 'resume']) {
-    assert.equal(selectInstalledEffectCredentialOperation(plan, phase + '-describe', 'schema'), undefined);
+    assert.equal(selectInstalledEffectCredentialOperation(common, plan, phase + '-describe', 'schema'), undefined);
     for (const role of ['schema-before', 'target', 'schema-after']) {
-      const slot = selectInstalledEffectCredentialOperation(plan, phase + '-target', role);
+      const slot = selectInstalledEffectCredentialOperation(common, plan, phase + '-target', role);
       assert.ok(slot);
       const formRead = role !== 'target';
       assert.equal(slot.resource, formRead ? 'inquiries-form' : undefined);
@@ -112,10 +113,10 @@ test('keyed UPSERT quotes the original lookup and distinct approved write branch
     }
   }
   for (const [presence, guard, operation] of [['absent', 'not_applicable', 'create'], ['present', 'version', 'update']]) {
-    const selected = selectInstalledEffectWriteBranch(plan, 'upsert', {before: {state: presence}, target_guard: {state: guard}});
+    const selected = selectInstalledEffectWriteBranch(common, plan, 'upsert', {before: {state: presence}, target_guard: {state: guard}});
     assert.ok(selected);
     assert.equal(plan.rowOperations[selected.operationIndex]?.operation, 'kintone:records:' + operation);
-    assert.throws(() => selectInstalledEffectWriteBranch(plan, 'upsert', {before: {state: presence}, target_guard: {state: 'none'}}),
+    assert.throws(() => selectInstalledEffectWriteBranch(common, plan, 'upsert', {before: {state: presence}, target_guard: {state: 'none'}}),
       {code: 'InvalidInstalledEffectWriteBranch'});
   }
   const inputExtent = plan.recoveryConstruction.inputExtent as RecoveryExtent | undefined;
@@ -304,7 +305,7 @@ for (const [kind, row, opposite] of [['create', absent, 'update'], ['update', pr
     const invoke = (operation: string, resourceOrigin = options.origin) => {
       const authorization = {scope: {resourceOrigin, connectorRegistration: 'kintone',
         operation: 'kintone:records:' + operation}, grant: {}, useId: 'original-write'};
-      const credential: NonNullable<Parameters<NonNullable<Driver['send']>>[0]['credential']> & {binding: object} = {binding: {}};
+      const credential: NonNullable<Parameters<NonNullable<Driver['send']>>[0]['credential']> & {binding: object} = {...fixtureHttpCredential, binding: {}};
       return driver.send({member, current, request: final.request, authorization, credential,
         async callResource(value: ResourceCall) {writes.push(value.operations); return reply;}});
     };

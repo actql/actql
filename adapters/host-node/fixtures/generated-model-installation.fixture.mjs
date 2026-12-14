@@ -55,7 +55,7 @@ export async function mediaInstallation({requestBytes = 1466, contentBytes = 32,
   })};
 }
 
-export function generatedContentInferProgram() {
+export function generatedContentInferProgram({maxRows = 1, maxBytes = 32} = {}) {
   return {version: 'actql/0.1', id: 'acquired-generated-content-model',
     stages: [{id: 'main', inputs: {
       transfers: {connector: 'content-fixture', resource: 'transfers', view: 'records'}},
@@ -65,7 +65,7 @@ export function generatedContentInferProgram() {
       {assert_rows: {unique_by: ['name']}, as: 'unique_input'},
       {serialize: {format: 'csv', fields: ['name'], name: 'out.csv',
         header: true, null_marker: '\\N', order_by: [{name: 'asc'}],
-        bounds: {max_rows: 1, max_bytes: 32}}, as: 'attachment'},
+        bounds: {max_rows: maxRows, max_bytes: maxBytes}}, as: 'attachment'},
       {assert_rows: {unique_by: ['name']}, as: 'unique_attachment'},
       {infer: {contract: 'model-task:risk-score.v1', key: 'name',
         input: {document: {field: 'content'}}}, as: 'inferred'},

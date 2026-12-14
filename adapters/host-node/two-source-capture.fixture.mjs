@@ -172,9 +172,7 @@ export async function twoSourceCaptureFixture(t, {equalContent = false, priority
         const selected = adoptCapturedPublicationFixture({moon, preparation, prepared: owner,
           request: fundedOriginal.request, identity: fundedOriginal.identity,
           captures: sources.map(source => ({acquisition: capturedDuckDBNativeConfiguration(source.prepared),
-            limits: source.prepared.physicalPolicy.transportLimits})),
-          installedContracts: common.registry,
-          contracts: [registry, common.values, common.fragment, common.ordered]});
+            limits: source.prepared.physicalPolicy.transportLimits}))});
         assert.ok(selected.run);
         original = Object.freeze({...selected, identity: fundedOriginal.identity});
         adopted.set(owner, original);

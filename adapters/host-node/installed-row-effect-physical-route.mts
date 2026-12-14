@@ -598,7 +598,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
             current: now[memberIndex], controlConstruction, ...resourceFields(member)});
           assertCurrent?.();
           const branch = member.kind === 'upsert'
-            ? selectInstalledEffectWriteBranch(managedPlanRecipe, member.kind, previewRow) : undefined;
+            ? selectInstalledEffectWriteBranch(moon, managedPlanRecipe, member.kind, previewRow) : undefined;
           const operation = branch === undefined ? installedEffectWriteOperation(owned, member, updateWriteSlot) as string
             : managedPlanRecipe!.rowOperations[branch.operationIndex].operation;
           if (branch !== undefined && !permissionsOf(member).includes(operation)) {

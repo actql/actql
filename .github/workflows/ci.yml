@@ -1727,6 +1727,14 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs
+      - name: Test serialized Content Model admission and recovery
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: >-
+          node scripts/local-checks.mjs test node --
+          --test-name-pattern 'acquired SERIALIZE feeds the same Run'
+          adapters/host-node/installed-content-infer-public.test.mjs
   # Mutation checks run on schedule and manual dispatch only.
   client-distribution-mutations:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
@@ -2165,7 +2173,9 @@ jobs:
       - name: Test restart with multiple pages of approved Effects
         run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/approved-effect-startup-pages.test.mjs
       - name: Test Effect retirement after a transient page failure
-        run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/effect-retirement-pages.test.mjs
+        run: >-
+          node --test --test-concurrency=1 adapters/connectors/salesforce/test/effect-retirement-pages.test.mjs
+          adapters/host-node/mock-effect-retirement-pages.test.mjs
       - name: Recover incomplete Effect capture custody after process death
         run: |
           node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
@@ -2219,8 +2229,8 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
       - name: Install Native compiler headers
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes libsqlite3-dev
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf update
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes libsqlite3-dev
       - name: Download the exact Client package artifact
         uses: ./.github/actions/download-client-packages
         with:
@@ -2578,8 +2588,8 @@ jobs:
         if: ${{ failure() && (steps.functional_profile.outcome == 'failure' || steps.approval_profile.outcome == 'failure') }}
         run: |
           if [ ! -x /usr/bin/strace ]; then
-            sudo apt-get update
-            sudo apt-get install --yes --no-install-recommends strace
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf update
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends strace
           fi
           timeout 300s node scripts/test-native-cli-mock-install.mjs \
             "$RUNNER_TEMP/native-cli-linux-local/release" \
@@ -3266,8 +3276,8 @@ jobs:
 
           if ! network_tools_available; then
             sudo timeout --kill-after=5s 120s bash -ec '
-              apt-get update
-              apt-get install --yes iproute2 iptables curl
+              apt-get -c scripts/ci-ubuntu-apt.conf update
+              apt-get -c scripts/ci-ubuntu-apt.conf install --yes iproute2 iptables curl
             '
             network_tools_available
           fi

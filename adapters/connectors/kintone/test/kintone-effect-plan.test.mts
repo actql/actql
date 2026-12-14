@@ -22,8 +22,8 @@ function originalPlan(plan: Plan | undefined): CompletePlan {
   return plan as CompletePlan;
 }
 
-function originalOperation(plan: Plan, phase: string, slot?: string) {
-  const selected = selectInstalledEffectCredentialOperation(plan, phase, slot);
+function originalOperation(moon: object, plan: Plan, phase: string, slot?: string) {
+  const selected = selectInstalledEffectCredentialOperation(moon, plan, phase, slot);
   assert.ok(selected);
   return selected;
 }
@@ -34,7 +34,7 @@ function fixture() {
   const prepare = (options: ProfileOptions) => {
     const writer = Object.freeze({kind: 'update'});
     const site = Object.freeze({});
-    bindInstalledDeclaredUpdatePlan(writer, site, profile(options));
+    bindInstalledDeclaredUpdatePlan(profile.recipeRuntime, writer, site, profile(options));
     return originalPlan(installedDeclaredUpdatePlan(writer, site, 64));
   };
   const options = {mapping: f.options.mapping, fields: Object.freeze(['Computed', 'Subject', 'Tags']),
@@ -50,14 +50,15 @@ test('kintone DELETE recipe binds all reads, finalization and the distinct DELET
   const {f, options} = fixture(), moon = f.moon as typeof Common;
   const mapping = checked(moon.clientProgramKintonePrepareDeleteMapping(f.options.declaration,
     'inquiries', 'required', moon.clientProgramKintoneDeclarationLimits(65536, 8000, 32, 4, 16)));
-  const plan = originalPlan(composeInstalledTargetMutationRecipe(
-    captureKintoneEffectConstruction({moon, kind: 'delete'})({...options, mapping})));
+  const prepare = captureKintoneEffectConstruction({moon, kind: 'delete'});
+  const plan = originalPlan(composeInstalledTargetMutationRecipe(prepare.recipeRuntime,
+    prepare({...options, mapping})));
   assert.equal(plan.credentialOperations.length, 13);
-  const write = originalOperation(plan, 'write');
+  const write = originalOperation(moon, plan, 'write');
   assert.equal(plan.rowOperations[write.operationIndex]?.operation, 'kintone:records:delete');
   assert.equal(plan.rowOperations[plan.requestFinalization.operationIndex]?.operation, 'kintone:records:delete.finalize');
   for (const phase of ['capture', 'apply', 'resume']) {
-    const target = originalOperation(plan, phase + '-target', 'target');
+    const target = originalOperation(moon, plan, phase + '-target', 'target');
     assert.equal(target.maxTargetBytes, options.maxTargetBytes);
     assert.equal(plan.rowOperations[target.operationIndex]?.operation, 'kintone:records:target-read');
     const extent = target.responseExtent as PhysicalExtent | undefined;
@@ -84,18 +85,18 @@ test('kintone recipe constructs thirteen distinct original physical slots in the
     assert(!positions.has(location)); positions.add(location);
   }
   for (const phase of ['capture', 'apply', 'resume']) {
-    const describe = originalOperation(plan, phase + '-describe', 'schema');
+    const describe = originalOperation(f.f.moon, plan, phase + '-describe', 'schema');
     assert.equal(describe.resource, 'inquiries-form'); assert.equal(describe.perRow, false);
     assert.equal(plan.memberOperations[describe.operationIndex]?.operation, 'kintone:form:read');
     for (const slot of ['schema-before', 'target', 'schema-after']) {
-      const entry = originalOperation(plan, phase + '-target', slot);
+      const entry = originalOperation(f.f.moon, plan, phase + '-target', slot);
       assert.equal(entry.perRow, true);
       assert.equal(entry.resource, slot === 'target' ? undefined : 'inquiries-form');
       assert.equal(plan.rowOperations[entry.operationIndex]?.operation,
         slot === 'target' ? 'kintone:records:target-read' : 'kintone:form:read');
     }
   }
-  const write = originalOperation(plan, 'write', undefined);
+  const write = originalOperation(f.f.moon, plan, 'write', undefined);
   assert.equal(plan.rowOperations[write.operationIndex]?.operation, 'kintone:records:update');
   assert.equal(write.maxTargetBytes, '/k/guest/12/v1/records.json'.length);
   assert.notEqual(plan.requestConstruction.operationIndex, plan.requestFinalization.operationIndex);
@@ -105,7 +106,7 @@ test('kintone recipe constructs thirteen distinct original physical slots in the
 test('kintone physical response extents keep same-slot actual byte and original bounds correspondence', () => {
   const f = fixture(), plan = f.prepare(f.options);
   for (const slot of ['schema-before', 'target', 'schema-after']) {
-    const selected = originalOperation(plan, 'apply-target', slot);
+    const selected = originalOperation(f.f.moon, plan, 'apply-target', slot);
     const extent = selected.responseExtent as PhysicalExtent | undefined;
     assert.ok(extent);
     const responseExtent = extent.bind(selected);

@@ -93,7 +93,7 @@ import {ownRuntimeRequestValidation} from '../host-common/node-http-request-vali
 // installed connector table), or the common default. No provider name or
 // type appears here.
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
-import {installedEffectSavedControlEntryLimit, installedEffectSavedControlResponseLimit, installedEffectRecipeForControlEntryLimit, captureInstalledEffectPlanRecipe, prepareInstalledEffectRequestChild, prepareInstalledEffectCredentialChild} from './installed-effect-plan.mjs';
+import {installedEffectSavedControlEntryLimit, installedEffectSavedControlResponseLimit, installedEffectRecipeForControlEntryLimit, prepareInstalledEffectRequestChild, prepareInstalledEffectCredentialChild} from './installed-effect-plan.mjs';
 import {installedRowCredentialOperationSite} from './installed-row-source.mjs';
 import {createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
@@ -289,8 +289,9 @@ const optionalFunction = (value: unknown) => value === undefined ||
 // the original preparation/Run before each physical use.
 const managedTargetPlanOriginals = new WeakMap<ReturnType<TargetRecipes>, readonly unknown[]>();
 
-export function prepareInstalledTargetPlanRecipes(mappings: Parameters<TargetRecipes>[0], recipes: Parameters<TargetRecipes>[1]) {
-  return prepareManagedTargetPlanRecipes(mappings, recipes, cidPattern, localContractLimits,
+export function prepareInstalledTargetPlanRecipes(moon: object, mappings: Parameters<TargetRecipes>[1],
+  recipes: Parameters<TargetRecipes>[2]) {
+  return prepareManagedTargetPlanRecipes(moon, mappings, recipes, cidPattern, localContractLimits,
     managedTargetPlanOriginals);
 }
 
@@ -503,7 +504,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   const prepareCredentialOperation = createInstalledRowEffectPhysicalOperation<RowMember>({
     moon, recipeOf, fail, installedRowCredentialOperationSite, prepareInstalledRowCaptureChild, prepareInstalledEffectCredentialChild,
   });
-  const managedReadChild = createInstalledRowEffectReadChild<RowMember>({ownerOf, recipeOf, requireSynchronousEffectResource, fail});
+  const managedReadChild = createInstalledRowEffectReadChild<RowMember>({moon, ownerOf, recipeOf, requireSynchronousEffectResource, fail});
   const {describeMember, checkRows, observeRows} = createInstalledRowEffectReadOperations<RowMember>({
     moon, ownerOf, requestValidation: ownRuntimeRequestValidation(moon), recipeOf, managedReadChild,
     resourceFields, readDecision, sameValue, cidPattern, fail,

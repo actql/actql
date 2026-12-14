@@ -130,6 +130,13 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_generated_input_rows(
   limits : Limits,
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
+  original~ : (
+    @publication_host.ClientModelReadConsumer,
+    Int64,
+    Int64,
+    Int64,
+    Int64,
+  )? = None,
 ) -> Result[Execution, Issue] {
   guard @publication_host.client_serialization_generation_infer_occurrence(
       generation, run, plan,
@@ -145,6 +152,19 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_generated_input_rows(
     )
     is Some(evidence) else {
     return Err(CallScope(ForeignInput))
+  }
+  if original
+    is Some(
+      (consumer, read_retained, read_execution, model_retained, model_execution),
+    ) {
+    match
+      enter_original_model_preparation(
+        occurrence, run, definition, plan, consumer, read_retained, read_execution,
+        model_retained, model_execution,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   start_occurrence(
     occurrence,
@@ -178,6 +198,17 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_generated_input_rows(
     active.durable_calls = true
     active.saved_call_scope = Some(scope)
     active.serialized_generation = Some(generation)
+    if original is Some((consumer, _, _, retained, execution)) {
+      retain_original_model_preparation(
+        active,
+        run,
+        definition,
+        consumer,
+        retained,
+        execution,
+        shared_mock=true,
+      )
+    }
     active
   })
 }

@@ -5,7 +5,7 @@ import {compileFunction} from 'node:vm';
 import {parse} from 'acorn';
 import {prepareOriginalEffectReadRequest, runWithEffectReadInput} from './installed-model-originals.mjs';
 import {originalModelRunWire} from './installed-model-originals.mjs';
-import {assertEffectTargetReadBinding, effectTargetReadContinuation} from './effect-target-read-continuation.mjs';
+import {assertEffectTargetReadBinding, effectTargetReadContinuation, isEffectTargetReadRefusal} from './effect-target-read-continuation.mjs';
 import {effectTargetReadInventory} from './effect-target-read-inventory.mjs';
 import {checkpointApprovalFacts} from '../host-common/checkpoint-approval.mjs';
 
@@ -70,6 +70,71 @@ function fixture() {
   return {options, records, decisions, current, approvals, events, approve, resume,
     entered: () => entered};
 }
+
+function originalTargetReadRefusal() {
+  try { assertEffectTargetReadBinding(undefined); }
+  catch (error) {
+    assert.equal(error.code, 'EffectTargetBindingChanged');
+    return Object.freeze(error);
+  }
+  assert.fail('Expected a Target Read binding refusal');
+}
+
+test('Target Read preparation only gives the original refusal priority over authorization', async () => {
+  const original = originalTargetReadRefusal();
+  const lookalike = Object.assign(new Error(original.message), {code: original.code});
+
+  function continuation(decision) {
+    const f = fixture();
+    return effectTargetReadContinuation({...f.options, inventory: [inventory()[0]],
+      async firstTargetAuthorization(input) {
+        const gate = await f.options.checkpoints.effectTargetAuthorization(input);
+        return {...gate, authorize: async () => decision};
+      }});
+  }
+
+  const refused = await continuation({action: 'dispatch', error: original});
+  try {
+    await assert.rejects(refused.prepare(), error => error === original);
+  } finally { refused.close(); }
+
+  const accepted = await continuation({action: 'dispatch', error: lookalike});
+  try {
+    assert.deepEqual(await accepted.prepare(), {status: 'ready'});
+  } finally { accepted.close(); }
+
+  const denied = await continuation({action: 'deny', error: lookalike});
+  try {
+    await assert.rejects(denied.prepare(),
+      error => error !== lookalike && error.code === 'ExecutionAuthorizationDenied');
+  } finally { denied.close(); }
+});
+
+test('Target Read cleanup preserves the original refusal through a pending close', async () => {
+  const original = originalTargetReadRefusal();
+  const lookalike = Object.freeze(Object.assign(new Error(original.message), {code: original.code}));
+
+  for (const failure of [original, lookalike]) {
+    const f = fixture();
+    let closes = 0;
+    let cleanup;
+    await assert.rejects(effectTargetReadContinuation({...f.options,
+      async firstTargetAuthorization(input) {
+        if (input.target.index === 1) throw failure;
+        const gate = await f.options.checkpoints.effectTargetAuthorization(input);
+        return {...gate, close: () => ++closes > 1};
+      }}), error => {
+        assert.notEqual(error, failure);
+        assert.equal(error.cause, failure);
+        assert.equal(isEffectTargetReadRefusal(error), failure === original);
+        cleanup = error.cleanupHandle;
+        return true;
+      });
+    assert.equal(cleanup.status().pending, true);
+    assert.equal((await cleanup.retry()).pending, false);
+    assert.equal(closes, 2);
+  }
+});
 
 test('distinct read tuples require separate approvals before any read can dispatch', async () => {
   const f = fixture();
@@ -306,6 +371,7 @@ for (const member of ['submission', 'binding']) {
     const resume = f.resume(0);
     if (member === 'submission') resume.continuation.submission.input.literal = {'é\n': 'value'};
     else resume.continuation.targets[0].physicalBindings[0].json = {'é\n': 'value'};
+    let cleanup;
     await assert.rejects(effectTargetReadContinuation({...f.options, resume}),
       {code: 'EffectTargetBindingChanged'});
     assert.equal(f.entered(), 0);

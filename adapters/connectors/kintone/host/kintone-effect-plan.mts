@@ -6,6 +6,7 @@ import {runtimeUnboxedReferenceOption} from '../../../host-common/compiler-bindi
 import {captureDeclaredUpdateTargetCapacity, measureInstalledEffectRecoveryInput}
   from '../../../host-node/installed-effect-plan.mjs';
 import type {TargetMutationRecipe} from '../../../host-node/installed-effect-recipe-construction.mjs';
+import {captureInstalledEffectRecipeRuntime} from '../../../host-node/installed-effect-recipe.mjs';
 import {effectLedgerImplementationBounds} from '../../../host-node/effect-ledger-implementation-bounds.mjs';
 import {httpsCredentialAuthorizationPrefix, httpsCredentialDefaultRequestBytes,
   httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum} from '../../../site-node/https-credential-resource.mjs';
@@ -40,6 +41,7 @@ const names = ['maxInputBytes', 'maxRequestBytes', 'maxResponseBytes', 'maxNodes
   'maxValueDepth', 'maxValueTextBytes', 'maxIdentityBytes', 'maxComparisonWork', 'maxRecoveryBytes'] as const;
 
 export function captureKintoneEffectConstruction({moon, kind = 'update'}: Readonly<{moon: object; kind?: 'update' | 'upsert' | 'delete'}>) {
+  const recipeRuntime = captureInstalledEffectRecipeRuntime(moon);
   if (!['update', 'upsert', 'delete'].includes(kind)) fail();
   const keyed = kind === 'upsert', deleting = kind === 'delete';
   const writeOperation = deleting ? KINTONE_RECORD_DELETE_OPERATION : KINTONE_RECORD_UPDATE_OPERATION;
@@ -63,7 +65,7 @@ export function captureKintoneEffectConstruction({moon, kind = 'update'}: Readon
   const controlBound = method(moon, 'clientProgramInstalledEffectControlWireBound');
   const native = (value: unknown) => {const result = runtimeUnboxedReferenceOption(value); if (!result) fail(); return result;};
   const add = (left: unknown, right: unknown) => native(original.UpdateAddConstructionCapacity(left, right));
-  return function prepareKintoneEffectConstruction({mapping, fields, formResource, bindingUnits,
+  function prepareKintoneEffectConstruction({mapping, fields, formResource, bindingUnits,
     credentialSite, limits, inputLimits, maxRecoveryBytes, maxTargetBytes}: RecipeOptions): TargetMutationRecipe {
     const policy = data(limits, names) as Numeric<(typeof names)[number]>;
     if (!Object.values(policy).every(positive) || policy.maxValueNodes > 2147483645 ||
@@ -224,5 +226,6 @@ export function captureKintoneEffectConstruction({moon, kind = 'update'}: Readon
       controlsPerRow: initial[4],
       savedControlCodec: Object.freeze({maxEntryBytes: controlBytes, fallbackCapacity: fallback[4]}),
     };
-  };
+  }
+  return Object.assign(prepareKintoneEffectConstruction, {recipeRuntime});
 }
