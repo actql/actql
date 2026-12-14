@@ -74,18 +74,20 @@ type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
 let sourceCaptureFilesOpened = 0;
-let modelEvidenceFilesOpened = 0;
+const modelEvidenceOpenNames: string[] = [];
 const probeLegacySourceRead = options.phase === 'legacy-source-read';
-const probeMismatchedKey = options.phase === 'probe-mismatched-key';
+const probeModelEvidenceReads = ['probe-mismatched-key', 'probe-changed-request'].includes(options.phase);
 const undoCaptureReads: (() => void)[] = [];
-if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined || probeMismatchedKey) {
+if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined || probeModelEvidenceReads) {
   const directory = join(options.root, 'host', 'checkpoints');
   const modelEvidenceDirectory = join(options.root, 'host', 'results', '.model-evidence');
   const count = (file: unknown) => {
     const name = file instanceof URL ? fileURLToPath(file) : Buffer.isBuffer(file) ? file.toString() : file;
     if (typeof name === 'string') {
       if (name === directory || name.startsWith(directory + '/')) sourceCaptureFilesOpened++;
-      if (name.startsWith(modelEvidenceDirectory + '/')) modelEvidenceFilesOpened++;
+      if (name.startsWith(modelEvidenceDirectory + '/')) {
+        modelEvidenceOpenNames.push(name.slice(modelEvidenceDirectory.length + 1));
+      }
     }
   };
   for (const key of ['open', 'openSync', 'readFile', 'readFileSync'] as const) {
@@ -389,7 +391,7 @@ assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
   [text, ['high', 'low', 'medium'][index % 3]]));
 const coldBatchInputs = ['alpha', 'bravo', 'charlie'];
-if (phase === 'cold-batch-answers' || phase === 'cold-batch-reopen') {
+if (['cold-batch-answers', 'cold-batch-reopen', 'cold-batch-wait'].includes(phase)) {
   // The fixture detects resends by input text. Each Run needs its own input.
   for (const text of coldBatchInputs) fixtureRisk.set(text, 'high');
 }
@@ -521,7 +523,9 @@ const output = (value: object) => {
       ? {} : {journal: journal.counts(path('host'))}),
     ...(journal !== undefined && (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined)
       ? {sourceCaptureFilesOpened} : {}),
-    ...(probeMismatchedKey ? {modelEvidenceFilesOpened} : {}),
+    ...(probeModelEvidenceReads ? {
+      modelEvidenceFilesOpened: modelEvidenceOpenNames.length, modelEvidenceOpenNames,
+    } : {}),
     ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
 };
 const crash = (boundary: string, detail: unknown, runId?: string) => {
@@ -1072,9 +1076,10 @@ const execute = async () => { try {
     output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength, resolution});
     return;
   }
-  if (phase === 'cold-batch-answers') {
+  if (phase === 'cold-batch-answers' || phase === 'cold-batch-wait') {
     const runs: Run[] = [];
-    for (const [index, text] of coldBatchInputs.entries()) {
+    const inputs = phase === 'cold-batch-wait' ? coldBatchInputs.slice(0, 2) : coldBatchInputs;
+    for (const [index, text] of inputs.entries()) {
       const submissionRef = client!.newSubmission({nonce: `cold-batch-${index}`});
       const run = await client!.start({...program, stages: [modelStage(unitId, [text])]}, {submissionRef});
       await until(async () => (await run.status()).status === 'waiting_checkpoint' || undefined);
@@ -1082,6 +1087,12 @@ const execute = async () => { try {
     }
     const {items} = await client!.checkpoints();
     assert.equal(items.length, runs.length);
+    if (phase === 'cold-batch-wait') {
+      const originals = await Promise.all(runs.map(async run => ({ref: run.ref, runId: (await run.status()).run_id})));
+      save('cold-batch-runs.json', originals);
+      output({runs: originals});
+      return;
+    }
     const answers = runs.map((run, index) => {
       const checkpoint = items.find(item => item.subject.kind === 'run_unit' &&
         item.subject.runDefinitionCid === run.ref.runDefinitionCid);
@@ -1093,6 +1104,19 @@ const execute = async () => { try {
     const originals = runs.map((run, index) => ({ref: run.ref, runId: states[index].run_id}));
     save('cold-batch-runs.json', originals);
     output({resolution, runs: originals, statuses: states.map(state => state.status)});
+    return;
+  }
+  if (phase === 'probe-changed-request') {
+    const [original] = read<{ref: RunReference; runId: string}[]>('cold-batch-runs.json');
+    let code;
+    let selectedRun: {ref: RunReference; runId: string} | undefined;
+    try {
+      const selected = await client!.attach(original.ref);
+      const state = await selected.status();
+      code = state.status;
+      selectedRun = {ref: selected.ref, runId: state.run_id};
+    } catch (cause) {code = (cause as ErrorDetail).code ?? (cause as ErrorDetail).message;}
+    output({code, selectedRun});
     return;
   }
   if (phase === 'cold-batch-reopen') {

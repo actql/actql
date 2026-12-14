@@ -67,18 +67,6 @@ async function withoutStoreRead(directory: string, work: () => Promise<void>) {
   }
 }
 
-test('current continuation read rejects a changed original request before Store I/O',
-  async t => {
-    const {directory, evidence, path, original, cid} = await fixture(t);
-    const opened = await evidence.open('first-original');
-    assert.equal(opened.requestCid, firstRequest);
-    await writeFile(path, JSON.stringify({...original, request_cid: secondRequest}));
-    await withoutStoreRead(directory, async () => {
-      await assert.rejects(opened.bytes('captured_input', cid),
-        {code: 'ContinuationRequestMismatch'});
-    });
-  });
-
 for (const openBeforeChange of [true, false]) {
   test(`foreign same-payload holding refuses ${openBeforeChange ? 'after' : 'before'} opening the original facade`,
     async t => {
