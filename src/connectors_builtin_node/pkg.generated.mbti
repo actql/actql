@@ -4354,7 +4354,7 @@ pub fn client_program_notion_project_database(Bytes, @actql/actql/connectors/not
 
 pub fn client_program_notion_property_write_limits(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/notion/catalog.NotionPropertyWriteLimits
 
-pub fn client_program_observe_infer_raw_capture(@model_execution.ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, String, Int32, Int32, Bool, String) -> Result[@model_execution.ModelRawCaptureSave, @model_execution.ModelRawCaptureSaveIssue]
+pub fn client_program_observe_infer_raw_capture(@model_execution.ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, Bytes, Int32, Bool, String) -> Result[@model_execution.ModelRawCaptureSave, @model_execution.ModelRawCaptureSaveIssue]
 
 pub fn client_program_observe_original_dispatch_failure(@client_local_host.ClientOriginalExplanationCapture, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Result[(String, String, Int32, Int32, Bool, Bool, FixedArray[(Int32, String?)], String)?, @client_local_host.ClientOriginalExplanationCaptureIssue]
 

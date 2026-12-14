@@ -331,6 +331,8 @@ pub fn next_original_model_usage_action(ModelUsagePublication) -> Result[ModelUs
 
 pub fn observe_model_raw_capture(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, String, Int32, Int32, Bool, String) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue]
 
+pub fn observe_model_raw_capture_body(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, Bytes, Int32, Bool, String, (Bytes) -> Bytes) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue]
+
 pub fn observe_original_model_usage_action(ModelUsageAction, ModelUsageObservation) -> Result[Unit, ModelExecutionIssue]
 
 pub fn openai_chat_projection_work(OpenAIChatProjection) -> Int32
