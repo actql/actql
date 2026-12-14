@@ -16,7 +16,7 @@ import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {createInstalledRowSource, rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
 import {retainCapturedContent} from '../../../host-node/captured-content-holding.mjs';
-import {openLocalPublicationStore} from '../../../store-local/publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../../../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {canonical, cid, token} from '../../../host-node/fixtures/file-listing-source.fixture.mjs';
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
@@ -58,7 +58,7 @@ const generation = '9007199254740993';
 const metageneration = '9007199254740995';
 const name = 'in/e\u0301%2F.pdf';
 const contentLimits = {maxBytes:8192,maxNodes:256,maxDepth:32,maxTextUnits:8192};
-const storeAuthorityCid = token('1'), workspaceScopeCid = token('2');
+const workspaceScopeCid = token('2');
 const profile = {version:'actql-installed-gcs-source/0.1',connectorId:'storage',
   project:'fixture-project',bucket:'actql-fixture',prefix:'in/',mediaType:'application/pdf',
   siteProfilePath:'/fixture/site.json',accountConfigurationWire:'{}',
@@ -71,9 +71,10 @@ async function fixture(t: TestContext, {gzip = false, objectName = name} = {}) {
   const scratch = await createOwnedScratch({parent:new URL('../../../../_build/',import.meta.url).pathname,
     prefix:'gcs-content-columns-',label:'original five-column GCS Content RowRun and encrypted Store'});
   const core = runtimeCore(moon), control = core.contentCaptureControl;
-  const storeOptions = {directory:join(scratch.path,'store'),storeAuthorityCid,
+  const storeOptions = {directory:join(scratch.path,'store'),
     capacityBytes:65536,maxObjectBytes:4096,maxObjects:8,maxContractNodes:1000,maxContractDepth:32};
-  let store = await openLocalPublicationStore(storeOptions,core.publicationControl);
+  let store = await openCombinedWorkspaceContent(storeOptions);
+  const {storeAuthorityCid} = store;
   const state: State = {calls:[],raw:[],operations:[],captures:0,verified:0,allowed:true};
   const writers: NonNullable<CaptureCustody['writer']>[] = [],
     preparations: NonNullable<CaptureCustody['prepared']>[] = [],
@@ -231,7 +232,11 @@ async function fixture(t: TestContext, {gzip = false, objectName = name} = {}) {
       await store.consumePhysicalHolding(holdings[0].holding_cid,0,part=>pieces.push(Buffer.from(part)));
       return Buffer.concat(pieces);
     },
-    async reopenStore(){await store.close();store=await openLocalPublicationStore(storeOptions,core.publicationControl);},
+    async reopenStore(){
+      await store.close();
+      store = await openCombinedWorkspaceContent(storeOptions);
+      assert.equal(store.storeAuthorityCid, storeAuthorityCid);
+    },
     storeStatus:()=>store.status(),
     async closeRows(){await lookup?.close();await captured?.close();},
     async refuseInsufficientLedger(){

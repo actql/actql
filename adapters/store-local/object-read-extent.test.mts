@@ -1,4 +1,4 @@
-// Actual Store consumeObject on an original OS FileHandle.
+// Observe the combined Store's selected object read on its original FileHandle.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
@@ -7,13 +7,12 @@ import {syncBuiltinESMExports} from 'node:module';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
+import {constants} from 'node:fs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (value: BinaryLike) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 type Accept = {bytes: Uint8Array; reads(): number; allocations(): number[]};
 type Options = {original?: string | Buffer; changed?: string; injected?: number;
   maxRead?: number; onAccept?(value: Accept): void | Promise<void>};
@@ -35,14 +34,17 @@ async function exercise(t: TestContext, {original = 'abcd', changed, injected,
     if (passed) await rm(directory, {recursive: true, force: true});
     else t.diagnostic(`Preserved object read extent failure: ${directory}`);
   });
-  store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('original object extent fixture'),
+  store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 1024 * 1024, maxObjectBytes: 131072, maxObjects: 16,
-    maxContractNodes: 4096, maxContractDepth: 64}, createPublicationContractControlFixture());
-  const writer = store.createObjectWriter(Buffer.byteLength(original));
+    maxContractNodes: 4096, maxContractDepth: 64});
+  const writer = store.createPreparedObjectWriter(Buffer.byteLength(original));
   await writer.append(original);
   const stored = await writer.seal(cid(original));
-  const path = join(directory, 'objects', stored.cid.slice(7));
+  const holdingCid = cid('original holding for extent tests');
+  await store.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
+    namespace: 'content', holding_cid: holdingCid, manifest_cid: cid('extent fixture reference'),
+    objects: [{cid: stored.cid, byte_count: Buffer.byteLength(original)}]}, [stored.prepared]);
+  const path = join(directory, 'publication', 'objects', stored.cid.slice(7));
   let stats = 0, streams = 0, reads = 0;
   const accepted: Buffer[] = [], aliases: Uint8Array[] = [], allocations: number[] = [],
     destinations: {buffer: Buffer; offset: number; length: number; position: number}[] = [];
@@ -53,7 +55,9 @@ async function exercise(t: TestContext, {original = 'abcd', changed, injected,
   };
   fs.open = async (...args) => {
     const selected = await originalOpen(...args);
-    if (args[0] !== path) return selected;
+    // The holding verifier opens the same path with O_NONBLOCK. Fault only
+    // the subsequently selected consumer descriptor.
+    if (args[0] !== path || args[1] !== (constants.O_RDONLY | constants.O_NOFOLLOW)) return selected;
     assert.equal(handle, undefined, 'acquire the selected original once');
     handle = selected;
     const stat = handle.stat, stream = handle.createReadStream, read = handle.read;
@@ -76,9 +80,9 @@ async function exercise(t: TestContext, {original = 'abcd', changed, injected,
     return handle;
   };
   syncBuiltinESMExports();
-  let result: Awaited<ReturnType<Store['consumeObject']>> | undefined, failure: NodeJS.ErrnoException | undefined;
+  let result: Awaited<ReturnType<Store['consumePhysicalHolding']>> | undefined, failure: NodeJS.ErrnoException | undefined;
   try {
-    result = await store.consumeObject(stored.cid, async bytes => {
+    result = await store.consumePhysicalHolding(holdingCid, 0, async bytes => {
       accepted.push(Buffer.from(bytes));
       aliases.push(bytes);
       await onAccept?.({bytes, reads: () => reads, allocations: () => [...allocations]});

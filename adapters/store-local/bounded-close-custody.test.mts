@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat, mkdtemp, open, readFile, rm, writeFile} from 'node:fs/promises';
-import fs from 'node:fs/promises';
-import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -11,9 +9,7 @@ import type {TestContext} from 'node:test';
 import type {FileHandle} from 'node:fs/promises';
 import type {FixtureCleanupFailure, FixtureFailureFields, FixtureRead} from './fixtures/store-file-ports.d.mts';
 import {runInNewContext} from 'node:vm';
-import {openLocalPublicationStore} from './publication-store.mjs';
 import {readBounded as readBoundedLocalMetadata} from './publication-store-io.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 const body = Function.prototype.toString.call(readBoundedLocalMetadata);
 const prior = JSON.parse(await readFile(new URL('./bounded-close-original.fixture.json', import.meta.url), 'utf8')) as Readonly<{body: string; sha256: string}>;
@@ -122,65 +118,4 @@ test('bounded read confirms original close once; open refusal has no pending FD'
   await assert.rejects(rejected.consume(), error => error === primary);
   assert.deepEqual(rejected.counts(), {attempts: 0, opens: 1, reads: 0, released: 1, published: 0});
   assert.equal((primary as FixtureFailureFields).cleanupHandle, undefined);
-});
-
-test('actual original Store binding read retains Store ownership until the same metadata FD closes', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-original-binding-close-'));
-  const authority = `sha256:${createHash('sha256').update('original-binding-close').digest('hex')}`;
-  const moon = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' as string);
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: authority, privateEvidenceKey: Buffer.alloc(32, 7),
-    capacityBytes: 1024 * 1024, maxObjectBytes: 4096, maxObjects: 16,
-    maxContractNodes: 4096, maxContractDepth: 64,
-  }, runtimeCore(moon).publicationControl);
-  const originalOpen = fs.open, path = join(directory, 'store.json');
-  let original: FileHandle | undefined, nativeClose: FileHandle['close'] | undefined, attempts = 0, opens = 0;
-  let rejectClose = true;
-  const primary = Object.assign(new Error('OriginalBindingMetadataClosePending'), {code: 'EIO'});
-  t.after(async () => {
-    fs.open = originalOpen;
-    syncBuiltinESMExports();
-    rejectClose = false;
-    if ((primary as FixtureFailureFields).cleanupHandle?.status().pending) await (primary as FixtureFailureFields).cleanupHandle!.retry();
-    else if ((original?.fd as number) >= 0) await nativeClose!();
-    if (!store.status().closed) await store.close();
-    await rm(directory, {recursive: true});
-  });
-  fs.open = async (...args) => {
-    const handle = await Reflect.apply(originalOpen, fs, args);
-    if (args[0] !== path) return handle;
-    opens++;
-    original = handle;
-    nativeClose = handle.close.bind(handle);
-    handle.close = async () => {
-      attempts++;
-      if (rejectClose) throw primary;
-      await nativeClose!();
-    };
-    return handle;
-  };
-  syncBuiltinESMExports();
-  await assert.rejects(store.observeOriginalModelStorageBinding(), error => error === primary);
-  assert((original as FileHandle | undefined)!.fd >= 0);
-  assert.equal((primary as FixtureFailureFields).cleanupHandle!.status().pending, true);
-  await assert.rejects(store.observeOriginalModelStorageBinding(),
-    {code: 'PublicationStoreCleanupPending'});
-  assert.equal(attempts, 1, 'pending metadata custody cannot start a replacement read');
-  await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-  assert.equal(store.status().closed, false);
-  const reader = (primary as FixtureFailureFields).cleanupHandle!;
-  await assert.rejects(reader.retry(), error => error === primary);
-  assert.equal(reader.status().pending, true);
-  await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-  assert.equal(attempts, 2);
-  rejectClose = false;
-  await reader.retry();
-  assert.equal((original as FileHandle | undefined)!.fd, -1);
-  assert.equal(opens, 1, 'retry never opens another metadata FD');
-  assert.equal(reader.status().pending, false);
-  await store.close();
-  assert.equal(store.status().closed, true);
-  const completed = attempts;
-  await reader.retry();
-  assert.equal(attempts, completed);
 });

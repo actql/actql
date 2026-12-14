@@ -1,4 +1,4 @@
-// Real Store/FD, existing private holding owner, Core/control double only.
+// The existing private holding owner and a real combined Store writer.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -6,19 +6,17 @@ import {syncBuiltinESMExports} from 'node:module';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
 const cid = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 test('existing private holding retains the original construction writer until same cleanup succeeds', async t => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-c-parent-writer-'));
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('original parent authority'), privateEvidenceKey: Buffer.alloc(32, 7),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 40,
-    maxContractNodes: 1000, maxContractDepth: 30}, createPublicationContractControlFixture());
+    maxContractNodes: 1000, maxContractDepth: 30}, {privateEvidence: true});
+  const publication = join(directory, 'publication');
   const originalOpen = fs.open;
   const primary = Object.freeze(Object.assign(new Error('OriginalParentWriteFailed'),
     {code: 'OriginalParentWriteFailed'}));
@@ -27,7 +25,7 @@ test('existing private holding retains the original construction writer until sa
   let writes = 0, writers = 0, closes = 0, passed = false;
   fs.open = async (...args) => {
     const actual = await Reflect.apply(originalOpen, fs, args);
-    if (!String(args[0]).startsWith(join(directory, 'staging', 'object-'))) return actual;
+    if (!String(args[0]).startsWith(join(publication, 'staging', 'object-'))) return actual;
     handle = actual;
     writers++;
     return new Proxy(actual as Awaited<ReturnType<typeof originalOpen>>, {get(target, key) {
@@ -62,8 +60,9 @@ test('existing private holding retains the original construction writer until sa
   });
   assert.equal(owner.status().preparedPending, true);
   assert.equal(owner.status().committed, false);
-  assert.equal(store.status().reservedBytes, 132);
-  await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
+  assert.deepEqual(await fs.readdir(join(publication, 'objects')), []);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 132, objectCount: 1});
+  await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   const first = owner.abort(), second = owner.abort();
   assert.equal(first, second);
   assert.equal(owner.status().operationPending, true);
@@ -72,8 +71,8 @@ test('existing private holding retains the original construction writer until sa
   assert.equal(owner.status().abandoned, true);
   assert.equal(owner.status().committed, false);
   assert.deepEqual({writers, writes, closes}, {writers: 1, writes: 1, closes: 2});
-  assert.equal(store.status().reservedBytes, 0);
-  assert.equal(store.status().reservedObjects, 0);
+  assert.deepEqual(await fs.readdir(join(publication, 'objects')), []);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
   await owner.abort();
   assert.equal(closes, 2);
   passed = true;

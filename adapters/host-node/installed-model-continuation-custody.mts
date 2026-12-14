@@ -9,7 +9,7 @@ import {bytesCid} from './local-account-config.mjs';
 import {checkCapturedInventory, createInstalledModelInputCustody} from './installed-model-input-custody.mjs';
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import type {CheckpointRuntime} from './checkpoint-runtime.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
 import type {Deferral} from './client-checkpoints.mjs';
@@ -81,8 +81,10 @@ type CheckpointInstallation = Readonly<{
 }>;
 type Control = Pick<ReturnType<typeof runtimeCore>['publicationControl'],
   'admit' | 'admitRunEvidence' | 'modelScopedPrivateHoldingCid'>;
-type Store = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>,
-  'inspectPhysicalHolding' | 'readPrivateEvidence' | 'confirmPrivateEvidence' | 'readModelRawResponseDescriptor'>;
+type CombinedStore = ReturnType<typeof bindCombinedKeyedRawPublication>;
+type PhysicalContentStore = Awaited<ReturnType<CombinedStore['capturedContent']>>;
+type Store = Pick<PhysicalContentStore, 'inspectPhysicalHolding' | 'readPrivateEvidence' | 'confirmPrivateEvidence'> &
+  Pick<CombinedStore, 'readModelRawResponseDescriptor'>;
 type Runtime = Readonly<{
   strategyRunEvidenceAdmit(name: string, wire: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramVerifyInferAttachmentAdmission(capture: unknown, authority: unknown, attachment: unknown): unknown;

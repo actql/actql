@@ -115,6 +115,9 @@ for (const stop of ['after-commit', 'after-state-sync', 'after-key-directory-cre
     assert.equal(pending.body.byteLength, pendingBytes);
     const databasePath = join(root, stateDirectory, journalDatabaseFile);
     const savedDatabase = await stat(databasePath, {bigint: true});
+    const accountOriginals = ['source/account.json', 'state/account.json',
+      'state/initialization.json', 'account/account.json'].map(name => join(root, name));
+    const originalAccounts = await Promise.all(accountOriginals.map(path => readFile(path)));
     const key = join(root, 'checkpoints', PRIVATE_EVIDENCE_KEY_FILE);
     const binding = join(root, 'checkpoints', PRIVATE_EVIDENCE_BINDING_FILE);
     let keyBefore;
@@ -133,6 +136,7 @@ for (const stop of ['after-commit', 'after-state-sync', 'after-key-directory-cre
     const reopenedDatabase = await stat(databasePath, {bigint: true});
     assert.equal(reopenedDatabase.dev, savedDatabase.dev);
     assert.equal(reopenedDatabase.ino, savedDatabase.ino);
+    assert.deepEqual(await Promise.all(accountOriginals.map(path => readFile(path))), originalAccounts);
     const originalKey = await readFile(key);
     try {
       const originalBinding = await readFile(binding);

@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {lstat, mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash, type BinaryLike} from 'node:crypto';
 import type {TestContext} from 'node:test';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 
 type FixtureOptions = Readonly<{
   bytes?: Uint8Array;
@@ -17,28 +15,26 @@ type FixtureOptions = Readonly<{
 type DecodedResponse = Readonly<{actual: unknown; body: string; metadata: unknown}>;
 
 const digest = (bytes: BinaryLike) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-const authority = digest('raw Store authority');
 
 // Shared physical Store fixture only. These independent contract/grant/Entry
 // doubles cannot establish canonical admission, original funding or a Run.
 export async function rawCaptureStoreFixture(t: Pick<TestContext, 'after'>, options: FixtureOptions = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-original-raw-port-'));
-  const storeOptions = {directory,
-    storeAuthorityCid: authority, capacityBytes: 1024 * 1024,
-    maxObjectBytes: 4096, maxObjects: 40, maxContractNodes: 128,
-    maxContractDepth: 8, privateEvidenceKey: Buffer.alloc(32, 7),
-  };
-  // Store close zeroizes its owned key. A reopened fixture receives a fresh
-  // copy from this explicit test secret source, not that zeroized instance.
-  const store = await openLocalPublicationStore({...storeOptions,
-    privateEvidenceKey: Buffer.from(storeOptions.privateEvidenceKey)},
-    createPublicationContractControlFixture());
+  const storeOptions = {directory, capacityBytes: 1024 * 1024,
+    maxObjectBytes: 4096, maxObjects: 40, maxContractNodes: 128, maxContractDepth: 8};
+  const openStore = () => openCombinedWorkspaceContent(storeOptions, {privateEvidence: true});
+  const store = await openStore();
   t.after(async () => {
-    // Keep the original Store and directory until the same close confirms
-    // release; releasing the Store lock first cannot authorize successful cleanup.
+    // Retain the directory until the original Store acknowledges close.
     assert.equal(await store.close(), true);
     await rm(directory, {recursive: true, force: true});
   });
+  const objects = join(directory, 'publication', 'objects');
+  async function physicalBytes() {
+    let bytes = 0;
+    for (const name of await readdir(objects)) bytes += (await lstat(join(objects, name))).size;
+    return bytes;
+  }
   const originals = ['retention_contract', 'metadata_retention_policy',
     'clock_contract', 'data_policy'].map(kind => {
     const wire = JSON.stringify({independent: kind});
@@ -101,6 +97,6 @@ export async function rawCaptureStoreFixture(t: Pick<TestContext, 'after'>, opti
       if (options.revokeAfterCommit) state.allowed = false;
     },
   };
-  return {store, storeOptions, physical, moon, view, receipt, state, bytes, binding,
+  return {store, openStore, objects, physicalBytes, physical, moon, view, receipt, state, bytes, binding,
     originalObjectBytes: originals.reduce((sum, value) => sum + Buffer.byteLength(value.wire), 0)};
 }

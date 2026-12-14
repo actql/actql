@@ -44,13 +44,16 @@ async ({root, directory, run, recordTarball}) => {
   const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
   for (const name of ['NODE_PATH', 'NODE_OPTIONS', 'MOON_HOME',
     'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
-  for (const mode of ['success', 'cancel', 'capture', 'replay']) {
+  for (const mode of ['success', 'cancel', 'usage', 'capture', 'replay',
+    'capture-change', 'replay-changed']) {
     console.log(run(process.execPath, ['acceptance.mjs', mode],
       {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
   }
   const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
     .trim().split('\n').map(line => JSON.parse(line).mode);
-  assert.deepEqual(calls, ['success', 'cancel', 'capture']);
-  assert.deepEqual(JSON.parse(await readFile(join(root, 'capture-boundary.json'), 'utf8')),
-    {calls: 1, name: 'infer_capture_committed'});
+  assert.deepEqual(calls, ['success', 'cancel', 'usage', 'capture', 'capture-change']);
+  for (const capture of ['capture', 'capture-change']) {
+    assert.deepEqual(JSON.parse(await readFile(join(root, capture, 'capture-boundary.json'), 'utf8')),
+      {calls: 1, name: 'infer_capture_committed'});
+  }
 });

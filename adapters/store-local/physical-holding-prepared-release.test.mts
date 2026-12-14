@@ -2,31 +2,29 @@
 // directory-sync fault is injected; no Model/public execution is claimed.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {open, readFile, writeFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {interceptContentDirectorySync, openCombinedWorkspaceContent}
+  from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (bytes: string | Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
 async function fixture(t: test.TestContext) {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'physical-holding-release-', label: 'physical holding prepared release'});
-  const directory = join(scratch.path, 'store');
+  const directory = join(scratch.path, 'publication');
   const bytes = Buffer.from('exact original captured bytes\n');
   type SyncHook = () => void | Promise<void>;
   let syncHook: SyncHook | undefined;
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('independent Store authority'), capacityBytes: 65536,
-    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32},
-  createPublicationContractControlFixture(), {async syncDirectory(path: string) {
-    if (path === join(directory, 'physical-holdings')) await syncHook?.();
-    const fd = await open(path, 'r');
-    try { await fd.sync(); } finally { await fd.close(); }
-  }});
+  const store = await openCombinedWorkspaceContent({directory: scratch.path, capacityBytes: 65536,
+    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32});
+  interceptContentDirectorySync(t, scratch.path, 'physical-holdings', async sync => {
+    await syncHook?.();
+    await sync();
+  });
   const writer = store.createPreparedObjectWriter(bytes.length);
   await writer.append(bytes);
   const physical = await writer.seal(cid(bytes));
@@ -71,7 +69,7 @@ test('lost physical holding commit reply cannot let prepared cleanup delete its 
   assert.equal(firstRelease, false, 'visible-but-unconfirmed holding keeps the same prepared responsibility');
   assert.equal(bytesStillPresent, true, 'cleanup cannot erase bytes a lost commit may reference');
   assert.equal(f.physical.prepared.status().pending, true);
-  await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   await assert.rejects(f.store.commitPhysicalHolding(f.holding, []), error => error === fault);
   assert.equal(await f.physical.prepared.release(), false);
   assert.deepEqual(await readFile(f.holdingPath), originalHolding);
