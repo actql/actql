@@ -25,20 +25,52 @@ fn chat_test_limits(
 fn decode_chat_test(
   body : String,
   quantum~ : Int32 = 1,
+  limits~ : @environment.ModelResponseProfileLimits = chat_test_limits(),
+  mode~ : PortableGenerationHttp = ChatCompletions,
 ) -> Result[(ChatEnvelopeFacts, Int32), ModelExecutionIssue] {
-  let cursor = start_chat_envelope_decode(body, chat_test_limits()).unwrap()
-  let mut work = 0
+  let cursor = start_chat_envelope_decode(body, limits, mode~).unwrap()
   for _ in 0..<20000 {
     for _ in 0..<quantum {
-      work += 1
       match advance_chat_envelope_decode(cursor) {
-        Ok(Some(facts)) => return Ok((facts, work))
+        Ok(Some(facts)) =>
+          return Ok((facts, limits.parse_work - cursor.remaining))
         Ok(None) => ()
         Err(issue) => return Err(issue)
       }
     }
   }
   abort("finite codec fixture did not terminate")
+}
+
+///|
+test "portable response work depends on admitted nodes, not the node ceiling" {
+  let messages =
+    #|{"type":"message","role":"assistant","model":"observed","stop_reason":"end_turn","content":[{"type":"text","text":"{}"}],"usage":{"output_tokens":7}}
+  let gemini =
+    #|{"modelVersion":"observed","candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"{}"}]}}],"usageMetadata":{"candidatesTokenCount":7}}
+  let narrow = chat_test_limits(work=2048)
+  let wide = { ..narrow, parse_nodes: 4096, }
+  for
+    (mode, body) in [
+      (AnthropicMessages, messages),
+      (GeminiGenerateContent, gemini),
+    ] {
+    let (first, first_work) = decode_chat_test(body, limits=narrow, mode~).unwrap()
+    let (second, second_work) = decode_chat_test(body, limits=wide, mode~).unwrap()
+    assert_eq(first.portable_outcome, Some(Ok("{}")))
+    assert_eq(second.portable_outcome, first.portable_outcome)
+    assert_eq(second.provider_model, Some("observed"))
+    assert_eq(second.output_tokens, Some(7L))
+    assert_eq(second_work, first_work)
+    assert_true(
+      decode_chat_test(
+        body,
+        limits={ ..wide, parse_work: second_work - 1, },
+        mode~,
+      )
+      is Err(WorkLimit),
+    )
+  }
 }
 
 ///|

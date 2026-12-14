@@ -314,7 +314,8 @@ fn advance_chat_envelope_decode(
             return Err(OutputValue)
           }
           if cursor.mode != ChatCompletions {
-            let work = 8L * cursor.limits.parse_nodes.to_int64()
+            // Reserve projection work from the admitted tree's measured size.
+            let work = 8L * @decode.admission_usage(root).nodes.to_int64()
             if work > cursor.remaining.to_int64() {
               cancel_chat_envelope_decode(cursor)
               return Err(WorkLimit)
