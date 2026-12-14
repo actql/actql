@@ -4,17 +4,22 @@
 
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {createPublicationMetadataRetirement} from '../store-local/publication-metadata-deletion-markers.mjs';
+import type {createPublicationResultMetadata} from '../store-local/publication-result-metadata.mjs';
+import type {createPublicationTrustedClock} from '../store-local/publication-trusted-clock.mjs';
+import type {createResultRetirement} from '../store-local/result-deletion-owner.mjs';
+import type {deliverPublishedResult} from './result-delivery-store.mjs';
 
 type Awaitable<T> = T | PromiseLike<T>;
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
-type PublicationStore = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type Entry = NonNullable<Awaited<ReturnType<PublicationStore['confirmCommittedIndex']>>>;
-type StoreReads = Pick<PublicationStore,
-  'confirmCommittedIndex' | 'readPublicationContract' | 'observeTrustedClock'>;
-type ResultRetirementStore = StoreReads & Pick<PublicationStore, 'retireCommittedResult'>;
-type MetadataRetirementStore = StoreReads & Pick<PublicationStore, 'retireCommittedPublicationMetadata'>;
-type ExtensionStore = StoreReads & Pick<PublicationStore,
+type DeliveryStore = Parameters<typeof deliverPublishedResult>[0]['store'];
+type StoreReads = Pick<DeliveryStore, 'confirmCommittedIndex' | 'readPublicationContract'> &
+  Pick<ReturnType<typeof createPublicationTrustedClock>, 'observeTrustedClock'>;
+type Entry = NonNullable<Awaited<ReturnType<StoreReads['confirmCommittedIndex']>>>;
+type ResultRetirementStore = StoreReads & Pick<ReturnType<typeof createResultRetirement>, 'retireCommittedResult'>;
+type MetadataRetirementStore = StoreReads &
+  Pick<ReturnType<typeof createPublicationMetadataRetirement>, 'retireCommittedPublicationMetadata'>;
+type ExtensionStore = StoreReads & Pick<ReturnType<typeof createPublicationResultMetadata<PublicationContract>>,
   'readCommittedResultRetentionExtension' | 'putCommittedResultRetentionExtension'>;
 
 type RetentionControl = Readonly<{

@@ -4,14 +4,14 @@ import test from 'node:test';
 import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
-import {mkdtemp, open, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createPublicationContractControlFixture} from './publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent, interceptContentDirectorySync} from
+  '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from './private-publication-holding.mjs';
-import {openLocalPublicationStore, PublicationStoreError} from '../store-local/publication-store.mjs';
+import {cidHex, exactUtf8WireMatches, PublicationStoreError} from '../store-local/publication-store-io.mjs';
+import {createPrivatePublicationEvidence} from '../store-local/publication-store-private-evidence.mjs';
 
 type HoldingStore = Parameters<typeof preparePrivatePublicationHolding>[0];
 type HoldingOwner = ReturnType<typeof preparePrivatePublicationHolding>;
@@ -21,13 +21,6 @@ type Binding = Parameters<typeof preparePrivatePublicationHolding>[1];
 type FixtureBinding = Exclude<Binding, RawBinding> |
   (RawBinding & Readonly<{name: 'model_raw_response'}>);
 type HoldingRecord = Parameters<HoldingStore['commitPhysicalHolding']>[0];
-type AsyncRawPreparation = (...args: Parameters<PrepareRaw>) => Promise<Awaited<ReturnType<PrepareRaw>>>;
-type FixtureStore = Omit<HoldingStore, 'commitPhysicalHolding'> & Readonly<{
-  preparePrivateEvidence: NonNullable<HoldingStore['preparePrivateEvidence']>;
-  commitPhysicalHolding(...args: Parameters<HoldingStore['commitPhysicalHolding']>): Promise<Readonly<{created: boolean}>>;
-  retirePhysicalHolding(cid: string): Promise<unknown>;
-  close(): Promise<boolean>;
-}>;
 type CustodyFailure = Error & Readonly<{code?: string; cleanupPending?: boolean; cleanupHandle?: unknown}>;
 
 const cid = (bytes: string | Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -41,15 +34,13 @@ async function fixture(t: TestContext, raw: boolean) {
   const ownerBinding = binding as FixtureBinding;
   const lostAck = Object.assign(new Error('IndependentDirectoryAckFailure'), {code: 'EIO'});
   let failSync = false;
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('pending authority'), privateEvidenceKey: Buffer.alloc(32, 7),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 256, maxContractDepth: 32},
-  createPublicationContractControlFixture(), {async syncDirectory(path: string) {
-    if (failSync && path === join(directory, 'physical-holdings')) throw lostAck;
-    const handle = await open(path, 'r');
-    try { await handle.sync(); } finally { await handle.close(); }
-  }}) as FixtureStore;
+    maxContractNodes: 256, maxContractDepth: 32}, {privateEvidence: true});
+  interceptContentDirectorySync(t, directory, 'physical-holdings', async sync => {
+    if (failSync) throw lostAck;
+    await sync();
+  });
   const object = await store.preparePrivateEvidence(raw ? 'model_raw_content' : binding.name,
     raw ? 'raw' : binding.wire, binding.semanticCid);
   const record: HoldingRecord = {version: 'actql-local-physical-holding/0.1', namespace: 'publication-private',
@@ -57,8 +48,8 @@ async function fixture(t: TestContext, raw: boolean) {
     objects: [{cid: object.physicalCid, byte_count: object.bytes}]};
   failSync = true;
   await assert.rejects(store.commitPhysicalHolding(record, [object.prepared]), error => error === lostAck);
-  const objectPath = join(directory, 'objects', object.physicalCid.slice(7));
-  const holdingPath = join(directory, 'physical-holdings', binding.holdingCid.slice(7) + '.json');
+  const objectPath = join(directory, 'publication', 'objects', object.physicalCid.slice(7));
+  const holdingPath = join(directory, 'publication', 'physical-holdings', binding.holdingCid.slice(7) + '.json');
   const originalBytes = await readFile(objectPath), originalHolding = await readFile(holdingPath);
   assert.equal(await object.prepared.release(), false);
   assert.equal(object.prepared.status().pending, true);
@@ -90,7 +81,7 @@ async function fixture(t: TestContext, raw: boolean) {
     assert.deepEqual(await readFile(objectPath), originalBytes);
     assert.deepEqual(await readFile(holdingPath), originalHolding);
     assert.equal(object.prepared.status().pending, true);
-    await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
+    await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   };
   const reconcile = async () => {
     failSync = false;
@@ -155,34 +146,38 @@ test('private holding: visible unknown prepared output keeps abort pending until
   assert.deepEqual(f.counts, {prepare: 1, commit: 1});
 });
 
-// Execute the actual Store preparation/catch function against its real
-// prepared cleanup handle. Only descriptor construction is a boundary double;
-// this does not prove complete raw-cell persistence or genuine Core admission.
-function rawPreparation(f: Awaited<ReturnType<typeof fixture>>, primary: unknown): AsyncRawPreparation {
-  const source = readFileSync(new URL('../store-local/publication-store.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('  const validateModelRawBinding =');
-  const end = source.indexOf('  const readModelRawEvidence =', start);
-  assert.ok(start >= 0 && end > start);
-  return runInNewContext(source.slice(start, end) + '\nprepareModelRawEvidence;', {
-    Uint8Array, Buffer, createHash, PublicationStoreError,
-    configuration: {maxObjectBytes: 4096}, active() {},
-    quantity: (value: number) => Number.isSafeInteger(value) && value >= 0,
-    cidHex(value: string) { assert.match(value, /^sha256:[0-9a-f]{64}$/u); },
-    exactKeys: (value: object, keys: string[]) => Object.keys(value).sort().join(',') === keys.sort().join(','),
-    fail(code: string) { throw new PublicationStoreError(code); },
-    async preparePrivateEvidenceBytes(name: string, bytes: Uint8Array, semanticCid: string) {
-      assert.equal(name, 'model_raw_content');
-      assert.equal(semanticCid, f.binding.semanticCid);
-      assert.deepEqual(bytes, Buffer.from('raw'));
-      return f.object;
+// Exercise the shared preparation directly with the real pending content
+// holder. The injected descriptor refusal occurs before its writer exists.
+function rawPreparation(f: Awaited<ReturnType<typeof fixture>>, primary: unknown) {
+  let writingContent = true;
+  const unexpected = () => assert.fail('Raw preparation must not borrow an unrelated read or cleanup');
+  return createPrivatePublicationEvidence({
+    storeAuthorityCid: cid('test raw preparation'),
+    maxObjectBytes: 4096,
+    privateEvidenceKey: Buffer.alloc(32, 7),
+  }, [], {
+    active() {},
+    cidHex,
+    readPhysicalHolding: unexpected,
+    readPhysicalHoldingDeletion: unexpected,
+    consumeSelectedPhysicalHolding: unexpected,
+    retainPhysicalHoldingReader: unexpected,
+    confirmPhysicalHoldingDirectory: unexpected,
+    materialRetentionCurrent: unexpected,
+    retainMaterialOperation: unexpected,
+    exactUtf8WireMatches,
+    createPreparedObjectWriter(bytes) {
+      if (!writingContent) throw primary;
+      writingContent = false;
+      assert.equal(bytes, f.object.bytes);
+      return {
+        async append(envelope) { assert.equal(envelope.byteLength, f.object.bytes); },
+        async seal() { return {cid: f.object.physicalCid, bytes: f.object.bytes, prepared: f.object.prepared}; },
+        cancel: unexpected,
+        status: unexpected,
+      };
     },
-    async preparePrivateEvidence(name: string, wire: string, semanticCid: string) {
-      assert.equal(name, 'model_raw_descriptor');
-      assert.equal(semanticCid, f.binding.semanticCid);
-      assert.equal(wire, f.binding.wire);
-      throw primary;
-    },
-  }) as AsyncRawPreparation;
+  }).prepareModelRawEvidence;
 }
 
 const rawBinding = ({semanticCid, holdingCid, wire, contentCid, byteCount}: RawBinding) =>

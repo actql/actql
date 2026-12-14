@@ -160,7 +160,8 @@ test('installed Local Result refuses a new read after the Account changes during
     const result = run.result('answer');
     await writeFile(accountConfig, deny);
     const denied = result.rows();
-    await assert.rejects(Array.fromAsync(denied), { code: 'ResultAccessDenied' });
+    await assert.rejects(Array.fromAsync(denied, () => assert.fail('Denied read exposed a row')),
+      { code: 'ResultAccessDenied' });
 
     await writeFile(accountConfig, original);
     assert.deepEqual(await result.deliveryAttempt(denied.attemptId), { kind: 'not_found' });
@@ -177,7 +178,8 @@ test('installed Local Result refuses a new read after the Account changes during
     // must observe the change, even though the existing delivery completed.
     assert.deepEqual(received, expectedRows);
     const next = result.rows();
-    await assert.rejects(Array.fromAsync(next), { code: 'ResultAccessDenied' });
+    await assert.rejects(Array.fromAsync(next, () => assert.fail('Denied read exposed a row')),
+      { code: 'ResultAccessDenied' });
     await writeFile(accountConfig, original);
     assert.deepEqual(await result.deliveryAttempt(next.attemptId), { kind: 'not_found' });
     const completed = await result.deliveryAttempt(active.attemptId);

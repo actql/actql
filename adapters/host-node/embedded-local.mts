@@ -734,8 +734,6 @@ type EmbeddedHostPreparation = Readonly<{
     effectResources: MockEffectInstallation['effectResources'], sourceProfile: InstalledMockSourceProfile | undefined,
     observeWrite: MockEffectInstallation['observeWrite'],
     installationServices: MockEffectInstallation['installationServices']) => Promise<Awaited<ReturnType<typeof installPreparedProjectMockEffects>> | undefined>;
-  prepareStandardAccount: (principal: string, operatorAuthorization: StandardAccountOptions['operatorAuthorization'],
-    rootCreation: StandardAccountOptions['rootCreation']) => ReturnType<typeof prepareOrdinaryLocalAccount>;
   initializeMockAccount: (runtime: PreparationRuntime, principal: string,
     operatorAuthorization: MockAccountOptions['operatorAuthorization'], models: InstalledMockModels,
     storeDirectory: NonNullable<MockAccountOptions['storeDirectory']>) => Promise<MockAccountBinding>;
@@ -785,7 +783,6 @@ type EmbeddedInferGroupMember = EmbeddedInferMember & Required<Pick<EmbeddedInfe
 type EmbeddedInferSelection = EmbeddedInferMember | (Partial<Omit<EmbeddedInferMember, 'components' | 'graph'>> &
   Readonly<{components: readonly EmbeddedInferGroupMember[]; graph: readonly unknown[]}>);
 type MockAccountBinding = Awaited<ReturnType<typeof initializeOrdinaryMockAccount>>;
-type StandardAccountOptions = Parameters<typeof prepareOrdinaryLocalAccount>[0];
 // The standard Account is selected only outside the Mock installation branch.
 type ModelAccountTask = ReturnType<Awaited<ReturnType<typeof loadInstalledProjectModelTasks>>['originalsForRuntime']>[number];
 type MockAccountOptions = Parameters<typeof initializeOrdinaryMockAccount>[0];
@@ -1001,7 +998,7 @@ import {EFFECT_TARGET_CONTINUATION} from './effect-target-read-inventory.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate,
   observeInstalledAccount} from './local-account-config.mjs';
 import {createLocalReadAuthorizations, createLocalReadConnectionAuthorization} from './local-result-authorization.mjs';
-import {prepareOrdinaryLocalAccount} from './ordinary-local-account.mjs';
+import type {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {localContractLimits, localOutputLimits,
   sourceFreeValuesPlan, sourceFreeValuesAdmissionEvidence, sourceFreePlanOriginal, sourceFreePlanExplanation,
   sourceFreePlanExecutionOwner, sourceFreeTaskPlan, prepareTimedClientInvocation,
@@ -2677,8 +2674,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     : installedAccountConstruction(installationServices);
   const control = runtimeCore(moon).publicationControl;
   const storeAuthorityCid = localPublicationStoreAuthorityCid(root, principalId);
-  type StandardSubjects = Parameters<
-    NonNullable<Awaited<ReturnType<typeof prepareOrdinaryLocalAccount>>>['installationOriginals']>[1];
+  type StandardSubjects = Parameters<typeof prepareCanonicalStandardAccount>[2];
   async function withStandardAccountSubjects<T>(realizationKey: string,
       projectSources: ReturnType<typeof readInstalledProjectSourcePreparation>['sources'] | undefined,
       use: (subjects: StandardSubjects) => Promise<T>): Promise<T> {
@@ -11286,18 +11282,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         },
         ledgerRoot: join(originalInstallation!.root!, 'state', 'effects', 'ledger'),
         assertCurrent: () => assertSourceManagedInstallationCurrent(sourceManaged, originals)});
-    },
-    async prepareStandardAccount(principal: string,
-        operatorAuthorization: StandardAccountOptions['operatorAuthorization'], rootCreation: StandardAccountOptions['rootCreation']) {
-      assertInitialControlHostPreparation(originals);
-      const journal = ordinaryHostJournalInstallation(originals);
-      const ownership = journal.privateEvidenceInitializationOwnership();
-      const accountConstruction = installedAccountConstruction(
-        preparation.sourceInitializationServices(moon!, originalInstallation!.root!, principal));
-      const prepared = await prepareOrdinaryLocalAccount({root: originalInstallation!.root!,
-        principal, preparedOriginal: ownership, rootCreation, operatorAuthorization, accountConstruction});
-      assertInitialControlHostPreparation(originals);
-      return prepared;
     },
     async initializeMockAccount(runtime: PreparationRuntime, principal: string,
         operatorAuthorization: MockAccountOptions['operatorAuthorization'], models: InstalledMockModels,

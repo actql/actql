@@ -16,7 +16,8 @@ import {createKeyedContentRunRecovery} from './keyed-content-run-recovery.mjs';
 import {createGeneratedContentRunRecovery} from './generated-content-run-recovery.mjs';
 
 import type {contentGenerationControl} from '../host-common/content-generation-control.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {deliverPublishedResult} from '../host-common/result-delivery-store.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import type {managedProgramInitialRetention} from './local-publication-plan.mjs';
 
 type Control = ReturnType<typeof contentGenerationControl>;
@@ -31,8 +32,9 @@ type ContractLimits = Parameters<Control['inputIdentityFinish']>[2];
 type Demand = ReturnType<Control['prepareRequestOutputDemand']>;
 type OutputLimits = Demand['outputLimits'];
 type Capacity = ReturnType<Control['prefixCapacity']>;
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type Writer = ReturnType<Store['createPreparedObjectWriter']>;
+type PhysicalContentStore = Awaited<ReturnType<ReturnType<typeof bindCombinedKeyedRawPublication>['capturedContent']>>;
+type DeliveryStore = Parameters<typeof deliverPublishedResult>[0]['store'];
+type Writer = ReturnType<PhysicalContentStore['createPreparedObjectWriter']>;
 type Physical = Awaited<ReturnType<Writer['seal']>>;
 type Holding = Readonly<{
   version: 'actql-local-physical-holding/0.1';
@@ -41,7 +43,7 @@ type Holding = Readonly<{
   manifest_cid: string;
   objects: readonly Readonly<{cid: string; byte_count: number}>[];
 }>;
-type Retirement = Awaited<ReturnType<Store['retirePhysicalHolding']>>['cleanup'];
+type Retirement = Awaited<ReturnType<PhysicalContentStore['retirePhysicalHolding']>>['cleanup'];
 type CommonObject = Prefix;
 type HeldEvidence = Awaited<ReturnType<typeof retainGeneratedContentEvidence>>;
 type Serialize = Parameters<typeof serializationPublicationExecution>[0];
@@ -135,11 +137,11 @@ type Execution = Readonly<{
 }>;
 type ContentHoldingStore = Parameters<typeof retainGeneratedContentEvidence>[0]['store'] &
   Parameters<typeof issueStoredGeneratedContent>[0]['store'] &
-  Pick<Store, 'createPreparedObjectWriter' | 'retirePhysicalHolding'> &
+  Pick<PhysicalContentStore, 'createPreparedObjectWriter' | 'retirePhysicalHolding'> &
   Readonly<{confirmCommittedIndex(key: Readonly<{
     namespaceId: string; authorityScopeCid: string; runDefinitionCid: string;
   }>): Promise<unknown>}>;
-type ContentStore = Complete['store'] & ContentHoldingStore & Pick<Store, 'confirmCommittedIndex'>;
+type ContentStore = Complete['store'] & ContentHoldingStore & Pick<DeliveryStore, 'confirmCommittedIndex'>;
 type CanonicalContent = Readonly<{
   view: Readonly<{storeAuthorityCid: string; status(): Readonly<{closed: boolean}>}>;
   retention: NonNullable<PublicationPlan['acceptedRetention']>;

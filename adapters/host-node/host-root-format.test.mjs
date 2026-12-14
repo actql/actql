@@ -105,6 +105,10 @@ test('public Local and HTTPS Hosts refuse old roots before opening any SQLite fi
   }, reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
     publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}]};
   const priorLayouts = [
+    ['old Host marker without Account or Journal state', async root => {
+      await writeFile(join(root, 'host-format.json'),
+        '{"version":"actql-local-host-root/0.1","isolation":"execution-namespace"}');
+    }],
     ['separate Request and Checkpoint journals', seedSeparateJournals],
     ['signed installation with an unsupported root marker', async root => {
       await seedSeparateJournals(root);

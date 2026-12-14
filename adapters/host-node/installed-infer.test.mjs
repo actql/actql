@@ -669,13 +669,27 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
       if (!restarting) assert.deepEqual(writes.completion, failedBeforeAggregate ? [] :
         [['observation_set', 'run_invocation']]);
       if (successful) {
-        assert.deepEqual(await run.result('answer').all(),
+        const result = run.result('answer');
+        assert.deepEqual(await result.all(),
           keepProjection
             ? [{id: 'a', note: 'hello', risk: 'high'}]
             : objectProjection
             ? [{assessment: {input_key: {id: 'a'}, outcome: 'ok',
               value: {reason: null, risk: 'high'}}}]
             : [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
+        if (boundary === 'success' || boundary === 'restart-after-capture') {
+          const description = await result.describe();
+          assert.deepEqual(description.ref, run.ref);
+          assert.equal(description.resultName, 'answer');
+          assert.deepEqual(description.columns.map(({name}) => name), ['id', 'outcome', 'value']);
+          assert.equal(description.resultDefinitionCid, contentCid({
+            version: 'actql-result-definition/0.1',
+            program_definition_cid: description.programDefinitionCid,
+            result_name: 'answer',
+          }));
+          const reopened = await client.attach(run.ref);
+          assert.deepEqual(await reopened.result('answer').describe(), description);
+        }
       } else {
         await assert.rejects(run.result('answer').all());
       }

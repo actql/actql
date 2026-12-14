@@ -1,5 +1,5 @@
-// Real Store/FD/prepared ownership; the portable contract-control is a double.
-// Bounded diagnostics do not establish Resource admission or a numeric profile.
+// Exercise the combined Store's real prepared ownership and file descriptors.
+// The fixture controls unlink failures.
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import fs from 'node:fs/promises';
@@ -7,20 +7,16 @@ import {syncBuiltinESMExports} from 'node:module';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (value: string | Uint8Array) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 
 async function fixture(t: TestContext) {
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-prepared-bounded-errors-'));
   const bytes = Buffer.from('original finite prepared bytes\n');
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('independent bounded diagnostics authority'),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 256, maxContractDepth: 32},
-  createPublicationContractControlFixture());
+    maxContractNodes: 256, maxContractDepth: 32});
   const originalUnlink = fs.unlink;
   type Writer = ReturnType<typeof store.createPreparedObjectWriter>;
   type Prepared = Awaited<ReturnType<Writer['seal']>>['prepared'];
@@ -39,7 +35,7 @@ async function fixture(t: TestContext) {
   await writer.append(bytes);
   const physical = await writer.seal(cid(bytes));
   prepared = physical.prepared;
-  const objectPath = join(directory, 'objects', cid(bytes).slice(7));
+  const objectPath = join(directory, 'publication', 'objects', cid(bytes).slice(7));
   return {store, bytes, prepared, objectPath,
     setFault(fault: () => void | Promise<void>) {
       fs.unlink = async path => String(path) === objectPath ? fault() : originalUnlink(path);
@@ -79,7 +75,7 @@ test('prepared cleanup retains first/latest errors, immutable snapshots and exac
     assert.equal(f.store.status().storedBytes, 31);
     assert.equal(f.store.status().objectCount, 1);
     assert.deepEqual(await fs.readFile(f.objectPath), f.bytes);
-    await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+    await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   }
   f.restore();
   assert.equal(await f.prepared.release(), true);

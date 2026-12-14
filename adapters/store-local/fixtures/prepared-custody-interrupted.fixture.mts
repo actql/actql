@@ -5,7 +5,6 @@ import fs from 'node:fs/promises';
 import type {PositionalBufferWrite} from './store-file-ports.d.mts';
 import {syncBuiltinESMExports} from 'node:module';
 import {createHash} from 'node:crypto';
-import {createPublicationContractControlFixture} from '../../host-common/publication-contract-control.fixture.mjs';
 const [directory, mode] = process.argv.slice(2);
 const originalOpen = fs.open;
 fs.open = async (...args) => {
@@ -25,12 +24,10 @@ fs.open = async (...args) => {
   return handle;
 };
 syncBuiltinESMExports();
-const {openLocalPublicationStore} = await import('../publication-store.mjs');
+const {openCombinedWorkspaceContent} = await import('../../host-node/fixtures/workspace-combined-content-store.fixture.mjs');
 const cid = (value: string | Buffer) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
-const store = await openLocalPublicationStore({directory,
-  storeAuthorityCid: cid('prepared custody publication authority'), capacityBytes: 65536,
-  maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32},
-createPublicationContractControlFixture());
+const store = await openCombinedWorkspaceContent({directory, capacityBytes: 65536,
+  maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32});
 const bytes = Buffer.from('original prepared bytes\n');
 const writer = store.createPreparedObjectWriter(bytes.length);
 await writer.append(bytes);

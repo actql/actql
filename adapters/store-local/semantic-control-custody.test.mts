@@ -9,17 +9,15 @@ import {Readable} from 'node:stream';
 import {inspect} from 'node:util';
 import test, {type TestContext} from 'node:test';
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {installResultAccessAuthority, installResultAccessService} from '../host-common/result-access.mjs';
+import {installResultAccessAuthority, installResultDescription} from '../host-common/result-access.mjs';
 import {createNodeInProcessClientHost} from '../host-node/in-process-client.mjs';
-import {bindNodeResultAccess} from '../host-node/result-access.mjs';
 import {createClientHttpHandler} from '../host-node/client-http.mjs';
 import {createInstalledHostShutdown} from '../host-node/installed-host-cleanup.mjs';
 import {fundedClientPreparation} from '../host-node/funded-client-preparation.fixture.mjs';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
-type ServiceOptions = Parameters<typeof installResultAccessService>[0];
+type DescriptionOptions = Parameters<typeof installResultDescription>[0];
 type HostOptions = Parameters<typeof createNodeInProcessClientHost>[0];
 type HttpOptions = Parameters<typeof createClientHttpHandler>[0];
 type RetainedFd = {handle: FileHandle; close: FileHandle['close']; attempts: number; stats: number; streams: number};
@@ -40,16 +38,17 @@ async function fixture(t: TestContext, {failures = 1, primary, holdClose = false
   {failures?: number; primary?: Error; holdClose?: boolean} = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-control-custody-'));
   const digest = (value: BinaryLike) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
-  const contractControl = createPublicationContractControlFixture();
-  const store = await openLocalPublicationStore({directory, storeAuthorityCid: digest('control authority'),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 1024 * 1024, maxObjectBytes: 4096, maxObjects: 16,
-    maxContractNodes: 4096, maxContractDepth: 64}, contractControl);
-  const contract = (contractControl.seal as (name: string, wire: string, limits: {
-    maxWireBytes: number; maxNodes: number; maxDepth: number}) => ReturnType<typeof contractControl.seal>)('run_invocation', JSON.stringify({
-    version: 'actql-run-invocation/0.1', invocation_template_cid: digest('template'),
-    observation_set_cid: digest('observations')}), {maxWireBytes: 4096, maxNodes: 4096, maxDepth: 64});
-  const stored = await store.putPublicationContract('run_invocation', contract.wire);
-  const path = join(directory, 'contracts', stored.semanticCid.slice(7) + '.json');
+    maxContractNodes: 4096, maxContractDepth: 64});
+  const originals = ['retention_contract', 'metadata_retention_policy', 'clock_contract', 'data_policy']
+    .map(kind => {
+      const wire = JSON.stringify({original: kind});
+      return {kind, cid: digest(wire), wire};
+    });
+  for (const original of originals) await store.putSemantic(original.wire, original.cid);
+  const read = () => store.confirmModelRawCaptureOriginals(originals, store.storeAuthorityCid);
+  const path = join(directory, 'publication', 'contracts', originals[0].cid.slice(7) + '.json');
   const originalBytes = await readFile(path);
   const originalOpen = fs.open;
   const records: RetainedFd[] = [];
@@ -84,45 +83,37 @@ async function fixture(t: TestContext, {failures = 1, primary, holdClose = false
   };
   syncBuiltinESMExports();
   t.after(() => {fs.open = originalOpen; syncBuiltinESMExports();});
-  const control = Object.fromEntries(['issueResultReadGrant', 'resultReadAvailability',
-    'resultReadExtendedAvailability', 'resultReadGrantValidAt', 'beginResultAccessProgress',
-    'resultAccessProgressAction', 'recordResultAccessRequestAuthorization', 'recordResultAccessResolution',
-    'recordResultAccessInitialAvailability', 'recordResultAccessReadAdmission', 'recordResultAccessGrant',
-    'resultReadDefinitionCid', 'resultReadRetentionPolicyCid', 'resultRetentionClockContractCid',
-    'describeCommittedResult', 'resultMetadataRetentionState', 'issueManifestReadGrant',
-    'manifestReadGrantAllowsBytes', 'manifestReadGrantValidAt'].map(name => [name, () => {}]));
-  // This fixture fails at its first physical metadata read, before any
-  // Result clock/grant observation. Keep the real service shape without
-  // replacing the Store's durable clock or manufacturing an observation.
-  control.trustedClockNotBefore = () => assert.fail('Clock reached before failed metadata read');
-  const serviceStore = {...store,
-    async readCommittedPublication(indexKey: unknown) {
-      assert.deepEqual(indexKey, ref);
-      const entry = {public_index_entry_cid: cid('2'), result_manifest_cid: cid('3')};
-      const index = await (this.readPublicationContract as
-        (cid: string, name: string) => ReturnType<typeof store.readPublicationContract>)(entry.public_index_entry_cid, 'public_index_entry');
-      return {entry, index};
-    },
-    async readPublicationContract() {
-      reads++;
-      try { return await store.readPublicationContract(stored.semanticCid, 'run_invocation'); }
-      catch (error) {
-        // Observe booleans only; never retain an Error to rescue the caller.
-        failureFacts = {wrapped: error !== primary, originalCause: (error as CloseError).cause === primary,
-          hasCleanup: typeof (error as CloseError).cleanupHandle?.retry === 'function'};
-        throw error;
-      }
-    }};
+  // The first real metadata read fails. No later Result or clock grant can be issued.
+  function unreachable(): never { return assert.fail('Result observation reached after failed metadata read'); }
+  const control = Object.fromEntries(['describeCommittedResult', 'resultMetadataRetentionState',
+    'issueManifestReadGrant', 'manifestReadGrantAllowsBytes', 'manifestReadGrantValidAt']
+    .map(name => [name, unreachable]));
   const authority = installResultAccessAuthority({authorizeResultReadRequest() {}, admitResultRead() {},
     authorizeResultRead() {}, authorizeResultDescription: () => true, admitResultDescription() {}} as unknown as Parameters<typeof installResultAccessAuthority>[0]);
-  const resultService = installResultAccessService({store: serviceStore as unknown as ServiceOptions['store'],
-    control: control as unknown as ServiceOptions['control'], authority,
-    now: () => '2026-10-15T00:00:00.000Z', createDigest() {},
+  const describeResult = installResultDescription({
+    store: {
+      async read(request) {
+        assert.deepEqual(request.indexKey, ref);
+        reads++;
+        try { await read(); }
+        catch (error) {
+          // Observe booleans only; never retain an Error to rescue the caller.
+          failureFacts = {wrapped: error !== primary, originalCause: (error as CloseError).cause === primary,
+            hasCleanup: typeof (error as CloseError).cleanupHandle?.retry === 'function'};
+          throw error;
+        }
+        return unreachable();
+      },
+      consume: unreachable,
+      current: unreachable,
+    },
+    control: control as unknown as DescriptionOptions['control'],
+    authority, now: () => '2026-10-15T00:00:00.000Z', sampleClock: unreachable,
     limits: {maxWireBytes: 4096, maxNodes: 1000, maxDepth: 32},
-    frameLimits: {maxRowBytes: 1024, maxDepth: 32, maxFrameBytes: 4096}} as ServiceOptions);
+  });
   const operations = {authenticate: () => 'local-principal', authorizeConnection: () => true,
     negotiate: () => profile, attach: () => ({ref, durability: 'volatile', revision: 1}),
-    describeResult: bindNodeResultAccess(resultService).describeResult, maxRowBytes: 1024};
+    describeResult, maxRowBytes: 1024};
   const ingress = createNodeInProcessClientHost(operations as HostOptions);
   const shutdown = createInstalledHostShutdown({stop() {}, drain() {}, retire() {}, checkpoint(): undefined {},
     journal() {}, source() {}, effect() {}, store: () => store.close()});
@@ -137,7 +128,7 @@ async function fixture(t: TestContext, {failures = 1, primary, holdClose = false
     if (passed) await rm(directory, {recursive: true});
     else t.diagnostic(`Preserved control-read custody failure: ${directory}`);
   });
-  return {store, client, ingress, operations, records, shutdown, closeEntered, proceed, path, originalBytes,
+  return {store, client, ingress, operations, records, shutdown, closeEntered, proceed, path, originalBytes, read,
     reads: () => reads, failureFacts: () => failureFacts, secret, pass() { passed = true; }};
 }
 
@@ -159,7 +150,7 @@ test('redacted control-read failure remains on the same Store and Client.close d
   assert.strictEqual(one, two);
   await f.closeEntered.promise;
   assert.equal(f.store.status().closed, false);
-  await assert.rejects(f.store.readSemanticBytes(cid('9')), {code: 'PublicationStoreClosed'});
+  await assert.rejects(f.read(), {code: 'PublicationStoreOwnershipLost'});
   f.proceed.resolve();
   await one;
   assert.equal(f.records.length, 1); assert.equal(f.records[0].handle.fd, -1);

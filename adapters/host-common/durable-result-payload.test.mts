@@ -15,8 +15,7 @@ import {
 } from './durable-result-payload.mjs';
 import {runtimeCore} from './runtime-core.mjs';
 import {withNodeInferResult} from '../host-node/infer-result-custody.mjs';
-import {openLocalPublicationStore} from
-  '../store-local/publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 type PayloadControl = Parameters<typeof storeCompletedResultPublicationPayload>[1];
 type PublicationOptions = Parameters<typeof storeCompletedResultPublicationPayload>[5];
@@ -24,17 +23,6 @@ type PublicationControl = PublicationOptions['control'];
 type FailureStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
 type RetriableFailure = Omit<DurableResultPayloadError, 'cleanupHandle'> & Readonly<{
   cleanupHandle: Readonly<{status(): FailureStatus; retry(): Promise<FailureStatus>}>;
-}>;
-type FixtureStatus = Readonly<{
-  objectCount: number;
-  reservedBytes: number;
-  reservedObjects: number;
-  storedBytes: number;
-}>;
-type FixtureStore = Parameters<typeof storeCompletedResultPublicationPayload>[0] & Readonly<{
-  close(): unknown;
-  consumeObject(identity: string, accept: (chunk: Uint8Array) => unknown): Promise<unknown>;
-  status(): FixtureStatus;
 }>;
 type ExportHooks = Readonly<{
   output?: unknown;
@@ -78,34 +66,76 @@ const limits = Object.freeze({
   maxBatchBytes: 32,
 });
 const payloadProgress = runtimeCore(moon).outputExportControl as Pick<PayloadControl, 'payloadFailureAction' | 'cleanupOwnerAction'>;
-const unusedContractControl = Object.freeze({
-  admit() { throw new Error('unexpected semantic admission'); },
-  recordTransition() { throw new Error('unexpected record transition'); },
-  deliveryTransition() { throw new Error('unexpected delivery transition'); },
-  deliverySuccessValid() { throw new Error('unexpected delivery success'); },
-  trustedClockNotBefore() { throw new Error('unexpected clock check'); },
-  recordAllowsCommit() { throw new Error('unexpected commit check'); },
-  effectFreeCommitValid() { throw new Error('unexpected chain check'); },
-});
-
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-public-payload-'));
-  const store = await openLocalPublicationStore({
+  const physical = await openCombinedWorkspaceContent({
     directory,
-    storeAuthorityCid: cid('a'),
     capacityBytes: 1024 * 1024,
     maxObjectBytes: 64 * 1024,
     maxObjects: 100,
     maxContractNodes: 1000,
     maxContractDepth: 64,
-  }, unusedContractControl) as FixtureStore;
+  });
+  const writers: ReturnType<typeof physical.createPreparedObjectWriter>[] = [];
+  const holdings = new Map<string, string>();
+  function createPreparedObjectWriter(maxBytes: number) {
+    const writer = physical.createPreparedObjectWriter(maxBytes);
+    writers.push(writer);
+    return writer;
+  }
   t.after(async () => {
     // Node after hooks run in registration order. Retire the same Store owner
     // before deleting its directory; failed cleanup must retain that original.
-    await store.close();
+    for (const holdingCid of holdings.values()) {
+      const retired = await physical.retirePhysicalHolding(holdingCid);
+      assert.equal(retired.cleanup.status().pending, false);
+    }
+    await physical.close();
     await rm(directory, {recursive: true, force: true});
   });
-  return store;
+  return {
+    storeAuthorityCid: physical.storeAuthorityCid,
+    status: physical.status,
+    assertNoReservations() {
+      for (const writer of writers) assert.equal(writer.status().reservationHeld, false);
+    },
+    createPreparedObjectWriter,
+    createObjectWriter(maxBytes: number) {
+      const writer = createPreparedObjectWriter(maxBytes);
+      return {...writer, async seal(expectedCid: string) {
+        const sealed = await writer.seal(expectedCid);
+        const holdingCid = digest('export ' + sealed.cid);
+        try {
+          await physical.commitPhysicalHolding({
+            version: 'actql-local-physical-holding/0.1', namespace: 'content',
+            holding_cid: holdingCid, manifest_cid: sealed.cid,
+            objects: [{cid: sealed.cid, byte_count: sealed.bytes}],
+          }, [sealed.prepared]);
+        } catch (cause) {
+          assert.equal(await sealed.prepared.release(), true);
+          throw cause;
+        }
+        holdings.set(sealed.cid, holdingCid);
+        return {cid: sealed.cid, bytes: sealed.bytes, created: sealed.created};
+      }};
+    },
+    async putPreparedResultSchema(wire: string, semanticCid: string) {
+      const writer = createPreparedObjectWriter(Buffer.byteLength(wire));
+      try {
+        await writer.append(wire);
+        const {cid, bytes, created, prepared} = await writer.seal(semanticCid);
+        return {physical: {cid, bytes, created}, semanticCid, created, prepared};
+      } catch (cause) {
+        await writer.cancel();
+        throw cause;
+      }
+    },
+    async consumeObject(identity: string, accept: (chunk: Uint8Array) => unknown) {
+      const holdingCid = holdings.get(identity);
+      assert(holdingCid);
+      await physical.consumePhysicalHolding(holdingCid, 0, accept);
+    },
+  };
 }
 
 function exportFixture(parts: readonly string[], text: string, hooks: ExportHooks = {}) {
@@ -291,7 +321,7 @@ test('Result evidence is issued before its durable payload becomes visible',
           resultFields: ['answer'],
           resultSchemaWire: defaultSchemaWire,
           materialGenerationCid: digest(text),
-          storeAuthorityCid: cid('a'),
+          storeAuthorityCid: store.storeAuthorityCid,
           rowCount: 2,
           byteCount: Buffer.byteLength(text),
           physicalSha256: digest(text).slice('sha256:'.length),
@@ -366,8 +396,8 @@ test('Result evidence is issued before its durable payload becomes visible',
         ((error as DurableResultPayloadError).primaryFailure as Error | undefined)?.message === 'evidence rejected',
     );
     assert.equal(store.status().objectCount, 2);
-    assert.equal(store.status().reservedBytes, 0);
-    assert.equal(store.status().reservedObjects, 0);
+    assert.equal(store.status().storedBytes, Buffer.byteLength(text) + Buffer.byteLength(defaultSchemaWire));
+    store.assertNoReservations();
     assert.equal(await stored.prepared!.release(), true);
     assert.equal(stored.prepared!.status().pending, false);
     assert.equal(store.status().objectCount, 0);
@@ -410,8 +440,7 @@ test('canonical batches stream to one durable object without whole-array input',
     await store.consumeObject(result.physical.cid,
       chunk => bytes.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(bytes).toString('utf8'), text);
-    assert.equal(store.status().reservedBytes, 0);
-    assert.equal(store.status().reservedObjects, 0);
+    store.assertNoReservations();
   });
 
 test('identity mismatch and cancellation cannot leave a sealed object',
@@ -445,8 +474,7 @@ test('identity mismatch and cancellation cannot leave a sealed object',
       assert.equal(cancelled, 1);
       assert.equal(store.status().storedBytes, 0);
       assert.equal(store.status().objectCount, 0);
-      assert.equal(store.status().reservedBytes, 0);
-      assert.equal(store.status().reservedObjects, 0);
+      store.assertNoReservations();
     }
   });
 
