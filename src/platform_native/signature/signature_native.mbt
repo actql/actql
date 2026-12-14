@@ -239,7 +239,7 @@ pub fn Library::hmac_sha256(
   if key.length() < 1 || key.length() > 4096 || message.length() > 1048576 {
     return Err(InvalidInput)
   }
-  let tag = (native_hmac_sha256.authenticate)(self, key, message)
+  let tag = hmac_sha256_ffi(self, key, key.length(), message, message.length())
   if tag.length() != 32 {
     return Err(Verification("HMAC-SHA-256 authentication failed"))
   }
@@ -260,7 +260,7 @@ pub fn Library::verify_hmac_sha256(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match (native_hmac_sha256.compare)(self, expected, tag) {
+  match equal_tag_ffi(self, expected, tag) {
     0 => Ok(true)
     1 => Ok(false)
     _ => Err(Verification("constant-time tag comparison unavailable"))
@@ -352,7 +352,16 @@ pub fn Library::verify_ed25519(
     signature.length() != 86 {
     return Err(InvalidInput)
   }
-  match (native_ed25519.verify)(self, public_key, message, signature) {
+  match
+    verify_ed25519_ffi(
+      self,
+      public_key,
+      public_key.length(),
+      message,
+      message.length(),
+      signature,
+      signature.length(),
+    ) {
     0 => Ok(true)
     1 => Ok(false)
     2 => Err(InvalidInput)

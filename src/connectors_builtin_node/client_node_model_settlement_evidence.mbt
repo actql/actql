@@ -38,7 +38,7 @@ fn seal_node_private_evidence_bytes(
   extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
 ) -> Bytes? {
   @publication.encode_private_evidence_envelope(
-    (node_evidence_aes_gcm.seal)((), key, aad, plain),
+    seal_node_evidence_payload(key, aad, plain),
     extent~,
   )
 }
@@ -137,7 +137,7 @@ fn open_node_private_evidence(
     is Some(encoded) else {
     return None
   }
-  Some((node_evidence_aes_gcm.open)((), key, aad, encoded))
+  Some(open_node_evidence_payload(key, aad, encoded))
 }
 
 ///|

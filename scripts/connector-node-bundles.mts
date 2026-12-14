@@ -517,9 +517,6 @@ if (credentialHttp) dependencies.set('actql/actql/connector_io', 'credential_io'
 if (existsSync(join(sourceRoot, bridgePackage, 'client_node_generated_content_store.mbt'))) {
   dependencies.set('actql/actql/physical_operations', 'physical');
 }
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_evidence_cipher.mbt'))) {
-  dependencies.set('actql/actql/physical_operations/keyed_crypto', 'keyed_crypto');
-}
 if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_recipe_admission.mbt'))) {
   dependencies.set('actql/actql/platform_node/effect_recipe', 'effect_recipe');
 }

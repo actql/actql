@@ -14,8 +14,15 @@ pub fn Library::generate_ed25519_key_pair(
   }
   let private_der = Bytes::make(48, 0)
   let public_der = Bytes::make(44, 0)
-  defer (native_ed25519.retire_private_der)(private_der)
-  match (native_ed25519.generate)(self, private_der, public_der) {
+  defer clear_key_der_ffi(private_der, private_der.length())
+  match
+    generate_ed25519_ffi(
+      self,
+      private_der,
+      private_der.length(),
+      public_der,
+      public_der.length(),
+    ) {
     0 => {
       let private_pem = @utf8.encode(
         "-----BEGIN PRIVATE KEY-----\n" +

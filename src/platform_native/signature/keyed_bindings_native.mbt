@@ -54,38 +54,3 @@ extern "C" fn generate_ed25519_ffi(
 ///|
 #borrow(bytes)
 extern "C" fn clear_key_der_ffi(bytes : Bytes, length : Int32) -> Unit = "actql_native_signature_clear_key_der"
-
-///|
-let native_hmac_sha256 : @keyed_crypto.HmacSha256[Library, Bytes, Int32] = {
-  authenticate: (library, key, message) => {
-    hmac_sha256_ffi(library, key, key.length(), message, message.length())
-  },
-  compare: equal_tag_ffi,
-}
-
-///|
-let native_ed25519 : @keyed_crypto.Ed25519[Library, Int32, Int32] = {
-  verify: (library, public_key, message, signature) => {
-    verify_ed25519_ffi(
-      library,
-      public_key,
-      public_key.length(),
-      message,
-      message.length(),
-      signature,
-      signature.length(),
-    )
-  },
-  generate: (library, private_der, public_der) => {
-    generate_ed25519_ffi(
-      library,
-      private_der,
-      private_der.length(),
-      public_der,
-      public_der.length(),
-    )
-  },
-  retire_private_der: private_der => {
-    clear_key_der_ffi(private_der, private_der.length())
-  },
-}

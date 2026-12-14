@@ -53,25 +53,29 @@ extern "js" fn NodeModelEvidenceCipher::finish(self : Self) -> Bytes = "cipher =
 extern "js" fn NodeModelEvidenceCipher::tag(self : Self) -> Bytes = "cipher => cipher.getAuthTag()"
 
 ///|
-let node_evidence_aes_gcm : @keyed_crypto.Aes256Gcm[Unit, Bytes] = {
-  seal: (_, key, aad, plain) => {
-    let nonce = node_content_random_bytes(12)
-    let cipher = node_model_evidence_cipher("aes-256-gcm", key, nonce)
-    cipher.aad(aad)
-    let encrypted = cipher.encrypt(plain)
-    let tail = cipher.finish()
-    nonce + encrypted + tail + cipher.tag()
-  },
-  open: (_, key, aad, encoded) => {
-    let end = encoded.length() - 16
-    let cipher = node_model_evidence_decipher(
-      "aes-256-gcm",
-      key,
-      encoded[0:12].to_owned(),
-    )
-    cipher.aad(aad)
-    cipher.tag(encoded[end:].to_owned())
-    let bytes = cipher.update(encoded[12:end].to_owned())
-    bytes + cipher.finish()
-  },
+fn seal_node_evidence_payload(key : Bytes, aad : Bytes, plain : Bytes) -> Bytes {
+  let nonce = node_content_random_bytes(12)
+  let cipher = node_model_evidence_cipher("aes-256-gcm", key, nonce)
+  cipher.aad(aad)
+  let encrypted = cipher.encrypt(plain)
+  let tail = cipher.finish()
+  nonce + encrypted + tail + cipher.tag()
+}
+
+///|
+fn open_node_evidence_payload(
+  key : Bytes,
+  aad : Bytes,
+  encoded : Bytes,
+) -> Bytes {
+  let end = encoded.length() - 16
+  let cipher = node_model_evidence_decipher(
+    "aes-256-gcm",
+    key,
+    encoded[0:12].to_owned(),
+  )
+  cipher.aad(aad)
+  cipher.tag(encoded[end:].to_owned())
+  let bytes = cipher.update(encoded[12:end].to_owned())
+  bytes + cipher.finish()
 }
