@@ -397,6 +397,65 @@ export const deliveryAcceptanceCases: {
     assert.equal(terminal.state, 'failed');
     assert.equal(terminal.confirmed_byte_count, Buffer.byteLength(output));
   },
+  async 'a failed success append retries the same original without repeating the delivery'(api, control) {
+    let receipts = 0;
+    const f = fixture(api, {...control, prepareResultDeliverySuccess(...input) {
+      receipts++;
+      return control.prepareResultDeliverySuccess(...input);
+    }}, {authorize(facts) {
+      if ('delivery' in facts && facts.delivery?.stage === 'attempt') {
+        f.store.appendDeliveryCompletion = async () => assert.fail('A late Store method cannot complete the original read');
+      }
+      return true;
+    }});
+    const append = f.store.appendDeliveryCompletion;
+    const refused = new Error('original success append refused before saving');
+    let original: Parameters<typeof append> | undefined;
+    let appends = 0;
+    f.store.appendDeliveryCompletion = async function (...input) {
+      assert.equal(this, f.store);
+      appends++;
+      if (original === undefined) {
+        original = input;
+        throw refused;
+      }
+      for (const [index, contract] of original.entries()) assert.strictEqual(input[index], contract);
+      await append.apply(this, input);
+    };
+
+    let failure!: DeliveryFailure;
+    await assert.rejects(f.deliver(), error => {
+      failure = deliveryFailure(error);
+      assert.equal(Reflect.get(failure, 'code'), 'ResultDeliveryDurabilityPending');
+      assert.equal(failure.cleanupPending, true);
+      assert.equal(failure.cleanupErrors[0], refused);
+      return true;
+    });
+    const [streaming] = f.state.records;
+    const chunks = [...f.state.chunks];
+    assert.ok(streaming);
+    assert.equal(JSON.parse(streaming).state, 'streaming');
+    assert.equal(chunks.join(''), '[{"value":7}]');
+    assert.equal(appends, 1);
+    assert.equal(receipts, 1);
+    assert.equal(f.state.finishes, 1);
+    const first = failure.cleanupHandle.retry();
+    const second = failure.cleanupHandle.retry();
+    assert.equal(first, second);
+    assert.equal((await first).pending, false);
+    assert.ok(original);
+    assert.deepEqual(f.state.records, [streaming, original[2].wire]);
+    const replay = await f.deliver();
+    assert.equal(replay.idempotent, true);
+    assert.equal(replay.receipt.wire, original[1].wire);
+    assert.equal(replay.record.wire, original[2].wire);
+    assert.deepEqual(f.state.chunks, chunks);
+    assert.equal(appends, 2);
+    assert.equal(receipts, 1);
+    assert.equal(f.state.readers, 1);
+    assert.equal(f.state.grantUses, 1);
+    assert.equal(f.state.finishes, 1);
+  },
   async 'repeated cleanup retains first/latest failures without repeating the original delivery'(api, control) {
     const original = Object.freeze(new Error('reading result material failed'));
     const firstAppend = Object.freeze(new Error('terminal append failed'));

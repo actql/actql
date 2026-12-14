@@ -19,8 +19,6 @@ type Control = ReturnType<typeof runtimeCore>['publicationControl'];
 type RecordFacts = Parameters<Control['issueDeliveryRecord']>[2];
 type Delivery = Parameters<typeof deliverPublishedResult>[0];
 type Mutable<Type> = {-readonly [Field in keyof Type]: Type[Field]};
-type Failure = Error & {code?: string; cleanupPending?: boolean;
-  cleanupHandle: {retry(): Promise<{pending: boolean}>; status(): {pending: boolean}}};
 
 const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
@@ -267,70 +265,6 @@ test('native record confirmation retains initial-record compatibility and one re
   await reopened.appendDeliveryCompletion(f.root.attempt,f.root.receipt,f.root.succeeded);
   assert.equal((await reopened.confirmDeliveryRecord(f.root.streaming.wire))?.state,'streaming',
     'the retained initial original remains confirmable after its terminal successor');
-});
-
-test('native END metadata retains original completion across a lost reply before COMMIT', async t => {
-  const exec=DatabaseSync.prototype.exec;
-  let armed=false,lost=false;
-  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
-    if(armed && !lost && sql==='COMMIT') {
-      lost=true;
-      throw Object.assign(new Error('lost original completion reply'),{code:'EIO'});
-    }
-    return Reflect.apply(exec,this,[sql]);
-  });
-  const f=await fixture(t,undefined,false);
-  let writes=0,finishes=0,receipts=0;
-  const {options,facade}=deliveryOptions(f,{
-    async write(bytes) {writes++;return {confirmedBytes:bytes.byteLength};},
-    async finish() {finishes++;armed=true;return {confirmed:true};},
-  });
-  options.control={...f.control,prepareResultDeliverySuccess(...args) {
-    receipts++;return f.control.prepareResultDeliverySuccess(...args);
-  }};
-  const complete = facade.appendDeliveryCompletion;
-  let originalCompletion: Parameters<typeof complete> | undefined;
-  let completions = 0;
-  facade.appendDeliveryCompletion = function(...args) {
-    assert.equal(this, facade);
-    if (originalCompletion === undefined) originalCompletion = args;
-    else for (const [index, original] of originalCompletion.entries()) {
-      assert.equal(args[index], original);
-    }
-    completions++;
-    return Reflect.apply(complete, f.store, args);
-  };
-  options.authorize = () => {
-    facade.appendDeliveryCompletion = () => assert.fail('Late replacement cannot own the original completion');
-    return true;
-  };
-  let failure: Failure | undefined;
-  await assert.rejects(deliverPublishedResult(options),error=>{
-    failure = error as Failure;
-    return failure.code === 'ResultDeliveryDurabilityPending' && failure.cleanupPending === true;
-  });
-  assert.equal(lost,true);
-  assert.equal(completions,1);
-  assert.equal(finishes,1);assert.equal(receipts,1);
-  assert(failure);
-  const beforeWrites=writes;
-  const first=failure.cleanupHandle.retry(),second=failure.cleanupHandle.retry();
-  assert.equal(first,second);
-  assert.equal((await first).pending,false);
-  assert.equal(completions,2);
-  assert.equal(writes,beforeWrites);assert.equal(finishes,1);assert.equal(receipts,1);
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
-  const db=new DatabaseSync(join(f.directory,'delivery-attempts.sqlite3'),{readOnly:true});
-  try {
-    assert.equal(db.prepare('SELECT count(*) AS n FROM completions').get()?.n,1);
-    assert.equal(db.prepare('SELECT ack_revision FROM completions').get()?.ack_revision,1);
-    assert.equal(db.prepare('SELECT uses FROM grant_uses').get()?.uses,1);
-  } finally {db.close();}
-  await f.store.close();
-  const reopened=await f.reopen();
-  const next=deliveryOptions({...f,store:reopened},{async write(){assert.fail('completed original must not resend');},
-    async finish(){assert.fail('completed original must not finish again');}}).options;
-  assert.equal((await deliverPublishedResult(next)).idempotent,true);
 });
 
 test('delivery START uses native metadata durability before any row exposure', async t => {
