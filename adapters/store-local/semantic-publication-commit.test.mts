@@ -416,6 +416,65 @@ test('current Store keeps an absent live allocation charged until its original i
   passed = true;
 });
 
+test('current Store recovers the exact chunked Content bytes in another process', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-content-cold-holding-'));
+  const selected = configuration(directory);
+  let store: Store | undefined;
+  let passed = false;
+  t.after(async () => {
+    await store?.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original chunked Content retained at ${directory}`);
+  });
+  const expected = '{"id":2}\n{"id":1}\n';
+  const expectedCid = 'sha256:982974408fc3063d258439d976049c7f4863d98bedfe933132af17b3636ffd60';
+  store = await openCombinedWorkspaceContent(selected);
+  const writer = store.createPreparedObjectWriter(18);
+  for (const fragment of ['{"id":', '2}\n', '{"id":1}', '\n']) await writer.append(fragment);
+  const prepared = await writer.seal(expectedCid);
+  assert.equal(prepared.bytes, 18);
+  assert.equal(prepared.cid, expectedCid);
+  const record = {
+    version: 'actql-local-physical-holding/0.1',
+    namespace: 'content',
+    holding_cid: cid('Content holding fixture'),
+    manifest_cid: cid('Content Ref candidate fixture'),
+    objects: [{cid: expectedCid, byte_count: prepared.bytes}],
+  };
+  assert.deepEqual((await store.commitPhysicalHolding(record, [prepared.prepared])).record, record);
+  assert.equal(prepared.prepared.status().pending, false);
+  assert.equal(await store.close(), true);
+  store = undefined;
+
+  const fixture = new URL('../host-node/fixtures/workspace-combined-content-store.fixture.mjs', import.meta.url);
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', `
+    import {openCombinedWorkspaceContent} from ${JSON.stringify(fixture.href)};
+    const store = await openCombinedWorkspaceContent(${JSON.stringify(selected)});
+    try {
+      const holding = await store.inspectPhysicalHolding(${JSON.stringify(record.holding_cid)});
+      const chunks = [];
+      await store.consumePhysicalHolding(holding.holding_cid, 0, chunk => chunks.push(Buffer.from(chunk)));
+      process.stdout.write(JSON.stringify({pid: process.pid, holding, bytes: Buffer.concat(chunks).toString('utf8')}));
+    } finally {
+      await store.close();
+    }
+  `], {encoding: 'utf8', timeout: 15_000});
+  assert.ifError(child.error);
+  assert.equal(child.signal, null);
+  assert.equal(child.status, 0, child.stderr);
+  const result = JSON.parse(child.stdout);
+  assert.notEqual(result.pid, process.pid);
+  assert.deepEqual(result.holding, record);
+  assert.equal(result.bytes, expected);
+  assert.equal(cid(result.bytes), expectedCid);
+
+  store = await openCombinedWorkspaceContent(selected);
+  assert.equal((await store.retirePhysicalHolding(record.holding_cid)).deleted, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
 test('semantic metadata shares one acknowledged dirty and sealed quota lifetime across durable preparations', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-lifetime-'));
   let store: Store | undefined, header: string | undefined;
