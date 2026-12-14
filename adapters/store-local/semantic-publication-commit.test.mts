@@ -604,6 +604,117 @@ test('one live combined Store owns directory capacity until it closes', async t 
   passed = true;
 });
 
+test('current Store acknowledges new, duplicate and retired payload names at their own boundaries', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-payload-directory-acks-'));
+  const store = await openCombinedWorkspaceContent(configuration(directory));
+  const staging = join(directory, 'publication', 'staging');
+  const objects = join(directory, 'publication', 'objects');
+  const bytes = Buffer.from('one durable allocation with two temporary aliases');
+  const objectCid = cid(bytes);
+  const path = join(objects, objectCid.slice(7));
+  const prepared: Awaited<ReturnType<ReturnType<Store['createPreparedObjectWriter']>['seal']>>[] = [];
+  let passed = false;
+  t.after(async () => {
+    for (const original of prepared) {
+      if (original.prepared.status().pending) await original.prepared.release();
+    }
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original payload-directory evidence retained at ${directory}`);
+  });
+
+  let selectedTemporary: string | undefined;
+  const acknowledgments: string[] = [];
+  interceptPublicationDirectorySync(t, directory, async (current, sync) => {
+    if (current === objects ||
+        (current === staging && selectedTemporary !== undefined &&
+          !(await readdir(staging)).includes(selectedTemporary))) acknowledgments.push(current);
+    await sync();
+  });
+
+  async function seal(created: boolean) {
+    const writer = store.createPreparedObjectWriter(bytes.length);
+    await writer.append(bytes);
+    const names = await readdir(staging);
+    assert.equal(names.length, 1);
+    selectedTemporary = names[0]!;
+    acknowledgments.length = 0;
+    const stored = await writer.seal(objectCid);
+    prepared.push(stored);
+    assert.equal(stored.created, created);
+    assert.equal(stored.cid, objectCid);
+    assert.equal(stored.bytes, bytes.length);
+    assert.equal(writer.status().reservationHeld, false);
+    assert.deepEqual(await readdir(staging), []);
+    selectedTemporary = undefined;
+    assert.deepEqual(store.status(), {closed: false, storedBytes: bytes.length, objectCount: 1});
+    return stored.prepared;
+  }
+
+  const first = await seal(true);
+  assert.deepEqual(acknowledgments, [objects]);
+  assert.deepEqual(await readFile(path), bytes);
+  const original = await fsPromises.lstat(path);
+
+  const duplicate = await seal(false);
+  assert.equal(acknowledgments.filter(current => current === staging).length, 1);
+  const joined = await fsPromises.lstat(path);
+  assert.deepEqual([joined.dev, joined.ino], [original.dev, original.ino]);
+
+  acknowledgments.length = 0;
+  assert.equal(await first.release(), true);
+  assert.equal(first.status().pending, false);
+  assert.equal(duplicate.status().pending, true);
+  assert.deepEqual(acknowledgments, []);
+  assert.deepEqual(await readFile(path), bytes);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: bytes.length, objectCount: 1});
+  assert.equal(await duplicate.release(), true);
+  assert.equal(duplicate.status().pending, false);
+  assert.deepEqual(acknowledgments, [objects]);
+  await assert.rejects(readFile(path), {code: 'ENOENT'});
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store recovers a reappeared staging alias without recharging its held inode', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-staging-alias-reopen-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original staged alias retained at ${directory}`);
+  });
+
+  const bytes = Buffer.from('same physical object after alias recovery');
+  const record = await retainContentHolding(store, 'staging alias', bytes);
+  const path = join(directory, 'publication', 'objects', cid(bytes).slice(7));
+  const staging = join(directory, 'publication', 'staging');
+  const original = await fsPromises.lstat(path);
+  // Only reproduce the reappeared directory entry. Its payload and allocation
+  // already belong to the same durable holding.
+  const alias = join(staging, 'object-00000000-0000-0000-0000-000000000001');
+  await fsPromises.link(path, alias);
+  const linked = await fsPromises.lstat(alias);
+  assert.deepEqual([linked.dev, linked.ino], [original.dev, original.ino]);
+  assert.equal((await fsPromises.lstat(path)).nlink, 2);
+  assert.equal(await store.close(), true);
+
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(await readdir(staging), []);
+  assert.deepEqual(await store.inspectPhysicalHolding(record.holding_cid), record);
+  const chunks: Buffer[] = [];
+  await store.consumePhysicalHolding(record.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
+  assert.deepEqual(Buffer.concat(chunks), bytes);
+  const recovered = await fsPromises.lstat(path);
+  assert.deepEqual([recovered.dev, recovered.ino, recovered.nlink], [original.dev, original.ino, 1]);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: bytes.length, objectCount: 1});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
 test('current Store recovers the exact chunked Content bytes in another process', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-content-cold-holding-'));
   const selected = configuration(directory);
