@@ -4488,10 +4488,540 @@ fn wire_rule_1333(value : Json) -> Bool {
 }
 
 ///|
+fn wire_rule_1418(value : Json) -> Bool {
+  guard value is Number(number, ..) else { return false }
+  if !wire_finite_number(number) ||
+    number != number.floor() ||
+    number < -9007199254740991.0 ||
+    number > 9007199254740991.0 {
+    return false
+  }
+  if number < 1.0 {
+    return false
+  }
+  if number > 2147483647.0 {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1420(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  if items.length() < 0 {
+    return false
+  }
+  for item in items {
+    if !wire_rule_1(item) {
+      return false
+    }
+  }
+  let seen : Map[String, Bool] = Map([])
+  for item in items {
+    guard item is String(text) else { return false }
+    if seen.contains(text) {
+      return false
+    }
+    seen[text] = true
+  }
+  true
+}
+
+///|
+fn wire_rule_1427(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "candidate" || text == "selected") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1425(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "registration" || key == "state") {
+      return false
+    }
+  }
+  if !fields.contains("registration") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if fields.get("registration") is Some(item) {
+    if !wire_rule_1274(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1427(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1430(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "excluded") {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1431(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "not_installed" ||
+    text == "unsupported" ||
+    text == "fixed_registration" ||
+    text == "site_not_allowed") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1428(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "registration" || key == "state" || key == "reason") {
+      return false
+    }
+  }
+  if !fields.contains("registration") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("reason") {
+    return false
+  }
+  if fields.get("registration") is Some(item) {
+    if !wire_rule_1274(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1430(item) {
+      return false
+    }
+  }
+  if fields.get("reason") is Some(item) {
+    if !wire_rule_1431(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1424(value : Json) -> Bool {
+  if [wire_rule_1425(value), wire_rule_1428(value)]
+    .filter(fn(ok) { ok })
+    .length() !=
+    1 {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1423(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  if items.length() < 0 {
+    return false
+  }
+  for item in items {
+    if !wire_rule_1424(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1435(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "memory_peak" ||
+    text == "temporary_disk_peak" ||
+    text == "memory_reserved") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1436(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "estimate" || text == "bound" || text == "actual") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1437(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "bytes") {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1438(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "known") {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1439(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if text.length() > 19 {
+    return false
+  }
+  guard @scalar.read_decimal_int64(text) is Ok(number) && number >= 0L else {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1440(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "catalog_statistics" ||
+    text == "observed_input" ||
+    text == "operator_model" ||
+    text == "admitted_capacity" ||
+    text == "runtime_measurement") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1434(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "name" ||
+      key == "kind" ||
+      key == "unit" ||
+      key == "state" ||
+      key == "value" ||
+      key == "basis") {
+      return false
+    }
+  }
+  if !fields.contains("name") {
+    return false
+  }
+  if !fields.contains("kind") {
+    return false
+  }
+  if !fields.contains("unit") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("value") {
+    return false
+  }
+  if !fields.contains("basis") {
+    return false
+  }
+  if fields.get("name") is Some(item) {
+    if !wire_rule_1435(item) {
+      return false
+    }
+  }
+  if fields.get("kind") is Some(item) {
+    if !wire_rule_1436(item) {
+      return false
+    }
+  }
+  if fields.get("unit") is Some(item) {
+    if !wire_rule_1437(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1438(item) {
+      return false
+    }
+  }
+  if fields.get("value") is Some(item) {
+    if !wire_rule_1439(item) {
+      return false
+    }
+  }
+  if fields.get("basis") is Some(item) {
+    if !wire_rule_1440(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1446(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "not_observed" || text == "insufficient_statistics") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1441(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "name" ||
+      key == "kind" ||
+      key == "unit" ||
+      key == "state" ||
+      key == "reason") {
+      return false
+    }
+  }
+  if !fields.contains("name") {
+    return false
+  }
+  if !fields.contains("kind") {
+    return false
+  }
+  if !fields.contains("unit") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("reason") {
+    return false
+  }
+  if fields.get("name") is Some(item) {
+    if !wire_rule_1435(item) {
+      return false
+    }
+  }
+  if fields.get("kind") is Some(item) {
+    if !wire_rule_1436(item) {
+      return false
+    }
+  }
+  if fields.get("unit") is Some(item) {
+    if !wire_rule_1437(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1021(item) {
+      return false
+    }
+  }
+  if fields.get("reason") is Some(item) {
+    if !wire_rule_1446(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1452(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "not_disclosed") {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1447(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "name" ||
+      key == "kind" ||
+      key == "unit" ||
+      key == "state" ||
+      key == "reason") {
+      return false
+    }
+  }
+  if !fields.contains("name") {
+    return false
+  }
+  if !fields.contains("kind") {
+    return false
+  }
+  if !fields.contains("unit") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("reason") {
+    return false
+  }
+  if fields.get("name") is Some(item) {
+    if !wire_rule_1435(item) {
+      return false
+    }
+  }
+  if fields.get("kind") is Some(item) {
+    if !wire_rule_1436(item) {
+      return false
+    }
+  }
+  if fields.get("unit") is Some(item) {
+    if !wire_rule_1437(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1081(item) {
+      return false
+    }
+  }
+  if fields.get("reason") is Some(item) {
+    if !wire_rule_1452(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1433(value : Json) -> Bool {
+  if [wire_rule_1434(value), wire_rule_1441(value), wire_rule_1447(value)]
+    .filter(fn(ok) { ok })
+    .length() !=
+    1 {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1432(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  if items.length() < 0 {
+    return false
+  }
+  for item in items {
+    if !wire_rule_1433(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1416(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "task" ||
+      key == "attempt" ||
+      key == "strategy_revision" ||
+      key == "logical_step_ids" ||
+      key == "site" ||
+      key == "candidates" ||
+      key == "quantities") {
+      return false
+    }
+  }
+  if !fields.contains("task") {
+    return false
+  }
+  if !fields.contains("attempt") {
+    return false
+  }
+  if !fields.contains("strategy_revision") {
+    return false
+  }
+  if !fields.contains("logical_step_ids") {
+    return false
+  }
+  if !fields.contains("site") {
+    return false
+  }
+  if !fields.contains("candidates") {
+    return false
+  }
+  if !fields.contains("quantities") {
+    return false
+  }
+  if fields.get("task") is Some(item) {
+    if !wire_rule_1027(item) {
+      return false
+    }
+  }
+  if fields.get("attempt") is Some(item) {
+    if !wire_rule_1418(item) {
+      return false
+    }
+  }
+  if fields.get("strategy_revision") is Some(item) {
+    if !wire_rule_1027(item) {
+      return false
+    }
+  }
+  if fields.get("logical_step_ids") is Some(item) {
+    if !wire_rule_1420(item) {
+      return false
+    }
+  }
+  if fields.get("site") is Some(item) {
+    if !wire_rule_977(item) {
+      return false
+    }
+  }
+  if fields.get("candidates") is Some(item) {
+    if !wire_rule_1423(item) {
+      return false
+    }
+  }
+  if fields.get("quantities") is Some(item) {
+    if !wire_rule_1432(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1415(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  if items.length() < 0 {
+    return false
+  }
+  for item in items {
+    if !wire_rule_1416(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn wire_rule_1331(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
-    if !(key == "state" || key == "facts") {
+    if !(key == "state" || key == "facts" || key == "execution_attempts") {
       return false
     }
   }
@@ -4511,11 +5041,16 @@ fn wire_rule_1331(value : Json) -> Bool {
       return false
     }
   }
+  if fields.get("execution_attempts") is Some(item) {
+    if !wire_rule_1415(item) {
+      return false
+    }
+  }
   true
 }
 
 ///|
-fn wire_rule_1417(value : Json) -> Bool {
+fn wire_rule_1455(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "not_retained" || text == "profile_not_supported") {
     return false
@@ -4525,7 +5060,7 @@ fn wire_rule_1417(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1415(value : Json) -> Bool {
+fn wire_rule_1453(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "state" || key == "reason") {
@@ -4544,7 +5079,7 @@ fn wire_rule_1415(value : Json) -> Bool {
     }
   }
   if fields.get("reason") is Some(item) {
-    if !wire_rule_1417(item) {
+    if !wire_rule_1455(item) {
       return false
     }
   }
@@ -4553,7 +5088,7 @@ fn wire_rule_1415(value : Json) -> Bool {
 
 ///|
 fn wire_rule_1330(value : Json) -> Bool {
-  if [wire_rule_1331(value), wire_rule_1415(value)]
+  if [wire_rule_1331(value), wire_rule_1453(value)]
     .filter(fn(ok) { ok })
     .length() !=
     1 {

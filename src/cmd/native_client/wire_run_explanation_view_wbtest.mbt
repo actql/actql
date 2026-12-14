@@ -77,6 +77,26 @@ test "Native Explanation view admits structural facts shape without accepting ra
       ),
     ),
   )
+  let attempt =
+    #|{"attempt":1,"candidates":[{"registration":"local-compute","state":"selected"}],"logical_step_ids":[],"quantities":[{"basis":"observed_input","kind":"estimate","name":"memory_peak","state":"known","unit":"bytes","value":"9223372036854775807"}],"site":"local","strategy_revision":0,"task":0}
+  fn admits_attempt(attempt) raise {
+    wire_run_explanation_view_shape(
+      explanation_wire_fixture(
+        explanation_wire_original_ref,
+        "{\"state\":\"projected\",\"facts\":" +
+        facts +
+        ",\"execution_attempts\":[" +
+        attempt +
+        "]}",
+      ),
+    )
+  }
+  assert_true(admits_attempt(attempt))
+  for value in ["9223372036854775808", "-1", "01", "1\\n"] {
+    assert_false(
+      admits_attempt(attempt.replace(old="9223372036854775807", new=value)),
+    )
+  }
   for
     extra in [
       "\"raw_literal\":1", "\"value_cid\":\"hidden\"", "\"prompt\":\"hidden\"", "\"source_body\":\"hidden\"",
