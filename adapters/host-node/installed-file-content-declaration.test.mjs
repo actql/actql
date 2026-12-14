@@ -18,20 +18,19 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {acquiredTaskRunAdmission, acquiredTaskPublicationPlan,
-  acquiredKeyedTaskPublicationPlan, serializationTaskRunAdmission, inferTaskRunAdmission} from './local-values-plan.mjs';
+  serializationTaskRunAdmission, inferTaskRunAdmission} from './local-values-plan.mjs';
 import {rowSourceCheckEnvironment, createInstalledRowSource,
   installRowSourceAuthorization} from './installed-row-source.mjs';
 import {rowListingCallbacks} from './installed-row-listing.mjs';
 import {acquisitionFailure} from '../host-common/acquisition-outcome.mjs';
-import {runCapturedInternalStrategy, runPublishedCapturedStrategy} from './entry.mjs';
+import {runCapturedInternalStrategy} from './entry.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 import {issueStoredCapturedContent} from './generated-content-holding.mjs';
 import {retainCapturedContent} from './captured-content-holding.mjs';
-import {createLocalRetainedStore} from '../store-local/files.mjs';
-import {installLocalRetainedStore} from '../local-node/retained-store.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
+import {createClientDispatchKeyedAcquisition} from './client-dispatch-source-acquisition.mjs';
 import {installNodeContentRun} from './installed-content-run.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {mediaInstallation, generatedContentModelProviders} from './fixtures/generated-model-installation.fixture.mjs';
@@ -714,7 +713,7 @@ test('keyed INFER Source closure requires both original observations and rejects
         gets++;
         await consumePage([{...JSON.parse(requestWire), content: admittedContent}]);
       }});
-    let lookup, foreign, foreignLookup, inputOwner, modelOwner, composedOwner, root;
+    let lookup, foreign, foreignLookup, inputOwner, modelOwner, composedOwner;
     try {
       const occurrences = checked(moon.clientProgramComposedInferOccurrences(value.preparedProgram));
       assert.equal(occurrences.length, 1);
@@ -839,29 +838,34 @@ test('keyed INFER Source closure requires both original observations and rejects
       assert.throws(() => readScope(canonical({...snapshot, sources: snapshot.sources.slice(0, 1)})));
       assert.throws(() => readScope(canonical({...snapshot, sources: [...snapshot.sources].reverse()})));
       assert.deepEqual(requests, [], 'Source scope issuance grants no Model send');
-      moon.clientProgramCancelInferExecution(composedOwner);
-      checked(moon.clientProgramAdvanceInferExecution(composedOwner, 1));
+      // The composed operation already owns the checked input. A caller-authored
+      // Ledger cannot open a second installed root for the same Source closure.
+      assert.throws(() => openNodeInferOperation({moon, preparedProgram: value.preparedProgram,
+        graph, provider, computeSuffix: segments._1, durableCalls: true,
+        keyedInput: {occurrence, prefix: segments._0, sources: checked(admitted), ledger: value.ledger}}),
+      {code: 'MoonBitHostFailure'});
+      let terminal;
+      for (let poll = 0; poll < 10000; poll++) {
+        const observation = checked(moon.clientProgramAdvanceInferExecution(composedOwner, 1));
+        if (moon.clientProgramInferExecutionPollKind(observation) !== 'continue') {
+          terminal = observation;
+          break;
+        }
+      }
+      assert.ok(terminal, 'the composed Model reaches an observable terminal result');
+      if (empty) {
+        assert.equal(moon.clientProgramInferExecutionPollKind(terminal), 'complete');
+        assert.equal(JSON.parse(moon.clientProgramModelCaptureJson(
+          moon.clientProgramInferExecutionCapture(composedOwner))).captures.length, 0);
+      } else {
+        assert.equal(moon.clientProgramInferExecutionPollKind(terminal), 'failed');
+        assert.equal(moon.clientProgramInferExecutionContentIssue(
+          moon.clientProgramInferExecutionPollIssue(terminal)), 'Role');
+      }
+      assert.deepEqual(requests, [], 'the original Model owner sends no unattached Content');
+      assert.equal(gets, empty ? 0 : 1, 'the Model borrows its original lookup');
       assert.equal(checked(moon.clientProgramCleanupInferExecution(composedOwner)), true);
       composedOwner = undefined;
-      // The installed root drives this same checked keyed input owner. It
-      // cannot use a Local-bound component or fabricate a source-free prefix.
-      root = openNodeInferOperation({moon, preparedProgram: value.preparedProgram,
-        graph, provider, computeSuffix: segments._1, durableCalls: true,
-        keyedInput: {occurrence, prefix: segments._0, sources: checked(admitted), ledger: value.ledger}});
-      root.bindRun(control, plan);
-      if (empty) {
-        assert.ok(await root.run(), 'the original empty keyed root completes without a Model call');
-      } else {
-        // This fixture intentionally lacks a physical attachment owner. Do
-        // not weaken that refusal to claim approval or byte-custody coverage.
-        await assert.rejects(root.run(), error => error.code === 'MoonBitHostFailure' &&
-          moon.clientProgramInferExecutionContentIssue(error.cause) === 'Role');
-      }
-      assert.deepEqual(requests, [], 'keyed root construction and waiting grant no Model send');
-      assert.equal(gets, empty ? 0 : 1, 'keyed root must borrow, not reacquire, its original lookup');
-      await root.close();
-      assert.equal(root.cleanupPending(), false);
-      root = undefined;
       foreign = await capturedListingForOriginalKeyedProgram({empty, modelTask: task,
         readKeyed: async ({requestWire, consumePage}) => {
           await consumePage([{...JSON.parse(requestWire), content: admittedContent}]);
@@ -877,7 +881,6 @@ test('keyed INFER Source closure requires both original observations and rejects
         segments._0, [], checked(admitted)).$tag, 0,
       'a retained closure cannot reopen a closed lookup');
     } finally {
-      await root?.close();
       if (composedOwner !== undefined) {
         moon.clientProgramCancelInferExecution(composedOwner);
         checked(moon.clientProgramAdvanceInferExecution(composedOwner, 1));
@@ -997,30 +1000,6 @@ test('original keyed lookup supplies bounded SERIALIZE input without recapture o
       [0n, 0n, 0n, 0n]);
   }
 });
-
-function declaredKeyedRunLedger({adapter, preparedSource, keyedAcquisition,
-  preparedProgram, joinContracts, expectedDirectInput}) {
-  const direct = adapter.ledgerCapacity(preparedSource);
-  const keyed = adapter.keyedLedgerCapacity(keyedAcquisition);
-  const coordinates = moon.clientProgramKeyedDirectAcquisitionCoordinates(keyedAcquisition);
-  assert.deepEqual([coordinates._0, coordinates._1, coordinates._2], [0, expectedDirectInput, 0],
-    'the actual Direct root follows the declared source occurrence');
-  const rowBytes = moon.clientProgramKeyedRowCapacityBytes(keyed.capacity);
-  assert.deepEqual([rowBytes._0, rowBytes._1], [4096n, 16384n],
-    'one exact keyed row reserves wire plus page/value/request workspace');
-  const assembly = moon.clientProgramKeyedLookupCapacity(keyedAcquisition, keyed.maxBytes, keyed.maxWork);
-  assert.deepEqual([assembly._0, assembly._1], [3n, 3n],
-    'the declaration bounds occurrences and distinct keys before any rows arrive');
-  assert.ok(assembly._2 > 0n && assembly._2 === assembly._3,
-    'the live ledger reserves the empty assembly before reserving individual responses');
-  const ledger = moon.clientProgramPrepareKeyedCapturedLocalInstalledLedger(preparedProgram,
-    direct.capacity, keyedAcquisition, keyed.capacity,
-    [direct.transferBytes, keyed.transferBytes], [direct.executionBytes, keyed.executionBytes],
-    keyed.maxBytes, keyed.maxWork,
-    joinContracts.registry, joinContracts.values, joinContracts.fragment, joinContracts.ordered);
-  assert.ok(ledger, 'one original Run Ledger is admitted before physical acquisition');
-  return ledger;
-}
 
 function originalKeyedCompiledRun(preparedProgram) {
   const compilation = checked(moon.clientProgramCompileLocalTasks(preparedProgram));
@@ -1446,181 +1425,26 @@ test('complete keyed lookup issues its own logical input and live Source observa
 
 test('actual Host publication plan retains both original keyed Source dependencies', async t => {
   for (const empty of [true, false]) {
-    let gets = 0;
-    const value = await capturedListingForOriginalKeyedProgram({empty, ledgerFor: declaredKeyedRunLedger,
-      readKeyed: async ({requestWire, consumePage}) => {
-        gets++;
-        await consumePage([{...JSON.parse(requestWire), content: admittedContent}]);
-      }});
-    t.after(value.close);
-    const lookup = await openFixtureKeyedLookup(value, {ledger: value.ledger});
-    t.after(lookup.close);
-    const now = () => '2026-10-09T00:00:00.000Z';
-    const authorityScopeCid = token('a');
-    const control = runtimeCore(moon).publicationControl;
-    const acquired = acquiredTaskRunAdmission({moon, control, preparedProgram: value.preparedProgram,
-      authorityScopeCid, namespaceId: 'keyed-publication', now});
-    const sourceEvidenceWire = await value.captured.issueSourceEvidence({authorityScopeCid,
-      effectiveDataPolicyCid: value.captured.checkedSource.sourceDataPolicyCid});
-    const keyedObservation = await lookup.issueObservation({authorityScopeCid, observedAt: now()});
-    const options = {moon, control, acquired, preparedProgram: value.preparedProgram,
-      captured: value.captured, sourceEvidence: control.admitRunEvidence('source_evidence',
-        sourceEvidenceWire, {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 100}),
-      keyedObservation, authorityScopeCid,
-      effectiveDataPolicyCid: moon.clientProgramPublicationDataPolicyCid(value.preparedProgram),
-      captureStartedAt: now(), captureCompletedAt: '2026-10-09T00:00:01.000Z',
-      namespaceId: 'keyed-publication', storeAuthorityCid: token('d'), now};
-    const plan = acquiredKeyedTaskPublicationPlan(options);
-    assert.equal(plan.admission, acquired.admission, 'the admission owner is reused, not reconstructed');
-    assert.equal(plan.runDefinition, acquired.runDefinition);
-    const rightRows = empty ? [] : [{resource: resource('d'), version: 'v1', content: admittedContent}];
-    const leftRows = empty ? [] : [{name: 'invoice.pdf', resource: resource('d'), version: 'v1'}];
-    const expectedDependencies = [...new Set([leftRows, rightRows].map(rows =>
-      cid({sort: 'relation', value: rows})))];
-    assert.deepEqual(plan.results[0].evidenceContext.inputRelationCids, expectedDependencies,
-      'independent logical Relation preimages cover both Sources, including empty content');
-    const sourceCids = [sourceEvidenceWire, keyedObservation.sourceEvidenceWire].map(wire =>
-      JSON.parse(wire).source_evidence_cid);
-    assert.deepEqual(plan.receiptEvidence.sourceEvidence.map(evidence => evidence.identity), sourceCids);
-    const observation = JSON.parse(plan.observation.wire);
-    assert.deepEqual(observation.source_evidence_cids, sourceCids);
-    assert.deepEqual(observation.captured_input_artifact_cids, [],
-      'physical Source capture is not relabeled as a replayable captured input Artifact');
-    assert.equal(observation.data_policy_cid, options.effectiveDataPolicyCid);
-    assert.equal(plan.results[0].evidenceContext.effectiveDataPolicyCid, options.effectiveDataPolicyCid);
-    assert.equal(plan.results[0].evidenceContext.scopeCid, acquired.runDefinition.identity);
-    assert.equal(plan.request.publicationTargetCid, token('d'));
-    assert.ok(plan.results[0].transformation, 'the original compiled Result transformation is retained');
-    assert.throws(() => acquiredTaskPublicationPlan(options),
-      error => error.code === 'RunHostTaskInvocationRejected',
-      'one Direct prefix cannot publish a keyed Run as complete');
-    for (const replacement of [
-      {sourceEvidence: {...options.sourceEvidence}},
-      {sourceEvidence: control.admitRunEvidence('source_evidence', keyedObservation.sourceEvidenceWire,
-        {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 100})},
-      {effectiveDataPolicyCid: token('e')},
-      {authorityScopeCid: token('e')},
-      {acquired: {...acquired, compiled: {...acquired.compiled}}},
-    ]) {
-      // Empty logical inputs can coincide, but the full Source-specific
-      // logical wire still differs by schema and Source contract.
-      assert.throws(() => acquiredKeyedTaskPublicationPlan({...options, ...replacement}));
-    }
-    await lookup.close();
-    assert.throws(() => acquiredKeyedTaskPublicationPlan(options), /InvalidAcquiredTaskPublication/,
-      'retaining a plan input wire does not restore closed physical custody');
-    assert.equal(gets, empty ? 0 : 1, 'plan issuance and failed substitution cannot re-fetch content');
+    await verifyPublicKeyedContent(t, {entrance: 'Local', retainedRelationOutput: true,
+      empty, emptySelector: empty, verifySources: true});
   }
 });
 
 test('actual keyed Host executes and commits ordinary Named Result publication', async t => {
-  const scratch = await createOwnedScratch({
-    parent: new URL('../../_build/', import.meta.url).pathname,
-    prefix: 'keyed-publication-', label: 'keyed Host publication diagnostic'});
-  const now = () => '2026-10-09T00:00:00.000Z';
-  const control = runtimeCore(moon).publicationControl;
-  const authorityScopeCid = token('a');
-  const storeAuthorityCid = token('d');
-  const store = await openLocalPublicationStore({directory: scratch.path,
-    storeAuthorityCid, capacityBytes: 512 * 1024 * 1024,
-    // Six independent publications each reserve nineteen bounded objects.
-    maxObjectBytes: 10 * 1024 * 1024, maxObjects: 200,
-    maxContractNodes: 10000, maxContractDepth: 64}, control);
-  t.after(() => store.close());
-  for (const {empty, reverseSourceInputs, sourceFormat = 'json'} of [
-    {empty: true, reverseSourceInputs: false},
-    {empty: false, reverseSourceInputs: false},
-    {empty: true, reverseSourceInputs: true},
-    {empty: false, reverseSourceInputs: true},
-    {empty: false, reverseSourceInputs: false, sourceFormat: 'aql-text'},
-    {empty: false, reverseSourceInputs: false, sourceFormat: 'sql'},
-  ]) {
-    const requests = [];
-    const value = await capturedListingForOriginalKeyedProgram({empty, reverseSourceInputs, sourceFormat,
-      ledgerFor: declaredKeyedRunLedger,
-      readKeyed: async ({requestWire, consumePage}) => {
-        const request = JSON.parse(requestWire);
-        requests.push(request);
-        await consumePage([{...request, content: admittedContent}]);
-      }});
-    t.after(value.close);
-    const ledger = value.ledger;
-    const lookup = await openFixtureKeyedLookup(value, {ledger});
-    t.after(lookup.close);
-    const acquired = acquiredTaskRunAdmission({moon, control,
-      preparedProgram: value.preparedProgram, authorityScopeCid,
-      namespaceId: 'keyed-publication', now});
-    const plan = acquiredKeyedTaskPublicationPlan({moon, control, acquired,
-      preparedProgram: value.preparedProgram, captured: value.captured,
-      sourceEvidence: control.admitRunEvidence('source_evidence',
-        await value.captured.issueSourceEvidence({authorityScopeCid,
-          effectiveDataPolicyCid: value.captured.checkedSource.sourceDataPolicyCid}),
-        {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 100}),
-      keyedObservation: await lookup.issueObservation({authorityScopeCid, observedAt: now()}),
-      authorityScopeCid, effectiveDataPolicyCid:
-        moon.clientProgramPublicationDataPolicyCid(value.preparedProgram),
-      captureStartedAt: now(), captureCompletedAt: '2026-10-09T00:00:01.000Z',
-      namespaceId: 'keyed-publication', storeAuthorityCid, now});
-    const host = await lookup.openHost({...value.joinContracts, retainedRelationOutput: true});
-    let execution;
-    t.after(async () => { if (execution !== undefined) await execution.close(); });
-    const configuration = installLocalRetainedStore((_key, bytes, frame) =>
-      createLocalRetainedStore({parentDirectory: scratch.path,
-        capacityBytes: bytes, maxFrameBytes: frame, maxEntries: 1}));
-    const published = await runPublishedCapturedStrategy(host, {store, plan}, {local: configuration},
-      undefined, undefined, retained => { execution = retained; }).catch(error => {
-      assert.fail(inspect({sourceFormat, code: error.code, cause: error.cause,
-        failure: execution?.failure, status: execution?.status,
-        completed: execution?.completed}, {depth: 10, maxStringLength: 2000}));
-    });
-    assert.equal(published.status, 'published');
-    assert.equal(published.execution, execution);
-    assert.equal(execution.status, 'host-tasks-completed', execution.failure?.stack);
-    assert.equal(published.publication.publication.state, 'succeeded');
-    assert.deepEqual(execution.completed.map(result => result.task),
-      sourceFormat === 'sql' ? [1, 2, 3] : [1],
-      'SQL retains its post-JOIN filter and final projection as separate checked tasks');
-    const evidence = published.publication.evidence;
-    assert.equal(evidence.definitions.length, 1);
-    const result = published.publication.results[0];
-    const expectedRows = empty ? [] : [{name: 'invoice.pdf', content: admittedContent}];
-    assert.equal(JSON.parse(result.publication.durableBinding.wire).logical_result_cid,
-      cid({sort: 'relation', value: expectedRows}));
-    // Read through the committed Store boundary, not a completed task's live
-    // output or an uncommitted prepared payload.
-    const key = {namespaceId: 'keyed-publication', runDefinitionCid: plan.runDefinition.identity,
-      authorityScopeCid};
-    const chunks = [];
-    const metadata = await store.consumeCommittedResult(key, evidence.definitions[0].identity,
-      () => true, bytes => chunks.push(Buffer.from(bytes)));
-    assert.equal(metadata.rowCount, expectedRows.length);
-    assert.deepEqual(metadata.resultFields, ['name', 'content']);
-    assert.equal(metadata.logicalResultCid, cid({sort: 'relation', value: expectedRows}));
-    assert.equal(Buffer.concat(chunks).toString('utf8'), canonical(expectedRows),
-      'committed payload bytes match the independent ordered-row fixture');
-    await published.close();
-    assert.equal(published.cleanupPending(), false);
-    assert.equal(moon.clientProgramKeyedLeftReadRows(value.left), empty ? 0 : 1,
-      'Compute cleanup does not close borrowed acquisition custody');
-    await lookup.close();
-    await value.close();
-    const retainedChunks = [];
-    const reread = await store.consumeCommittedResult(key, evidence.definitions[0].identity,
-      () => true, bytes => retainedChunks.push(Buffer.from(bytes)));
-    assert.equal(reread.logicalResultCid, metadata.logicalResultCid,
-      'ordinary Named Result retention outlives temporary acquisition/Compute cleanup');
-    assert.equal(Buffer.concat(retainedChunks).toString('utf8'), canonical(expectedRows));
-    assert.equal(requests.length, empty ? 0 : 1);
-    assert.deepEqual(ledgerUsageFieldsFor(moon.clientProgramMultiCapturedLedgerUsage(ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]),
-      [0n, 0n, 0n, 0n]);
+  for (const empty of [true, false]) {
+    await verifyPublicKeyedContent(t, {entrance: 'Local', retainedRelationOutput: true,
+      empty, emptySelector: empty, verifyColdResult: true});
   }
-  await store.close();
-  scratch.passed();
 });
 
 test('installed dispatch owns original keyed acquisition through committed Store cleanup', async t => {
+  await verifyPublicKeyedContent(t, {entrance: 'Local', retainedRelationOutput: true,
+    empty: true, emptySelector: true, verifyDispatch: true});
+  await verifyPublicKeyedContent(t, {entrance: 'Local', retainedRelationOutput: true,
+    verifyDispatch: true});
+
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
-    prefix: 'keyed-dispatch-', label: 'installed keyed dispatch diagnostic'});
+    prefix: 'keyed-dispatch-', label: 'missing keyed Checkpoint preparation'});
   const now = () => '2026-10-09T00:00:00.000Z';
   const control = runtimeCore(moon).publicationControl;
   const authorityScopeCid = token('a'), storeAuthorityCid = token('d');
@@ -1630,101 +1454,37 @@ test('installed dispatch owns original keyed acquisition through committed Store
     maxObjectBytes: 10 * 1024 * 1024, maxObjects: 200,
     maxContractNodes: 10000, maxContractDepth: 64}, control);
   t.after(() => store.close());
-  for (const [index, {empty, reverseSourceInputs, missingCheckpointInventory = false,
-    sourceFormat = 'json'}] of [
-    {empty: true, reverseSourceInputs: false},
-    {empty: false, reverseSourceInputs: false},
-    {empty: false, reverseSourceInputs: true},
-    {empty: false, reverseSourceInputs: false, missingCheckpointInventory: true},
-    {empty: false, reverseSourceInputs: false, sourceFormat: 'aql-text'},
-    {empty: false, reverseSourceInputs: false, sourceFormat: 'sql'},
-  ].entries()) {
-    let gets = 0, claims = 0;
-    const value = await capturedListingForOriginalKeyedProgram({empty, reverseSourceInputs, sourceFormat,
-      deferCapture: true, readKeyed: async ({requestWire, consumePage}) => {
-        gets++;
-        await consumePage([{...JSON.parse(requestWire), content: admittedContent}]);
-      }});
-    const plan = acquiredTaskRunAdmission({moon, control, preparedProgram: value.preparedProgram,
-      authorityScopeCid, namespaceId, requestId: `keyed-dispatch-${index}`, now});
-    const ref = {namespaceId, authorityScopeCid, runDefinitionCid: plan.runDefinition.identity};
-    const events = [];
-    const stops = [];
-    let physicalCloseConfirmed = false;
-    // The actual dispatch/acquisition/Compute/Store owners run here. This
-    // journal fixture supplies one admitted claim, not public Client admission
-    // or durable restart evidence.
-    let publicationFailure;
-    const owner = installNodeClientDispatchOwner({moon, control, store,
-      runPublished: async (...args) => {
-        try { return await runPublishedCapturedStrategy(...args); }
-        catch (error) { publicationFailure = error; throw error; }
-      },
-      journal: {reservePhysicalStart() {
-        assert.equal(value.listingRequests(), 0);
-        assert.equal(gets, 0, 'all declaration-derived capacity precedes provider I/O');
-        claims++;
-        return true;
-      }, lookupRunDefinition: () => ({runDefinition: plan.runDefinition, revision: 1,
-        cancellationRequested: false, physicalCloseConfirmed}),
+  const value = await capturedListingForOriginalKeyedProgram({deferCapture: true,
+    readKeyed() { assert.fail('missing approval inventory cannot read keyed Content'); }});
+  t.after(() => value.adapter.close());
+  const requestId = 'keyed-dispatch-without-approval';
+  const plan = acquiredTaskRunAdmission({moon, control, preparedProgram: value.preparedProgram,
+    authorityScopeCid, namespaceId, requestId, now});
+  const ref = {namespaceId, authorityScopeCid, runDefinitionCid: plan.runDefinition.identity};
+  const events = [];
+  const owner = installNodeClientDispatchOwner({moon, control, store,
+    journal: {reservePhysicalStart() { assert.fail('missing approval inventory cannot reserve a start'); },
+      lookupRunDefinition: () => ({runDefinition: plan.runDefinition, revision: 1,
+        cancellationRequested: false, physicalCloseConfirmed: false}),
       lookupReconciliationState: () => undefined,
-      markPhysicalClose(_ref, outcome) { physicalCloseConfirmed = true; stops.push(outcome); },
-      markPreDispatchFailure() {
-        assert.equal(missingCheckpointInventory, true,
-          'a complete valid keyed dispatch must reserve its physical start');
-      }},
-      startRun: async () => ({kind: 'reserved', ref}), hostConnection: () => true,
-      planFor: () => plan, sourceProfile: value.adapter, ...value.joinContracts,
-      prepareAcquisition: (preparedProgram, sourceAccess, occurrence) => value.adapter.prepare({
-        preparedProgram, sourceAccess, occurrence, ...value.joinContracts}),
-      observed: (event, detail) => events.push({event, detail}),
-      ...(missingCheckpointInventory ? {checkpoints: {
-        heldOrigin: () => false,
-        releaseAcquisition() {},
-      }} : {}),
-      namespaceId, authorityScopeCid, storeAuthorityCid, now, retainedRelationOutput: true});
-    t.after(owner.drain);
-    const held = {plan, preparedSource: value.preparedSource,
-      preparedSourceAccess: value.adapter.sourceAccess};
-    assert.equal(await owner.start({preparedProgram: value.preparedProgram, requestId: `keyed-dispatch-${index}`,
-      principalId: 'fixture', connection: {}}, {}, {ref, runDefinition: plan.runDefinition}, held),
-    missingCheckpointInventory ? 'not_started' : 'started');
-    await owner.drain().catch(error => assert.fail(inspect(error,
-      {depth: 6, maxArrayLength: 8, maxStringLength: 500})));
-    const committed = await store.confirmCommittedIndex(ref);
-    if (missingCheckpointInventory) {
-      assert.equal(committed, undefined);
-      assert.equal(claims, 0);
-      assert.equal(gets, 0);
-      assert.equal(value.listingRequests(), 0);
-      assert.deepEqual(stops, []);
-      assert.equal(events.find(event => event.event === 'dispatch_failed')?.detail.code,
-        'InstalledKeyedSourceAdmissionInventoryUnavailable');
-      continue;
-    }
-    assert.ok(committed, inspect({sourceFormat, failure: publicationFailure?.execution?.failure,
-      code: publicationFailure?.code,
-      events: events.filter(event => event.event === 'dispatch_failed')}, {depth: 10}));
-    assert.equal(committed.durable_result_binding_cids.length, 1);
-    const binding = await store.readJsonObject(committed.durable_result_binding_cids[0],
-      'durable_result_binding');
-    const chunks = [];
-    const metadata = await store.consumeCommittedResult(ref, binding.result_definition_cid,
-      () => true, bytes => chunks.push(Buffer.from(bytes)));
-    const expected = empty ? [] : [{name: 'invoice.pdf', content: admittedContent}];
-    assert.equal(Buffer.concat(chunks).toString('utf8'), canonical(expected));
-    assert.equal(metadata.logicalResultCid, cid({sort: 'relation', value: expected}));
-    assert.equal(claims, 1);
-    assert.equal(value.listingRequests(), empty ? 0 : 1);
-    assert.equal(gets, empty ? 0 : 1);
-    assert.deepEqual(stops, [null]);
-    const cleanup = events.find(event => event.event === 'dispatch_cleanup_completed');
-    assert.ok(cleanup);
-    for (const quantity of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes', 'reservedExecutionBytes']) {
-      assert.equal(cleanup.detail.resourceUsage[quantity], '0', quantity);
-    }
-  }
-  await store.close();
+      markPhysicalClose() { assert.fail('source work has not started'); },
+      markPreDispatchFailure() {}},
+    startRun: async () => ({kind: 'reserved', ref}), hostConnection: () => true,
+    planFor: () => plan, sourceProfile: value.adapter, ...value.joinContracts,
+    prepareAcquisition: (preparedProgram, sourceAccess, occurrence) => value.adapter.prepare({
+      preparedProgram, sourceAccess, occurrence, ...value.joinContracts}),
+    observed: (event, detail) => events.push({event, detail}),
+    checkpoints: {heldOrigin: () => false, releaseAcquisition() {}},
+    namespaceId, authorityScopeCid, storeAuthorityCid, now, retainedRelationOutput: true});
+  t.after(owner.drain);
+  const held = {plan, preparedSource: value.preparedSource, preparedSourceAccess: value.adapter.sourceAccess};
+  assert.equal(await owner.start({preparedProgram: value.preparedProgram, requestId,
+    principalId: 'fixture', connection: {}}, {}, {ref, runDefinition: plan.runDefinition}, held), 'not_started');
+  await owner.drain();
+  assert.equal(await store.confirmCommittedIndex(ref), undefined);
+  assert.equal(value.listingRequests(), 0);
+  assert.equal(events.find(event => event.event === 'dispatch_failed')?.detail.code,
+    'InstalledKeyedSourceAdmissionInventoryUnavailable');
   scratch.passed();
 });
 
@@ -1938,6 +1698,18 @@ for (const {empty, cancel} of serializing ? [{empty: false, cancel: false},
 for (const publicUnknownSource of entrance === 'Local' && !retainedRelationOutput && byteBacked && !serializing
   ? [false, true] : [false]) {
 test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'managed'} ${serializing ? `SERIALIZE ${empty ? 'empty ' : cancel ? 'cancelled ' : ''}` : ''}${byteBacked ? 'byte-backed capture' : 'envelope fixture'} retains the complete keyed inventory and original JOIN custody${publicUnknownSource ? ' without numeric row facts' : ''}`, async t => {
+  await verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, byteBacked, serializing, empty, cancel, publicUnknownSource});
+});
+}
+}
+}
+}
+}
+}
+
+async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, byteBacked = false,
+  serializing = false, empty = false, emptySelector = false, cancel = false, publicUnknownSource = false,
+  verifyDispatch = false, verifyColdResult = false, verifySources = false}) {
   const formats = [
     {format: 'json', reverseSourceInputs: false},
     {format: 'json', reverseSourceInputs: true},
@@ -1946,7 +1718,7 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
   ];
   // Text JOIN must capture real Store-backed bytes, not only admit an opaque
   // envelope. Generated text SERIALIZE is a separate composed boundary below.
-  for (const {format, reverseSourceInputs} of serializing || publicUnknownSource ? formats.slice(0, 1) : formats) {
+  for (const {format, reverseSourceInputs} of serializing || publicUnknownSource || emptySelector || verifySources ? formats.slice(0, 1) : formats) {
     const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
       prefix: 'keyed-public-', label: `public keyed ${entrance} Client`});
     const account = canonical({version: 'actql-execution-account-config/0.1',
@@ -2047,7 +1819,7 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
       reverseSourceInputs, hostConstructed: true, sourceAccountConfiguration: account,
       onReadFailure: error => { captureError = error; },
       serialize: serializing, publicUnknownSource,
-      ...(empty ? {allFiles: true, listingItems: []} : {}),
+      ...(empty ? {allFiles: !emptySelector, empty: emptySelector, listingItems: []} : {}),
       ...(format === 'json' ? {} : {allFiles: true,
         listingItems: [item('d', 'invoice.pdf', 'v1'), item('f', 'skip.pdf', 'v2')]}),
       captureContent, contentValidator: byteBacked ? wire => issuedWires.has(wire) : undefined,
@@ -2218,7 +1990,7 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
         {code: 'ENOENT'});
     } else {
     if (!serializing) {
-      assert.deepEqual(resultRows, [{name: 'invoice.pdf', content: expectedContent}]);
+      assert.deepEqual(resultRows, empty ? [] : [{name: 'invoice.pdf', content: expectedContent}]);
     } else {
       assert.equal(resultRows.length, 1);
       assert.equal(resultRows[0].name, 'captured.jsonl');
@@ -2231,7 +2003,7 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
         expectedCid.slice('sha256:'.length))), expectedBytes);
     }
     }
-    assert.equal(value.listingRequests(), 1);
+    assert.equal(value.listingRequests(), emptySelector ? 0 : 1);
     const expectedGets = empty ? 0 : format === 'sql' ? 2 : 1;
     assert.equal(gets, expectedGets,
       'Pipe filters before content acquisition; SQL WHERE remains after the JOIN');
@@ -2241,7 +2013,82 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
     if (!cancel) assert.deepEqual(await (await client.attach(lookup.admission.ref)).result(resultName).all(),
       resultRows);
     assert.equal(gets, expectedGets, 'attach never starts the original keyed acquisition again');
+    const description = verifyDispatch || verifyColdResult || verifySources
+      ? await execution.result(resultName).describe() : undefined;
     await close();
+    if (verifyDispatch) {
+      const starts = events.filter(({event}) => event === 'physical_start_reserved');
+      assert.equal(starts.length, 1);
+      assert.ok(events.indexOf(starts[0]) < events.findIndex(({event}) => event === 'acquisition_started'),
+        'the original claim precedes Source I/O');
+      const cleanups = events.filter(({event}) => event === 'dispatch_cleanup_completed');
+      assert.equal(cleanups.length, 1);
+      for (const quantity of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes', 'reservedExecutionBytes']) {
+        assert.equal(cleanups[0].detail.resourceUsage[quantity], '0', quantity);
+      }
+    }
+    if (description !== undefined) {
+      const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
+      try {
+        const published = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'committed_result'").all();
+        assert.equal(published.length, 1);
+        const [, , name, , , artifactCid, logicalCid, , , , , , materialCid] =
+          JSON.parse(Buffer.from(published[0].body).toString('utf8'));
+        assert.equal(name, resultName);
+        assert.equal(artifactCid, description.resultArtifactCid);
+        assert.equal(logicalCid, cid({sort: 'relation', value: resultRows}));
+        if (verifyColdResult) {
+          assert.deepEqual(await readFile(join(installation.directory, 'results',
+            `payload-${materialCid.slice('sha256:'.length)}`)), Buffer.from(canonical(resultRows)));
+        }
+        if (verifySources) {
+          const readContract = version => {
+            const rows = journal.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records " +
+              "WHERE namespace = 'publication_contract' AND json_extract(CAST(body AS TEXT), '$.version') = ?")
+              .all(version);
+            assert.equal(rows.length, 1, version);
+            return JSON.parse(rows[0].wire);
+          };
+          const receipt = readContract('actql-run-receipt/0.1');
+          const artifact = readContract('actql-result-artifact/0.1');
+          const derivation = readContract('actql-acquisition-derivation-evidence/0.1');
+          const left = empty ? [] : [{name: 'invoice.pdf', resource: resource('d'), version: 'v1'}];
+          const right = empty ? [] : [{resource: resource('d'), version: 'v1', content: admittedContent}];
+          assert.deepEqual([...derivation.input_relation_cids].sort(),
+            [...new Set([left, right].map(rows => cid({sort: 'relation', value: rows})))].sort());
+          assert.deepEqual(receipt.source_evidence.map(evidence => evidence.source_ref),
+            ['docs.listing', 'docs.contents'].map(name => queryAliases.find(view => view.name === name).sourceRef));
+          const evidenceCids = receipt.source_evidence.map(evidence => evidence.source_evidence_cid);
+          assert.equal(new Set(evidenceCids).size, 2);
+          assert.deepEqual(receipt.source_evidence_cids, evidenceCids);
+          assert.deepEqual(receipt.observation_set.source_evidence_cids, evidenceCids);
+          assert.deepEqual(receipt.observation_set.captured_input_artifact_cids, []);
+          assert.equal(derivation.scope_cid, execution.ref.runDefinitionCid);
+          assert.equal(derivation.authority_scope_cid, execution.ref.authorityScopeCid);
+          assert.equal(derivation.effective_data_policy_cid, receipt.observation_set.data_policy_cid);
+          assert.equal(artifact.result_artifact_cid, artifactCid);
+          assert.ok(artifact.provenance_evidence_cids.includes(derivation.self_cid));
+        }
+      } finally { journal.close(); }
+    }
+    if (verifyColdResult) {
+      const cold = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
+      try {
+        const retained = await cold.attach(execution.ref);
+        const coldState = await retained.status();
+        assert.deepEqual(retained.ref, execution.ref);
+        assert.equal(coldState.run_id, state.run_id);
+        assert.equal(coldState.status, 'succeeded');
+        assert.equal(coldState.revision, state.revision);
+        assert.deepEqual(coldState.control, state.control);
+        assert.deepEqual(coldState.next_action, state.next_action);
+        assert.equal(coldState.result_availability[resultName].state, 'available');
+        assert.deepEqual(await retained.result(resultName).describe(), description);
+        assert.deepEqual(await retained.result(resultName).all(), resultRows);
+        assert.equal(value.listingRequests(), emptySelector ? 0 : 1);
+        assert.equal(gets, expectedGets, 'reopen never reacquires the original Sources');
+      } finally { await cold.close(); }
+    }
     if (serializing) {
       const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'),
         {readOnly: true});
@@ -2273,12 +2120,6 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
     }
     scratch.passed();
   }
-});
-}
-}
-}
-}
-}
 }
 
 test('installed keyed dispatch retains left custody while unknown child cleanup is pending', async t => {
@@ -2301,63 +2142,57 @@ test('installed keyed dispatch retains left custody while unknown child cleanup 
   const plan = acquiredTaskRunAdmission({moon, control, preparedProgram: value.preparedProgram,
     authorityScopeCid, namespaceId, now});
   const ref = {namespaceId, authorityScopeCid, runDefinitionCid: plan.runDefinition.identity};
-  let captured, closed = false, directCloses = 0;
+  let captured, directCloses = 0;
   const adapter = {...value.adapter, async openCapture(options) {
     captured = await value.adapter.openCapture(options);
     return {...captured, async close() { directCloses++; await captured.close(); }};
   }};
-  const events = [], stops = [];
-  const owner = installNodeClientDispatchOwner({moon, control,
-    store: {confirmCommittedIndex: async () => undefined},
-    journal: {reservePhysicalStart: () => true,
-      lookupRunDefinition: () => ({runDefinition: plan.runDefinition, revision: 1,
-        cancellationRequested: false, physicalCloseConfirmed: closed}),
-      lookupReconciliationState: () => undefined,
-      markPhysicalClose(_ref, outcome) { closed = true; stops.push(outcome); },
-      markPreDispatchFailure() { assert.fail('valid capacity is admitted'); }},
-    startRun: async () => ({kind: 'reserved', ref}), hostConnection: () => true,
-    planFor: () => plan, sourceProfile: adapter, ...value.joinContracts,
-    prepareAcquisition: (preparedProgram, sourceAccess, occurrence) => adapter.prepare({
-      preparedProgram, sourceAccess, occurrence, ...value.joinContracts}),
-    runPublished() { assert.fail('incomplete keyed response cannot dispatch Compute or publish'); },
-    observed: (event, detail) => events.push({event, detail}),
-    namespaceId, authorityScopeCid, storeAuthorityCid, now, retainedRelationOutput: true});
-  t.after(async () => { stopped = true; await owner.drain(); });
-  const submission = {preparedProgram: value.preparedProgram, principalId: 'fixture', connection: {},
-    requestId: 'keyed-stop'};
-  const held = {plan, preparedSource: value.preparedSource, preparedSourceAccess: adapter.sourceAccess};
-  const accepted = {ref, runDefinition: plan.runDefinition};
-  assert.equal(await owner.start(submission, {}, accepted, held), 'started');
-  await owner.operation(ref);
-  await assert.rejects(owner.drain(), error => {
-    assert.equal(error.code, 'ClientDispatchCleanupPending');
-    assert.equal(error.failures[0].primary.outcome, 'unknown');
-    return true;
+  const events = [];
+  const ledger = checked(moon.clientProgramAcquisitionLedger(
+    8, 8, 8000000n, 64000000n, 64000000n, 100000));
+  const entry = {ref, abort: new AbortController()};
+  const acquire = createClientDispatchKeyedAcquisition({moon, control,
+    capturedContentStore() { assert.fail('this lookup does not capture Content bytes'); },
+    ...value.joinContracts, step: (event, detail) => events.push([event, detail.kind]),
+    resourceUsage: value => ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value)),
+    now, authorityScopeCid, namespaceId, storeAuthorityCid, retainedRelationOutput: true});
+  t.after(async () => {
+    stopped = true;
+    await entry.sourceCapture?.close();
+    await value.adapter.close();
   });
+  await assert.rejects(acquire(entry, value.preparedProgram, {directAdapter: adapter,
+    keyedAdapter: value.adapter, preparedSource: value.preparedSource,
+    directOccurrence: value.occurrence, directAccess: value.adapter.sourceAccess,
+    keyedAccess: value.adapter.sourceAccess, preparedKeyed: await prepareOriginalKeyedLookupRead(value),
+    acquisition: value.acquisition, capacity: value.adapter.keyedLedgerCapacity(value.acquisition),
+    ledger, capturedContent: false}, plan, 'fixture'),
+  error => error.code === 'MoonBitHostFailure' && error.outcome === 'unknown');
+  assert.deepEqual(events, [['acquisition_started', 'direct'], ['acquisition_completed', 'direct'],
+    ['acquisition_started', 'keyed']], 'incomplete acquisition cannot hand off to Compute');
+  assert.equal(entry.pendingSetup, undefined);
   assert.equal(gets, 2);
+  await assert.rejects(entry.sourceCapture.close(), {message: 'ClientSourceCleanupPending'});
   assert.equal(directCloses, 0, 'the left capture remains borrowed by unresolved lookup cleanup');
   const left = checked(moon.clientProgramKeyedCaptureLeftRead(value.acquisition, captured.capture.source()));
   assert.equal(moon.clientProgramKeyedLeftReadRows(left), 2);
-  assert.deepEqual(stops, [], 'unknown stop cannot become a terminal observation');
-  assert.equal(await owner.start(submission, {}, accepted, held), 'not_started');
   stopped = true;
-  await owner.drain();
+  await entry.sourceCapture.close();
   assert.equal(directCloses, 1);
   assert.equal(gets, 2, 'cleanup never repeats content I/O');
-  assert.deepEqual(stops, ['failed']);
   const cleanups = physicalCleanups;
-  await owner.drain();
+  await entry.sourceCapture.close();
   assert.equal(physicalCleanups, cleanups);
   assert.equal(directCloses, 1, 'successfully reclaimed children close once');
-  const cleanup = events.find(event => event.event === 'dispatch_cleanup_completed');
-  assert.ok(cleanup);
+  const usage = ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(ledger));
   for (const quantity of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes', 'reservedExecutionBytes']) {
-    assert.equal(cleanup.detail.resourceUsage[quantity], '0', quantity);
+    assert.equal(usage[quantity], 0n, quantity);
   }
 });
 
-test('keyed Host preflight distinguishes absent keyed input, original owner and unsupported inventory', async () => {
+test('keyed Host preflight distinguishes absent keyed input, original owner and unsupported inventory', async t => {
   const value = await capturedListingForOriginalKeyedProgram({deferCapture: true});
+  t.after(() => value.adapter.close());
   const acquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(value.preparedProgram));
   assert.ok(acquisition);
   assert.deepEqual(moon.clientProgramKeyedAcquisitionCoordinates(acquisition),
@@ -2372,15 +2207,32 @@ test('keyed Host preflight distinguishes absent keyed input, original owner and 
     moon.clientProgramPreparationReady(pure))), undefined);
   const direct = value.adapter.ledgerCapacity(value.preparedSource);
   const capacity = value.adapter.keyedLedgerCapacity(acquisition);
+  const rowBytes = moon.clientProgramKeyedRowCapacityBytes(capacity.capacity);
+  assert.deepEqual([rowBytes._0, rowBytes._1], [4096n, 16384n],
+    'the exact keyed row reserves wire plus page/value/request workspace');
+  const assembly = moon.clientProgramKeyedLookupCapacity(acquisition, capacity.maxBytes, capacity.maxWork);
+  assert.deepEqual([assembly._0, assembly._1], [3n, 3n],
+    'the checked declaration bounds occurrences before observing rows');
+  assert.ok(assembly._2 > 0n && assembly._2 === assembly._3);
   const foreign = checked(moon.clientProgramSelectSingleKeyedAcquisition(
     listingContentProgram({capturePrefix: true}).preparedProgram));
+  const requestIdentity = moon.clientProgramRequestIdentity(value.preparedProgram,
+    token('a'), 'fixture-keyed-preflight', moon.clientProgramSourceFreeInputIntentCid());
+  const prepare = keyedAcquisition => value.adapter.prepareKeyed({preparedProgram: value.preparedProgram,
+    keyedAcquisition, requestIdentity});
+  const selected = await prepare(acquisition);
+  assert.equal(selected.prepared.readTuple.resource, 'contents');
+  assert.equal(selected.prepared.checkedSource.programCid, moon.clientRequestProgramCid(requestIdentity));
+  await assert.rejects(prepare(foreign), {code: 'InstalledSourceProgramMismatch'},
+    'the current preparation distinguishes the original checked owner from equivalent wire');
   const {registry, values, fragment, ordered} = value.joinContracts;
   const ledger = (keyed, transfers = [direct.transferBytes, capacity.transferBytes]) =>
     moon.clientProgramPrepareKeyedCapturedLocalInstalledLedger(value.preparedProgram,
       direct.capacity, keyed, capacity.capacity, transfers,
       [direct.executionBytes, capacity.executionBytes], capacity.maxBytes, capacity.maxWork,
       registry, values, fragment, ordered);
-  assert.ok(ledger(acquisition));
+  assert.equal(ledger(acquisition), undefined,
+    'the separate full-run estimate does not fit the existing Local execution budget');
   assert.equal(ledger(foreign), undefined, 'equivalent wire is not the original checked owner');
   assert.equal(ledger(acquisition, [-1n, 0n]), undefined);
   assert.equal(ledger(acquisition, [9223372036854775807n, 9223372036854775807n]), undefined);

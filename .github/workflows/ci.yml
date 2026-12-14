@@ -1059,7 +1059,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: |
           node scripts/local-checks.mjs test node -- adapters/host-node/generated-content-write.test.mjs
-          node scripts/local-checks.mjs test node -- --test-name-pattern '^captured Content inventory restores every original holding' adapters/host-node/installed-file-content-declaration.test.mjs
+          node scripts/local-checks.mjs test node -- adapters/host-node/installed-file-content-declaration.test.mjs
           node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-command-public.test.mjs
           node scripts/local-checks.mjs test node -- --test-name-pattern '^public (Local|HTTPS) Content COMMAND recovers approval in a different process' adapters/host-node/installed-content-command-restart.test.mjs
       - name: Test owner-bound private evidence key initialization
