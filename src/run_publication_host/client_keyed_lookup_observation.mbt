@@ -33,17 +33,9 @@ pub fn issue_client_keyed_lookup_observation(
       ),
     )
   } else {
-    // Finishing the lookup already checked the ordered rows against its byte
-    // limit. The logical CID adds a fixed envelope to those very same rows.
-    let envelope_bytes = "{\"sort\":\"relation\",\"value\":}".length()
-    let logical_bytes = Int32::min(
-        lookup.max_bytes,
-        2147483647 - envelope_bytes,
-      ) +
-      envelope_bytes
     let logical = match
       @execution.identify_captured_relation(rows, {
-        max_bytes: logical_bytes,
+        max_bytes: lookup.max_bytes,
         max_nodes: lookup.max_work,
         max_columns: lookup.max_work,
         max_order_work: lookup.max_work,
