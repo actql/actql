@@ -71,6 +71,16 @@ object registry, owner, ledger, stored callback or persistent reference to an
 observed buffer. Logging allocates observation strings; no heap peak is measured
 or claimed. Original sources are restored byte-for-byte in `finally`.
 
+The numeric sort cache keeps the existing two index buffers funded, with a
+separate allowance of four fixed slots, one entry per input row and one key
+slot per row and sort term. It uses the original sort when the remaining
+structural workspace cannot fund the cache. The same task's workspace accounts
+for the additional slots before constructing the cache. The child cleanup
+clears the cache and releases its allowance; the parent transfers only the
+surviving index run. The Lean model checks the structural count. The MoonBit
+tests exercise the actual workspace debit, a one-slot shortage, a physical
+budget refusal and return on success or cancellation.
+
 Workspace release means releasing an entry reservation or transferring it to
 output ownership. Clearing a field means dropping that reference. Neither means
 GC/deallocation. Accepted output and upstream anchors can survive successful

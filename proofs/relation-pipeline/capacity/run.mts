@@ -104,7 +104,7 @@ if (supportPart) {
     ['proofs/relation-pipeline/capacity/backing/check.mjs', ['6 array backing model propositions checked',
       '4 restricted Map model propositions checked', '3 conditional native Map extent propositions checked',
       '3 selected native Array extent propositions checked']],
-    ['proofs/relation-pipeline/capacity/check.mjs', ['8 structural model propositions checked']],
+    ['proofs/relation-pipeline/capacity/check.mjs', ['9 structural model propositions checked']],
   ] as const) {
     const model = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
     const log = `${model.stdout ?? ''}${model.stderr ?? ''}`;

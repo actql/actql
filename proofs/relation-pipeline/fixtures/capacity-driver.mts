@@ -109,7 +109,7 @@ mock.module('node:child_process', { namedExports: { spawnSync: (command: string,
   return { status: 0, stderr: '', stdout: args[0].endsWith('/backing/check.mjs')
     ? ['6 array backing model', '4 restricted Map model', '3 conditional native Map extent', '3 selected native Array extent']
       .map(name => `${name} propositions checked\n`).join('')
-    : '8 structural model propositions checked\n' };
+    : '9 structural model propositions checked\n' };
 } } });
 const mockExecute = (inputs: readonly DriverCase[], _registry: unknown, target: ExecutionTarget, correspondence: boolean, label: string) => {
     assert(activeBoundary === restoredBoundary ? !freshClosed : !executorClosed, 'Closed campaign executor was reused');

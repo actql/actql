@@ -19,10 +19,32 @@ priv struct NumericSortEntry {
 priv struct NumericSortEntries {
   mut from_entries : Bool
   mut rows : Array[NumericSortEntry]
+  workspace : RowWorkspace
+  reserved_slots : Int32
 }
 
 ///|
-fn numeric_sort_entries(count : Int32) -> NumericSortEntries {
+fn reserve_numeric_sort_entries(
+  workspace : RowWorkspace,
+  count : Int32,
+  terms : Int32,
+) -> Result[NumericSortEntries?, RowIssue] {
+  // The caller owns both index buffers separately. Fund one retained entry
+  // and up to one boxed key per term and row, plus the fixed cache objects.
+  // If the structural ceiling only fits the original sort, use that sort.
+  let fixed = 4
+  guard count >= 2 && terms >= 1 && terms <= 2 && workspace.live >= 0 else {
+    return Ok(None)
+  }
+  let available = workspace.limit - workspace.live
+  let per_row = 1 + terms
+  guard available >= fixed && count <= (available - fixed) / per_row else {
+    return Ok(None)
+  }
+  let reserved_slots = fixed + count * per_row
+  if !reserve_slots(workspace, reserved_slots) {
+    return Err(RowLimit)
+  }
   // Start on the side that leaves the final permutation in the Int32 array.
   let mut width = count - 1
   let mut from_entries = false
@@ -30,7 +52,7 @@ fn numeric_sort_entries(count : Int32) -> NumericSortEntries {
     from_entries = !from_entries
     width = width >> 1
   }
-  { from_entries, rows: [], }
+  Ok(Some({ from_entries, rows: [], workspace, reserved_slots, }))
 }
 
 ///|
@@ -244,6 +266,7 @@ fn start_bounded_index_sort_stepped(
       value.target = []
       if value.numeric_entries is Some(entries) {
         entries.rows = []
+        release_slots(entries.workspace, entries.reserved_slots)
       }
       true
     },

@@ -10,7 +10,7 @@ const clean = model.replace(/\/\-[\s\S]*?\-\//g, '').replace(/--[^\n]*/g, '');
 if (/\b(sorry|admit|axiom|native_decide|unsafe)\b/.test(clean)) throw new Error('Unchecked proof');
 const names = [...model.matchAll(/^theorem\s+(\w+)/gm)].map(([, name]) => name);
 assert.deepEqual(names, ['first_occurrence_count_bound', 'distinct_structural_bound',
-  'output_cells_bound', 'numeric_content_octets_bound', 'serial_bounds',
+  'output_cells_bound', 'numeric_content_octets_bound', 'numeric_sort_cache_slots', 'serial_bounds',
   'conditional_bytes', 'shared_structural_chain', 'output_holder_keeps_charge']);
 const expected = `
 example {Row : Type} [DecidableEq Row] (rows seen : List Row) :
@@ -22,6 +22,10 @@ example (n w u : Nat) (h : u ≤ n) : u*w ≤ n*w :=
   RelationStructure.output_cells_bound n w u h
 example (n w u : Nat) (h : u ≤ n) : 8*(u*w) ≤ 8*(n*w) :=
   RelationStructure.numeric_content_octets_bound n w u h
+example (n terms indices entries keys : Nat)
+  (hi : indices ≤ 2*n) (he : entries ≤ n) (hk : keys ≤ n*terms) :
+  indices + entries + keys + 4 ≤ 2*n + (4 + n*(1 + terms)) :=
+  RelationStructure.numeric_sort_cache_slots n terms indices entries keys hi he hk
 example (cs : List RelationStructure.Child)
   (h : ∀ c ∈ cs, RelationStructure.bounded c.rows c.width c.state) :
   RelationStructure.finiteTotal cs ≤ RelationStructure.finiteBound cs :=

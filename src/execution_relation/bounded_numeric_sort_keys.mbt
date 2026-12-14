@@ -3,14 +3,14 @@
 /// The sealed table stays with the original ProducerRead throughout the sort.
 fn prepare_borrowed_numeric_sort_reader(
   state : BoundedBindingRowsState,
-  entries : NumericSortEntries,
-) -> ((Int32, Int32) -> Double?)? {
+  count : Int32,
+) -> Result[((Int32, Int32) -> Double?, NumericSortEntries)?, RowIssue] {
   guard state.input is CompletedBindingInput(read) &&
     !read.bound.output.completion.readmitted &&
     read.bound.output.table is Some(table) &&
     state.sort_orders.length() <= 2 &&
     state.sort_orders.length() > 0 else {
-    return None
+    return Ok(None)
   }
   let schema = producer_read_schema(read)
   for order in state.sort_orders {
@@ -18,7 +18,7 @@ fn prepare_borrowed_numeric_sort_reader(
       field.presence is @schema.Required &&
       field.contract.shape is @contract.Number &&
       !@contract.contract_nullable(field.contract) else {
-      return None
+      return Ok(None)
     }
   }
   let first = read.columns[state.sort_orders[0].column]
@@ -66,9 +66,19 @@ fn prepare_borrowed_numeric_sort_reader(
           _ => None
         }
       }
-    PresenceTable(_) => return None
+    PresenceTable(_) => return Ok(None)
   }
-  Some((row, term) => {
+  let entries = match
+    reserve_numeric_sort_entries(
+      state.workspace,
+      count,
+      state.sort_orders.length(),
+    ) {
+    Ok(Some(entries)) => entries
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
+  let read_key = (row, term) => {
     // Preserve the availability check on every operand, including cache hits.
     // Missing operands still fail at the comparison that first needs them.
     if !producer_read_available(read) {
@@ -86,7 +96,8 @@ fn prepare_borrowed_numeric_sort_reader(
       }
       entry.second
     }
-  })
+  }
+  Ok(Some((read_key, entries)))
 }
 
 ///|

@@ -796,21 +796,27 @@ fn binding_sort_comparison_result(
 fn bounded_binding_sort_comparator(
   state : BoundedBindingRowsState,
   count : Int32,
-) -> ((Int32, Int32) -> Result[Int32?, RowIssue], NumericSortEntries?) {
+) -> Result[
+  ((Int32, Int32) -> Result[Int32?, RowIssue], NumericSortEntries?),
+  RowIssue,
+] {
   if state.sort_kernel is Some(kernel) && @lower.kernel_is_sort(kernel) {
-    let entries = numeric_sort_entries(count)
-    if prepare_borrowed_numeric_sort_reader(state, entries) is Some(read_key) {
-      let compare = (left, right) => {
-        compare_borrowed_numeric_sort_keys(
-          read_key,
-          state.comparison,
-          state.sort_orders,
-          state.control,
-          left,
-          right,
-        )
+    match prepare_borrowed_numeric_sort_reader(state, count) {
+      Ok(Some((read_key, entries))) => {
+        let compare = (left, right) => {
+          compare_borrowed_numeric_sort_keys(
+            read_key,
+            state.comparison,
+            state.sort_orders,
+            state.control,
+            left,
+            right,
+          )
+        }
+        return Ok((compare, Some(entries)))
       }
-      return (compare, Some(entries))
+      Ok(None) => ()
+      Err(issue) => return Err(issue)
     }
     let read_cell = stable_binding_sort_reader(state.input)
     let positional_at = term => {
@@ -830,7 +836,7 @@ fn bounded_binding_sort_comparator(
       )
       |> binding_sort_comparison_result
     }
-    (compare, None)
+    Ok((compare, None))
   } else {
     let compare = fn(left, right) {
       bounded_row_comparison_step(
@@ -841,7 +847,7 @@ fn bounded_binding_sort_comparator(
       )
       |> binding_sort_comparison_result
     }
-    (compare, None)
+    Ok((compare, None))
   }
 }
 
@@ -2223,9 +2229,12 @@ fn bounded_binding_rows_step(
           !reserve_slots(state.workspace, count * 2) {
           return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
         }
-        let (compare, numeric_entries) = bounded_binding_sort_comparator(
-          state, count,
-        )
+        let (compare, numeric_entries) = match
+          bounded_binding_sort_comparator(state, count) {
+          Ok(comparator) => comparator
+          Err(issue) =>
+            return fail_bounded_binding_rows(Rows(issue), progress, used)
+        }
         state.sort_execution = start_bounded_index_sort_stepped(
           state.engine,
           count,

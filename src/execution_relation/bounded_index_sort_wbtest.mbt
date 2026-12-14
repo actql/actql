@@ -142,12 +142,14 @@ test "bounded index sort stops within an advance before charging another step" {
 ///|
 test "numeric index entries keep stable order and release keys for either merge parity" {
   for count in [0, 1, 4, 5, 8, 9] {
-    let entries = numeric_sort_entries(count)
+    let workspace = row_workspace(4 + count * 3)
+    let entries = reserve_numeric_sort_entries(workspace, count, 2).unwrap()
+    assert_eq(workspace.live, if count < 2 { 0 } else { workspace.limit })
     let execution = start_bounded_index_sort_stepped(
       @bounded.control(),
       count,
       (left, right) => Ok(Some(left % 3 - right % 3)),
-      numeric_entries=Some(entries),
+      numeric_entries=entries,
     ).unwrap()
     let mut sorted = None
     for _ in 0..<256 {
@@ -170,6 +172,63 @@ test "numeric index entries keep stable order and release keys for either merge 
     }
     assert_eq(sorted.unwrap(), expected)
     assert_true(cleanup_bounded_index_sort(execution))
-    assert_true(entries.rows.is_empty())
+    if entries is Some(entries) {
+      assert_true(entries.rows.is_empty())
+    }
+    assert_eq(workspace.live, 0)
   }
+}
+
+///|
+test "numeric sort cache is funded before use and returned after cancellation" {
+  let requests : Array[Int64] = []
+  let growth = working_growth_fixture(bytes => {
+    requests.push(bytes)
+    Ok(())
+  })
+  let workspace = { ..row_workspace(14), growth: Some(growth), }
+  assert_true(reserve_slots(workspace, 4))
+  let entries = reserve_numeric_sort_entries(workspace, 2, 2).unwrap().unwrap()
+  assert_eq(requests, [2560L])
+  assert_eq(workspace.live, 14)
+  let control = @bounded.control()
+  let execution = start_bounded_index_sort_stepped(
+    control,
+    2,
+    (_, _) => Ok(Some(0)),
+    numeric_entries=Some(entries),
+  ).unwrap()
+  assert_true(
+    advance_bounded_index_sort(execution, 1).unwrap()
+    is BoundedIndexSortContinue,
+  )
+  assert_eq(entries.rows.length(), 1)
+  assert_true(@bounded.request_cancel(control))
+  assert_true(
+    advance_bounded_index_sort(execution, 1).unwrap()
+    is BoundedIndexSortStopped(@bounded.Cancelled),
+  )
+  assert_true(cleanup_bounded_index_sort(execution))
+  assert_true(entries.rows.is_empty())
+  assert_eq(workspace.live, 4)
+  assert_eq(growth.slots, 4)
+}
+
+///|
+test "numeric sort chooses the original buffer at the structural boundary and rejects unfunded growth" {
+  let requests : Array[Int64] = []
+  let growth = working_growth_fixture(bytes => {
+    requests.push(bytes)
+    Err(WorkspaceBudgetUnavailable)
+  })
+  let short = { ..row_workspace(13), growth: Some(growth), }
+  assert_true(reserve_slots(short, 4))
+  assert_true(reserve_numeric_sort_entries(short, 2, 2).unwrap() is None)
+  assert_eq(short.live, 4)
+  assert_eq(requests, [])
+  let exact = { ..row_workspace(14), growth: Some(growth), live: 4, peak: 4, }
+  assert_true(reserve_numeric_sort_entries(exact, 2, 2) is Err(RowLimit))
+  assert_eq(requests, [2560L])
+  assert_eq(exact.live, 4)
+  assert_eq(growth.slots, 4)
 }

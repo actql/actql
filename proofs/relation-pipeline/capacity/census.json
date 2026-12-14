@@ -183,11 +183,42 @@
     },
     {
       "path": "src/execution_relation/bounded_index_sort.mbt",
+      "struct": "NumericSortEntry",
+      "fields": [
+        "index",
+        "first",
+        "second"
+      ],
+      "fieldTypes": {
+        "index": "Int32",
+        "first": "Double?",
+        "second": "Double?"
+      }
+    },
+    {
+      "path": "src/execution_relation/bounded_index_sort.mbt",
+      "struct": "NumericSortEntries",
+      "fields": [
+        "from_entries",
+        "rows",
+        "workspace",
+        "reserved_slots"
+      ],
+      "fieldTypes": {
+        "from_entries": "Bool",
+        "rows": "Array[NumericSortEntry]",
+        "workspace": "RowWorkspace",
+        "reserved_slots": "Int32"
+      }
+    },
+    {
+      "path": "src/execution_relation/bounded_index_sort.mbt",
       "struct": "BoundedIndexSortState",
       "fields": [
         "count",
         "compare",
         "before_step",
+        "numeric_entries",
         "phase",
         "source",
         "target",
@@ -200,7 +231,10 @@
         "output"
       ],
       "fieldTypes": {
-        "before_step": "(() -> Bool)?"
+        "before_step": "(() -> Bool)?",
+        "numeric_entries": "NumericSortEntries?",
+        "source": "Array[Int32]",
+        "target": "Array[Int32]"
       }
     },
     {

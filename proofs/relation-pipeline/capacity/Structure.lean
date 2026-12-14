@@ -56,6 +56,17 @@ theorem numeric_content_octets_bound (n w u : Nat) (rows : u ≤ n) :
     8*(u*w) ≤ 8*(n*w) :=
   Nat.mul_le_mul_left 8 (output_cells_bound n w u rows)
 
+-- The numeric sort retains the ordinary two index runs, one cache entry per
+-- source row and at most one key per sort term in that entry. The cache has
+-- its own fixed roots and releases its whole charge before handing off the
+-- surviving index run. This models charged slots, not allocator byte sizes.
+theorem numeric_sort_cache_slots (n terms indices entries keys : Nat)
+    (index_bound : indices ≤ 2*n) (entry_bound : entries ≤ n)
+    (key_bound : keys ≤ n*terms) :
+    indices + entries + keys + 4 ≤ 2*n + (4 + n*(1 + terms)) := by
+  rw [Nat.mul_add, Nat.mul_one]
+  omega
+
 structure Child where
   rows : Nat
   width : Nat
