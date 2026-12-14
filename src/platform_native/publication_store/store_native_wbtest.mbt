@@ -4121,8 +4121,8 @@ test "independent staged Result writers share capacity and isolate a refused app
 }
 
 ///|
-test "Native staged Result releases its allocation after a sealing sync failure" {
-  let label = "staged-result-seal-sync-failure"
+test "Native staged Result releases its allocation after its staging name fails to sync" {
+  let label = "staged-result-name-sync-failure"
   let capacity = 4096L
   let (store, database, state, authority, fixture, library, root) = native_result_staging_test_store(
     label, capacity,
@@ -4156,10 +4156,11 @@ test "Native staged Result releases its allocation after a sealing sync failure"
     1L,
   ).unwrap()
   test_fail_root_sync(store.root, 1)
-  assert_true(
-    staged.seal_staged_payload(request, "sha256:" + @sha.hex(body))
-    is Err(Filesystem(_)),
-  )
+  guard staged.seal_staged_payload(request, "sha256:" + @sha.hex(body))
+    is Err(Filesystem(@filesystem.Write(message))) else {
+    abort("expected the staging name sync to fail")
+  }
+  assert_true(message.contains("sync Store root"))
   // The combined publication caller cancels this exact staged owner on failure.
   staged.cancel().unwrap()
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
@@ -4171,6 +4172,8 @@ test "Native staged Result releases its allocation after a sealing sync failure"
     is Err(@sqlite.NotFound),
   )
   assert_eq(store.root.inspect_directory(directory).unwrap(), None)
+  let name = @payload.publication_payload_staging_name(request)
+  assert_eq(store.root.inspect_generation(name).unwrap(), None)
   let output_root = store.root.private_ownership().unwrap()
   assert_true(store.close().unwrap())
   database.close_checked().unwrap()
@@ -4180,6 +4183,7 @@ test "Native staged Result releases its allocation after a sealing sync failure"
   )
   assert_eq(reopened.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_eq(reopened.root.inspect_directory(directory).unwrap(), None)
+  assert_eq(reopened.root.inspect_generation(name).unwrap(), None)
   assert_true(reopened.close().unwrap())
   database.close_checked().unwrap()
   state.close().unwrap()

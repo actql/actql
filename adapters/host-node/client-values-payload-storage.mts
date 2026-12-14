@@ -248,7 +248,6 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         file.current();
         return selected;
       });
-      const identity = file.stage(names.stage);
       let finalizing = false, sealEntered = false;
       function copy() {
         current();
@@ -268,6 +267,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       async function seal<Binding>(confirm: (row: Row, physical: SealedFile) => Binding, signal?: AbortSignal) {
         if (finalizing) return fail();
         finalizing = true;
+        file.stage(names.stage);
         copy();
         signal?.throwIfAborted();
         current();
@@ -292,7 +292,6 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         return Object.freeze({material, point: key, name: names.object, row, physical, binding, prepared});
       }
       return Object.freeze({
-        identity,
         async sealResult(limits: WireLimits, signal?: AbortSignal): Promise<SealedNodeValuesPayload> {
           try {
             return await seal((row, physical) => {

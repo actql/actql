@@ -60,6 +60,8 @@ async function openPublicationFaultHost(root, certificates) {
 
 for (const entrance of ['Local', 'HTTPS']) {
 for (const [point, operation, refuseClose] of [
+  ['stage', 'withPayloadFileStaging', false],
+  ['stage acknowledgement', 'withPayloadFileStaging', false],
   ['append', 'withFileRootWriter', false],
   ['finalize', 'withPayloadFilePublication', false],
   ['append', 'withFileRootWriter', true],
@@ -100,6 +102,7 @@ for (const [point, operation, refuseClose] of [
       [operation](...args) {
         if (armed && args[0] === selectedFile && failures === 0) {
           failures++;
+          if (point === 'stage acknowledgement') physical[operation](...args);
           throw Object.assign(new Error(`test refused Result payload ${point}`), {code: 'EIO'});
         }
         return physical[operation](...args);
@@ -148,11 +151,11 @@ for (const [point, operation, refuseClose] of [
     assert.equal(failed.result_available, false);
     assert.equal(failed.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
     assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
-    if (!refuseClose) assert.deepEqual(await observePublication(), before);
+    const afterFailure = refuseClose ? undefined : await observePublication();
     await session.close();
     session = undefined;
     assert.equal(closeRefusals, Number(refuseClose));
-    assert.deepEqual(await observePublication(), before);
+    const afterClose = await observePublication();
     session = await openPublicationFaultHost(root, certificates);
     client = session.client;
     const restored = await client.attach(run.ref);
@@ -160,10 +163,12 @@ for (const [point, operation, refuseClose] of [
     assert.equal(state.run_id, failed.run_id);
     assert.equal(state.status, 'failed');
     assert.equal(state.result_available, false);
-    assert.deepEqual(await observePublication(), before);
+    const afterReopen = await observePublication();
     const retained = await client.attach(sibling.ref);
     assert.deepEqual(await retained.result('answer').all(), [{id: 5}]);
     assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
+    assert.deepEqual({afterFailure, afterClose, afterReopen},
+      {afterFailure: refuseClose ? undefined : before, afterClose: before, afterReopen: before});
     assertSourceRuntimeReceiptCurrent(coherence);
   });
 }
