@@ -450,7 +450,7 @@ pub fn client_installed_source_responses_clear(JsInstalledSourceResponses) -> Un
 
 pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsInstalledSourceResponse
 
-pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses
+pub fn client_installed_source_responses_new(Bool) -> JsInstalledSourceResponses
 
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
