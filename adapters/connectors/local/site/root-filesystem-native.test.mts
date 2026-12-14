@@ -13,9 +13,8 @@ import {openLocalFileRoot} from './root-filesystem.mjs';
 import {prepareLocalPayloadArea} from './root-payload-area.mjs';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
-import {openLocalPublicationStore} from '../../../store-local/publication-store.mjs';
 import {assertStoreOwnerHeld} from '../../../store-local/fixtures/publication-owner-lock.fixture.mjs';
-import {createPublicationContractControlFixture} from '../../../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../../../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {consumeStoredContentOriginal, closeStoredContentReaders} from '../../../host-node/generated-content-holding.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
@@ -89,10 +88,9 @@ const directory=(name: string)=>{const path=join(scratch!.path,name);mkdirSync(p
 async function storedWriteFixture(t: TestContext, name: string, bytes: Buffer, {beforeChunk, afterRead}: ChunkHooks = {}) {
   const path = directory(name);
   const digest = (value: string | Buffer) => 'sha256:' + createHash('sha256').update(value).digest('hex');
-  const store = await openLocalPublicationStore({directory: join(path,'store'),
-    storeAuthorityCid: digest(name), capacityBytes: 1048576, maxObjectBytes: 262144,
-    maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32},
-  createPublicationContractControlFixture());
+  const store = await openCombinedWorkspaceContent({directory: join(path, 'store'),
+    capacityBytes: 1048576, maxObjectBytes: 262144,
+    maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32});
   const writer = store.createPreparedObjectWriter(bytes.length);
   await writer.append(bytes);
   const physical = await writer.seal(digest(bytes));
@@ -628,17 +626,18 @@ test('actual Local consumer refuses bounds and wrong versions without losing ori
 });
 
 test('the SQLite Store lock has no other open through the product Files path', async () => {
-  const path = directory('dedicated-store-lock');
+  const directoryPath = directory('dedicated-store-lock');
+  const path = join(directoryPath, 'publication');
   const name = ['.actql-publication-owner', 'sqlite3'].join('.');
-  const sources = execFileSync('git', ['grep', '-l', '-F', name, '--', 'src', 'adapters', 'scripts'],
+  const sources = execFileSync('git', ['grep', '-l', '-F', name, '--', 'src', 'adapters', 'scripts',
+    ':(exclude,glob)**/*.test.*'],
     {cwd: root, encoding: 'utf8'}).trim().split('\n');
   assert.deepEqual(sources, ['src/platform_node/sqlite_scope/store_owner_lease_js.mbt']);
-  const store = await openLocalPublicationStore({directory: path,
-    storeAuthorityCid: 'sha256:' + '4'.repeat(64), capacityBytes: 65536,
-    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 100, maxContractDepth: 10},
-  createPublicationContractControlFixture());
+  const store = await openCombinedWorkspaceContent({directory: directoryPath, capacityBytes: 65536,
+    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 100, maxContractDepth: 10});
   try {
     assertStoreOwnerHeld(path);
+    writeFileSync(join(path, 'visible.txt'), 'visible file');
     let fileOpens = 0;
     const measured = {...native, openRootFile(...args: Parameters<NativeFilesystem['openRootFile']>) {
       if (args[1].toLowerCase() === name) fileOpens++;
@@ -652,7 +651,7 @@ test('the SQLite Store lock has no other open through the product Files path', a
       const list: string[] = [];
       await reader.list({maxExaminedBytes: 16384, maxDurationMs: 5000,
         onFile(row) {list.push(row.path);}});
-      assert(list.includes('store.json'));
+      assert(list.includes('visible.txt'));
       for (const target of [name, name.toUpperCase(), name + '-journal']) {
         assert.throws(() => reader.read(target), {code: 'InvalidLocalFilePath'});
         assert.throws(() => prepareLocalFileWrite({native, rootPath: path, path: target,

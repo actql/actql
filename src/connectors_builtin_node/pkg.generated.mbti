@@ -38,6 +38,7 @@ import {
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
   "actql/actql/platform_native/remote_standard_host",
+  "actql/actql/platform_node/effect_recipe",
   "actql/actql/platform_node/journal",
   "actql/actql/platform_node/sqlite_scope",
   "actql/actql/program_check",
@@ -71,6 +72,8 @@ pub fn client_acknowledge_journal_fact_write(@run_publication_host.ClientJournal
 pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecision, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
+
+pub fn client_admit_installed_effect_recipe(@effect_recipe.JsEffectRecipeValue, @effect_recipe.JsEffectRecipeValue, Double, Double, @effect_recipe.JsEffectRecipeHost) -> @effect_recipe.JsEffectRecipeValue
 
 pub fn client_admit_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectResumeMaterials, ClientNodeEffectResolutionIssue]
 
@@ -193,6 +196,8 @@ pub fn client_check_node_model_replay_providers(ClientNodeModelReplayOriginal, F
 pub fn client_check_node_model_resource_cuts_before_commit(@journal.ReadRows, Int32) -> Unit
 
 pub fn client_check_node_original_model_retirement_files(ClientNodeModelEvidenceFiles) -> Result[Unit, @journal.HostError]
+
+pub fn client_check_node_saved_model_source_acquisition(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSourceAcquisitionOriginals, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (Int32, Int32, Int32) -> Bool, () -> Bool) -> Bool
 
 pub fn client_check_node_source_capture_retirement_object(ClientNodeSourceCaptureRetirement, SourceCaptureHolding, String, Bytes, Bool, (Int64) -> Bool) -> Result[Unit, @journal.HostError]
 
@@ -923,8 +928,6 @@ pub fn client_program_admitted_model_provider(@model_execution.AdmittedModelProv
 pub fn client_program_admitted_structured_sdk_route_matches(@model_execution.AdmittedStructuredModelProvider, String, String, String, String) -> Bool
 
 pub fn client_program_adopt_reconciled_infer_response(@model_execution.ModelResponseReconciliation, @model_execution.ModelResponse) -> Result[Unit, @model_execution.ModelExecutionIssue]
-
-pub fn client_program_adopt_request_capture_preparation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], @run_publication_host.ClientRequestIdentity) -> Result[@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_adopt_request_content_preparation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], @run_publication_host.ClientRequestIdentity) -> Result[@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -2896,10 +2899,6 @@ pub fn client_program_installed_local_file_store_recipe_capacities__js(Int32, In
 
 pub fn client_program_installed_managed_acquired_serialization_prefix_start(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledManagedSerializationPreparation, @client_row_source_host.RowSourceCapture) -> Result[@client_local_host.ClientSerializationPrefix, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_managed_capture_plan_prepare(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[@client_local_host.ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, @run_publication_host.ClientQueryTimePreparation?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_installed_managed_capture_plan_prepare__js(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, FixedArray[@client_local_host.ClientInstalledCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, @run_publication_host.ClientQueryTimePreparation?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
-
 pub fn client_program_installed_managed_capture_run_requirements(@run_publication_host.PreparedClientProgram, Array[@client_local_host.ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[Array[Int64], @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_installed_managed_capture_run_requirements__js(@run_publication_host.PreparedClientProgram, FixedArray[@client_local_host.ClientInstalledCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[FixedArray[Int64], @client_local_host.ClientInstalledManagedRunIssue]
@@ -3065,6 +3064,8 @@ pub fn client_program_installed_salesforce_source_reader_capacity__js(FixedArray
 pub fn client_program_installed_salesforce_source_reader_response_capacity(Array[Int32], Int32, Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_salesforce_source_reader_response_capacity__js(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn client_program_installed_serialization_output_ceilings() -> (Int32, Int32)
 
 pub fn client_program_installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -4502,6 +4503,8 @@ pub fn client_program_preparation_ready(ClientProgramBridgeOutcome) -> @run_publ
 
 pub fn client_program_prepare_account_read_construction(@physical_resources.PreparationAccountRead, Int64, Int64) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
 
+pub fn client_program_prepare_and_adopt_request_capture(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, Bool, () -> FixedArray[ClientNodeCapturePlanInput], ((@run_publication_host.ClientRunCompilation) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?)?, () -> Unit, ((@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool)?) -> ClientNodeReply[@client_local_host.ClientInstalledManagedRun, ClientRequestProgramModuleBridgeIssue]
+
 pub fn client_program_prepare_capture(@client_local_host.ClientProgramPublication, @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue]) -> Result[@client_local_host.ClientProgramCapture, @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_prepare_captured_source_identity_scan(@execution_query.CapturedInputSource) -> Result[@execution_query.CapturedSourceIdentityScan, @execution_query.CapturedSourceIdentityScanIssue]
@@ -4603,18 +4606,6 @@ pub fn client_program_prepare_installed_managed_source_free_with_contracts(@run_
 pub fn client_program_prepare_installed_managed_whole_serialization_sources_plan(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientSerializationPlanGraph, Array[@client_local_host.ClientInstalledWholeSourceCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_prepare_installed_managed_whole_serialization_sources_plan__js(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientSerializationPlanGraph, FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_prepare_installed_managed_whole_source_plan(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledWholeSourceCapacity, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_prepare_installed_managed_whole_source_plan_at_query_time(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledWholeSourceCapacity, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_prepare_installed_managed_whole_sources_plan(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[@client_local_host.ClientInstalledWholeSourceCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_prepare_installed_managed_whole_sources_plan__js(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[@client_local_host.ClientInstalledWholeSourceCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time__js(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_prepare_installed_mock_model_source_free_with_contracts(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@client_local_host.ClientInstalledManagedSourceFreePreparation, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -4721,8 +4712,6 @@ pub fn client_program_prepare_query_acquisition_at_query_time(@run_publication_h
 pub fn client_program_prepare_query_time(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, String) -> Result[@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientQueryTimeIssue]
 
 pub fn client_program_prepare_request_acquired_serialization_graph(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32, Int32, Bool, @client_local_host.ClientInstalledSequenceContracts) -> ClientNodeReply[@run_publication_host.ClientSerializationPlanGraph, ClientRequestProgramModuleBridgeIssue]
-
-pub fn client_program_prepare_request_capture_module_body(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientInstalledManagedCapturePlan, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue]
 
 pub fn client_program_prepare_request_computation_check(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], @run_publication_host.ClientProgramPreparationLimits, @run_publication_host.ClientEffectComputationLimits, @program_check.PreparedSourceCatalog?, @stage_parameters.Source?) -> Result[@client_local_host.ClientProgramCheckPreparation[ClientLocalPreparationInputOriginal, Unit], @client_local_host.ClientRequestPreparationIssue]
 
@@ -6122,6 +6111,8 @@ pub fn client_program_start_original_infer_observation_issuance__js(@client_infe
 
 pub fn client_program_start_original_restored_composed_infer_execution(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, String, String, FixedArray[String], () -> Bool, @run_publication_host.ClientInferSavedCallScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, @value_admission.ReferenceIssuer?, @run_publication_host.ClientModelReadPreparation?) -> Result[@client_infer_host.Execution, @client_infer_host.Issue]
 
+pub fn client_program_start_original_restored_generated_infer_input(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientInferPlanGraph, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, String, String, FixedArray[String], () -> Bool, String, String, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64) -> Result[@client_infer_host.Execution, @client_infer_host.Issue]
+
 pub fn client_program_start_restored_composed_infer_input(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, String, String, FixedArray[String], () -> Bool, @run_publication_host.ClientInferSavedCallScope, @value_admission.ReferenceIssuer?, @physical_resources.Ledger?, @execution_relation.GeneratedSequence?) -> Result[@client_infer_host.Execution, @client_infer_host.Issue]
 
 pub fn client_program_start_restored_generated_infer_input(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientInferPlanGraph, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, String, String, FixedArray[String], () -> Bool, String, String) -> Result[@client_infer_host.Execution, @client_infer_host.Issue]
@@ -6251,8 +6242,6 @@ pub fn client_program_whole_source_request_wire(@client_row_source_host.RowInput
 pub fn client_program_whole_source_target(@client_row_source_host.RowInputAcquisition) -> Array[String]
 
 pub fn client_program_whole_source_target__js(@client_row_source_host.RowInputAcquisition) -> FixedArray[String]
-
-pub fn client_program_with_captured_task_journal_materials(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, (@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool) -> Result[Unit, @run_publication_host.ClientTaskRunMaterialsIssue]
 
 pub fn client_program_with_relation_sample_journal(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientCheckedRelationSampleProfile, @client_local_host.InstalledRelationSamplePrefix, () -> Bool, (String, String, String, String, String, () -> Bool, Int32) -> Bool) -> Result[Unit, @client_local_host.InstalledRelationSampleAdoptionIssue]
 
@@ -8603,6 +8592,8 @@ pub suberror ClientRequestProgramModuleBridgeIssue {
   Manifests(@run_publication_host.ClientCompilationManifestIssue)
   Preparation(@client_local_host.ClientRequestProgramPlanIssue)
   Provider(@model_execution.ModelProviderAdmissionIssue)
+  Capture(@client_local_host.ClientInstalledManagedRunIssue)
+  CaptureJournal(@run_publication_host.ClientTaskRunMaterialsIssue)
 }
 
 pub suberror ClientRequestStaticExplanationBridgeIssue {
@@ -8798,6 +8789,9 @@ pub struct ClientNodeApprovedModelPreparation {
   review_wire : String
   inventory_wire : String
 }
+
+#external
+pub type ClientNodeCapturePlanInput
 
 pub struct ClientNodeCatalogEffectSelection {
   // private fields

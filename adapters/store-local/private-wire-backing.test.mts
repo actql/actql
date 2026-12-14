@@ -1,5 +1,4 @@
-// Actual Store/crypto allocation witness, not a complete capacity profile.
-// The existing portable contract-control fixture is explicitly a double.
+// Observe the exact plaintext backing passed to crypto by the combined Store.
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import crypto from 'node:crypto';
@@ -7,19 +6,15 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (bytes: crypto.BinaryLike) => `sha256:${crypto.createHash('sha256').update(bytes).digest('hex')}`;
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-wire-backing-'));
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('wire backing authority'), privateEvidenceKey: Buffer.alloc(32, 7),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 32,
-    maxContractNodes: 4096, maxContractDepth: 64},
-  createPublicationContractControlFixture());
+    maxContractNodes: 4096, maxContractDepth: 64}, {privateEvidence: true});
   const prepared: Awaited<ReturnType<typeof store.preparePrivateEvidence>>[] = [];
   let passed = false;
   t.after(async () => {

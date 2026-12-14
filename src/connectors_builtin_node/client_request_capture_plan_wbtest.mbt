@@ -1,4 +1,38 @@
 ///|
+fn prepare_request_capture_fixture_plan(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  captures : Array[@client_local_host.ClientInstalledCaptureCapacity],
+  transport : Array[Int64],
+  scratch : Array[Int64],
+  contracts : @client_local_host.ClientInstalledSequenceContracts,
+  values : String,
+  fragment : String?,
+  ordered : String?,
+  retained_output : Bool,
+  query_time : @publication_host.ClientQueryTimePreparation?,
+) -> Result[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  @client_local_host.prepare_installed_capture_plan_for_sources(
+    prepared,
+    request,
+    @client_local_host.CaptureQueries(captures),
+    transport,
+    scratch,
+    contracts,
+    values,
+    fragment,
+    ordered,
+    retained_output~,
+    provider_factory=installed_client_family_providers,
+    query_time~,
+    runtime_admission=true,
+  )
+}
+
+///|
 // Existing authored Source/row contracts are copied exactly for this Node
 // consuming test. Transport/capture ports are explicit component inputs, not
 // Account, permission, physical IO or ordinary Host backing.
@@ -128,7 +162,7 @@ test "actual Request captured Source bridge keeps original Plan acquisition and 
     contracts,
   ) = request_capture_bridge_fixture()
   let assets = @publication_host.client_local_product_assets()
-  let plan = client_program_installed_managed_capture_plan_prepare(
+  let plan = prepare_request_capture_fixture_plan(
     prepared,
     request,
     captures,
@@ -147,12 +181,7 @@ test "actual Request captured Source bridge keeps original Plan acquisition and 
       acquisition,
     ),
   )
-  client_program_prepare_request_capture_module_body(
-    parent,
-    receipt,
-    plan,
-    None,
-  ).0.unwrap()
+  prepare_capture_module_fixture(parent, receipt, plan, None).0.unwrap()
   assert_true(
     physical_equal(
       client_program_preparation_borrow_read(holder).unwrap(),
@@ -165,10 +194,12 @@ test "actual Request captured Source bridge keeps original Plan acquisition and 
     "node-original-capture-plan",
   ).unwrap()
   assert_true(
-    client_program_adopt_request_capture_preparation(parent, copied)
+    @client_local_host.begin_request_capture_managed_run(parent, copied)
     is Err(ForeignOriginal),
   )
-  let run = client_program_adopt_request_capture_preparation(parent, request).unwrap()
+  let run = @client_local_host.begin_request_capture_managed_run(
+    parent, request,
+  ).unwrap()
   let compilation = @client_local_host.installed_managed_run_compilation_original(
     run, prepared,
   ).unwrap()
@@ -202,7 +233,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
   let (parent, receipt, holder, prepared, request, captures, _, contracts) = request_capture_bridge_fixture()
   let assets = @publication_host.client_local_product_assets()
   assert_true(
-    client_program_installed_managed_capture_plan_prepare(
+    prepare_request_capture_fixture_plan(
       prepared,
       request,
       [],
@@ -218,7 +249,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
     is Err(Unsupported),
   )
   assert_true(
-    client_program_installed_managed_capture_plan_prepare(
+    prepare_request_capture_fixture_plan(
       prepared,
       request,
       captures,
@@ -239,7 +270,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
     prepared, request, "2026-10-30T00:00:00.000Z",
   ).unwrap()
   assert_true(
-    client_program_installed_managed_capture_plan_prepare(
+    prepare_request_capture_fixture_plan(
       prepared,
       request,
       captures,
@@ -260,7 +291,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
       prepared,
     ),
   )
-  let plan = client_program_installed_managed_capture_plan_prepare(
+  let plan = prepare_request_capture_fixture_plan(
     prepared,
     request,
     captures,
@@ -274,7 +305,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
     None,
   ).unwrap()
   assert_true(
-    client_program_prepare_request_capture_module_body(
+    prepare_capture_module_fixture(
       parent,
       request_diagnostic_test_receipt(),
       plan,
@@ -282,22 +313,14 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
     ).0
     is Err(Preparation(Preparation(ForeignOriginal))),
   )
-  client_program_prepare_request_capture_module_body(
-    parent,
-    receipt,
-    plan,
-    None,
-  ).0.unwrap()
+  prepare_capture_module_fixture(parent, receipt, plan, None).0.unwrap()
   assert_true(
-    client_program_prepare_request_capture_module_body(
-      parent,
-      receipt,
-      plan,
-      None,
-    ).0
+    prepare_capture_module_fixture(parent, receipt, plan, None).0
     is Err(Preparation(Preparation(WrongPhase))),
   )
-  let run = client_program_adopt_request_capture_preparation(parent, request).unwrap()
+  let run = @client_local_host.begin_request_capture_managed_run(
+    parent, request,
+  ).unwrap()
   let compilation = @client_local_host.installed_managed_run_compilation_original(
     run, prepared,
   ).unwrap()
@@ -310,10 +333,35 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
     ),
   )
   assert_true(
-    client_program_adopt_request_capture_preparation(parent, request)
+    @client_local_host.begin_request_capture_managed_run(parent, request)
     is Err(ForeignOriginal),
   )
   assert_false(client_program_preparation_borrow_return(holder).unwrap())
   assert_true(client_program_preparation_borrow_read(holder) is None)
   @client_local_host.retire_installed_managed_run(run).unwrap()
+}
+
+///|
+fn prepare_capture_module_fixture(
+  parent : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  input : ClientLocalPreparationInputOriginal,
+  plan : @client_local_host.ClientInstalledManagedCapturePlan,
+  invocation : @client_local_host.ClientInstalledCapturePlanInvocation?,
+) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
+  let result = Ok(
+    @client_local_host.prepare_request_capture_module_body(
+      parent,
+      input,
+      plan,
+      manifests=client_generated_compilation_manifests().unwrap(),
+      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      provider_factory=installed_client_family_providers,
+      invocation~,
+    ),
+  ) catch {
+    issue => Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  }
+  ClientNodeReply(result)
 }

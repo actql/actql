@@ -28,7 +28,8 @@ type FixtureMoon = Parameters<InstallPreparation>[0]['moon'] & ActualPreparation
 type FixtureOriginals = Readonly<{
   host: object;
   generation: object;
-  installation: {sequenceContractOriginal: {moon: FixtureMoon; admission: unknown}};
+  installation: {sequenceContractOriginal: {moon: FixtureMoon; admission: unknown;
+    contracts: Readonly<{values: string; expression: string; ordered: string}>}};
 }>;
 type PreparationContext = Readonly<{
   runtime: FixtureMoon;
@@ -150,20 +151,21 @@ export async function openFundedClientPreparation({moon, environment, allowEffec
       valuesMaxRows < 1 || valuesMaxRows > 2147483647 || allowEffects)) {
     throw new TypeError('InvalidLocalValuesRowLimit');
   }
-  const suppliedContracts = sequenceContracts === undefined ? undefined :
-    {values: sequenceContracts.values, fragment: sequenceContracts.fragment, ordered: sequenceContracts.ordered};
   const publication = sourcePublication ?? {environmentCid: moon.clientProgramCheckingEnvironmentCid(environment), aliases: []};
   const preparedEnvironment = moon.clientProgramPreparePublicSourceEnvironment(environment, JSON.stringify(publication));
   assert.ok(preparedEnvironment);
   const registry = await readFile(new URL('../../spec/dependencies/aoa-pipeline-registry.json', import.meta.url), 'utf8');
   const contracts = JSON.parse(await readFile(new URL('../../spec/contracts/actql-aoa.json', import.meta.url), 'utf8'));
-  const admission = checked(moon.clientPrepareInstalledSequenceContracts(registry,
-    suppliedContracts === undefined ? JSON.stringify(contracts.execution_contracts['REL.values']) : suppliedContracts.values,
-    suppliedContracts === undefined ? JSON.stringify(contracts.execution_contracts['ACTQL.expression_fragment/0.1']) : suppliedContracts.fragment,
-    suppliedContracts === undefined ? JSON.stringify(contracts.execution_contracts['REL.derive.ordered']) : suppliedContracts.ordered));
+  const wires = sequenceContracts ?? {
+    values: JSON.stringify(contracts.execution_contracts['REL.values']),
+    fragment: JSON.stringify(contracts.execution_contracts['ACTQL.expression_fragment/0.1']),
+    ordered: JSON.stringify(contracts.execution_contracts['REL.derive.ordered']),
+  };
+  const admission = checked(moon.clientPrepareInstalledSequenceContracts(registry, wires.values, wires.fragment, wires.ordered));
   const host = {};
-  const originals = {host, generation: host,
-    installation: {sequenceContractOriginal: {moon, admission}}};
+  const originals: FixtureOriginals = {host, generation: host,
+    installation: {sequenceContractOriginal: {moon, admission,
+      contracts: {values: wires.values, expression: wires.fragment, ordered: wires.ordered}}}};
   const httpRegistry = http ? createEmbeddedHostRegistry((left, right) => left === right) : undefined;
   httpRegistry?.registerPreparation(host, originals.installation, host);
   const context = Object.freeze({runtime: moon, environment, preparedEnvironment, retainedRelationOutput,

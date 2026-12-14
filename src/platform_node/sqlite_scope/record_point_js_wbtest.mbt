@@ -101,6 +101,133 @@ test "Relation Sample points retain ordinal and port selection with funded recei
 }
 
 ///|
+test "publication metadata funds the selected SQLite row before copying its body" {
+  let database = publication_point_test_database()
+  let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
+  let points = client_bind_node_sqlite_record_points(database)
+  let funded : Array[Int64] = []
+  fn verify(loan : SqliteRecordLoan) -> Unit raise {
+    let contract = "publication_contract"
+    assert_true(
+      loan.read(contract, "missing", 8L, _ => abort("absent row")) is Ok(None),
+    )
+    assert_true(
+      loan.read(contract, "selected", 7L, _ => abort("over limit"))
+      is Err(PointUnfunded),
+    )
+    assert_true(
+      loan.read(contract, "selected", 8L, extent => {
+        funded.push(extent)
+        false
+      })
+      is Err(PointUnfunded),
+    )
+    assert_eq(publication_point_test_copies(database), 0)
+    for
+      (namespace_name, extent, body) in [
+        (contract, 8L, b"{\"\xc3\xa9\":7}"),
+        ("public_index", 2L, b"{}"),
+        ("delivery_record_head", 9L, b"{\"seq\":0}"),
+        ("result_read_grant_usage", 10L, b"{\"uses\":1}"),
+      ] {
+      let copied_before = publication_point_test_copies(database)
+      let copied_at_funding = Ref(-1)
+      let selected = loan
+        .read(namespace_name, "selected", extent, bytes => {
+          copied_at_funding.val = publication_point_test_copies(database)
+          funded.push(bytes)
+          true
+        })
+        .unwrap()
+        .unwrap()
+      assert_eq(copied_at_funding.val, copied_before)
+      assert_eq(selected.revision, 0L)
+      assert_eq(selected.body, body)
+      assert_eq(publication_point_test_copies(database), copied_before + 1)
+    }
+  }
+  record_scan_test_read(scope, points, loan => try! verify(loan))
+  assert_eq(funded, [8L, 8L, 2L, 9L, 10L])
+  fn verify_current(loan : SqliteRecordLoan) -> Unit raise {
+    let original = loan
+      .read("publication_contract", "selected", 8L, _ => {
+        publication_point_test_replace(database, "sibling")
+        true
+      })
+      .unwrap()
+      .unwrap()
+    assert_eq(original.body, b"{\"\xc3\xa9\":7}")
+    assert_true(
+      loan.read("publication_contract", "selected", 8L, _ => {
+        publication_point_test_replace(database, "selected")
+        true
+      })
+      is Err(PointChanged),
+    )
+    let changed = loan
+      .read("publication_contract", "selected", 8L, _ => true)
+      .unwrap()
+      .unwrap()
+    assert_eq(changed.revision, 1L)
+    assert_eq(changed.body, b"{\"\xc3\xa9\":8}")
+  }
+  publication_point_test_write(scope, points, loan => try! verify_current(loan))
+  record_scan_test_close(database)
+}
+
+///|
+extern "js" fn publication_point_test_database() -> SqliteDatabase =
+  #|() => {
+  #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
+  #|  const {Buffer} = process.getBuiltinModule('node:buffer');
+  #|  const database = new DatabaseSync(':memory:');
+  #|  database.exec(`CREATE TABLE actql_records (namespace TEXT NOT NULL, record_key TEXT NOT NULL,
+  #|    revision INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY (namespace, record_key)) STRICT`);
+  #|  const insert = database.prepare("INSERT INTO actql_records VALUES (?, ?, 0, ?)");
+  #|  for (const [namespace, key, body] of [
+  #|    ['publication_contract', 'selected', '{"é":7}'],
+  #|    ['publication_contract', 'sibling', '{"é":0}'],
+  #|    ['public_index', 'selected', '{}'],
+  #|    ['delivery_record_head', 'selected', '{"seq":0}'],
+  #|    ['result_read_grant_usage', 'selected', '{"uses":1}'],
+  #|  ]) insert.run(namespace, key, Buffer.from(body));
+  #|  const prepare = database.prepare.bind(database);
+  #|  database.bodyCopies = 0;
+  #|  database.prepare = sql => {
+  #|    const statement = prepare(sql);
+  #|    if (sql.startsWith('SELECT body FROM main.actql_records')) {
+  #|      const get = statement.get.bind(statement);
+  #|      statement.get = (...args) => { database.bodyCopies++; return get(...args); };
+  #|    }
+  #|    return statement;
+  #|  };
+  #|  return database;
+  #|}
+
+///|
+extern "js" fn publication_point_test_copies(
+  database : SqliteDatabase,
+) -> Int32 = "(database) => database.bodyCopies"
+
+///|
+extern "js" fn publication_point_test_write(
+  scope : NodeSqliteScope,
+  points : SqlitePointBindings,
+  consume : (SqliteRecordLoan) -> Unit,
+) -> Unit = "(scope, points, consume) => scope.run(true, false, current => consume(points.bind(current)), () => {}, () => {})"
+
+///|
+extern "js" fn publication_point_test_replace(
+  database : SqliteDatabase,
+  key : String,
+) -> Unit =
+  #|(database, key) => {
+  #|  const {Buffer} = process.getBuiltinModule('node:buffer');
+  #|  const replace = database.prepare("UPDATE actql_records SET revision = revision + 1, body = ? WHERE namespace = 'publication_contract' AND record_key = ?");
+  #|  if (replace.run(Buffer.from('{"é":8}'), key).changes !== 1) throw new Error('Missing selected fixture row');
+  #|}
+
+///|
 extern "js" fn sample_point_test_database() -> SqliteDatabase =
   #|() => {
   #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');

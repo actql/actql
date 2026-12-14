@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
-const commonRuntime = process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME
-  ? pathToFileURL(process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME)
-  : new URL('../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-const moon = await import(commonRuntime);
+const commonRuntime = process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME;
+const moon = commonRuntime
+  ? await import(pathToFileURL(commonRuntime))
+  : await import('../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
 export {moon};
 import {checked} from '../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../installed-row-source.mjs';

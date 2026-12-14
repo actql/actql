@@ -3,10 +3,10 @@
 // owner retain reservations and retry handles. No second capture journal exists.
 import {issueStoredCapturedContent} from './generated-content-holding.mjs';
 
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type StoreWriter = ReturnType<Store['createPreparedObjectWriter']>;
+type PhysicalContentStore = Awaited<ReturnType<ReturnType<typeof bindCombinedKeyedRawPublication>['capturedContent']>>;
+type StoreWriter = ReturnType<PhysicalContentStore['createPreparedObjectWriter']>;
 type PreparedObject = Awaited<ReturnType<StoreWriter['seal']>>['prepared'];
 type CapturedHolding = Readonly<{
   version: 'actql-local-physical-holding/0.1';
@@ -18,7 +18,7 @@ type CapturedHolding = Readonly<{
 type Custody = Readonly<{writer: StoreWriter}> | Readonly<{prepared: PreparedObject}> |
   Readonly<{holding: CapturedHolding}>;
 type CaptureOptions = Omit<Parameters<typeof issueStoredCapturedContent>[0], 'store'> & Readonly<{
-  store: Parameters<typeof issueStoredCapturedContent>[0]['store'] & Pick<Store, 'createPreparedObjectWriter'>;
+  store: Parameters<typeof issueStoredCapturedContent>[0]['store'] & Pick<PhysicalContentStore, 'createPreparedObjectWriter'>;
   bytes: Uint8Array;
   retainCustody(custody: Custody): unknown;
   signal?: AbortSignal;

@@ -587,13 +587,17 @@ test "captured Request retains the same accounted compilation for publication wi
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
   let (plan, request) = request_capture_plan_fixture(prepared)
   assert_true(plan.compilation is None)
-  prepare_request_capture_module_body(
+  prepare_request_installed_capture_module(
     parent,
     input,
-    plan,
+    plan.installed_contracts,
+    _ => Ok(plan),
     manifests=request_program_module_manifests(),
-    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+    retained_output=true,
     provider_factory=_ => [],
+    module_limits=Some(
+      @publication_host.client_standard_pure_compilation_limits(),
+    ),
   )
   let compilation = plan.compilation.unwrap()
   let spent = parent.program_artifact_work_spent
@@ -614,6 +618,54 @@ test "captured Request retains the same accounted compilation for publication wi
   assert_true(installed_managed_run_compilation_original(run, prepared) is None)
   assert_true(@resources.return_preparation_body_borrow(holder).unwrap())
   retire_installed_managed_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
+extern "js" fn capture_plan_current_failure() -> Unit =
+  #|() => { throw new Error("CapturePlanCurrentFailure"); }
+
+///|
+test "a captured Plan stays on its Request until the original borrower returns after a current failure" {
+  let (parent, input, prepared) = request_capture_fixture()
+  let holder = borrow_request_program_plan_input(parent, input).unwrap()
+  let (plan, request) = request_capture_plan_fixture(prepared)
+  let constructions = Ref(0)
+  let invoke = () => {
+    prepare_request_installed_capture_module(
+      parent,
+      input,
+      plan.installed_contracts,
+      _ => {
+        constructions.val += 1
+        Ok(plan)
+      },
+      manifests=request_program_module_manifests(),
+      retained_output=true,
+      provider_factory=_ => [],
+      current=capture_plan_current_failure,
+    )
+  }
+  let stopped = query_binding_protected_call(
+    () => {
+      invoke() catch {
+        _ => panic()
+      }
+      Ok(())
+    },
+    () => (),
+  )
+  assert_true(stopped is Err(_))
+  assert_true(parent.phase == ProgramBodyFailed)
+  assert_true(physical_equal(parent.program_captured.unwrap(), plan))
+  assert_true(plan.compilation is None)
+  assert_true(begin_request_capture_managed_run(parent, request) is Err(_))
+  let refused = Ok(invoke()) catch { issue => Err(issue) }
+  assert_true(refused is Err(Module(Preparation(ForeignOriginal))))
+  assert_eq(constructions.val, 1)
+  assert_true(abort_request_preparation_after_cleanup(parent) is Err(_))
+  assert_true(@resources.return_preparation_body_borrow(holder).unwrap())
+  abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
 

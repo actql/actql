@@ -13,15 +13,14 @@ import type {TestContext} from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {interceptPublicationDirectorySync, openCombinedWorkspaceContent} from
+  '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import type {PhysicalReadHandle, ReadFailureCarrier} from './publication-object-verifier.mjs';
 import type {FixtureCleanup} from './fixtures/store-file-ports.d.mts';
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 type FaultReadHandle = PhysicalReadHandle & Pick<FileHandle, 'fd'>;
-type DirectoryHook = Readonly<{syncDirectory(path: string): Promise<void>}>;
+type DirectoryHook = Parameters<typeof interceptPublicationDirectorySync>[2];
 type ReconciliationFailure = Error & Readonly<{reconciliationFailure?: unknown; cleanupHandle?: unknown}>;
 type ColdObservation = Readonly<{pid: number; bytes: number; digest: string; holdingCid: string}>;
 
@@ -42,17 +41,17 @@ async function fixture(t: TestContext, hooks?: DirectoryHook) {
     prefix: 'installation-publication-', label: 'installation publication physical custody',
   });
   const configuration = Object.freeze({directory: join(scratch.path, 'store'),
-    storeAuthorityCid: digest('explicit physical Store authority fixture'),
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
     maxContractNodes: 256, maxContractDepth: 32});
   const stores: Store[] = [];
   const acquire = async () => {
-    const store = await openLocalPublicationStore({...configuration,
-      privateEvidenceKey: Buffer.alloc(32, 7)}, createPublicationContractControlFixture(), hooks);
+    const store = await openCombinedWorkspaceContent(configuration,
+      {privateEvidence: Buffer.alloc(32, 7)});
     stores.push(store);
     return store;
   };
   const store = await acquire();
+  if (hooks !== undefined) interceptPublicationDirectorySync(t, configuration.directory, hooks);
   t.after(async () => {
     for (const owned of stores) {
       if (!owned.status().closed) assert.equal(await owned.close(), true);
@@ -77,7 +76,7 @@ test('installation publication survives fresh-process cold read without metadata
   assert.equal(record.namespace, 'publication-private');
   assert.equal(record.manifest_cid, binding.semanticCid);
   assert.equal(owner.status().committed, true);
-  const cipherPath = join(f.configuration.directory, 'objects', (record.objects[0].cid as string).slice(7));
+  const cipherPath = join(f.configuration.directory, 'publication', 'objects', (record.objects[0].cid as string).slice(7));
   const ciphertext = await readFile(cipherPath);
   assert.equal(ciphertext.includes(Buffer.from(wire)), false);
   assert.equal(await f.store.close(), true);
@@ -128,17 +127,16 @@ test('installation holding admits only its exact purpose, not prefixes or arbitr
 test('unknown installation commit retains the same preparation until original durability confirms', async t => {
   let refuse = false;
   const faults: Error[] = [];
-  const f = await fixture(t, {async syncDirectory(path) {
-    if (refuse && path === join(f.configuration.directory, 'physical-holdings')) {
+  const f = await fixture(t, async (path, sync) => {
+    if (refuse && path === join(f.configuration.directory, 'publication', 'physical-holdings')) {
       // Each original syscall refusal has its own error. Reusing a mutable
       // error would carry the prior call's holding cleanup into the next ACK.
       const fault = Object.assign(new Error('OriginalInstallationHoldingDirectoryAckLost'), {code: 'EIO'});
       faults.push(fault);
       throw fault;
     }
-    const fd = await open(path, 'r');
-    try { await fd.sync(); } finally { await fd.close(); }
-  }});
+    await sync();
+  });
   let preparations = 0;
   const owner = preparePrivatePublicationHolding({
     confirmPrivateEvidence: value => f.store.confirmPrivateEvidence(value),
@@ -158,7 +156,7 @@ test('unknown installation commit retains the same preparation until original du
   assert.equal(owner.status().committed, false);
   assert.equal(owner.status().preparedPending, true);
   const original = (await f.store.inspectPhysicalHolding(binding.holdingCid))!;
-  const path = join(f.configuration.directory, 'objects', (original.objects[0].cid as string).slice(7));
+  const path = join(f.configuration.directory, 'publication', 'objects', (original.objects[0].cid as string).slice(7));
   const originalBytes = await readFile(path);
   await assert.rejects(owner.retry(), error => {
     assert.equal(error, faults[2]);
@@ -166,7 +164,7 @@ test('unknown installation commit retains the same preparation until original du
     return true;
   });
   assert.equal(preparations, 1);
-  await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   refuse = false;
   assert.deepEqual(await owner.retry(), original);
   assert.equal(owner.status().committed, true);
@@ -182,7 +180,7 @@ for (const outcome of ['false', 'reject']) {
   test(`${outcome} installation evidence FD close retains the original read duty`, async t => {
     const f = await fixture(t);
     const record = await preparePrivatePublicationHolding(f.store, binding).commit();
-    const path = join(f.configuration.directory, 'objects', (record.objects[0].cid as string).slice(7));
+    const path = join(f.configuration.directory, 'publication', 'objects', (record.objects[0].cid as string).slice(7));
     const ciphertext = await readFile(path);
     const probe = await open(path, 'r');
     const prototype = Object.getPrototypeOf(probe) as Pick<PhysicalReadHandle, 'stat'>, stat = prototype.stat;
@@ -226,7 +224,7 @@ for (const outcome of ['false', 'reject']) {
     });
     assert((original as FaultReadHandle | undefined)!.fd >= 0);
     assert.equal(closeCalls, 1);
-    await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+    await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
     assert.deepEqual(await readFile(path), ciphertext);
     const originalReads = reads;
     holdClose = false;

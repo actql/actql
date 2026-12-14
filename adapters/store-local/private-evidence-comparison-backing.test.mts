@@ -1,5 +1,4 @@
-// Real encrypted Store/FD/holding operations. Contract control is a double;
-// authored bindings here issue no semantic Core receipt or capacity grant.
+// The combined Store verifies actual encrypted objects and physical holdings.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
@@ -7,29 +6,30 @@ import {createCipheriv, createHash, type BinaryLike} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
 const cid = (bytes: BinaryLike) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-const key = Buffer.alloc(32, 7);
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 type Binding = {name: string; wire: string; semanticCid: string; holdingCid: string};
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-private-comparison-'));
-  const configuration = {directory, storeAuthorityCid: cid('original private comparison Store'),
-    privateEvidenceKey: key, capacityBytes: 1048576, maxObjectBytes: 16384,
+  const configuration = {directory, capacityBytes: 1048576, maxObjectBytes: 16384,
     maxObjects: 64, maxContractNodes: 4096, maxContractDepth: 64};
-  const control = createPublicationContractControlFixture();
-  const stores = [await openLocalPublicationStore(configuration, control)];
+  const stores: Store[] = [];
+  async function openStore() {
+    const store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
+    stores.push(store);
+    return store;
+  }
   let passed = false;
   t.after(async () => {
     for (const store of stores) assert.equal(await store.close(), true);
     if (passed) await rm(directory, {recursive: true});
     else t.diagnostic(`Original private comparison failure retained: ${directory}`);
   });
-  return {store: stores[0], configuration, control, stores, pass() { passed = true; }};
+  return {store: await openStore(), configuration, openStore, pass() { passed = true; }};
 }
 async function commit(store: Store, binding: Binding) {
   const object = await store.preparePrivateEvidence(binding.name, binding.wire, binding.semanticCid);
@@ -68,7 +68,7 @@ test('private confirmation uses exact dedicated synchronous UTF8 comparison back
   f.pass();
 });
 
-function independentEnvelope(bytes: Uint8Array, name: string, semanticCid: string, ordinal: number) {
+function independentEnvelope(key: Uint8Array, bytes: Uint8Array, name: string, semanticCid: string, ordinal: number) {
   const cipher = createCipheriv('aes-256-gcm', key, Buffer.alloc(12, ordinal));
   cipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0${name}\0${semanticCid}`));
   const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
@@ -91,7 +91,8 @@ test('private confirmation keeps malformed truncated Unicode newline and unequal
   for (const [index, item] of cases.entries()) {
     const binding = {name: 'model_attempt_outcome', wire: item.wire,
       semanticCid: cid(`malformed original ${index}`), holdingCid: cid(`malformed holding ${index}`)};
-    const bytes = independentEnvelope(item.bytes, binding.name, binding.semanticCid, index + 1);
+    const bytes = await f.store.withEvidenceKey(({key}) =>
+      independentEnvelope(key, item.bytes, binding.name, binding.semanticCid, index + 1));
     const writer = f.store.createPreparedObjectWriter(bytes.byteLength);
     await writer.append(bytes);
     const object = await writer.seal(cid(bytes));
@@ -126,14 +127,13 @@ test('private confirmation preserves same holding reconciliation after lost repl
   assert.equal(owner.status().committed, true);
   assert.equal(owner.status().preparedPending, false);
   assert.equal(await f.store.close(), true);
-  const reopened = await openLocalPublicationStore(f.configuration, f.control);
-  f.stores.push(reopened);
+  const reopened = await f.openStore();
   const saved = await reopened.confirmPrivateEvidence(binding);
   assert.equal(saved!.holding_cid, binding.holdingCid);
   assert.equal(saved!.manifest_cid, binding.semanticCid);
   assert.equal(commits, 1);
   assert.equal((await reopened.retirePhysicalHolding(binding.holdingCid)).deleted, true);
-  assert.equal(reopened.status().reservedBytes, 0);
+  assert.equal(reopened.status().objectCount, 0);
   assert.equal(reopened.status().storedBytes, 0);
   f.pass();
 });

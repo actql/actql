@@ -93,12 +93,24 @@ test('the combined store reads one evidence row by both installed selectors afte
 });
 
 test('the combined store refuses both split formats and an altered catalog without writes', t => {
+  const opened = new Set<DatabaseSync>();
+  const open = DatabaseSync.prototype.open;
+  t.mock.method(DatabaseSync.prototype, 'open', function(this: DatabaseSync) {
+    Reflect.apply(open, this, []);
+    opened.add(this);
+  });
   for (const catalog of [format, publication, combined]) {
     const store = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0', catalog);
-    if (catalog === combined) store.database.exec('DROP INDEX actql_publication_read_evidence_scope');
+    if (catalog === combined) {
+      store.database.exec('DROP INDEX actql_publication_read_evidence_scope; ' +
+        'CREATE INDEX actql_publication_read_evidence_scope ON actql_records(namespace)');
+    }
     const before = store.snapshot();
     assert(before[1] && before[2]);
+    opened.clear();
     assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+    if (catalog === combined) assert(opened.size > 0);
+    assert([...opened].every(database => !database.isOpen));
     assert.deepEqual(store.snapshot(), before);
   }
 });

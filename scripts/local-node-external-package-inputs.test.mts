@@ -286,6 +286,7 @@ async function assertExternalStandardPlan(options: {write: {operation: string}; 
   const originalPlan = Object.freeze({}), demand = Object.freeze({});
   const ok = <Value,>(value: Value) => ({$tag:1,_0:value});
   const moon = {
+    clientAdmitInstalledEffectRecipe: fixtureCommonRuntime.clientAdmitInstalledEffectRecipe,
     clientProgramInstalledStandardCreateRequestRecipeCapacities(original: unknown) {
       assert.equal(this,moon); assert.equal(original,profile); return ok(quantities);
     },
