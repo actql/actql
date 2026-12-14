@@ -242,6 +242,7 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "adapters/connectors/salesforce/site/salesforce-credential-binding.mjs", href: new URL("../connectors/salesforce/site/salesforce-credential-binding.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/site/salesforce-effect-capability.mjs", href: new URL("../connectors/salesforce/site/salesforce-effect-capability.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/site/salesforce-effect-preparation-result.mjs", href: new URL("../connectors/salesforce/site/salesforce-effect-preparation-result.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/salesforce/site/salesforce-http-boundary.mjs", href: new URL("../connectors/salesforce/site/salesforce-http-boundary.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/site/salesforce-named-describe.mjs", href: new URL("../connectors/salesforce/site/salesforce-named-describe.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/site/salesforce-query-read.mjs", href: new URL("../connectors/salesforce/site/salesforce-query-read.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/site/salesforce-single-write.mjs", href: new URL("../connectors/salesforce/site/salesforce-single-write.mjs", import.meta.url).href}),

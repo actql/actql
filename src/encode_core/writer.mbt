@@ -739,6 +739,33 @@ pub fn bool_value(w : Writer, value : Bool) -> Unit raise EncodeFailure {
 }
 
 ///|
+/// Exact UTF-8 length for the plain decimal spelling of a small binary64 integer.
+pub fn canonical_small_integer_byte_count(value : Double) -> Int32? {
+  guard value >= -999999.0 &&
+    value <= 999999.0 &&
+    value.reinterpret_as_uint64() != 0x8000000000000000UL else {
+    return None
+  }
+  let integer = value.to_int()
+  guard integer.to_double() == value else { return None }
+  let magnitude = Int32::abs(integer)
+  let digits = if magnitude < 10 {
+    1
+  } else if magnitude < 100 {
+    2
+  } else if magnitude < 1000 {
+    3
+  } else if magnitude < 10000 {
+    4
+  } else if magnitude < 100000 {
+    5
+  } else {
+    6
+  }
+  Some(digits + (if integer < 0 { 1 } else { 0 }))
+}
+
+///|
 /// Finite binary64 spelling only; NaN, infinities and negative zero are rejected.
 pub fn number_value(w : Writer, value : Double) -> Unit raise EncodeFailure {
   active(w)
@@ -751,32 +778,13 @@ pub fn number_value(w : Writer, value : Double) -> Unit raise EncodeFailure {
     fail(w, InvalidNumber)
   }
   value_start(w)
-  if w.output is MeasureOutput && value >= -999999.0 && value <= 999999.0 {
-    let integer = value.to_int()
-    if integer.to_double() == value {
-      // In this range the canonical spelling is plain signed decimal.
-      // Measuring needs its length without allocating the spelling.
-      let magnitude = Int32::abs(integer)
-      let digits = if magnitude < 10 {
-        1
-      } else if magnitude < 100 {
-        2
-      } else if magnitude < 1000 {
-        3
-      } else if magnitude < 10000 {
-        4
-      } else if magnitude < 100000 {
-        5
-      } else {
-        6
-      }
-      let bytes = digits + (if integer < 0 { 1 } else { 0 })
-      if bytes > w.remaining_bytes {
-        fail_output_bytes(w, bytes)
-      }
-      w.remaining_bytes -= bytes
-      return
+  if w.output is MeasureOutput &&
+    canonical_small_integer_byte_count(value) is Some(bytes) {
+    if bytes > w.remaining_bytes {
+      fail_output_bytes(w, bytes)
     }
+    w.remaining_bytes -= bytes
+    return
   }
   ascii(w, value.to_string())
 }

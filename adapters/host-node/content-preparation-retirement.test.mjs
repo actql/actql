@@ -6,6 +6,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {installNodeContentRun} from './installed-content-run.mjs';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
+import {returnManagedCaptureInventory} from './embedded-local.mjs';
 
 // Actual Content service and extracted Host retirement, with explicit Core
 // payload/input witnesses. No Common Runtime, Resource stop or physical ACK is
@@ -50,7 +51,7 @@ function fixture({entryFailure,constructFailure,retainFailure,retainEarlyPlan=fa
     core:{contentGenerationControl:{workspaceCapacity:()=>({retainedBytes:0n,executionBytes:0n}),
       prefixCapacity:()=>assert.fail('No prefix reconstruction before Request constructor'),requestPrefixCapacity:()=>({retainedBytes:1n,executionBytes:1n})},
       publicationControl:{checkClientCompiledRunOwner(c,p){assert.equal(c.owner,p);}}}});
-  const ports={record,moon,checked,finishInstalledEffectModelScope,
+const ports={record,moon,checked,finishInstalledEffectModelScope,returnManagedCaptureInventory,
     clientOperationError:code=>Object.assign(new Error(code),{code}),
     managedPreparationRetirementContinuation:run=>()=>{record.computeLiveRuns.delete(run);}};
   const retire=Function(...Object.keys(ports),`return ({${host.slice(selected.start,selected.end)}}).retireManagedComputeRun;`)(...Object.values(ports));
@@ -170,6 +171,7 @@ test('failed Content construction keeps its aliases until the same Request abort
         // The actual pre-adoption Host retirement removes only its bag. The
         // same Request still retains this original until its own abort fence.
         const value=f.record.computeRuns.get(p);const ports={record:f.record,moon:f.moon,checked,finishInstalledEffectModelScope,
+          returnManagedCaptureInventory,
           clientOperationError:code=>Object.assign(new Error(code),{code})};
         Function(...Object.keys(ports),`return ({${host.slice(selected.start,selected.end)}}).retireManagedComputeRun;`)(...Object.values(ports))(p);
         assert.equal(value.closed,true);

@@ -136,7 +136,7 @@ type ManagedRunContracts = Readonly<{
 type InstalledContractArgs = [admission: unknown, values: string, fragment: string | undefined, ordered: string | undefined];
 type OriginalQueryRuntime = Parameters<typeof import('./original-query-preparation.mjs').prepareOriginalSourceQuery>[0]['moon'];
 type InstalledSequenceAdmission = Parameters<NonNullable<OriginalQueryRuntime['clientProgramPrepareLocalQueryRequirement']>>[3];
-type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & Readonly<{
+type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & CaptureInventoryRuntime & Readonly<{
   clientProgramDirectSourceCoordinates?(prepared: object): unknown;
   clientProgramInstalledEffectManagedPlanRequirements?(plan: unknown): unknown;
   clientProgramInstalledManagedRunRequirements?(prepared: object, declarations: readonly unknown[],
@@ -385,8 +385,19 @@ type LocalModelPlan = OrdinarySourceArgs<'prepareModelRun'>[3] & {
   publicationCapacity?: () => unknown; releaseAliases?: () => void;
 };
 type CaptureCapacity = Readonly<{
-  kind: 'query' | 'whole-input'; selection: unknown; adapter: unknown; requirement: unknown;
+  kind: 'query' | 'whole-input';
   capacity: unknown; transferBytes: bigint; executionBytes: bigint;
+}>;
+type CaptureInventoryRuntime = Readonly<{
+  clientProgramCaptureInputInventory(): object;
+  clientProgramReturnCaptureInputInventory(inventory: object): void;
+  clientProgramReadCaptureInputInventory(inventory: object, prepared: object, request: unknown, queryTime: unknown,
+    contracts: () => InstalledSequenceAdmission, run: object, profile: unknown, runtime: PreparationRuntime,
+    observe: () => Readonly<{registered: unknown; profile: unknown; runtime: unknown; closed: boolean; failed: boolean}>,
+    adapter: (ref: string) => CaptureAdapter, nativeQuery: (adapter: CaptureAdapter) => boolean,
+    query: (adapter: CaptureAdapter, requirement: unknown) => SourceCapacity | undefined,
+    whole: (adapter: CaptureAdapter, selection: unknown, installedContracts: InstalledSequenceAdmission) =>
+      SourceCapacity | undefined): readonly CaptureCapacity[];
 }>;
 type MockModelSourceSelection = Readonly<{
   nativeSource?: Readonly<{
@@ -428,7 +439,7 @@ type ComputeRunRetention = {
   cleanup?: PreparationRuntime['clientProgramNodeManagedRunCleanup'];
   prepare?: PreparationRuntime['clientProgramNodeManagedRunPrepare'];
   begin?: PreparationRuntime['clientProgramInstalledManagedSourceFreeBegin'];
-  sourceCapacities?: readonly CaptureCapacity[];
+  captureInputInventory?: object;
   preparedSequences?: unknown; queryInvocation?: RetainedQueryInvocation; queryTimePreparation?: unknown;
   content?: ContentControl; contentPreparation?: ContentPreparation; contentPlan?: ContentPlan; journalMaterial?: object;
   contentLimits?: SerializationArgs[3]; contentWorkspace?: SerializationArgs[4];
@@ -1372,74 +1383,28 @@ function installedDirectSourceCoordinates(moon: Pick<ManagedRequirementsRuntime,
 // Same original Source inventory serves its retained Plan and legacy purpose
 // quote. A Source capacity is immutable DATA; it grants neither a read nor a
 // second Resource Run. Actual source readers retain their existing authority.
-function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: EmbeddedComputeRun, contracts: ManagedRunContracts,
+function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: EmbeddedComputeRun,
     serialization?: unknown) {
-  const moon = (originals as RequirementsOriginals).installation.projectRuntime, checkedPrepared = run.prepared!;
-  if (run.runtime !== moon || run.closed || Object.hasOwn(run, 'failure') ||
-      (originals as RequirementsOriginals).installation.computeRuns?.get(checkedPrepared) !== run ||
-      run.sourceProfile !== (originals as RequirementsOriginals).installation.managedSourceProfile) {
-    throw clientOperationError('ForeignInstalledComputeRun');
+  const installation = (originals as RequirementsOriginals).installation;
+  const moon = installation.projectRuntime;
+  const prepared = run.prepared!;
+  const inventory = run.captureInputInventory ??= moon.clientProgramCaptureInputInventory();
+  return moon.clientProgramReadCaptureInputInventory(inventory, prepared, run.request, run.queryTimePreparation,
+    () => prepareInstalledSequenceContractOriginal(originals).admission, run, run.sourceProfile, run.runtime,
+    () => ({registered: installation.computeRuns?.get(prepared), profile: installation.managedSourceProfile,
+      runtime: installation.projectRuntime, closed: run.closed, failed: Object.hasOwn(run, 'failure')}),
+    ref => installedSourceFor(run.sourceProfile as Parameters<typeof installedSourceFor<CaptureAdapter>>[0], ref),
+    adapter => installedEffectCapturePorts(moon, adapter)[0],
+    (adapter, requirement) => adapter.managedCaptureCapacity(requirement),
+    (adapter, sourceSelection, installedContracts) => adapter.managedWholeSourceCapacity?.({
+      preparedProgram: prepared, sourceSelection, installedContracts, serialization}));
+}
+
+export function returnManagedCaptureInventory(run: EmbeddedComputeRun) {
+  const original = run.captureInputInventory;
+  if (original !== undefined) {
+    (run.runtime as PreparationRuntime & CaptureInventoryRuntime).clientProgramReturnCaptureInputInventory(original);
   }
-  if (run.sourceCapacities === undefined) {
-    const count = moon.clientProgramAcquisitionCount(checkedPrepared);
-    if (!Number.isSafeInteger(count) || count < 1) {
-      throw clientOperationError('InstalledSourcePreparationMismatch');
-    }
-    const inventory: CaptureCapacity[] = [];
-    const installed = prepareInstalledSequenceContractOriginal(originals);
-    const coordinates = installedDirectSourceCoordinates(moon, checkedPrepared);
-    for (const [stage, input] of coordinates) {
-      if (typeof moon.clientProgramSelectInstalledSourceInput !== 'function' ||
-          typeof moon.clientProgramSelectedSourceInputKind !== 'function' ||
-          typeof moon.clientProgramSelectedSourceInputRef !== 'function') {
-        throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-      }
-      const selection = checked(moon.clientProgramSelectInstalledSourceInput(
-        checkedPrepared, run.request, stage, input));
-      const kind = moon.clientProgramSelectedSourceInputKind(selection);
-      if (kind !== 'query' && kind !== 'whole-input') {
-        throw clientOperationError('InstalledSourcePreparationMismatch');
-      }
-      const sourceRef = moon.clientProgramSelectedSourceInputRef(selection)!;
-      const adapter = installedSourceFor(run.sourceProfile as Parameters<typeof installedSourceFor<CaptureAdapter>>[0],
-        sourceRef);
-      let requirement, selected;
-      if (kind === 'whole-input') {
-        if (typeof adapter.managedWholeSourceCapacity !== 'function') {
-          throw clientOperationError('InstalledSourceCapacityUnavailable');
-        }
-        selected = adapter.managedWholeSourceCapacity({preparedProgram: checkedPrepared,
-          sourceSelection: selection, installedContracts: installed.admission,
-          ...(serialization === undefined ? {} : {serialization})});
-        if (selected?.wholeInput !== true) throw clientOperationError('InstalledSourceCapacityUnavailable');
-      } else {
-        const [nativeQuery] = installedEffectCapturePorts(moon, adapter);
-        const duckdbSourceRef = nativeQuery ? sourceRef : undefined;
-        requirement = checked(run.queryTimePreparation === undefined
-          ? moon.clientProgramPrepareLocalQueryRequirement!(
-            checkedPrepared, stage, input, installed.admission,
-            contracts.values, contracts.expression, contracts.ordered, duckdbSourceRef)
-          : moon.clientProgramPrepareLocalQueryRequirementAtQueryTime!(
-            checkedPrepared, stage, input, run.queryTimePreparation, run.request,
-            installed.admission, contracts.values, contracts.expression, contracts.ordered, duckdbSourceRef));
-        selected = adapter.managedCaptureCapacity(requirement);
-      }
-      if (selected?.capacity === undefined || typeof selected.transferBytes !== 'bigint' ||
-          typeof selected.executionBytes !== 'bigint' ||
-          selected.transferBytes < 0n || selected.executionBytes < 0n) {
-        throw clientOperationError('InstalledSourceCapacityUnavailable');
-      }
-      inventory.push(Object.freeze({kind, selection, adapter, requirement, capacity: selected.capacity,
-        transferBytes: selected.transferBytes, executionBytes: selected.executionBytes}));
-    }
-    run.sourceCapacities = Object.freeze(inventory);
-  }
-  if (run.closed || Object.hasOwn(run, 'failure') ||
-      (originals as RequirementsOriginals).installation.computeRuns?.get(checkedPrepared) !== run ||
-      run.sourceProfile !== (originals as RequirementsOriginals).installation.managedSourceProfile) {
-    throw clientOperationError('ForeignInstalledComputeRun');
-  }
-  return run.sourceCapacities!;
 }
 
 // Reuse the same checked per-graph projection for fresh and restored inputs.
@@ -1809,7 +1774,7 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
     if (!whole && kinds.some(kind => kind !== 'query')) {
       throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
     }
-    const inventory = whole ? retainedManagedCaptureInventory(originals!, run, contracts) : undefined;
+    const inventory = whole ? retainedManagedCaptureInventory(originals!, run) : undefined;
     if (whole && (!Array.isArray(inventory) || inventory.length !== count ||
         inventory.some(value => value.kind !== 'whole-input'))) {
       throw clientOperationError('InstalledSourcePreparationMismatch');
@@ -1881,16 +1846,16 @@ export function readManagedComputeRunRequirements(originals: HostStartupOriginal
         typeof moon.clientProgramInstalledManagedCaptureRunRequirements !== 'function') {
       throw clientOperationError('NodeManagedRunRuntimeUnavailable');
     }
-    retainedManagedCaptureInventory(originals, run, contracts);
-    if (run.sourceCapacities!.some(value => value.kind !== 'query')) {
+    const inputs = retainedManagedCaptureInventory(originals, run);
+    if (inputs.some(value => value.kind !== 'query')) {
       // Whole input must complete the original Request Plan constructor. The
       // legacy independent quote cannot cast its capacity into Query arrays.
       throw clientOperationError('InstalledWholeSourceRequestPreparationRequired');
     }
     limits = checked(moon.clientProgramInstalledManagedCaptureRunRequirements(
-      checkedPrepared, run.sourceCapacities!.map(value => value.capacity),
-      run.sourceCapacities!.map(value => value.transferBytes),
-      run.sourceCapacities!.map(value => value.executionBytes),
+      checkedPrepared, inputs.map(value => value.capacity),
+      inputs.map(value => value.transferBytes),
+      inputs.map(value => value.executionBytes),
       prepareInstalledSequenceContractOriginal(originals).admission,
       contracts.values, contracts.expression, contracts.ordered));
   } else if (run !== undefined) {
@@ -10372,7 +10337,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
             const sourcePlan = !sourcePlanNeedsReaders ? undefined :
               runtimeCore(runtime).publicationControl.withCheckedClientSerializationGraph(
                 plan.compiled, plan.serializationGraph, component => {
-                  const inventory = retainedManagedCaptureInventory(originals!, run, installedManagedRunContracts(originals!), component);
+                  const inventory = retainedManagedCaptureInventory(originals!, run, component);
                   const constructors = runtime as PreparationRuntime & {
                     clientProgramPrepareInstalledManagedWholeSerializationSourcesPlan?(prepared: object,
                       request: object, graph: unknown, capacities: readonly unknown[],
@@ -10409,7 +10374,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
             return run.serialization;
           }, contentPreparation);
         run.original = adopted.original; run.value = adopted.value; run.preparationFunded = true;
-        run.sourceCapacities = undefined;
+        returnManagedCaptureInventory(run);
         checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));
         if (sourcePlanNeedsReaders) {
           const profile = run.sourceProfile as typeof run.sourceProfile & {
@@ -10567,13 +10532,13 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         const funded = sourceProfile === undefined
           ? manager.adoptPreparation?.(prepared, originalRequest, request, constructInvocation)
           : manager.adoptCapturePreparation?.(prepared, originalRequest, request,
-            () => retainedManagedCaptureInventory(originals!, run, installedManagedRunContracts(originals!)),
+            () => retainedManagedCaptureInventory(originals!, run),
             constructInvocation, captureJournal);
         if (funded !== undefined) {
           run.original = funded.original;run.value = funded.value;run.preparationFunded = true;
           // Core now retains the same inventory through its original Plan.
           // Do not leave a second strong preparation graph on the Host record.
-          run.sourceCapacities = undefined;
+          returnManagedCaptureInventory(run);
         } else {
           // An explicitly separate, not Request-owned purpose keeps its
           // original admission. A failed Request constructor never lands here.
@@ -10625,6 +10590,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (effectRetirement) run.retiringEffect = true;
       try {
         if (run.selecting) throw clientOperationError('InstalledEffectPlanSelectionPending');
+        returnManagedCaptureInventory(run);
         if (['serialization-plan', 'keyed-content-plan'].includes(run.preparationKind!) && run.value === undefined) {
           // No prefix start can precede an adopted Run. The original Request
           // still owns its partial constructor and aborts it on existing cleanup.

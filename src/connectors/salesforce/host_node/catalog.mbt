@@ -94,55 +94,6 @@ pub fn salesforce_catalog_next(sync : @catalog.CatalogSync) -> String? {
 }
 
 ///|
-#export_name("salesforceCatalogDescribe")
-pub fn salesforce_catalog_describe(
-  sync : @catalog.CatalogSync,
-  name : String,
-  bytes : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_fields : Int32,
-  max_name_units : Int32,
-) -> Bool raise SalesforceCatalogBridgeIssue {
-  match
-    @catalog.catalog_sync_describe(sync, name, bytes, {
-      max_bytes,
-      max_nodes,
-      max_depth,
-      max_fields,
-      max_name_units,
-    }) {
-    Ok(_) => true
-    Err(Describe(_)) => false
-    Err(issue) => raise Sync(issue)
-  }
-}
-
-///|
-#export_name("salesforceCatalogUnavailable")
-pub fn salesforce_catalog_unavailable(
-  sync : @catalog.CatalogSync,
-  name : String,
-  reason : Int32,
-) -> Bool raise SalesforceCatalogBridgeIssue {
-  let failure = match reason {
-    0 => @catalog.DescribeFailure::PermissionDenied
-    1 => RateLimited
-    2 => ProviderUnavailable
-    3 => TransportInterrupted
-    4 => InvalidMetadata
-    5 => Cancelled
-    6 => NotFound
-    _ => raise InvalidResource
-  }
-  match @catalog.catalog_sync_unavailable(sync, name, failure) {
-    Ok(_) => true
-    Err(issue) => raise Sync(issue)
-  }
-}
-
-///|
 /// A describe-only sync of exactly these named Resources.
 pub fn salesforce_catalog_begin_named(
   names : Array[String],
@@ -224,6 +175,54 @@ pub fn salesforce_catalog_http_failure(
     InvalidMetadata => 4
     Cancelled => 5
     NotFound => 6
+  }
+}
+
+///|
+#export_name("salesforcePrepareCatalogHttpEndpoint")
+pub fn salesforce_prepare_catalog_http_endpoint(
+  api_version : String,
+) -> @catalog.CatalogHttpEndpoint? {
+  @catalog.prepare_catalog_http_endpoint(api_version)
+}
+
+///|
+#export_name("salesforceCatalogHttpPath")
+pub fn salesforce_catalog_http_path(
+  endpoint : @catalog.CatalogHttpEndpoint,
+  resource : String?,
+) -> String? {
+  @catalog.catalog_http_path(endpoint, resource)
+}
+
+///|
+#export_name("salesforceCatalogAcceptHttpDescribe")
+pub fn salesforce_catalog_accept_http_describe(
+  sync : @catalog.CatalogSync,
+  name : String,
+  accepted : Bool,
+  status : Int32,
+  body : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_units : Int32,
+) -> Bool raise SalesforceCatalogBridgeIssue {
+  match
+    @catalog.accept_catalog_http_describe(
+      sync,
+      name,
+      accepted,
+      status,
+      body,
+      { max_bytes, max_nodes, max_depth, max_fields, max_name_units, },
+      RecordUnavailable,
+    ) {
+    Ok(_) => true
+    Err(Sync(Describe(_))) => false
+    Err(Sync(issue)) => raise Sync(issue)
+    Err(Rejected) => raise InvalidResource
   }
 }
 

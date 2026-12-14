@@ -42,8 +42,21 @@ fn[I] prepare_local_native_whole_files_request_module(
   direct : @run_host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
 ) -> LocalCommandFileSources raise ClientStop {
-  let (sources, capacities, transport, executing) = local_native_whole_file_inputs(
-    control, prepared, declarations, listings, contracts, direct, originals,
+  let (sources, capacities, transport, executing) = native_capture_inputs_result(
+    @local_values.collect_request_native_capture_inputs(
+      parent,
+      input,
+      prepared,
+      () => {
+        Ok(
+          local_native_whole_file_inputs(
+            control, prepared, declarations, listings, contracts, direct, originals,
+          ),
+        ) catch {
+          issue => Err(issue)
+        }
+      },
+    ),
   )
   prepare_native_installed_capture_module(
     parent,
