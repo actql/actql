@@ -6,6 +6,11 @@ import {
 
 #cfg(target="native")
 import {
+  "actql/actql/physical_operations/file_seal",
+}
+
+#cfg(target="native")
+import {
   "actql/actql/physical_operations",
   "actql/actql/physical_operations/file_reclamation",
 }
@@ -62,6 +67,8 @@ options(
     "open_failure_custody_native_wbtest.mbt": [ "native" ],
     "reader_kind_native_wbtest.mbt": [ "native" ],
     "private_root_wbtest.mbt": [ "native" ],
+    "writer_seal_native.mbt": [ "native" ],
+    "writer_seal_native_wbtest.mbt": [ "native" ],
     "filesystem_unsupported_wbtest.mbt": [ "not", "native" ],
   },
 )
