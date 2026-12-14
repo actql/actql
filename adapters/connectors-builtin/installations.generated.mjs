@@ -56,6 +56,7 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "adapters/connectors/duckdb/node/native-acquisition.mjs", href: new URL("../connectors/duckdb/node/native-acquisition.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/native-host-query.mjs", href: new URL("../connectors/duckdb/node/native-host-query.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/native-runtime.mjs", href: new URL("../connectors/duckdb/node/native-runtime.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/operation-runtime.mjs", href: new URL("../connectors/duckdb/node/operation-runtime.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/physical-appender.mjs", href: new URL("../connectors/duckdb/node/physical-appender.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/physical-capacity.mjs", href: new URL("../connectors/duckdb/node/physical-capacity.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/physical-values.mjs", href: new URL("../connectors/duckdb/node/physical-values.mjs", import.meta.url).href}),
