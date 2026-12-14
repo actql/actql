@@ -2,7 +2,7 @@
 // Common operations directly alongside the native fixture.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync,
+import {closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync,
   readFileSync, statSync, unlinkSync, writeSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -12,7 +12,7 @@ import {tmpdir} from 'node:os';
 import test from 'node:test';
 import * as fileRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {publishRootFile, writeRootFileBytes} from '../connectors/local/site/root-filesystem-write.mjs';
+import {closeRootFile, publishRootFile, writeRootFileBytes} from '../connectors/local/site/root-filesystem-write.mjs';
 import {openLocalSqliteStateDirectory} from '../store-local/local-sqlite-state-directory.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
@@ -31,6 +31,7 @@ type NativeFixtureOperations = {
   fileRootCurrent(handle: object): unknown;
   withFileRootWriter(handle: object, data: Buffer, write: (loan: unknown) => void): unknown;
   withFileRootPublication(handle: object, publish: (loan: unknown) => void): unknown;
+  withFileRootCleanup(handle: object, cleanup: (loan: unknown) => number): unknown;
   fileRootClose(handle: object): unknown;
 };
 
@@ -131,6 +132,7 @@ test('selected Darwin Node initializes a private named image before unlinking it
     const closed = {outcome: 'closed', errno: 0};
     try {
       assert.equal(native.fileRootCurrent(ancestorWriter), undefined);
+      assert.equal(lstatSync(join(scratch.path, '.ancestor')).isFile(), true);
       const stateWriter = native.openRootFileWriter(stateLock, '.state-item', 'state-item', 16);
       try {
         assert.equal(writeRootFileBytes(fileRuntime, Buffer.from('original'), 65536, () => {}, (chunk, write) =>
@@ -143,7 +145,10 @@ test('selected Darwin Node initializes a private named image before unlinking it
       assert.throws(() => openLocalSqliteStateDirectory(fileRuntime, native, scratch.path, {device, inode}),
         {code: 'LocalSqliteStateDirectoryBusy'});
     } finally {
-      assert.deepEqual(native.fileRootClose(ancestorWriter), closed);
+      assert.deepEqual(closeRootFile(fileRuntime,
+        cleanup => native.withFileRootCleanup(ancestorWriter, cleanup),
+        () => native.fileRootClose(ancestorWriter)), closed);
+      assert.throws(() => lstatSync(join(scratch.path, '.ancestor')), {code: 'ENOENT'});
       assert.deepEqual(native.fileRootClose(ancestor), closed);
       assert.deepEqual(native.fileRootClose(stateLock), closed);
       assert.deepEqual(native.fileRootClose(install), closed);
