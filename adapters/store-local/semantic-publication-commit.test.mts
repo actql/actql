@@ -241,6 +241,86 @@ for (const [damage, code] of [
   });
 }
 
+test('current Store retires equal-byte holdings only after their own active readers leave', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-interleaved-holding-readers-'));
+  const store = await openCombinedWorkspaceContent(configuration(directory));
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original reader and holding evidence retained at ${directory}`);
+  });
+  const shared = Buffer.from('shared');
+  const first = await retainContentHolding(store, 'first', shared);
+  const second = await retainContentHolding(store, 'second', shared);
+  const unrelated = await retainContentHolding(store, 'unrelated', Buffer.from('different'));
+  assert.equal(first.objects[0]!.cid, second.objects[0]!.cid);
+  const path = objectPath(directory, 'shared');
+  const original = await fsPromises.lstat(path);
+
+  async function consume(holdingCid: string, accept = async () => {}) {
+    const chunks: Buffer[] = [];
+    await store.consumePhysicalHolding(holdingCid, 0, async chunk => {
+      chunks.push(Buffer.from(chunk));
+      await accept();
+    });
+    return Buffer.concat(chunks);
+  }
+  function blockReader(holdingCid: string) {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const result = consume(holdingCid, async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    const started = Promise.race([entered.promise, result.then(() => {
+      assert.fail('The original reader finished without entering its consumer');
+    })]);
+    return {started, result, release: release.resolve};
+  }
+  const readingFirst = blockReader(first.holding_cid);
+  const readingSecond = blockReader(second.holding_cid);
+  try {
+    await Promise.all([readingFirst.started, readingSecond.started]);
+    const retiringFirst = await store.retirePhysicalHolding(first.holding_cid);
+    assert.equal(retiringFirst.deleted, false);
+    assert.equal(retiringFirst.cleanup!.status().pending, true);
+    assert.equal(await store.inspectPhysicalHolding(first.holding_cid), undefined);
+    const fourth = await retainContentHolding(store, 'fourth', shared);
+    assert.deepEqual((await store.commitPhysicalHolding(fourth, [])).record, fourth);
+    assert.equal((await store.retirePhysicalHolding(unrelated.holding_cid)).deleted, true);
+    assert.equal(store.status().storedBytes, shared.length);
+    assert.equal(store.status().objectCount, 1);
+    assert.deepEqual(await consume(fourth.holding_cid), shared);
+
+    readingFirst.release();
+    assert.deepEqual(await readingFirst.result, shared);
+    assert.equal((await retiringFirst.cleanup!.retry()).pending, false);
+    const retiringSecond = await store.retirePhysicalHolding(second.holding_cid);
+    assert.equal(retiringSecond.deleted, false);
+    assert.equal(retiringSecond.cleanup!.status().pending, true);
+    assert.equal(await store.inspectPhysicalHolding(second.holding_cid), undefined);
+    assert.deepEqual(await consume(fourth.holding_cid), shared);
+    assert.equal(store.status().storedBytes, shared.length);
+    const retained = await fsPromises.lstat(path);
+    assert.deepEqual([retained.dev, retained.ino], [original.dev, original.ino]);
+
+    readingSecond.release();
+    assert.deepEqual(await readingSecond.result, shared);
+    assert.equal((await retiringSecond.cleanup!.retry()).pending, false);
+    assert.deepEqual(await consume(fourth.holding_cid), shared);
+    assert.equal((await store.retirePhysicalHolding(fourth.holding_cid)).deleted, true);
+    assert.equal(store.status().storedBytes, 0);
+    assert.equal(store.status().objectCount, 0);
+    assert.deepEqual(await readdir(join(directory, 'publication', 'objects')), []);
+    passed = true;
+  } finally {
+    readingFirst.release();
+    readingSecond.release();
+    await Promise.allSettled([readingFirst.result, readingSecond.result]);
+  }
+});
+
 test('semantic metadata shares one acknowledged dirty and sealed quota lifetime across durable preparations', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-lifetime-'));
   let store: Store | undefined, header: string | undefined;
