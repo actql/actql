@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {createInstalledRowEffectRecoveryBacking} from './installed-row-effect-recovery-backing.mjs';
 import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
@@ -31,6 +32,7 @@ import {checked as checkedRuntime} from '../host-common/runtime-result.mjs';
 import {installUpdateTargetOriginals} from './installed-update-originals.mjs';
 import {originalUpdateTargetSelectionsCid, updateTargetSelectionMatchesRun}
   from './update-target-original-shape.mjs';
+import {definition as retainedRunDefinition} from './fixtures/original-plan-journal.mjs';
 
 // Original runtime/admission ports are explicit. These tests exercise the real
 // Node owner/consumers, not actual Common funding, vendor work or normal support.
@@ -1206,26 +1208,70 @@ test('dispatch diagnostics preserve typed refusal without retrying its Run', asy
   assert.deepEqual(stopped, [], 'restoration refused before any physical work was admitted');
 });
 
-test('retained Plan lookup keeps partial failure and fences original retirement without a new selection', () => {
-  const request = {}, definition = {identity: 'original-run'}, originalDefinition = {};
-  const run = {preparationKind: 'effect-plan', runtime: undefined, request,
-    definitionOriginal: {definition: originalDefinition}, closed: false};
-  const record = {computeLiveRuns: new Set([run])};
-  const runtime = {clientRequestRelation: (left, right) => left === right ? 1 : 0,
-    strategyPublicationContractIdentity: value => {assert.strictEqual(value, originalDefinition); return definition.identity;}};
-  run.runtime = runtime;
-  let retireDuringRead = false, reads = 0;
-  const ports = {moon: runtime, record, preparation: {effectManagedPlanRun() {
-    reads++; if (retireDuringRead) {run.closed = true; record.computeLiveRuns.delete(run);} return run;
-  }}, clientOperationError: code => Object.assign(new Error(code), {code})};
-  const owner = new Function(...Object.keys(ports), 'return ({' + retainedRequestSourceMember('./embedded-local.mjs', 'retainedEffectManagedPlan') + '});')(...Object.values(ports));
-  assert.strictEqual(owner.retainedEffectManagedPlan(runtime, request, definition), run); assert.equal(reads, 1);
-  run.failure = undefined;
-  let threw = false; try {owner.retainedEffectManagedPlan(runtime, request, definition);} catch (cause) {threw = true; assert.strictEqual(cause, undefined);}
-  assert(threw); assert.equal(reads, 1);
-  delete run.failure; retireDuringRead = true;
-  assert.throws(() => owner.retainedEffectManagedPlan(runtime, request, definition), {code: 'ForeignInstalledEffectManagedRun'});
+test('retained Plan lookup keeps partial failure and fences original retirement without a new selection', async () => {
+  const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+  const digest = value => `sha256:${createHash('sha256').update(canonicalValueJson(value)).digest('hex')}`;
+  const bounds = [65536, 8192, 64];
+  const definition = checkedRuntime(runtime.strategyPublicationAdmit(
+    retainedRunDefinition.name, retainedRunDefinition.wire, ...bounds));
+  const intent = runtime.clientSubmittedIntent(JSON.stringify({
+    kind: 'aql', input: {format: 'sql', text: 'SELECT 1'}, parameters: null,
+  }), ...bounds);
+  assert.ok(intent);
+  const authority = digest('authority'), program = digest('program'), parameters = digest('parameters');
+  const requestId = 'retained-effect-plan', input = runtime.clientSubmittedIntentCid(intent);
+  const request = runtime.clientRequestAdmitRecord(authority, requestId, program, parameters, input,
+    digest({version: 'actql-logical-request/0.1', authority_scope_cid: authority, caller_request_id: requestId}),
+    digest({version: 'actql-logical-request-intent/0.1', caller_input_intent_cid: input,
+      parameter_values_cid: parameters, program_definition_cid: program}));
+  assert.ok(request);
+
+  // The restoration runs against checked request and Run Definition handles.
+  // Supply the journal material and physical operations directly to that owner.
+  const materialCid = digest('retained-material'), prepared = {};
+  const original = {request, definition, intent,
+    materials: {materials_cid: materialCid, submission_reference: 'original-reference'}};
+  const run = {preparationKind: 'effect-plan', runtime, request, prepared,
+    definitionOriginal: {definition, allowed: {}, compilation: {}}, closed: false};
+  const live = new Set([run]);
+  let retireDuringRead = false, reads = 0, materialReads = 0, newSelections = 0;
+  const unexpectedSelection = () => { newSelections++; assert.fail('must not prepare a new selection'); };
+  const ports = {
+    runtime, live_runs: () => live.values(),
+    describe_definition(actual) { assert.strictEqual(actual, definition); return retainedRunDefinition; },
+    check_live(actual) {
+      assert.strictEqual(actual, run);
+      reads++;
+      if (retireDuringRead) { run.closed = true; live.delete(run); }
+      return run;
+    },
+    has_live: actual => live.has(actual),
+    read_live_material(actual) {
+      assert.strictEqual(actual, prepared);
+      materialReads++;
+      return {cid: materialCid, materials: original.materials};
+    },
+    assert_current() {}, assert_not_aborted() {}, query_time_required: () => false,
+    acquisition_count: () => 1,
+    compiler_available: true, retain_input: unexpectedSelection, prepare: unexpectedSelection,
+  };
+  const restore = () => runtime.clientRestoreNodeApprovedEffect(original, 'approved', false, undefined, undefined, ports);
+  assert.strictEqual((await restore()).managed, run);
+  assert.equal(reads, 1);
+  assert.equal(materialReads, 1);
+
+  for (const retainedFailure of [undefined, new Error('partial preparation failure')]) {
+    run.failure = retainedFailure;
+    await restore().then(() => assert.fail('the original failure was lost'),
+      cause => assert.strictEqual(cause, retainedFailure));
+  }
+  assert.equal(reads, 1);
+  delete run.failure;
+  retireDuringRead = true;
+  await assert.rejects(restore, {code: 'ForeignInstalledEffectManagedRun'});
   assert.equal(reads, 2);
+  assert.equal(materialReads, 1);
+  assert.equal(newSelections, 0);
 });
 
 test('Local signing original uses the same restored parent and keeps its borrow through consumption', async () => {

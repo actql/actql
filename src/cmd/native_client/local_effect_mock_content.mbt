@@ -503,7 +503,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
             },
           },
         ).unwrap_or_else(() => stop("LocalOriginalModelKeyedReadUnavailable"))
-        state.keyed_reads.push(read)
+        state.keyed_reads.push(@checkpoint.EffectReadGate::hold(read))
         let acquisition = @local_values.installed_keyed_source_read_acquisition(
           read,
         ).unwrap_or_else(() => stop("LocalOriginalModelKeyedReadUnavailable"))

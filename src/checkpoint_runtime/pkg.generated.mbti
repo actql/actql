@@ -276,6 +276,23 @@ pub struct ClosedModelAnswerProof {
   approval_proof : (String, String, String)?
 }
 
+pub struct EffectReadGate[A] {
+  // private fields
+}
+pub fn[A] EffectReadGate::hold(A) -> Self[A]
+pub fn[A] EffectReadGate::install(Self[A], A) -> Unit
+pub fn[A] EffectReadGate::open_original(Self[A]) -> A?
+pub fn[A] EffectReadGate::original(Self[A]) -> A?
+pub fn[A, E] EffectReadGate::release(Self[A], (A, Bool) -> Result[Bool, E]) -> Result[Bool, E]
+pub fn[A] EffectReadGate::unopened() -> Self[A]
+
+pub struct EffectReadLifetime {
+  // private fields
+}
+pub fn EffectReadLifetime::is_live(Self) -> Bool
+pub fn EffectReadLifetime::open() -> Self
+pub fn EffectReadLifetime::stop(Self) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub(all) struct HostAuthentication {
   key_id : String
