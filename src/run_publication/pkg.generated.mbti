@@ -420,7 +420,7 @@ pub fn checked_publication_inventory_program_cid(CheckedPublicationInventory) ->
 
 pub fn checked_publication_inventory_task(CheckedPublicationInventory, Int32) -> Result[Int32, PublicationInventoryIssue]
 
-pub async fn[Published] client_publish_completed_effect(ClientEffectPublicationPorts[Published]) -> ClientEffectPublication[Published]
+pub fn[Capture, Prepared, Published, Reply] client_publish_completed_effect(ClientEffectPublicationPorts[Capture, Prepared, Published, Reply]) -> Reply raise
 
 pub async fn[Published] client_publish_effect_outcome(EffectRunPublicationDisposition, async () -> Published) -> ClientEffectPublication[Published]
 
@@ -1965,16 +1965,17 @@ pub(all) enum ClientEffectPublication[Published] {
   Failed
 }
 
-pub(all) struct ClientEffectPublicationPorts[Published] {
-  confirm_capture : async () -> Bool
-  confirm_record : async () -> Bool
-  open_private : () -> (async () -> Unit) raise
-  publish : async () -> ClientEffectPublication[Published]
+pub(all) struct ClientEffectPublicationPorts[Capture, Prepared, Published, Reply] {
+  confirm_capture : ((Capture?) -> Reply raise) -> Reply raise
+  confirm_record : (Capture, (Bool) -> Reply raise) -> Reply raise
+  open_private : (Capture) -> (((Result[Prepared, Error]) -> Reply raise) -> Reply raise) raise
+  publish : (Prepared, (Result[ClientEffectPublication[Published], Error]) -> Reply raise) -> Reply raise
   remember_failure : (Error) -> Unit raise
   succeeded : (Published) -> Bool
-  mark_published : () -> Unit raise
+  mark_published : (Published) -> Unit raise
   idempotent : (Published) -> Bool
-  release_payloads : async () -> Unit
+  release_payloads : (Published, () -> Reply) -> Reply raise
+  finish : (ClientEffectPublication[Published]) -> Reply
 }
 
 pub(all) enum ClientRecordedEffectEvidence[Receipts, Value] {
