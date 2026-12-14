@@ -8,18 +8,50 @@ pub fn emit_gemini_generate_content_request(
   temperature : Double,
   top_p : Double,
 ) -> Unit raise @encode.EncodeFailure {
-  let body : Json = {
-    "systemInstruction": { "parts": [{ "text": Json::string(system) }] },
-    "contents": [{ "role": "user", "parts": [{ "text": Json::string(user) }] }],
-    "generationConfig": {
-      "temperature": Json::number(temperature),
-      "topP": Json::number(top_p),
-      "maxOutputTokens": output_token_limit(max_output_tokens),
-      "responseMimeType": "application/json",
-      "responseJsonSchema": schema,
-    },
-  }
-  @encode.emit_json(body, writer)
+  emit_gemini_generate_content_request_with_schema(
+    writer,
+    system,
+    user,
+    max_output_tokens,
+    out => @encode.emit_json(schema, out),
+    temperature,
+    top_p,
+  )
+}
+
+///|
+/// The caller may emit the existing checked schema directly into this writer.
+pub fn emit_gemini_generate_content_request_with_schema(
+  writer : @encode.Writer,
+  system : String,
+  user : String,
+  max_output_tokens : Int64,
+  emit_schema : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+  temperature : Double,
+  top_p : Double,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "systemInstruction")
+  @encode.emit_json({ "parts": [{ "text": Json::string(system) }] }, writer)
+  @encode.key(writer, "contents")
+  @encode.emit_json(
+    [{ "role": "user", "parts": [{ "text": Json::string(user) }] }],
+    writer,
+  )
+  @encode.key(writer, "generationConfig")
+  @encode.begin_object(writer)
+  @encode.key(writer, "temperature")
+  @encode.number_value(writer, temperature)
+  @encode.key(writer, "topP")
+  @encode.number_value(writer, top_p)
+  @encode.key(writer, "maxOutputTokens")
+  @encode.emit_json(output_token_limit(max_output_tokens), writer)
+  @encode.key(writer, "responseMimeType")
+  @encode.string_value(writer, "application/json")
+  @encode.key(writer, "responseJsonSchema")
+  emit_schema(writer)
+  @encode.end_object(writer)
+  @encode.end_object(writer)
 }
 
 ///|

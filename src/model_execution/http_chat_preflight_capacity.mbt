@@ -19,6 +19,14 @@ pub fn model_http_chat_preflight_capacity(
     return None
   }
   let bytes = bounds.request_bytes.to_int64()
+  // The provider envelopes build a few fixed Json fragments before emitting
+  // them, and one closure to write the original checked contract in place.
+  let portable_extra = if portable_generation_http_profile_mode(profile) ==
+    ChatCompletions {
+    0L
+  } else {
+    64L
+  }
   @relation.preparation_execution_capacity({
     // The preflight pair and closures, retired projection shells, Plan and
     // invocation variant/closure, empty attachment vector, prepared body and
@@ -39,13 +47,16 @@ pub fn model_http_chat_preflight_capacity(
       // The bound original-startup guard and result can overlap this call.
       record_headers: writer.record_headers +
       Int64::max(schema.record_headers, input.record_headers) +
-      22L,
+      22L +
+      portable_extra,
       reference_slots: writer.reference_slots +
       Int64::max(schema.reference_slots, input.reference_slots) +
-      40L,
+      40L +
+      2L * portable_extra,
       scalar_words: writer.scalar_words +
       Int64::max(schema.scalar_words, input.scalar_words) +
-      28L,
+      28L +
+      portable_extra,
       owned_utf16_units: writer.owned_utf16_units +
       3L * bytes +
       input.owned_utf16_units,

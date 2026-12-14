@@ -177,12 +177,14 @@ test "chat envelope field scan exact work is one field plus retirement and trans
   for work in [2, 3] {
     let cursor : ChatEnvelopeDecode = {
       phase: ScanChat,
+      mode: ChatCompletions,
       limits: chat_test_limits(work~),
       remaining: work,
       frames: [{ source: original, role: RootEnvelope, next: 0, }],
       facts: Some({
         answer: None,
         provider_model: None,
+        provider_revision: None,
         provider_request_id: None,
         input_tokens: None,
         output_tokens: None,
@@ -193,6 +195,7 @@ test "chat envelope field scan exact work is one field plus retirement and trans
         role_seen: false,
         refused: false,
         malformed: false,
+        portable_outcome: None,
       }),
     }
     assert_true(advance_chat_envelope_decode(cursor) is Ok(None))

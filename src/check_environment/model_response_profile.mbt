@@ -68,6 +68,11 @@ struct ModelResponseProfile {
 }
 
 ///|
+pub fn model_response_profile_codec_id(value : ModelResponseProfile) -> String {
+  value.installation.codec_id
+}
+
+///|
 fn response_profile_object(
   parent : @decode.ObjectView,
   name : String,

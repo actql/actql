@@ -12,6 +12,7 @@ pub fn project_http_chat_request(
   max_depth : Int32,
   max_frames : Int32,
   max_work : Int32,
+  mode~ : PortableGenerationHttp = ChatCompletions,
 ) -> Result[(String, String, String, String, String), OpenAIChatProjectionIssue] {
   if model_id.is_empty() {
     return Err(Unsupported)
@@ -25,7 +26,8 @@ pub fn project_http_chat_request(
   }
   while true {
     match advance_openai_chat_projection(cursor) {
-      Ok(Some(_)) => return finish_openai_chat_http_projection(cursor, model_id)
+      Ok(Some(_)) =>
+        return finish_openai_chat_http_projection(cursor, model_id, mode)
       Ok(None) => ()
       Err(issue) => {
         retire_openai_chat_projection(cursor)
@@ -41,6 +43,7 @@ pub fn project_http_chat_request(
 fn finish_openai_chat_http_projection(
   cursor : OpenAIChatProjection,
   model_id : String,
+  mode : PortableGenerationHttp,
 ) -> Result[(String, String, String, String, String), OpenAIChatProjectionIssue] {
   guard cursor.phase is Ready(value) &&
     cursor.request is Some(request) &&
@@ -54,6 +57,7 @@ fn finish_openai_chat_http_projection(
       request,
       value,
       model_id,
+      mode,
       cursor.max_bytes,
       cursor.max_nodes,
       cursor.max_depth,
@@ -70,6 +74,7 @@ fn emit_http_chat_request(
   request : ModelRequest,
   value : (String, String, String, String, String, String, String),
   model_id : String,
+  mode : PortableGenerationHttp,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -90,6 +95,13 @@ fn emit_http_chat_request(
     (seed < -9007199254740991L || seed > 9007199254740991L) {
     return Err(Unsupported)
   }
+  if mode != ChatCompletions &&
+    (
+      generation.seed_requested is Some(_) ||
+      (mode == AnthropicMessages && generation.top_p != 1.0)
+    ) {
+    return Err(Unsupported)
+  }
   let mut remaining = max_remaining
   // Account complete string scans before the synchronous bounded convenience
   // writer. This is codec-local work, not a Ledger planning-token conversion.
@@ -97,7 +109,11 @@ fn emit_http_chat_request(
   // structural work definition is independent of physical bytes and of the
   // checked schema emitter's own transition count below.
   let seed_work = if generation.seed_requested is Some(_) { 2 } else { 0 }
-  let structural_work = 43 + seed_work
+  let structural_work = if mode == ChatCompletions {
+    43 + seed_work
+  } else {
+    64
+  }
   for
     cost in [
       model_id.length(),
@@ -112,6 +128,38 @@ fn emit_http_chat_request(
   }
   try {
     let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+    if mode != ChatCompletions {
+      let schema = out => {
+        match emit_model_http_schema(request, out, max_frames, remaining) {
+          Ok(_) => ()
+          Err(_) => raise @encode.OutputLimit
+        }
+      }
+      match mode {
+        AnthropicMessages =>
+          @llm_wire.emit_anthropic_messages_request_with_schema(
+            writer,
+            model_id,
+            value.0,
+            value.1,
+            generation.max_output_tokens,
+            schema,
+            generation.temperature,
+          )
+        GeminiGenerateContent =>
+          @llm_wire.emit_gemini_generate_content_request_with_schema(
+            writer,
+            value.0,
+            value.1,
+            generation.max_output_tokens,
+            schema,
+            generation.temperature,
+            generation.top_p,
+          )
+        ChatCompletions => ()
+      }
+      return Ok(@encode.finish(writer))
+    }
     @encode.begin_object(writer)
     @encode.key(writer, "max_tokens")
     @encode.number_value(writer, generation.max_output_tokens.to_double())
@@ -140,28 +188,9 @@ fn emit_http_chat_request(
     // Use the existing checked contract emitter, not a JS parse/rebuild or a
     // second schema interpretation. The projection's schema wire remains an
     // explicitly simultaneous temporary until this convenience returns.
-    let emission = match
-      @contract.start_json_schema_emission(
-        @environment.model_task_output(request.task),
-        writer,
-        max_frames,
-      ) {
-      Ok(value) => value
-      Err(@contract.Unsupported) => return Err(Unsupported)
-      Err(_) => return Err(Limit)
-    }
-    let mut complete = false
-    while !complete {
-      if remaining == 0 {
-        @contract.cancel_checked_emission(emission)
-        @encode.cancel_writer(writer)
-        return Err(Limit)
-      }
-      remaining -= 1
-      match @contract.advance_json_schema_emission(emission) {
-        Ok(done) => complete = done
-        Err(_) => return Err(Limit)
-      }
+    match emit_model_http_schema(request, writer, max_frames, remaining) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
     }
     @encode.key(writer, "strict")
     @encode.bool_value(writer, true)
@@ -184,4 +213,33 @@ fn emit_http_chat_request(
   } catch {
     _ => Err(Limit)
   }
+}
+
+///|
+fn emit_model_http_schema(
+  request : ModelRequest,
+  writer : @encode.Writer,
+  max_frames : Int32,
+  work : Int32,
+) -> Result[Unit, OpenAIChatProjectionIssue] {
+  let emission = match
+    @contract.start_json_schema_emission(
+      @environment.model_task_output(request.task),
+      writer,
+      max_frames,
+    ) {
+    Ok(value) => value
+    Err(@contract.Unsupported) => return Err(Unsupported)
+    Err(_) => return Err(Limit)
+  }
+  for _ in 0..<work {
+    match @contract.advance_json_schema_emission(emission) {
+      Ok(true) => return Ok(())
+      Ok(false) => ()
+      Err(_) => return Err(Limit)
+    }
+  }
+  @contract.cancel_checked_emission(emission)
+  @encode.cancel_writer(writer)
+  Err(Limit)
 }

@@ -8,20 +8,58 @@ pub fn emit_anthropic_messages_request(
   schema : Json,
   temperature : Double,
 ) -> Unit raise @encode.EncodeFailure {
-  let body : Json = {
-    "model": Json::string(model),
-    "system": [{ "type": "text", "text": Json::string(system) }],
-    "messages": [
+  emit_anthropic_messages_request_with_schema(
+    writer,
+    model,
+    system,
+    user,
+    max_output_tokens,
+    out => @encode.emit_json(schema, out),
+    temperature,
+  )
+}
+
+///|
+/// The caller may emit the existing checked schema directly into this writer.
+pub fn emit_anthropic_messages_request_with_schema(
+  writer : @encode.Writer,
+  model : String,
+  system : String,
+  user : String,
+  max_output_tokens : Int64,
+  emit_schema : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+  temperature : Double,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "model")
+  @encode.string_value(writer, model)
+  @encode.key(writer, "system")
+  @encode.emit_json([{ "type": "text", "text": Json::string(system) }], writer)
+  @encode.key(writer, "messages")
+  @encode.emit_json(
+    [
       {
         "role": "user",
         "content": [{ "type": "text", "text": Json::string(user) }],
       },
     ],
-    "max_tokens": output_token_limit(max_output_tokens),
-    "temperature": Json::number(temperature),
-    "output_config": { "format": { "type": "json_schema", "schema": schema } },
-  }
-  @encode.emit_json(body, writer)
+    writer,
+  )
+  @encode.key(writer, "max_tokens")
+  @encode.emit_json(output_token_limit(max_output_tokens), writer)
+  @encode.key(writer, "temperature")
+  @encode.number_value(writer, temperature)
+  @encode.key(writer, "output_config")
+  @encode.begin_object(writer)
+  @encode.key(writer, "format")
+  @encode.begin_object(writer)
+  @encode.key(writer, "type")
+  @encode.string_value(writer, "json_schema")
+  @encode.key(writer, "schema")
+  emit_schema(writer)
+  @encode.end_object(writer)
+  @encode.end_object(writer)
+  @encode.end_object(writer)
 }
 
 ///|

@@ -30,6 +30,7 @@ priv struct ChatEnvelopeFrame {
 priv struct ChatEnvelopeFacts {
   mut answer : String?
   mut provider_model : String?
+  provider_revision : String?
   mut provider_request_id : String?
   mut input_tokens : Int64?
   mut output_tokens : Int64?
@@ -40,12 +41,14 @@ priv struct ChatEnvelopeFacts {
   mut role_seen : Bool
   mut refused : Bool
   mut malformed : Bool
+  portable_outcome : Result[String, ModelProviderFailure]?
 }
 
 ///|
 priv struct ChatEnvelopeDecode {
   mut phase : ChatEnvelopePhase
   limits : @environment.ModelResponseProfileLimits
+  mode : PortableGenerationHttp
   mut remaining : Int32
   mut facts : ChatEnvelopeFacts?
   frames : Array[ChatEnvelopeFrame]
@@ -55,6 +58,7 @@ priv struct ChatEnvelopeDecode {
 fn start_chat_envelope_decode(
   body : String,
   limits : @environment.ModelResponseProfileLimits,
+  mode~ : PortableGenerationHttp = ChatCompletions,
 ) -> Result[ChatEnvelopeDecode, ModelExecutionIssue] {
   if limits.parse_work <= 0 {
     return Err(WorkLimit)
@@ -75,6 +79,7 @@ fn start_chat_envelope_decode(
   Ok({
     phase: ParseChat(parse),
     limits,
+    mode,
     remaining: limits.parse_work,
     facts: None,
     frames: [],
@@ -246,6 +251,9 @@ fn scan_chat_envelope_field(
 ///|
 // This is endpoint shape only, never HTTP EOF, typed answer or success proof.
 fn chat_envelope_complete(facts : ChatEnvelopeFacts) -> Bool {
+  if facts.portable_outcome is Some(outcome) {
+    return outcome is Ok(_)
+  }
   !facts.malformed &&
   !facts.refused &&
   facts.choices_seen &&
@@ -305,9 +313,20 @@ fn advance_chat_envelope_decode(
             cancel_chat_envelope_decode(cursor)
             return Err(OutputValue)
           }
+          if cursor.mode != ChatCompletions {
+            let work = 8L * cursor.limits.parse_nodes.to_int64()
+            if work > cursor.remaining.to_int64() {
+              cancel_chat_envelope_decode(cursor)
+              return Err(WorkLimit)
+            }
+            cursor.remaining -= work.to_int()
+            cursor.phase = ChatReclaimed
+            return Ok(Some(project_portable_http_facts(cursor.mode, root)))
+          }
           cursor.facts = Some({
             answer: None,
             provider_model: None,
+            provider_revision: None,
             provider_request_id: None,
             input_tokens: None,
             output_tokens: None,
@@ -318,6 +337,7 @@ fn advance_chat_envelope_decode(
             role_seen: false,
             refused: false,
             malformed: false,
+            portable_outcome: None,
           })
           cursor.frames.push({ source: root, role: RootEnvelope, next: 0, })
           cursor.phase = ScanChat
@@ -349,4 +369,41 @@ fn advance_chat_envelope_decode(
     ChatReclaimed => return Err(OutputIdentity)
   }
   Ok(None)
+}
+
+///|
+fn project_portable_http_facts(
+  mode : PortableGenerationHttp,
+  root : @decode.Cursor,
+) -> ChatEnvelopeFacts {
+  let response = match mode {
+    AnthropicMessages => @llm_wire.project_anthropic_messages_response(root)
+    GeminiGenerateContent =>
+      @llm_wire.project_gemini_generate_content_response(root)
+    ChatCompletions => abort("Chat is scanned by its original envelope decoder")
+  }
+  let outcome = match response.result {
+    @llm_wire.Generated(text) => Ok(text)
+    @llm_wire.Refused => Err(Refusal)
+    @llm_wire.SafetyRejected => Err(SafetyRejected)
+    @llm_wire.Incomplete => Err(Truncated)
+    @llm_wire.NoCandidate | @llm_wire.GenerationFailed(_) => Err(ProviderError)
+    @llm_wire.InvalidResponse => Err(SchemaInvalid)
+  }
+  {
+    answer: outcome.to_option(),
+    provider_model: response.reported_model,
+    provider_revision: response.reported_revision,
+    provider_request_id: response.request_id,
+    input_tokens: response.usage.input_tokens,
+    output_tokens: response.usage.output_tokens,
+    finish_reason: response.reason,
+    choices_seen: false,
+    index_seen: false,
+    message_seen: false,
+    role_seen: false,
+    refused: false,
+    malformed: false,
+    portable_outcome: Some(outcome),
+  }
 }

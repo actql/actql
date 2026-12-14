@@ -5,6 +5,7 @@ import {
   "actql/actql/bounded_execution",
   "actql/actql/canonical_json",
   "actql/actql/check_environment",
+  "actql/actql/connectors/llm/wire",
   "actql/actql/connectors/mock/model",
   "actql/actql/decode_core",
   "actql/actql/decode_shape",
@@ -384,6 +385,10 @@ pub fn pending_model_call_settlement_original(ModelPreparedCallSet, ModelCallSet
 
 pub fn poll_model_call_entry_persistence(ModelCallEntryPersistence, ModelCallEntry, ModelPreparedCallSet) -> Result[ModelEntryPersistenceObservation, ModelExecutionIssue]
 
+pub fn portable_generation_http_mode(String) -> PortableGenerationHttp?
+
+pub fn portable_generation_http_profile_mode(@check_environment.ModelResponseProfile) -> PortableGenerationHttp
+
 pub fn portable_model_http_configuration_construction_extent(Int32, Int32, Int32, Int32, normalize_keys? : Bool) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn portable_model_saved_chat_response(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(ModelSavedRawReceipt, ModelPhysicalCallPoll), ModelRawCaptureSaveIssue]
@@ -438,7 +443,7 @@ pub fn prepared_model_scope(ModelPreparedCallSet) -> @run_publication.BoundModel
 
 pub fn prepared_model_send_authorized(ModelPreparedCallSet) -> Bool
 
-pub fn project_http_chat_request(AdmittedModelProvider, ModelRequest, String, Int32, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String), OpenAIChatProjectionIssue]
+pub fn project_http_chat_request(AdmittedModelProvider, ModelRequest, String, Int32, Int32, Int32, Int32, Int32, mode? : PortableGenerationHttp) -> Result[(String, String, String, String, String), OpenAIChatProjectionIssue]
 
 pub fn project_model_call_entry_journal(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32) -> Result[ModelCallEntryJournalProjection, ModelCallEntryJournalIssue]
 
@@ -1168,6 +1173,15 @@ pub(all) enum OpenAIChatProjectionIssue {
 type OriginalModelPublicationCapacity
 
 type OriginalModelStartup
+
+#derive(Eq)
+pub(all) enum PortableGenerationHttp {
+  ChatCompletions
+  AnthropicMessages
+  GeminiGenerateContent
+}
+pub fn PortableGenerationHttp::codec_id(Self) -> String
+pub fn PortableGenerationHttp::headers(Self) -> @wire.ProviderHttpHeaders
 
 pub(all) enum PortableModelHttpExecutionIssue {
   Capacity

@@ -225,12 +225,13 @@ pub(all) enum ClientModelHttpCredential {
 ///|
 /// A route borrowed from the exact configuration retained by the Provider
 /// binding. Its credential is a reference; only the physical port opens it.
-pub fn select_client_model_http_chat_credential(
+pub fn select_client_model_http_credential(
   binding : @publication.RunEvidenceValue,
   configuration_wire : String,
   provider_id : String,
   selector : String,
   model_id : String,
+  api_mode : String,
   endpoint : String,
 ) -> ClientModelHttpCredential? {
   guard endpoint.has_prefix("https://") &&
@@ -239,7 +240,7 @@ pub fn select_client_model_http_chat_credential(
     )
     is Some(configuration) &&
     client_model_configuration_route_matches(
-      configuration, provider_id, selector, model_id, "portable-http", "chat-completions",
+      configuration, provider_id, selector, model_id, "portable-http", api_mode,
       endpoint,
     ) else {
     return None

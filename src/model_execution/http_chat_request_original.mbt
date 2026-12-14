@@ -23,8 +23,12 @@ pub fn model_http_chat_installation_matches(
   installation : @environment.ModelResponseProfileInstallation,
 ) -> Bool {
   let selected = provider.capability
+  guard portable_generation_http_mode(selected.resolved.api_mode) is Some(mode) else {
+    return false
+  }
   selected.resolved.adapter_kind == "portable-http" &&
-  selected.resolved.api_mode == "chat-completions" &&
+  portable_generation_http_profile_mode(selected.profile) == mode &&
+  (mode is ChatCompletions || installation.codec_id == mode.codec_id()) &&
   installation.sdk is None &&
   installation.http_method == "POST" &&
   !installation.streaming &&
@@ -105,7 +109,12 @@ pub fn advance_model_http_chat_request_projection(
       }
       let provider = value.provider
       let model_id = provider.capability.resolved.model_id
-      finish_openai_chat_http_projection(cursor, model_id).bind(material => {
+      guard portable_generation_http_mode(provider.capability.resolved.api_mode)
+        is Some(mode) else {
+        retire_openai_chat_projection(cursor)
+        return Err(Unsupported)
+      }
+      finish_openai_chat_http_projection(cursor, model_id, mode).bind(material => {
         let body = @utf8.encode(material.0)
         if body.length() > cursor.max_bytes {
           Err(Limit)
@@ -164,16 +173,17 @@ pub fn model_http_original_credential_reference(
 ) -> String? {
   let selected = provider.capability
   if selected.resolved.adapter_kind != "portable-http" ||
-    selected.resolved.api_mode != "chat-completions" {
+    portable_generation_http_mode(selected.resolved.api_mode) is None {
     return None
   }
   match
-    @publication_host.select_client_model_http_chat_credential(
+    @publication_host.select_client_model_http_credential(
       selected.binding,
       configuration_wire,
       selected.provider.provider_id,
       selected.resolved.selector,
       selected.resolved.model_id,
+      selected.resolved.api_mode,
       selected.resolved.endpoint,
     ) {
     Some(@publication_host.PrivateFile(reference)) => Some(reference)

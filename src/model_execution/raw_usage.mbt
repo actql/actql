@@ -216,9 +216,11 @@ fn advance_reconciled_raw_usage_owned(
           NativeUsage(child)
         })
       } else {
-        start_chat_envelope_decode(response.body, limits).map(child => {
-          ChatUsage(child)
-        })
+        start_chat_envelope_decode(
+          response.body,
+          limits,
+          mode=portable_generation_http_profile_mode(profile),
+        ).map(child => ChatUsage(child))
       }
       match child {
         Err(issue) => return finish_reconciled_raw_usage(call, raw, Err(issue))

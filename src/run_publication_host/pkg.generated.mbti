@@ -4062,7 +4062,7 @@ pub fn select_client_local_retained_product_settings(ClientLocalJournalInstallat
 
 pub fn select_client_local_retained_product_settings_from_adoption(ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
 
-pub fn select_client_model_http_chat_credential(@run_publication.RunEvidenceValue, String, String, String, String, String) -> ClientModelHttpCredential?
+pub fn select_client_model_http_credential(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> ClientModelHttpCredential?
 
 pub fn select_client_node_submission_epoch_clock(ClientSubmissionEpochCustody, ClientSubmissionEpochToken, Int64, ClientNodeSubmissionEpochClock?) -> Result[ClientNodeSubmissionEpochClock, ClientNodeSubmissionEpochClockIssue]
 
