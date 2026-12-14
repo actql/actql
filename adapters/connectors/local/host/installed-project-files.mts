@@ -8,7 +8,7 @@ import {createInstalledRowSource,rowSourceCheckEnvironment} from '../../../host-
 import {composeInstalledCheckEnvironment} from '../../../host-node/installed-check-environment.mjs';
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
-import {openLocalFileRoot,physicalReadChild} from '../site/root-filesystem.mjs';
+import {openLocalFileRoot,physicalReadChild,type RootFileReaderRuntime} from '../site/root-filesystem.mjs';
 import {localFileStoreDeclaration} from './local-file-store-declaration.mjs';
 import {encodeLocalCsvPage, type LocalCsvRuntime} from './local-csv-table.mjs';
 import {bindLocalProjectFilePreparation} from './local-project-file-preparation.mjs';
@@ -92,7 +92,7 @@ type CurrentMethod = (read: unknown) => unknown;
 type ManagedRunCheck = (run: unknown, prepared: unknown, request: unknown) => unknown;
 type FileAdmission = (declaration: unknown, requirement: unknown, queryContract: string, evidenceContract: string,
   listingPolicy?: unknown) => unknown;
-type Runtime = SourceOptions['moon'] & Parameters<typeof composeInstalledCheckEnvironment>[0] & Partial<LocalCsvRuntime> & Readonly<{
+type Runtime = SourceOptions['moon'] & Parameters<typeof composeInstalledCheckEnvironment>[0] & Partial<LocalCsvRuntime> & RootFileReaderRuntime & Readonly<{
   clientProgramLocalFileTimestamp(seconds: bigint, nanos: number): string | undefined;
   clientProgramInstalledEffectManagedRunCheck: ManagedRunCheck;
   clientProgramInstalledManagedRunCheck: ManagedRunCheck;
@@ -608,7 +608,7 @@ export async function installPreparedProjectLocalFiles({moon,preparation,sourceM
               await options.beginRequest!(Buffer.from(options.requestWire));entered=true;
               const checkRead=(): undefined=>{sameRun(run.prepared);
                 checked(moon.clientProgramInstalledKeyedSourceReadCheckCurrent(read.value));};
-              read.physical=physicalReadChild({namespace:nativeFilesystem,path:entry.rootPath,assertCurrent:checkRead},
+              read.physical=physicalReadChild({moon,namespace:nativeFilesystem,path:entry.rootPath,assertCurrent:checkRead},
                 fail,acknowledged,openLocalFileRoot);
               Reflect.apply(read.retain!,read.raw,[read.physical]);checkRead();
               const limits=Object.fromEntries(['maxEntries','maxDepth','maxPathBytes','maxFiles','maxFileBytes','maxReadBytes']
@@ -653,7 +653,7 @@ export async function installPreparedProjectLocalFiles({moon,preparation,sourceM
               .map(name=>[name,entry.limits[name as FileLimits]]));
             if(csv!==undefined)fileLimits.maxReadBytes=fileLimits.maxFileBytes=csv.maxBytes;
             const checkRead=(): undefined=>{sameRun(run.prepared);checked(moon.clientProgramInstalledSourceReadCheckCurrent(read.value));};
-            read.physical=physicalReadChild({namespace:nativeFilesystem,path:entry.rootPath,assertCurrent:checkRead},
+            read.physical=physicalReadChild({moon,namespace:nativeFilesystem,path:entry.rootPath,assertCurrent:checkRead},
               fail,acknowledged,openLocalFileRoot);
             Reflect.apply(read.retain!,read.raw,[read.physical]);
             sameRun(run.prepared);

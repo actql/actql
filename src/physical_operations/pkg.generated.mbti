@@ -6,11 +6,15 @@ pub fn advance_file_read_offset(Int64, Int64, Int32) -> Int64?
 
 pub fn[File, Failure] read_exact(File, Bytes, (File, Bytes, Int32, Int32) -> Result[Int32, Failure], (Failure) -> Bool) -> Result[Unit, FileReadFailure[Failure]]
 
+pub fn[Original, Metadata, Identity : Eq, Size : Eq, Failure] reopen_exact_file(FileReaderGeneration[Identity, Size], () -> Result[Original, Failure], (Original) -> Result[(FileReaderGeneration[Identity, Size]?, Metadata), Failure], (Original) -> Failure) -> Result[Metadata, Failure]
+
 pub fn[Value, Failure] retry_interrupted(() -> Result[Value, Failure], (Failure) -> Bool) -> Result[Value, Failure]
 
 pub fn[Failure] select_file_removal((UInt64, UInt64, Int64), Result[(Bool, UInt64, UInt64, Int64), Failure], (Failure) -> Bool) -> Result[FileRemovalDecision, Failure]
 
 pub fn[Handle, Failure] sync_handle(Handle, (Handle) -> Result[Unit, Failure], (Failure) -> Bool) -> Result[Unit, Failure]
+
+pub fn[Issue] unlink_observed_file(() -> Result[Bool, Issue], () -> Result[Unit, Issue]) -> Result[Unit, Issue]
 
 pub fn[File, Failure] write_all(File, BytesView, (File, Bytes, Int32, Int32) -> Result[Int32, Failure]) -> Result[Unit, FileWriteFailure[Failure]]
 
@@ -86,6 +90,12 @@ pub(all) struct FileOperations[Directory, File, Listing, Failure] {
 pub(all) enum FileReadFailure[Failure] {
   ShortRead
   ReadSystem(Failure)
+}
+
+pub(all) struct FileReaderGeneration[Identity, Size] {
+  device : Identity
+  inode : Identity
+  size : Size
 }
 
 pub(all) enum FileRemovalDecision {
