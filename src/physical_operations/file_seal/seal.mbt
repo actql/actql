@@ -82,3 +82,24 @@ pub fn[Issue] finish_file_seal(
   }
   sync_parent().bind(_ => recheck_final_generation())
 }
+
+///|
+/// Give an open staging file its next name. Once removal of the old name
+/// succeeds, a later acknowledgement or sync failure belongs to that same
+/// adoption. Only a refusal before removal calls the original cleanup owner.
+pub fn[Issue] adopt_staging_name(
+  link_exclusive : () -> Result[Unit, Issue],
+  verify_link : () -> Result[Unit, Issue],
+  remove_private_name : () -> Result[Unit, Issue],
+  reject_link : () -> Unit,
+  acknowledge : () -> Result[Unit, Issue],
+) -> Result[Unit, Issue] {
+  if link_exclusive() is Err(issue) {
+    return Err(issue)
+  }
+  if verify_link().bind(_ => remove_private_name()) is Err(issue) {
+    reject_link()
+    return Err(issue)
+  }
+  acknowledge()
+}

@@ -135,10 +135,7 @@ pub fn client_stage_node_payload_file(loan : NodePayloadFileLoan) -> String {
   }
   loan.record_attempt()
   node_payload_result(
-    @file_seal.finish_file_seal(
-      true,
-      false,
-      () => "LocalFileOriginalChanged",
+    @file_seal.adopt_staging_name(
       () => node_payload_link(loan),
       () => {
         node_payload_step(
@@ -154,9 +151,13 @@ pub fn client_stage_node_payload_file(loan : NodePayloadFileLoan) -> String {
           loan.unlink() == 0,
         ).map(_ => loan.record_stage_name())
       },
-      () => node_payload_step(loan.sync_source() == 0),
+      // The admitted Node owner retains the attempted name for its original
+      // cleanup. A refusal does not supply a new unlink acknowledgement.
+      () => (),
       () => {
-        node_payload_step(loan.recheck() == 0).map(_ => loan.record_staged())
+        node_payload_step(loan.sync_source() == 0 && loan.recheck() == 0).map(_ => {
+          loan.record_staged()
+        })
       },
     ),
   )

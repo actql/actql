@@ -572,39 +572,6 @@ pub fn Writer::seal(
 }
 
 ///|
-#borrow(writer, target, name)
-extern "C" fn writer_adopt_name_ffi(
-  writer : Writer,
-  target : Root,
-  name : Bytes,
-  length : Int32,
-) -> Int32 = "actql_native_filesystem_writer_adopt_name"
-
-///|
-/// Give the open staging file its public name under `target` and drop its
-/// private one. The public name is linked exclusively: an existing file
-/// there is a conflict and is never replaced or removed. The generation is
-/// verified before the private name goes; from then on the writer's names
-/// live under `target`.
-pub fn Writer::adopt_name(
-  self : Writer,
-  target : Root,
-  name : String,
-) -> Result[Unit, NativeFilesystemIssue] {
-  if !valid_object_name(name) {
-    return Err(InvalidName)
-  }
-  let encoded = @utf8.encode(name)
-  match writer_adopt_name_ffi(self, target, encoded, encoded.length()) {
-    0 => Ok(())
-    1 => Err(Conflict)
-    2 => Err(GenerationMismatch)
-    3 => Err(WriterClosed)
-    _ => Err(Write(writer_message(self)))
-  }
-}
-
-///|
 pub fn Writer::written(self : Writer) -> Int64 {
   writer_written_ffi(self)
 }
