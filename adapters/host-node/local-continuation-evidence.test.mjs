@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {chmod, link, lstat, mkdtemp, readFile, readdir, rename, rm, symlink, unlink} from 'node:fs/promises';
+import {chmod, link, lstat, mkdtemp, readFile, readdir, rename, rm, symlink, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -15,7 +15,7 @@ const moon = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);
 
-test('the combined Source capture file port uses the original retention and holding records', async t => {
+test('Source capture cleanup retries the original holding and preserves the saved Model file', async t => {
   const state = await mkdtemp(join(tmpdir(), 'actql-source-capture-files-'));
   t.after(() => rm(state, {recursive: true, force: true}));
   const control = runtimeCore(moon).publicationControl;
@@ -65,6 +65,17 @@ test('the combined Source capture file port uses the original retention and hold
   const deletionDir = join(reopened.privateStore, 'physical-holding-deletions');
   const object = join(reopened.privateStore, 'objects', objectCid.slice(7));
   const savedHolding = await readFile(recordPath);
+  // These coordinates match the same Run's Model original in the Journal
+  // retirement test. This fixture places its encrypted body beside the Source
+  // inventory so the real unlink fault and retry can exercise file isolation.
+  const modelName = ['b', 'c', 'd'].map(character => `sha256-${character.repeat(64)}`).join('-');
+  const modelPath = join(reopened.privateStore, modelName);
+  const modelBody = Buffer.from(JSON.stringify({
+    version: 'actql-private-publication-evidence/0.1', nonce: 'NTU1NTU1NTU1NTU1',
+    tag: 'gW4YMcYA8OUY8Q4vnt+HnA==', ciphertext: '+B/SSU9yWWqmnsXtG77uMeBb+l3B9IqjN728AneJj3ccfvyC',
+  }));
+  await writeFile(modelPath, modelBody, {flag: 'wx', mode: 0o600});
+  const modelInode = (await lstat(modelPath, {bigint: true})).ino;
   await chmod(holdingDir, 0o500);
   try {
     await assert.rejects(reopened.retire(retirement.ledger, async (entry, recorded) => {
@@ -74,6 +85,8 @@ test('the combined Source capture file port uses the original retention and hold
     assert.deepEqual(await readFile(join(deletionDir, `${holdingCid.slice(7)}.json`)), savedHolding);
     assert.deepEqual(await readFile(recordPath), savedHolding);
     assert.deepEqual(await readFile(object), body);
+    assert.deepEqual(await readFile(modelPath), modelBody);
+    assert.equal((await lstat(modelPath, {bigint: true})).ino, modelInode);
   } finally { await chmod(holdingDir, 0o700); }
   const retry = openSourceCaptureFiles(state, control);
   assert.deepEqual(await retry.readRetirement(runId, keyId, request, current), retirement);
@@ -96,6 +109,8 @@ test('the combined Source capture file port uses the original retention and hold
   assert.deepEqual(await readdir(deletionDir), []);
   assert.equal(await afterRestart.readRetirement(runId, keyId, request, current), undefined);
   await afterRestart.finishRetirement(runId, undefined, current);
+  assert.deepEqual(await readFile(modelPath), modelBody);
+  assert.equal((await lstat(modelPath, {bigint: true})).ino, modelInode);
 });
 
 test('Source capture files preserve retained prefixes across stops and current failures', async t => {
