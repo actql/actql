@@ -280,6 +280,15 @@ function savedCombinedModelContinuation(f, ref) {
   } finally {key.fill(0); database.close();}
 }
 
+function savedModelOriginalRows(f) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_model_call_scopes', 'model_evidence_custody', 'client_model_call_ordinals')
+      ORDER BY namespace, record_key`).all();
+  } finally {database.close();}
+}
+
 test('public Model https: refuses a replaced Checkpoint key before opening saved Model data', async t => {
   const f = await fixture(t, {transport: 'https'});
   const waiting = f.phase('wait');
@@ -289,6 +298,7 @@ test('public Model https: refuses a replaced Checkpoint key before opening saved
   const modelFile = join(f.root, 'host', 'results', '.model-evidence',
     `input-${waiting.ref.runDefinitionCid.slice(7)}-${inputCid.slice(7)}`);
   const encrypted = readFileSync(modelFile);
+  const saved = savedModelOriginalRows(f);
   const key = join(f.root, 'host', 'checkpoints', 'private-evidence.key');
   renameSync(key, `${key}.original`);
   try {
@@ -297,6 +307,7 @@ test('public Model https: refuses a replaced Checkpoint key before opening saved
     assert.deepEqual(refusal.ref, waiting.ref);
     assert.equal(refusal.modelEvidenceFilesOpened, 0);
     assert.deepEqual(readFileSync(modelFile), encrypted);
+    assert.deepEqual(savedModelOriginalRows(f), saved);
     assertSends(f, []);
   } finally {renameSync(`${key}.original`, key);}
   const cold = f.phase('probe');
@@ -334,10 +345,12 @@ test('public Model https: refuses a saved request from another Run before openin
     } finally {journal.close();}
   };
   writeRequest(Buffer.from(JSON.stringify({...firstRun, request: otherRun.request})));
+  const saved = savedModelOriginalRows(f);
   try {
     const refused = f.phase('probe-changed-request', {}, 1, 'MoonBitHostFailure');
     assert.deepEqual(refused.modelEvidenceOpenNames.filter(name => name !== 'pending'), []);
     assert.deepEqual(readFileSync(modelFile), encrypted);
+    assert.deepEqual(savedModelOriginalRows(f), saved);
     assertSends(f, []);
   } finally {writeRequest(first.body);}
   const restored = f.phase('probe-changed-request');
