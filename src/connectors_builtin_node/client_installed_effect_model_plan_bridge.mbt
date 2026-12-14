@@ -687,7 +687,10 @@ pub fn client_program_prepare_request_model_provider_component_capture_module(
     installed_client_family_provider_count() + 1,
     installed_client_family_providers,
     query_time~,
-    providers=Some([provider]),
+    // The keyed ordinary Row read uses the same Request's declaration.
+    // Other profiles still require their original provider capacity.
+    providers=provider.map(original => [Some(original)]),
+    require_keyed_row=provider is None,
     // Keep the optional sequence in this typed closure. JS forwards the
     // binder unchanged; it never unwraps/reboxes this original Option.
     component_factory=Some((capacity, prefix, suffix) => {

@@ -11,6 +11,9 @@ export type RootFileReaderRuntime = Readonly<{
   clientReopenNodeRootFile: typeof clientReopenNodeRootFile;
 }>;
 
+// The generated MoonBit declaration brands the bigint passed across this boundary.
+type RuntimeInt64 = Parameters<typeof clientNodeRootFileMetadataVersion>[0];
+
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
   openFileDirectory(parent: unknown, component: string, maximum?: number): unknown;
@@ -75,7 +78,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
     Reflect.apply(callbacks[name] as (...args: Parameters<NativeMethods[Name]>) => unknown, native, args);
   const readers = new Set<{close(): unknown}>();
   const version = (metadata: Metadata) => moon.clientNodeRootFileMetadataVersion(
-    metadata.size, metadata.modifiedSeconds, metadata.modifiedNanos);
+    metadata.size as RuntimeInt64, metadata.modifiedSeconds as RuntimeInt64, metadata.modifiedNanos as RuntimeInt64);
   let root: unknown, rootClose: Slot | undefined, closing = false;
   const current = () => {
     if (closing) fail('LocalFileRootClosing');
@@ -198,7 +201,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
           },
           yieldVerification: () => yieldTurn(undefined, {signal}),
           copyCaptured: (offset: number, chunk: Uint8Array) => bytes!.set(chunk, offset),
-        }, metadata.size, collect);
+        }, metadata.size as RuntimeInt64, collect);
         return {version: capturedVersion, ...(collect ? {bytes} : {})};
       }
       function execute<T>(operation: () => Promise<T>) {
@@ -379,7 +382,8 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
               yieldVerification: () => yieldTurn(undefined, {signal}),
               deliver: async (bytes: Buffer) => accept!(bytes),
             };
-            const version = await moon.clientReadNodeResultPayload(port, size, digest, windowBytes, currentWindow !== undefined);
+            const version = await moon.clientReadNodeResultPayload(
+              port, size as RuntimeInt64, digest, windowBytes, currentWindow !== undefined);
             return Object.freeze({device, inode, size, digest: version, assertCurrent});
           });
         },

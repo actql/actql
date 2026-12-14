@@ -103,6 +103,8 @@ pub fn begin_row_run_listing_page(RowRun, Bytes, Int64) -> Result[Unit, RowHostI
 
 pub fn begin_row_run_listing_request(RowRun, String?, Int64) -> Result[Unit, RowHostIssue]
 
+pub fn begin_row_run_physical_attempt(RowRun) -> Result[Unit, RowHostIssue]
+
 pub fn begin_row_run_response_attempt(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]
 
 pub fn begin_row_run_streamed_transfer(RowRunResponseBorrow, Int64, capacity? : (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Unit, RowSourceStreamIssue]

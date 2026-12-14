@@ -459,13 +459,61 @@ pub fn prepare_installed_node_captured_task_journal_materials(
 ] {
   guard current() &&
     physical_equal(owner.request, request) &&
-    managed_run_publication_body(owner, prepared) is Ok(holder) else {
+    managed_run_publication_body(owner, prepared, keyed_content=true)
+    is Ok(holder) else {
     return Err(@publication_host.Encoding)
   }
   @publication_host.prepare_client_local_node_captured_task_first_write_materials(
     material,
-    installed_node_journal_material_funding(owner, prepared, holder, current),
+    installed_node_journal_material_funding(
+      owner,
+      prepared,
+      holder,
+      current,
+      keyed_content=true,
+    ),
     current,
+  )
+}
+
+///|
+/// The adopted keyed Plan carries the original parameter cursor into the
+/// first Write. The existing captured Task envelope names the same Run.
+pub fn issue_installed_keyed_serialization_journal_materials(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  current : () -> Bool,
+  fund : (String, Int32, Int32, Int32) -> Bool,
+) -> Result[
+  @publication_host.ClientCapturedTaskRunMaterials,
+  @publication_host.ClientTaskRunMaterialsIssue,
+] {
+  fn same_run() -> Bool {
+    current() &&
+    installed_managed_serialization_run_matches(
+      owner, request, prepared, compiled, definition,
+    ) &&
+    managed_run_publication_body(owner, prepared, keyed_content=true) is Ok(_)
+  }
+  guard same_run() &&
+    owner.content is KeyedContent(selected, _) &&
+    selected.journal_parameters is Some(parameters) &&
+    @publication_host.client_compiled_run_serialization(compiled)
+    is Some(component) else {
+    return Err(RunMismatch)
+  }
+  @publication_host.issue_original_client_captured_task_run_materials(
+    request,
+    compiled,
+    definition,
+    parameters,
+    (purpose, bytes, nodes, depth) => {
+      same_run() && fund(purpose, bytes, nodes, depth) && same_run()
+    },
+    serialization=Some(component),
   )
 }
 
@@ -477,10 +525,12 @@ fn installed_node_journal_material_funding(
     @publication_host.PreparedClientProgram,
   ],
   current : () -> Bool,
+  keyed_content~ : Bool = false,
 ) -> (Int64, Int64) -> Bool {
   (retained, scratch) => {
     guard current() &&
-      managed_run_publication_body(owner, prepared) is Ok(actual) &&
+      managed_run_publication_body(owner, prepared, keyed_content~)
+      is Ok(actual) &&
       physical_equal(holder, actual) &&
       @resources.preparation_body_borrow_reserved_extents(holder)
       is Ok((held, peak)) &&
@@ -496,7 +546,8 @@ fn installed_node_journal_material_funding(
       )
       is Ok(_) &&
       current() &&
-      managed_run_publication_body(owner, prepared) is Ok(actual) &&
+      managed_run_publication_body(owner, prepared, keyed_content~)
+      is Ok(actual) &&
       physical_equal(holder, actual) else {
       return false
     }
@@ -511,6 +562,7 @@ fn installed_node_journal_material_funding(
 fn managed_run_publication_body(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
+  keyed_content~ : Bool = false,
 ) -> Result[
   @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
   ClientClosedValuesPreparationIssue,
@@ -518,7 +570,15 @@ fn managed_run_publication_body(
   guard value.original is Some(original) &&
     physical_equal(original, value) &&
     value.ledger is Some(_) &&
-    value.preparation is Some(PureManaged(_, original_prepared)) &&
+    value.preparation
+    is Some(
+      PureManaged(_, original_prepared)
+      | PreparationContentManaged(_, original_prepared),
+    ) &&
+    (
+      value.preparation is Some(PureManaged(_, _)) ||
+      (keyed_content && value.content is KeyedContent(_, Some(_)))
+    ) &&
     physical_equal(original_prepared, prepared) &&
     value.preparation_retirement is Some(PurePreparation(custody)) &&
     custody.holder is Some(holder) &&

@@ -40,7 +40,13 @@ pub fn client_program_reserve_captured_content_workspace(
     is Some((retained, execution)) else {
     return Err(@resources.InvalidLimits)
   }
-  @resources.reserve_attempt(ledger, 0L, retained, execution)
+  @resources.reserve_attempt(
+    ledger,
+    0L,
+    retained,
+    execution,
+    quantities=@resources.quantity_neutral_amounts(ledger),
+  )
 }
 
 ///|

@@ -9,8 +9,24 @@ pub fn begin_row_run_response_attempt(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let run = value.run
-  guard run.attempt.state is Reading(_) && run.physical is Some(physical) else {
+  match begin_row_run_physical_attempt(value.run) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  // The original Resource current callback may synchronously revoke this
+  // response owner. Keep the debit, but never allow I/O under a stale borrow.
+  check_row_run_response_borrow_current(value)
+}
+
+///|
+/// Account entry to a physical read before a response or byte count exists.
+/// All pages share the reservation's existing one-shot debit.
+pub fn begin_row_run_physical_attempt(
+  run : RowRun,
+) -> Result[Unit, RowHostIssue] {
+  guard !run.closed &&
+    run.attempt.state is Reading(_) &&
+    run.physical is Some(physical) else {
     return Err(InvalidState)
   }
   if !row_provider_cleanup_bound(run) {
@@ -21,9 +37,10 @@ pub fn begin_row_run_response_attempt(
     Err(issue) => return Err(Physical(issue))
     Ok(_) => ()
   }
-  // The original Resource current callback may synchronously revoke this
-  // response owner. Keep the debit, but never allow I/O under a stale borrow.
-  check_row_run_response_borrow_current(value)
+  guard !run.closed && run.attempt.state is Reading(_) else {
+    return Err(InvalidState)
+  }
+  Ok(())
 }
 
 ///|

@@ -756,6 +756,8 @@ pub fn node_accepts_managed_relation_view(PreparedNode, Int32) -> Bool
 
 pub fn node_at(Prepared, Int32) -> PreparedNode?
 
+pub fn node_borrows_rows_without_expansion(PreparedNode) -> Bool
+
 pub fn node_can_split_carrier_transform(PreparedNode) -> Bool
 
 pub fn node_closed_item_count_bound(PreparedNode, Int32, (Int32) -> Int32?) -> Int32?

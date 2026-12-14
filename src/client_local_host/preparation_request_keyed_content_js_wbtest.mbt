@@ -86,6 +86,7 @@ fn request_keyed_constructor_fixture(
 fn request_keyed_constructor(
   fixture : RequestKeyedConstructorFixture,
   protocol~ : String = original_row_query_contract_fixture,
+  installed_captured_references~ : Bool = false,
 ) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue {
   prepare_request_keyed_content_plan(
     fixture.parent,
@@ -107,7 +108,94 @@ fn request_keyed_constructor(
     fixture.execution,
     fixture.measurement,
     None,
+    installed_captured_references~,
   )
+}
+
+///|
+test "keyed serialization bounds only the selected Source and row-preserving suffix" {
+  let fixture = request_keyed_constructor_fixture()
+  let foreign = request_keyed_constructor_fixture()
+  let selected = request_keyed_constructor(
+    fixture,
+    installed_captured_references=true,
+  )
+  let direct = selected.direct.acquisition.unwrap()
+  let limits = client_terminal_serialization_workspace_limits()
+  let quoted = installed_managed_keyed_content_output_demand(selected).unwrap()
+  let conservative = client_serialization_workspace_capacity(limits).unwrap()
+  assert_true(
+    @execution.execution_capacity_execution_bytes(quoted.capacity) <
+    @execution.execution_capacity_execution_bytes(conservative),
+  )
+  assert_eq(quoted.limits.generation_bytes, fixture.graph.max_bytes)
+  assert_eq(
+    quoted.limits.export_limits.payload_wire.max_bytes,
+    limits.export_limits.payload_wire.max_bytes,
+  )
+  assert_eq(quoted.result_limits.unwrap().max_rows, 1)
+  let admitted = client_local_preparation_initial_limits(
+    client_local_resource_policy(),
+  ).unwrap()
+  assert_true(installed_effect_limits_fit(selected.limits, admitted))
+  assert_true(
+    client_keyed_serialization_output_demand(
+      fixture.graph,
+      foreign.keyed,
+      selected.direct,
+      limits,
+      @publication_host.client_captured_content_reference_node_limit(),
+    )
+    is None,
+  )
+  let rows = @row_source_host.row_acquisition_max_rows(direct)
+  assert_true(rows > 0)
+  assert_eq(
+    @publication_host.client_keyed_serialization_row_bounds(
+      fixture.graph,
+      fixture.keyed,
+      rows,
+      10000,
+    ),
+    Some((rows, Int32::min(fixture.graph.max_rows, rows))),
+  )
+  assert_eq(
+    @publication_host.client_keyed_serialization_row_bounds(
+      fixture.graph,
+      fixture.keyed,
+      0,
+      10000,
+    ),
+    Some((0, 0)),
+  )
+  assert_eq(
+    @publication_host.client_keyed_serialization_row_bounds(
+      fixture.graph,
+      foreign.keyed,
+      rows,
+      10000,
+    ),
+    None,
+  )
+  assert_eq(
+    @publication_host.client_keyed_serialization_row_bounds(
+      fixture.graph,
+      fixture.keyed,
+      rows,
+      1,
+    ),
+    None,
+  )
+  for original in [fixture, foreign] {
+    assert_false(
+      @resources.return_preparation_body_borrow(original.holder).unwrap(),
+    )
+    abort_request_preparation_after_cleanup(original.parent).unwrap()
+    assert_eq(
+      @resources.ledger_usage(original.parent.ledger).live_reservations,
+      0,
+    )
+  }
 }
 
 ///|
