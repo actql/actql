@@ -1,32 +1,27 @@
-// Real encrypted Store and physical bytes. Portable contract control is a
-// double: these authored bindings issue no Core receipt or capacity grant.
+// The combined Store compares actual authenticated descriptor bytes and
+// the supplied semantic originals.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createCipheriv, createHash} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (bytes: string | Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-const key = Buffer.alloc(32, 7);
 const kinds = ['retention_contract', 'metadata_retention_policy', 'clock_contract', 'data_policy'];
 async function fixture(t: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-raw-comparison-'));
-  const authority = cid('independent comparison authority');
-  const store = await openLocalPublicationStore({directory, storeAuthorityCid: authority,
-    privateEvidenceKey: key, capacityBytes: 1048576, maxObjectBytes: 16384,
-    maxObjects: 64, maxContractNodes: 4096, maxContractDepth: 64},
-  createPublicationContractControlFixture());
+  const store = await openCombinedWorkspaceContent({directory, capacityBytes: 1048576,
+    maxObjectBytes: 16384, maxObjects: 64, maxContractNodes: 4096,
+    maxContractDepth: 64}, {privateEvidence: true});
   let passed = false;
   t.after(async () => {
     assert.equal(await store.close(), true);
     if (passed) await rm(directory, {recursive: true});
     else t.diagnostic(`Original comparison failure retained: ${directory}`);
   });
-  return {store, authority, pass() { passed = true; }};
+  return {store, authority: store.storeAuthorityCid, pass() { passed = true; }};
 }
 
 // Observe only the comparison operand, not arbitrary pooled runtime buffers.
@@ -51,7 +46,7 @@ function exactOperand(item: Compared) {
   assert.equal(item.operand.buffer.byteLength, length,
     'the original supplier prices the backing, not only the comparison view');
 }
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 type RawBinding = Parameters<Store['prepareModelRawEvidence']>[0];
 async function commitRaw(store: Store, binding: RawBinding, bytes: Uint8Array) {
   const prepared = await store.prepareModelRawEvidence(binding, bytes);
@@ -74,7 +69,9 @@ test('raw descriptor comparison uses exact dedicated UTF8 bytes including empty 
       await commitRaw(f.store, binding, raw);
       const probe = observeComparison([wire]);
       try {
-        assert.deepEqual(new Uint8Array((await f.store.readModelRawEvidence(binding))!), raw);
+        const saved = await f.store.confirmModelRawEvidence(binding);
+        assert(saved);
+        assert.deepEqual(new Uint8Array(saved.bytes), raw);
         assert.equal(probe.comparisons.length, 1);
         exactOperand(probe.comparisons[0]);
       } finally { probe.restore(); }
@@ -108,7 +105,7 @@ test('selected original comparisons keep exact Unicode and dedicated per-wire wo
 
 // Independent encrypted input: do not ask the product encoder to produce an
 // expected malformed byte sequence or reinterpret it as replacement text.
-function independentEnvelope(bytes: Uint8Array, name: string, semanticCid: string, ordinal: number) {
+function independentEnvelope(key: Uint8Array, bytes: Uint8Array, name: string, semanticCid: string, ordinal: number) {
   const nonce = Buffer.alloc(12, ordinal);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
   cipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0${name}\0${semanticCid}`));
@@ -136,7 +133,8 @@ test('raw descriptor comparison rejects independent malformed truncated and uneq
         contentCid: cid(raw), byteCount: raw.byteLength};
       const objects = [];
       for (const [name, bytes] of [['model_raw_descriptor', item.bytes], ['model_raw_content', raw]] as const) {
-        const wire = independentEnvelope(bytes, name, binding.semanticCid, index + 1);
+        const wire = await f.store.withEvidenceKey(({key}) =>
+          independentEnvelope(key, bytes, name, binding.semanticCid, index + 1));
         const writer = f.store.createPreparedObjectWriter(wire.byteLength);
         await writer.append(wire);
         const object = await writer.seal(cid(wire));
@@ -147,7 +145,7 @@ test('raw descriptor comparison rejects independent malformed truncated and uneq
         manifest_cid: binding.semanticCid,
         objects: objects.map(object => ({cid: object.cid, byte_count: object.bytes}))},
       objects.map(object => object.prepared));
-      await assert.rejects(f.store.readModelRawEvidence(binding),
+      await assert.rejects(f.store.confirmModelRawEvidence(binding),
         {code: 'PublicationPrivateEvidenceConflict'});
     }
     f.pass();

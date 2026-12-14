@@ -1,5 +1,4 @@
-// Actual local Store/filesystem and process interruption; protocol admission
-// uses the explicit contract-control fixture, not genuine Core or Model grants.
+// Actual combined Store and filesystem, with interrupted physical metadata writes.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -11,17 +10,18 @@ import {readdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 const cid = (value: string | Buffer) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const openStore = (root: string) => openCombinedWorkspaceContent({directory: root, capacityBytes: 65536,
+  maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32});
 
 for (const mode of ['empty', 'partial']) {
   test(`interrupted ${mode} holding metadata never becomes a final ownership record`, async t => {
     const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
       prefix: `holding-atomic-${mode}-`, label: 'physical holding interrupted publication'});
-    const directory = join(scratch.path, 'store');
+    const directory = join(scratch.path, 'publication');
     const child = spawn(process.execPath, [new URL('./fixtures/physical-holding-interrupted.fixture.mjs',
-      import.meta.url).pathname, directory, mode], {stdio: ['ignore', 'pipe', 'pipe']});
+      import.meta.url).pathname, scratch.path, mode], {stdio: ['ignore', 'pipe', 'pipe']});
     const stdout: Buffer[] = [], stderr: Buffer[] = [];
     child.stdout.on('data', bytes => stdout.push(bytes));
     child.stderr.on('data', bytes => stderr.push(bytes));
@@ -33,10 +33,7 @@ for (const mode of ['empty', 'partial']) {
     assert.equal((await readFile(observation.path)).length, mode === 'empty' ? 0 : 11);
     const finalNames = await readdir(join(directory, 'physical-holdings'));
     assert.deepEqual(finalNames, [], 'Only complete bytes may occupy a final holding name');
-    const store = await openLocalPublicationStore({directory,
-      storeAuthorityCid: cid('atomic holding authority'), capacityBytes: 65536,
-      maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32},
-    createPublicationContractControlFixture());
+    const store = await openStore(scratch.path);
     t.after(async () => { if (!store.status().closed) await store.close(); });
     assert.equal(await store.inspectPhysicalHolding(cid('atomic original holding')), undefined);
     assert.deepEqual(await readdir(join(directory, 'staging')), []);
@@ -49,11 +46,8 @@ for (const mode of ['false', 'rejected']) {
   test(`holding publication retains the same ${mode}-close FD without publishing or rewriting`, async t => {
     const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
       prefix: `holding-atomic-close-${mode}-`, label: 'physical holding failed-close publication'});
-    const directory = join(scratch.path, 'store');
-    const store = await openLocalPublicationStore({directory,
-      storeAuthorityCid: cid('atomic holding authority'), capacityBytes: 65536,
-      maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32},
-    createPublicationContractControlFixture());
+    const directory = join(scratch.path, 'publication');
+    const store = await openStore(scratch.path);
     const bytes = Buffer.from('original byte payload\n');
     const writer = store.createPreparedObjectWriter(bytes.length);
     await writer.append(bytes);
@@ -108,13 +102,14 @@ for (const mode of ['false', 'rejected']) {
       // This prepared payload has never been published; its original owner
       // can retire it. The separate original metadata FD remains Store-owned.
       assert.equal(await physical.prepared.release(), true);
-      await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
+      await assert.rejects(store.closeContentStore(), mode === 'false'
+        ? {code: 'PublicationStoreCleanupPending'} : error => error === primary);
       assert.equal(store.status().closed, false);
       refusing = false;
       if (mode === 'false') {
         // Even a sanitized/discarded error cannot lose this Store's original
         // duty: shutdown drives the same close-only cleanup itself.
-        await store.close();
+        await store.closeContentStore();
         assert.equal(failure!.cleanupHandle.status().pending, false);
       } else {
         const first = failure!.cleanupHandle.retry(), second = failure!.cleanupHandle.retry();
@@ -141,17 +136,14 @@ for (const mode of ['false', 'rejected']) {
 test('an already corrupt final holding remains refused without deletion or repair', async () => {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'holding-atomic-corrupt-', label: 'preexisting corrupt holding refusal'});
-  const directory = join(scratch.path, 'store');
-  const configuration = {directory, storeAuthorityCid: cid('atomic holding authority'),
-    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 256, maxContractDepth: 32};
-  const store = await openLocalPublicationStore(configuration, createPublicationContractControlFixture());
+  const directory = join(scratch.path, 'publication');
+  const store = await openStore(scratch.path);
   await store.close();
   const path = join(directory, 'physical-holdings', cid('atomic original holding').slice(7) + '.json');
   await fs.writeFile(path, Buffer.alloc(0), {flag: 'wx', mode: 0o600});
   const original = await fs.stat(path);
   // Clean opening leaves immutable holdings to their selected read.
-  const reopened = await openLocalPublicationStore(configuration, createPublicationContractControlFixture());
+  const reopened = await openStore(scratch.path);
   try {
     await assert.rejects(reopened.inspectPhysicalHolding(cid('atomic original holding')),
       {code: 'InvalidPublicationPhysicalHoldingStore'});

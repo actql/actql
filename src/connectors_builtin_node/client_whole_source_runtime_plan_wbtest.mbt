@@ -1,4 +1,12 @@
 ///|
+extern "js" fn whole_source_runtime_plan_input(
+  kind : String,
+  capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
+  transfer : Int64,
+  scratch : Int64,
+) -> ClientNodeCapturePlanInput = "(kind, capacity, transferBytes, executionBytes) => ({kind, capacity, transferBytes, executionBytes})"
+
+///|
 // The published SQL and original checked Source schema exercise the real Node
 // constructor. This component supplies no Account, transport or physical ACK.
 test "Node Whole Source Plan uses finite runtime admission for set output expressions" {
@@ -52,7 +60,22 @@ test "Node Whole Source Plan uses finite runtime admission for set output expres
       10000, 10000000, 110101, 2, 10000,
     ),
   ).unwrap()
-  let single = client_program_prepare_installed_managed_whole_source_plan(
+  let input = whole_source_runtime_plan_input(
+    "whole-input", source, 10000000L, 239908928L,
+  )
+  let installed = client_program_prepare_installed_capture_plan(
+    prepared,
+    request,
+    [input],
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    None,
+    false,
+    None,
+    None,
+  ).unwrap()
+  let single = @client_local_host.prepare_installed_managed_whole_source_plan(
     prepared,
     request,
     source,
@@ -62,54 +85,50 @@ test "Node Whole Source Plan uses finite runtime admission for set output expres
     assets.values,
     Some(assets.fragment),
     None,
-    false,
-  ).unwrap()
-  let plural = client_program_prepare_installed_managed_whole_sources_plan(
-    prepared,
-    request,
-    [source],
-    [10000000L],
-    [239908928L],
-    contracts,
-    assets.values,
-    Some(assets.fragment),
-    None,
-    false,
+    retained_output=false,
+    provider_factory=installed_client_family_providers,
+    runtime_admission=true,
   ).unwrap()
   assert_eq(
     client_program_prepared_installed_whole_source_requirements(single),
-    client_program_prepared_installed_whole_source_requirements(plural),
+    client_program_prepared_installed_whole_source_requirements(installed),
   )
+  let unbound = @publication_host.prepare_client_query_time(
+    prepared, request, "2026-10-30T00:00:00.000Z",
+  ).unwrap()
   assert_true(
-    client_program_prepare_installed_managed_whole_source_plan_at_query_time(
+    client_program_prepare_installed_capture_plan(
       prepared,
       request,
-      source,
-      10000000L,
-      239908928L,
+      [input],
       contracts,
       assets.values,
       Some(assets.fragment),
       None,
       false,
+      Some(unbound),
       None,
     )
     is Err(@client_local_host.ForeignOriginal),
   )
+  let mixed = whole_source_runtime_plan_input(
+    "query", source, 10000000L, 239908928L,
+  )
   assert_true(
-    client_program_prepare_installed_managed_whole_sources_plan_at_query_time(
-      prepared,
-      request,
-      [source],
-      [10000000L],
-      [239908928L],
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      None,
-      false,
-      None,
-    )
-    is Err(@client_local_host.ForeignOriginal),
+    @node_journal.attempt(() => {
+      client_program_prepare_installed_capture_plan(
+        prepared,
+        request,
+        [input, mixed],
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        None,
+        false,
+        None,
+        None,
+      )
+    })
+    is Err(_),
   )
 }

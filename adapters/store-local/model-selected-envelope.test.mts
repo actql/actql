@@ -1,5 +1,4 @@
-// Selected first-M1 physical Store component only. The contract control is
-// explicitly a double; bytes/FD custody do not authenticate Model admission.
+// The combined Store writes and reopens the authenticated Model Raw envelopes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -7,9 +6,7 @@ import {syncBuiltinESMExports} from 'node:module';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (bytes: BinaryLike) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
@@ -22,14 +19,12 @@ test('selected raw8192 and descriptor12192 keep exact distinct envelope/snapshot
   const descriptor = '{"reason":null,"risk":"e\u0301"}\r\n' + ' '.repeat(12162);
   assert.equal(Buffer.byteLength(descriptor), 12192);
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-c-selected-envelope-'));
-  const configuration = {directory, storeAuthorityCid: cid('selected Store authority'),
-    privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1048576,
+  const configuration = {directory, capacityBytes: 1048576,
     maxObjectBytes: 16384, maxObjects: 40, maxContractNodes: 1000, maxContractDepth: 30};
-  const control = createPublicationContractControlFixture();
-  type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-  const stores: Store[] = [];
-  const store = await openLocalPublicationStore(configuration, control);
-  stores.push(store);
+  const openStore = () => openCombinedWorkspaceContent(configuration, {privateEvidence: true});
+  type Store = Awaited<ReturnType<typeof openStore>>;
+  const store = await openStore();
+  const stores: Store[] = [store];
   const binding = Object.freeze({semanticCid: cid('selected raw descriptor identity'),
     holdingCid: cid('selected original holding'), wire: descriptor,
     byteCount: 8192, contentCid: cid(original)});
@@ -51,7 +46,7 @@ test('selected raw8192 and descriptor12192 keep exact distinct envelope/snapshot
   };
   fs.open = async (...args) => {
     const handle = await Reflect.apply(open, fs, args);
-    if (!String(args[0]).startsWith(join(directory, 'staging', 'object-'))) return handle;
+    if (!String(args[0]).startsWith(join(directory, 'publication', 'staging', 'object-'))) return handle;
     return new Proxy(handle, {get(target, name) {
       if (name === 'write') return async (...writeArgs: unknown[]) => {
         writes.push(writeArgs[0]);
@@ -76,7 +71,7 @@ test('selected raw8192 and descriptor12192 keep exact distinct envelope/snapshot
   });
   const pending = store.prepareModelRawEvidence(binding, raw);
   try {
-    await entered;
+    await Promise.race([entered, pending.then(() => assert.fail('The original writer must supply its first frame'))]);
     assert.equal(envelopes.length, 1);
     assert.equal(snapshots.length, 1);
     assert.equal(writes[0], snapshots[0]);
@@ -84,7 +79,8 @@ test('selected raw8192 and descriptor12192 keep exact distinct envelope/snapshot
     assert.notEqual(envelopes[0].buffer, snapshots[0].buffer);
     assert.deepEqual([raw.buffer.byteLength, envelopes[0].buffer.byteLength,
       snapshots[0].buffer.byteLength], [8192, 11052, 11052]);
-    assert.equal(store.status().reservedBytes, 11052);
+    assert.equal(store.status().storedBytes, 11052);
+    assert.deepEqual(await fs.readdir(join(directory, 'publication', 'objects')), []);
     // The producer still owns this input. Its later mutation cannot modify
     // the encrypted snapshot already queued for the SAME original writer.
     raw.fill(88);
@@ -105,13 +101,15 @@ test('selected raw8192 and descriptor12192 keep exact distinct envelope/snapshot
     objects: prepared.map(object => ({cid: object.physicalCid, byte_count: object.bytes}))},
   prepared.map(object => object.prepared));
   assert.equal(await store.close(), true);
-  const reopened = await openLocalPublicationStore(configuration, control);
+  const reopened = await openStore();
   stores.push(reopened);
-  const restored = await reopened.readModelRawEvidence(binding);
+  const confirmed = await reopened.confirmModelRawEvidence(binding);
+  assert(confirmed);
+  const restored = confirmed.bytes;
   assert.deepEqual(restored, original);
   assert.equal(restored.byteLength, 8192);
   assert.notEqual(restored.buffer, raw.buffer);
-  await assert.rejects(reopened.readModelRawEvidence({...binding,
+  await assert.rejects(reopened.confirmModelRawEvidence({...binding,
     semanticCid: cid('foreign semantic identity')}), {code: 'PublicationPrivateEvidenceUnavailable'});
   passed = true;
   // Instrumentation retains the four observed buffers until this test ends.

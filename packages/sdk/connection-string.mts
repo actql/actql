@@ -1,6 +1,8 @@
 // Internal connection-string admission. The returned description is safe to
 // inspect; only the transport boundary explicitly retrieves its credential.
 // This module performs no discovery, authentication, connection or file I/O.
+import {validHttpConnectionCredential} from './internal/client-observation.generated.mjs';
+
 export interface ConnectionDescription {
   readonly endpoint: string;
   readonly workspaceId: string;
@@ -13,10 +15,6 @@ const decode = (value: string): string => {
   try { return decodeURIComponent(value); }
   catch { return invalid(); }
 };
-export const validConnectionStringCredential = (value: unknown): boolean =>
-  typeof value === 'string' && value.length > 0 && value.length <= 8192 &&
-  !/[^\u0021-\u00ff]|\u007f/u.test(value);
-
 // Canonical numeric targets only. Hostnames are never classified by DNS.
 export const isLoopbackEndpointHostname = (hostname: unknown): boolean => typeof hostname === 'string' &&
   (hostname === '[::1]' || /^127(?:\.(?:0|[1-9][0-9]{0,2})){3}$/u.test(hostname) &&
@@ -50,7 +48,7 @@ export function parseConnectionString(input: unknown): ConnectionDescription {
     const encodedCredential = userinfo.slice('token:'.length);
     if (!credentialComponent.test(encodedCredential)) invalid();
     credential = decode(encodedCredential);
-    if (!validConnectionStringCredential(credential)) invalid();
+    if (!validHttpConnectionCredential(credential, true)) invalid();
     target = authority.slice(separator + 1);
   }
   // A connection string identifies one network Host. Embedded Local remains

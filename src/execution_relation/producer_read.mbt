@@ -198,9 +198,15 @@ pub fn producer_read_cell(
   column : Int32,
 ) -> Value? {
   guard producer_read_available(value) else { return None }
-  guard @schema.field_at(value.schema, column) is Some(field) &&
-    field.presence == @schema.Required else {
-    return None
+  if @schema.all_fields_required(value.schema) {
+    guard column >= 0 && column < @schema.field_count(value.schema) else {
+      return None
+    }
+  } else {
+    guard @schema.field_at(value.schema, column) is Some(field) &&
+      field.presence == @schema.Required else {
+      return None
+    }
   }
   guard value.columns.get(column) is Some(source) else { return None }
   completed_cell(value.bound.output, row, source)

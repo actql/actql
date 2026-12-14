@@ -2,6 +2,7 @@
 // still owns row admission/finish/capture/cleanup; this driver owns no Run.
 import {gunzipSync} from 'node:zlib';
 import {setTimeout as delay} from 'node:timers/promises';
+import {waitAfterHttpReadResponse} from '@actql/client-wire';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
@@ -110,9 +111,9 @@ export function prepareSnowflakeManagedRead({moon, description, descriptionLimit
           checked(moon.clientProgramSnowflakeAcceptResponse(statement, ticket, body));
           return Number((runtimeField(moon.clientProgramSnowflakeReadUsage(read), 1) as bigint) - before);
         });
-        if (response.statusCode === 202 && limits.pollDelayMs !== 0) {
-          await delay(limits.pollDelayMs, undefined, {signal: context.signal});
-        }
+        const waiting = waitAfterHttpReadResponse(response.statusCode, limits.pollDelayMs,
+          milliseconds => delay(milliseconds, undefined, {signal: context.signal}));
+        if (waiting !== null) await waiting;
       }
       if (!moon.clientProgramSnowflakeStatementComplete(statement)) fail('SnowflakeReadIncomplete');
       pendingStatement = false;

@@ -1,0 +1,18 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_node/effect_recipe"
+
+// Values
+pub fn admit(JsEffectRecipeValue, JsEffectRecipeValue, Double, Double, JsEffectRecipeHost) -> JsEffectRecipeValue
+
+// Errors
+
+// Types and methods
+#external
+pub type JsEffectRecipeHost
+
+#external
+pub type JsEffectRecipeValue
+
+// Type aliases
+
+// Traits

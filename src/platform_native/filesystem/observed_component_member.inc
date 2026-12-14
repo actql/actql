@@ -65,9 +65,9 @@ int32_t actql_native_filesystem_component_runtime_read_current(
 #endif
 }
 
-/* Only the Runtime's whole-member reader invokes this private FFI after
- * matching the actual Reader digest to its admitted manifest. Public stat,
- * digest or path values are never a bootstrap original or load permission. */
+/* Runtime assembly supplies the physical observation and the component's
+ * declared manifest digest. Public stat, digest or path values are never a
+ * bootstrap original or load permission. */
 void *actql_native_filesystem_observed_component_member(
     actql_native_filesystem_root *root, actql_native_observed_file_stat *stat,
     moonbit_bytes_t name, int32_t length, int32_t kind,

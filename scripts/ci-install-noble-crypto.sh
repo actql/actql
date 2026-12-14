@@ -4,7 +4,8 @@ set -euo pipefail
 openssl_development="$(node -p 'const p=require("./packages/python-local-runtime/native/crypto-component/source.json").source_targets["x86_64-unknown-linux-gnu"].package; p.name+"="+p.version')"
 openssl_runtime="$(node -p 'const p=require("./packages/python-local-runtime/native/crypto-component/source.json").source_targets["x86_64-unknown-linux-gnu"].license.package; p.name+"="+p.version')"
 
-apt_options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+apt_options=(-c scripts/ci-ubuntu-apt.conf
+  -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
 update_index() {
   # Two bounded index attempts leave time to install within the five-minute step.
   sudo timeout --kill-after=5s 90s apt-get "${apt_options[@]}" update --error-on=any

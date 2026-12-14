@@ -80,7 +80,14 @@ const mutations: readonly Mutation[] = [
   ],
   [
     "        submissionInputs.set(run, snapshot);",
-    "        submissionInputs.set(run, snapshot);\n        unsafeReadSubmissions.set(run, () => submit(snapshot.kind, snapshot.input,\n          {parameters: snapshot.parameters}));",
+    // These cases submit a Program. The duplicate must cross the same
+    // producer boundary as start(), or the Host correctly refuses its input.
+    `        submissionInputs.set(run, snapshot);
+        unsafeReadSubmissions.set(run, () => {
+          const options = {parameters: snapshot.parameters};
+          return withSourceProducer('program', snapshot.input, options,
+            producer => submit('program', snapshot.input, options, producer));
+        });`,
     "packages/sdk/internal/submission-observation.mjs"
   ]
 ], ['local', 'https'].flatMap(entrance => ['rows', 'all'].map(consumer => ({

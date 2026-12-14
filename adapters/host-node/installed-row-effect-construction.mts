@@ -193,11 +193,12 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
       reject('InvalidInstalledEffectPlanRecipe');
     }
     const planDefinition = captureManagedPlanDefinition(managedPlanDefinition, owned as DefinitionDriver);
-    const suppliedRecipe = captureInstalledEffectPlanRecipe(managedPlanRecipe, localContractLimits.maxNodes);
-    const suppliedRecipes = captureManagedPlanRecipes(managedPlanRecipes, owned as DefinitionDriver,
+    const suppliedRecipe = managedPlanRecipe === undefined ? undefined
+      : captureInstalledEffectPlanRecipe(moon, managedPlanRecipe, localContractLimits.maxNodes);
+    const suppliedRecipes = captureManagedPlanRecipes(moon, managedPlanRecipes, owned as DefinitionDriver,
       localContractLimits.maxNodes);
     if (suppliedRecipe !== undefined && suppliedRecipes !== undefined) reject('InvalidInstalledEffectPlanRecipe');
-    if (selectInstalledEffectCredentialOperation(suppliedRecipe, 'write', 'absent') !== undefined &&
+    if (selectInstalledEffectCredentialOperation(moon, suppliedRecipe, 'write', 'absent') !== undefined &&
         (declaredUpdate || (owned as DefinitionDriver).kinds.length !== 1 || (owned as DefinitionDriver).kinds[0] !== 'upsert')) {
       reject('InvalidInstalledEffectPlanRecipe');
     }
@@ -209,7 +210,7 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
       reject('InvalidInstalledEffectPlanRecipe');
     }
     const checkedUpdateWrite = (recipe: InstalledEffectPlanRecipe | undefined) => {
-      const slot = selectInstalledEffectCredentialOperation(recipe, 'write');
+      const slot = selectInstalledEffectCredentialOperation(moon, recipe, 'write');
       if (slot?.maxTargetBytes === undefined || recipe!.physicalWrite !== undefined ||
           recipe!.rowOperations[slot.operationIndex]?.operation !== owned.operation) reject('InvalidInstalledEffectPlanRecipe');
       return slot;

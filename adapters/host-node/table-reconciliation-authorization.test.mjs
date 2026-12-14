@@ -20,13 +20,32 @@ import {expectedLogicalTableReceipt} from './fixtures/table-logical-receipt.mjs'
 
 // Inject a denial at the installed Table's existing authorization port.
 // Every permission still comes from the real gate; this probe can only refuse.
+// The recovery probe uses materials admitted by the real Journal.
 const tableModule = new URL('./installed-table-effect.mjs', import.meta.url).href;
+const recoveryModule = new URL('./table-capture-recovery.mjs', import.meta.url).href;
 const receiver = import.meta.url + '?table-evidence-authorization';
+const recoveryProbe = import.meta.url + '?table-recovery-probe';
 const hooks = registerHooks({resolve(specifier, context, next) {
   const resolved = next(specifier, context);
-  return resolved.url === tableModule && context.parentURL !== receiver
-    ? {...resolved, url: receiver, shortCircuit: true} : resolved;
+  if (resolved.url === tableModule && context.parentURL !== receiver) {
+    return {...resolved, url: receiver, shortCircuit: true};
+  }
+  if (resolved.url === recoveryModule && context.parentURL !== recoveryProbe) {
+    return {...resolved, url: recoveryProbe, shortCircuit: true};
+  }
+  return resolved;
 }, load(url, context, next) {
+  if (url === recoveryProbe) {
+    return {format: 'module', shortCircuit: true, source: `
+      import * as original from ${JSON.stringify(recoveryModule)};
+      export * from ${JSON.stringify(recoveryModule)};
+      export const recovery = {prepare: undefined};
+      export function prepareRecoveredTableInput(options) {
+        return recovery.prepare === undefined
+          ? original.prepareRecoveredTableInput(options) : recovery.prepare(options, original);
+      }
+    `};
+  }
   if (url !== receiver) return next(url, context);
   return {format: 'module', shortCircuit: true, source: `
     import {createInstalledTableEffect as original} from ${JSON.stringify(tableModule)};
@@ -45,6 +64,7 @@ const hooks = registerHooks({resolve(specifier, context, next) {
   `};
 }});
 const {evidence: evidenceFault} = await import(receiver);
+const {recovery: tableRecovery} = await import(recoveryProbe);
 const {openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
 hooks.deregister();
 
@@ -132,8 +152,13 @@ async function recordedTable(options = {}) {
       }
     }
   };
+  const waitForReconciliation = async run => {
+    await waitForState(run, 'needs_reconciliation').catch(cause => {
+      throw new Error(`${cause.message}; diagnostics ${JSON.stringify(diagnostics)}`, {cause});
+    });
+  };
   await withHost({install: false}, as => as('owner-token'));
-  const ref = await withHost({resumeAfterAnswer: true}, async as => {
+  const ref = await withHost({resumeAfterAnswer: !options.coldApproval}, async as => {
     const client = await as('owner-token');
     const run = await client.startSource(fixture.document, {format: 'json', signal: timeout(),
       submissionRef: client.newSubmission({nonce: 'table-reconciliation'})});
@@ -147,9 +172,8 @@ async function recordedTable(options = {}) {
     const answer = await review.resolveCheckpoints([{checkpoint, decision: 'approved'}],
       {signer: {...signer, authorityScopeCid: run.ref.authorityScopeCid}});
     assert.deepEqual(answer.results.map(result => result.status), ['committed']);
-    await waitForState(run, 'needs_reconciliation').catch(cause => {
-      throw new Error(`${cause.message}; diagnostics ${JSON.stringify(diagnostics)}`, {cause});
-    });
+    if (options.coldApproval) await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+    else await waitForReconciliation(run);
     return run.ref;
   });
   const withRun = action => withHost({}, async as => {
@@ -157,6 +181,7 @@ async function recordedTable(options = {}) {
     assert.deepEqual(run.ref, ref);
     return action(run);
   });
+  if (options.coldApproval) await withRun(waitForReconciliation);
   const sent = await fixture.catalogReceipt();
   assert.deepEqual(await fixture.sentRequests(), [sent.result.request_cid]);
   await assertNoLegacyModelDatabases(root);
@@ -177,6 +202,20 @@ function controlEvidenceReads(t, requestCid, allowed) {
   t.after(() => { evidenceFault.refuse = undefined; });
   return decisions;
 }
+
+test('Table retains an empty sparse private input after reopening an approved Run', async () => {
+  const table = await recordedTable({empty: true, sparse: true, coldApproval: true});
+  assert.equal(table.sent.result.row_count, 0);
+  assert.equal(table.sent.result.snapshot_id, null);
+  for (let reopen = 0; reopen < 2; reopen++) {
+    await table.withRun(async run => {
+      assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), []);
+    });
+  }
+  assert.deepEqual(table.lookups, [table.sent.result.request_cid]);
+  await table.assertOriginalSend();
+});
 
 test('Table reconciliation refuses access before the Catalog lookup', async t => {
   const table = await recordedTable();
@@ -226,7 +265,7 @@ test('Table reconciliation preserves a corrupt saved reply without another Catal
 });
 
 test('Table reconciliation recovers an empty Table without another write', async () => {
-  const table = await recordedTable({empty: true});
+  const table = await recordedTable({empty: true, coldApproval: true});
   await table.withRun(async run => {
     assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), []);
@@ -242,6 +281,98 @@ test('Table reconciliation recovers an empty Table without another write', async
   await table.withRun(async run => {
     assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), []);
+  });
+  assert.deepEqual(table.lookups, [table.sent.result.request_cid]);
+  await table.assertOriginalSend();
+});
+
+test('Table restores a sparse private input after reopening an approved Run', async () => {
+  const table = await recordedTable({sparse: true, coldApproval: true});
+  const expected = [{k: 1}, {k: 2}, {k: 3}];
+  assert.equal(table.sent.result.row_count, expected.length);
+  for (let reopen = 0; reopen < 2; reopen++) {
+    await table.withRun(async run => {
+      assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), expected);
+    });
+  }
+  assert.deepEqual(table.lookups, [table.sent.result.request_cid]);
+  await table.assertOriginalSend();
+});
+
+
+test('Table cold recovery checks the saved member and its current owner before reading rows', async t => {
+  const projections = [];
+  let originalReads = 0;
+  tableRecovery.prepare = async (options, original) => {
+    // Use the actual saved member and the admitted recovery owner.
+    assert.ok(options.journal);
+    const {journal, memberIndex, recovered} = options;
+    const {prepareRecoveredTableInput: prepare, readRecoveredTableInput: read} = original;
+    const record = recovered.connectorRecovery.find(value => value.memberIndex === memberIndex);
+    assert.equal(record?.kind, 'table_commit');
+    const material = JSON.parse(record.wire);
+    const prepareMaterial = wire => prepare({...options, recovered: {...recovered,
+      connectorRecovery: [{...record, wire: JSON.stringify(wire)}]}});
+    await assert.rejects(prepare({...options, bridge: undefined}),
+      {code: 'MissingTableMappingValidator'});
+    await assert.rejects(prepare({...options,
+      bridge: {admitStorageMapping: values => ({wire: values.mappingWire + ' '})}}),
+    {code: 'ForeignTableRecoveryMapping'});
+    await assert.rejects(prepare({...options, memberIndex: memberIndex + 1}),
+      {code: 'MissingTableRecoveryMaterial'});
+    const {schema_wire: schemaWire, ...withoutSchema} = material;
+    await assert.rejects(prepareMaterial(withoutSchema), {code: 'InvalidTableRecoveryMaterial'});
+    await assert.rejects(prepareMaterial({...material, schema_wire: schemaWire + ' '}),
+      {code: 'MoonBitHostFailure'});
+    const mapping = JSON.parse(material.mapping_wire);
+    await assert.rejects(prepareMaterial({...material,
+      mapping_wire: JSON.stringify({...mapping, schema_cid: 'sha256:' + '9'.repeat(64)})}),
+    {code: 'MoonBitHostFailure'});
+    const operation = JSON.parse(material.operation_wire);
+    const differentOperation = {...operation, table_name: 'foreign'};
+    await assert.rejects(prepareMaterial({...material, operation_wire: JSON.stringify(differentOperation)}),
+      {code: 'ForeignTableRecoveryOperation'});
+
+    const ownerReturned = new Error('FixtureRecoveryOwnerReturned');
+    let checkCount;
+    const prepared = await prepare({...options, journal: {...journal,
+      current() {
+        journal.current();
+        if (checkCount !== undefined && ++checkCount === 2) throw ownerReturned;
+      },
+      readSavedSource(...args) {
+        originalReads++;
+        return journal.readSavedSource(...args);
+      },
+    }});
+    assert.deepEqual([prepared.schemaWire, prepared.mappingWire, prepared.operationWire],
+      [schemaWire, material.mapping_wire, material.operation_wire]);
+    assert.deepEqual(JSON.parse(prepared.schemaWire), {
+      k: {nullable: false, type: 'number'},
+      p: {contract: {nullable: true, type: 'number'}, presence: 'conditional'},
+    });
+    const readOptions = {prepared, maxBytes: 100_000};
+    await assert.rejects(read({...readOptions, prepared: {...prepared}}),
+      {code: 'ForeignRecoveredTableInput'});
+    checkCount = 0;
+    await assert.rejects(read(readOptions), error => error === ownerReturned);
+    assert.equal(originalReads, 0);
+    checkCount = undefined;
+    projections.push(operation.request_cid);
+    // Only the first preparation is the startup dispatch. Reconciliation may
+    // obtain its own owner on the next open.
+    tableRecovery.prepare = undefined;
+    return prepared;
+  };
+  t.after(() => {tableRecovery.prepare = undefined;});
+
+  const table = await recordedTable({sparse: true, coldApproval: true});
+  assert.deepEqual(projections, [table.sent.result.request_cid]);
+  assert.equal(originalReads, 1);
+  await table.withRun(async run => {
+    assert.equal((await run.reconcile({signal: timeout()})).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{k: 1}, {k: 2}, {k: 3}]);
   });
   assert.deepEqual(table.lookups, [table.sent.result.request_cid]);
   await table.assertOriginalSend();

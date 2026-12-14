@@ -1,5 +1,6 @@
 // Explicit-port recipe fixtures shared with real Common constructor checks.
 import assert from 'node:assert/strict';
+import {clientAdmitInstalledEffectRecipe} from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {captureHubSpotUpdateConstruction} from '../host/hubspot-effect-plan.mjs';
 import {bindInstalledDeclaredUpdatePlan, installedDeclaredUpdatePlan} from '../../../host-node/installed-effect-plan.mjs';
 const ok = <Value,>(value: Value) => ({$tag: 1, _0: value});
@@ -41,6 +42,7 @@ type FixtureRecipe = Readonly<{
 }>;
 export function hubSpotEffectPlanFixture() {
   const quotes: Quote[] = [], compositions: Composition[] = [], moon = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramHubSpotEffectConstructorCapacity(kind: number, input: readonly number[], output: readonly number[],
       counts: readonly (number | bigint)[]) {
       const value = freeze({kind, input: [...input], output: [...output], counts: [...counts]}); quotes.push(value); return value;
@@ -99,7 +101,7 @@ export function hubSpotEffectPlanFixture() {
   const build = (input: Parameters<typeof prepare>[0]) => {
     const writer = freeze({kind: 'update'});
     const site = Object.freeze({});
-    bindInstalledDeclaredUpdatePlan(writer, site, prepare(input));
+    bindInstalledDeclaredUpdatePlan(moon, writer, site, prepare(input));
     return installedDeclaredUpdatePlan(writer, site, 64) as unknown as FixtureRecipe;
   };
   return {moon, options, quotes, compositions, build};

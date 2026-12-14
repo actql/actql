@@ -78,7 +78,7 @@ pub fn NativeResidentEffectReview::completed_result_output(
   let bounds = self.policy.preview_limits
   // A reconciled rejected/unknown Effect does not become a successful Result.
   // The existing disposition Owner decides; all original custody stays live.
-  guard @publication.effect_set_receipt_run_disposition(
+  guard @publication.admit_effect_set_apply_receipt_evidence(
       completion.preview,
       @publication.publication_contract_json(completion.set_receipt),
       [@publication.publication_contract_json(completion.member_receipt)],
@@ -86,7 +86,9 @@ pub fn NativeResidentEffectReview::completed_result_output(
       bounds.max_nodes,
       bounds.max_depth,
     )
-    is Ok(0) else {
+    is Ok(outcomes) &&
+    @publication.effect_set_apply_receipt_publication_disposition(outcomes)
+    is @publication.Publishable else {
     return Err(OutcomeNotPublishable)
   }
   if !authorize_evidence_read() {

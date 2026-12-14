@@ -4,13 +4,10 @@
 // is deliberately absent in a recovery process.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../../host-common/runtime-core.mjs';
-import {openLocalPublicationStore} from '../../store-local/publication-store.mjs';
+import {openCombinedWorkspaceContent} from './workspace-combined-content-store.fixture.mjs';
 
 export async function reopenContentCommandCustody(saved) {
-  const control = runtimeCore(moon).publicationControl;
-  const store = await openLocalPublicationStore(saved.configuration, control);
+  const store = await openCombinedWorkspaceContent(saved.configuration);
   let current = false;
   const description = saved.description;
   const alive = () => current && !store.status().closed &&

@@ -78,6 +78,7 @@ import {
 #cfg(target="js")
 import {
   "actql/actql/connectors/mock/model" @mock_model,
+  "actql/actql/platform_node/effect_recipe",
 } for "wbtest"
 
 options(

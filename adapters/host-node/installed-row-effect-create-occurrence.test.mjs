@@ -51,9 +51,9 @@ const readPorts = (ownerOf, resourceFields = () => ({}), recipeOf = recipePort(o
     fail, text: value => typeof value === 'string' && value.length > 0,
     optionalFunction: unusedReadPort, kinds: [], guarded: unusedReadPort,
   });
-  const managedReadChild = createInstalledRowEffectReadChild({ownerOf, recipeOf, fail, requireSynchronousEffectResource});
+  const managedReadChild = createInstalledRowEffectReadChild({moon: commonMoon, ownerOf, recipeOf, fail, requireSynchronousEffectResource});
   const {describeMember, observeRows} = createInstalledRowEffectReadOperations({
-    ownerOf, recipeOf, managedReadChild, resourceFields, readDecision: unusedReadPort, fail,
+    moon: commonMoon, ownerOf, recipeOf, managedReadChild, resourceFields, readDecision: unusedReadPort, fail,
     sameValue: same, cidPattern: /^sha256:[0-9a-f]{64}$/,
   });
   return {recipeOf, managedReadChild, describeMember, observeRows};
@@ -66,7 +66,8 @@ const routeFixture = ports => {
   const recipeOf = recipePort(ports.ownerOf);
   return createInstalledRowEffectPhysicalRoute({
     ...readPorts(ports.ownerOf, ports.resourceFields, recipeOf), ...ports,
-    moon: {...ports.moon, clientReadEffectTargetMembers},
+    moon: {clientSelectInstalledEffectWriteBranch: commonMoon.clientSelectInstalledEffectWriteBranch,
+      ...ports.moon, clientReadEffectTargetMembers},
   });
 };
 const expression=(name,ports)=>{
@@ -217,7 +218,7 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
     }}:{})};
   let aliasesRetired=false;
   const debits=[],settlements=[];
-  const managedRecipe=managed?captureInstalledEffectPlanRecipe(Object.freeze({
+  const managedRecipe=managed?captureInstalledEffectPlanRecipe(commonMoon, Object.freeze({
     memberOperations:Object.freeze([]),rowOperations:Object.freeze([
       Object.freeze({operation:'other original occurrence',extent:{}}),
       Object.freeze({operation:'construct',extent:{}})]),
@@ -483,7 +484,8 @@ test('actual capture operation retains the original bound child before invoking 
   const scope=Object.freeze({runtimeBundleCid:'runtime',connectorRegistration:'connector',connectorRevision:'revision',
     runInvocationCid:'run',dispatchRequestCid:'dispatch',operation:'form-read'});
   const raw=Object.freeze({grant,scope});let retired=false;
-  const moon={clientProgramInstalledEffectManagedPlanCaptureChildren:(owner,original)=>{assert.equal(owner,parent);assert.equal(original,plan);return 1;},
+  const moon={clientSelectInstalledEffectCredentialOperation: commonMoon.clientSelectInstalledEffectCredentialOperation,
+    clientProgramInstalledEffectManagedPlanCaptureChildren:(owner,original)=>{assert.equal(owner,parent);assert.equal(original,plan);return 1;},
     clientProgramInstalledEffectManagedOperationPlan:()=>({$tag:1,_0:plan}),
     clientProgramInstalledEffectManagedPlanOperation:(original,memberIndex,perRow,index,operation)=>{
       assert.equal(original,plan);assert.deepEqual([memberIndex,perRow,index,operation],[2,true,3,'form-read']);return {$tag:1,_0:extent};},
@@ -949,7 +951,7 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
   const grant = Object.freeze({grant: {}, scope: {operation: 'salesforce:record:observe'}});
   const decision = {action: 'dispatch'}, approval = {}, credential = {}, calls = [];
   const target = {id: 'original'}, versionCid = cid('a'), current = {};
-  const selectedRecipe = captureInstalledEffectPlanRecipe(Object.freeze({
+  const selectedRecipe = captureInstalledEffectPlanRecipe(commonMoon, Object.freeze({
     memberOperations: Object.freeze([Object.freeze({operation: 'describe', extent: {}})]),
     rowOperations: Object.freeze([Object.freeze({operation: 'observe', extent: {}}),
       Object.freeze({operation: 'write', extent: {}})]),

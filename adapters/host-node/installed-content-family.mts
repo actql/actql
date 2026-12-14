@@ -5,7 +5,7 @@ import {issueStoredGeneratedContent, retainGeneratedContentEvidence,
   consumeStoredContentOriginal, closeStoredContentReaders} from './generated-content-holding.mjs';
 
 import type {contentGenerationControl} from '../host-common/content-generation-control.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import type {localOutputLimits} from './local-publication-limits.mjs';
 
 type GenerationControl = ReturnType<typeof contentGenerationControl>;
@@ -17,10 +17,11 @@ type Evidence = Parameters<typeof retainGeneratedContentEvidence>[0];
 type RetainedEvidence = Awaited<ReturnType<typeof retainGeneratedContentEvidence>>;
 type Consume = Parameters<typeof consumeStoredContentOriginal>[0];
 type StoredOriginal = Parameters<NonNullable<Issue['retainOriginal']>>[0];
-type Writer = ReturnType<Awaited<ReturnType<typeof openLocalPublicationStore>>['createPreparedObjectWriter']>;
+type PhysicalContentStore = Awaited<ReturnType<ReturnType<typeof bindCombinedKeyedRawPublication>['capturedContent']>>;
+type Writer = ReturnType<PhysicalContentStore['createPreparedObjectWriter']>;
 type Physical = Awaited<ReturnType<Writer['seal']>>;
 type Store = Issue['store'] & Evidence['store'] & Consume['store'] &
-  Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'createPreparedObjectWriter' | 'retirePhysicalHolding'>;
+  Pick<PhysicalContentStore, 'createPreparedObjectWriter' | 'retirePhysicalHolding'>;
 type Holding = Readonly<{
   version: 'actql-local-physical-holding/0.1';
   namespace: 'content';

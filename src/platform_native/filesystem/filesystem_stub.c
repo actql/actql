@@ -291,7 +291,45 @@ static void actql_replace_bounded_errno_error(
   free(*target); *target = copy;
 }
 
+#define ACTQL_NATIVE_ROOT_RECLAIM
 #include "filesystem_reclaim.inc"
+#undef ACTQL_NATIVE_ROOT_RECLAIM
+
+int32_t actql_native_filesystem_stat_reclaim_name_once(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t name,
+  uint64_t *observation
+) {
+  struct stat status;
+  if (fstatat(root->fd, (const char *)name, &status, AT_SYMLINK_NOFOLLOW) != 0)
+    return errno;
+  observation[0] = S_ISREG(status.st_mode);
+  observation[1] = (uint64_t)status.st_dev;
+  observation[2] = (uint64_t)status.st_ino;
+  observation[3] = (uint64_t)status.st_size;
+  return 0;
+}
+
+int32_t actql_native_filesystem_unlink_reclaim_name_once(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t name
+) {
+  return unlinkat(root->fd, (const char *)name, 0) == 0 ? 0 : errno;
+}
+
+void actql_native_filesystem_record_reclaim_error(
+  actql_native_filesystem_root *root,
+  moonbit_bytes_t operation,
+  int32_t error
+) {
+  if (error == 0) {
+    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+      (const char *)operation);
+  } else {
+    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+      (const char *)operation, error);
+  }
+}
 
 MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_sync_root_once(
   actql_native_filesystem_root *root
@@ -488,15 +526,6 @@ static bool actql_stat_regular_at(
   return S_ISREG(status->st_mode);
 }
 
-
-static bool actql_writer_name_matches(
-  actql_native_filesystem_writer *writer,
-  const char *name,
-  bool final_name
-) {
-  const char *selected = final_name ? writer->final_name : writer->staging_name;
-  return selected != NULL && strcmp(selected, name) == 0;
-}
 
 static int actql_close_writer_file(actql_native_filesystem_writer *writer) {
   if (writer->close_result != 0) return writer->close_result > 0 ? 0 : -1;
@@ -1963,290 +1992,271 @@ moonbit_bytes_t actql_native_filesystem_writer_error(
     writer == NULL || writer->root == NULL ? 0 : writer->root->diagnostic_ceiling);
 }
 
-int32_t actql_native_filesystem_writer_append(
-  actql_native_filesystem_writer *writer,
-  moonbit_bytes_t chunk,
-  int32_t length
-) {
-  if (writer == NULL || !writer->ready || writer->fd < 0 ||
-      writer->final_name != NULL || writer->cleanup_requested ||
-      writer->cancelled) {
-    return 2;
-  }
-  if (length < 0 || writer->written > writer->max_bytes ||
-      (int64_t)length > writer->max_bytes - writer->written) {
-    return 1;
-  }
+uint32_t actql_native_filesystem_writer_write_state(actql_native_filesystem_writer *writer) {
+  return (uint32_t)writer->ready |
+    ((uint32_t)(writer->fd >= 0) << 1) |
+    ((uint32_t)(writer->final_name != NULL) << 2) |
+    ((uint32_t)writer->cleanup_requested << 3) |
+    ((uint32_t)writer->cancelled << 4);
+}
+
+int64_t actql_native_filesystem_writer_write_limit(actql_native_filesystem_writer *writer) {
+  return writer->max_bytes;
+}
+
+void actql_native_filesystem_writer_clear_write_diagnostic(actql_native_filesystem_writer *writer) {
   actql_replace_bounded_error(&writer->error,
     writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, NULL);
-  int32_t offset = 0;
-  while (offset < length) {
-    ssize_t count = write(
-      writer->fd,
-      chunk + offset,
-      (size_t)(length - offset)
-    );
-    if (count < 0 && errno == EINTR) continue;
-    if (count <= 0) {
-      int write_error = count == 0 ? EIO : errno;
-      writer->written += offset;
-      writer->cleanup_requested = true;
-      actql_replace_bounded_errno_error(&writer->error,
-        writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "write staging file", write_error);
-      return -1;
-    }
-    offset += (int32_t)count;
-  }
-  writer->written += length;
-  return 0;
 }
 
-int32_t actql_native_filesystem_writer_seal(
-  actql_native_filesystem_writer *writer,
-  moonbit_bytes_t name,
-  int32_t length
+int32_t actql_native_filesystem_write_staging_once(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t bytes,
+  int32_t offset, int32_t length
 ) {
-  if (writer != NULL && writer->close_result < 0) return -1;
-  if (writer == NULL || !writer->ready || writer->cancelled ||
-      writer->cleanup_requested) {
-    return 3;
-  }
-  char *final_name = actql_copy_text(name, length);
-  if (final_name == NULL) {
-    actql_replace_bounded_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "final name allocation failed");
-    return -1;
-  }
-  if (!actql_valid_file_component(final_name, (size_t)length)) {
-    free(final_name);
-    actql_replace_bounded_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "invalid final name");
-    return -1;
-  }
-  if (writer->final_name == NULL) {
-    writer->final_name = final_name;
-  } else {
-    bool matches = actql_writer_name_matches(writer, final_name, true);
-    free(final_name);
-    if (!matches) return 3;
-  }
-  actql_replace_bounded_error(&writer->error,
-    writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, NULL);
-  if (writer->sealed) return 0;
-
-  if (writer->fd >= 0) {
-    if (fsync(writer->fd) != 0) {
-      actql_replace_bounded_errno_error(&writer->error,
-        writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "sync staging file", errno);
-      return -1;
-    }
-    struct stat status;
-    if (fstat(writer->fd, &status) != 0) {
-      actql_replace_bounded_errno_error(&writer->error,
-        writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "inspect staging writer", errno);
-      return -1;
-    }
-    if (!S_ISREG(status.st_mode) || status.st_size < 0 ||
-        (uint64_t)status.st_dev != writer->device ||
-        (uint64_t)status.st_ino != writer->inode ||
-        (int64_t)status.st_size != writer->written) {
-      actql_replace_bounded_error(&writer->error,
-        writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "staging writer generation changed");
-      return 2;
-    }
-    if (actql_close_writer_file(writer) != 0) return -1;
-  }
-
-  if (!writer->final_present) {
-    if (!writer->staging_present) {
-      actql_replace_bounded_error(&writer->error,
-        writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "staging file is unavailable");
-      return 2;
-    }
-    if (linkat(
-          writer->root->fd,
-          writer->staging_name,
-          writer->root->fd,
-          writer->final_name,
-          0
-        ) != 0) {
-      if (errno == EEXIST) return 1;
-      actql_replace_bounded_errno_error(&writer->error,
-        writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "link committed file", errno);
-      return -1;
-    }
-    writer->final_present = true;
-  }
-
-  struct stat final_status;
-  if (fstatat(
-        writer->root->fd,
-        writer->final_name,
-        &final_status,
-        AT_SYMLINK_NOFOLLOW
-      ) != 0) {
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "inspect committed file", errno);
-    return -1;
-  }
-  if (!S_ISREG(final_status.st_mode) || !actql_exact_generation(
-        &final_status,
-        writer->device,
-        writer->inode,
-        writer->written
-      )) {
-    actql_replace_bounded_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "committed file generation changed");
-    return 2;
-  }
-
-  int remove_result = actql_remove_owned_name(
-    writer,
-    writer->staging_name,
-    &writer->staging_present
-  );
-  if (remove_result != 0) return remove_result;
-  if (actql_sync_root(writer->root) != 0) {
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "sync Store root", errno);
-    return -1;
-  }
-  if (fstatat(
-        writer->root->fd,
-        writer->final_name,
-        &final_status,
-        AT_SYMLINK_NOFOLLOW
-      ) != 0) {
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "recheck committed file", errno);
-    return -1;
-  }
-  if (!S_ISREG(final_status.st_mode) || !actql_exact_generation(
-        &final_status,
-        writer->device,
-        writer->inode,
-        writer->written
-      )) {
-    actql_replace_bounded_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "committed generation was not retained");
-    return 2;
-  }
-  writer->sealed = true;
-  return 0;
+  ssize_t count = write(writer->fd, bytes + offset, (size_t)length);
+  return count < 0 ? -errno : (int32_t)count;
 }
 
-static bool actql_observed_replacement_lock_matches(
-  actql_native_filesystem_root *root, const char *target,
-  actql_native_filesystem_lock *lock
+int32_t actql_native_filesystem_io_errno(void) { return EIO; }
+
+void actql_native_filesystem_writer_record_written(
+  actql_native_filesystem_writer *writer, int64_t position
 ) {
-  if (lock == NULL || lock->root != root || !lock->ready ||
-      !lock->exclusive_path || !lock->path_pending ||
-      lock->fd < 0 || lock->close_result != 0) return false;
-  static const char suffix[] = ".actql-write.lock";
-  size_t length = strlen(target);
-  char *name = malloc(length + sizeof(suffix));
-  if (name == NULL) return false;
-  memcpy(name, target, length);
-  memcpy(name + length, suffix, sizeof(suffix));
-  struct stat held, named;
-  bool matches = lock->owned_name != NULL &&
-    strcmp(lock->owned_name, name) == 0 &&
-    fstat(lock->fd, &held) == 0 && S_ISREG(held.st_mode) &&
-    held.st_nlink == 1 && held.st_uid == geteuid() &&
-    (held.st_mode & 07777) == 0600 &&
-    actql_stat_regular_at(root, name, &named) &&
-    actql_observed_file_matches(&held, &named);
-  free(name);
-  return matches;
+  writer->written = position;
 }
 
-/* Physical replacement for the existing Mock file target. The same original
- * observation and same-Root lock are required; neither is business authority.
- * The caller owns the durable dispatch claim. There is no retry/rollback of a
- * rename, and cleanup must never unlink a target after it has been replaced. */
-int32_t actql_native_filesystem_replace_observed_file(
-  actql_native_filesystem_writer *writer,
-  actql_native_filesystem_root *root,
-  moonbit_bytes_t name,
-  int32_t length,
-  actql_native_observed_file_stat *original,
-  actql_native_filesystem_lock *lock
+void actql_native_filesystem_writer_record_write_failure(
+  actql_native_filesystem_writer *writer, int64_t position, int32_t error
 ) {
-  if (writer == NULL || !writer->ready || writer->fd < 0 ||
-      writer->close_result < 0 || writer->cleanup_requested || writer->cancelled ||
-      writer->sealed || writer->final_name != NULL || !writer->staging_present)
-    return 3;
-  if (writer->root != root || lock == NULL || lock->root != root ||
-      !lock->ready || lock->fd < 0 || lock->close_result != 0 ||
-      !actql_observed_file_root_matches(root, original)) return 2;
-  char *text = actql_copy_text(name, length);
-  if (text == NULL || !actql_valid_file_component(text, (size_t)length) ||
-      strcmp(text, writer->staging_name) == 0) {
-    free(text);
-    return 2;
-  }
-  struct stat target, staging, named_staging;
-  if (!actql_stat_regular_at(root, text, &target) ||
-      !actql_observed_file_matches(&original->original, &target) ||
-      target.st_nlink != 1 || target.st_uid != geteuid() ||
-      (target.st_mode & S_IWUSR) == 0 ||
-      !actql_observed_replacement_lock_matches(root, text, lock) ||
-      fstat(writer->fd, &staging) != 0 || !S_ISREG(staging.st_mode) ||
-      staging.st_nlink != 1 || !actql_exact_generation(
-        &staging, writer->device, writer->inode, writer->written) ||
-      !actql_stat_regular_at(root, writer->staging_name, &named_staging) ||
-      !actql_exact_generation(
-        &named_staging, writer->device, writer->inode, writer->written)) {
-    free(text);
-    return 2;
-  }
-  /* Latch before the first mutation of the original writer. A failure from
-   * this point is retained by this writer, never retried as another write. */
+  writer->written = position;
   writer->cleanup_requested = true;
-  if (fchmod(writer->fd, target.st_mode & 0777) != 0 || fsync(writer->fd) != 0) {
-    actql_replace_bounded_errno_error(&writer->error, root->diagnostic_ceiling,
-      "prepare observed file replacement", errno);
-    free(text);
-    return -1;
-  }
-  if (actql_close_writer_file(writer) != 0) {
-    free(text);
-    return -1;
-  }
-  /* The lock excludes cooperating writers. Recheck the full named target
-   * immediately before rename, including timestamps and ordinary mode. */
-  if (!actql_stat_regular_at(root, text, &target) ||
-      !actql_observed_file_matches(&original->original, &target) ||
-      !actql_observed_replacement_lock_matches(root, text, lock) ||
-      !actql_stat_regular_at(root, writer->staging_name, &named_staging) ||
-      !actql_exact_generation(
-        &named_staging, writer->device, writer->inode, writer->written)) {
-    free(text);
-    return 2;
-  }
-  actql_native_acceptance_mutation(6); /* actual syscall attempt, not an ACK */
-  if (renameat(root->fd, writer->staging_name, root->fd, text) != 0) {
-    actql_replace_bounded_errno_error(&writer->error, root->diagnostic_ceiling,
-      "replace observed file", errno);
-    free(text);
-    return -1;
-  }
-  actql_native_acceptance_mutation(7); /* rename succeeded; fsync can still fail */
-  /* The public target is now business state, not removable staging custody.
-   * Even a failed directory sync must leave these facts recorded first. */
-  writer->staging_present = false;
-  if (actql_sync_root(root) != 0) {
-    actql_replace_bounded_errno_error(&writer->error, root->diagnostic_ceiling,
-      "sync observed file replacement", errno);
-    free(text);
-    return -1;
-  }
-  bool matches = actql_stat_regular_at(root, text, &target) &&
-    actql_exact_generation(&target, writer->device, writer->inode, writer->written);
-  free(text);
-  if (!matches) return 2;
-  writer->sealed = true;
+  actql_replace_bounded_errno_error(&writer->error,
+    writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "write staging file", error);
+}
+
+uint32_t actql_native_filesystem_writer_seal_state(
+  const actql_native_filesystem_writer *writer
+) {
+  return (uint32_t)writer->cleanup_requested |
+         ((uint32_t)(writer->fd >= 0) << 1) |
+         ((uint32_t)(writer->final_name != NULL) << 2);
+}
+
+int32_t actql_native_filesystem_writer_compare_seal_name(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t name
+) {
+  return strcmp(writer->final_name, (const char *)name);
+}
+
+int32_t actql_native_filesystem_writer_bind_seal_name(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t name, int32_t length
+) {
+  writer->final_name = actql_copy_text(name, length);
+  return writer->final_name != NULL;
+}
+
+void actql_native_filesystem_writer_seal_message(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t message
+) {
+  actql_replace_bounded_error(&writer->error,
+    writer->root->diagnostic_ceiling, (const char *)message);
+}
+
+void actql_native_filesystem_writer_clear_seal_message(
+  actql_native_filesystem_writer *writer
+) {
+  actql_replace_bounded_error(&writer->error,
+    writer->root->diagnostic_ceiling, NULL);
+}
+
+int32_t actql_native_filesystem_writer_sync_staging_once(
+  actql_native_filesystem_writer *writer
+) {
+  return fsync(writer->fd) == 0 ? 0 : errno;
+}
+
+int32_t actql_native_filesystem_writer_stat_staging_once(
+  actql_native_filesystem_writer *writer, uint64_t *observation
+) {
+  struct stat status;
+  if (fstat(writer->fd, &status) != 0) return errno;
+  observation[0] = (uint64_t)S_ISREG(status.st_mode);
+  observation[1] = (uint64_t)status.st_dev;
+  observation[2] = (uint64_t)status.st_ino;
+  observation[3] = (uint64_t)status.st_size;
   return 0;
+}
+
+int32_t actql_native_filesystem_writer_close_staging_once(
+  actql_native_filesystem_writer *writer
+) {
+  return actql_close_writer_file(writer);
+}
+
+int32_t actql_native_filesystem_writer_link_final_once(
+  actql_native_filesystem_writer *writer
+) {
+  return linkat(writer->root->fd, writer->staging_name,
+    writer->root->fd, writer->final_name, 0) == 0 ? 0 : errno;
+}
+
+int32_t actql_native_filesystem_existing_errno(void) { return EEXIST; }
+
+void actql_native_filesystem_writer_ack_final_link(
+  actql_native_filesystem_writer *writer
+) {
+  writer->final_present = true;
+}
+
+void actql_native_filesystem_writer_ack_seal(
+  actql_native_filesystem_writer *writer
+) {
+  writer->sealed = true;
+}
+
+/* Borrowed observation of the existing writer state. Admission is in MoonBit. */
+uint32_t actql_native_filesystem_replacement_writer_state(
+  actql_native_filesystem_writer *writer, actql_native_filesystem_root *root
+) {
+  if (writer == NULL) return 0;
+  return (uint32_t)writer->ready | ((uint32_t)(writer->fd >= 0) << 1) |
+    ((uint32_t)writer->staging_present << 2) |
+    ((uint32_t)(writer->close_result < 0) << 3) |
+    ((uint32_t)writer->cleanup_requested << 4) |
+    ((uint32_t)writer->cancelled << 5) | ((uint32_t)writer->sealed << 6) |
+    ((uint32_t)(writer->final_name != NULL) << 7) |
+    ((uint32_t)(writer->root == root) << 8);
+}
+
+uint32_t actql_native_filesystem_replacement_lock_state(
+  actql_native_filesystem_lock *lock, actql_native_filesystem_root *root
+) {
+  if (lock == NULL) return 0;
+  return (uint32_t)(lock->root == root) | ((uint32_t)lock->ready << 1) |
+    ((uint32_t)(lock->fd >= 0) << 2) | ((uint32_t)(lock->close_result == 0) << 3) |
+    ((uint32_t)lock->exclusive_path << 4) | ((uint32_t)lock->path_pending << 5);
+}
+
+int32_t actql_native_filesystem_replacement_root_current(
+  actql_native_filesystem_root *root, actql_native_observed_file_stat *original
+) {
+  return actql_observed_file_root_matches(root, original);
+}
+
+uint32_t actql_native_filesystem_replacement_effective_owner(void) {
+  return (uint32_t)geteuid();
+}
+
+int32_t actql_native_filesystem_compare_staging_name(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t name
+) {
+  return strcmp(writer->staging_name, (const char *)name);
+}
+
+int32_t actql_native_filesystem_compare_replacement_lock_name(
+  actql_native_filesystem_lock *lock, moonbit_bytes_t name
+) {
+  return lock->owned_name == NULL ? -1 : strcmp(lock->owned_name, (const char *)name);
+}
+
+/* Observation layout is mirrored by read_replacement_observation in MoonBit. */
+static bool actql_replacement_observation(const struct stat *status, uint64_t *out) {
+  out[0] = (uint64_t)S_ISREG(status->st_mode);
+  out[1] = (uint64_t)status->st_dev;
+  out[2] = (uint64_t)status->st_ino;
+  out[3] = (uint64_t)status->st_mode;
+  out[4] = (uint64_t)status->st_uid;
+  out[5] = (uint64_t)status->st_gid;
+  out[6] = (uint64_t)status->st_nlink;
+  out[7] = (uint64_t)status->st_size;
+#ifdef __APPLE__
+  out[8] = (uint64_t)status->st_mtimespec.tv_sec;
+  out[9] = (uint64_t)status->st_mtimespec.tv_nsec;
+  out[10] = (uint64_t)status->st_ctimespec.tv_sec;
+  out[11] = (uint64_t)status->st_ctimespec.tv_nsec;
+#elif defined(__linux__)
+  out[8] = (uint64_t)status->st_mtim.tv_sec;
+  out[9] = (uint64_t)status->st_mtim.tv_nsec;
+  out[10] = (uint64_t)status->st_ctim.tv_sec;
+  out[11] = (uint64_t)status->st_ctim.tv_nsec;
+#else
+  return false;
+#endif
+  return true;
+}
+
+int32_t actql_native_filesystem_replacement_original_stat(
+  actql_native_observed_file_stat *original, uint64_t *out
+) {
+  return actql_replacement_observation(&original->original, out);
+}
+
+int32_t actql_native_filesystem_replacement_name_stat(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, uint64_t *out
+) {
+  struct stat status;
+  return fstatat(root->fd, (const char *)name, &status, AT_SYMLINK_NOFOLLOW) == 0 &&
+    actql_replacement_observation(&status, out);
+}
+
+int32_t actql_native_filesystem_replacement_staging_stat(
+  actql_native_filesystem_writer *writer, uint64_t *out
+) {
+  struct stat status;
+  return fstat(writer->fd, &status) == 0 && actql_replacement_observation(&status, out);
+}
+
+int32_t actql_native_filesystem_replacement_staging_name_stat(
+  actql_native_filesystem_writer *writer, uint64_t *out
+) {
+  struct stat status;
+  return fstatat(writer->root->fd, writer->staging_name, &status, AT_SYMLINK_NOFOLLOW) == 0 &&
+    actql_replacement_observation(&status, out);
+}
+
+int32_t actql_native_filesystem_replacement_lock_stat(
+  actql_native_filesystem_lock *lock, uint64_t *out
+) {
+  struct stat status;
+  return fstat(lock->fd, &status) == 0 && actql_replacement_observation(&status, out);
+}
+
+void actql_native_filesystem_latch_replacement(actql_native_filesystem_writer *writer) {
+  writer->cleanup_requested = true;
+}
+
+int32_t actql_native_filesystem_replacement_chmod_once(
+  actql_native_filesystem_writer *writer, uint32_t mode
+) {
+  return fchmod(writer->fd, (mode_t)mode) == 0 ? 0 : errno;
+}
+
+int32_t actql_native_filesystem_replacement_sync_staging_once(
+  actql_native_filesystem_writer *writer
+) {
+  return fsync(writer->fd) == 0 ? 0 : errno;
+}
+
+int32_t actql_native_filesystem_replacement_close_once(actql_native_filesystem_writer *writer) {
+  return actql_close_writer_file(writer);
+}
+
+int32_t actql_native_filesystem_replacement_rename_once(
+  actql_native_filesystem_writer *writer, moonbit_bytes_t target
+) {
+  actql_native_acceptance_mutation(6); /* Actual syscall attempt. */
+  if (renameat(writer->root->fd, writer->staging_name,
+        writer->root->fd, (const char *)target) != 0) return errno;
+  actql_native_acceptance_mutation(7); /* Rename succeeded; sync can still fail. */
+  return 0;
+}
+
+void actql_native_filesystem_record_replacement_rename(actql_native_filesystem_writer *writer) {
+  writer->staging_present = false;
+}
+
+void actql_native_filesystem_record_replacement_seal(actql_native_filesystem_writer *writer) {
+  writer->sealed = true;
 }
 
 // Gives the open staging file a second name and drops its private one: the
@@ -2993,4 +3003,33 @@ int32_t actql_native_filesystem_root_diagnostic_ceiling(
   actql_native_filesystem_root *root
 ) {
   return root == NULL ? 0 : root->diagnostic_ceiling;
+}
+
+int32_t actql_native_filesystem_stat_directory_removal_once(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, uint64_t *observation
+) {
+  actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, NULL);
+  struct stat status;
+  if (fstatat(root->fd, (const char *)name, &status, AT_SYMLINK_NOFOLLOW) != 0)
+    return errno;
+  observation[0] = (uint64_t)S_ISDIR(status.st_mode);
+  observation[1] = (uint64_t)status.st_dev;
+  observation[2] = (uint64_t)status.st_ino;
+  return 0;
+}
+
+int32_t actql_native_filesystem_remove_directory_once(
+  actql_native_filesystem_root *root, moonbit_bytes_t name
+) {
+  return unlinkat(root->fd, (const char *)name, AT_REMOVEDIR) == 0 ? 0 : errno;
+}
+
+int32_t actql_native_filesystem_directory_not_empty_errno(void) { return ENOTEMPTY; }
+int32_t actql_native_filesystem_directory_exists_errno(void) { return EEXIST; }
+
+void actql_native_filesystem_record_directory_removal_error(
+  actql_native_filesystem_root *root, moonbit_bytes_t operation, int32_t error
+) {
+  actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+    (const char *)operation, error);
 }

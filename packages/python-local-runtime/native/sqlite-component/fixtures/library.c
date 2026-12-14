@@ -11,6 +11,7 @@
 #include "retirement_fault.h"
 #include "../../../../../src/platform_native/sqlite/sqlite_stub.c"
 #include "point_read_probe.h"
+#include "record_seed.h"
 
 typedef struct { actql_owned_capacity *lease; actql_read_context *context; } original;
 static const unsigned char recipe[32] = {17};
@@ -39,7 +40,7 @@ static void finish(original *value) {
 }
 static actql_native_sqlite_database *database(actql_native_sqlite_library *library) {
     actql_native_sqlite_database *db = actql_native_sqlite_open_database(
-        library, (moonbit_bytes_t)":memory:", 8, 65536);
+        library, (moonbit_bytes_t)":memory:", 8, 65536, 5000);
     fprintf(stderr, "Native journal initialization: ready=%d error=%s\n",
         actql_native_sqlite_database_ready(db), db && db->error ? db->error : "<omitted>");
     assert(db && actql_native_sqlite_database_ready(db));
@@ -132,7 +133,7 @@ int main(int argc, char **argv) {
             !library->selected_context_user && library->dynamic_library == NULL);
     } else if (!strcmp(name, "partial-open")) {
         actql_native_sqlite_database *db = actql_native_sqlite_open_database(
-            library, (moonbit_bytes_t)"/dev/null/actql-no-database", 27, 64);
+            library, (moonbit_bytes_t)"/dev/null/actql-no-database", 27, 64, 5000);
         assert(db && !actql_native_sqlite_database_ready(db));
         assert(library->database_children == 1);
         assert(actql_native_sqlite_library_close_checked(library) == 0);
@@ -143,10 +144,15 @@ int main(int argc, char **argv) {
         assert(library->database_children == 1);
         if (!strcmp(name, "journal-cas")) {
             const unsigned char body[] = {'e', 0xcc, 0x81, '\r', '\n', 0, '!'};
-            assert(actql_native_sqlite_database_insert(db, (moonbit_bytes_t)"ns", 2,
-                (moonbit_bytes_t)"key", 3, (moonbit_bytes_t)body, sizeof(body)) == 0);
-            assert(actql_native_sqlite_database_compare_exchange(db, (moonbit_bytes_t)"ns", 2,
-                (moonbit_bytes_t)"key", 3, 5, (moonbit_bytes_t)"wrong", 5) == 2);
+            seed_record(db, (moonbit_bytes_t)"ns", 2,
+                (moonbit_bytes_t)"key", 3, (moonbit_bytes_t)body, sizeof(body));
+            static const char update[] = "UPDATE actql_records SET revision = revision + 1, body = ?3 "
+                "WHERE namespace = ?1 AND record_key = ?2 AND revision = ?4";
+            int64_t raw[5] = {0};
+            actql_native_sqlite_record_write(db, (moonbit_bytes_t)update, sizeof(update) - 1,
+                (moonbit_bytes_t)"ns", 2, (moonbit_bytes_t)"key", 3,
+                (moonbit_bytes_t)"wrong", 5, 3, 5, 4, false, raw);
+            assert(raw[0] == SQLITE_DONE && raw[1] == SQLITE_OK && raw[2] == 0 && raw[3] == 1);
             point_read_observation row = observe_point_read(db, (moonbit_bytes_t)"ns", 2,
                 (moonbit_bytes_t)"key", 3, 6);
             assert(row.status == 0 && row.finished == 0 && row.extent == 7);
@@ -198,8 +204,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(name, "lost-commit-reply")) {
             original_exec = library->exec; library->exec = observed_exec;
             assert(actql_native_sqlite_database_begin_immediate(db) == 0);
-            assert(actql_native_sqlite_database_insert(db, (moonbit_bytes_t)"ns", 2,
-                (moonbit_bytes_t)"key", 3, (moonbit_bytes_t)"original", 8) == 0);
+            seed_record(db, (moonbit_bytes_t)"ns", 2,
+                (moonbit_bytes_t)"key", 3, (moonbit_bytes_t)"original", 8);
             actql_native_sqlite_test_fail_commit_reply(db, 1);
             assert(actql_native_sqlite_database_commit(db) == ACTQL_TRANSACTION_REPLY_LOST &&
                 commits == 1);

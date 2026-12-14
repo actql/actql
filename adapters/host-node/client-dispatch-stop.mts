@@ -1,6 +1,6 @@
 import type {RunCancellationFacts} from '../host-common/runtime-run-state-control.mjs';
 import type {WireRunRef} from '../../packages/client-wire/index.js';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {deliverPublishedResult} from '../host-common/result-delivery-store.mjs';
 
 type RunFrame = Readonly<{runDefinition: unknown; cancellationRequested: boolean; physicalCloseConfirmed: boolean}>;
 type RunJournal<Moon, Control, Frame extends RunFrame> = Readonly<{
@@ -30,7 +30,7 @@ type StopFacts<Moon, Control extends StopControl, Frame extends RunFrame> =
       canReinspectRunStopAfterStatePublication?(before: Frame, after: Frame): boolean;
       observeStoppedLocalExecutionOwner?(ref: WireRunRef, frame: Frame): boolean;
     }>;
-    store: Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
+    store: Pick<Parameters<typeof deliverPublishedResult>[0]['store'], 'confirmCommittedIndex'>;
     checkpoints?: Readonly<{journal?: ModelJournal}>;
     cleanupConfirmed?: boolean;
     physicalStopConfirmed?: boolean;

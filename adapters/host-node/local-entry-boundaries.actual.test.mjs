@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createHostObservationConnection } from '../host-common/observation.mjs';
@@ -18,6 +20,13 @@ const program = await readFile(new URL('../../packages/sdk/fixtures/values.json'
 const expectedRows = [{ id: 1 }, { id: 2 }];
 const foreignRun = { namespaceId: 'foreign', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
   runDefinitionCid: 'sha256:' + 'b'.repeat(64) };
+
+const terminalCommitFixture = fileURLToPath(new URL('./fixtures/local-result-terminal-commit.fixture.mjs', import.meta.url));
+
+function deliveryAcrossProcess(input) {
+  return JSON.parse(execFileSync(process.execPath, [terminalCommitFixture, JSON.stringify(input)],
+    {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}));
+}
 
 function scratch(label) {
   return createOwnedScratch({ parent: tmpdir(), prefix: 'actql-local-entry-', label });
@@ -78,6 +87,56 @@ test('installed Local Result applies the negotiated wire bound and retires narro
   directory.passed();
 });
 
+for (const {phase, failRead, title} of [
+  {phase: 'before', failRead: false, title: 'retains one receipt after a lost before-COMMIT reply'},
+  {phase: 'after', failRead: false, title: 'retains one receipt after a lost after-COMMIT reply'},
+  {phase: 'before', failRead: true, title: 'records a refused read after a lost before-COMMIT reply'},
+]) {
+  test(`installed Local Result ${title}`, async () => {
+    const directory = await scratch('Result terminal COMMIT reply loss');
+    const root = await realpath(directory.path);
+    const original = deliveryAcrossProcess({directory: root, phase, failRead});
+    assert.equal(original.lost, 1);
+    assert.equal(original.terminalCommits, 1);
+    assert.equal(original.terminalCommitAttempts, phase === 'before' ? 2 : 1);
+    assert.equal(original.payloadReads, 1);
+    assert.equal(original.sinkCalls.finishes, failRead ? 0 : 1);
+    if (failRead) assert.equal(original.sinkCalls.writes, 0);
+    else assert.ok(original.sinkCalls.writes > 0);
+    assert.deepEqual(original.sinkCalls, original.sinkCallsAtLoss);
+    assert.deepEqual(original.rows, failRead ? [] : expectedRows);
+    assert.equal(original.observed.kind, 'found');
+    assert.equal(original.observed.record.state, failRead ? 'failed' : 'succeeded');
+    assert.equal(original.delivery.revision, 1);
+    assert.equal(original.delivery.receipts, failRead ? 0 : 1);
+    assert.equal(original.delivery.grants.use_count, 1);
+    assert.deepEqual(original.delivery.grants.delivery_attempt_cids, [original.observed.attempt.delivery_attempt_cid]);
+    if (failRead) {
+      assert.equal(original.observed.hostReleaseReceipt, null);
+      assert.equal(original.delivery.receipt, undefined);
+      assert.equal(Object.hasOwn(original.delivery.record, 'result_delivery_receipt_cid'), false);
+    } else {
+      assert.deepEqual(original.delivery.receipt, original.observed.hostReleaseReceipt);
+      assert.equal(original.delivery.record.result_delivery_receipt_cid,
+        original.delivery.receipt.result_delivery_receipt_cid);
+    }
+
+    const restarted = deliveryAcrossProcess({directory: root, phase: 'restart', failRead,
+      ref: original.ref, attemptId: original.attemptId});
+    assert.deepEqual(restarted.ref, original.ref);
+    assert.equal(restarted.status, 'succeeded');
+    assert.equal(restarted.attemptId, original.attemptId);
+    assert.deepEqual(restarted.observed, original.observed);
+    assert.deepEqual(restarted.delivery, original.delivery);
+    assert.deepEqual(restarted.rows, []);
+    assert.equal(restarted.payloadReads, 0);
+    assert.equal(restarted.terminalCommits, 0);
+    assert.equal(restarted.terminalCommitAttempts, 0);
+    assert.deepEqual(restarted.sinkCalls, {writes: 0, finishes: 0});
+    directory.passed();
+  });
+}
+
 test('installed Local Result refuses a new read after the Account changes during delivery', async () => {
   const directory = await scratch('installed Result Account currentness');
   const state = join(directory.path, 'host');
@@ -101,7 +160,8 @@ test('installed Local Result refuses a new read after the Account changes during
     const result = run.result('answer');
     await writeFile(accountConfig, deny);
     const denied = result.rows();
-    await assert.rejects(Array.fromAsync(denied), { code: 'ResultAccessDenied' });
+    await assert.rejects(Array.fromAsync(denied, () => assert.fail('Denied read exposed a row')),
+      { code: 'ResultAccessDenied' });
 
     await writeFile(accountConfig, original);
     assert.deepEqual(await result.deliveryAttempt(denied.attemptId), { kind: 'not_found' });
@@ -118,7 +178,8 @@ test('installed Local Result refuses a new read after the Account changes during
     // must observe the change, even though the existing delivery completed.
     assert.deepEqual(received, expectedRows);
     const next = result.rows();
-    await assert.rejects(Array.fromAsync(next), { code: 'ResultAccessDenied' });
+    await assert.rejects(Array.fromAsync(next, () => assert.fail('Denied read exposed a row')),
+      { code: 'ResultAccessDenied' });
     await writeFile(accountConfig, original);
     assert.deepEqual(await result.deliveryAttempt(next.attemptId), { kind: 'not_found' });
     const completed = await result.deliveryAttempt(active.attemptId);

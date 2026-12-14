@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/physical_operations/file_seal"
+
+// Values
+pub fn[Issue] seal_admitted_file(FileSealProgress, () -> Issue, FileSealSteps[Issue]) -> Result[Unit, Issue]
+
+// Errors
+
+// Types and methods
+pub(all) struct FileSealProgress {
+  staging_open : Bool
+  staging_present : Bool
+  final_present : Bool
+}
+
+pub(all) struct FileSealSteps[Issue] {
+  sync_staging : () -> Result[Unit, Issue]
+  check_staging_generation : () -> Result[Unit, Issue]
+  close_staging : () -> Result[Unit, Issue]
+  link_final_exclusive : () -> Result[Unit, Issue]
+  check_final_generation : () -> Result[Unit, Issue]
+  remove_owned_staging : () -> Result[Unit, Issue]
+  sync_parent : () -> Result[Unit, Issue]
+  recheck_final_generation : () -> Result[Unit, Issue]
+}
+
+// Type aliases
+
+// Traits

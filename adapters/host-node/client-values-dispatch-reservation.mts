@@ -1,5 +1,4 @@
 import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {RunCancellationFacts} from '../host-common/runtime-run-state-control.mjs';
 import {matchesSettledDispatchExecution, type settleOriginalDispatchExecution} from './client-dispatch-cleanup.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
@@ -82,7 +81,6 @@ type PreworkCustody = Readonly<{
   cleanup_returned: boolean;
 }>;
 type ObserveStopBeforeWork = (causes: StopCauses, observe: () => PreworkCustody) => Promise<StopStatus>;
-type Publisher = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
 type ObservePublication = (ref: Ref) => boolean | Promise<boolean>;
 declare const settledStopBrand: unique symbol;
 export type NodeValuesSettledStop = Readonly<{
@@ -290,8 +288,7 @@ export function bindNodeValuesDispatch(
 }
 
 export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publicationOwner: object,
-  ...publisherSelection: [publisher: Publisher] | [publisher: object, observe: ObservePublication]) {
-  const publisher = publisherSelection[0];
+  publisher: object, confirmPublication: ObservePublication) {
   const runtime = moon as PhysicalClaimRuntime;
   if (typeof runtime?.clientPrepareNodeValuesPhysicalClaim !== 'function' ||
       typeof runtime.clientVisitNodeValuesPhysicalClaimStorage !== 'function' ||
@@ -301,11 +298,6 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
   }
 
   observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-  const confirmPublication = publisherSelection.length === 2 ? publisherSelection[1] : (() => {
-    const [legacy] = publisherSelection;
-    const confirm = legacy.confirmCommittedIndex;
-    return async (ref: Ref) => await Reflect.apply(confirm, legacy, [ref]) !== undefined;
-  })();
   return <Output,>(reservation: Reserved, input: PhysicalClaimInput,
     enter: NodeValuesPhysicalContinuation<Output>, debugEntry?: RuntimeObject,
     sampleProfile?: RuntimeObject): PhysicalEntry<Output> => {

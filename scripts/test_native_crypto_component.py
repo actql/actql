@@ -160,7 +160,8 @@ class LinuxCryptoSources(unittest.TestCase):
         self.selected['header_count'] = 2
         self.selected['header_census_sha256'] = hashlib.sha256(json.dumps(
             sorted(headers, key=lambda item: item['path']), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-        self.packages = 'libssl-dev\t3.0.13-0ubuntu3.16\tamd64\nlibssl3t64\t3.0.13-0ubuntu3.16\tamd64\n'
+        self.packages = ''.join(f"{item['name']}\t{item['version']}\t{item['architecture']}\n"
+                                for item in (self.selected['package'], self.selected['license']['package']))
 
     def select(self):
         return P.linux_source_inputs(self.root, self.selected,
@@ -169,7 +170,7 @@ class LinuxCryptoSources(unittest.TestCase):
     def test_static_archive_headers_and_official_package_version_target_are_all_required(self):
         self.assertEqual(len(self.select()), 4)
         for packages in (self.packages.replace('amd64', 'arm64'),
-                         self.packages.replace('3.0.13-0ubuntu3.16', '3.0.13-0ubuntu3'),
+                         self.packages.replace(self.selected['package']['version'], '3.0.13-0ubuntu3'),
                          self.packages + self.packages):
             old = self.packages; self.packages = packages
             with self.assertRaisesRegex(ValueError, 'package version/target'): self.select()
@@ -256,7 +257,8 @@ class LinuxCryptoPackageArchives(LinuxCryptoSources):
     def test_package_version_name_and_architecture_are_independently_checked(self):
         path = str(self.archives[0])
         original = self.metadata[path]
-        for old, new in (('libssl-dev', 'foreign-package'), ('3.0.13-0ubuntu3.16', '3.0.13'), ('amd64', 'arm64')):
+        for old, new in (('libssl-dev', 'foreign-package'),
+                         (self.selected['package']['version'], '3.0.13'), ('amd64', 'arm64')):
             with self.subTest(old=old):
                 self.metadata[path] = original.replace(old, new)
                 with self.assertRaisesRegex(ValueError, 'package identity mismatch'):
