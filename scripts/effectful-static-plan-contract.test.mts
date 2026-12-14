@@ -9,6 +9,8 @@ import {validWireEffectfulStaticPlanViewShape, validWireExplanationContextShape,
 import {effectfulStaticPlan, computationPlan, commandMember,
   positiveEffectfulPlans, negativeEffectfulPlans} from './fixtures/effectful-static-plan-vectors.mjs';
 import {cid} from './fixtures/interactive-run-control-vectors.mjs';
+import {originalRunExplanationSchemaCid, originalRunPlanSchemaCid,
+  runExecutionSchemaNames} from './fixtures/explanation-facts-vectors.mjs';
 
 test('Explanation Context admits structural declarations and refuses leaked or invented data', () => {
   const type = {projection: 'shape_and_nullability', kind: 'string', nullable: false};
@@ -87,7 +89,7 @@ test('Effectful static envelope preserves the independent original Plan/map sche
 test('versioned static Explanation composes the existing closed schema families', () => {
   const registry = buildControlRegistry();
   const publicPins = Object.fromEntries(Object.entries(registry.schema_cids)
-    .filter(([name]) => !privateSampleEvidenceNames.includes(name)));
+    .filter(([name]) => !privateSampleEvidenceNames.includes(name) && !runExecutionSchemaNames.some(added => added === name)));
   const {static_explanation_view: added, run_explanation_context_view: saved,
     explanation_context: contextPin, explanation_expression_node: expressionPin, ...originalPins} = publicPins;
   assert.equal(contextPin, 'sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb');
@@ -104,6 +106,8 @@ test('versioned static Explanation composes the existing closed schema families'
   assert.equal(originalPins.controlled_run_state, 'sha256:eae860a6f564f069bd1f3cebb06867d14cdb1f3b68488213585485ac66381361');
   assert.equal(originalPins.run_view, 'sha256:daf99c1333c71d5369c71b9581aaefb894e3d71806def43f6da2db4c76094c15');
   const precedingPins = {...originalPins,
+    run_explanation_view: originalRunExplanationSchemaCid,
+    run_plan_view: originalRunPlanSchemaCid,
     plan_view: 'sha256:51856c457b3eae9724d9626319ad865f38baee748f341f179d3575b2558c5bf4',
     control_interval: 'sha256:96c7f78a4f3b7fa1c28767a62af8bb2b30d9b0e6d149221637161fa661caaa27',
     control_command: 'sha256:3652d5b0ccd085bcb7077cae918e6c802fa6d8e7d2ef57fdf533b591bcb23365',

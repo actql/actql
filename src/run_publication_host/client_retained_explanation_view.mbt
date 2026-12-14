@@ -87,6 +87,7 @@ pub fn retained_client_run_explanation_view(
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
   ) -> Bool)? = None,
+  execution_decisions~ : Array[ClientRunExecutionDecision] = [],
 ) -> Result[String, ClientRetainedExplanationIssue] {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidReadLimits)
@@ -117,9 +118,20 @@ pub fn retained_client_run_explanation_view(
         Ok(facts) => Some(facts)
       }
   }
+  if !execution_decisions.is_empty() {
+    guard retained_explanation_decisions_match(
+      facts, definition_cid, execution_decisions,
+    ) else {
+      return Err(ForeignOriginal)
+    }
+  }
   let wire = try {
     let w = @encode.writer(max_bytes, max_nodes, max_depth)
     @encode.begin_object(w)
+    if !execution_decisions.is_empty() {
+      @encode.key(w, "execution_attempts")
+      emit_client_run_execution_attempts(w, execution_decisions)
+    }
     @encode.key(w, "explanation")
     @encode.begin_object(w)
     match facts {
@@ -160,6 +172,45 @@ pub fn retained_client_run_explanation_view(
   )
   .map(_ => wire)
   .map_err(issue => Contract(issue))
+}
+
+///|
+fn retained_explanation_decisions_match(
+  facts : @canonical.CanonicalValue?,
+  definition_cid : String,
+  decisions : Array[ClientRunExecutionDecision],
+) -> Bool {
+  let step_ids : Set[String] = Set([])
+  if facts is Some(original) {
+    guard @canonical.object_field(original, "steps") is Some(Array(steps)) else {
+      return false
+    }
+    for index in 0..<@canonical.array_count(steps) {
+      let step = @canonical.array_at(steps, index).unwrap()
+      guard retained_explanation_text(step, "step_id") is Some(id) else {
+        return false
+      }
+      step_ids.insert(id)
+    }
+  }
+  let attempts : Set[(Int32, Int32)] = Set([])
+  for decision in decisions {
+    let point = (decision.task, decision.attempt)
+    guard decision.definition_cid == definition_cid &&
+      !attempts.contains(point) &&
+      @canonical.object_field(decision.value, "logical_step_ids")
+      is Some(Array(logical_steps)) else {
+      return false
+    }
+    attempts.insert(point)
+    for index in 0..<@canonical.array_count(logical_steps) {
+      guard @canonical.array_at(logical_steps, index) is Some(String(id)) &&
+        (facts is None || step_ids.contains(id)) else {
+        return false
+      }
+    }
+  }
+  true
 }
 
 ///|

@@ -32,6 +32,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
   quantum : Int32,
   max_rounds : Int32,
   current_time : () -> String,
+  decision_store~ : @publication_store.Store? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     @local.LocalValuesExecutionIssue,
@@ -363,6 +364,23 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     publication_growing: false,
     publication_identity_issue: None,
     stopping: false,
+  }
+  if decision_store is Some(store) &&
+    store.uses_combined_publication() &&
+    !access.base.install_execution_decision_recorder(
+      run,
+      definition,
+      store,
+      source=access.source,
+    ) {
+    return Err(
+      relation_file_work_failure(
+        Configuration,
+        access=Some(access.base),
+        entry=Some(entry),
+        cleanup=Some(() => owner.close_children()),
+      ),
+    )
   }
   // The Work already owns the original captures and DAG. All failures in
   // this pre-compute handoff retire that same Work in its actual scope.

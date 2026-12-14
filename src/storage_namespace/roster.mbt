@@ -421,6 +421,12 @@ fn other_namespaces() -> Array[Namespace] {
       "Values first write",
     ),
     namespace_row(
+      "client_run_execution_decisions",
+      Run,
+      "Logical request scope CID : physical task ordinal : attempt number",
+      "Local Run Journal execution decisions",
+    ),
+    namespace_row(
       "client_effect_run_explanation",
       Run,
       "Logical request scope CID",

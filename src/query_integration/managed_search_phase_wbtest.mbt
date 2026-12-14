@@ -3,7 +3,7 @@
 // in-memory component fixture. No physical installation or authorization is
 // supplied by this test. Each search uses original registration handles.
 test "managed candidates distinguish configured limits from pending and selected placement" {
-  for state in 0..<6 {
+  for state in 0..<7 {
     let (bound, captured, contracts, values, fragment) = local_effect_dispatch_fixture()
     let run = @strategy.captured_effect_run_dag(captured)
     let host = @client_local_host.configure_source_free_effect_local_retained_host(
@@ -36,7 +36,7 @@ test "managed candidates distinguish configured limits from pending and selected
     // Opening another registry with the same spelling cannot replace the
     // installed registration. The selected entry remains a nominal original.
     let foreign = search_registry()
-    if state > 0 {
+    if state > 0 && state < 6 {
       let registration = @connector.capability_registration_at(
         foreign,
         if state == 4 {
@@ -88,18 +88,50 @@ test "managed candidates distinguish configured limits from pending and selected
       }
     }
     let before = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-    if state == 0 {
+    assert_true(@strategy.captured_managed_task_strategy(run, 0) is None)
+    if state == 6 {
+      let selected : Ref[Bool] = Ref(false)
+      @strategy.install_managed_strategy_recorder(run, (_, task, decision) => {
+        selected.val = task == 0 &&
+          @strategy.strategy_managed_registration_key(decision, task) is Some(_)
+        Err(@strategy.managed_strategy_recording_refused())
+      }).unwrap()
+      assert_true(
+        @local_driver.start_local_managed_dispatch_node(candidate) is Err(_),
+      )
+      assert_true(selected.val)
+      assert_true(@strategy.captured_managed_task_strategy(run, 0) is None)
+      assert_eq(
+        @resources.ledger_usage(@strategy.captured_dag_ledger(run)).live_reservations,
+        before.live_reservations,
+      )
+    } else if state == 0 {
       // Merely configured fallback limits do not select a legacy candidate.
       // The real nominal managed candidate still owns all admission checks.
       let operations = @local_driver.start_local_managed_dispatch_node(
         candidate,
       ).unwrap()
+      let selected = @strategy.captured_managed_task_strategy(run, 0).unwrap()
+      assert_true(
+        physical_equal(
+          @strategy.strategy_registration(selected, 0).unwrap(),
+          @local_driver.local_dispatch_registration(installed),
+        ),
+      )
+      assert_eq(@strategy.strategy_revision_number(selected), 0)
+      assert_eq(@strategy.strategy_usage_before(selected), before)
       assert_true((operations.request_cancel)())
       assert_true((operations.advance)(1) is Err(_))
       assert_true((operations.execution_stopped)())
       (operations.settle)().unwrap()
       (operations.close)()
       (operations.cleanup_refresh)() |> ignore
+      assert_true(
+        physical_equal(
+          @strategy.captured_managed_task_strategy(run, 0).unwrap(),
+          selected,
+        ),
+      )
     } else {
       assert_true(
         @local_driver.start_local_managed_dispatch_node(candidate)
@@ -110,6 +142,7 @@ test "managed candidates distinguish configured limits from pending and selected
         before,
       )
       assert_false(@strategy.captured_task_completed(run, 0))
+      assert_true(@strategy.captured_managed_task_strategy(run, 0) is None)
     }
     local_effect_dispatch_stop(captured)
     let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))

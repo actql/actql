@@ -114,6 +114,12 @@ test "adaptive policy waits for an explicit feasible placement" {
           task,
           _quantities : @host_driver.TaskEstimateQuantities,
         ) -> Result[Array[@strategy.TaskOffer], String] {
+          let resource_peaks = @cost.estimate_task_resource_peaks([
+            {
+              memory: [{ count: Some(10L), bytes_per_item: Some(32L), }],
+              temporary_disk: [{ count: Some(5L), bytes_per_item: Some(24L), }],
+            },
+          ])
           @strategy.prepare_task_offer(
             run,
             task,
@@ -126,6 +132,7 @@ test "adaptive policy waits for an explicit feasible placement" {
               execution_bytes: 2000L,
             },
             100,
+            resource_peaks~,
           )
           .map(offer => [offer])
           .map_err(_ => "native-offer-failed")
@@ -193,6 +200,10 @@ test "adaptive policy waits for an explicit feasible placement" {
   )
   let revision = @strategy.captured_dag_strategy(run).unwrap()
   assert_eq(@strategy.strategy_assessment(revision).position, 7)
+  assert_eq(
+    @strategy.strategy_task_resource_peaks(revision, 1),
+    Some({ memory_bytes: Some(320L), temporary_disk_bytes: Some(120L), }),
+  )
   assert_eq(
     @strategy.strategy_selection_source(revision),
     @strategy.ExternalPolicy({

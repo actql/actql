@@ -20,6 +20,8 @@ type ExplanationOriginal = Readonly<{
   planViewWire?: string;
   contextWire?: string;
   invocationTemplateWire?: string;
+  executionAttemptsWire?: string;
+  executionDecisions?: object;
 }>;
 type OriginalFields = [definition: string, admission: string | undefined, program: string, parameters: string,
   facts: string | undefined, compiledPlan: string | undefined, planView: string | undefined,
@@ -130,7 +132,8 @@ export function installClientRunExplanation<Operation, Extent extends Readonly<{
     // the complete immutable originals, not wrapper equality as permission.
     const current = recheckOriginal === undefined ? lookupOriginal(ref, extent) :
       recheckOriginal(ref, extent, request, operation);
-    if (current === undefined || sameOriginal(definitionWire, admissionEvidenceWire, programDefinitionCid,
+    if (current === undefined || current.executionAttemptsWire !== original.executionAttemptsWire ||
+        sameOriginal(definitionWire, admissionEvidenceWire, programDefinitionCid,
         parameterValuesCid, factsWire, compiledPlanWire, planViewWire, contextWire, templateWire,
         current.definitionWire, current.admissionEvidenceWire, current.programDefinitionCid, current.parameterValuesCid,
         current.factsWire, current.compiledPlanWire, current.planViewWire,

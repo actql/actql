@@ -573,6 +573,27 @@ pub fn ClientLocalSavedRunOriginal::run(
 }
 
 ///|
+/// Same bounded and authenticated row, kept as a guard for an append.
+pub fn ClientLocalSavedRunOriginal::execution_decision_parent(
+  self : Self,
+) -> ClientRetainedRunJournalRow? {
+  let (row, original) = self.run()
+  if original.cancellation_requested() || !original.physical_start_claimed {
+    return None
+  }
+  Some({
+    row,
+    original: {
+      request: original.request,
+      definition: original.definition,
+      checkpoint: None,
+      cancellation_head: original.cancellation_head,
+      task_materials_cid: original.task_materials_cid,
+    },
+  })
+}
+
+///|
 /// The scoped Saved Read has already checked the checkpoint and each linked
 /// ledger entry against the original Run, including its predecessor.
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(
