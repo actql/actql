@@ -32,15 +32,6 @@ function boundedCells(limits: LimitInput & {maxChunkRows: number}, columns: bigi
   return (cumulative < frame ? cumulative : frame) + BigInt(maxNativeVectorRows) * columns;
 }
 
-export function checkContainerCapacity(limits: LimitInput, columns: number, parameters: number,
-  retainedVectorRows = 0, frameRows = 0) {
-  if (limits.maxContainerBytes === undefined) return;
-  const cells = (BigInt(retainedVectorRows) + BigInt(frameRows)) * BigInt(columns);
-  if (containerBytes(cells, BigInt(columns), BigInt(parameters)) > BigInt(limits.maxContainerBytes)) {
-    throw new DuckDBTransportError('ContainerCapacity');
-  }
-}
-
 // Host capacity policy for the bounded parameter/chunk representation. These
 // allowances are not measured V8 heap bytes or an OS memory-limit guarantee.
 // Transfer limits count serialized UTF-8 framing; allow simultaneous UTF-16 and
