@@ -430,7 +430,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/model-cut-durable-invalidation.test.mjs
 !/adapters/host-node/model-journal-identities.test.mjs
 !/adapters/host-node/model-original-metadata-supplier.test.mjs
-!/adapters/host-node/model-original-state-checkpoints.test.mjs
 !/adapters/host-node/model-original-state-storage.test.mjs
 !/adapters/host-node/model-original-storage-binding.test.mjs
 !/adapters/host-node/model-resolution-crypto.test.mjs
