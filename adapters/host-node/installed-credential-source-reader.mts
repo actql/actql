@@ -232,7 +232,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       let rootPurpose: Purpose | undefined;
       let transportFailure: unknown, hadTransportFailure = false, cleanupRunning = false, primary: unknown;
       let unconfirmedCharge: Readonly<{body: ArrayBufferView | undefined; cause: unknown}> | undefined;
-      let responses = newResponses(), responseCount = 0, responseBytes = 0n, rowCount = 0;
+      let responses = newResponses(managedSequence), responseCount = 0, responseBytes = 0n, rowCount = 0;
       let provider: unknown, fetchPage: Method<Described | null | undefined> | undefined,
         decodePage: Method<Decoded | null> | undefined, runSequence: Method | undefined,
         providerRetire: Method | undefined, responseCapacity: Method | undefined, providerRetired = false;

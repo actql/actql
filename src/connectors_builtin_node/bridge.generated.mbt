@@ -7588,7 +7588,9 @@ type JsInstalledSourceResponse
 
 ///|
 struct JsInstalledSourceResponses {
-  values : Array[JsInstalledSourceResponse]
+  managed_originals : Array[JsInstalledSourceResponse]?
+  mut last : JsInstalledSourceResponse
+  mut count : Double
 }
 
 ///|
@@ -7596,8 +7598,18 @@ extern "js" fn absent_installed_source_response() -> JsInstalledSourceResponse =
 
 ///|
 #export_name("clientInstalledSourceResponsesNew")
-pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses {
-  { values: [], }
+pub fn client_installed_source_responses_new(
+  managed : Bool,
+) -> JsInstalledSourceResponses {
+  {
+    managed_originals: if managed {
+      Some([])
+    } else {
+      None
+    },
+    last: absent_installed_source_response(),
+    count: 0.0,
+  }
 }
 
 ///|
@@ -7608,8 +7620,15 @@ pub fn client_installed_source_responses_retain(
   response : JsInstalledSourceResponse,
   max_responses : Double,
 ) -> Bool {
-  responses.values.push(response)
-  responses.values.length().to_double() <= max_responses
+  // The standard driver only receives another original after acknowledging
+  // the preceding page or retry. Keep the latest original for refusal
+  // reporting. Managed readers can still borrow earlier originals.
+  if responses.managed_originals is Some(originals) {
+    originals.push(response)
+  }
+  responses.last = response
+  responses.count += 1.0
+  responses.count <= max_responses
 }
 
 ///|
@@ -7617,10 +7636,7 @@ pub fn client_installed_source_responses_retain(
 pub fn client_installed_source_responses_last(
   responses : JsInstalledSourceResponses,
 ) -> JsInstalledSourceResponse {
-  match responses.values.last() {
-    Some(response) => response
-    None => absent_installed_source_response()
-  }
+  responses.last
 }
 
 ///|
@@ -7628,7 +7644,11 @@ pub fn client_installed_source_responses_last(
 pub fn client_installed_source_responses_clear(
   responses : JsInstalledSourceResponses,
 ) -> Unit {
-  responses.values.clear()
+  if responses.managed_originals is Some(originals) {
+    originals.clear()
+  }
+  responses.last = absent_installed_source_response()
+  responses.count = 0.0
 }
 
 ///|
