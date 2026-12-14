@@ -1142,6 +1142,8 @@ pub fn strategy_history_at(CapturedDAG, Int32) -> StrategyRevision?
 
 pub fn strategy_history_count(CapturedDAG) -> Int32
 
+pub fn strategy_managed_exclusions(StrategyRevision) -> Array[ManagedStrategyExclusion]
+
 pub fn strategy_offline_policy_position(StrategyChoiceSet) -> Result[Int32?, SearchIssue]
 
 pub fn strategy_policy_candidates(StrategyChoiceSet) -> PolicyCandidateSet?
@@ -1597,6 +1599,17 @@ pub(all) struct ManagedStrategyEstimate {
   position : Int32
   estimated_fastest : Bool
   resource_peaks : @physical_cost.TaskResourcePeaks?
+  exclusions : Array[ManagedStrategyExclusion]
+}
+
+pub(all) struct ManagedStrategyExclusion {
+  registration : String
+  reason : ManagedStrategyExclusionReason
+}
+
+pub(all) enum ManagedStrategyExclusionReason {
+  Unsupported
+  FixedRegistration
 }
 
 type ManagedTransfer

@@ -5,6 +5,19 @@ pub(all) struct ManagedStrategyEstimate {
   position : Int32
   estimated_fastest : Bool
   resource_peaks : @cost.TaskResourcePeaks?
+  exclusions : Array[ManagedStrategyExclusion]
+}
+
+///|
+pub(all) enum ManagedStrategyExclusionReason {
+  Unsupported
+  FixedRegistration
+}
+
+///|
+pub(all) struct ManagedStrategyExclusion {
+  registration : String
+  reason : ManagedStrategyExclusionReason
 }
 
 ///|
@@ -21,6 +34,7 @@ fn[T] capture_started_managed_strategy(
     number: run.revisions,
     generation: run.generation,
     choices: [],
+    managed_exclusions: estimate.exclusions,
     managed_offer: Some({
       owner: run.offer_owner,
       task,
@@ -52,6 +66,13 @@ fn[T] capture_started_managed_strategy(
       HostProposal
     },
   }
+}
+
+///|
+pub fn strategy_managed_exclusions(
+  revision : StrategyRevision,
+) -> Array[ManagedStrategyExclusion] {
+  revision.managed_exclusions.copy()
 }
 
 ///|

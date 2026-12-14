@@ -81,6 +81,7 @@ struct StrategyRevision {
   generation : Int32
   choices : Array[TaskOffer?]
   managed_offer : TaskOffer?
+  managed_exclusions : Array[ManagedStrategyExclusion]
   assessment : StrategyAssessment
   before : @resources.LedgerUsage
   search_complete : Bool
@@ -724,6 +725,7 @@ fn prepare_strategy_choices_with_mode(
         generation: run.generation,
         choices,
         managed_offer: None,
+        managed_exclusions: [],
         assessment,
         before: usage,
         search_complete: !truncated,
