@@ -1,8 +1,8 @@
 // Original SQLite operation and WAL limits for the Request Journal.
 import {types as utilTypes} from 'node:util';
 import {closeSync, constants, fstatSync, lstatSync, openSync} from 'node:fs';
-import {DatabaseSync, type DatabaseSyncOptions, type StatementSync, type SQLOutputValue} from 'node:sqlite';
-import {createSqliteTransaction, throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
+import type {DatabaseSync, StatementSync, SQLOutputValue} from 'node:sqlite';
+import {createSqliteTransaction, nodeSqliteBatchBlobSlots, nodeSqliteConnectionRuntime, throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {closeOriginalSqliteFile, type SqliteFileOriginal} from '../host-common/sqlite-format-inspection.mjs';
 import {openClientObservationStorage} from './client-observation-journal.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat}
@@ -288,7 +288,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
     if ([get, run, iterate].some(method => typeof method !== 'function')) {
       fail('ClientRequestJournalSqlUnavailable');
     }
-    const blobSlots = localSqliteBlobBindings.get(sql);
+    const blobSlots = localSqliteBlobBindings.get(sql) ?? nodeSqliteBatchBlobSlots(sql);
     const evidenceRead = publication && sql === localSqlitePublicationFormat.readEvidenceForScope;
     const configure = (setMode: (enabled: boolean) => void, allowed: boolean, enabled: boolean) => {
       beginOperation();
@@ -419,6 +419,12 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
       return undefined;
     },
     database: Object.freeze({
+    readBatchLimits() {
+      if (executionLimits === undefined) return undefined;
+      return [executionLimits.maxParameters, executionLimits.maxParameterBytes, limits.maxSqlBytes,
+        limits.maxPreparedStatements, prepared, limits.maxTotalSqlBytes, retainedSqlBytes];
+    },
+    hasPreparedSql(sql: string) { return statementsBySql?.has(sql) === true; },
     prepare(sql: string) {
       beginOperation();
       try {
@@ -479,19 +485,8 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
 }
 
 export function journalDatabaseGeometry(database: JournalSqlConnection, maxDatabaseBytes: number, walFrames?: WalFrames) {
-  const page = database.prepare('PRAGMA page_size').get()!.page_size as number;
-  if (!Number.isSafeInteger(page) || page < 512 || page > 65536 ||
-      (page & (page - 1)) !== 0) {
-    fail('ClientRequestJournalDatabaseUnavailable');
-  }
-  const pages = Math.floor(maxDatabaseBytes / page);
-  if (pages < 1 || pages > 4294967294) fail('ClientRequestJournalDatabaseUnavailable');
-  // max_page_count has PragFlg_NeedSchema in the selected SQLite. Configure
-  // this same live WAL support bound from the observed page geometry, then
-  // select MEMORY before that pragma can load schema and its internal reader.
-  // Neither operation supplies backing or acknowledges another connection.
-  walFrames?.configure(page);
-  return {page, pages};
+  return nodeSqliteConnectionRuntime().clientNodeJournalGeometry(database, maxDatabaseBytes,
+    page => walFrames?.configure(page), () => fail('ClientRequestJournalDatabaseUnavailable'));
 }
 
 export function boundJournalDatabaseExtent(database: JournalSqlConnection, maxDatabaseBytes?: number,
@@ -503,8 +498,7 @@ export function boundJournalDatabaseExtent(database: JournalSqlConnection, maxDa
   // Reserve the same native checkpoint statement after MEMORY is effective,
   // before normal metadata work can exhaust its finite preparation envelope.
   prepareWalCheckpoint?.();
-  const observed = database.prepare(`PRAGMA max_page_count = ${pages}`).get()!.max_page_count as number;
-  if (!Number.isSafeInteger(observed) || observed < 1 || observed > pages) {
+  if (!nodeSqliteConnectionRuntime().clientNodeBoundJournalPages(database, pages)) {
     fail('ClientRequestJournalDatabaseUnavailable');
   }
   // Each actual connection owns a separate Pager limit, including the
@@ -519,12 +513,9 @@ export function selectJournalTemporaryStorage(database: JournalSqlConnection, ex
   // connection-local memory selection covers its fixed CHECK-IN Btrees,
   // not another file/FD supplier or a process-global heap limit. The complete
   // native recipe must retain their Pager/cache/VM and allocator overhead.
-  const supported = database.prepare(
-    "SELECT sqlite_compileoption_used('TEMP_STORE=1') AS supported").get()!.supported;
-  if (supported !== 1) fail('ClientRequestJournalTemporaryUnavailable');
-  database.exec('PRAGMA temp_store = MEMORY');
-  const selected = database.prepare('PRAGMA temp_store').get()!.temp_store;
-  if (selected !== 2) fail('ClientRequestJournalTemporaryUnavailable');
+  if (!nodeSqliteConnectionRuntime().clientNodeSelectJournalTemporaryStorage(database)) {
+    fail('ClientRequestJournalTemporaryUnavailable');
+  }
 }
 
 type WithoutPhysicalOriginal<Selection> = Selection extends unknown ? Omit<Selection, 'physicalOriginal'> : never;
@@ -547,14 +538,9 @@ export function createJournalPrimaryConnection(path: string, primaryCurrent?: Cu
   // Native option lookup includes inherited properties. The selected facility
   // must not acquire arbitrary callbacks or configurations from that prototype.
   // This closed internal packet is not an operational admission.
-  const connection = new DatabaseSync(path, primaryCurrent === undefined ? {
-    // Retain the actual wrapper before native open can acquire a connection
-    // and then fail. Cleanup must not depend on an unreachable constructor
-    // result or on eventual garbage collection of that native connection.
-    open: false,
-    readOnly: false,
-    enableForeignKeyConstraints: true,
-  } : {__proto__: null, open: false, readOnly: false, enableForeignKeyConstraints: true} as DatabaseSyncOptions);
+  // Retain the wrapper before native open can acquire a handle and fail.
+  const connection = nodeSqliteConnectionRuntime().clientCreateNodeJournalDatabase(
+    path, primaryCurrent !== undefined, true);
   let database: JournalSqlConnection & LocalSqliteConnection = connection;
   let selectedSql: ReturnType<typeof boundedPrimarySql> | undefined;
   let physicalOriginal: LocalSqlitePhysicalOriginal | undefined;
@@ -703,19 +689,9 @@ export function createJournalPrimaryConnection(path: string, primaryCurrent?: Cu
         ? {...format, kind: 'fresh', seed: selection.seed, physicalOriginal: original}
         : {...format, kind: 'existing', physicalOriginal: original});
       boundJournalDatabaseExtent(selected, maxDatabaseBytes, executionLimits, walFrames, true, retainedGeometry);
-      const {journalMode, lockingMode, synchronous} =
-        (role === 'publication' ? localSqlitePublicationFormat : localSqliteFormat).connectionProfile;
-      if (selected.prepare(`PRAGMA main.locking_mode = ${lockingMode}`).get()?.locking_mode !== lockingMode) {
+      if (!nodeSqliteConnectionRuntime().clientConfigureNodeLocalSqlite(selected, selection.kind === 'fresh')) {
         fail(formatError);
       }
-      selected.exec(`PRAGMA main.synchronous = ${synchronous}`);
-      if (selected.prepare('PRAGMA main.synchronous').get()?.synchronous !== synchronous) {
-        fail(formatError);
-      }
-      // The admitted retained file already has a WAL header. Reading its
-      // live mode preserves the selected original and cannot convert it.
-      const journal = selection.kind === 'fresh' ? `PRAGMA main.journal_mode = ${journalMode}` : 'PRAGMA main.journal_mode';
-      if (selected.prepare(journal).get()?.journal_mode !== journalMode) fail(formatError);
       return Object.freeze({...bind(), isRunDefinitionConflict: selectedSql!.isRunDefinitionConflict,
         withTransactionCurrent: selectedSql!.withTransactionCurrent,
         assertTransactionCurrent: selectedSql!.assertTransactionCurrent});
@@ -779,8 +755,8 @@ export function createJournalObservationConnection(path: string, ensureOpen: () 
       observationStorageAttempted = true;
       // Separate connection/transaction custody prevents an observation's
       // unknown COMMIT from poisoning the semantic journal connection.
-      observationDatabase = new DatabaseSync(path, primaryCurrent === undefined ?
-        {open: false} : {__proto__: null, open: false} as DatabaseSyncOptions);
+      observationDatabase = nodeSqliteConnectionRuntime().clientCreateNodeJournalDatabase(
+        path, primaryCurrent !== undefined, false);
       observationDatabaseClosed = false;
       captureObservationCleanup();
       if (primarySqlLimits !== undefined) {
@@ -801,7 +777,7 @@ export function createJournalObservationConnection(path: string, ensureOpen: () 
       // schema/control write, retaining its existing separate close duty.
       boundJournalDatabaseExtent(selectedObservation, maxDatabaseBytes, primaryExecutionLimits, walFrames,
         false, undefined, observationSql?.prepareWalCheckpoint);
-      selectedObservation.exec('PRAGMA busy_timeout = 0');
+      nodeSqliteConnectionRuntime().clientNodeConfigureObservationBusyTimeout(selectedObservation);
       const originals = bindOriginals(selectedObservation);
       const storage = openClientObservationStorage(selectedObservation,
         createSqliteTransaction(selectedObservation, 'ClientObservation'), originals.prepareRequest);
