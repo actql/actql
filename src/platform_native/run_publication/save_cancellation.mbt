@@ -54,93 +54,38 @@ fn cancel_writer_after_save_cancellation(
 
 ///|
 fn append_mirrored_result_batch(
-  output : @publication_host.PublicationOutputExport,
   writer : @store.NativeStagedResult,
   cancellation : NativeSaveCancellation,
 ) -> Result[Unit, NativePublicationOutputIssue] {
-  guard output.take_mirrored_payload() is Some(bytes) else {
-    return Err(InvalidOutputConfiguration)
-  }
-  append_staged_result_bytes(writer, cancellation, bytes)
-}
-
-///|
-fn append_staged_result_bytes(
-  writer : @store.NativeStagedResult,
-  cancellation : NativeSaveCancellation,
-  bytes : Bytes,
-) -> Result[Unit, NativePublicationOutputIssue] {
-  if cancellation.observe is None {
-    return writer.append(bytes).map_err(issue => Store(issue))
-  }
-  let mut offset = 0
-  while offset < bytes.length() {
-    let count = Int32::min(
-      bytes.length() - offset,
-      cancellation.cadence.remaining_write_bytes(),
-    )
-    let chunk = if count == bytes.length() {
-      bytes
+  let limit = () => {
+    if cancellation.observe is Some(_) {
+      cancellation.cadence.remaining_write_bytes()
     } else {
-      bytes[offset:offset + count].to_owned()
-    }
-    if writer.append(chunk) is Err(issue) {
-      return Err(Store(issue))
-    }
-    offset += count
-    if cancellation.check(count, 0) is Err(issue) {
-      return Err(issue)
+      2147483647
     }
   }
-  Ok(())
+  match writer.append_exported(limit, count => cancellation.check(count, 0)) {
+    Ok(Ok(true)) => Ok(())
+    Ok(Ok(false)) => Err(InvalidOutputConfiguration)
+    Ok(Err(issue)) => Err(issue)
+    Err(issue) => Err(Store(issue))
+  }
 }
 
 ///|
 fn seal_staged_result_cancellable(
   staged : @store.NativeStagedResult,
   request : @payload.PublicationPayloadRequest,
-  digest : String,
-  row_bytes : Int32,
   depth : Int32,
   cancellation : NativeSaveCancellation,
 ) -> Result[@store.NativePublicationPayloadInfo, NativePublicationOutputIssue] {
-  let refusal : Ref[NativePublicationOutputIssue?] = Ref(None)
-  let observe_bytes = cancellation.observe.map(_ => {
-    let first = Ref(true)
-    bytes => {
-      // Observe once after sealing and entering the new reader. Subsequent
-      // chunks use the same cancellation cadence as the save writer.
-      let permitted = if first.val {
-        first.val = false
-        cancellation.observe_now()
-      } else {
-        cancellation.check(bytes, 0, incomplete_work=1)
-      }
-      permitted.map_err(issue => {
-        refusal.val = Some(issue)
-        @store.RecoveryRequired
-      })
-    }
-  })
-  staged
-  .seal(request, digest, row_bytes, depth, observe_bytes?)
-  .map_err(issue => {
-    match (refusal.val, issue) {
-      (Some(original), @store.RecoveryRequired) => original
-      (
-        Some(original),
-        @store.OperationCleanup(Some(@store.RecoveryRequired), cleanup),
-      ) =>
-        SaveCancellationCleanup(
-          match original {
-            SaveCancellationObservation(observation) => Some(observation)
-            _ => None
-          },
-          cleanup,
-        )
-      _ => Store(issue)
-    }
-  })
+  let info = match staged.seal(request, depth) {
+    Ok(value) => value
+    Err(issue) => return Err(Store(issue))
+  }
+  // The original Store operation has returned. Observe cancellation before
+  // the terminal publication Write, while the sealed generation is private.
+  cancellation.observe_now().map(_ => info)
 }
 
 ///|

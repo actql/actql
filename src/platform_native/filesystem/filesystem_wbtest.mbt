@@ -1,4 +1,8 @@
 ///|
+#borrow(reader)
+extern "C" fn reader_ready_ffi(reader : Reader) -> Bool = "actql_native_filesystem_reader_ready"
+
+///|
 #borrow(root)
 extern "C" fn test_fail_root_sync(root : Root, failures : Int32) -> Unit = "actql_native_filesystem_test_fail_root_sync"
 

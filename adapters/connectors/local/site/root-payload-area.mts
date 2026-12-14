@@ -1,4 +1,5 @@
-import {openLocalFileRoot, physicalReadChild} from './root-filesystem.mjs';
+import {writeRootFileBytes, stageRootPayloadFile, stopRootPayloadFile, sealRootPayloadFile, type RootPayloadWriterRuntime} from './root-filesystem-write.mjs';
+import {openLocalFileRoot, physicalReadChild, type RootFileReaderRuntime} from './root-filesystem.mjs';
 
 type Identity = Readonly<{device: bigint; inode: bigint}>;
 type Native = Readonly<{
@@ -8,10 +9,10 @@ type Native = Readonly<{
   syncPayloadArea(area: unknown): unknown;
   openPayloadAreaFile(area: unknown, name: string, maxBytes: number): unknown;
   syncPayloadAreaFile(file: unknown): unknown;
-  fileRootWrite(file: unknown, chunk: Buffer): unknown;
-  stagePayloadAreaFile(file: unknown, root: unknown, name: string): unknown;
-  preparePayloadFileStop(file: unknown): unknown;
-  publishStoppedPayloadFile(file: unknown, root: unknown, name: string): unknown;
+  withFileRootWriter(file: unknown, chunk: Buffer, write: (loan: unknown) => void): unknown;
+  withPayloadFileStaging(file: unknown, root: unknown, name: string, use: (loan: unknown) => string): unknown;
+  withPayloadFileStop(file: unknown, use: (loan: unknown) => string): unknown;
+  withPayloadFilePublication(file: unknown, root: unknown, name: string, use: (loan: unknown) => string): unknown;
   fileRootClose(original: unknown): unknown;
 }>;
 type Slot = {original: unknown; state: 'open' | 'closed' | 'unknown'};
@@ -22,11 +23,11 @@ function fail(code = 'LocalPublicationPayloadAreaChanged'): never {
 
 // Physical only. The caller supplies the Common-selected name and retains
 // this owner from before acquisition through close.
-export function prepareLocalPayloadArea(native: unknown, path: string, managed: Identity, name: string,
+export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFileReaderRuntime, native: unknown, path: string, managed: Identity, name: string,
   assertCurrent: () => undefined) {
   const keys = ['openFileRoot', 'fileRootStat', 'createPayloadArea', 'syncPayloadArea', 'fileRootClose',
-    'openPayloadAreaFile', 'syncPayloadAreaFile', 'fileRootWrite', 'stagePayloadAreaFile',
-    'preparePayloadFileStop', 'publishStoppedPayloadFile'] as const;
+    'openPayloadAreaFile', 'syncPayloadAreaFile', 'withFileRootWriter', 'withPayloadFileStaging',
+    'withPayloadFileStop', 'withPayloadFilePublication'] as const;
   const operations = Object.freeze(Object.fromEntries(keys.map(key => {
     const value = Object.getOwnPropertyDescriptor(native ?? {}, key)?.value;
     if (typeof value !== 'function') return fail();
@@ -127,7 +128,7 @@ export function prepareLocalPayloadArea(native: unknown, path: string, managed: 
         stage(name: string) {
           if (staged || stoppingFile) return fail();
           fileCurrent();
-          if (call('stagePayloadAreaFile', original, resultRoot.original, name) !== undefined) return fail();
+          stageRootPayloadFile(moon, use => call('withPayloadFileStaging', original, resultRoot.original, name, use));
           const live = fileCurrent();
           staged = true;
           return live;
@@ -138,12 +139,13 @@ export function prepareLocalPayloadArea(native: unknown, path: string, managed: 
           const complete = fileCurrent();
           if (complete.size !== BigInt(maxBytes)) return fail();
           stoppingFile = true;
-          if (call('preparePayloadFileStop', original) !== undefined || !closeSlot(file)) return fail();
+          stopRootPayloadFile(moon, use => call('withPayloadFileStop', original, use));
+          if (!closeSlot(file)) return fail();
           current();
-          if (call('publishStoppedPayloadFile', original, resultRoot.original, name) !== undefined) return fail();
+          sealRootPayloadFile(moon, use => call('withPayloadFilePublication', original, resultRoot.original, name, use));
           current();
           let verifiedRoot: ReturnType<typeof openLocalFileRoot> | undefined;
-          finalReader = physicalReadChild({namespace: native, path, assertCurrent: current},
+          finalReader = physicalReadChild({moon, namespace: native, path, assertCurrent: current},
             fail, closed, options => {
               verifiedRoot = openLocalFileRoot(options);
               return verifiedRoot;
@@ -161,10 +163,8 @@ export function prepareLocalPayloadArea(native: unknown, path: string, managed: 
         write(text: string) {
           if (!staged || stoppingFile) return fail();
           const raw = Buffer.from(text, 'utf8');
-          for (let offset = 0; offset < raw.length; offset += 65536) {
-            current();
-            if (call('fileRootWrite', file.original, raw.subarray(offset, offset + 65536)) !== undefined) return fail();
-          }
+          writeRootFileBytes(moon, raw, 65536, current, (chunk, write) =>
+            call('withFileRootWriter', file.original, chunk, write));
         },
       });
     },

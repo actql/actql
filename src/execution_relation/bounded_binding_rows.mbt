@@ -797,6 +797,18 @@ fn bounded_binding_sort_comparator(
   state : BoundedBindingRowsState,
 ) -> (Int32, Int32) -> Result[Int32?, RowIssue] {
   if state.sort_kernel is Some(kernel) && @lower.kernel_is_sort(kernel) {
+    if prepare_borrowed_numeric_sort_reader(state) is Some(read_key) {
+      return (left, right) => {
+        compare_borrowed_numeric_sort_keys(
+          read_key,
+          state.comparison,
+          state.sort_orders,
+          state.control,
+          left,
+          right,
+        )
+      }
+    }
     let read_cell = stable_binding_sort_reader(state.input)
     let positional_at = term => {
       bounded_binding_sort_positional_count(state, term)

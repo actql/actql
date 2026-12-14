@@ -132,7 +132,6 @@ static int actql_native_filesystem_scoped_open_child_root(
 
 int actql_native_filesystem_scoped_open_reader(
   actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length,
-  uint64_t device, uint64_t inode, int64_t size,
   actql_native_filesystem_reader **output
 ) {
   if (root == NULL || !root->read_context_user || output == NULL || *output != NULL)
@@ -146,7 +145,7 @@ int actql_native_filesystem_scoped_open_reader(
     return released == ACTQL_OWNED_OK ? status : released;
   }
   actql_native_filesystem_reader *reader = actql_native_filesystem_open_reader(
-    root, name, length, device, inode, size);
+    root, name, length);
   reader->read_context = context;
   reader->read_context_user = true;
   *output = reader;

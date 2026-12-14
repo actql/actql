@@ -84,6 +84,71 @@ fn retry_export(
 }
 
 ///|
+test "staged Result digest requires the completed canonical handoff" {
+  let output = retry_export()
+  output.start_logical_mirror().unwrap()
+  let wire = StringBuilder()
+  let mut accepted = 0L
+  while true {
+    let (progress, _, _, issue) = output.advance_whole_rows(32, 16)
+    assert_true(issue is None)
+    let progress = progress.unwrap()
+    if progress.batch is Some(part) {
+      let bytes = output.take_mirrored_payload().unwrap()
+      assert_eq(bytes, @utf8.encode(part))
+      accepted += bytes.length().to_int64()
+      wire.write_string(part)
+    }
+    if progress.complete {
+      break
+    }
+  }
+  let tail = output.finish().unwrap()
+  let bytes = output.take_mirrored_payload().unwrap()
+  assert_eq(bytes, @utf8.encode(tail))
+  accepted += bytes.length().to_int64()
+  wire.write_string(tail)
+  let count = output.row_count().unwrap().to_int64()
+  let logical = output.logical_relation_cid().unwrap()
+  let cid = fn(char : String) { "sha256:" + char.repeat(64) }
+  let request = (rows, relation) => {
+    @payload.prepare_publication_payload_request(
+      cid("1"),
+      cid("2"),
+      cid("3"),
+      cid("4"),
+      relation,
+      cid("5"),
+      cid("6"),
+      cid("7"),
+      accepted,
+      rows,
+    ).unwrap()
+  }
+  let original = request(count, logical)
+  assert_eq(
+    output.staged_payload_digest(original, accepted, 1).unwrap(),
+    "sha256:" + @sha.hex(@utf8.encode(wire.to_string())),
+  )
+  assert_true(
+    output.staged_payload_digest(original, accepted - 1L, 64)
+    is Err(InvalidState),
+  )
+  assert_true(
+    output.staged_payload_digest(request(count + 1L, logical), accepted, 64)
+    is Err(InvalidState),
+  )
+  assert_true(
+    output.staged_payload_digest(request(count, cid("8")), accepted, 64)
+    is Err(InvalidState),
+  )
+  assert_true(
+    output.staged_payload_digest(original, accepted, 0) is Err(InvalidState),
+  )
+  output.cancel()
+}
+
+///|
 test "publication retry counterexample preserves the parent after one work and cancel" {
   let parent = retry_export()
   while parent.next().unwrap() is Some(_) {
