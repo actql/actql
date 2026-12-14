@@ -182,6 +182,7 @@ export function prepareManagedComputeInstallation(originals: unknown): Promise<S
     preparationContext: readLocalPreparationContext,
     retireInitialPreparation: retireSourceManagedInitialPreparation,
     mockRequirements: readLocalMockModelRunRequirements,
+    contentRequirements: readLocalContentRunRequirements,
   }, false);
   }
   return prepareInstallation(originals, computeCallbacks);

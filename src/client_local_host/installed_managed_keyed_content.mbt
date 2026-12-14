@@ -21,6 +21,7 @@ struct ClientInstalledManagedKeyedPreparation {
   serialization_task : Int32
   serialization_step : Int32
   prefix : ClientInstalledKeyedPrefixPreparation?
+  journal_parameters : @decode.Cursor??
 }
 
 ///|
@@ -32,6 +33,15 @@ priv struct ClientInstalledKeyedPrefixPreparation {
   capacity : @execution.ExecutionCapacity
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
+  output_demand : ClientSerializationOutputDemand?
+}
+
+///|
+/// Project the same output limits used in this Plan's workspace quote.
+pub fn installed_managed_keyed_content_output_demand(
+  value : ClientInstalledManagedKeyedPreparation,
+) -> ClientSerializationOutputDemand? {
+  value.prefix.bind(prefix => prefix.output_demand)
 }
 
 ///|
@@ -101,6 +111,7 @@ fn prepare_installed_managed_keyed_content_owned(
   prefix_execution_bytes : Int64,
   prefix : ClientInstalledKeyedPrefixPreparation?,
   original_requirement : @planning.QueryRequirement?,
+  journal_parameters~ : @decode.Cursor?? = None,
 ) -> Result[
   ClientInstalledManagedKeyedPreparation,
   ClientInstalledManagedRunIssue,
@@ -167,6 +178,7 @@ fn prepare_installed_managed_keyed_content_owned(
     serialization_task: task,
     serialization_step: step,
     prefix,
+    journal_parameters,
   })
 }
 
