@@ -24,7 +24,11 @@ fn begin_reported_model_response(
     ) {
     return @bounded.Failed(OutputIdentity, 1, 1)
   }
-  let response : ModelObservedResponse = { value: physical.value, observation, }
+  let response = observe_model_task_result(
+    prepared.request.task,
+    physical.value,
+    observation,
+  )
   if observation.provider_metadata is Some(metadata) {
     if @canonical.object_field_count(metadata) is None {
       return @bounded.Failed(OutputIdentity, 1, 1)
@@ -92,7 +96,7 @@ fn valid_reported_model_observation_fields(
 fn advance_reported_model_metadata(
   state : ModelState,
   prepared : PreparedModelRequest,
-  response : ModelObservedResponse,
+  response : ModelTaskResult,
   cursor : @canonical.CanonicalEmit,
   writer : @encode.Writer,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
@@ -117,11 +121,11 @@ fn advance_reported_model_metadata(
 fn begin_reported_model_value(
   state : ModelState,
   prepared : PreparedModelRequest,
-  response : ModelObservedResponse,
+  response : ModelTaskResult,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
   let cursor = match
     @admitted.start_recheck_runtime_value(
-      response.value,
+      response.value(),
       @environment.model_task_output(state.task),
       state.limits.value_limits,
     ) {
@@ -143,7 +147,7 @@ fn begin_reported_model_value(
 fn model_reported_response_owned(
   state : ModelState,
   request : ModelRequest,
-  response : ModelObservedResponse,
+  response : ModelTaskResult,
 ) -> Bool {
   guard state.progress.call is Some(call) &&
     call.entry is Some(entry) &&
@@ -197,14 +201,14 @@ fn model_reported_response_owned(
     }
     _ => return false
   }
-  physical_equal(original.value, response.value) &&
-  physical_equal(original.observation, response.observation) &&
+  physical_equal(original.value, response.value()) &&
+  physical_equal(original.observation, response.observation()) &&
   original.transport_eof &&
   original.endpoint_complete &&
   original.answer_complete &&
   state.physical_plans.get(entry.slot) is Some(plan) &&
   plan.response_profile is Some(profile) &&
-  response.observation.response_profile_cid ==
+  response.observation().response_profile_cid ==
   Some(@environment.model_response_profile_identity(profile)) &&
-  response.observation.response_complete == Some(true)
+  response.observation().response_complete == Some(true)
 }

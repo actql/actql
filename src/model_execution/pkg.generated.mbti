@@ -1078,6 +1078,12 @@ type ModelSlotReplayStorage
 
 type ModelState
 
+pub enum ModelTaskResult {
+  StructuredGeneration(@value_admission.Value, @run_publication.ModelCaptureObservation)
+  TypedDecision(@value_admission.Value, @run_publication.ModelCaptureObservation)
+}
+pub fn ModelTaskResult::kind(Self) -> @check_environment.ModelTaskKind
+
 pub struct ModelUsageAction {
   mut publication : ModelUsagePublication?
   phase : ModelUsagePhase

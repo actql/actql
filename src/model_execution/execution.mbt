@@ -189,16 +189,11 @@ priv enum ModelPhase {
   )
   CheckPhysicalMetadata(
     PreparedModelRequest,
-    ModelObservedResponse,
+    ModelTaskResult,
     @canonical.CanonicalEmit,
     @encode.Writer,
   )
-  CheckResponse(
-    ModelRequest,
-    ModelObservedResponse,
-    String,
-    @admitted.RecheckCursor,
-  )
+  CheckResponse(ModelRequest, ModelTaskResult, String, @admitted.RecheckCursor)
   RestoreResponse(
     PreparedModelRequest,
     @publication.ModelCaptureRecordRead,
@@ -954,7 +949,7 @@ fn begin_observed_model_response(
   }
   state.progress.phase = CheckResponse(
     request,
-    lift_historical_model_response(response),
+    lift_historical_model_response(request.task, response),
     input_key_cid,
     cursor,
   )
