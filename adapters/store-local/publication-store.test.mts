@@ -1598,32 +1598,6 @@ test('publication inventory still acquires additional untyped originals and refu
   }
 });
 
-test('bounded object writes are durable, streamed, and physically addressed',
-  async t => {
-    const {store, configuration} = await fixture(t);
-    const writer = store.createObjectWriter(6);
-    await writer.append('abc');
-    await writer.append(Buffer.from('def'));
-    await assert.rejects(writer.append('g'), code('PublicationObjectLimit'));
-    const stored = await writer.seal(digest('abcdef'));
-    assert.deepEqual(stored, {
-      cid: digest('abcdef'), bytes: 6, created: true,
-    });
-    assert.equal(store.status().reservedBytes, 0);
-    const chunks: Buffer[] = [];
-    await store.consumeObject(stored.cid, chunk => chunks.push(Buffer.from(chunk)));
-    assert.equal(Buffer.concat(chunks).toString('utf8'), 'abcdef');
-    await store.close();
-    const reopened = await openLocalPublicationStore(
-      configuration, contractControl,
-    );
-    t.after(async () => { await reopened.close(); });
-    assert.deepEqual(await reopened.verifyObject(stored.cid), {
-      cid: stored.cid, bytes: 6,
-    });
-    assert.equal(reopened.status().storedBytes, 6);
-  });
-
 async function privateReadFixture(t: TestContext) {
   const setup = await fixture(t, {privateEvidenceKey: Buffer.alloc(32, 7)});
   const wire = '{"private":"selected-evidence-body"}';
@@ -3488,41 +3462,6 @@ test('concurrent writers share one Store capacity and release exactly once',
     assert.equal(await store.close(), true);
   });
 
-test('writer checks exact byte length before copying caller-owned input',
-  async t => {
-    const {store} = await fixture(t, {
-      capacityBytes: 16,
-      maxObjectBytes: 16,
-    });
-    const writer = store.createObjectWriter(16);
-    const oversized = Buffer.alloc(2 * 1024 * 1024, 7);
-    const originalFrom = Buffer.from;
-    let copied = false;
-    Buffer.from = function(value: unknown, ...arguments_: unknown[]) {
-      if (value === oversized) copied = true;
-      return Reflect.apply(originalFrom, Buffer, [value, ...arguments_]);
-    };
-    try {
-      await assert.rejects(writer.append(oversized),
-        code('PublicationObjectLimit'));
-    } finally {
-      Buffer.from = originalFrom;
-    }
-    assert.equal(copied, false);
-    assert.equal(writer.status().bytes, 0);
-    assert.equal(writer.status().reservationHeld, true);
-    assert.equal(await writer.cancel(), true);
-
-    const snapshot = store.createObjectWriter(3);
-    const mutable = new Uint8Array([97, 98, 99]);
-    const appended = snapshot.append(mutable);
-    mutable.fill(120);
-    await appended;
-    assert.deepEqual(await snapshot.seal(digest('abc')), {
-      cid: digest('abc'), bytes: 3, created: true,
-    });
-  });
-
 test('one live Store owns the complete directory capacity authority',
   async t => {
     const {store, configuration} = await fixture(t, {
@@ -3543,41 +3482,6 @@ test('one live Store owns the complete directory capacity authority',
     await assert.rejects(reopened.putBytes(Buffer.alloc(600, 1)),
       code('PublicationStoreCapacity'));
   });
-
-test('physical object capacity survives reopen without inspecting unrelated payload history', async t => {
-  const {store, configuration, directory} = await fixture(t);
-  const originals = [];
-  for (let index = 0; index < 8; index++) {
-    const bytes = Buffer.from(`retained physical capacity ${index}`);
-    const object = await store.putBytes(bytes);
-    const path = join(directory, 'objects', object.cid.slice(7));
-    originals.push({path, bytes, state: await stat(path)});
-  }
-  const before = store.status();
-  await store.close();
-  const lstatOriginal = fsPromises.lstat, inspected = [];
-  t.mock.method(fsPromises, 'lstat', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0], ...args: unknown[]) {
-    if (String(path).startsWith(join(directory, 'objects') + sep)) inspected.push(String(path));
-    return Reflect.apply(lstatOriginal, this, [path, ...args]);
-  });
-  syncBuiltinESMExports();
-  let reopened;
-  try {reopened = await openLocalPublicationStore(configuration, contractControl);}
-  finally {t.mock.restoreAll(); syncBuiltinESMExports();}
-  const after = reopened.status();
-  assert.equal(after.storedBytes, before.storedBytes, 'Reopen cannot reset retained physical charges');
-  assert.equal(after.objectCount, before.objectCount);
-  assert.equal(reopened.publicationCapacitySupports({requiredBytes: configuration.capacityBytes,
-    objectCount: 0, maxObjectBytes: configuration.maxObjectBytes}), false);
-  await reopened.close();
-  for (const original of originals) {
-    assert.deepEqual(await readFile(original.path), original.bytes);
-    const current = await stat(original.path);
-    assert.equal(current.dev, original.state.dev); assert.equal(current.ino, original.state.ino);
-  }
-  assert.equal(inspected.length, 0,
-    'A complete retained accounting index must not re-inspect every historical payload on ordinary open');
-});
 
 for (const afterCommit of [false, true]) {
 test(`physical quota close retains ${afterCommit ? 'committed' : 'rolled-back'} seal Unknown until same-original cleanup`, async t => {

@@ -59,6 +59,8 @@ async function retainContentHolding(store: Store, label: string, bytes: Buffer) 
 test('current Store reopens without walking immutable holdings and reads only the selected original', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-holding-selection-'));
   const holdings = join(directory, 'publication', 'physical-holdings');
+  const objects = join(directory, 'publication', 'objects');
+  const selectedConfiguration = configuration(directory);
   const body = Buffer.from('history 7');
   let store: Store | undefined;
   let passed = false;
@@ -67,22 +69,28 @@ test('current Store reopens without walking immutable holdings and reads only th
     if (passed) await rm(directory, {recursive: true});
     else t.diagnostic(`Original holding history retained at ${directory}`);
   });
-  store = await openCombinedWorkspaceContent(configuration(directory));
+  store = await openCombinedWorkspaceContent(selectedConfiguration);
   const records = [];
+  const retainedObjects = [];
   for (let index = 0; index < 12; index++) {
-    records.push(await retainContentHolding(store, String(index), Buffer.from(`history ${index}`)));
+    const bytes = Buffer.from(`history ${index}`);
+    const path = join(objects, cid(bytes).slice(7));
+    records.push(await retainContentHolding(store, String(index), bytes));
+    retainedObjects.push({path, bytes, state: await fsPromises.lstat(path)});
   }
+  const retainedCapacity = store.status();
   assert.equal(await store.close(), true);
   store = undefined;
 
   const originals = {readdir: fsPromises.readdir, lstat: fsPromises.lstat, open: fsPromises.open};
-  const enumerations: string[] = [], stats: string[] = [], reads: string[] = [];
+  const enumerations: string[] = [], stats: string[] = [], reads: string[] = [], payloadStats: string[] = [];
   t.mock.method(fsPromises, 'readdir', (path: PathLike, ...args: unknown[]) => {
     if (String(path) === holdings) enumerations.push(String(path));
     return Reflect.apply(originals.readdir, fsPromises, [path, ...args]);
   });
   t.mock.method(fsPromises, 'lstat', (path: PathLike, ...args: unknown[]) => {
     if (String(path).startsWith(holdings + sep)) stats.push(String(path));
+    if (String(path).startsWith(objects + sep)) payloadStats.push(String(path));
     return Reflect.apply(originals.lstat, fsPromises, [path, ...args]);
   });
   t.mock.method(fsPromises, 'open', (path: PathLike, ...args: unknown[]) => {
@@ -91,8 +99,12 @@ test('current Store reopens without walking immutable holdings and reads only th
   });
   syncBuiltinESMExports();
   try {
-    store = await openCombinedWorkspaceContent(configuration(directory));
-    assert.deepEqual({enumerations, stats, reads}, {enumerations: [], stats: [], reads: []});
+    store = await openCombinedWorkspaceContent(selectedConfiguration);
+    assert.deepEqual({enumerations, stats, reads, payloadStats}, {enumerations: [], stats: [], reads: [], payloadStats: []});
+    assert.deepEqual(store.status(), retainedCapacity);
+    assert.equal(store.publicationCapacitySupports({requiredBytes: selectedConfiguration.capacityBytes,
+      objectCount: 0, maxObjectBytes: selectedConfiguration.maxObjectBytes}), false);
+    assert.deepEqual(payloadStats, []);
     const selected = records[7]!;
     const selectedPath = join(holdings, selected.holding_cid.slice(7) + '.json');
     assert.deepEqual(await store.inspectPhysicalHolding(selected.holding_cid), selected);
@@ -108,6 +120,11 @@ test('current Store reopens without walking immutable holdings and reads only th
     syncBuiltinESMExports();
   }
   assert.equal(await store.close(), true);
+  for (const original of retainedObjects) {
+    const current = await fsPromises.lstat(original.path);
+    assert.deepEqual([current.dev, current.ino], [original.state.dev, original.state.ino]);
+    assert.deepEqual(await readFile(original.path), original.bytes);
+  }
   passed = true;
 });
 
@@ -413,6 +430,90 @@ test('current Store keeps an absent live allocation charged until its original i
   assert.equal((await retirement.cleanup!.retry()).pending, false);
   assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
   await assert.rejects(readFile(path), {code: 'ENOENT'});
+  passed = true;
+});
+
+test('current Store seals bounded streamed bytes and reads the same digest after reopen', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-bounded-content-writer-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original bounded writer evidence retained at ${directory}`);
+  });
+  const writer = store.createPreparedObjectWriter(6);
+  await writer.append('abc');
+  await writer.append(Buffer.from('def'));
+  await assert.rejects(writer.append('g'), {code: 'PublicationObjectLimit'});
+  const digest = cid('abcdef');
+  const stored = await writer.seal(digest);
+  assert.equal(stored.cid, digest);
+  assert.equal(stored.bytes, 6);
+  assert.equal(stored.created, true);
+  const record = {version: 'actql-local-physical-holding/0.1', namespace: 'content',
+    holding_cid: cid('bounded writer holding'), manifest_cid: cid('bounded writer manifest'),
+    objects: [{cid: digest, byte_count: 6}]};
+  await store.commitPhysicalHolding(record, [stored.prepared]);
+  assert.equal(writer.status().reservationHeld, false);
+  assert.equal(stored.prepared.status().pending, false);
+
+  async function read() {
+    const chunks: Buffer[] = [];
+    await store.consumePhysicalHolding(record.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
+    const content = Buffer.concat(chunks);
+    assert.equal(content.toString('utf8'), 'abcdef');
+    assert.equal(cid(content), digest);
+  }
+  await read();
+  assert.equal(await store.close(), true);
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(await store.inspectPhysicalHolding(record.holding_cid), record);
+  await read();
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 6, objectCount: 1});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store checks the byte bound before copying and snapshots accepted writer input', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-bounded-writer-input-'));
+  const store = await openCombinedWorkspaceContent({...configuration(directory), capacityBytes: 16, maxObjectBytes: 16});
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original writer input evidence retained at ${directory}`);
+  });
+  const writer = store.createPreparedObjectWriter(16);
+  const oversized = Buffer.alloc(2 * 1024 * 1024, 7);
+  const originalFrom = Buffer.from;
+  let copied = false;
+  Buffer.from = function(value: unknown, ...arguments_: unknown[]) {
+    if (value === oversized) copied = true;
+    return Reflect.apply(originalFrom, Buffer, [value, ...arguments_]);
+  };
+  try {
+    await assert.rejects(writer.append(oversized), {code: 'PublicationObjectLimit'});
+  } finally {
+    Buffer.from = originalFrom;
+  }
+  assert.equal(copied, false);
+  assert.equal(writer.status().bytes, 0);
+  assert.equal(writer.status().reservationHeld, true);
+  assert.equal(await writer.cancel(), true);
+  const snapshot = store.createPreparedObjectWriter(3);
+  const mutable = Uint8Array.of(97, 98, 99);
+  const appended = snapshot.append(mutable);
+  mutable.fill(120);
+  await appended;
+  const stored = await snapshot.seal(cid('abc'));
+  assert.equal(stored.cid, cid('abc'));
+  assert.equal(stored.bytes, 3);
+  assert.equal(stored.created, true);
+  assert.equal(await stored.prepared.release(), true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
   passed = true;
 });
 
