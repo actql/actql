@@ -112,7 +112,7 @@ export function createInstalledRowEffectPlanCapture({fail, text}: CaptureOptions
   // immutable recipe retains that kind's actual operation strings/extents; a
   // create, update and upsert never borrow one another's credential occurrence.
   // Selection below uses the checked member kind, not provider DATA or a label.
-  function captureManagedPlanRecipes(recipes: unknown, driver: Pick<DefinitionDriver, 'kinds'>,
+  function captureManagedPlanRecipes(moon: object, recipes: unknown, driver: Pick<DefinitionDriver, 'kinds'>,
       maxOperations: number): CapturedRecipes | undefined {
     if (recipes === undefined) return undefined;
     if (recipes === null || typeof recipes !== 'object' || nodeTypes.isProxy(recipes) ||
@@ -124,7 +124,7 @@ export function createInstalledRowEffectPlanCapture({fail, text}: CaptureOptions
       reject('InvalidInstalledEffectPlanRecipe');
     }
     return Object.freeze(Object.fromEntries(supportedKinds.map(kind => {
-      const recipe = captureInstalledEffectPlanRecipe(fields[kind].value, maxOperations);
+      const recipe = captureInstalledEffectPlanRecipe(moon, fields[kind].value, maxOperations);
       if (kind !== 'upsert' && recipe?.credentialOperations?.some(entry =>
         entry.phase === 'write' && entry.slot !== undefined)) reject('InvalidInstalledEffectPlanRecipe');
       return [kind, recipe];
@@ -134,7 +134,7 @@ export function createInstalledRowEffectPlanCapture({fail, text}: CaptureOptions
   // The installer calls this while its original Source constructor still holds
   // the table and normalization workspace. Capture both control variants now
   // so a later single or composed stage only borrows the selected recipe.
-  function prepareInstalledTargetPlanRecipes(mappings: unknown, recipes: unknown, cidPattern: RegExp,
+  function prepareInstalledTargetPlanRecipes(moon: object, mappings: unknown, recipes: unknown, cidPattern: RegExp,
       localContractLimits: Readonly<{maxNodes: number}>,
       managedTargetPlanOriginals: WeakMap<PreparedTargetRecipes, readonly unknown[]>): PreparedTargetRecipes {
     if (recipes === null || typeof recipes !== 'object' || nodeTypes.isProxy(recipes) ||
@@ -162,7 +162,7 @@ export function createInstalledRowEffectPlanCapture({fail, text}: CaptureOptions
       if (Reflect.ownKeys(entry).length !== 2 || !Object.hasOwn(read ?? {}, 'value') ||
           (operation !== undefined && (!text(operation) || !operation.isWellFormed())) ||
           !Object.hasOwn(entry.recipe ?? {}, 'value')) reject('InvalidInstalledEffectPlanRecipe');
-      const recipe = captureInstalledEffectPlanRecipe(entry.recipe.value, localContractLimits.maxNodes);
+      const recipe = captureInstalledEffectPlanRecipe(moon, entry.recipe.value, localContractLimits.maxNodes);
       if (recipe === undefined || recipe.physicalWrite === undefined) reject('InvalidInstalledEffectPlanRecipe');
       const writeOperation = recipe.rowOperations[recipe.physicalWrite.operationIndex]?.operation;
       const reads = recipe.ownedReadOperations;

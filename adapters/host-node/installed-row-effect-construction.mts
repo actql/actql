@@ -193,8 +193,9 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
       reject('InvalidInstalledEffectPlanRecipe');
     }
     const planDefinition = captureManagedPlanDefinition(managedPlanDefinition, owned as DefinitionDriver);
-    const suppliedRecipe = captureInstalledEffectPlanRecipe(managedPlanRecipe, localContractLimits.maxNodes);
-    const suppliedRecipes = captureManagedPlanRecipes(managedPlanRecipes, owned as DefinitionDriver,
+    const suppliedRecipe = managedPlanRecipe === undefined ? undefined
+      : captureInstalledEffectPlanRecipe(moon, managedPlanRecipe, localContractLimits.maxNodes);
+    const suppliedRecipes = captureManagedPlanRecipes(moon, managedPlanRecipes, owned as DefinitionDriver,
       localContractLimits.maxNodes);
     if (suppliedRecipe !== undefined && suppliedRecipes !== undefined) reject('InvalidInstalledEffectPlanRecipe');
     if (selectInstalledEffectCredentialOperation(moon, suppliedRecipe, 'write', 'absent') !== undefined &&

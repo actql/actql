@@ -2419,7 +2419,7 @@ async function acquiredEffectOwnerFixture(t, phase) {
       moon.clientProgramInstalledJsonEffectRequestConstructionCapacity(empty, 1000000, 100000, 64),
     ]));
     const operation = 'component.capture-evidence';
-    const recipe = captureInstalledEffectPlanRecipe(Object.freeze({
+    const recipe = captureInstalledEffectPlanRecipe(moon, Object.freeze({
       memberOperations: Object.freeze([Object.freeze({operation,
         extent: checked(moon.clientProgramInstalledEffectOperationExtentFromCapacity(
           operation, construction, 0n, false))})]),

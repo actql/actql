@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {clientAdmitInstalledEffectRecipe} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
@@ -101,6 +102,7 @@ test('ordinary constructors still refuse a Promise instead of borrowing the owne
 test('non-HTTP target phases have distinct original constructor slots and reject aliasing another role', () => {
   const capacities = Array.from({length: 6}, () => ({}));
   const moon = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledSourceConstructionCapacity: () => ({$tag: 1, _0: {}}),
     clientProgramInstalledEffectControlWireBound: () => ({$tag: 1, _0: 1024}),
     clientProgramInstalledPhysicalWriteRecipeCapacitiesWithRequest: () => ({$tag: 1, _0: capacities}),
@@ -120,7 +122,7 @@ test('non-HTTP target phases have distinct original constructor slots and reject
   for (const operations of [[{phase: 'capture-target', operationIndex: 0}],
     [{phase: 'capture-target', operationIndex: 2}, {phase: 'apply-target', operationIndex: 2}],
     [{phase: 'capture-target', operationIndex: 2}, {phase: 'capture-target', operationIndex: 3}]]) {
-    assert.throws(() => captureInstalledEffectPlanRecipe({...recipe, ownedReadOperations: operations}, 7),
+    assert.throws(() => captureInstalledEffectPlanRecipe({clientAdmitInstalledEffectRecipe}, {...recipe, ownedReadOperations: operations}, 7),
       {code: 'InvalidInstalledEffectPlanRecipe'});
   }
 });
