@@ -5,6 +5,7 @@ priv enum CompletedExportRowPhase {
   MeasureColumn
   MeasureName(SteppedValueMeasure)
   MeasureCell(SteppedValueMeasure)
+  MeasureNumber
   MeasureScalar(Int32, Bool)
   MeasureWire(SteppedRuntimeWire, @encode.Writer)
   BeginPayload
@@ -58,6 +59,7 @@ fn close_completed_export_row(cursor : CompletedExportRowProgress) -> Unit {
   match cursor.phase {
     MeasureName(measure) | MeasureCell(measure) =>
       clear_stepped_measure(measure)
+    MeasureNumber => release_slots(cursor.workspace, 1)
     MeasureWire(wire, writer) => {
       close_stepped_runtime_wire(wire)
       @encode.cancel_writer(writer)
@@ -125,6 +127,44 @@ fn completed_export_scalar_wire_bytes(value : Value) -> Int32? {
     Number(value) => @encode.canonical_small_integer_byte_count(value)
     Text(_) | Captured(_) => None
   }
+}
+
+///|
+fn start_completed_export_cell_measurement(
+  stream : CompletedOutputExport,
+  cursor : CompletedExportRowProgress,
+) -> CompletedExportIssue? {
+  let cell = completed_export_progress_cell(stream, cursor)
+  if completed_export_scalar_wire_bytes(cell) is Some(bytes) {
+    // Keep the existing measurement poll and workspace admission without
+    // constructing a scalar wire writer.
+    if !reserve_slots(cursor.workspace, 2) {
+      return Some(Admission(CaptureLimit))
+    }
+    cursor.phase = MeasureScalar(bytes, cell is Null)
+    return None
+  }
+  let writer = @encode.measuring_writer(
+    stream.measurement_max_bytes,
+    stream.measurement_max_nodes,
+    stream.measurement_max_depth,
+  ) catch {
+    issue => return Some(Wire(Encoding(issue)))
+  }
+  let wire = match start_stepped_runtime_wire(cell, writer, cursor.workspace) {
+    Ok(wire) => wire
+    Err(issue) => {
+      @encode.cancel_writer(writer)
+      return Some(
+        match issue {
+          Workspace => Admission(CaptureLimit)
+          Encoding(issue) => Wire(Encoding(issue))
+        },
+      )
+    }
+  }
+  cursor.phase = MeasureWire(wire, writer)
+  None
 }
 
 ///|
@@ -236,48 +276,36 @@ fn advance_completed_export_row_frame(
                 cursor.column += 1
                 cursor.phase = MeasureColumn
               } else {
-                guard start_stepped_measure_result(
-                    completed_export_progress_cell(stream, cursor),
-                    cursor.workspace,
-                  )
-                  is Some(measure) else {
-                  return Some(Admission(CaptureLimit))
+                let cell = completed_export_progress_cell(stream, cursor)
+                if cell is Number(_) {
+                  // Keep the workspace admission and defer the node charge
+                  // to the same step as the original single-frame measure.
+                  if !reserve_slots(cursor.workspace, 1) {
+                    return Some(Admission(CaptureLimit))
+                  }
+                  cursor.phase = MeasureNumber
+                } else {
+                  guard start_stepped_measure_result(cell, cursor.workspace)
+                    is Some(measure) else {
+                    return Some(Admission(CaptureLimit))
+                  }
+                  cursor.phase = MeasureCell(measure)
                 }
-                cursor.phase = MeasureCell(measure)
               }
             } else {
-              let cell = completed_export_progress_cell(stream, cursor)
-              if completed_export_scalar_wire_bytes(cell) is Some(bytes) {
-                // Keep the existing measurement poll and workspace
-                // admission without constructing a scalar wire writer.
-                if !reserve_slots(cursor.workspace, 2) {
-                  return Some(Admission(CaptureLimit))
-                }
-                cursor.phase = MeasureScalar(bytes, cell is Null)
-                return None
-              }
-              let writer = @encode.measuring_writer(
-                stream.measurement_max_bytes,
-                stream.measurement_max_nodes,
-                stream.measurement_max_depth,
-              )
-              let wire = match
-                start_stepped_runtime_wire(cell, writer, cursor.workspace) {
-                Ok(wire) => wire
-                Err(issue) => {
-                  @encode.cancel_writer(writer)
-                  return Some(
-                    match issue {
-                      Workspace => Admission(CaptureLimit)
-                      Encoding(issue) => Wire(Encoding(issue))
-                    },
-                  )
-                }
-              }
-              cursor.phase = MeasureWire(wire, writer)
+              return start_completed_export_cell_measurement(stream, cursor)
             }
           }
         }
+      MeasureNumber => {
+        release_slots(cursor.workspace, 1)
+        // The reserved slot has been released even if this step rejects.
+        cursor.phase = MeasureColumn
+        if !charge_node(stream.budget, 2) {
+          return Some(Admission(CaptureLimit))
+        }
+        return start_completed_export_cell_measurement(stream, cursor)
+      }
       MeasureScalar(bytes, is_null) => {
         release_slots(cursor.workspace, 2)
         if bytes > stream.measurement_max_bytes {
