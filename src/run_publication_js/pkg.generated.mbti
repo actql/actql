@@ -21,9 +21,13 @@ pub fn publish_completed_effect_js(JsCompletedEffectPublicationPorts) -> @js_asy
 
 pub fn publish_effect_outcome_js(@run_publication.EffectRunPublicationDisposition, () -> @js_async.Promise[JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication.ClientEffectPublication[JsEffectRunCompletionValue]]
 
+pub fn reconcile_recorded_effect_js(JsRecordedEffectExecution) -> @js_async.Promise[JsEffectExecutionValue]
+
 pub fn report_refused_effect_publication_js(@run_publication.EffectRunPublicationDisposition, JsEffectRunCompletionValue) -> JsEffectRunCompletionValue
 
 pub fn result_delivery_sink_refusal_js(Int32, JsResultDeliverySinkReport) -> @run_publication.DeliverySinkWriteRefusal?
+
+pub fn run_approved_effect_js(JsApprovedEffectExecution) -> @js_async.Promise[JsEffectExecutionValue]
 
 pub fn sink_write_progress_js(@run_publication.DeliverySinkWriteRefusal) -> JsResultDeliverySinkProgress
 
@@ -31,12 +35,21 @@ pub fn sink_write_progress_js(@run_publication.DeliverySinkWriteRefusal) -> JsRe
 
 // Types and methods
 #external
+pub type JsApprovedEffectExecution
+
+#external
 pub type JsCompletedEffectPublicationPorts
 
 type JsDurableResultRows
 
 #external
+pub type JsEffectExecutionValue
+
+#external
 pub type JsEffectRunCompletionValue
+
+#external
+pub type JsRecordedEffectExecution
 
 #external
 pub type JsResultDeliveryIO

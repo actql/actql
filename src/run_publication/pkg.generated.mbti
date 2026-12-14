@@ -424,6 +424,10 @@ pub async fn[Published] client_publish_completed_effect(ClientEffectPublicationP
 
 pub async fn[Published] client_publish_effect_outcome(EffectRunPublicationDisposition, async () -> Published) -> ClientEffectPublication[Published]
 
+pub fn[Receipts, Value, Reply] client_reconcile_recorded_effect(((Receipts) -> Reply raise) -> Reply raise, ClientRecordedEffectEvidence[Receipts, Value], (Receipts) -> Value raise, (Value?) -> Reply) -> Reply raise
+
+pub fn[Receipts, Value, Cause, Reply] client_run_approved_effect(((ClientEffectDispatchProgress[Cause]) -> Reply raise) -> Reply raise, ClientEffectExecutionCompletion[Receipts, Value], ClientEffectLiveInterruption[Value, Cause]?, (ClientEffectExecutionOutcome[Value, Cause]) -> Reply) -> Reply raise
+
 pub fn cold_static_plan_validation_construction(String, Bool, Int32, Int64, Int32, Int32, Int32) -> StaticPlanValidationConstruction?
 
 pub fn committed_result_record_key(String, String, CommittedPublicationLimits) -> Result[String, CommittedPublicationIssue]
@@ -1928,6 +1932,33 @@ pub fn CapturedSnapshotPayload::next(Self) -> Result[String?, CapturedRunIssuanc
 
 type CheckedPublicationInventory
 
+pub(all) enum ClientEffectDispatchProgress[Cause] {
+  ExecutionAdvanced
+  ExecutionDeferred
+  ExecutionInterrupted(Cause)
+}
+
+pub(all) struct ClientEffectExecutionCompletion[Receipts, Value] {
+  read_receipts : () -> Receipts raise
+  settle_unpublished : ((Receipts) -> Value? raise)?
+  publish : (Receipts) -> Value raise
+}
+
+pub(all) enum ClientEffectExecutionOutcome[Value, Cause] {
+  Completed(Value)
+  DispatchFailed(Cause)
+  CompletionFailed(Cause, Error)
+  RepeatDeferral
+}
+
+pub(all) struct ClientEffectLiveInterruption[Value, Cause] {
+  stale_claim : (Cause) -> Bool raise
+  denied_evidence : (Cause) -> Bool raise
+  observe_failure : (Cause) -> Unit raise
+  pre_send_refusal : (Cause) -> Bool raise
+  refuse_unsent : () -> Value? raise
+}
+
 pub(all) enum ClientEffectPublication[Published] {
   Published(Published)
   NeedsReconciliation
@@ -1944,6 +1975,11 @@ pub(all) struct ClientEffectPublicationPorts[Published] {
   mark_published : () -> Unit raise
   idempotent : (Published) -> Bool
   release_payloads : async () -> Unit
+}
+
+pub(all) enum ClientRecordedEffectEvidence[Receipts, Value] {
+  AppliedReceipts
+  MayRemainUnpublished((Receipts) -> Value? raise, (Receipts) -> Bool raise)
 }
 
 pub(all) enum CommittedPublicationAcknowledgement {
