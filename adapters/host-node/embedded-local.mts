@@ -43,7 +43,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
-import {isClientSubmitRejection, validClientConnection} from '../../packages/client-wire/index.mjs';
+import {httpsListenerProgress, isClientSubmitRejection, validClientConnection} from '../../packages/client-wire/index.mjs';
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
@@ -956,6 +956,7 @@ import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceE
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
 import {createClientHttpHandler, EffectResumeAuthorizationDenied} from './client-http.mjs';
+import {finishResponse, startResponse} from '../host-common/http-server-operations.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation, observationTraceParent,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
@@ -9255,12 +9256,12 @@ function installedRemoteHttpTransport(host: HttpHost, {authenticate, loopbackHtt
   // every request still being handled; once closing, new requests are
   // refused before they touch the Store.
   const handling = new Set<Promise<unknown>>();
-  let closing = false;
+  const progress = httpsListenerProgress();
   return Object.freeze({
     handler(request: Parameters<HttpRequestHandler>[0], response: Parameters<HttpRequestHandler>[1]) {
-      if (closing) {
-        response.writeHead(503, {'content-type': 'application/json'});
-        response.end(JSON.stringify({code: 'ClientHostClosing'}));
+      if (!progress.accepting()) {
+        startResponse(response, 503, {'content-type': 'application/json'});
+        finishResponse(response, JSON.stringify({code: 'ClientHostClosing'}));
         return Promise.resolve();
       }
       const handled = Promise.resolve(host.observation === undefined
@@ -9278,8 +9279,8 @@ function installedRemoteHttpTransport(host: HttpHost, {authenticate, loopbackHtt
     // ends, settle retention, then release the journals and the Store
     // owner. Returns what remains for the next owner instead of hiding it.
     async close() {
-      closing = true;
-      while (handling.size > 0) {
+      progress.stopAdmission();
+      while (progress.draining(handling.size)) {
         await Promise.allSettled([...handling]);
       }
       const result = await shutdown.close();

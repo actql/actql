@@ -1,12 +1,15 @@
 // Client-Host HTTP ingress. Authentication and connection consent are installed
 // by the Host; Run meaning and read admission stay with the existing services.
 import {refuseUnownedRunState, type RunStateRequest} from '../host-common/run-state-access.mjs';
+import {
+  finishResponse, mayReply, readBoundedRequest, startResponse, writeResponse,
+} from '../host-common/http-server-operations.mjs';
 import {projectClientCheckUnavailable} from './client-check.mjs';
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
-import {clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
+import {httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
   admitAttachedRun, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
   validDeliveryAttemptLookup, validRequestLookup, validResolveResults,
   validRequestCancellation, validResourceInspection, validResourceListing,
@@ -60,16 +63,10 @@ function invalid(code: string): never {
 }
 
 async function boundedJson(request: IncomingMessage, maxBytes: number): Promise<unknown> {
-  let size = 0;
-  const chunks: Uint8Array[] = [];
-  for await (const chunk of request) {
-    size += chunk.byteLength;
-    if (size > maxBytes) invalid('ClientRequestTooLarge');
-    chunks.push(chunk);
-  }
+  const bytes = await readBoundedRequest(request, maxBytes,
+    () => invalid('ClientRequestTooLarge'), false);
   try {
-    return JSON.parse(new TextDecoder('utf-8', {fatal: true})
-      .decode(Buffer.concat(chunks)));
+    return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
   }
   catch { invalid('InvalidClientRequest'); }
 }
@@ -85,7 +82,8 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
   // Admit the empty copy/control inventory before constructing its chunk list.
   prepared.beforeRead(0, 1, 1);
   const chunks: Uint8Array[] = [];
-  let size = 0, reservedBytes = 0, reservedChunks = 1, reservedQuantum = 1;
+  const budget = httpsRequestBodyBudget(maxBytes);
+  let reservedBytes = 0, reservedChunks = 1, reservedQuantum = 1;
   const reserve = (bytes: number, count: number, read: number) => {
     reservedBytes = Math.max(reservedBytes, bytes);
     reservedChunks = Math.max(reservedChunks, count);
@@ -97,7 +95,8 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
   for (;;) {
     const available = request.readableLength;
     if (!Number.isSafeInteger(available) || available < 0) invalid('InvalidClientRequest');
-    const count = Math.min(quantum, maxBytes - size + 1, available || quantum);
+    const size = budget.received();
+    const count = budget.readCount(available, quantum);
     // The one-byte probe can detect a body beyond the installed attack limit
     // without retaining it. Fresh currentness precedes each read after a wait.
     reserve(size + count, chunks.length + 1, count);
@@ -130,13 +129,13 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
     if (!Buffer.isBuffer(chunk) || chunk.byteLength < 1 || chunk.byteLength > count) {
       invalid('InvalidClientRequest');
     }
-    if (chunk.byteLength > maxBytes - size) invalid('ClientRequestTooLarge');
+    if (!budget.accept(chunk.byteLength)) invalid('ClientRequestTooLarge');
     // read(n) may execute the original stream's callbacks. Recheck before our
     // own retained copy; do not retain a borrowed transport chunk instead.
     reserve(size + count, chunks.length + 1, count);
     chunks.push(Buffer.from(chunk));
-    size += chunk.byteLength;
   }
+  const size = budget.received();
   reserve(size + 1, chunks.length + 1, 1);
   let wire;
   try { wire = new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks, size)); }
@@ -238,13 +237,13 @@ export function publicClientErrorStatus(error: unknown) {
 }
 
 function sendError(response: ServerResponse, error: unknown) {
-  if (response.headersSent) {
+  if (!mayReply(response)) {
     response.destroy(error as Error);
     return;
   }
   const status = responseCode(error as ErrorCode | null | undefined);
-  response.writeHead(status, {'content-type': 'application/json'});
-  response.end(JSON.stringify({
+  startResponse(response, status, {'content-type': 'application/json'});
+  finishResponse(response, JSON.stringify({
     code: status === 500 ? 'ClientHostFailure' : (error as ErrorCode).code,
   }));
 }
@@ -274,7 +273,7 @@ function acknowledgeResponse(response: ServerResponse, submit: (ack: (error?: Er
 
 async function write(response: ServerResponse, bytes: Uint8Array) {
   const confirmedBytes = bytes.byteLength;
-  await acknowledgeResponse(response, ack => { response.write(bytes, ack); });
+  await acknowledgeResponse(response, ack => { writeResponse(response, bytes, ack); });
   return {confirmedBytes};
 }
 
@@ -283,7 +282,7 @@ async function finish(response: ServerResponse, format: DeliveryFormat) {
   // separator cannot occur unescaped in JSON and is outside the payload
   // digest. EOF is withheld until the owner durably commits its receipt.
   await acknowledgeResponse(response, ack => {
-    response.write(format === 'jsonl' ? Buffer.from([0x1e]) : Buffer.alloc(0), ack);
+    writeResponse(response, format === 'jsonl' ? Buffer.from([0x1e]) : Buffer.alloc(0), ack);
   });
   return {confirmed: true as const};
 }
@@ -326,11 +325,12 @@ export function createClientHttpHandler({
       if (loopbackHttp && !isLoopbackHttpRequest(request)) {
         invalid('ClientConnectionDenied');
       }
-      if (request.method !== 'POST' ||
-          !request.url?.startsWith('/actql/client/0.1/')) {
+      const path = request.url ?? '';
+      const prefix = '/actql/client/0.1/';
+      if (!httpsRoutePrefix(request.method ?? '', path, 'POST', prefix)) {
         invalid('UnknownClientOperation');
       }
-      const operation = request.url.slice('/actql/client/0.1/'.length) as ClientHostOperation;
+      const operation = path.slice(prefix.length) as ClientHostOperation;
       if (!operations.has(operation)) invalid('UnknownClientOperation');
       if (request.headers['content-type'] !== 'application/json') {
         invalid('InvalidClientRequest');
@@ -389,8 +389,8 @@ export function createClientHttpHandler({
       }
       const sendJson = (value: unknown) => {
         requestLifetime?.beforeReply();
-        response.writeHead(200, {'content-type': 'application/json'});
-        response.end(JSON.stringify(value));
+        startResponse(response, 200, {'content-type': 'application/json'});
+        finishResponse(response, JSON.stringify(value));
       };
       if (authorized !== true) {
         if (operation === 'check') {
@@ -489,8 +489,8 @@ export function createClientHttpHandler({
             const wire = JSON.stringify(view);
             requestLifetime!.beforeReply();
             assertCurrent();
-            response.writeHead(200, {'content-type': 'application/json'});
-            response.end(wire);
+            startResponse(response, 200, {'content-type': 'application/json'});
+            finishResponse(response, wire);
           });
         } finally { observer.release(); }
       } else if (operation === 'run-plan') {
@@ -564,8 +564,8 @@ export function createClientHttpHandler({
               if (response.closed) {closed(); return;}
               if (response.destroyed) return;
               try {
-                response.writeHead(200, {'content-type': 'application/json'});
-                response.end(bytes, (error?: Error) => {
+                startResponse(response, 200, {'content-type': 'application/json'});
+                finishResponse(response, bytes, error => {
                   if (error) failed(error);
                   else if (primary === undefined) complete();
                 });
@@ -678,8 +678,8 @@ export function createClientHttpHandler({
         }[body.format as DeliveryFormat];
         const begin = () => {
           requestLifetime?.beforeReply();
-          if (!response.headersSent) {
-            response.writeHead(200, {'content-type': contentType});
+          if (mayReply(response)) {
+            startResponse(response, 200, {'content-type': contentType});
           }
         };
         const observer = observationAttempt(response);
@@ -708,7 +708,7 @@ export function createClientHttpHandler({
           requestLifetime?.beforeReply();
           // A closed response cannot acknowledge the original native end.
           // Settle its transport failure so the same Request can finish.
-          await acknowledgeResponse(response, ack => { response.end(ack); });
+          await acknowledgeResponse(response, ack => { finishResponse(response, undefined, ack); });
           try {observeConsumed?.();}
           catch { /* Observation cannot change an acknowledged delivery. */ }
         } finally { observer.release(); }
