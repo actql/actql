@@ -332,9 +332,9 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
               cid,
               at,
               read,
-              require_existing=store.publication_clocks().requires_existing(cid),
+              clock_owner=Some(store.publication_clocks()),
             ) {
-            Ok(value) => (cid, value)
+            Ok(value) => (cid, at, value)
             Err(issue) => return Err(storage(issue))
           }
         Err(issue) => return Err(SavedResultIssuanceFailure(issue))
@@ -445,7 +445,7 @@ fn prepare_native_saved_result_clock(
     @host.ClientJournalPhysicalRow?,
     @publication_store.NativePublicationStoreIssue,
   ],
-  require_existing~ : Bool = false,
+  clock_owner~ : @host.ClientPublicationClockConfirmation? = None,
 ) -> Result[
   @host.ClientJournalPhysicalWritePlan,
   @publication_store.NativePublicationStoreIssue,
@@ -464,7 +464,7 @@ fn prepare_native_saved_result_clock(
         sample.change(
           clock_cid,
           prior.map(row => (row.revision, row.body)),
-          require_existing~,
+          clock_owner~,
         ) {
         @host.MalformedClock => Err(StateCollision)
         @host.ClockRegression => Err(ClockRegression)

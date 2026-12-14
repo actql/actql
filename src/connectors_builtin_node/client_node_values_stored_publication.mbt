@@ -107,7 +107,7 @@ fn client_write_node_publication_clock(
   clock : String,
   now : () -> String,
   fund : (Int64) -> Bool,
-  require_existing~ : Bool = false,
+  clock_owner : @publication_host.ClientPublicationClockConfirmation,
 ) -> Result[String, ClientNodePublicationWriteIssue] {
   let row = match loan.read("trusted_clock", clock, 64L, fund) {
     Ok(row) => row
@@ -119,7 +119,8 @@ fn client_write_node_publication_clock(
     is Some(sample) else {
     return Err(ClockRegression)
   }
-  let change = match sample.change(clock, prior, require_existing~) {
+  let change = match
+    sample.change(clock, prior, clock_owner=Some(clock_owner)) {
     @publication_host.RetainClock => None
     @publication_host.WriteClock(change) => Some(change)
     @publication_host.MalformedClock => return Err(MalformedClock)

@@ -348,7 +348,8 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
   if result is Ok(_) {
     let clocks = store.publication_clocks()
     for clock in observed_clocks {
-      clocks.confirm(clock)
+      let (key, at) = clock
+      clocks.confirm(key, at)
     }
   }
   let (prior, observed) = match result {

@@ -244,7 +244,7 @@ pub fn client_read_node_values_sdk_result_description(
             clock,
             now,
             fund_body,
-            require_existing=clocks.requires_existing(clock),
+            clocks,
           ) {
           Ok(at) => sampled = at
           Err(issue) =>
@@ -256,7 +256,7 @@ pub fn client_read_node_values_sdk_result_description(
       () => (),
     ) {
     Ok(stamp) => {
-      clocks.confirm(clock)
+      clocks.confirm(clock, sampled)
       stamp
     }
     Err(cause) => return Err(cause)

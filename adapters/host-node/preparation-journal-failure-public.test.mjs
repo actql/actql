@@ -910,7 +910,8 @@ for (const [condition, refusedBody] of [
 }
 
 for (const entrance of ['Local', 'HTTPS']) {
-  test(`ordinary ${entrance} refuses a second Result description after losing the confirmed clock`, async t => {
+for (const missing of [true, false]) {
+  test(`ordinary ${entrance} refuses a second Result description with a ${missing ? 'missing' : 'rolled-back'} confirmed clock`, async t => {
     const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-lost-'));
     const stateDir = join(scratch, 'host');
     const trust = getCACertificates('default');
@@ -934,29 +935,45 @@ for (const entrance of ['Local', 'HTTPS']) {
     const run = await session.client.start(program(9));
     assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
     database = new DatabaseSync(storePath(stateDir));
-    const clocks = database.prepare("SELECT record_key FROM actql_records WHERE namespace = 'trusted_clock'");
-    const usage = database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'manifest_read_grant_use'");
+    const clocks = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'");
+    const usage = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use' ORDER BY record_key");
     assert.deepEqual(clocks.all(), []);
+    const start = Date.now();
+    t.mock.timers.enable({apis: ['Date'], now: start + 2});
     const result = run.result('answer');
     assert.equal((await result.describe()).resultName, 'answer');
     const [original] = clocks.all();
-    assert.ok(original);
-    assert.equal(usage.get().count, 1);
+    assert.equal(original.revision, 0);
+    assert.equal(Buffer.from(original.body).toString(), new Date(start + 2).toISOString());
+    const originalUsage = usage.all();
+    assert.equal(originalUsage.length, 1);
 
-    assert.equal(database.prepare("DELETE FROM actql_records WHERE namespace = 'trusted_clock' AND record_key = ?")
-      .run(original.record_key).changes, 1);
+    const changed = missing
+      ? database.prepare("DELETE FROM actql_records WHERE namespace = 'trusted_clock' AND record_key = ?")
+        .run(original.record_key)
+      : database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?")
+        .run(Buffer.from(new Date(start).toISOString()), original.record_key);
+    assert.equal(changed.changes, 1);
+    const changedClocks = clocks.all();
+    assert.equal(changedClocks.length, missing ? 0 : 1);
+    t.mock.timers.setTime(start + 3);
     await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
-    assert.deepEqual(clocks.all(), []);
-    assert.equal(usage.get().count, 1);
+    assert.deepEqual(clocks.all(), changedClocks);
+    assert.deepEqual(usage.all(), originalUsage);
 
     await session.close();
     session = await openPublicationFaultHost(stateDir, certificates);
     const retained = await session.client.attach(run.ref);
     assert.equal((await retained.result('answer').describe()).resultName, 'answer');
-    assert.deepEqual(clocks.all(), [original]);
-    assert.equal(usage.get().count, 2);
+    const [recovered, extra] = clocks.all();
+    assert.equal(extra, undefined);
+    assert.equal(recovered.record_key, original.record_key);
+    assert.equal(recovered.revision, missing ? 0 : original.revision + 1);
+    assert.equal(Buffer.from(recovered.body).toString(), new Date(start + 3).toISOString());
+    assert.equal(usage.all().length, 2);
     assertSourceRuntimeReceiptCurrent(coherence);
   });
+}
 }
 
 function loseOriginalRecordCommit(t, stateDir, namespace, applied, armed = () => true) {

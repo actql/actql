@@ -8032,12 +8032,11 @@ pub(all) enum ClientPublicationClockChange {
 }
 
 type ClientPublicationClockConfirmation
-pub fn ClientPublicationClockConfirmation::confirm(Self, String) -> Unit
+pub fn ClientPublicationClockConfirmation::confirm(Self, String, String) -> Unit
 pub fn ClientPublicationClockConfirmation::new() -> Self
-pub fn ClientPublicationClockConfirmation::requires_existing(Self, String) -> Bool
 
 type ClientPublicationClockSample
-pub fn ClientPublicationClockSample::change(Self, String, (Int64, Bytes)?, require_existing? : Bool) -> ClientPublicationClockChange
+pub fn ClientPublicationClockSample::change(Self, String, (Int64, Bytes)?, clock_owner? : ClientPublicationClockConfirmation?) -> ClientPublicationClockChange
 
 pub(all) enum ClientPublicationDeliveryRecordIssue[E] {
   Read(E)

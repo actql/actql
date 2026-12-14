@@ -30,7 +30,7 @@ fn observe_run_result_availability(
   policy_originals : String?,
   name : String,
   observed_at : String,
-  observed_clocks : Array[String],
+  observed_clocks : Array[(String, String)],
 ) -> Result[@publication.ResultAvailability, NativeClientRunJournalIssue] {
   let (retention, clock, trusted_at) = match
     store.observe_original_result_status(
@@ -76,7 +76,7 @@ fn observe_run_result_availability(
         reason,
       })
   }
-  observed_clocks.push(clock)
+  observed_clocks.push((clock, trusted_at))
   let retention = match
     @publication.result_read_availability(manifest, name, retention, trusted_at) {
     Ok(value) => value
@@ -125,7 +125,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
   now : Double,
   operations : NativeClientJournalOperationAccess,
   write : NativeClientBorrowedJournalWrite,
-  observed_clocks : Array[String],
+  observed_clocks : Array[(String, String)],
 ) -> Result[
   (
     NativeClientSavedRunState,

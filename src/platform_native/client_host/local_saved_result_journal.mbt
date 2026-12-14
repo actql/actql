@@ -172,7 +172,7 @@ struct NativeSavedResultEvidence {
   max_bytes : Int64
   request_scope : String
   maximum_scopes : Int64
-  clock : (String, @host.ClientJournalPhysicalWritePlan)?
+  clock : (String, String, @host.ClientJournalPhysicalWritePlan)?
   deletion : @host.LocalSDKDeliveryDeletionFence
 }
 
@@ -241,8 +241,8 @@ pub fn[Cause] bind_native_saved_result_ports(
             (evidence.request_scope, evidence.maximum_scopes),
           ),
           delivery_clock=evidence.clock.map(clock => {
-            let (key, plan) = clock
-            (plan, () => store.publication_clocks().confirm(key))
+            let (key, at, plan) = clock
+            (plan, () => store.publication_clocks().confirm(key, at))
           }),
           delivery_deletion=Some(evidence.deletion),
         )

@@ -3654,7 +3654,7 @@ pub fn Store::observe_trusted_clock(
     )
   })
   .map(at => {
-    self.clocks.confirm(clock_contract_cid)
+    self.clocks.confirm(clock_contract_cid, at)
     at
   })
 }
@@ -3684,11 +3684,7 @@ fn Store::observe_trusted_clock_in_scope(
       Err(issue) => return Err(Database(issue))
     }
     let change = match
-      sample.change(
-        clock_contract_cid,
-        current,
-        require_existing=self.clocks.requires_existing(clock_contract_cid),
-      ) {
+      sample.change(clock_contract_cid, current, clock_owner=Some(self.clocks)) {
       @run_host.RetainClock => return Ok(observed_at)
       @run_host.WriteClock(change) => change
       @run_host.MalformedClock => return Err(StateCollision)
