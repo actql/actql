@@ -41,6 +41,7 @@ struct TaskOffer {
   registration : @connector.CapabilityRegistration
   duration : @cost.DurationEstimate
   capacity : PhysicalEnvelope
+  resource_peaks : @cost.TaskResourcePeaks?
   work_slots : Int32
   lines : Array[@cost.SerialEstimateLine]
   resident : ResidentProfile?
@@ -79,6 +80,8 @@ struct StrategyRevision {
   number : Int32
   generation : Int32
   choices : Array[TaskOffer?]
+  managed_offer : TaskOffer?
+  managed_exclusions : Array[ManagedStrategyExclusion]
   assessment : StrategyAssessment
   before : @resources.LedgerUsage
   search_complete : Bool
@@ -220,6 +223,7 @@ pub fn prepare_task_offer(
   lines : Array[@cost.SerialEstimateLine],
   capacity : PhysicalEnvelope,
   max_work : Int32,
+  resource_peaks? : @cost.TaskResourcePeaks,
 ) -> Result[TaskOffer, SearchIssue] {
   if task < captured_compute_first_task(run) ||
     task >= run.graph.owners_count() ||
@@ -261,6 +265,7 @@ pub fn prepare_task_offer(
         registration,
         duration,
         capacity,
+        resource_peaks,
         work_slots,
         lines: lines.map(line => {
           work_slots: line.work_slots.copy(),
@@ -719,6 +724,8 @@ fn prepare_strategy_choices_with_mode(
         number: run.revisions,
         generation: run.generation,
         choices,
+        managed_offer: None,
+        managed_exclusions: [],
         assessment,
         before: usage,
         search_complete: !truncated,
@@ -1214,10 +1221,29 @@ pub fn strategy_registration(
   revision : StrategyRevision,
   task : Int32,
 ) -> @connector.CapabilityRegistration? {
-  revision.choices
-  .get(task)
-  .bind(value => value)
-  .map(offer => offer.registration)
+  strategy_revision_task_offer(revision, task).map(offer => offer.registration)
+}
+
+///|
+fn strategy_revision_task_offer(
+  revision : StrategyRevision,
+  task : Int32,
+) -> TaskOffer? {
+  match revision.managed_offer {
+    Some(offer) if offer.task == task => Some(offer)
+    _ => revision.choices.get(task).bind(value => value)
+  }
+}
+
+///|
+/// The estimate belongs to the selected offer and confers no reservation.
+pub fn strategy_task_resource_peaks(
+  revision : StrategyRevision,
+  task : Int32,
+) -> @cost.TaskResourcePeaks? {
+  strategy_revision_task_offer(revision, task).bind(offer => {
+    offer.resource_peaks
+  })
 }
 
 ///|

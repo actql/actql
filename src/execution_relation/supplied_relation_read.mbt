@@ -125,6 +125,14 @@ pub fn supplied_relation_read_row_count(value : SuppliedRelationRead) -> Int32 {
 }
 
 ///|
+/// Statistics from the exact admitted capture, without borrowing data access.
+pub fn supplied_relation_read_capture_usage(
+  value : SuppliedRelationRead,
+) -> ValueUsage {
+  captured_usage(value.rows)
+}
+
+///|
 /// Read the node usage already measured at original capture. This returns
 /// neither the rows nor a retention grant.
 pub fn supplied_relation_read_value_usage(

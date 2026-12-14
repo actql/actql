@@ -22,6 +22,12 @@ fn open_ffi(
   _client_ca_path_length : Int32,
   _max_request_bytes : Int32,
   _max_pending_requests : Int32,
+  _statuses : Bytes,
+  _statuses_length : Int32,
+  _unavailable : Bytes,
+  _unavailable_length : Int32,
+  _stopped : Bytes,
+  _stopped_length : Int32,
 ) -> Server {
   abort("native HTTPS server is unavailable")
 }

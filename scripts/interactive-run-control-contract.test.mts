@@ -8,7 +8,8 @@ import * as wire from '../packages/client-wire/interactive-control.generated.js'
 import {identityVectors, shapeVectors, negativeVectors, legacyState, profile,
   command, confirmWrite, cid, bindingVectors, running, breakpointResume} from './fixtures/interactive-run-control-vectors.mjs';
 import {explanationBody, explanationCid, explanationFacts, explanationLeakageVectors,
-  runExplanation, unprojectedRunExplanation} from './fixtures/explanation-facts-vectors.mjs';
+  runExplanation, unprojectedRunExplanation, originalRunExplanationSchemaCid,
+  originalRunPlanSchemaCid, runExecutionSchemaNames} from './fixtures/explanation-facts-vectors.mjs';
 import {relationPrefix, sampleIdentityVectors} from './fixtures/relation-sample-identity-vectors.mjs';
 
 const schemaName = (name: string) => 'validWire' + name.split('_')
@@ -75,6 +76,42 @@ test('ExplanationFacts missing retained original is explicit and cannot carry re
   }
   assert.equal(wire.validWireRunExplanationViewShape({...unprojectedRunExplanation,
     explanation: {state: 'not_projected', reason: 'success'}}), false);
+});
+
+test('Run Explanation binds bounded byte estimates and logical steps to a Local physical attempt', () => {
+  const registry = buildControlRegistry();
+  const oldView = structuredClone(registry.schemas.run_explanation_view) as {properties: Record<string, unknown>};
+  assert.deepEqual(oldView.properties.execution_attempts, {type: 'array', minItems: 0,
+    items: {$ref: '#/schemas/run_execution_attempt'}});
+  delete oldView.properties.execution_attempts;
+  assert.equal(hash(oldView), originalRunExplanationSchemaCid);
+  const oldPlan = structuredClone(registry.schemas.run_plan_view) as {properties: Record<string, unknown>};
+  assert.ok(oldPlan.properties.execution_attempts);
+  delete oldPlan.properties.execution_attempts;
+  assert.equal(hash(oldPlan), originalRunPlanSchemaCid);
+  for (const name of runExecutionSchemaNames) {
+    assert.equal(hash(registry.schemas[name]), registry.schema_cids[name]);
+    assert.equal(Object.hasOwn(registry.identity_domains, name), false);
+  }
+  const known = {name: 'memory_peak', kind: 'estimate', unit: 'bytes', state: 'known',
+    value: '9007199254740993', basis: 'observed_input'} as const;
+  const unknown = {name: 'temporary_disk_peak', kind: 'estimate', unit: 'bytes',
+    state: 'unknown', reason: 'insufficient_statistics'} as const;
+  const attempt = {task: 0, attempt: 1, strategy_revision: 0, site: 'local',
+    logical_step_ids: explanationFacts.steps.map(step => step.step_id), candidates: [
+      {registration: 'local-compute', state: 'selected'},
+      {registration: 'duckdb-compute', state: 'excluded', reason: 'not_installed'},
+    ], quantities: [known, unknown]} as const;
+  const explain = (execution_attempts: readonly object[]) => ({...runExplanation, execution_attempts});
+  assert.ok(wire.validWireRunExplanationViewShape(explain([attempt])));
+  for (const invalid of [
+    {...attempt, attempt: 0},
+    {...attempt, site: 'remote'},
+    {...attempt, quantities: [{...known, value: '9223372036854775808'}]},
+    {...attempt, quantities: [{...unknown, value: '0'}]},
+    {...attempt, candidates: [{registration: 'duckdb-compute', state: 'excluded'}]},
+  ]) assert.equal(wire.validWireRunExplanationViewShape(explain([invalid])), false);
+  assert.ok(wire.validWireRunExplanationViewShape({...unprojectedRunExplanation, execution_attempts: [attempt]}));
 });
 
 test('interactive registry preserves identity domains and logical operators', () => {
@@ -171,6 +208,7 @@ test('private Relation Sample seals preserve the current public schema and ident
   const registry = buildControlRegistry();
   const remainingSchemas = {...registry.schema_cids};
   const remainingDomains = {...registry.identity_domains};
+  for (const name of runExecutionSchemaNames) delete remainingSchemas[name];
   for (const {name, body, cid: expected} of sampleIdentityVectors) {
     verifyIdentity(body, expected);
     assert.ok(registry.schema_cids[name]);
@@ -189,6 +227,8 @@ test('private Relation Sample seals preserve the current public schema and ident
   assert.equal(remainingSchemas.run_view, 'sha256:daf99c1333c71d5369c71b9581aaefb894e3d71806def43f6da2db4c76094c15');
   assert.equal(remainingSchemas.plan_view, 'sha256:96c085e289c370c4156cd5668fc8755512324923e45482b29db84f5a2626bd8a');
   assert.equal(hash({...remainingSchemas,
+    run_explanation_view: originalRunExplanationSchemaCid,
+    run_plan_view: originalRunPlanSchemaCid,
     plan_view: 'sha256:51856c457b3eae9724d9626319ad865f38baee748f341f179d3575b2558c5bf4',
     control_interval: 'sha256:96c7f78a4f3b7fa1c28767a62af8bb2b30d9b0e6d149221637161fa661caaa27',
     control_command: 'sha256:3652d5b0ccd085bcb7077cae918e6c802fa6d8e7d2ef57fdf533b591bcb23365',

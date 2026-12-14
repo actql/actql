@@ -3,6 +3,7 @@ supported_targets = "native"
 pkgtype(kind: "executable")
 
 import {
+  "actql/actql/https_server_operation" @https_operation,
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/https_server" @https,
   "actql/actql/platform_native/remote_transfer_client" @object,

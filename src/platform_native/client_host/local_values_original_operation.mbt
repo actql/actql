@@ -424,6 +424,7 @@ pub fn NativeLocalHostConnection::open_original_values_work(
   max_finalization_rounds : Int32,
   requirements~ : @local.ClientLocalRequirements? = None,
   managed~ : @local.ClientInstalledManagedRun? = None,
+  decision_store~ : @publication_store.Store? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     @local.LocalValuesExecutionIssue,
@@ -493,6 +494,7 @@ pub fn NativeLocalHostConnection::open_original_values_work(
     original_access=Some(access),
     requirements~,
     managed~,
+    decision_store~,
     drive_task~,
   )
   match result {

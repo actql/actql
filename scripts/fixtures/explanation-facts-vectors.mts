@@ -24,6 +24,14 @@ export const unprojectedRunExplanation = {version: 'actql-run-explanation-view/0
   run_ref: originalExplanationRun,
   explanation: {state: 'not_projected', reason: 'not_retained'}};
 
+export const runExecutionSchemaNames = [
+  'run_execution_quantity', 'run_execution_candidate', 'run_execution_attempt',
+] as const;
+export const originalRunExplanationSchemaCid =
+  'sha256:f5c04ef26d8501d981d8640929b657255eb8156d3c114d28d91472f80f281aa1';
+export const originalRunPlanSchemaCid =
+  'sha256:bc7d46d0fead62582cde82f78ce9467814640a8ccd293541ee30e31efba6ed77';
+
 export const explanationLeakageVectors = [
   ...['value', 'value_cid', 'length', 'byte_length', 'text', 'source', 'prompt'].map(field => {
     const value = structuredClone(explanationFacts);

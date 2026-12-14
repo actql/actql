@@ -11,6 +11,7 @@ import type {AddressInfo} from 'node:net';
 import type {Duplex} from 'node:stream';
 import type {TestContext} from 'node:test';
 import {join} from 'node:path';
+import {gzipSync} from 'node:zlib';
 import {moon, originalBigQueryRowOwner, jobBody, resultBody} from './bigquery-read.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
@@ -54,7 +55,22 @@ export function rowsBody(jobId: string, options: Parameters<typeof resultBody>[1
   return resultBody(jobId, {rows: exactRows, selectedFields, ...options});
 }
 
-export async function bigqueryHttpsFixture(t: TestContext, {accountOutcome = 'allow'} = {}) {
+export function largeGzipPage(jobId: string) {
+  const page = rowsBody(jobId);
+  const decoded = Buffer.alloc(2 * 1024 * 1024);
+  page.copy(decoded);
+  const whitespace = [0x20, 0x09, 0x0a, 0x0d];
+  let seed = 1;
+  for (let offset = page.length; offset < decoded.length; offset += 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    decoded[offset] = whitespace[seed >>> 30];
+  }
+  return {decoded, wire: gzipSync(decoded)};
+}
+
+export async function bigqueryHttpsFixture(t: TestContext, {accountOutcome = 'allow',
+  requestId, maxResponseBytes = bounds.maxBytes, transferCapacity}: {accountOutcome?: string;
+    requestId?: string; maxResponseBytes?: number; transferCapacity?: bigint} = {}) {
   const parent = join(repo, '_build/bigquery-https-fixtures');
   await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent, 'original-'));
@@ -98,7 +114,7 @@ export async function bigqueryHttpsFixture(t: TestContext, {accountOutcome = 'al
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
   });
-  row = await originalBigQueryRowOwner({selectedFields});
+  row = await originalBigQueryRowOwner({selectedFields, requestId, maxResponseBytes, transferCapacity});
   const control = runtimeCore(moon).remoteCredentialControl;
   const authority = generateKeyPairSync('ed25519');
   journal = openSqliteCredentialJournal(join(root, 'credential-journal'), {
@@ -143,7 +159,8 @@ export async function bigqueryHttpsFixture(t: TestContext, {accountOutcome = 'al
     state.originals.push(original);
     return sendOriginal();
   };
-  const options = {moon, prepared: row.prepared, rowRun: frame, job, limits: bounds,
+  const options = {moon, prepared: row.prepared, rowRun: frame, job,
+    limits: {...bounds, maxBytes: maxResponseBytes},
     authorizationFor: async (sequence: number) => ({grant, scope, useId: `bq-${row!.requestId}-${sequence}`}),
     credential: {control, journal, ca, resolveSecret: async () => {
       state.resolutions++; await state.resolve?.(); return 'bigquery-fixture-secret';

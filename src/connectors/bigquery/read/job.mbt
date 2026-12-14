@@ -19,11 +19,10 @@ pub(all) enum JobIssue {
 }
 
 ///|
-priv enum JobRequestKind {
-  Submit
-  Status
-  Results(String?)
-}
+type JobRequestKind = @http.AsyncQueryPhase[String?]
+
+///|
+type JobRequestMaterial = (String, String, String?)
 
 ///|
 /// Provider request progress for the same already-accounted Read. This does
@@ -34,28 +33,20 @@ pub struct JobRead {
   priv submit_path : String
   priv status_path : String
   priv results_path : String
-  priv max_requests : Int32
   priv max_request_bytes : Int32
-  priv mut issued : Int32
-  priv mut pending : JobRequest?
-  priv mut pending_response : JobResponse?
-  priv mut next : JobRequestKind?
+  priv progress : @http.AsyncQueryJob[
+    String?,
+    JobRequestMaterial,
+    @rows.RowPageCharge,
+  ]
   priv mut remote_done : Bool
-  priv mut unknown : Bool
 }
 
 ///|
 /// One nominal, one-shot physical request candidate. Its path/body is material;
 /// dispatch still requires the existing current credential/Source authority.
 pub struct JobRequest {
-  priv owner : JobRead
-  priv sequence : Int32
-  priv kind : JobRequestKind
-  priv http_method : String
-  priv path : String
-  priv body : String?
-  priv mut attempted : Bool
-  priv mut observed : Bool
+  priv original : @http.AsyncQueryDispatch[String?, JobRequestMaterial]
 }
 
 ///|
@@ -63,51 +54,9 @@ pub struct JobRequest {
 /// any decompression or provider JSON parsing. This ticket grants no rows or
 /// successful completion and can be admitted only by its original session.
 pub struct JobResponse {
-  priv owner : JobRead
   priv request : JobRequest
-  priv charge : @rows.RowPageCharge
+  priv original : @http.AsyncQueryReply[@rows.RowPageCharge]
   priv status_code : Int32
-  priv mut consumed : Bool
-}
-
-///|
-fn job_component(text : String, max_bytes : Int32) -> Result[String, JobIssue] {
-  let bytes = @utf8.encode(text)
-  let mut remaining = max_bytes
-  for byte in bytes {
-    let n = byte.to_int()
-    let plain = (n >= 65 && n <= 90) ||
-      (n >= 97 && n <= 122) ||
-      (n >= 48 && n <= 57) ||
-      n == 45 ||
-      n == 46 ||
-      n == 95 ||
-      n == 126
-    let used = if plain { 1 } else { 3 }
-    if used > remaining {
-      return Err(InvalidSettings)
-    }
-    remaining -= used
-  }
-  let out = StringBuilder()
-  let hex = "0123456789ABCDEF"
-  for byte in bytes {
-    let n = byte.to_int()
-    if (n >= 65 && n <= 90) ||
-      (n >= 97 && n <= 122) ||
-      (n >= 48 && n <= 57) ||
-      n == 45 ||
-      n == 46 ||
-      n == 95 ||
-      n == 126 {
-      out.write_char(n.to_char().unwrap())
-    } else {
-      out.write_char('%')
-      out.write_char(hex[n / 16].to_int().to_char().unwrap())
-      out.write_char(hex[n % 16].to_int().to_char().unwrap())
-    }
-  }
-  Ok(out.to_string())
 }
 
 ///|
@@ -139,13 +88,15 @@ pub fn prepare_job_read(
   if project == "." || project == ".." {
     return Err(UnrepresentableJob)
   }
-  let project = match job_component(project, max_request_bytes) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let project = match
+    @http.encode_async_query_component(project, max_request_bytes) {
+    Some(value) => value
+    None => return Err(InvalidSettings)
   }
-  let location = match job_component(location, max_request_bytes) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let location = match
+    @http.encode_async_query_component(location, max_request_bytes) {
+    Some(value) => value
+    None => return Err(InvalidSettings)
   }
   let base = "/bigquery/v2/projects/" + project
   let submit_path = base + "/jobs"
@@ -181,20 +132,15 @@ pub fn prepare_job_read(
     submit_path,
     status_path,
     results_path,
-    max_requests,
     max_request_bytes,
-    issued: 0,
-    pending: None,
-    pending_response: None,
-    next: Some(Submit),
+    progress: @http.AsyncQueryJob::new(max_requests),
     remote_done: false,
-    unknown: false,
   })
 }
 
 ///|
 fn job_live(value : JobRead) -> Bool {
-  read_available(value.read) && !value.unknown
+  read_available(value.read) && !value.progress.is_unknown()
 }
 
 ///|
@@ -214,8 +160,56 @@ pub fn job_read_matches_row_run(
 ///|
 fn[T] fail_job(value : JobRead, issue : JobIssue) -> Result[T, JobIssue] {
   interrupt_result_read(value.read)
-  value.next = None
+  value.progress.interrupt()
   Err(issue)
+}
+
+///|
+fn job_issue(issue : @http.AsyncQueryIssue) -> JobIssue {
+  match issue {
+    PendingRequest => PendingRequest
+    RequestLimit => RequestLimit
+    WrongRequest => WrongRequest
+    WrongResponse => WrongResponse
+    AlreadyAttempted => AlreadyAttempted
+    NotAttempted => NotAttempted
+    AlreadyObserved => AlreadyObserved
+  }
+}
+
+///|
+fn job_request_material(
+  value : JobRead,
+  kind : JobRequestKind,
+) -> Result[JobRequestMaterial, JobIssue] {
+  match kind {
+    SubmitQuery =>
+      Ok(
+        (
+          "POST",
+          value.submit_path,
+          Some(@catalog.query_job_material_body(value.material)),
+        ),
+      )
+    PollQuery => Ok(("GET", value.status_path, None))
+    ReadQueryPage(token) => {
+      let path = match token {
+        None => value.results_path
+        Some(token) => {
+          let encoded = match
+            @http.encode_async_query_component(token, value.max_request_bytes) {
+            Some(encoded) => encoded
+            None => return Err(InvalidSettings)
+          }
+          value.results_path + "&pageToken=" + encoded
+        }
+      }
+      if path.length() > value.max_request_bytes {
+        return Err(InvalidSettings)
+      }
+      Ok(("GET", path, None))
+    }
+  }
 }
 
 ///|
@@ -223,59 +217,12 @@ pub fn next_job_request(value : JobRead) -> Result[JobRequest?, JobIssue] {
   if !job_live(value) {
     return Err(Closed)
   }
-  if value.pending is Some(_) || value.pending_response is Some(_) {
-    return Err(PendingRequest)
+  match value.progress.select(phase => job_request_material(value, phase)) {
+    Ok(original) => Ok(original.map(original => { original, }))
+    Err(Admission(RequestLimit)) => fail_job(value, RequestLimit)
+    Err(Admission(issue)) => Err(job_issue(issue))
+    Err(Operation(issue)) => fail_job(value, issue)
   }
-  guard value.next is Some(kind) else { return Ok(None) }
-  if value.issued >= value.max_requests {
-    return fail_job(value, RequestLimit)
-  }
-  let (http_method, path, body) = match kind {
-    Submit =>
-      (
-        "POST",
-        value.submit_path,
-        Some(@catalog.query_job_material_body(value.material)),
-      )
-    Status => ("GET", value.status_path, None)
-    Results(token) => {
-      let path = match token {
-        None => value.results_path
-        Some(token) => {
-          let encoded = match job_component(token, value.max_request_bytes) {
-            Ok(encoded) => encoded
-            Err(issue) => return fail_job(value, issue)
-          }
-          value.results_path + "&pageToken=" + encoded
-        }
-      }
-      if path.length() > value.max_request_bytes {
-        return fail_job(value, InvalidSettings)
-      }
-      ("GET", path, None)
-    }
-  }
-  let request = {
-    owner: value,
-    sequence: value.issued,
-    kind,
-    http_method,
-    path,
-    body,
-    attempted: false,
-    observed: false,
-  }
-  value.issued += 1
-  value.pending = Some(request)
-  value.next = None
-  Ok(Some(request))
-}
-
-///|
-fn job_original_request(value : JobRead, request : JobRequest) -> Bool {
-  physical_equal(value, request.owner) &&
-  value.pending is Some(pending) &&
-  physical_equal(request, pending)
 }
 
 ///|
@@ -288,37 +235,31 @@ pub fn attempt_job_request(
   if !job_live(value) {
     return Err(Closed)
   }
-  if !job_original_request(value, request) {
-    return Err(WrongRequest)
-  }
-  if request.observed {
-    return Err(AlreadyObserved)
-  }
-  if request.attempted {
-    return Err(AlreadyAttempted)
-  }
-  request.attempted = true
-  Ok(())
+  value.progress.attempt(request.original).map_err(job_issue)
 }
 
 ///|
 pub fn job_request_method(request : JobRequest) -> String {
-  request.http_method
+  let (_, _, (http_method, _, _)) = request.original.details()
+  http_method
 }
 
 ///|
 pub fn job_request_path(request : JobRequest) -> String {
-  request.path
+  let (_, _, (_, path, _)) = request.original.details()
+  path
 }
 
 ///|
 pub fn job_request_body(request : JobRequest) -> String? {
-  request.body
+  let (_, _, (_, _, body)) = request.original.details()
+  body
 }
 
 ///|
 pub fn job_request_sequence(request : JobRequest) -> Int32 {
-  request.sequence
+  let (_, sequence, _) = request.original.details()
+  sequence
 }
 
 ///|
@@ -334,51 +275,25 @@ pub fn charge_job_response(
   if !job_live(value) {
     return Err(Closed)
   }
-  if request.observed {
-    return Err(AlreadyObserved)
+  match
+    value.progress.observe(request.original, () => {
+      @rows.charge_row_run_page(value.read.run, wire_body)
+    }) {
+    Ok(original) => Ok({ request, original, status_code, })
+    Err(Admission(issue)) => Err(job_issue(issue))
+    Err(Operation(issue)) => fail_job(value, Read(Host(issue)))
   }
-  if !job_original_request(value, request) {
-    return Err(WrongRequest)
-  }
-  if !request.attempted {
-    return Err(NotAttempted)
-  }
-  request.observed = true
-  value.pending = None
-  let charge = match @rows.charge_row_run_page(value.read.run, wire_body) {
-    Ok(value) => value
-    Err(issue) => return fail_job(value, Read(Host(issue)))
-  }
-  let response = {
-    owner: value,
-    request,
-    charge,
-    status_code,
-    consumed: false,
-  }
-  value.pending_response = Some(response)
-  Ok(response)
 }
 
 ///|
 fn consume_job_response(
   value : JobRead,
   response : JobResponse,
-) -> Result[Unit, JobIssue] {
+) -> Result[@rows.RowPageCharge, JobIssue] {
   if !job_live(value) {
     return Err(Closed)
   }
-  if response.consumed {
-    return Err(AlreadyObserved)
-  }
-  guard physical_equal(value, response.owner) &&
-    value.pending_response is Some(expected) &&
-    physical_equal(response, expected) else {
-    return Err(WrongResponse)
-  }
-  response.consumed = true
-  value.pending_response = None
-  Ok(())
+  value.progress.consume(response.original).map_err(job_issue)
 }
 
 ///|
@@ -395,6 +310,19 @@ pub fn reject_job_response(
 }
 
 ///|
+fn advance_job(
+  value : JobRead,
+  request : JobRequest,
+  progress : @http.AsyncQueryProgress[String?],
+) -> Result[Unit, JobIssue] {
+  if value.progress.advance(request.original, progress) {
+    Ok(())
+  } else {
+    fail_job(value, InvalidResponse)
+  }
+}
+
+///|
 /// The selected physical decoder must preserve the original wire/decoded
 /// correspondence. This typed admission is not itself a gzip execution or a
 /// proof of current authority, physical allocation or socket retirement.
@@ -403,17 +331,18 @@ pub fn accept_charged_job_response(
   response : JobResponse,
   decoded_body : Bytes,
 ) -> Result[Unit, JobIssue] {
-  match consume_job_response(value, response) {
-    Ok(_) => ()
+  let charge = match consume_job_response(value, response) {
+    Ok(charge) => charge
     Err(issue) => return Err(issue)
   }
   let read = value.read
   let request = response.request
+  let (kind, _, _) = request.original.details()
   if response.status_code != 200 {
     return fail_job(value, HttpRejected(response.status_code))
   }
-  match request.kind {
-    Submit | Status => {
+  match kind {
+    SubmitQuery | PollQuery => {
       let observation = match
         @catalog.project_query_job_observation(
           value.material,
@@ -427,8 +356,7 @@ pub fn accept_charged_job_response(
         is Some((done, failed)) else {
         return fail_job(value, InvalidResponse)
       }
-      match
-        @rows.consume_row_run_observation_charge(read.run, response.charge) {
+      match @rows.consume_row_run_observation_charge(read.run, charge) {
         Ok(_) => ()
         Err(issue) => return fail_job(value, Read(Host(issue)))
       }
@@ -436,9 +364,17 @@ pub fn accept_charged_job_response(
       if failed {
         return fail_job(value, ProviderFailed)
       }
-      value.next = Some(if done { Results(None) } else { Status })
+      advance_job(
+        value,
+        request,
+        if done {
+          FirstPageReady(None)
+        } else {
+          JobRunning
+        },
+      )
     }
-    Results(token) => {
+    ReadQueryPage(token) => {
       let page = match
         @catalog.project_query_page(
           read.prepared.projection,
@@ -448,17 +384,15 @@ pub fn accept_charged_job_response(
         ) {
         Ok(page) => page
         Err(@catalog.QueryPending) => {
-          match
-            @rows.consume_row_run_observation_charge(read.run, response.charge) {
+          match @rows.consume_row_run_observation_charge(read.run, charge) {
             Ok(_) => ()
             Err(issue) => return fail_job(value, Read(Host(issue)))
           }
-          value.next = Some(Results(token))
-          return Ok(())
+          return advance_job(value, request, PagePending)
         }
         Err(issue) => return fail_job(value, Read(Page(issue)))
       }
-      match accept_projected_query_page(read, response.charge, token, page) {
+      match accept_projected_query_page(read, charge, token, page) {
         Ok(_) => ()
         Err(issue) => return fail_job(value, Read(issue))
       }
@@ -471,13 +405,12 @@ pub fn accept_charged_job_response(
             }
           InstalledBorrow(_) => read.finished = true
         }
-        value.next = None
+        advance_job(value, request, PageAccepted(None))
       } else {
-        value.next = Some(Results(read.next))
+        advance_job(value, request, PageAccepted(Some(read.next)))
       }
     }
   }
-  Ok(())
 }
 
 ///|
@@ -504,25 +437,15 @@ pub fn mark_job_response_unknown(
   value : JobRead,
   request : JobRequest,
 ) -> Result[Unit, JobIssue] {
-  if !job_original_request(value, request) {
-    return Err(WrongRequest)
+  match value.progress.lose_response(request.original) {
+    Ok(_) => fail_job(value, TransportUnknown)
+    Err(issue) => Err(job_issue(issue))
   }
-  if !request.attempted {
-    return Err(NotAttempted)
-  }
-  request.observed = true
-  value.pending = None
-  value.unknown = true
-  fail_job(value, TransportUnknown)
 }
 
 ///|
 pub fn job_read_complete(value : JobRead) -> Bool {
-  job_live(value) &&
-  value.read.finished &&
-  value.pending_response is None &&
-  value.pending is None &&
-  value.next is None
+  job_live(value) && value.read.finished && value.progress.is_idle()
 }
 
 ///|

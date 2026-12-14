@@ -113,6 +113,61 @@ test('shared reader typed page preserves schema refusal and closes only its orig
   assert.deepEqual(f.counts(), {sends: 1, charges: 1, consumes: 1, closes: 1});
 });
 
+test('standard reader reports the refused second original after acknowledging the first page', async () => {
+  const original = Object.freeze({grant: {}, useId: 'original', scope: Object.freeze({operation: 'read'})});
+  const acquisition = Object.freeze({credential: fixtureHttpCredential, close() {return 'closed';}});
+  const replies = ['first page', 'second page'].map(body =>
+    Object.freeze({accepted: true, statusCode: 200, body: Buffer.from(body)}));
+  const refusal = new Error('second page charge refused');
+  let sends = 0, consumes = 0, reported = 0;
+  const factory = createInstalledCredentialSourceReader({
+    capacity: {}, assertCurrent() {}, operation: 'read', maxResponses: 2, maxResponseBytes: 128, maxSecretBytes: 128,
+    originalSite: Object.freeze({
+      site: {}, referenceCurrent: () => true, authorizationPurpose: () => ({kind: 'read'}),
+      bindRunAcquisition: () => acquisition,
+      async callResource(input) {
+        await input.currentBeforeSend();
+        const reply = replies[sends++];
+        input.responseCustody.retain(reply);
+        return reply;
+      },
+    }),
+    preparePageReader() {
+      return {
+        fetchPage: () => ({method: 'GET', path: '/items'}),
+        decodePage(response) {
+          assert.equal(response, replies[0]);
+          return {rows: [{id: 1}], done: false};
+        },
+        onError(cause, response) {
+          assert.equal(cause, refusal);
+          assert.equal(response, replies[1]);
+          reported++;
+          return cause;
+        },
+      };
+    },
+  });
+  const reader = factory.prepare({
+    columns: ['id'], originalAuthorization: original, verifyRead() {}, authorizationFor: () => original,
+    chargePage(body) {
+      if (body === replies[1].body) throw refusal;
+      return body.byteLength;
+    },
+    consumePage(rows, {charge}) {
+      assert.deepEqual(rows, [{id: 1}]);
+      assert.equal(charge, replies[0].body.byteLength);
+      consumes++;
+    },
+  });
+  await assert.rejects(reader.read(), cause => cause === refusal);
+  assert.deepEqual([sends, consumes, reported], [2, 1, 1]);
+  assert.equal(reader.observe().receivedBodyBytes, BigInt(replies[0].body.byteLength + replies[1].body.byteLength));
+  reader.requestStop();
+  assert.equal(reader.observe().cleanupConfirmed, false);
+  assert.equal(factory.retire(), false);
+});
+
 test('shared reader typed page stop retains the pending original consumption until it settles', async () => {
   const gate = deferred(), f = projectedReaderFixture({consumePending: gate.promise});
   const pending = f.reader.read();
