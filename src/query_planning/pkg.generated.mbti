@@ -33,6 +33,8 @@ pub fn admit_query_evidence_contracts(@canonical_json.CanonicalValue, @canonical
 
 pub fn admit_query_two_receipt_contract(QueryEvidenceContracts, @canonical_json.CanonicalValue, QueryEvidenceLimits) -> Result[QueryTwoReceiptContract, QueryEvidenceContractIssue]
 
+pub fn assess_checked_source_pushdown(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, SourcePushdownCapability?, SourcePushdownLimits) -> Result[CheckedSourcePushdown, QueryPlanningIssue]
+
 pub fn assess_source_pushdown(SourcePushdownCapability?, ArrayView[PushdownRequirement]) -> Array[@check_environment.PushdownDecision]
 
 pub fn[Q, T] bind_acquisition_candidate(@connector_sdk.CapabilityRegistration, Q, T, @physical_cost.DurationEstimate, @connector_sdk.QueryQuantities) -> Result[PreparedAcquisition[Q, T], QueryPlanningIssue]
@@ -178,6 +180,11 @@ pub enum AcquisitionSelection[Q] {
   Proposed(AcquisitionChoice[Q])
   Deferred
   NoCandidates
+}
+
+pub struct CheckedSourcePushdown {
+  operations : Array[SourcePushdownAssessment]
+  required_columns : Array[@relation_schema.FieldName]
 }
 
 type IssuerCounter
@@ -364,9 +371,23 @@ pub struct QuerySourceEvidenceFacts {
 
 type QueryTwoReceiptContract
 
+pub struct SourcePushdownAssessment {
+  step : Int32
+  operation : @check_environment.PushdownOperation
+  requirement : PushdownRequirement?
+  decision : @check_environment.PushdownDecision
+}
+
 pub(all) struct SourcePushdownCapability {
   declaration : @check_environment.SourcePushdown?
   assess : (PushdownRequirement) -> @check_environment.PushdownDecision
+}
+
+pub(all) struct SourcePushdownLimits {
+  work : Int32
+  bindings : Int32
+  name_bytes : Int32
+  expression : @lowering_relation.ExpressionLimits
 }
 
 // Type aliases
