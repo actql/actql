@@ -284,7 +284,8 @@ test "Source capture inventory binds original holdings and counts unique ciphert
 test "Source capture ciphertext opens under the existing continuation role and key" {
   let run_id = "d504cd47-c25c-40a4-9c1a-c51dfdad4808"
   let key = Bytes::make(32, b'\x11')
-  let wire = "{\"rows\":[1]}"
+  // Preserve distinct Unicode spellings, null, and a typed integer as authored.
+  let wire = "{\"occurrence\":0,\"rows\":[[\"e\u0301\",null,\"17\"],[\"é\",true,\"-4\"]]}"
   let (holding, ciphertext) = seal_node_source_capture(run_id, key, wire, _ => {
     true
   }).unwrap()
@@ -593,6 +594,24 @@ test "Source capture retirement returns the selected usage at most once and keep
       client_complete_node_source_capture_retirement(resumed) is Err(_),
     )
     assert_eq(original_model_state_test_footprint(db), remainder)
+    assert_true(
+      writer
+      .read_snapshot(rows => {
+        rows.matches_exact(
+          "client_runs",
+          original.run.key,
+          original.run.revision,
+          original.run.body,
+        ) &&
+        rows.matches_exact(
+          "client_submitted_intents",
+          original.submission.key,
+          original.submission.revision,
+          original.submission.body,
+        )
+      })
+      .unwrap(),
+    )
     let reopened = client_bind_node_original_model_state_files(
       writer, root, 4096L, 21L,
     ).unwrap()

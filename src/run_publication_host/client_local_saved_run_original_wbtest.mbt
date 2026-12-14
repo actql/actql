@@ -287,8 +287,15 @@ fn verify_local_saved_run_original(
       checkpoint_outcome: Some((outcome, None, @checkpoint.ModelInvocation)),
     }
     assert_true(unresolved.model_original_retirement_preimage() is None)
+    assert_true(
+      unresolved.model_original_retirement_preimage(source_capture=true) is None,
+    )
   }
   assert_true(checkpoint_only.model_original_retirement_preimage() is None)
+  assert_true(
+    checkpoint_only.model_original_retirement_preimage(source_capture=true)
+    is None,
+  )
   let terminal_outcomes : Array[@publication.RunOutcomeStatus] = [
     Succeeded,
     Failed,
@@ -314,6 +321,11 @@ fn verify_local_saved_run_original(
     assert_eq(retirement.submission.body, retiring.submission.body)
     assert_false(retirement.deletion_due("2026-10-13T23:59:59.999Z"))
     assert_true(retirement.deletion_due("2026-10-14T00:00:00.000Z"))
+    let source = closed
+      .model_original_retirement_preimage(source_capture=true)
+      .unwrap()
+    assert_eq(source.run.body, retiring.run.body)
+    assert_eq(source.submission.body, retiring.submission.body)
   }
   let state : Result[
     ClientSavedRunState?,

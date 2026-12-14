@@ -7,23 +7,10 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {ensureAuthorizationRuntime, ensureCheckpointRuntime} from './authorization-fixture.mjs';
-import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
+import {ensureAuthorizationRuntime} from './authorization-fixture.mjs';
 import {openSourceCaptureFiles} from './local-continuation-evidence.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
-
-import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 
 ensureAuthorizationRuntime();
-ensureCheckpointRuntime();
-const runtime = await loadCheckpointRuntime();
-function classifier(observed = []) {
-  return status => {
-    if (typeof status !== 'string') return false;
-    observed.push(status);
-    return runtime.runOutcomeTerminal(status);
-  };
-}
 const moon = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);
@@ -235,118 +222,5 @@ test('Source capture files preserve retained prefixes across stops and current f
         });
       }
     }
-  }
-});
-
-test('a retained Source capture survives restart with exact bytes and terminal custody',
-  async t => {
-    const state = await mkdtemp(join(tmpdir(), 'actql-source-evidence-'));
-    t.after(() => rm(state, {recursive: true, force: true}));
-    await createPrivateEvidenceKey(state);
-    const key = await loadPrivateEvidenceKey(state);
-    const isTerminalRunOutcome = classifier();
-    let status = 'waiting_checkpoint';
-    const open = () => openContinuationEvidence({stateDirectory: state,
-      ...key, isTerminalRunOutcome, contractControl: runtimeCore(moon).publicationControl,
-      preparation: () => ({status: 'run_created', runStatus: status})});
-    let evidence = open();
-    t.after(() => evidence.close());
-    // Authored independently: source text preserves distinct Unicode bytes,
-    // a null scalar, and a typed integer representation through the Store.
-    const wire = '{"occurrence":0,"rows":[["é",null,"17"],["é",true,"-4"]]}';
-    const [captureCid] = await evidence.hold('effect-source-run',
-      `sha256:${'2'.repeat(64)}`, [{name: 'source_capture', wire}]);
-    await evidence.close();
-    evidence = open();
-    const opened = await evidence.open('effect-source-run');
-    assert.deepEqual(opened.held('source_capture'), [captureCid]);
-    assert.deepEqual(opened.held('captured_input'), []);
-    assert.equal((await opened.bytes('source_capture', captureCid,
-      {maxBytes: 4096})).toString('utf8'), wire);
-    for (status of ['waiting_checkpoint', 'resuming', 'needs_reconciliation']) {
-      await evidence.settle();
-      assert.equal((await opened.bytes('source_capture', captureCid)).toString('utf8'), wire);
-    }
-    status = 'cancelled';
-    await evidence.settle();
-    await assert.rejects(opened.bytes('source_capture', captureCid),
-      {code: 'ContinuationEvidenceRetired'});
-  });
-
-// These expectations are authored independently of the Core implementation.
-for (const [status, terminal] of [
-  ['preparing', false], ['running', false], ['waiting_checkpoint', false],
-  ['resuming', false], ['needs_reconciliation', false], ['succeeded', true],
-  ['failed', true], ['cancelled', true], ['unknown', false], ['', false],
-  ['Succeeded', false], ['succeeded ', false], [undefined, false], [null, false],
-  [{status: 'succeeded'}, false],
-]) {
-  test(`retention consumes the shared outcome classifier for ${JSON.stringify(status)}`,
-    async t => {
-      const state = await mkdtemp(join(tmpdir(), 'actql-terminal-evidence-'));
-      t.after(() => rm(state, {recursive: true, force: true}));
-      await createPrivateEvidenceKey(state);
-      const key = await loadPrivateEvidenceKey(state);
-      const calls = [];
-      const isTerminalRunOutcome = classifier(calls);
-      const evidence = openContinuationEvidence({stateDirectory: state, ...key,
-        contractControl: runtimeCore(moon).publicationControl,
-        isTerminalRunOutcome,
-        preparation: () => ({status: 'run_created', runStatus: status})});
-      t.after(() => evidence.close());
-      const [capture, request] = await evidence.hold('attempt',
-        `sha256:${'2'.repeat(64)}`, [
-          {name: 'source_capture', wire: '{"rows":[1]}'},
-          {name: 'invocation_request', wire: '{"request":"identity"}'},
-        ]);
-      const result = await evidence.settle();
-      assert.equal(result.retired.length, terminal ? 1 : 0);
-      assert.deepEqual(result.pending, []);
-      assert.deepEqual(calls, typeof status === 'string' ? [status] : []);
-      const opened = await evidence.open('attempt');
-      if (terminal) await assert.rejects(opened.bytes('source_capture', capture),
-        {code: 'ContinuationEvidenceRetired'});
-      else assert.equal((await opened.bytes('source_capture', capture)).toString(),
-        '{"rows":[1]}');
-      assert.equal((await opened.bytes('invocation_request', request)).toString(),
-        '{"request":"identity"}', 'terminality does not retire request identity');
-    });
-}
-
-for (const [current, abandoned, retired] of [
-  [undefined, false, false], [undefined, true, true],
-  [{status: 'ended'}, false, true],
-  [{status: 'waiting_checkpoint'}, false, false],
-  [{status: 'resuming'}, false, false],
-  [{status: 'unknown'}, false, false],
-]) {
-  test(`non-Run retention keeps its own obligation for ${current?.status}, abandoned=${abandoned}`,
-    async t => {
-      const state = await mkdtemp(join(tmpdir(), 'actql-retention-branch-'));
-      t.after(() => rm(state, {recursive: true, force: true}));
-      await createPrivateEvidenceKey(state);
-      const key = await loadPrivateEvidenceKey(state);
-      const calls = [];
-      const evidence = openContinuationEvidence({stateDirectory: state, ...key,
-        contractControl: runtimeCore(moon).publicationControl,
-        isTerminalRunOutcome: classifier(calls),
-        preparation: () => current});
-      t.after(() => evidence.close());
-      await evidence.hold('attempt', `sha256:${'2'.repeat(64)}`,
-        [{name: 'source_capture', wire: '{"rows":[1]}'}]);
-      if (abandoned) await evidence.abandon('attempt');
-      const result = await evidence.settle();
-      assert.equal(result.retired.length, retired ? 1 : 0);
-      assert.deepEqual(result.pending, []);
-      assert.deepEqual(calls, [], 'non-Run branches do not consult outcome classification');
-    });
-}
-
-test('evidence requires the owned outcome classifier port', () => {
-  for (const isTerminalRunOutcome of [undefined, null, true, 'succeeded']) {
-    assert.throws(() => openContinuationEvidence({stateDirectory: '/unused',
-      key: Buffer.alloc(32), keyId: 'key', preparation: () => undefined,
-      contractControl: runtimeCore(moon).publicationControl,
-      isTerminalRunOutcome}), {code: 'InvalidContinuationEvidencePort'});
   }
 });
